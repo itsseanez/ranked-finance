@@ -52,6 +52,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post: operations["exchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/{id}/reconnected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reconnected"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/{id}/link-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["linkToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/link-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["newLinkToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{id}/same-as": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sameAs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{id}/reopen": {
         parameters: {
             query?: never;
@@ -155,7 +235,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -180,6 +260,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["disconnect"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -189,6 +285,11 @@ export interface components {
         };
         BalanceRequest: {
             balance: string;
+        };
+        AccountMatch: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
         };
         AccountResponse: {
             /** Format: uuid */
@@ -210,9 +311,56 @@ export interface components {
             closedOn?: string;
             needsUpdate?: boolean;
             canDelete?: boolean;
+            /** Format: uuid */
+            connectionId?: string;
+            connectionStatus?: string;
+            kindConfirmed?: boolean;
+            possibleDuplicate?: components["schemas"]["AccountMatch"];
+            closedByProvider?: boolean;
+            needsApr?: boolean;
         };
         SetupRequest: {
             code?: string;
+        };
+        ExchangeRequest: {
+            publicToken: string;
+            institutionId: string;
+            accounts?: components["schemas"]["LinkAccount"][];
+        };
+        LinkAccount: {
+            name?: string;
+            mask?: string;
+        };
+        ConnectionResponse: {
+            /** Format: uuid */
+            id?: string;
+            provider?: string;
+            institutionName?: string;
+            status?: string;
+            /** Format: date-time */
+            lastSuccessfulUpdate?: string;
+            /** Format: date-time */
+            disconnectAt?: string;
+            newAccountsAvailable?: boolean;
+        };
+        LinkedConnectionResponse: {
+            connection?: components["schemas"]["ConnectionResponse"];
+            accounts?: components["schemas"]["AccountResponse"][];
+            skipped?: components["schemas"]["SkippedAccount"][];
+        };
+        SkippedAccount: {
+            name?: string;
+            currency?: string;
+        };
+        LinkTokenRequest: {
+            mode?: string;
+        };
+        LinkTokenResponse: {
+            linkToken?: string;
+        };
+        SameAsRequest: {
+            /** Format: uuid */
+            manualAccountId?: string;
         };
         CloseAccountRequest: {
             /** Format: date */
@@ -228,15 +376,11 @@ export interface components {
             minimumPayment?: string;
             updateReminder?: string;
         };
-        AccountMatch: {
-            /** Format: uuid */
-            id?: string;
-            name?: string;
-        };
         UpdateAccountRequest: {
             name?: string;
             institutionName?: string;
             mask?: string;
+            kind?: string;
             apr?: string;
             minimumPayment?: string;
             updateReminder?: string;
@@ -248,6 +392,14 @@ export interface components {
             displayName?: string;
             email?: string;
             timeZone?: string;
+        };
+        ConnectionsResponse: {
+            plaidConfigured?: boolean;
+            /** Format: int32 */
+            itemLimit?: number;
+            /** Format: int32 */
+            itemsUsed?: number;
+            connections?: components["schemas"]["ConnectionResponse"][];
         };
         AccountHealthResponse: {
             /** Format: int32 */
@@ -267,7 +419,7 @@ export interface components {
              * @description Machine-readable code; clients must handle codes they don't know.
              * @enum {string}
              */
-            error: "unauthenticated" | "setup_incomplete" | "forbidden" | "setup_closed" | "invalid_setup_code" | "not_found" | "validation_failed" | "conflict" | "method_not_allowed" | "internal_error" | "last_passkey" | "owner_mismatch";
+            error: "unauthenticated" | "setup_incomplete" | "forbidden" | "setup_closed" | "invalid_setup_code" | "not_found" | "validation_failed" | "conflict" | "method_not_allowed" | "internal_error" | "last_passkey" | "owner_mismatch" | "provider_not_configured" | "connection_limit_reached" | "duplicate_connection" | "provider_unavailable" | "link_failed";
             errors?: {
                 field: string;
                 message: string;
@@ -385,6 +537,252 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConnectionsResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    exchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LinkedConnectionResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    reconnected: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConnectionResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    linkToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LinkTokenResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    newLinkToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LinkTokenResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    sameAs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SameAsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccountResponse"];
+                };
             };
             /** @description Client error */
             "4XX": {
@@ -694,7 +1092,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -749,6 +1147,46 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["AccountHealthResponse"];
                 };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    disconnect: {
+        parameters: {
+            query?: {
+                accounts?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Client error */
             "4XX": {

@@ -340,7 +340,10 @@ public class AccountRepository {
                 .update();
     }
 
-    /** Detaches a linked account from its connection; balance and history stay. */
+    /**
+     * Detaches a linked account from its connection; balance and history stay. An open duplicate
+     * question is dropped with the link, so the account counts again.
+     */
     public void convertToManual(UUID userId, UUID id) {
         jdbcClient
                 .sql(
@@ -348,7 +351,7 @@ public class AccountRepository {
                         update accounts
                         set source = 'manual', connection_id = null, provider_account_id = null,
                             closed_on = null, closed_by_provider = false,
-                            update_reminder = 'monthly'
+                            update_reminder = 'monthly', possible_duplicate_of = null
                         where id = :id and user_id = :userId
                         """)
                 .param("id", id)

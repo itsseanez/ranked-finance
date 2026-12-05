@@ -263,6 +263,19 @@ class AccountRepositoryTest {
         assertThat(manual.snapshotCount()).isEqualTo(2);
     }
 
+    // Otherwise the converted account would stay out of counted_accounts with no question left to
+    // answer.
+    @Test
+    void convertToManualClearsThePossibleDuplicate() {
+        UUID manual = cashAccount();
+        UUID linked = linkedAccount(AccountKind.CASH, null, manual);
+
+        accounts.convertToManual(owner, linked);
+
+        assertThat(accounts.findById(owner, linked).orElseThrow().possibleDuplicateOf()).isNull();
+        assertThat(countedAccounts()).isEqualTo(2);
+    }
+
     // Ruling R2: a linked debt account may have no APR, and still converts to manual.
     @Test
     void convertToManualWorksOnALinkedDebtAccountWithNoApr() {

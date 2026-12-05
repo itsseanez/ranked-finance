@@ -1,0 +1,437 @@
+package com.rankedfinance.sync;
+
+import static com.rankedfinance.TestOwner.asOwner;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.rankedfinance.FixedClock;
+import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.Account;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.AccountSource;
+import com.rankedfinance.accounts.NewLinkedAccount;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+// The unconfigured case needs a context without the fake: ConnectionUnconfiguredTest.
+// The clock is frozen at 2026-11-28T04:30Z and the owner lives in Los Angeles, so "today" is
+// 2026-11-27. The key is 32 bytes of 0x01: a test-only value, never a real one.
+@SpringBootTest(
+        properties = {
+            "app.encryption.key=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+            "app.plaid.item-limit=2"
+        })
+@AutoConfigureMockMvc
+@Import({
+    TestcontainersConfiguration.class,
+    FixedClock.class,
+    ConnectionControllerTest.Config.class
+})
+class ConnectionControllerTest {
+
+    static final String SECRET = "access-sandbox-stored-secret";
+
+    @TestConfiguration
+    static class Config {
+        @Bean
+        FakeDataProvider fakeDataProvider() {
+            return new FakeDataProvider();
+        }
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired FakeDataProvider fake;
+    @Autowired ConnectionRepository connections;
+    @Autowired AccountRepository accounts;
+    @Autowired TokenCipher cipher;
+    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
+
+    UUID ownerId;
+    RequestPostProcessor owner;
+
+    @BeforeEach
+    void setUp() {
+        fake.reset();
+        ownerId = TestOwner.create(users);
+        users.updateTimeZone(ownerId, "America/Los_Angeles");
+        owner = asOwner(ownerId, TestOwner.EMAIL);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
+
+    private ResultActions send(MockHttpServletRequestBuilder request, String json)
+            throws Exception {
+        return mvc.perform(
+                request.with(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json));
+    }
+
+    private UUID connection(String status) {
+        UUID id =
+                connections.insert(
+                        ownerId,
+                        "plaid",
+                        "item-" + UUID.randomUUID(),
+                        "ins_1",
+                        "Test Bank",
+                        cipher.encrypt(SECRET));
+        connections.setStatus(ownerId, id, status);
+        return id;
+    }
+
+    private UUID linkedAccount(UUID connectionId, String name, String mask) {
+        UUID id =
+                accounts.insertLinked(
+                        ownerId,
+                        new NewLinkedAccount(
+                                connectionId,
+                                "acc-" + UUID.randomUUID(),
+                                name,
+                                "Test Bank",
+                                mask,
+                                "depository",
+                                "checking",
+                                AccountKind.CASH,
+                                true,
+                                "USD",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null));
+        accounts.upsertSnapshot(ownerId, id, LocalDate.of(2026, 11, 20), new BigDecimal("110.00"));
+        return id;
+    }
+
+    private Connection reload(UUID id) {
+        return connections.findById(ownerId, id).orElseThrow();
+    }
+
+    private static ProviderAccount providerAccount(String id, String name, String currency) {
+        return new ProviderAccount(
+                id,
+                name,
+                "depository",
+                "checking",
+                AccountKind.CASH,
+                true,
+                "0000",
+                currency,
+                new BigDecimal("110.00"),
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    private static final String EXCHANGE =
+            """
+            {"publicToken":"public-sandbox-1","institutionId":"ins_1",
+             "accounts":[{"name":"Plaid Checking","mask":"0000"}]}
+            """;
+
+    @Test
+    void reconnectingAnUnknownConnectionIsNotFound() throws Exception {
+        send(post("/api/v1/connections/" + UUID.randomUUID() + "/reconnected"), "")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
+
+        UUID removed = connection("removed");
+        send(post("/api/v1/connections/" + removed + "/reconnected"), "")
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void reconnectNeedsCsrf() throws Exception {
+        UUID id = connection("needs_reconnect");
+
+        mvc.perform(post("/api/v1/connections/" + id + "/reconnected").with(owner))
+                .andExpect(status().isForbidden());
+
+        assertThat(fake.listAccountsCalls).hasValue(0);
+    }
+
+    @Test
+    void reconnectReportsStillBrokenAsOk() throws Exception {
+        UUID id = connection("needs_reconnect");
+        fake.listAccountsFailure = new ProviderException(ProviderException.Kind.LOGIN_REQUIRED);
+
+        send(post("/api/v1/connections/" + id + "/reconnected"), "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.status").value("needs_reconnect"));
+    }
+
+    @Test
+    void reconnectMarksHealthyOnlyAfterASuccessfulSync() throws Exception {
+        UUID id = connection("needs_reconnect");
+        connections.setNewAccountsAvailable(ownerId, id, true);
+        fake.accounts = List.of(providerAccount("acc-1", "Plaid Checking", "USD"));
+
+        send(post("/api/v1/connections/" + id + "/reconnected"), "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("active"))
+                .andExpect(jsonPath("$.newAccountsAvailable").value(false));
+
+        assertThat(fake.secretsSeen).containsOnly(SECRET);
+        assertThat(accounts.findByConnection(ownerId, id)).hasSize(1);
+    }
+
+    @Test
+    void reconnectLeavesTheStatusWhenPlaidIsDown() throws Exception {
+        UUID id = connection("needs_reconnect");
+        connections.setNewAccountsAvailable(ownerId, id, true);
+        fake.listAccountsFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
+
+        send(post("/api/v1/connections/" + id + "/reconnected"), "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("needs_reconnect"))
+                .andExpect(jsonPath("$.newAccountsAvailable").value(true));
+    }
+
+    @Test
+    void listShowsTheLimitAndLeavesRemovedConnectionsOut() throws Exception {
+        UUID active = connection("active");
+        connection("removed");
+
+        mvc.perform(get("/api/v1/connections").with(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plaidConfigured").value(true))
+                .andExpect(jsonPath("$.itemLimit").value(2))
+                .andExpect(jsonPath("$.itemsUsed").value(2))
+                .andExpect(jsonPath("$.connections.length()").value(1))
+                .andExpect(jsonPath("$.connections[0].id").value(active.toString()))
+                .andExpect(jsonPath("$.connections[0].provider").value("plaid"))
+                .andExpect(jsonPath("$.connections[0].institutionName").value("Test Bank"))
+                .andExpect(jsonPath("$.connections[0].encryptedCredential").doesNotExist());
+    }
+
+    @Test
+    void linkTokenIsCreatedUnderTheLimit() throws Exception {
+        connection("active");
+
+        send(post("/api/v1/connections/link-token"), "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkToken").value("link-sandbox-token"));
+
+        assertThat(fake.modesSeen).containsExactly(new ConnectMode.New());
+    }
+
+    @Test
+    void linkTokenIsRefusedAtTheItemLimit() throws Exception {
+        connection("active");
+        connection("removed");
+
+        send(post("/api/v1/connections/link-token"), "")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("connection_limit_reached"));
+
+        assertThat(fake.modesSeen).isEmpty();
+    }
+
+    @Test
+    void linkTokenForAnExistingConnectionUsesItsCredential() throws Exception {
+        UUID id = connection("needs_reconnect");
+
+        send(post("/api/v1/connections/" + id + "/link-token"), "{\"mode\":\"reconnect\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkToken").value("link-sandbox-token"));
+        send(post("/api/v1/connections/" + id + "/link-token"), "{\"mode\":\"add_accounts\"}")
+                .andExpect(status().isOk());
+        send(post("/api/v1/connections/" + id + "/link-token"), "{\"mode\":\"other\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"));
+        send(
+                        post("/api/v1/connections/" + UUID.randomUUID() + "/link-token"),
+                        "{\"mode\":\"reconnect\"}")
+                .andExpect(status().isNotFound());
+
+        assertThat(fake.modesSeen)
+                .containsExactly(
+                        new ConnectMode.Reconnect(new ProviderCredential(SECRET)),
+                        new ConnectMode.AddAccounts(new ProviderCredential(SECRET)));
+    }
+
+    @Test
+    void plaidDownWhileCreatingALinkTokenIs503() throws Exception {
+        fake.connectFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
+
+        send(post("/api/v1/connections/link-token"), "")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("provider_unavailable"));
+    }
+
+    @Test
+    void duplicateItemIsNotExchanged() throws Exception {
+        linkedAccount(connection("active"), "Plaid Checking", "0000");
+
+        send(post("/api/v1/connections"), EXCHANGE)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("duplicate_connection"));
+
+        assertThat(fake.completeConnectCalls).hasValue(0);
+    }
+
+    @Test
+    void anAccountOnARemovedConnectionIsNotADuplicate() throws Exception {
+        linkedAccount(connection("removed"), "Plaid Checking", "0000");
+        fake.newConnection =
+                new NewConnection("item-new", "ins_1", "Test Bank", new ProviderCredential("x"));
+
+        send(post("/api/v1/connections"), EXCHANGE).andExpect(status().isCreated());
+    }
+
+    @Test
+    void exchangeStoresOnlyTheEncryptedToken() throws Exception {
+        String token = "access-sandbox-brand-new-token";
+        fake.newConnection =
+                new NewConnection("item-new", "ins_1", "Test Bank", new ProviderCredential(token));
+        fake.accounts =
+                List.of(
+                        providerAccount("acc-1", "Plaid Checking", "USD"),
+                        providerAccount("acc-2", "Loonie", "CAD"));
+
+        String body =
+                send(post("/api/v1/connections"), EXCHANGE)
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.connection.institutionName").value("Test Bank"))
+                        .andExpect(jsonPath("$.connection.status").value("active"))
+                        .andExpect(jsonPath("$.accounts.length()").value(1))
+                        .andExpect(jsonPath("$.accounts[0].name").value("Plaid Checking"))
+                        .andExpect(jsonPath("$.accounts[0].balance").value("110.00"))
+                        .andExpect(jsonPath("$.skipped[0].name").value("Loonie"))
+                        .andExpect(jsonPath("$.skipped[0].currency").value("CAD"))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+
+        assertThat(body).doesNotContain(token);
+        byte[] stored =
+                jdbc.sql(
+                                "select encrypted_credential from connections where external_id = 'item-new'")
+                        .query(byte[].class)
+                        .single();
+        assertThat(new String(stored, StandardCharsets.ISO_8859_1)).doesNotContain(token);
+        assertThat(cipher.decrypt(stored)).isEqualTo(token);
+        assertThat(
+                        jdbc.sql("select count(*) from sync_jobs where state = 'queued'")
+                                .query(Integer.class)
+                                .single())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void failedExchangeIsLinkFailedAndStoresNothing() throws Exception {
+        fake.connectFailure = new ProviderException(ProviderException.Kind.FAILED);
+        send(post("/api/v1/connections"), EXCHANGE)
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error").value("link_failed"));
+
+        fake.connectFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
+        send(post("/api/v1/connections"), EXCHANGE)
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("provider_unavailable"));
+
+        assertThat(connections.findAll(ownerId)).isEmpty();
+    }
+
+    @Test
+    void exchangeNeedsAPublicToken() throws Exception {
+        send(post("/api/v1/connections"), "{\"publicToken\":\"\",\"institutionId\":\"ins_1\"}")
+                .andExpect(status().isBadRequest());
+
+        assertThat(fake.completeConnectCalls).hasValue(0);
+    }
+
+    @Test
+    void disconnectKeepsAccountsAsManualByDefault() throws Exception {
+        UUID id = connection("active");
+        UUID account = linkedAccount(id, "Plaid Checking", "0000");
+
+        send(delete("/api/v1/connections/" + id), "").andExpect(status().isNoContent());
+
+        assertThat(fake.disconnected).containsExactly(SECRET);
+        assertThat(reload(id).status()).isEqualTo("removed");
+        Account kept = accounts.findById(ownerId, account).orElseThrow();
+        assertThat(kept.source()).isEqualTo(AccountSource.MANUAL);
+        assertThat(kept.closedOn()).isNull();
+        assertThat(kept.balance()).isEqualByComparingTo("110.00");
+        mvc.perform(get("/api/v1/connections").with(owner))
+                .andExpect(jsonPath("$.connections.length()").value(0))
+                .andExpect(jsonPath("$.itemsUsed").value(1));
+    }
+
+    @Test
+    void disconnectWithCloseClosesThemToday() throws Exception {
+        UUID id = connection("active");
+        UUID account = linkedAccount(id, "Plaid Checking", "0000");
+
+        send(delete("/api/v1/connections/" + id + "?accounts=close"), "")
+                .andExpect(status().isNoContent());
+
+        Account closed = accounts.findById(ownerId, account).orElseThrow();
+        assertThat(closed.closedOn()).isEqualTo(LocalDate.of(2026, 11, 27));
+        assertThat(closed.source()).isEqualTo(AccountSource.MANUAL);
+        assertThat(closed.balance()).isEqualByComparingTo("110.00");
+    }
+
+    @Test
+    void disconnectChangesNothingWhenPlaidIsDown() throws Exception {
+        UUID id = connection("active");
+        UUID account = linkedAccount(id, "Plaid Checking", "0000");
+        fake.disconnectFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
+
+        send(delete("/api/v1/connections/" + id), "")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("provider_unavailable"));
+
+        assertThat(reload(id).status()).isEqualTo("active");
+        assertThat(accounts.findById(ownerId, account).orElseThrow().source())
+                .isEqualTo(AccountSource.PROVIDER);
+    }
+
+    @Test
+    void disconnectRejectsAnUnknownChoice() throws Exception {
+        UUID id = connection("active");
+
+        send(delete("/api/v1/connections/" + id + "?accounts=delete"), "")
+                .andExpect(status().isBadRequest());
+
+        assertThat(fake.disconnected).isEmpty();
+    }
+}

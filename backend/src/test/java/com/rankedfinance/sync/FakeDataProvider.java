@@ -39,6 +39,25 @@ public class FakeDataProvider implements DataProvider {
 
     public final AtomicInteger listAccountsCalls = new AtomicInteger();
 
+    /** What {@link #startConnect} returns, and the modes it was called with. */
+    public volatile String linkToken = "link-sandbox-token";
+
+    public final List<ConnectMode> modesSeen = new CopyOnWriteArrayList<>();
+
+    /** What {@link #completeConnect} returns; set {@link #connectFailure} to make it throw. */
+    public volatile NewConnection newConnection;
+
+    /** When set, {@link #startConnect} and {@link #completeConnect} throw it. */
+    public volatile ProviderException connectFailure;
+
+    public final AtomicInteger completeConnectCalls = new AtomicInteger();
+
+    /** When set, {@link #disconnect} throws it. */
+    public volatile ProviderException disconnectFailure;
+
+    /** The secret of every credential {@link #disconnect} was called with. */
+    public final List<String> disconnected = new CopyOnWriteArrayList<>();
+
     private volatile CountDownLatch firstListEntered;
     private volatile CountDownLatch firstListRelease;
 
@@ -53,6 +72,13 @@ public class FakeDataProvider implements DataProvider {
         cursorsSeen.clear();
         secretsSeen.clear();
         listAccountsCalls.set(0);
+        linkToken = "link-sandbox-token";
+        modesSeen.clear();
+        newConnection = null;
+        connectFailure = null;
+        completeConnectCalls.set(0);
+        disconnectFailure = null;
+        disconnected.clear();
         firstListEntered = null;
         firstListRelease = null;
     }
@@ -110,17 +136,28 @@ public class FakeDataProvider implements DataProvider {
 
     @Override
     public String startConnect(UUID userId, ConnectMode mode) {
-        throw new UnsupportedOperationException();
+        modesSeen.add(mode);
+        if (connectFailure != null) {
+            throw connectFailure;
+        }
+        return linkToken;
     }
 
     @Override
     public NewConnection completeConnect(String oneTimeCode) {
-        throw new UnsupportedOperationException();
+        completeConnectCalls.incrementAndGet();
+        if (connectFailure != null) {
+            throw connectFailure;
+        }
+        return newConnection;
     }
 
     @Override
     public void disconnect(ProviderCredential credential) {
-        throw new UnsupportedOperationException();
+        if (disconnectFailure != null) {
+            throw disconnectFailure;
+        }
+        disconnected.add(credential.secret());
     }
 
     @Override

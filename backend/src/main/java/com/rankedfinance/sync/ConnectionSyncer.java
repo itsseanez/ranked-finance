@@ -63,38 +63,46 @@ public class ConnectionSyncer {
     }
 
     public SyncOutcome sync(UUID userId, UUID connectionId) {
-        return run(userId, connectionId, true);
+        return run(userId, connectionId, true).outcome();
     }
 
-    /** The accounts step only, for the screen straight after Link. Transactions come later. */
-    public SyncOutcome importAccounts(UUID userId, UUID connectionId) {
+    /**
+     * The accounts step only, for the screen straight after Link. Transactions come later. The
+     * result names the accounts left out (another currency) so the screen can list them.
+     */
+    public ImportResult importAccounts(UUID userId, UUID connectionId) {
         return run(userId, connectionId, false);
     }
 
-    private SyncOutcome run(UUID userId, UUID connectionId, boolean withTransactions) {
+    private ImportResult run(UUID userId, UUID connectionId, boolean withTransactions) {
         try {
             return transaction.execute(
                     status -> syncLocked(userId, connectionId, withTransactions));
         } catch (ProviderException e) {
-            return recordFailure(userId, connectionId, e.kind());
+            return outcome(recordFailure(userId, connectionId, e.kind()));
         }
     }
 
-    private SyncOutcome syncLocked(UUID userId, UUID connectionId, boolean withTransactions) {
+    private static ImportResult outcome(SyncOutcome outcome) {
+        return new ImportResult(outcome, List.of());
+    }
+
+    private ImportResult syncLocked(UUID userId, UUID connectionId, boolean withTransactions) {
         Optional<Connection> locked = connections.lockForSync(userId, connectionId);
         if (locked.isEmpty() || "removed".equals(locked.get().status())) {
-            return SyncOutcome.REMOVED;
+            return outcome(SyncOutcome.REMOVED);
         }
         Connection connection = locked.get();
         DataProvider provider = providerFor(connection.provider());
         if (provider == null) {
-            return SyncOutcome.FAILED;
+            return outcome(SyncOutcome.FAILED);
         }
         var credential = new ProviderCredential(cipher.decrypt(connection.encryptedCredential()));
         LocalDate today = clock.instant().atZone(users.timeZone(userId)).toLocalDate();
 
-        Map<String, UUID> accountIds =
+        SavedAccounts saved =
                 saveAccounts(userId, connection, provider.listAccounts(credential), today);
+        Map<String, UUID> accountIds = saved.ids();
         if (withTransactions) {
             TransactionBatch batch = provider.syncTransactions(credential, connection.syncCursor());
             saveTransactions(userId, accountIds, batch);
@@ -105,11 +113,13 @@ public class ConnectionSyncer {
                     batch.nextCursor(),
                     updated != null ? updated : connection.lastSuccessfulUpdate());
         }
-        return SyncOutcome.SYNCED;
+        return new ImportResult(SyncOutcome.SYNCED, saved.skipped());
     }
 
-    /** Applies the account plan and returns every known account's id by its provider id. */
-    private Map<String, UUID> saveAccounts(
+    /** Every known account's id by its provider id, and the new accounts the plan left out. */
+    private record SavedAccounts(Map<String, UUID> ids, List<SkippedAccount> skipped) {}
+
+    private SavedAccounts saveAccounts(
             UUID userId, Connection connection, List<ProviderAccount> incoming, LocalDate today) {
         List<Account> onConnection = accounts.findByConnection(userId, connection.id());
         List<Account> openManual =
@@ -162,7 +172,11 @@ public class ConnectionSyncer {
         for (UUID id : plan.reopens()) {
             accounts.reopenByProvider(userId, id);
         }
-        return ids;
+        List<SkippedAccount> skipped =
+                plan.skipped().stream()
+                        .map(s -> new SkippedAccount(s.name(), s.currency()))
+                        .toList();
+        return new SavedAccounts(ids, skipped);
     }
 
     private void snapshot(UUID userId, UUID accountId, LocalDate today, BigDecimal balance) {

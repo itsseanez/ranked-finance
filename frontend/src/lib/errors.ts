@@ -22,6 +22,15 @@ export const errorMessages: Record<ErrorCode, string> = {
   last_passkey: "You can't delete your only passkey. Add another one first.",
   owner_mismatch:
     "This server is set up for a different owner email. Check OWNER_EMAIL.",
+  provider_not_configured:
+    "Bank linking isn't set up on this server. Add the Plaid keys to turn it on.",
+  connection_limit_reached:
+    "This server has used all of its bank connections. Disconnecting one doesn't free a slot.",
+  duplicate_connection:
+    "This bank login is already connected. Use Reconnect on it instead.",
+  provider_unavailable:
+    "The bank connection service can't be reached right now. Try again in a few minutes.",
+  link_failed: "The bank connection couldn't be completed. Try again.",
 };
 
 function isErrorCode(code: string): code is ErrorCode {

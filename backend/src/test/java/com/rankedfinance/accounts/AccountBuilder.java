@@ -17,6 +17,10 @@ public final class AccountBuilder {
     private BigDecimal balance = new BigDecimal("100.00");
     private LocalDate balanceAsOf = LocalDate.of(2026, 11, 1);
     private int snapshotCount = 1;
+    private BigDecimal apr = null;
+    private UUID connectionId = null;
+    private boolean kindConfirmed = true;
+    private UUID possibleDuplicateOf = null;
 
     public static AccountBuilder account() {
         return new AccountBuilder();
@@ -67,6 +71,28 @@ public final class AccountBuilder {
         return this;
     }
 
+    /** A provider account on a made-up connection. */
+    public AccountBuilder linked() {
+        source = AccountSource.PROVIDER;
+        connectionId = UUID.randomUUID();
+        return this;
+    }
+
+    public AccountBuilder apr(String v) {
+        apr = v == null ? null : new BigDecimal(v);
+        return this;
+    }
+
+    public AccountBuilder kindUnconfirmed() {
+        kindConfirmed = false;
+        return this;
+    }
+
+    public AccountBuilder possibleDuplicateOf(UUID v) {
+        possibleDuplicateOf = v;
+        return this;
+    }
+
     public AccountBuilder noSnapshot() {
         balance = null;
         balanceAsOf = null;
@@ -83,7 +109,7 @@ public final class AccountBuilder {
                 mask,
                 kind,
                 "USD",
-                null,
+                apr,
                 null,
                 reminder,
                 hidden,
@@ -91,13 +117,13 @@ public final class AccountBuilder {
                 balance,
                 balanceAsOf,
                 snapshotCount,
-                null,
-                null,
-                null,
-                true,
+                connectionId,
+                connectionId == null ? null : "active",
+                connectionId == null ? null : "acc-" + UUID.randomUUID(),
+                kindConfirmed,
                 false,
                 false,
-                null,
-                null);
+                possibleDuplicateOf,
+                possibleDuplicateOf == null ? null : "Duplicate");
     }
 }

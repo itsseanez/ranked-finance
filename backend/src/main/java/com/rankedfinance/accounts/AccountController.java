@@ -60,6 +60,11 @@ class AccountController {
         return service.update(user.id(), id, r);
     }
 
+    @PostMapping("/{id}/same-as")
+    AccountResponse sameAs(CurrentUser user, @PathVariable UUID id, @RequestBody SameAsRequest r) {
+        return service.sameAs(user.id(), id, r);
+    }
+
     @PostMapping("/{id}/close")
     AccountResponse close(
             CurrentUser user, @PathVariable UUID id, @Valid @RequestBody CloseAccountRequest r) {

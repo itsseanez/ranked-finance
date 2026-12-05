@@ -20,11 +20,14 @@ public class AccountService {
     private static final BigDecimal HUNDRED = new BigDecimal("100");
 
     private final AccountRepository accounts;
+    private final AccountMerge merge;
     private final UserRepository users;
     private final Clock clock;
 
-    public AccountService(AccountRepository accounts, UserRepository users, Clock clock) {
+    public AccountService(
+            AccountRepository accounts, AccountMerge merge, UserRepository users, Clock clock) {
         this.accounts = accounts;
+        this.merge = merge;
         this.users = users;
         this.clock = clock;
     }
@@ -48,8 +51,18 @@ public class AccountService {
                 .toList();
     }
 
+    /** The accounts on one connection, oldest first, for the screen straight after linking. */
+    public List<AccountResponse> listByConnection(UUID userId, UUID connectionId) {
+        LocalDate today = today(userId);
+        return accounts.findByConnection(userId, connectionId).stream()
+                .map(a -> toResponse(a, today))
+                .toList();
+    }
+
     public AccountHealthResponse health(UUID userId) {
-        AccountHealth health = AccountHealth.summarize(accounts.findAll(userId), today(userId));
+        AccountHealth health =
+                AccountHealth.summarize(
+                        accounts.findAll(userId), accounts.connectionFlags(userId), today(userId));
         return new AccountHealthResponse(health.upToDate(), health.needsAttention());
     }
 
@@ -139,6 +152,13 @@ public class AccountService {
         if (account.closedOn() != null) {
             throw new ApiException(ErrorCode.CONFLICT, "Closed accounts can't be changed.");
         }
+        if (account.source() == AccountSource.PROVIDER) {
+            return updateLinked(userId, account, request);
+        }
+        if (request.kind() != null) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT, "Only a linked account's type can be changed.");
+        }
         String name = account.name();
         if (request.name() != null) {
             if (request.name().isBlank()) {
@@ -174,6 +194,66 @@ public class AccountService {
         return respond(userId, id);
     }
 
+    /** A linked account's other fields come from the bank, so only these four can change. */
+    private AccountResponse updateLinked(UUID userId, Account account, UpdateAccountRequest r) {
+        if (r.institutionName() != null
+                || r.mask() != null
+                || r.minimumPayment() != null
+                || r.updateReminder() != null) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    "A linked account's details come from the bank and can't be changed.");
+        }
+        String name = account.name();
+        if (r.name() != null) {
+            if (r.name().isBlank()) {
+                throw ApiException.invalidField("name", "Name can't be blank.");
+            }
+            checkName("name", r.name());
+            name = r.name().strip();
+        }
+        AccountKind kind = r.kind() == null ? null : parseKind(r.kind());
+        accounts.update(
+                userId,
+                account.id(),
+                name,
+                account.institutionName(),
+                account.mask(),
+                r.apr() == null ? account.apr() : parseApr(r.apr()),
+                account.minimumPayment(),
+                account.updateReminder(),
+                r.hidden() == null ? account.hidden() : r.hidden());
+        if (kind != null) {
+            // Marks the kind as the owner's, so the next sync keeps it.
+            accounts.setKindByOwner(userId, account.id(), kind);
+        }
+        return respond(userId, account.id());
+    }
+
+    /**
+     * Answers "is this the same as …?". Null clears the question so the account counts; a manual
+     * account's id folds the linked account into it, and the manual account is what's left.
+     */
+    @Transactional
+    public AccountResponse sameAs(UUID userId, UUID id, SameAsRequest request) {
+        Account linked = find(userId, id);
+        if (request.manualAccountId() == null) {
+            accounts.setPossibleDuplicateOf(userId, id, null);
+            return respond(userId, id);
+        }
+        Account manual = find(userId, request.manualAccountId());
+        if (linked.kind() != manual.kind()) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT, "Only accounts of the same type can be merged.");
+        }
+        if (linked.closedOn() != null || manual.closedOn() != null) {
+            throw new ApiException(ErrorCode.CONFLICT, "Closed accounts can't be merged.");
+        }
+        // Throws conflict unless id is linked and the other is manual.
+        merge.mergeLinkedIntoManual(userId, id, manual.id());
+        return respond(userId, manual.id());
+    }
+
     @Transactional
     public AccountResponse close(UUID userId, UUID id, LocalDate closedOn) {
         find(userId, id);
@@ -186,8 +266,13 @@ public class AccountService {
 
     @Transactional
     public AccountResponse reopen(UUID userId, UUID id) {
-        find(userId, id);
-        accounts.setClosedOn(userId, id, null);
+        Account account = find(userId, id);
+        if (account.closedByProvider()) {
+            // The bank no longer sends it, so it carries on as hand-entered with its last balance.
+            accounts.convertToManual(userId, id);
+        } else {
+            accounts.setClosedOn(userId, id, null);
+        }
         return respond(userId, id);
     }
 
@@ -241,7 +326,15 @@ public class AccountService {
                 a.hidden(),
                 a.closedOn(),
                 UpdateReminders.needsUpdate(a, today),
-                canDelete(a));
+                canDelete(a),
+                a.connectionId(),
+                a.connectionStatus(),
+                a.kindConfirmed(),
+                a.possibleDuplicateOf() == null
+                        ? null
+                        : new AccountMatch(a.possibleDuplicateOf(), a.possibleDuplicateName()),
+                a.closedByProvider(),
+                AccountHealth.needsApr(a));
     }
 
     private static String lower(Enum<?> value) {

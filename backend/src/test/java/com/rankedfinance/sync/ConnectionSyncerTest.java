@@ -384,6 +384,19 @@ class ConnectionSyncerTest {
     }
 
     @Test
+    void importAccountsReportsTheSkippedAccounts() {
+        fake.accounts =
+                List.of(
+                        checking("110.00"),
+                        account("acc-cad", "Loonie", AccountKind.CASH, true, "CAD", "50.00"));
+
+        assertThat(syncer.importAccounts(owner, connection))
+                .isEqualTo(
+                        new ImportResult(
+                                SyncOutcome.SYNCED, List.of(new SkippedAccount("Loonie", "CAD"))));
+    }
+
+    @Test
     void missingAccountIsClosedAndReturningOneReopened() {
         fake.accounts = List.of(checking("110.00"));
         syncer.sync(owner, connection);
@@ -408,7 +421,8 @@ class ConnectionSyncerTest {
 
         assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.REMOVED);
         assertThat(syncer.sync(owner, UUID.randomUUID())).isEqualTo(SyncOutcome.REMOVED);
-        assertThat(syncer.importAccounts(owner, connection)).isEqualTo(SyncOutcome.REMOVED);
+        assertThat(syncer.importAccounts(owner, connection).outcome())
+                .isEqualTo(SyncOutcome.REMOVED);
         assertThat(fake.listAccountsCalls).hasValue(0);
     }
 
@@ -417,7 +431,8 @@ class ConnectionSyncerTest {
         fake.accounts = List.of(checking("110.00"));
         fake.batch = added("c1", tx("t-1", "acc-1", false, null));
 
-        assertThat(syncer.importAccounts(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.importAccounts(owner, connection))
+                .isEqualTo(new ImportResult(SyncOutcome.SYNCED, List.of()));
 
         assertThat(onlyAccount().balance()).isEqualByComparingTo("110.00");
         assertThat(fake.cursorsSeen).isEmpty();
