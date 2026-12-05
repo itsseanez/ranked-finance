@@ -426,6 +426,33 @@ class ConnectionControllerTest {
     }
 
     @Test
+    void disconnectStillRemovesARevokedConnection() throws Exception {
+        UUID id = connection("revoked");
+        UUID account = linkedAccount(id, "Plaid Checking", "0000");
+        fake.disconnectFailure = new ProviderException(ProviderException.Kind.REVOKED);
+
+        send(delete("/api/v1/connections/" + id), "").andExpect(status().isNoContent());
+
+        assertThat(reload(id).status()).isEqualTo("removed");
+        assertThat(accounts.findById(ownerId, account).orElseThrow().source())
+                .isEqualTo(AccountSource.MANUAL);
+    }
+
+    @Test
+    void disconnectStillRemovesWhenPlaidRefuses() throws Exception {
+        UUID id = connection("active");
+        UUID account = linkedAccount(id, "Plaid Checking", "0000");
+        fake.disconnectFailure = new ProviderException(ProviderException.Kind.FAILED);
+
+        send(delete("/api/v1/connections/" + id + "?accounts=close"), "")
+                .andExpect(status().isNoContent());
+
+        assertThat(reload(id).status()).isEqualTo("removed");
+        assertThat(accounts.findById(ownerId, account).orElseThrow().closedOn())
+                .isEqualTo(LocalDate.of(2026, 11, 27));
+    }
+
+    @Test
     void disconnectRejectsAnUnknownChoice() throws Exception {
         UUID id = connection("active");
 

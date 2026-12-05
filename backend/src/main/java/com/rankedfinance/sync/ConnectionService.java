@@ -147,8 +147,10 @@ public class ConnectionService {
                                 : request.institutionId(),
                         created.institutionName(),
                         cipher.encrypt(created.credential().secret()));
-        ImportResult imported = syncer.importAccounts(userId, id);
+        // Queued before the import, so even an unexpected failure there leaves the new connection
+        // with a sync to run rather than an orphan a retried Link would duplicate.
         jobs.enqueue(userId, id, clock.instant());
+        ImportResult imported = syncer.importAccounts(userId, id);
         return new LinkedConnectionResponse(
                 ConnectionResponse.of(find(userId, id)),
                 accountService.listByConnection(userId, id),
@@ -168,10 +170,11 @@ public class ConnectionService {
     }
 
     /**
-     * Ends the connection at the provider first; if that fails nothing changes here. Then the
-     * connection is marked removed (it still counts toward the item limit) and every account on it
-     * becomes manual, keeping its balance and history. With {@code closeAccounts} the open ones are
-     * also closed today, in the owner's time zone.
+     * Ends the connection at the provider first; if the provider can't be reached, nothing changes
+     * here. A permanent refusal doesn't stop the removal. Then the connection is marked removed (it
+     * still counts toward the item limit) and every account on it becomes manual, keeping its
+     * balance and history. With {@code closeAccounts} the open ones are also closed today, in the
+     * owner's time zone.
      */
     public void disconnect(UUID userId, UUID connectionId, boolean closeAccounts) {
         Connection connection = find(userId, connectionId);
@@ -179,7 +182,12 @@ public class ConnectionService {
         try {
             provider.disconnect(credential(connection));
         } catch (ProviderException e) {
-            throw new ApiException(ErrorCode.PROVIDER_UNAVAILABLE, unavailableDetail());
+            // Only "try again later" stops the removal. Any other refusal is permanent (access
+            // revoked, token rejected), so retrying would never succeed and the owner could never
+            // remove the connection; it's removed here anyway.
+            if (e.kind() == ProviderException.Kind.UNAVAILABLE) {
+                throw new ApiException(ErrorCode.PROVIDER_UNAVAILABLE, unavailableDetail());
+            }
         }
         LocalDate today = LocalDate.now(clock.withZone(users.timeZone(userId)));
         transaction.executeWithoutResult(
