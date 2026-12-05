@@ -114,7 +114,9 @@ class PlaidClient {
             return rest.post()
                     .uri(path)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody)
+                    // Bytes, not a String: RestClient logs a String body at DEBUG, and these
+                    // bodies carry access tokens.
+                    .body(requestBody.getBytes(StandardCharsets.UTF_8))
                     .exchange(
                             (request, response) ->
                                     read(
