@@ -23,3 +23,5 @@ To add one, copy [template.md](template.md) to the next number. Don't rewrite an
 | [0015](0015-database-roles.md) | Separate database roles for the app and for migrations | Accepted |
 | [0016](0016-token-encryption.md) | Encrypt provider tokens with AES-256-GCM from the JDK | Accepted |
 | [0017](0017-money-as-decimal-strings.md) | Money crosses the API as decimal strings | Accepted |
+| [0018](0018-plaid-over-http.md) | Call Plaid over HTTP with `RestClient`, not the Plaid Java SDK | Accepted |
+| [0019](0019-amount-sign-convention.md) | Positive amounts mean money in | Accepted |
