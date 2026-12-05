@@ -30,6 +30,11 @@ class PlaidDataProvider implements DataProvider {
     static final int SYNC_PAGE_SIZE = 500;
     static final int MAX_SYNC_RESTARTS = 3;
 
+    /**
+     * 500,000 rows; a run that long means Plaid keeps saying has_more, so stop rather than loop.
+     */
+    static final int MAX_SYNC_PAGES = 1_000;
+
     private static final List<String> COUNTRY_CODES = List.of("US", "CA");
     private static final Set<String> REVOKED_CODES =
             Set.of("USER_PERMISSION_REVOKED", "USER_ACCOUNT_REVOKED", "ACCESS_NOT_GRANTED");
@@ -42,12 +47,24 @@ class PlaidDataProvider implements DataProvider {
     private final PlaidProperties props;
     private final PlaidWebhookVerifier verifier;
     private final PlaidWebhookParser parser;
+    private final int maxSyncPages;
 
     PlaidDataProvider(
             PlaidClient client,
             PlaidProperties props,
             PlaidWebhookVerifier verifier,
             PlaidWebhookParser parser) {
+        this(client, props, verifier, parser, MAX_SYNC_PAGES);
+    }
+
+    /** Tests pass a small {@code maxSyncPages}. */
+    PlaidDataProvider(
+            PlaidClient client,
+            PlaidProperties props,
+            PlaidWebhookVerifier verifier,
+            PlaidWebhookParser parser,
+            int maxSyncPages) {
+        this.maxSyncPages = maxSyncPages;
         this.client = client;
         this.props = props;
         this.verifier = verifier;
@@ -115,12 +132,19 @@ class PlaidDataProvider implements DataProvider {
     @Override
     public NewConnection completeConnect(String oneTimeCode) {
         var exchange = call(() -> client.publicTokenExchange(oneTimeCode));
-        var item = call(() -> client.itemGet(exchange.accessToken())).item();
-        String institutionId = item == null ? null : item.institutionId();
+        // The exchange created a live, billed item. From here on nothing may throw, or the token
+        // would be lost and the item could never be removed; the institution is a nice-to-have.
+        String institutionId = null;
         String institutionName = null;
-        if (institutionId != null) {
-            var institution = call(() -> client.institutionsGetById(institutionId)).institution();
-            institutionName = institution == null ? null : institution.name();
+        try {
+            var item = client.itemGet(exchange.accessToken()).item();
+            institutionId = item == null ? null : item.institutionId();
+            if (institutionId != null) {
+                var institution = client.institutionsGetById(institutionId).institution();
+                institutionName = institution == null ? null : institution.name();
+            }
+        } catch (PlaidApiException | PlaidUnavailableException e) {
+            // Keep whatever was found; the connection works without the institution's name.
         }
         return new NewConnection(
                 exchange.itemId(),
@@ -221,7 +245,11 @@ class PlaidDataProvider implements DataProvider {
         List<String> removed = new ArrayList<>();
         String next = cursor;
         PlaidJson.TransactionsSyncResponse page;
+        int pages = 0;
         do {
+            if (++pages > maxSyncPages) {
+                throw new ProviderException(ProviderException.Kind.FAILED);
+            }
             page = client.transactionsSync(accessToken, next, SYNC_PAGE_SIZE);
             orEmpty(page.added()).forEach(t -> added.add(PlaidTransactions.toProvider(t)));
             orEmpty(page.modified()).forEach(t -> modified.add(PlaidTransactions.toProvider(t)));

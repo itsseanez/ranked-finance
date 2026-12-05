@@ -63,6 +63,10 @@ class PlaidDataProviderTest {
     }
 
     private PlaidDataProvider provider(String redirectUri) {
+        return provider(redirectUri, PlaidDataProvider.MAX_SYNC_PAGES);
+    }
+
+    private PlaidDataProvider provider(String redirectUri, int maxSyncPages) {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         var props =
@@ -83,7 +87,11 @@ class PlaidDataProviderTest {
                                 : Optional.empty();
         var verifier = new PlaidWebhookVerifier(keys, Clock.fixed(NOW, ZoneOffset.UTC));
         return new PlaidDataProvider(
-                new PlaidClient(builder, props), props, verifier, new PlaidWebhookParser());
+                new PlaidClient(builder, props),
+                props,
+                verifier,
+                new PlaidWebhookParser(),
+                maxSyncPages);
     }
 
     private PlaidDataProvider provider() {
@@ -388,6 +396,49 @@ class PlaidDataProviderTest {
         assertThat(connection.credential().secret()).isEqualTo("access-sandbox-made-up-token");
         assertThat(connection.credential().toString())
                 .doesNotContain("access-sandbox-made-up-token");
+        server.verify();
+    }
+
+    @Test
+    void connectionKeepsItsTokenWhenTheItemLookupFails() {
+        var plaid = provider();
+        expect("/item/public_token/exchange").andRespond(ok("public-token-exchange"));
+        expect("/item/get").andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        var connection = plaid.completeConnect("public-sandbox-made-up");
+
+        assertThat(connection.externalId()).isEqualTo("item-made-up-1");
+        assertThat(connection.credential().secret()).isEqualTo("access-sandbox-made-up-token");
+        assertThat(connection.institutionId()).isNull();
+        assertThat(connection.institutionName()).isNull();
+        server.verify();
+    }
+
+    @Test
+    void connectionKeepsTheInstitutionIdWhenTheNameLookupFails() {
+        var plaid = provider();
+        expect("/item/public_token/exchange").andRespond(ok("public-token-exchange"));
+        expect("/item/get").andRespond(ok("item-get"));
+        expect("/institutions/get_by_id").andRespond(plaidError("error-item-not-found"));
+
+        var connection = plaid.completeConnect("public-sandbox-made-up");
+
+        assertThat(connection.credential().secret()).isEqualTo("access-sandbox-made-up-token");
+        assertThat(connection.institutionId()).isEqualTo("ins_109508");
+        assertThat(connection.institutionName()).isNull();
+        server.verify();
+    }
+
+    @Test
+    void endlessPaginationIsStopped() {
+        var plaid = provider(null, 1);
+        // Page 1 says has_more; a second page would exceed the cap of 1.
+        expect("/transactions/sync").andRespond(ok("transactions-sync-page-1"));
+
+        assertThatThrownBy(() -> plaid.syncTransactions(TOKEN, "cursor-start"))
+                .isInstanceOfSatisfying(
+                        ProviderException.class,
+                        e -> assertThat(e.kind()).isEqualTo(ProviderException.Kind.FAILED));
         server.verify();
     }
 
