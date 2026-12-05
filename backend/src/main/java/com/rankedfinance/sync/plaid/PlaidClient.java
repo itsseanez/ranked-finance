@@ -18,8 +18,8 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code RestClient} is Spring's HTTP client, roughly {@code fetch} with a fluent builder.
  *
  * <p>The client id and secret travel in headers only. We read each response as text and parse it
- * with our own mapper so money arrives as exact {@code BigDecimal}s. Never add {@code
- * /transactions/refresh} or {@code /accounts/balance/get} here.
+ * with our own mapper so money arrives as exact {@code BigDecimal}s. Forced refresh and
+ * live-balance endpoints are deliberately absent (see CLAUDE.md).
  */
 class PlaidClient {
 
