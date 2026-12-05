@@ -19,6 +19,9 @@ final class PlaidJson {
 
     record LinkTransactions(Integer daysRequested) {}
 
+    /** Update mode with {@code accountSelectionEnabled} lets the user pick more accounts. */
+    record LinkUpdate(Boolean accountSelectionEnabled) {}
+
     record LinkTokenCreateRequest(
             String clientName,
             String language,
@@ -26,11 +29,12 @@ final class PlaidJson {
             LinkUser user,
             List<String> products,
             List<String> requiredIfSupportedProducts,
-            List<String> optionalProducts,
+            List<String> additionalConsentedProducts,
             LinkTransactions transactions,
             String webhook,
             String redirectUri,
-            String accessToken) {}
+            String accessToken,
+            LinkUpdate update) {}
 
     record LinkTokenCreateResponse(String linkToken, String expiration, String requestId) {}
 
@@ -47,7 +51,12 @@ final class PlaidJson {
     record Item(
             String itemId, String institutionId, ItemError error, List<String> billedProducts) {}
 
-    record ItemGetResponse(Item item, String requestId) {}
+    /** ISO 8601 timestamps; null when the update never happened. */
+    record TransactionsStatus(String lastSuccessfulUpdate, String lastFailedUpdate) {}
+
+    record ItemStatus(TransactionsStatus transactions) {}
+
+    record ItemGetResponse(Item item, ItemStatus status, String requestId) {}
 
     record InstitutionsGetByIdRequest(String institutionId, List<String> countryCodes) {}
 

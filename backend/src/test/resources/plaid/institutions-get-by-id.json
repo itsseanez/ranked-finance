@@ -1,0 +1,8 @@
+{
+  "institution": {
+    "institution_id": "ins_109508",
+    "name": "First Platypus Bank",
+    "products": ["transactions", "liabilities"]
+  },
+  "request_id": "req-ins-1"
+}

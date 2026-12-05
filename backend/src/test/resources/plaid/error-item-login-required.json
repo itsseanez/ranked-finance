@@ -1,0 +1,7 @@
+{
+  "error_type": "ITEM_ERROR",
+  "error_code": "ITEM_LOGIN_REQUIRED",
+  "error_message": "made-up message",
+  "display_message": null,
+  "request_id": "req-err-2"
+}

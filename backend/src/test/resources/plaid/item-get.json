@@ -1,0 +1,15 @@
+{
+  "item": {
+    "item_id": "item-made-up-1",
+    "institution_id": "ins_109508",
+    "error": null,
+    "billed_products": ["liabilities", "transactions"]
+  },
+  "status": {
+    "transactions": {
+      "last_successful_update": "2026-12-04T09:30:00.000Z",
+      "last_failed_update": null
+    }
+  },
+  "request_id": "req-item-1"
+}
