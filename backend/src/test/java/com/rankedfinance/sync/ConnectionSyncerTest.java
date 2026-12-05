@@ -1,0 +1,455 @@
+package com.rankedfinance.sync;
+
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.Account;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Base64;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeoutException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The syncer opens and commits its own transactions, so these tests run outside a test transaction
+ * (NOT_SUPPORTED) and empty the tables after each test instead of rolling back.
+ */
+@JdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Import({
+    TestcontainersConfiguration.class,
+    ConnectionSyncerTest.Config.class,
+    ConnectionSyncer.class,
+    ConnectionRepository.class,
+    TransactionRepository.class,
+    AccountRepository.class,
+    UserRepository.class
+})
+class ConnectionSyncerTest {
+
+    /** 11:30 PM on Dec 5 in Los Angeles. */
+    static final Instant NOW = Instant.parse("2026-12-06T07:30:00Z");
+
+    static final LocalDate OWNER_TODAY = LocalDate.of(2026, 12, 5);
+    static final String SECRET = "access-sandbox-not-a-real-token";
+
+    @TestConfiguration
+    static class Config {
+        @Bean
+        Clock clock() {
+            return Clock.fixed(NOW, ZoneOffset.UTC);
+        }
+
+        @Bean
+        FakeDataProvider fakeDataProvider() {
+            return new FakeDataProvider();
+        }
+
+        @Bean
+        TokenCipher tokenCipher() {
+            byte[] key = new byte[32];
+            new SecureRandom().nextBytes(key);
+            return new AesGcmTokenCipher(
+                    new EncryptionProperties(Base64.getEncoder().encodeToString(key), 1));
+        }
+    }
+
+    @Autowired ConnectionSyncer syncer;
+    @Autowired FakeDataProvider fake;
+    @Autowired TokenCipher cipher;
+    @Autowired ConnectionRepository connections;
+    @Autowired AccountRepository accounts;
+    @Autowired TransactionRepository transactions;
+    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
+
+    UUID owner;
+    UUID connection;
+
+    @BeforeEach
+    void setUp() {
+        fake.reset();
+        owner = TestOwner.create(users);
+        users.updateTimeZone(owner, "America/Los_Angeles");
+        connection =
+                connections.insert(
+                        owner, "plaid", "item-1", "ins_1", "Test Bank", cipher.encrypt(SECRET));
+    }
+
+    @AfterEach
+    void cleanUp() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
+
+    static ProviderAccount checking(String balance) {
+        return account("acc-1", "Plaid Checking", AccountKind.CASH, true, "USD", balance);
+    }
+
+    static ProviderAccount account(
+            String id,
+            String name,
+            AccountKind kind,
+            boolean kindConfirmed,
+            String currency,
+            String balance) {
+        return new ProviderAccount(
+                id,
+                name,
+                "depository",
+                "checking",
+                kind,
+                kindConfirmed,
+                "0000",
+                currency,
+                new BigDecimal(balance),
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    static ProviderTransaction tx(String id, String accountId, boolean pending, String replaces) {
+        return new ProviderTransaction(
+                id,
+                accountId,
+                LocalDate.of(2026, 12, 4),
+                null,
+                new BigDecimal("-12.34"),
+                "USD",
+                pending,
+                replaces,
+                "Coffee",
+                "Cafe",
+                "FOOD_AND_DRINK/COFFEE");
+    }
+
+    static TransactionBatch added(String cursor, ProviderTransaction... added) {
+        return new TransactionBatch(List.of(added), List.of(), List.of(), cursor);
+    }
+
+    private Account onlyAccount() {
+        List<Account> all = accounts.findByConnection(owner, connection);
+        assertThat(all).hasSize(1);
+        return all.getFirst();
+    }
+
+    private List<StoredTransaction> storedTransactions() {
+        return transactions.findByAccount(owner, onlyAccount().id());
+    }
+
+    private int count(String table) {
+        return jdbc.sql("select count(*) from " + table + " where user_id = :u")
+                .param("u", owner)
+                .query(Integer.class)
+                .single();
+    }
+
+    private Connection reload() {
+        return connections.findById(owner, connection).orElseThrow();
+    }
+
+    @Test
+    void balanceIsDatedTodayInTheOwnersZone() {
+        fake.accounts = List.of(checking("110.00"));
+
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        Account account = onlyAccount();
+        assertThat(account.balanceAsOf()).isEqualTo(OWNER_TODAY);
+        assertThat(account.balance()).isEqualByComparingTo("110.00");
+        assertThat(account.institutionName()).isEqualTo("Test Bank");
+        assertThat(fake.secretsSeen).containsExactly(SECRET);
+    }
+
+    @Test
+    void secondSyncTheSameDayOverwritesTodaysSnapshot() {
+        fake.accounts = List.of(checking("110.00"));
+        syncer.sync(owner, connection);
+        fake.accounts = List.of(checking("120.00"));
+
+        syncer.sync(owner, connection);
+
+        assertThat(count("balance_snapshots")).isEqualTo(1);
+        assertThat(onlyAccount().balance()).isEqualByComparingTo("120.00");
+    }
+
+    @Test
+    void postedTransactionReplacesPending() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("pending-1", "acc-1", true, null));
+        syncer.sync(owner, connection);
+        fake.batch = added("c2", tx("posted-1", "acc-1", false, "pending-1"));
+
+        syncer.sync(owner, connection);
+
+        assertThat(storedTransactions())
+                .singleElement()
+                .satisfies(
+                        t -> {
+                            assertThat(t.providerTransactionId()).isEqualTo("posted-1");
+                            assertThat(t.pending()).isFalse();
+                        });
+    }
+
+    @Test
+    void removedTransactionsAreDeleted() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null), tx("t-2", "acc-1", false, null));
+        syncer.sync(owner, connection);
+        fake.batch = new TransactionBatch(List.of(), List.of(), List.of("t-1"), "c2");
+
+        syncer.sync(owner, connection);
+
+        assertThat(storedTransactions())
+                .extracting(StoredTransaction::providerTransactionId)
+                .containsExactly("t-2");
+    }
+
+    @Test
+    void replayedBatchIsHarmless() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch =
+                new TransactionBatch(
+                        List.of(tx("t-1", "acc-1", false, null)),
+                        List.of(tx("t-2", "acc-1", false, "pending-9")),
+                        List.of("t-gone"),
+                        "c1");
+
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(storedTransactions())
+                .extracting(StoredTransaction::providerTransactionId)
+                .containsExactlyInAnyOrder("t-1", "t-2");
+        assertThat(count("balance_snapshots")).isEqualTo(1);
+    }
+
+    @Test
+    void failedRunChangesNothing() {
+        Instant earlier = Instant.parse("2026-12-01T00:00:00Z");
+        connections.saveSyncResult(owner, connection, "c0", earlier);
+        connections.setStatus(owner, connection, "needs_reconnect");
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+        fake.syncFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
+
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.UNAVAILABLE);
+
+        assertThat(fake.listAccountsCalls).hasValue(1);
+        assertThat(accounts.findByConnection(owner, connection)).isEmpty();
+        assertThat(count("balance_snapshots")).isZero();
+        assertThat(count("transactions")).isZero();
+        Connection after = reload();
+        assertThat(after.syncCursor()).isEqualTo("c0");
+        assertThat(after.status()).isEqualTo("needs_reconnect");
+        assertThat(after.lastSuccessfulUpdate()).isEqualTo(earlier);
+    }
+
+    @Test
+    void loginRequiredMarksNeedsReconnect() {
+        fake.listAccountsFailure = new ProviderException(ProviderException.Kind.LOGIN_REQUIRED);
+
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.LOGIN_REQUIRED);
+
+        assertThat(reload().status()).isEqualTo("needs_reconnect");
+    }
+
+    @Test
+    void revokedMarksRevoked() {
+        fake.listAccountsFailure = new ProviderException(ProviderException.Kind.REVOKED);
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.REVOKED);
+        assertThat(reload().status()).isEqualTo("revoked");
+
+        // A connection the provider no longer knows can't be repaired either.
+        connections.setStatus(owner, connection, "active");
+        fake.listAccountsFailure = new ProviderException(ProviderException.Kind.NOT_FOUND);
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.REVOKED);
+        assertThat(reload().status()).isEqualTo("revoked");
+    }
+
+    @Test
+    void unavailableLeavesTheStatusAlone() {
+        fake.listAccountsFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.UNAVAILABLE);
+        assertThat(reload().status()).isEqualTo("active");
+
+        fake.listAccountsFailure = new ProviderException(ProviderException.Kind.FAILED);
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.FAILED);
+        assertThat(reload().status()).isEqualTo("active");
+    }
+
+    @Test
+    void successClearsNeedsReconnectAndTheDisconnectDate() {
+        connections.setStatus(owner, connection, "needs_reconnect");
+        connections.setDisconnectAt(owner, connection, Instant.parse("2026-12-20T00:00:00Z"));
+        fake.batch = FakeDataProvider.emptyBatch("c1");
+
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        Connection after = reload();
+        assertThat(after.status()).isEqualTo("active");
+        assertThat(after.disconnectAt()).isNull();
+        assertThat(after.syncCursor()).isEqualTo("c1");
+        assertThat(after.lastSuccessfulUpdate()).isEqualTo(fake.lastSuccessfulUpdate);
+    }
+
+    @Test
+    void unknownUpdateTimeKeepsThePreviousOne() {
+        Instant earlier = Instant.parse("2026-12-01T00:00:00Z");
+        connections.saveSyncResult(owner, connection, "c0", earlier);
+        fake.lastSuccessfulUpdate = null;
+
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(reload().lastSuccessfulUpdate()).isEqualTo(earlier);
+    }
+
+    @Test
+    void ownerNameAndKindSurviveASync() {
+        fake.accounts =
+                List.of(
+                        account(
+                                "acc-1",
+                                "Plaid Brokerage",
+                                AccountKind.INVESTMENT,
+                                false,
+                                "USD",
+                                "500.00"));
+        syncer.sync(owner, connection);
+        Account first = onlyAccount();
+        accounts.update(
+                owner,
+                first.id(),
+                "My Brokerage",
+                first.institutionName(),
+                first.mask(),
+                first.apr(),
+                first.minimumPayment(),
+                first.updateReminder(),
+                first.hidden());
+        accounts.setKindByOwner(owner, first.id(), AccountKind.RETIREMENT);
+
+        syncer.sync(owner, connection);
+
+        Account after = onlyAccount();
+        assertThat(after.name()).isEqualTo("My Brokerage");
+        assertThat(after.kind()).isEqualTo(AccountKind.RETIREMENT);
+        assertThat(after.kindConfirmed()).isTrue();
+    }
+
+    @Test
+    void transactionsForASkippedAccountAreIgnored() {
+        fake.accounts =
+                List.of(
+                        checking("110.00"),
+                        account("acc-cad", "Loonie", AccountKind.CASH, true, "CAD", "50.00"));
+        fake.batch =
+                added("c1", tx("t-1", "acc-1", false, null), tx("t-2", "acc-cad", false, null));
+
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(onlyAccount().providerAccountId()).isEqualTo("acc-1");
+        assertThat(count("transactions")).isEqualTo(1);
+    }
+
+    @Test
+    void missingAccountIsClosedAndReturningOneReopened() {
+        fake.accounts = List.of(checking("110.00"));
+        syncer.sync(owner, connection);
+        fake.accounts = List.of();
+
+        syncer.sync(owner, connection);
+        Account closed = onlyAccount();
+        assertThat(closed.closedOn()).isEqualTo(OWNER_TODAY);
+        assertThat(closed.closedByProvider()).isTrue();
+
+        fake.accounts = List.of(checking("115.00"));
+        syncer.sync(owner, connection);
+        Account reopened = onlyAccount();
+        assertThat(reopened.closedOn()).isNull();
+        assertThat(reopened.closedByProvider()).isFalse();
+        assertThat(reopened.balance()).isEqualByComparingTo("115.00");
+    }
+
+    @Test
+    void removedOrMissingConnectionIsNotSynced() {
+        connections.setStatus(owner, connection, "removed");
+
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.REMOVED);
+        assertThat(syncer.sync(owner, UUID.randomUUID())).isEqualTo(SyncOutcome.REMOVED);
+        assertThat(syncer.importAccounts(owner, connection)).isEqualTo(SyncOutcome.REMOVED);
+        assertThat(fake.listAccountsCalls).hasValue(0);
+    }
+
+    @Test
+    void importAccountsLeavesTransactionsForTheFullSync() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+
+        assertThat(syncer.importAccounts(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(onlyAccount().balance()).isEqualByComparingTo("110.00");
+        assertThat(fake.cursorsSeen).isEmpty();
+        assertThat(count("transactions")).isZero();
+        assertThat(reload().syncCursor()).isNull();
+    }
+
+    @Test
+    void secondSyncWaitsForTheFirst() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        fake.blockFirstListAccounts(entered, release);
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = FakeDataProvider.emptyBatch("c1");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<SyncOutcome> first = pool.submit(() -> syncer.sync(owner, connection));
+            assertThat(entered.await(10, SECONDS)).isTrue();
+
+            Future<SyncOutcome> second = pool.submit(() -> syncer.sync(owner, connection));
+            // The first sync holds the row lock, so the second waits before calling the provider.
+            assertThatThrownBy(() -> second.get(500, MILLISECONDS))
+                    .isInstanceOf(TimeoutException.class);
+            assertThat(fake.listAccountsCalls).hasValue(1);
+
+            release.countDown();
+            assertThat(first.get(10, SECONDS)).isEqualTo(SyncOutcome.SYNCED);
+            assertThat(second.get(10, SECONDS)).isEqualTo(SyncOutcome.SYNCED);
+            assertThat(fake.cursorsSeen).containsExactly(null, "c1");
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+}

@@ -113,6 +113,7 @@ public class ConnectionRepository {
                 .optional();
     }
 
+    /** A null update time is stored as unknown. */
     public void saveSyncResult(UUID userId, UUID id, String cursor, Instant lastSuccessfulUpdate) {
         jdbcClient
                 .sql(
@@ -125,7 +126,9 @@ public class ConnectionRepository {
                 .param("id", id)
                 .param("userId", userId)
                 .param("cursor", cursor)
-                .param("updated", Timestamp.from(lastSuccessfulUpdate))
+                .param(
+                        "updated",
+                        lastSuccessfulUpdate == null ? null : Timestamp.from(lastSuccessfulUpdate))
                 .update();
     }
 
