@@ -1,9 +1,11 @@
 package com.rankedfinance.accounts;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.sync.ConnectionRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
@@ -164,5 +166,52 @@ class AccountMergeTest {
 
         assertThat(accounts.findById(owner, manual).orElseThrow().apr())
                 .isEqualByComparingTo("24.50");
+    }
+
+    @Test
+    void selfMergeIsRejectedAndKeepsTheAccount() {
+        UUID linked = linked(AccountKind.CASH, null);
+        accounts.upsertSnapshot(owner, linked, LocalDate.of(2026, 12, 5), new BigDecimal("30.00"));
+
+        assertThatThrownBy(() -> merge.mergeLinkedIntoManual(owner, linked, linked))
+                .isInstanceOf(ApiException.class);
+
+        assertThat(accounts.findById(owner, linked)).isPresent();
+        assertThat(count("select count(*) from balance_snapshots where account_id = :id", linked))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void aProviderAccountAsTheTargetIsRejected() {
+        UUID linked = linked(AccountKind.CASH, null);
+        UUID otherConnection =
+                connections.insert(owner, "plaid", "item-2", "ins_2", "Bank 2", new byte[] {1});
+        UUID target =
+                accounts.insertLinked(
+                        owner,
+                        new NewLinkedAccount(
+                                otherConnection,
+                                "acc-2",
+                                "Other",
+                                "Bank 2",
+                                "9999",
+                                "depository",
+                                "checking",
+                                AccountKind.CASH,
+                                true,
+                                "USD",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null));
+
+        assertThatThrownBy(() -> merge.mergeLinkedIntoManual(owner, linked, target))
+                .isInstanceOf(ApiException.class);
+
+        assertThat(accounts.findById(owner, target).orElseThrow().providerAccountId())
+                .isEqualTo("acc-2");
+        assertThat(accounts.findById(owner, linked)).isPresent();
     }
 }

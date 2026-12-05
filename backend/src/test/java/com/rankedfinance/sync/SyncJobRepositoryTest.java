@@ -14,6 +14,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -111,7 +112,7 @@ class SyncJobRepositoryTest {
                             pool.submit(() -> claimHoldingTransaction(bothClaimed)));
             long winners = 0;
             for (Future<Optional<SyncJob>> f : results) {
-                if (f.get().isPresent()) {
+                if (f.get(10, TimeUnit.SECONDS).isPresent()) {
                     winners++;
                 }
             }
@@ -130,7 +131,9 @@ class SyncJobRepositoryTest {
                             Optional<SyncJob> job = jobs.claimNext(NOW);
                             bothClaimed.countDown();
                             try {
-                                bothClaimed.await();
+                                if (!bothClaimed.await(5, TimeUnit.SECONDS)) {
+                                    throw new IllegalStateException("other worker never claimed");
+                                }
                             } catch (InterruptedException e) {
                                 Thread.currentThread().interrupt();
                             }

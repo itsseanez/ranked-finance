@@ -1,6 +1,9 @@
 package com.rankedfinance.accounts;
 
+import com.rankedfinance.errors.ApiException;
+import com.rankedfinance.errors.ErrorCode;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -36,6 +39,29 @@ public class AccountMerge {
     // @Transactional wraps the four steps in one BEGIN/COMMIT: any failure rolls all of them back.
     @Transactional
     public void mergeLinkedIntoManual(UUID userId, UUID linkedId, UUID manualId) {
+        if (linkedId.equals(manualId)) {
+            throw new ApiException(ErrorCode.CONFLICT, "An account can't be merged into itself.");
+        }
+        // Lock both rows for this user so the checks below still hold while we merge.
+        List<String> sources =
+                jdbcClient
+                        .sql(
+                                "select source from accounts where user_id = :userId "
+                                        + "and id in (:linkedId, :manualId) order by id for update")
+                        .param("userId", userId)
+                        .param("linkedId", linkedId)
+                        .param("manualId", manualId)
+                        .query(String.class)
+                        .list();
+        if (sources.size() != 2) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "Account not found.");
+        }
+        String linkedSource = sourceOf(userId, linkedId);
+        String manualSource = sourceOf(userId, manualId);
+        if (!"provider".equals(linkedSource) || !"manual".equals(manualSource)) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT, "Only a linked account can merge into a manual one.");
+        }
         // 1. Transactions follow the manual account.
         jdbcClient
                 .sql(
@@ -95,9 +121,10 @@ public class AccountMerge {
                 .param("linkedId", linkedId)
                 .param("userId", userId)
                 .update();
-        jdbcClient
-                .sql(
-                        """
+        int updated =
+                jdbcClient
+                        .sql(
+                                """
                         update accounts
                         set connection_id = :connectionId, provider_account_id = :providerAccountId,
                             mask = :mask, raw_type = :rawType, raw_subtype = :rawSubtype,
@@ -110,19 +137,31 @@ public class AccountMerge {
                             source = 'provider', possible_duplicate_of = null
                         where id = :manualId and user_id = :userId
                         """)
-                .param("connectionId", linked.connectionId())
-                .param("providerAccountId", linked.providerAccountId())
-                .param("mask", linked.mask())
-                .param("rawType", linked.rawType())
-                .param("rawSubtype", linked.rawSubtype())
-                .param("institution", linked.institution())
-                .param("apr", linked.apr())
-                .param("minimumPayment", linked.minimumPayment())
-                .param("lastStatementBalance", linked.lastStatementBalance())
-                .param("lastPaymentAmount", linked.lastPaymentAmount())
-                .param("lastStatementInterest", linked.lastStatementInterest())
-                .param("manualId", manualId)
+                        .param("connectionId", linked.connectionId())
+                        .param("providerAccountId", linked.providerAccountId())
+                        .param("mask", linked.mask())
+                        .param("rawType", linked.rawType())
+                        .param("rawSubtype", linked.rawSubtype())
+                        .param("institution", linked.institution())
+                        .param("apr", linked.apr())
+                        .param("minimumPayment", linked.minimumPayment())
+                        .param("lastStatementBalance", linked.lastStatementBalance())
+                        .param("lastPaymentAmount", linked.lastPaymentAmount())
+                        .param("lastStatementInterest", linked.lastStatementInterest())
+                        .param("manualId", manualId)
+                        .param("userId", userId)
+                        .update();
+        if (updated != 1) {
+            throw new IllegalStateException("Merge target vanished; rolling back.");
+        }
+    }
+
+    private String sourceOf(UUID userId, UUID id) {
+        return jdbcClient
+                .sql("select source from accounts where id = :id and user_id = :userId")
+                .param("id", id)
                 .param("userId", userId)
-                .update();
+                .query(String.class)
+                .single();
     }
 }
