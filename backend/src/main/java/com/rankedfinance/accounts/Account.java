@@ -13,7 +13,7 @@ public record Account(
         AccountSource source,
         String name,
         String institutionName,
-        String last4,
+        String mask,
         AccountKind kind,
         String currency,
         BigDecimal apr,

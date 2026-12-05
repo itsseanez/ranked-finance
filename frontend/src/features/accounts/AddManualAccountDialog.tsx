@@ -32,6 +32,7 @@ export function AddManualAccountDialog({ onClose }: { onClose: () => void }) {
   const [institution, setInstitution] = useState("");
   const [kind, setKind] = useState("cash");
   const [balance, setBalance] = useState("");
+  const [mask, setMask] = useState("");
   const [apr, setApr] = useState("");
   const [minimumPayment, setMinimumPayment] = useState("");
   const [reminder, setReminder] = useState("monthly");
@@ -80,6 +81,7 @@ export function AddManualAccountDialog({ onClose }: { onClose: () => void }) {
     return {
       name: name.trim(),
       institutionName: institution.trim() || undefined,
+      mask: mask.trim() || undefined,
       kind,
       balance: amount,
       apr: isDebt ? cleanApr(apr) : undefined,
@@ -185,6 +187,23 @@ export function AddManualAccountDialog({ onClose }: { onClose: () => void }) {
               className={inputClass}
               value={institution}
               onChange={(e) => setInstitution(e.target.value)}
+              autoComplete="off"
+            />
+          )}
+        </Field>
+        <Field
+          label={text.form.last4}
+          hint={text.form.last4Hint}
+          error={errors.mask}
+        >
+          {(props) => (
+            <input
+              {...props}
+              className={inputClass}
+              value={mask}
+              onChange={(e) => setMask(e.target.value)}
+              inputMode="numeric"
+              maxLength={4}
               autoComplete="off"
             />
           )}

@@ -40,6 +40,7 @@ class AccountRepositoryTest {
                 new NewManualAccount(
                         "Checking",
                         "Credit Union",
+                        null,
                         AccountKind.CASH,
                         "USD",
                         null,
@@ -114,11 +115,30 @@ class AccountRepositoryTest {
                                         new NewManualAccount(
                                                 "Card",
                                                 null,
+                                                null,
                                                 AccountKind.DEBT,
                                                 "USD",
                                                 null,
                                                 null,
                                                 UpdateReminder.MONTHLY)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private NewManualAccount withMask(String mask) {
+        return new NewManualAccount(
+                "Card", "Bank", mask, AccountKind.CASH, "USD", null, null, UpdateReminder.MONTHLY);
+    }
+
+    @Test
+    void letterMaskIsStored() {
+        UUID id = accounts.insertManual(owner, withMask("ab12"));
+
+        assertThat(accounts.findById(owner, id).orElseThrow().mask()).isEqualTo("ab12");
+    }
+
+    @Test
+    void fiveCharacterMaskIsRejected() {
+        assertThatThrownBy(() -> accounts.insertManual(owner, withMask("12345")))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -142,6 +162,7 @@ class AccountRepositoryTest {
                 id,
                 "Savings",
                 "Bank",
+                "4321",
                 new BigDecimal("4.250"),
                 new BigDecimal("25.00"),
                 UpdateReminder.NEVER,
@@ -151,6 +172,7 @@ class AccountRepositoryTest {
         Account account = accounts.findById(owner, id).orElseThrow();
         assertThat(account.name()).isEqualTo("Savings");
         assertThat(account.institutionName()).isEqualTo("Bank");
+        assertThat(account.mask()).isEqualTo("4321");
         assertThat(account.apr()).isEqualByComparingTo("4.25");
         assertThat(account.minimumPayment()).isEqualByComparingTo("25.00");
         assertThat(account.updateReminder()).isEqualTo(UpdateReminder.NEVER);

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 public record CreateManualAccountRequest(
         @NotBlank String name,
         String institutionName,
+        String mask,
         @NotNull String kind,
         @NotNull String balance,
         String apr,

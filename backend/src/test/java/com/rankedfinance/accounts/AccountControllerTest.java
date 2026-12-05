@@ -133,6 +133,21 @@ class AccountControllerTest {
     }
 
     @Test
+    void manualMaskMustBeFourDigits() throws Exception {
+        send(
+                        post("/api/v1/accounts/manual"),
+                        "{\"name\":\"X\",\"kind\":\"cash\",\"balance\":\"1\",\"mask\":\"12a4\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("mask"));
+        send(
+                        post("/api/v1/accounts/manual"),
+                        "{\"name\":\"X\",\"kind\":\"cash\",\"balance\":\"1\",\"mask\":\"1234\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mask").value("1234"));
+    }
+
+    @Test
     void aprOutsideZeroToOneHundredIsRejected() throws Exception {
         send(post("/api/v1/accounts/manual"), createJson("Card", "debt", "500", "100.5"))
                 .andExpect(status().isBadRequest())

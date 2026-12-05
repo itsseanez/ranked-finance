@@ -9,6 +9,7 @@ public record AccountResponse(
         String source,
         String name,
         String institutionName,
+        String mask,
         String kind,
         String currency,
         String balance,

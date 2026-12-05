@@ -37,6 +37,7 @@ export function EditAccountDialog({
   const isDebt = account.kind === "debt";
   const [name, setName] = useState(account.name ?? "");
   const [institution, setInstitution] = useState(account.institutionName ?? "");
+  const [mask, setMask] = useState(account.mask ?? "");
   const [apr, setApr] = useState(account.apr ?? "");
   const [minimumPayment, setMinimumPayment] = useState(
     plainAmount(account.minimumPayment),
@@ -59,6 +60,8 @@ export function EditAccountDialog({
       institutionName: institution.trim(),
       updateReminder: reminder,
     };
+    // A linked account's mask comes from the provider.
+    if (account.source === "manual") changes.mask = mask.trim();
     if (isDebt) {
       if (!cleanApr(apr)) {
         setErrors({ apr: text.form.aprRequired });
@@ -133,6 +136,25 @@ export function EditAccountDialog({
                 />
               )}
             </Field>
+            {account.source === "manual" && (
+              <Field
+                label={text.form.last4}
+                hint={text.form.last4Hint}
+                error={errors.mask}
+              >
+                {(props) => (
+                  <input
+                    {...props}
+                    className={inputClass}
+                    value={mask}
+                    onChange={(e) => setMask(e.target.value)}
+                    inputMode="numeric"
+                    maxLength={4}
+                    autoComplete="off"
+                  />
+                )}
+              </Field>
+            )}
             {isDebt && (
               <>
                 <Field label={text.form.apr} error={errors.apr}>

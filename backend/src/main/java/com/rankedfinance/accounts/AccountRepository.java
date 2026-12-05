@@ -20,7 +20,7 @@ public class AccountRepository {
     // per-item .find() in JS, but done in SQL. The count is a second scalar subquery.
     private static final String SELECT =
             """
-            select a.id, a.source, a.name, a.institution_name, a.last4, a.kind, a.currency, a.apr,
+            select a.id, a.source, a.name, a.institution_name, a.mask, a.kind, a.currency, a.apr,
                    a.minimum_payment, a.update_reminder, a.hidden, a.closed_on,
                    latest.balance, latest.date as balance_as_of,
                    -- Capped at 2: delete only needs 0, 1, or more, so never count all history.
@@ -49,7 +49,7 @@ public class AccountRepository {
                         fromDb(AccountSource.class, rs.getString("source")),
                         rs.getString("name"),
                         rs.getString("institution_name"),
-                        rs.getString("last4"),
+                        rs.getString("mask"),
                         fromDb(AccountKind.class, rs.getString("kind")),
                         rs.getString("currency"),
                         rs.getBigDecimal("apr"),
@@ -99,15 +99,16 @@ public class AccountRepository {
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, user_id, source, name, institution_name, kind,
-                                              currency, apr, minimum_payment, update_reminder)
-                        values (:id, :userId, 'manual', :name, :institutionName, :kind,
-                                :currency, :apr, :minimumPayment, :updateReminder)
+                        insert into accounts (id, user_id, source, name, institution_name, mask,
+                                              kind, currency, apr, minimum_payment, update_reminder)
+                        values (:id, :userId, 'manual', :name, :institutionName, :mask,
+                                :kind, :currency, :apr, :minimumPayment, :updateReminder)
                         """)
                 .param("id", id)
                 .param("userId", userId)
                 .param("name", account.name())
                 .param("institutionName", account.institutionName())
+                .param("mask", account.mask())
                 .param("kind", toDb(account.kind()))
                 .param("currency", account.currency())
                 .param("apr", account.apr())
@@ -140,6 +141,7 @@ public class AccountRepository {
             UUID id,
             String name,
             String institutionName,
+            String mask,
             BigDecimal apr,
             BigDecimal minimumPayment,
             UpdateReminder reminder,
@@ -148,7 +150,7 @@ public class AccountRepository {
                 .sql(
                         """
                         update accounts
-                        set name = :name, institution_name = :institutionName, apr = :apr,
+                        set name = :name, institution_name = :institutionName, mask = :mask, apr = :apr,
                             minimum_payment = :minimumPayment, update_reminder = :reminder,
                             hidden = :hidden
                         where id = :id and user_id = :userId
@@ -157,6 +159,7 @@ public class AccountRepository {
                 .param("userId", userId)
                 .param("name", name)
                 .param("institutionName", institutionName)
+                .param("mask", mask)
                 .param("apr", apr)
                 .param("minimumPayment", minimumPayment)
                 .param("reminder", toDb(reminder))

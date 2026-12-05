@@ -4,6 +4,7 @@ package com.rankedfinance.accounts;
 public record UpdateAccountRequest(
         String name,
         String institutionName,
+        String mask,
         String apr,
         String minimumPayment,
         String updateReminder,

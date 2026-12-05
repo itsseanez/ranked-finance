@@ -23,18 +23,35 @@ public final class DuplicateAccountMatcher {
         if (a.kind() != b.kind() || a.closedOn() != null || b.closedOn() != null) {
             return false;
         }
-        if (hasInstitutionAndLast4(a) && hasInstitutionAndLast4(b)) {
-            return normalize(a.institutionName()).equals(normalize(b.institutionName()))
-                    && a.last4().equals(b.last4());
+        boolean aLinked = a.source() == AccountSource.PROVIDER;
+        boolean bLinked = b.source() == AccountSource.PROVIDER;
+        if (aLinked && bLinked) {
+            // Duplicate Items are caught before the token exchange, not here.
+            return false;
+        }
+        if (aLinked || bLinked) {
+            // Institution and kind are enough; masks only have to agree when both exist.
+            return sameInstitution(a, b)
+                    && (!hasMask(a) || !hasMask(b) || a.mask().equals(b.mask()));
+        }
+        if (hasInstitution(a) && hasInstitution(b) && hasMask(a) && hasMask(b)) {
+            return sameInstitution(a, b) && a.mask().equals(b.mask());
         }
         return a.source() == AccountSource.MANUAL
                 && b.source() == AccountSource.MANUAL
                 && normalize(a.name()).equals(normalize(b.name()));
     }
 
-    private static boolean hasInstitutionAndLast4(Account account) {
-        return !normalize(account.institutionName()).isEmpty()
-                && account.last4() != null
-                && !account.last4().isBlank();
+    private static boolean hasInstitution(Account account) {
+        return !normalize(account.institutionName()).isEmpty();
+    }
+
+    private static boolean sameInstitution(Account a, Account b) {
+        return hasInstitution(a)
+                && normalize(a.institutionName()).equals(normalize(b.institutionName()));
+    }
+
+    private static boolean hasMask(Account account) {
+        return account.mask() != null && !account.mask().isBlank();
     }
 }

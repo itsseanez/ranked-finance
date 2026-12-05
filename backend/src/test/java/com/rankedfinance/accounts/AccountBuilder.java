@@ -9,7 +9,7 @@ public final class AccountBuilder {
     private AccountSource source = AccountSource.MANUAL;
     private String name = "Checking";
     private String institutionName = null;
-    private String last4 = null;
+    private String mask = null;
     private AccountKind kind = AccountKind.CASH;
     private UpdateReminder reminder = UpdateReminder.MONTHLY;
     private boolean hidden = false;
@@ -37,8 +37,8 @@ public final class AccountBuilder {
         return this;
     }
 
-    public AccountBuilder last4(String v) {
-        last4 = v;
+    public AccountBuilder mask(String v) {
+        mask = v;
         return this;
     }
 
@@ -80,7 +80,7 @@ public final class AccountBuilder {
                 source,
                 name,
                 institutionName,
-                last4,
+                mask,
                 kind,
                 "USD",
                 null,

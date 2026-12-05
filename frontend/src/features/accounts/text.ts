@@ -67,6 +67,9 @@ export const text = {
   form: {
     name: "Account name",
     institution: "Institution (optional)",
+    last4: "Last 4 (optional)",
+    last4Hint:
+      "The last 4 digits of the account number. Helps spot duplicates.",
     institutionHint: "Accounts at the same institution share a card.",
     kind: "Type",
     balance: "Balance today",

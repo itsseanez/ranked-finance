@@ -60,7 +60,7 @@ public class AccountService {
                         AccountSource.MANUAL,
                         request.name(),
                         request.institutionName(),
-                        null,
+                        parseMask(request.mask()),
                         parseKind(request.kind()),
                         users.homeCurrency(userId),
                         null,
@@ -82,6 +82,7 @@ public class AccountService {
     public AccountResponse createManual(UUID userId, CreateManualAccountRequest request) {
         checkName("name", request.name());
         checkName("institutionName", request.institutionName());
+        String mask = parseMask(request.mask());
         AccountKind kind = parseKind(request.kind());
         BigDecimal balance = parseMoney("balance", request.balance());
         if (kind != AccountKind.CASH && balance.signum() < 0) {
@@ -102,6 +103,7 @@ public class AccountService {
                         new NewManualAccount(
                                 request.name().strip(),
                                 blankToNull(request.institutionName()),
+                                mask,
                                 kind,
                                 users.homeCurrency(userId),
                                 apr,
@@ -138,6 +140,7 @@ public class AccountService {
             name = request.name().strip();
         }
         checkName("institutionName", request.institutionName());
+        String mask = request.mask() == null ? account.mask() : parseMask(request.mask());
         BigDecimal apr = request.apr() == null ? account.apr() : parseApr(request.apr());
         if (account.kind() == AccountKind.DEBT
                 && account.source() == AccountSource.MANUAL
@@ -151,6 +154,7 @@ public class AccountService {
                 request.institutionName() == null
                         ? account.institutionName()
                         : blankToNull(request.institutionName()),
+                mask,
                 apr,
                 request.minimumPayment() == null
                         ? account.minimumPayment()
@@ -218,6 +222,7 @@ public class AccountService {
                 lower(a.source()),
                 a.name(),
                 a.institutionName(),
+                a.mask(),
                 lower(a.kind()),
                 a.currency(),
                 money(a.balance()),
@@ -260,6 +265,20 @@ public class AccountService {
         if (value.chars().anyMatch(Character::isISOControl)) {
             throw ApiException.invalidField(field, "Remove the control characters.");
         }
+    }
+
+    private static final Pattern MANUAL_MASK = Pattern.compile("\\d{4}");
+
+    /** A manual account's mask is the last 4 digits the user typed; blank means none. */
+    private static String parseMask(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String stripped = text.strip();
+        if (!MANUAL_MASK.matcher(stripped).matches()) {
+            throw ApiException.invalidField("mask", "Enter exactly 4 digits.");
+        }
+        return stripped;
     }
 
     private static AccountKind parseKind(String value) {

@@ -196,6 +196,7 @@ export interface components {
             source?: string;
             name?: string;
             institutionName?: string;
+            mask?: string;
             kind?: string;
             currency?: string;
             balance?: string;
@@ -220,6 +221,7 @@ export interface components {
         CreateManualAccountRequest: {
             name: string;
             institutionName?: string;
+            mask?: string;
             kind: string;
             balance: string;
             apr?: string;
@@ -234,6 +236,7 @@ export interface components {
         UpdateAccountRequest: {
             name?: string;
             institutionName?: string;
+            mask?: string;
             apr?: string;
             minimumPayment?: string;
             updateReminder?: string;
