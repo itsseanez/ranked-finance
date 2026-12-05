@@ -1,0 +1,202 @@
+package com.rankedfinance.sync;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** Every method takes the user id first and scopes its SQL to it, except the two noted below. */
+@Repository
+public class ConnectionRepository {
+
+    private static final String SELECT =
+            """
+            select id, user_id, provider, external_id, institution_id, institution_name,
+                   encrypted_credential, status, sync_cursor, last_successful_update, disconnect_at,
+                   new_accounts_available, last_sync_attempt_at
+            from connections
+            """;
+
+    private static final RowMapper<Connection> ROW_MAPPER =
+            (rs, rowNum) ->
+                    new Connection(
+                            rs.getObject("id", UUID.class),
+                            rs.getObject("user_id", UUID.class),
+                            rs.getString("provider"),
+                            rs.getString("external_id"),
+                            rs.getString("institution_id"),
+                            rs.getString("institution_name"),
+                            rs.getBytes("encrypted_credential"),
+                            rs.getString("status"),
+                            rs.getString("sync_cursor"),
+                            instant(rs.getTimestamp("last_successful_update")),
+                            instant(rs.getTimestamp("disconnect_at")),
+                            rs.getBoolean("new_accounts_available"),
+                            instant(rs.getTimestamp("last_sync_attempt_at")));
+
+    private static Instant instant(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toInstant();
+    }
+
+    private final JdbcClient jdbcClient;
+
+    public ConnectionRepository(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    public UUID insert(
+            UUID userId,
+            String provider,
+            String externalId,
+            String institutionId,
+            String institutionName,
+            byte[] encryptedCredential) {
+        UUID id = UUID.randomUUID();
+        jdbcClient
+                .sql(
+                        """
+                        insert into connections (id, user_id, provider, external_id, institution_id,
+                                                 institution_name, encrypted_credential)
+                        values (:id, :userId, :provider, :externalId, :institutionId,
+                                :institutionName, :credential)
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("provider", provider)
+                .param("externalId", externalId)
+                .param("institutionId", institutionId)
+                .param("institutionName", institutionName)
+                .param("credential", encryptedCredential)
+                .update();
+        return id;
+    }
+
+    public List<Connection> findAll(UUID userId) {
+        return jdbcClient
+                .sql(SELECT + " where user_id = :userId order by created_at, id")
+                .param("userId", userId)
+                .query(ROW_MAPPER)
+                .list();
+    }
+
+    public Optional<Connection> findById(UUID userId, UUID id) {
+        return jdbcClient
+                .sql(SELECT + " where user_id = :userId and id = :id")
+                .param("userId", userId)
+                .param("id", id)
+                .query(ROW_MAPPER)
+                .optional();
+    }
+
+    /** No user id on purpose: a webhook carries only the provider's own id for the connection. */
+    public Optional<Connection> findByExternalId(String provider, String externalId) {
+        return jdbcClient
+                .sql(SELECT + " where provider = :provider and external_id = :externalId")
+                .param("provider", provider)
+                .param("externalId", externalId)
+                .query(ROW_MAPPER)
+                .optional();
+    }
+
+    // "for update" locks the row until the surrounding transaction ends, so two syncs of the same
+    // connection queue up instead of running at once.
+    public Optional<Connection> lockForSync(UUID userId, UUID id) {
+        return jdbcClient
+                .sql(SELECT + " where user_id = :userId and id = :id for update")
+                .param("userId", userId)
+                .param("id", id)
+                .query(ROW_MAPPER)
+                .optional();
+    }
+
+    public void saveSyncResult(UUID userId, UUID id, String cursor, Instant lastSuccessfulUpdate) {
+        jdbcClient
+                .sql(
+                        """
+                        update connections
+                        set sync_cursor = :cursor, last_successful_update = :updated,
+                            status = 'active', disconnect_at = null
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("cursor", cursor)
+                .param("updated", Timestamp.from(lastSuccessfulUpdate))
+                .update();
+    }
+
+    public void setStatus(UUID userId, UUID id, String status) {
+        jdbcClient
+                .sql("update connections set status = :status where id = :id and user_id = :userId")
+                .param("id", id)
+                .param("userId", userId)
+                .param("status", status)
+                .update();
+    }
+
+    public void setDisconnectAt(UUID userId, UUID id, Instant disconnectAt) {
+        jdbcClient
+                .sql(
+                        "update connections set disconnect_at = :at where id = :id and user_id = :userId")
+                .param("id", id)
+                .param("userId", userId)
+                .param("at", disconnectAt == null ? null : Timestamp.from(disconnectAt))
+                .update();
+    }
+
+    public void setNewAccountsAvailable(UUID userId, UUID id, boolean available) {
+        jdbcClient
+                .sql(
+                        """
+                        update connections set new_accounts_available = :available
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("available", available)
+                .update();
+    }
+
+    public void markSyncAttempt(UUID userId, UUID id, Instant attemptedAt) {
+        jdbcClient
+                .sql(
+                        """
+                        update connections set last_sync_attempt_at = :at
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("at", Timestamp.from(attemptedAt))
+                .update();
+    }
+
+    /** Every row counts, removed ones included: Plaid's Trial plan limits lifetime connections. */
+    public int countAll(UUID userId, String provider) {
+        return jdbcClient
+                .sql(
+                        "select count(*) from connections where user_id = :userId and provider = :provider")
+                .param("userId", userId)
+                .param("provider", provider)
+                .query(Integer.class)
+                .single();
+    }
+
+    /** Across all users, for the daily catch-up job. */
+    public List<Connection> dueForCatchUp(Instant attemptedBefore) {
+        return jdbcClient
+                .sql(
+                        SELECT
+                                + """
+                                 where status in ('active', 'needs_reconnect')
+                                   and (last_sync_attempt_at is null or last_sync_attempt_at < :cutoff)
+                                 order by created_at, id
+                                """)
+                .param("cutoff", Timestamp.from(attemptedBefore))
+                .query(ROW_MAPPER)
+                .list();
+    }
+}

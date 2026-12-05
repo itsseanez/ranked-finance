@@ -23,4 +23,12 @@ public record Account(
         LocalDate closedOn,
         BigDecimal balance,
         LocalDate balanceAsOf,
-        int snapshotCount) {}
+        int snapshotCount,
+        UUID connectionId,
+        String connectionStatus,
+        String providerAccountId,
+        boolean kindConfirmed,
+        boolean kindSetByOwner,
+        boolean closedByProvider,
+        UUID possibleDuplicateOf,
+        String possibleDuplicateName) {}

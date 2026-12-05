@@ -22,6 +22,9 @@ public class AccountRepository {
             """
             select a.id, a.source, a.name, a.institution_name, a.mask, a.kind, a.currency, a.apr,
                    a.minimum_payment, a.update_reminder, a.hidden, a.closed_on,
+                   a.connection_id, c.status as connection_status, a.provider_account_id,
+                   a.kind_confirmed, a.kind_set_by_owner, a.closed_by_provider,
+                   a.possible_duplicate_of, dup.name as possible_duplicate_name,
                    latest.balance, latest.date as balance_as_of,
                    -- Capped at 2: delete only needs 0, 1, or more, so never count all history.
                    (select count(*) from (
@@ -30,6 +33,8 @@ public class AccountRepository {
                        limit 2
                    ) x) as snapshot_count
             from accounts a
+            left join connections c on c.id = a.connection_id
+            left join accounts dup on dup.id = a.possible_duplicate_of and dup.user_id = :userId
             left join lateral (
                 select s.balance, s.date from balance_snapshots s
                 where s.account_id = a.id
@@ -59,7 +64,15 @@ public class AccountRepository {
                         closedOn == null ? null : closedOn.toLocalDate(),
                         rs.getBigDecimal("balance"),
                         balanceAsOf == null ? null : balanceAsOf.toLocalDate(),
-                        rs.getInt("snapshot_count"));
+                        rs.getInt("snapshot_count"),
+                        rs.getObject("connection_id", UUID.class),
+                        rs.getString("connection_status"),
+                        rs.getString("provider_account_id"),
+                        rs.getBoolean("kind_confirmed"),
+                        rs.getBoolean("kind_set_by_owner"),
+                        rs.getBoolean("closed_by_provider"),
+                        rs.getObject("possible_duplicate_of", UUID.class),
+                        rs.getString("possible_duplicate_name"));
             };
 
     private final JdbcClient jdbcClient;
@@ -174,6 +187,186 @@ public class AccountRepository {
                 .param("id", id)
                 .param("userId", userId)
                 .param("closedOn", closedOnOrNull)
+                .update();
+    }
+
+    public Optional<Account> findByProviderAccount(
+            UUID userId, UUID connectionId, String providerAccountId) {
+        return jdbcClient
+                .sql(
+                        SELECT
+                                + " and a.connection_id = :connectionId"
+                                + " and a.provider_account_id = :providerAccountId")
+                .param("userId", userId)
+                .param("connectionId", connectionId)
+                .param("providerAccountId", providerAccountId)
+                .query(ROW_MAPPER)
+                .optional();
+    }
+
+    public List<Account> findByConnection(UUID userId, UUID connectionId) {
+        return jdbcClient
+                .sql(SELECT + " and a.connection_id = :connectionId order by a.created_at, a.id")
+                .param("userId", userId)
+                .param("connectionId", connectionId)
+                .query(ROW_MAPPER)
+                .list();
+    }
+
+    public UUID insertLinked(UUID userId, NewLinkedAccount account) {
+        UUID id = UUID.randomUUID();
+        jdbcClient
+                .sql(
+                        """
+                        insert into accounts (id, user_id, connection_id, source, name, institution_name,
+                                              mask, kind, kind_confirmed, currency, apr, minimum_payment,
+                                              provider_account_id, raw_type, raw_subtype,
+                                              possible_duplicate_of, last_statement_balance,
+                                              last_payment_amount, last_statement_interest)
+                        values (:id, :userId, :connectionId, 'provider', :name, :institutionName,
+                                :mask, :kind, :kindConfirmed, :currency, :apr, :minimumPayment,
+                                :providerAccountId, :rawType, :rawSubtype,
+                                :possibleDuplicateOf, :lastStatementBalance,
+                                :lastPaymentAmount, :lastStatementInterest)
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("connectionId", account.connectionId())
+                .param("name", account.name())
+                .param("institutionName", account.institutionName())
+                .param("mask", account.mask())
+                .param("kind", toDb(account.kind()))
+                .param("kindConfirmed", account.kindConfirmed())
+                .param("currency", account.currency())
+                .param("apr", account.apr())
+                .param("minimumPayment", account.minimumPayment())
+                .param("providerAccountId", account.providerAccountId())
+                .param("rawType", account.rawType())
+                .param("rawSubtype", account.rawSubtype())
+                .param("possibleDuplicateOf", account.possibleDuplicateOf())
+                .param("lastStatementBalance", account.lastStatementBalance())
+                .param("lastPaymentAmount", account.lastPaymentAmount())
+                .param("lastStatementInterest", account.lastStatementInterest())
+                .update();
+        return id;
+    }
+
+    // coalesce(:x, column) keeps the current value when the update carries null for that field.
+    public void updateLinked(UUID userId, UUID id, LinkedAccountUpdate u) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts
+                        set mask = :mask, raw_type = :rawType, raw_subtype = :rawSubtype,
+                            kind = coalesce(:kind, kind),
+                            kind_confirmed = coalesce(:kindConfirmed, kind_confirmed),
+                            apr = coalesce(:apr, apr),
+                            minimum_payment = coalesce(:minimumPayment, minimum_payment),
+                            last_statement_balance = coalesce(:lastStatementBalance, last_statement_balance),
+                            last_payment_amount = coalesce(:lastPaymentAmount, last_payment_amount),
+                            last_statement_interest = coalesce(:lastStatementInterest, last_statement_interest)
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("mask", u.mask())
+                .param("rawType", u.rawType())
+                .param("rawSubtype", u.rawSubtype())
+                .param("kind", u.kindOrNull() == null ? null : toDb(u.kindOrNull()))
+                .param("kindConfirmed", u.kindConfirmedOrNull())
+                .param("apr", u.aprOrNull())
+                .param("minimumPayment", u.minimumPaymentOrNull())
+                .param("lastStatementBalance", u.lastStatementBalanceOrNull())
+                .param("lastPaymentAmount", u.lastPaymentAmountOrNull())
+                .param("lastStatementInterest", u.lastStatementInterestOrNull())
+                .update();
+    }
+
+    public List<ConnectionFlags> connectionFlags(UUID userId) {
+        return jdbcClient
+                .sql(
+                        """
+                        select status, disconnect_at is not null as disconnect_soon,
+                               new_accounts_available
+                        from connections
+                        where user_id = :userId and status <> 'removed'
+                        order by created_at, id
+                        """)
+                .param("userId", userId)
+                .query(
+                        (rs, rowNum) ->
+                                new ConnectionFlags(
+                                        rs.getString("status"),
+                                        rs.getBoolean("disconnect_soon"),
+                                        rs.getBoolean("new_accounts_available")))
+                .list();
+    }
+
+    public void setPossibleDuplicateOf(UUID userId, UUID id, UUID duplicateOfOrNull) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts set possible_duplicate_of = :duplicateOf
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("duplicateOf", duplicateOfOrNull)
+                .update();
+    }
+
+    public void closeByProvider(UUID userId, UUID id, LocalDate closedOn) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts set closed_on = :closedOn, closed_by_provider = true
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("closedOn", closedOn)
+                .update();
+    }
+
+    public void reopenByProvider(UUID userId, UUID id) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts set closed_on = null, closed_by_provider = false
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .update();
+    }
+
+    /** Detaches a linked account from its connection; balance and history stay. */
+    public void convertToManual(UUID userId, UUID id) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts
+                        set source = 'manual', connection_id = null, provider_account_id = null,
+                            closed_on = null, closed_by_provider = false,
+                            update_reminder = 'monthly'
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .update();
+    }
+
+    public void setKindByOwner(UUID userId, UUID id, AccountKind kind) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts
+                        set kind = :kind, kind_set_by_owner = true, kind_confirmed = true
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("kind", toDb(kind))
                 .update();
     }
 

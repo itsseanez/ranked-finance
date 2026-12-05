@@ -1,0 +1,164 @@
+package com.rankedfinance.sync;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.user.UserRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+// Not rolled back by the test framework: the two-worker test needs committed rows that other
+// threads can see, so every test commits and @AfterEach empties the tables.
+@JdbcTest
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({
+    TestcontainersConfiguration.class,
+    SyncJobRepository.class,
+    ConnectionRepository.class,
+    UserRepository.class
+})
+class SyncJobRepositoryTest {
+
+    static final Instant NOW = Instant.parse("2026-12-05T10:00:00Z");
+
+    @Autowired SyncJobRepository jobs;
+    @Autowired ConnectionRepository connections;
+    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
+    @Autowired PlatformTransactionManager txManager;
+
+    UUID owner;
+    UUID connectionId;
+
+    @BeforeEach
+    void setUp() {
+        owner = TestOwner.create(users);
+        connectionId =
+                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+    }
+
+    @AfterEach
+    void cleanUp() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
+
+    private int rows(String state) {
+        return jdbc.sql("select count(*) from sync_jobs where state = :s")
+                .param("s", state)
+                .query(Integer.class)
+                .single();
+    }
+
+    @Test
+    void burstOfEnqueuesQueuesOneJob() {
+        jobs.enqueue(owner, connectionId, NOW);
+        jobs.enqueue(owner, connectionId, NOW);
+        jobs.enqueue(owner, connectionId, NOW);
+
+        assertThat(rows("queued")).isEqualTo(1);
+    }
+
+    @Test
+    void aRunningJobDoesNotBlockANewQueuedOne() {
+        jobs.enqueue(owner, connectionId, NOW);
+        SyncJob running = jobs.claimNext(NOW).orElseThrow();
+        assertThat(running.connectionId()).isEqualTo(connectionId);
+
+        jobs.enqueue(owner, connectionId, NOW);
+
+        assertThat(rows("running")).isEqualTo(1);
+        assertThat(rows("queued")).isEqualTo(1);
+    }
+
+    @Test
+    void jobIsNotClaimedBeforeItsRunAfter() {
+        jobs.enqueue(owner, connectionId, NOW.plusSeconds(60));
+
+        assertThat(jobs.claimNext(NOW)).isEmpty();
+        assertThat(jobs.claimNext(NOW.plusSeconds(60))).isPresent();
+    }
+
+    @Test
+    void twoWorkersNeverClaimTheSameJob() throws Exception {
+        jobs.enqueue(owner, connectionId, NOW);
+        CountDownLatch bothClaimed = new CountDownLatch(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Optional<SyncJob>>> results =
+                    List.of(
+                            pool.submit(() -> claimHoldingTransaction(bothClaimed)),
+                            pool.submit(() -> claimHoldingTransaction(bothClaimed)));
+            long winners = 0;
+            for (Future<Optional<SyncJob>> f : results) {
+                if (f.get().isPresent()) {
+                    winners++;
+                }
+            }
+            assertThat(winners).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    // Each worker claims inside its own open transaction and keeps it open until both have tried,
+    // so the second really does run while the first still holds the row lock.
+    private Optional<SyncJob> claimHoldingTransaction(CountDownLatch bothClaimed) {
+        return new TransactionTemplate(txManager)
+                .execute(
+                        status -> {
+                            Optional<SyncJob> job = jobs.claimNext(NOW);
+                            bothClaimed.countDown();
+                            try {
+                                bothClaimed.await();
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                            return job;
+                        });
+    }
+
+    @Test
+    void retryFailCompleteAndResetRunning() {
+        jobs.enqueue(owner, connectionId, NOW);
+        SyncJob job = jobs.claimNext(NOW).orElseThrow();
+        assertThat(job.attempts()).isZero();
+
+        jobs.retry(job.id(), 1, NOW.plusSeconds(30), "boom");
+        assertThat(rows("queued")).isEqualTo(1);
+        SyncJob again = jobs.claimNext(NOW.plusSeconds(30)).orElseThrow();
+        assertThat(again.attempts()).isEqualTo(1);
+
+        assertThat(jobs.resetRunning()).isEqualTo(1);
+        assertThat(rows("queued")).isEqualTo(1);
+
+        SyncJob third = jobs.claimNext(NOW.plusSeconds(60)).orElseThrow();
+        jobs.fail(third.id(), 2, "gave up");
+        assertThat(rows("failed")).isEqualTo(1);
+
+        jobs.enqueue(owner, connectionId, NOW);
+        SyncJob last = jobs.claimNext(NOW).orElseThrow();
+        jobs.complete(last.id());
+        assertThat(rows("running")).isZero();
+    }
+}

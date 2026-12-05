@@ -70,7 +70,15 @@ public class AccountService {
                         null,
                         null,
                         null,
-                        0);
+                        0,
+                        null,
+                        null,
+                        null,
+                        true,
+                        false,
+                        false,
+                        null,
+                        null);
         return DuplicateAccountMatcher.matches(candidate, accounts.findAll(userId)).stream()
                 .map(a -> new AccountMatch(a.id(), a.name()))
                 .toList();

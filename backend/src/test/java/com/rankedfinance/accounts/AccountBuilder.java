@@ -90,6 +90,14 @@ public final class AccountBuilder {
                 closedOn,
                 balance,
                 balanceAsOf,
-                snapshotCount);
+                snapshotCount,
+                null,
+                null,
+                null,
+                true,
+                false,
+                false,
+                null,
+                null);
     }
 }
