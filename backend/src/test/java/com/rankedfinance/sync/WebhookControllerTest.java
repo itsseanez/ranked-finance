@@ -1,0 +1,187 @@
+package com.rankedfinance.sync;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.user.UserRepository;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** No session and no CSRF token anywhere: the signature is the only credential. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({TestcontainersConfiguration.class, WebhookControllerTest.Config.class})
+@ExtendWith(OutputCaptureExtension.class)
+class WebhookControllerTest {
+
+    static final String URL = "/api/v1/webhooks/plaid";
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class Config {
+        @org.springframework.context.annotation.Bean
+        FakeDataProvider fakeDataProvider() {
+            return new FakeDataProvider();
+        }
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired FakeDataProvider fake;
+    @Autowired ConnectionRepository connections;
+    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
+
+    UUID owner;
+    UUID connection;
+
+    @BeforeEach
+    void setUp() {
+        fake.reset();
+        owner = TestOwner.create(users);
+        connection =
+                connections.insert(
+                        owner, "plaid", "item-secret-1", "ins_1", "Bank", new byte[] {1});
+    }
+
+    @AfterEach
+    void cleanUp() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
+
+    long queuedJobs() {
+        return jdbc.sql("select count(*) from sync_jobs where state = 'queued'")
+                .query(Long.class)
+                .single();
+    }
+
+    @Test
+    void unsignedWebhookIs401() throws Exception {
+        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.error").value("unauthenticated"))
+                .andExpect(jsonPath("$.detail").value("Webhook signature is not valid."));
+        assertThat(queuedJobs()).isZero();
+    }
+
+    @Test
+    void webhookNeedsNoSessionOrCsrf() throws Exception {
+        fake.webhookResult = Optional.of(new ProviderEvent.Ignored("test"));
+
+        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(content().string(""));
+    }
+
+    @Test
+    void webhookForAnUnknownItemIsOkAndIgnored(CapturedOutput output) throws Exception {
+        fake.webhookResult = Optional.of(new ProviderEvent.SyncAvailable("item-never-seen-xyz"));
+
+        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        assertThat(queuedJobs()).isZero();
+        assertThat(output.getAll())
+                .contains("Webhook for an unknown connection ignored")
+                .doesNotContain("item-never-seen-xyz");
+    }
+
+    @Test
+    void aMissingItemIdIsTreatedAsUnknown() throws Exception {
+        fake.webhookResult = Optional.of(new ProviderEvent.SyncAvailable(null));
+
+        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        assertThat(queuedJobs()).isZero();
+    }
+
+    @Test
+    void syncWebhookQueuesOneJob() throws Exception {
+        fake.webhookResult = Optional.of(new ProviderEvent.SyncAvailable("item-secret-1"));
+
+        for (int i = 0; i < 3; i++) {
+            mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isOk());
+        }
+
+        assertThat(queuedJobs()).isEqualTo(1);
+    }
+
+    @Test
+    void loginRequiredWebhookFlagsTheConnection() throws Exception {
+        fake.webhookResult = Optional.of(new ProviderEvent.LoginRequired("item-secret-1"));
+
+        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        assertThat(connections.findById(owner, connection).orElseThrow().status())
+                .isEqualTo("needs_reconnect");
+    }
+
+    @Test
+    void revokedAndNewAccountsWebhooksUpdateTheConnection() throws Exception {
+        fake.webhookResult = Optional.of(new ProviderEvent.NewAccountsAvailable("item-secret-1"));
+        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+        assertThat(connections.findById(owner, connection).orElseThrow().newAccountsAvailable())
+                .isTrue();
+
+        fake.webhookResult = Optional.of(new ProviderEvent.Revoked("item-secret-1"));
+        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+        assertThat(connections.findById(owner, connection).orElseThrow().status())
+                .isEqualTo("revoked");
+    }
+
+    @Test
+    void disconnectSoonStoresTheDate() throws Exception {
+        Instant at = Instant.parse("2027-01-15T00:00:00Z");
+        fake.webhookResult = Optional.of(new ProviderEvent.DisconnectSoon("item-secret-1", at));
+
+        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        assertThat(connections.findById(owner, connection).orElseThrow().disconnectAt())
+                .isEqualTo(at);
+    }
+
+    @Test
+    void aVerifiedBodyThatIsNotJsonIs400() throws Exception {
+        fake.webhookFailure = new IllegalArgumentException("not json");
+
+        mvc.perform(post(URL).content("nope").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"));
+    }
+
+    @Test
+    void oversizedBodyIs400() throws Exception {
+        fake.webhookResult = Optional.of(new ProviderEvent.Ignored("test"));
+        byte[] big = new byte[65_537];
+        java.util.Arrays.fill(big, (byte) 'a');
+
+        mvc.perform(post(URL).content(big).contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"));
+    }
+}

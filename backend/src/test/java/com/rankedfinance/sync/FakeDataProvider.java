@@ -25,6 +25,12 @@ public class FakeDataProvider implements DataProvider {
     public volatile ProviderException listAccountsFailure;
     public volatile ProviderException syncFailure;
 
+    /** What {@link #parseWebhook} answers; empty means the signature didn't verify. */
+    public volatile Optional<ProviderEvent> webhookResult = Optional.empty();
+
+    /** When set, {@link #parseWebhook} throws it (a verified body that isn't JSON). */
+    public volatile RuntimeException webhookFailure;
+
     /** Every cursor {@link #syncTransactions} was called with, in order (null for the first). */
     public final List<String> cursorsSeen = new CopyOnWriteArrayList<>();
 
@@ -42,6 +48,8 @@ public class FakeDataProvider implements DataProvider {
         lastSuccessfulUpdate = Instant.parse("2026-12-06T07:00:00Z");
         listAccountsFailure = null;
         syncFailure = null;
+        webhookResult = Optional.empty();
+        webhookFailure = null;
         cursorsSeen.clear();
         secretsSeen.clear();
         listAccountsCalls.set(0);
@@ -117,6 +125,9 @@ public class FakeDataProvider implements DataProvider {
 
     @Override
     public Optional<ProviderEvent> parseWebhook(byte[] rawBody, Map<String, String> headers) {
-        return Optional.empty();
+        if (webhookFailure != null) {
+            throw webhookFailure;
+        }
+        return webhookResult;
     }
 }

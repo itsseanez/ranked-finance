@@ -25,3 +25,4 @@ To add one, copy [template.md](template.md) to the next number. Don't rewrite an
 | [0017](0017-money-as-decimal-strings.md) | Money crosses the API as decimal strings | Accepted |
 | [0018](0018-plaid-over-http.md) | Call Plaid over HTTP with `RestClient`, not the Plaid Java SDK | Accepted |
 | [0019](0019-amount-sign-convention.md) | Positive amounts mean money in | Accepted |
+| [0020](0020-sync-jobs.md) | Sync jobs in Postgres, queued by webhooks and an hourly catch-up | Accepted |

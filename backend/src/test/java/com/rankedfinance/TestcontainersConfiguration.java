@@ -40,6 +40,8 @@ public class TestcontainersConfiguration {
             registry.add("spring.datasource.password", () -> APP_ROLE);
             registry.add("spring.flyway.user", () -> OWNER);
             registry.add("spring.flyway.password", () -> OWNER);
+            // Tests call the sync worker's methods themselves; no background threads (ADR 0020).
+            registry.add("app.sync.worker-enabled", () -> "false");
         };
     }
 }
