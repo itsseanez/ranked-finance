@@ -4,7 +4,11 @@ import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import java.math.BigDecimal;
 import java.util.Optional;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
@@ -17,12 +21,27 @@ import tools.jackson.databind.json.JsonMapper;
  * RentCast's value estimate (GET /avm/value). RentCast covers US addresses. The key goes in a
  * header only; neither it nor the address is logged or put in an error message.
  *
- * <p>{@code @ConditionalOnExpression} creates this bean only when the key is non-blank (an unset
+ * <p>{@code @Conditional(KeySet.class)} creates this bean only when the key is non-blank (an unset
  * environment variable binds as an empty string), like a feature flag read from the environment.
  */
 @Component
-@ConditionalOnExpression("!'${app.rentcast.api-key:}'.isBlank()")
+@Conditional(RentCastPropertyValuer.KeySet.class)
 public class RentCastPropertyValuer implements PropertyValuer {
+
+    /**
+     * True when {@code app.rentcast.api-key} holds a non-blank value. It reads the key as a plain
+     * value, never as part of an expression, so no character in it can break startup or end up in
+     * an error message.
+     */
+    static class KeySet implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            return Binder.get(context.getEnvironment())
+                    .bind("app.rentcast.api-key", String.class)
+                    .map(key -> !key.isBlank())
+                    .orElse(false);
+        }
+    }
 
     static final String UNAVAILABLE = "The home value lookup isn't available right now.";
 
