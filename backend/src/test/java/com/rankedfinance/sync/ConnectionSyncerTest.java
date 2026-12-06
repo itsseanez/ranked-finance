@@ -368,11 +368,16 @@ class ConnectionSyncerTest {
         syncer.sync(owner, connection);
 
         assertThat(
-                        jdbc.sql("select count(*) from monthly_totals where user_id = :u")
+                        jdbc.sql(
+                                        """
+                                        select c.key || '=' || m.amount from monthly_totals m
+                                        join categories c on c.id = m.category_id
+                                        where m.user_id = :u
+                                        """)
                                 .param("u", owner)
-                                .query(Integer.class)
-                                .single())
-                .isEqualTo(1);
+                                .query(String.class)
+                                .list())
+                .containsExactly("food.restaurants=-12.34");
     }
 
     // Plaid can send a transaction with neither currency code; it is in its account's currency.

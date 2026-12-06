@@ -241,4 +241,30 @@ class MonthlyTotalsRepositoryTest {
         assertThat(totals.summary(owner, NOV))
                 .isEqualTo(new SpendingAndIncome(new BigDecimal("0.00"), new BigDecimal("0.00")));
     }
+
+    @Test
+    void recomputeUsesAnIndexOnTransactions() {
+        for (int i = 0; i < 400; i++) {
+            add(
+                    checking,
+                    LocalDate.of(2020 + i % 6, 1 + i % 12, 1 + i % 28),
+                    "-1.00",
+                    "food.groceries",
+                    false);
+        }
+        jdbc.sql("analyze transactions").update();
+        // Tiny tables can make a seq scan the cheaper plan, so rule it out to prove the filter can
+        // use an index (a function on the date column would not).
+        jdbc.sql("set local enable_seqscan = off").update();
+        var query =
+                jdbc.sql("explain " + MonthlyTotalsRepository.insertSql(1))
+                        .param("userId", owner)
+                        .param("s0", java.sql.Date.valueOf("2026-11-01"))
+                        .param("e0", java.sql.Date.valueOf("2026-12-01"));
+        String plan = String.join("\n", query.query(String.class).list());
+
+        // The date range itself must be in an index condition, not just the user id.
+        assertThat(plan).contains("Index Cond").containsPattern("Index Cond:.*date >=");
+        assertThat(plan).doesNotContain("Seq Scan on transactions t");
+    }
 }

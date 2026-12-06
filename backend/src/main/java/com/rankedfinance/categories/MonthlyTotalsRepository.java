@@ -51,28 +51,43 @@ public class MonthlyTotalsRepository {
         // their transactions move to the manual account on merge.
         // A row with no category (one that slipped past the pipeline) counts as Uncategorized
         // rather than being dropped silently.
-        jdbcClient
-                .sql(
-                        """
-                        insert into monthly_totals (user_id, month, category_id, amount)
-                        select t.user_id,
-                               date_trunc('month', t.date)::date,
-                               coalesce(t.category_id,
-                                        (select id from categories where key = 'uncategorized')),
-                               sum(t.amount)
-                        from transactions t
-                        join accounts a on a.id = t.account_id and a.user_id = t.user_id
-                        where t.user_id = :userId
-                          and date_trunc('month', t.date)::date in (:months)
-                          and t.pending = false
-                          and not exists (
-                              select 1 from transactions c where c.parent_transaction_id = t.id)
-                          and not (a.closed_on is not null and t.date > a.closed_on)
-                        group by 1, 2, 3
-                        """)
-                .param("userId", userId)
-                .param("months", firsts)
-                .update();
+        List<YearMonth> ordered = months.stream().sorted().toList();
+        var insert = jdbcClient.sql(insertSql(ordered.size())).param("userId", userId);
+        for (int i = 0; i < ordered.size(); i++) {
+            insert = insert.param("s" + i, Date.valueOf(ordered.get(i).atDay(1)));
+            insert = insert.param("e" + i, Date.valueOf(ordered.get(i).plusMonths(1).atDay(1)));
+        }
+        insert.update();
+    }
+
+    // The month filter is a range on the raw date column (one range per month) so Postgres can use
+    // the (user_id, date) index; date_trunc appears only in the select and group by.
+    static String insertSql(int monthCount) {
+        StringBuilder ranges = new StringBuilder();
+        for (int i = 0; i < monthCount; i++) {
+            if (i > 0) {
+                ranges.append(" or ");
+            }
+            ranges.append("(t.date >= :s%d and t.date < :e%d)".formatted(i, i));
+        }
+        return """
+                insert into monthly_totals (user_id, month, category_id, amount)
+                select t.user_id,
+                       date_trunc('month', t.date)::date,
+                       coalesce(t.category_id,
+                                (select id from categories where key = 'uncategorized')),
+                       sum(t.amount)
+                from transactions t
+                join accounts a on a.id = t.account_id and a.user_id = t.user_id
+                where t.user_id = :userId
+                  and (%s)
+                  and t.pending = false
+                  and not exists (
+                      select 1 from transactions c where c.parent_transaction_id = t.id)
+                  and not (a.closed_on is not null and t.date > a.closed_on)
+                group by 1, 2, 3
+                """
+                .formatted(ranges);
     }
 
     public List<MonthTotal> forMonth(UUID userId, YearMonth month) {
