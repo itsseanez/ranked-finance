@@ -141,6 +141,39 @@ class SyncJobRepositoryTest {
                         });
     }
 
+    // Plaid often sends a webhook while the first sync runs, so a running and a queued job for one
+    // connection can coexist. Requeueing the running one must not break the one-queued index.
+    @Test
+    void retryWhileAnotherJobIsQueuedKeepsOneQueued() {
+        jobs.enqueue(owner, connectionId, NOW);
+        SyncJob running = jobs.claimNext(NOW).orElseThrow();
+        jobs.enqueue(owner, connectionId, NOW);
+
+        jobs.retry(running.id(), 1, NOW.plusSeconds(60), "unavailable");
+
+        assertThat(rows("running")).isZero();
+        assertThat(rows("queued")).isEqualTo(1);
+        // The queued job waits for the backoff too, so a failing provider isn't hit straight away.
+        assertThat(
+                        jdbc.sql("select run_after from sync_jobs where state = 'queued'")
+                                .query(java.sql.Timestamp.class)
+                                .single()
+                                .toInstant())
+                .isEqualTo(NOW.plusSeconds(60));
+    }
+
+    @Test
+    void resetRunningWhileAnotherJobIsQueuedKeepsOneQueued() {
+        jobs.enqueue(owner, connectionId, NOW);
+        jobs.claimNext(NOW).orElseThrow();
+        jobs.enqueue(owner, connectionId, NOW);
+
+        jobs.resetRunning();
+
+        assertThat(rows("running")).isZero();
+        assertThat(rows("queued")).isEqualTo(1);
+    }
+
     @Test
     void retryFailCompleteAndResetRunning() {
         jobs.enqueue(owner, connectionId, NOW);

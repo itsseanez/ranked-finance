@@ -53,7 +53,12 @@ public class SyncWorker {
     }
 
     private void run(SyncJob job) {
-        connections.markSyncAttempt(job.userId(), job.connectionId(), clock.instant());
+        try {
+            connections.markSyncAttempt(job.userId(), job.connectionId(), clock.instant());
+        } catch (RuntimeException e) {
+            // Only the catch-up timing uses this, so the sync still runs.
+            log.warn("Could not record a sync attempt");
+        }
         SyncOutcome outcome;
         try {
             outcome = syncer.sync(job.userId(), job.connectionId());
@@ -63,10 +68,16 @@ public class SyncWorker {
             log.warn("Sync job failed unexpectedly");
             outcome = SyncOutcome.FAILED;
         }
-        switch (outcome) {
-            case SYNCED, LOGIN_REQUIRED, REVOKED, REMOVED -> jobs.complete(job.id());
-            case UNAVAILABLE -> retryOrGiveUp(job, "unavailable");
-            case FAILED -> retryOrGiveUp(job, "failed");
+        try {
+            switch (outcome) {
+                case SYNCED, LOGIN_REQUIRED, REVOKED, REMOVED -> jobs.complete(job.id());
+                case UNAVAILABLE -> retryOrGiveUp(job, "unavailable");
+                case FAILED -> retryOrGiveUp(job, "failed");
+            }
+        } catch (RuntimeException e) {
+            // The job stays 'running' and goes back to the queue at the next startup; the other
+            // jobs still run.
+            log.warn("Could not update a sync job");
         }
     }
 
@@ -88,10 +99,21 @@ public class SyncWorker {
         }
     }
 
-    /** Jobs a crashed process left 'running' go back to the queue, then missed syncs are queued. */
+    /**
+     * Jobs a crashed process left 'running' go back to the queue, then missed syncs are queued. A
+     * database error here is logged and swallowed: it must never stop the app from starting.
+     */
     public void onStartup() {
-        jobs.resetRunning();
-        catchUp();
+        try {
+            jobs.resetRunning();
+        } catch (RuntimeException e) {
+            log.warn("Could not requeue sync jobs left running");
+        }
+        try {
+            catchUp();
+        } catch (RuntimeException e) {
+            log.warn("Could not queue catch-up syncs");
+        }
     }
 
     /** Queues every connection nobody has tried to sync for a day (a missed webhook). */

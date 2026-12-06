@@ -12,6 +12,11 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -138,6 +143,42 @@ class SyncWorkerTest {
 
         assertThat(jobRows())
                 .containsExactly(new JobRow("queued", 1, NOW.plus(Duration.ofMinutes(1))));
+    }
+
+    @Test
+    void aFailingJobWithAQueuedSiblingLeavesOneQueuedJob() throws Exception {
+        fake.listAccountsFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        fake.blockFirstListAccounts(entered, release);
+        jobs.enqueue(owner, connection, NOW);
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> draining = pool.submit(worker::drain);
+            assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+            // A webhook arrives while the first sync runs.
+            jobs.enqueue(owner, connection, NOW.plus(Duration.ofHours(1)));
+            release.countDown();
+            draining.get(10, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(jobRows())
+                .containsExactly(new JobRow("queued", 0, NOW.plus(Duration.ofHours(1))));
+    }
+
+    @Test
+    void startupWithAQueuedSiblingLeavesOneQueuedJob() {
+        jobs.enqueue(owner, connection, NOW);
+        jdbc.sql("update sync_jobs set state = 'running'").update();
+        jobs.enqueue(owner, connection, NOW);
+
+        worker.onStartup();
+
+        assertThat(jdbc.sql("select state from sync_jobs").query(String.class).list())
+                .containsExactly("queued");
     }
 
     @Test

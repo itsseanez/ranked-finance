@@ -102,11 +102,13 @@ public class ConnectionRepository {
                 .optional();
     }
 
-    // "for update" locks the row until the surrounding transaction ends, so two syncs of the same
-    // connection queue up instead of running at once.
+    // "for no key update" locks the row until the surrounding transaction ends, so two syncs of the
+    // same connection queue up instead of running at once. It is the weaker row lock on purpose: it
+    // still blocks another sync, but not an insert that only references the row (a webhook queueing
+    // a sync job), so webhooks answer straight away while a sync runs.
     public Optional<Connection> lockForSync(UUID userId, UUID id) {
         return jdbcClient
-                .sql(SELECT + " where user_id = :userId and id = :id for update")
+                .sql(SELECT + " where user_id = :userId and id = :id for no key update")
                 .param("userId", userId)
                 .param("id", id)
                 .query(ROW_MAPPER)

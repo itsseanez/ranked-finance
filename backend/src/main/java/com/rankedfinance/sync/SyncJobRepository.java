@@ -63,14 +63,27 @@ public class SyncJobRepository {
         jdbcClient.sql("delete from sync_jobs where id = :id").param("id", jobId).update();
     }
 
+    /**
+     * Puts a running job back in the queue. A webhook may have queued another job for the same
+     * connection while this one ran, and only one queued job per connection is allowed, so the
+     * running row is deleted and re-inserted with "on conflict": when a queued job already exists,
+     * that one stays and takes the later of the two start times. One statement, so it's atomic.
+     */
     public void retry(UUID jobId, int attempts, Instant runAfter, String error) {
         jdbcClient
                 .sql(
                         """
-                        update sync_jobs
-                        set state = 'queued', attempts = :attempts, run_after = :runAfter,
-                            last_error = :error
-                        where id = :id
+                        with gone as (
+                            delete from sync_jobs where id = :id and state = 'running'
+                            returning user_id, connection_id, created_at)
+                        insert into sync_jobs
+                            (id, user_id, connection_id, state, attempts, run_after, last_error,
+                             created_at)
+                        select :id, user_id, connection_id, 'queued', :attempts, :runAfter, :error,
+                               created_at
+                        from gone
+                        on conflict (connection_id) where state = 'queued'
+                        do update set run_after = greatest(sync_jobs.run_after, excluded.run_after)
                         """)
                 .param("id", jobId)
                 .param("attempts", attempts)
@@ -92,10 +105,27 @@ public class SyncJobRepository {
                 .update();
     }
 
-    /** At startup: jobs left 'running' by a crashed process go back to the queue. */
+    /**
+     * At startup: jobs left 'running' by a crashed process go back to the queue. A connection that
+     * already has a queued job keeps just that one (the same delete and re-insert as {@link
+     * #retry}). Returns how many jobs were requeued.
+     */
     public int resetRunning() {
         return jdbcClient
-                .sql("update sync_jobs set state = 'queued' where state = 'running'")
+                .sql(
+                        """
+                        with gone as (
+                            delete from sync_jobs where state = 'running'
+                            returning id, user_id, connection_id, attempts, run_after, last_error,
+                                      created_at)
+                        insert into sync_jobs
+                            (id, user_id, connection_id, state, attempts, run_after, last_error,
+                             created_at)
+                        select id, user_id, connection_id, 'queued', attempts, run_after,
+                               last_error, created_at
+                        from gone
+                        on conflict (connection_id) where state = 'queued' do nothing
+                        """)
                 .update();
     }
 }

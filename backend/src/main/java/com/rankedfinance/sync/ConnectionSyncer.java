@@ -25,9 +25,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Runs one full sync of a connection: accounts, balances, and transactions, all or nothing.
  *
  * <p>Each run happens inside one database transaction that starts by locking the connection's row
- * ({@code select ... for update}), so a second sync of the same connection waits until the first
- * commits and then starts from the cursor the first one saved. A {@link ProviderException} rolls
- * the whole run back; only then, in a fresh transaction, is the connection's status changed.
+ * ({@code select ... for no key update}), so a second sync of the same connection waits until the
+ * first commits and then starts from the cursor the first one saved. A {@link ProviderException}
+ * rolls the whole run back; only then, in a fresh transaction, is the connection's status changed.
  */
 @Service
 public class ConnectionSyncer {
