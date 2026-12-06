@@ -10,7 +10,7 @@ import { formatAmount, formatDate } from "@/features/money/format";
 import { text } from "@/features/money/text";
 import { messageFor } from "@/lib/errors";
 
-/** Group keys and "uncategorized" can't be set by hand, so only leaf categories are options. */
+/** Only leaf categories are options; the API already leaves Uncategorized out (it can't be set). */
 export function UncategorizedRow({
   row,
   categories,

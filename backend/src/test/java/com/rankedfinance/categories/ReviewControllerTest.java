@@ -320,16 +320,77 @@ class ReviewControllerTest {
         String body =
                 fetch("/api/v1/review/transfers")
                         .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.length()").value(1))
-                        .andExpect(jsonPath("$[0].out.id").value(out.toString()))
-                        .andExpect(jsonPath("$[0].out.accountName").value("Checking"))
-                        .andExpect(jsonPath("$[0].candidates[0].in.id").value(near.toString()))
-                        .andExpect(jsonPath("$[0].candidates[1].in.id").value(far.toString()))
+                        .andExpect(jsonPath("$.items.length()").value(1))
+                        .andExpect(jsonPath("$.items[0].out.id").value(out.toString()))
+                        .andExpect(jsonPath("$.items[0].out.accountName").value("Checking"))
+                        .andExpect(
+                                jsonPath("$.items[0].candidates[0].in.id").value(near.toString()))
+                        .andExpect(jsonPath("$.items[0].candidates[1].in.id").value(far.toString()))
+                        .andExpect(jsonPath("$.next").doesNotExist())
                         .andReturn()
                         .getResponse()
                         .getContentAsString();
-        assertThat(JsonPath.<String>read(body, "$[0].candidates[0].suggestionId")).isNotBlank();
+        assertThat(JsonPath.<String>read(body, "$.items[0].candidates[0].suggestionId"))
+                .isNotBlank();
         fetch("/api/v1/review/count").andExpect(jsonPath("$.transfers").value(1));
+    }
+
+    @Test
+    void transferCardsArePagedByTheOutflowsDate() throws Exception {
+        UUID savings = account("Savings");
+        // Three outflows, two on the same date, each with two candidate inflows.
+        UUID newest = add(checking, "2026-11-12", "-300.00", null, false, "uncategorized");
+        UUID sameDayA = add(checking, "2026-11-10", "-200.00", null, false, "uncategorized");
+        UUID sameDayB = add(checking, "2026-11-10", "-100.00", null, false, "uncategorized");
+        List<Pair> pairs = new java.util.ArrayList<>();
+        for (UUID out : List.of(newest, sameDayA, sameDayB)) {
+            String amount =
+                    jdbc.sql("select (-amount)::text from transactions where id = :id")
+                            .param("id", out)
+                            .query(String.class)
+                            .single();
+            pairs.add(
+                    new Pair(
+                            out, add(savings, "2026-11-11", amount, null, false, "uncategorized")));
+            pairs.add(
+                    new Pair(
+                            out, add(savings, "2026-11-13", amount, null, false, "uncategorized")));
+        }
+        suggestions.saveOpen(ownerId, pairs);
+
+        String first =
+                fetch("/api/v1/review/transfers?limit=2")
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.items.length()").value(2))
+                        .andExpect(jsonPath("$.items[0].out.id").value(newest.toString()))
+                        .andExpect(jsonPath("$.items[0].candidates.length()").value(2))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String cursor = JsonPath.read(first, "$.next");
+        String second =
+                fetch("/api/v1/review/transfers?limit=2&before=" + cursor)
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.items.length()").value(1))
+                        .andExpect(jsonPath("$.items[0].candidates.length()").value(2))
+                        .andExpect(jsonPath("$.next").doesNotExist())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(
+                        List.of(
+                                JsonPath.<String>read(first, "$.items[1].out.id"),
+                                JsonPath.<String>read(second, "$.items[0].out.id")))
+                .containsExactlyInAnyOrder(sameDayA.toString(), sameDayB.toString());
+        fetch("/api/v1/review/count").andExpect(jsonPath("$.transfers").value(3));
+    }
+
+    @Test
+    void aMalformedTransferCursorIsRejected() throws Exception {
+        fetch("/api/v1/review/transfers?before=nonsense")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("before"));
     }
 
     @Test
@@ -360,7 +421,7 @@ class ReviewControllerTest {
 
         send(post("/api/v1/transfers/" + suggestion + "/dismiss"), "")
                 .andExpect(status().isNoContent());
-        fetch("/api/v1/review/transfers").andExpect(jsonPath("$.length()").value(0));
+        fetch("/api/v1/review/transfers").andExpect(jsonPath("$.items.length()").value(0));
     }
 
     private String patchBody(String key, boolean always) {

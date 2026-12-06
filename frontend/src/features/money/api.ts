@@ -10,6 +10,7 @@ import type { components } from "@/lib/api-schema";
 export type TransactionRow = components["schemas"]["TransactionRow"];
 export type TransactionPage = components["schemas"]["TransactionPage"];
 export type TransferGroup = components["schemas"]["TransferGroupResponse"];
+type TransferGroupPage = components["schemas"]["TransferGroupPage"];
 export type CategoryGroup = components["schemas"]["CategoryGroupResponse"];
 type ReviewCount = components["schemas"]["ReviewCountResponse"];
 
@@ -20,6 +21,7 @@ const transfersKey = [...reviewKey, "transfers"] as const;
 const categoriesKey = ["categories"] as const;
 
 const PAGE_SIZE = 25;
+const TRANSFER_PAGE_SIZE = 20;
 
 /** uncategorized + transfers, for the sidebar and the Review section. */
 export function useReviewCount() {
@@ -53,10 +55,19 @@ export function useUncategorized() {
   });
 }
 
+/** Cursor pages of transfer cards, newest outflow first; `next` is opaque and null at the end. */
 export function useTransferSuggestions() {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: transfersKey,
-    queryFn: () => apiFetch<TransferGroup[]>("/api/v1/review/transfers"),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({
+        limit: String(TRANSFER_PAGE_SIZE),
+      });
+      if (pageParam) params.set("before", pageParam);
+      return apiFetch<TransferGroupPage>(`/api/v1/review/transfers?${params}`);
+    },
+    getNextPageParam: (last) => last.next ?? undefined,
   });
 }
 

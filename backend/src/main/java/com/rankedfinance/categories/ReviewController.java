@@ -44,8 +44,11 @@ class ReviewController {
     }
 
     @GetMapping("/review/transfers")
-    List<TransferGroupResponse> transfers(CurrentUser user) {
-        return service.transferGroups(user.id());
+    TransferGroupPage transfers(
+            CurrentUser user,
+            @RequestParam(required = false) String before,
+            @RequestParam(required = false) Integer limit) {
+        return service.transferGroups(user.id(), before, limit);
     }
 
     @PatchMapping("/transactions/{id}/category")

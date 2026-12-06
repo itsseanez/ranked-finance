@@ -529,6 +529,10 @@ export interface components {
             suggestionId?: string;
             in?: components["schemas"]["TransactionRow"];
         };
+        TransferGroupPage: {
+            items?: components["schemas"]["TransferGroupResponse"][];
+            next?: string;
+        };
         TransferGroupResponse: {
             out?: components["schemas"]["TransactionRow"];
             candidates?: components["schemas"]["TransferCandidate"][];
@@ -1381,7 +1385,10 @@ export interface operations {
     };
     transfers: {
         parameters: {
-            query?: never;
+            query?: {
+                before?: string;
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1394,7 +1401,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["TransferGroupResponse"][];
+                    "*/*": components["schemas"]["TransferGroupPage"];
                 };
             };
             /** @description Client error */

@@ -19,7 +19,7 @@ export function ReviewList() {
   const failed =
     count.error ?? uncategorized.error ?? transfers.error ?? categories.error;
   const rows = uncategorized.data?.pages.flatMap((p) => p.items ?? []) ?? [];
-  const groups = transfers.data ?? [];
+  const groups = transfers.data?.pages.flatMap((p) => p.items ?? []) ?? [];
 
   let body;
   if (failed) {
@@ -86,6 +86,18 @@ export function ReviewList() {
                 <TransferSuggestionCard key={group.out?.id} group={group} />
               ))}
             </ul>
+            {transfers.hasNextPage && (
+              <button
+                type="button"
+                className={`${secondaryButton} self-start`}
+                disabled={transfers.isFetchingNextPage}
+                onClick={() => transfers.fetchNextPage()}
+              >
+                {transfers.isFetchingNextPage
+                  ? text.transfers.loadingMore
+                  : text.transfers.loadMore}
+              </button>
+            )}
           </section>
         )}
       </>

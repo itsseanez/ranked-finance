@@ -21,6 +21,8 @@ export const text = {
   },
   transfers: {
     title: "Possible transfers",
+    loadMore: "Show more",
+    loadingMore: "Loading…",
     one: (account: string) => `Is this the transfer to ${account}?`,
     several: "Which account did this money go to?",
     confirm: "Confirm",

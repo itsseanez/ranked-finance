@@ -24,6 +24,8 @@ public class ReviewService {
 
     static final int DEFAULT_LIMIT = 50;
     static final int MAX_LIMIT = 200;
+    static final int DEFAULT_TRANSFER_LIMIT = 20;
+    static final int MAX_TRANSFER_LIMIT = 100;
 
     private final ReviewRepository reviews;
     private final CategoryRepository categories;
@@ -78,37 +80,68 @@ public class ReviewService {
                 reviews.countUncategorized(userId), reviews.countTransfers(userId));
     }
 
-    public TransactionPage uncategorized(UUID userId, String before, Integer limit) {
-        int size = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
-        LocalDate beforeDate = null;
-        UUID beforeId = null;
-        if (before != null && !before.isBlank()) {
+    /** The last row of a page: an opaque {@code date|id} cursor, base64url. */
+    private record Cursor(LocalDate date, UUID id) {
+        static Cursor parse(String before) {
+            if (before == null || before.isBlank()) {
+                return new Cursor(null, null);
+            }
             try {
                 String[] parts =
                         new String(Base64.getUrlDecoder().decode(before), StandardCharsets.UTF_8)
                                 .split("\\|");
-                beforeDate = LocalDate.parse(parts[0]);
-                beforeId = UUID.fromString(parts[1]);
+                return new Cursor(LocalDate.parse(parts[0]), UUID.fromString(parts[1]));
             } catch (RuntimeException e) {
                 throw ApiException.invalidField("before", "That page marker isn't valid.");
             }
         }
-        List<TransactionRow> rows = reviews.uncategorized(userId, beforeDate, beforeId, size + 1);
+
+        String encode() {
+            return Base64.getUrlEncoder()
+                    .withoutPadding()
+                    .encodeToString((date + "|" + id).getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private static int size(Integer limit, int defaultLimit, int maxLimit) {
+        return limit == null ? defaultLimit : Math.max(1, Math.min(limit, maxLimit));
+    }
+
+    public TransactionPage uncategorized(UUID userId, String before, Integer limit) {
+        int size = size(limit, DEFAULT_LIMIT, MAX_LIMIT);
+        Cursor cursor = Cursor.parse(before);
+        List<TransactionRow> rows =
+                reviews.uncategorized(userId, cursor.date(), cursor.id(), size + 1);
         if (rows.size() <= size) {
             return new TransactionPage(rows, null);
         }
         List<TransactionRow> items = rows.subList(0, size);
         TransactionRow last = items.get(size - 1);
-        String cursor =
-                Base64.getUrlEncoder()
-                        .withoutPadding()
-                        .encodeToString(
-                                (last.date() + "|" + last.id()).getBytes(StandardCharsets.UTF_8));
-        return new TransactionPage(List.copyOf(items), cursor);
+        return new TransactionPage(List.copyOf(items), new Cursor(last.date(), last.id()).encode());
     }
 
-    public List<TransferGroupResponse> transferGroups(UUID userId) {
-        List<TransferSuggestion> open = suggestions.open(userId);
+    /**
+     * One page of transfer cards, newest outflow first, keyset-paginated by the outflow's {@code
+     * (date desc, id desc)}.
+     */
+    public TransferGroupPage transferGroups(UUID userId, String before, Integer limit) {
+        int size = size(limit, DEFAULT_TRANSFER_LIMIT, MAX_TRANSFER_LIMIT);
+        Cursor cursor = Cursor.parse(before);
+        List<UUID> outs = suggestions.openOutflows(userId, cursor.date(), cursor.id(), size + 1);
+        boolean more = outs.size() > size;
+        List<UUID> pageOuts = more ? outs.subList(0, size) : outs;
+        List<TransferGroupResponse> items = groups(userId, pageOuts);
+        String next = null;
+        if (more) {
+            // The cursor is the last outflow asked for, even if its card was dropped below.
+            TransactionRow last = reviews.find(userId, pageOuts.getLast()).orElseThrow();
+            next = new Cursor(last.date(), last.id()).encode();
+        }
+        return new TransferGroupPage(items, next);
+    }
+
+    private List<TransferGroupResponse> groups(UUID userId, List<UUID> outIds) {
+        List<TransferSuggestion> open = suggestions.openForOutflows(userId, outIds);
         Set<UUID> ids = new HashSet<>();
         for (TransferSuggestion s : open) {
             ids.add(s.outTransactionId());
@@ -146,9 +179,18 @@ public class ReviewService {
                         })
                 .sorted(
                         Comparator.comparing((TransferGroupResponse g) -> g.out().date())
-                                .reversed()
-                                .thenComparing(g -> g.out().id()))
+                                .thenComparing(g -> g.out().id(), ReviewService::compareUuids)
+                                .reversed())
                 .toList();
+    }
+
+    // Postgres orders uuids by their bytes, unsigned; UUID.compareTo compares signed longs, which
+    // disagrees for ids whose first bit is set, so the page order uses the database's order.
+    private static int compareUuids(UUID a, UUID b) {
+        int high = Long.compareUnsigned(a.getMostSignificantBits(), b.getMostSignificantBits());
+        return high != 0
+                ? high
+                : Long.compareUnsigned(a.getLeastSignificantBits(), b.getLeastSignificantBits());
     }
 
     @Transactional

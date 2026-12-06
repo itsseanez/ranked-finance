@@ -1,6 +1,9 @@
 package com.rankedfinance.categories;
 
 import com.rankedfinance.categories.TransferMatcher.Pair;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -66,6 +69,61 @@ public class TransferSuggestionRepository {
                         order by created_at, id
                         """)
                 .param("userId", userId)
+                .query(
+                        (rs, rowNum) ->
+                                new TransferSuggestion(
+                                        rs.getObject("id", UUID.class),
+                                        rs.getObject("out_transaction_id", UUID.class),
+                                        rs.getObject("in_transaction_id", UUID.class)))
+                .list();
+    }
+
+    /**
+     * One page of the outflows that have open suggestions, newest first, keyset-paginated by the
+     * outflow's {@code (date desc, id desc)}. The before pair is the last outflow of the previous
+     * page, or null for the first page.
+     */
+    public List<UUID> openOutflows(UUID userId, LocalDate beforeDate, UUID beforeId, int limit) {
+        boolean paged = beforeDate != null;
+        var spec =
+                jdbcClient
+                        .sql(
+                                """
+                                select t.id, t.date from transactions t
+                                where t.user_id = :userId
+                                  and exists (
+                                    select 1 from transfer_suggestions s
+                                    where s.user_id = :userId and s.state = 'open'
+                                      and s.out_transaction_id = t.id)
+                                """
+                                        + (paged
+                                                ? " and (t.date, t.id) < (:beforeDate, :beforeId)"
+                                                : "")
+                                        + " order by t.date desc, t.id desc limit :limit")
+                        .param("userId", userId)
+                        .param("limit", limit);
+        if (paged) {
+            spec = spec.param("beforeDate", Date.valueOf(beforeDate)).param("beforeId", beforeId);
+        }
+        return spec.query((rs, rowNum) -> rs.getObject("id", UUID.class)).list();
+    }
+
+    /** The open suggestions whose outflow is one of these. */
+    public List<TransferSuggestion> openForOutflows(UUID userId, Collection<UUID> outIds) {
+        if (outIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient
+                .sql(
+                        """
+                        select id, out_transaction_id, in_transaction_id
+                        from transfer_suggestions
+                        where user_id = :userId and state = 'open'
+                          and out_transaction_id = any(:outIds)
+                        order by created_at, id
+                        """)
+                .param("userId", userId)
+                .param("outIds", new SqlArrayValue("uuid", outIds.toArray()))
                 .query(
                         (rs, rowNum) ->
                                 new TransferSuggestion(
