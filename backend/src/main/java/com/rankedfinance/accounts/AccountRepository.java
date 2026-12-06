@@ -226,6 +226,18 @@ public class AccountRepository {
                 .update();
     }
 
+    /** Where a property's value comes from now; null for other kinds or an unknown id. */
+    public ValuationSource valuationSource(UUID userId, UUID id) {
+        return jdbcClient
+                .sql("select valuation_source from accounts where id = :id and user_id = :userId")
+                .param("id", id)
+                .param("userId", userId)
+                .query(String.class)
+                .optional()
+                .map(v -> fromDb(ValuationSource.class, v))
+                .orElse(null);
+    }
+
     public void setValuationAttempt(UUID userId, UUID id, LocalDate date) {
         jdbcClient
                 .sql(

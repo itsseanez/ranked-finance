@@ -151,7 +151,7 @@ public class AssetService {
             throw new ApiException(
                     ErrorCode.CONFLICT, "Only an open home with an address can be revalued.");
         }
-        applyEstimate(userId, id, lookup(userId, account.address()));
+        applyEstimate(userId, id, lookup(userId, account.address()), false);
         return accountService.get(userId, id);
     }
 
@@ -175,15 +175,25 @@ public class AssetService {
                     accounts.setValuationAttempt(userId, id, today);
                 });
         Optional<PropertyEstimate> estimate = valuer.get().estimate(account.address());
-        estimate.ifPresent(e -> applyEstimate(userId, id, e));
+        estimate.ifPresent(e -> applyEstimate(userId, id, e, true));
         return estimate.isPresent();
     }
 
-    private void applyEstimate(UUID userId, UUID id, PropertyEstimate e) {
+    /**
+     * Writes the estimate as today's value. For the refresh ({@code onlyIfStillEstimate}), the
+     * source is read again under the lock: the lookup ran outside it, and a value the owner typed
+     * meanwhile wins.
+     */
+    private void applyEstimate(
+            UUID userId, UUID id, PropertyEstimate e, boolean onlyIfStillEstimate) {
         LocalDate today = today(userId);
         transaction.executeWithoutResult(
                 status -> {
                     userWriteLock.lock(userId);
+                    if (onlyIfStillEstimate
+                            && accounts.valuationSource(userId, id) != ValuationSource.ESTIMATE) {
+                        return;
+                    }
                     accounts.setValuation(
                             userId,
                             id,

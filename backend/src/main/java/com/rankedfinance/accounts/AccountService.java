@@ -1,5 +1,6 @@
 package com.rankedfinance.accounts;
 
+import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.user.UserRepository;
@@ -22,13 +23,19 @@ public class AccountService {
     private final AccountRepository accounts;
     private final AccountMerge merge;
     private final UserRepository users;
+    private final UserWriteLock userWriteLock;
     private final Clock clock;
 
     public AccountService(
-            AccountRepository accounts, AccountMerge merge, UserRepository users, Clock clock) {
+            AccountRepository accounts,
+            AccountMerge merge,
+            UserRepository users,
+            UserWriteLock userWriteLock,
+            Clock clock) {
         this.accounts = accounts;
         this.merge = merge;
         this.users = users;
+        this.userWriteLock = userWriteLock;
         this.clock = clock;
     }
 
@@ -98,9 +105,11 @@ public class AccountService {
     }
 
     // @Transactional makes both writes commit together or not at all, like a DB transaction
-    // wrapped around this method: an exception rolls everything back.
+    // wrapped around this method: an exception rolls everything back. Every write method takes the
+    // owner's write lock first (see UserWriteLock), so it never interleaves with a sync or refresh.
     @Transactional
     public AccountResponse createManual(UUID userId, CreateManualAccountRequest request) {
+        userWriteLock.lock(userId);
         checkName("name", request.name());
         checkName("institutionName", request.institutionName());
         String home = users.homeCurrency(userId);
@@ -142,6 +151,7 @@ public class AccountService {
 
     @Transactional
     public AccountResponse setBalance(UUID userId, UUID id, BalanceRequest request) {
+        userWriteLock.lock(userId);
         Account account = find(userId, id);
         requireOpenManual(account);
         BigDecimal balance = parseMoney("balance", request.balance());
@@ -178,6 +188,7 @@ public class AccountService {
 
     @Transactional
     public AccountResponse update(UUID userId, UUID id, UpdateAccountRequest request) {
+        userWriteLock.lock(userId);
         Account account = find(userId, id);
         if (account.closedOn() != null) {
             throw new ApiException(ErrorCode.CONFLICT, "Closed accounts can't be changed.");
@@ -274,6 +285,7 @@ public class AccountService {
      */
     @Transactional
     public AccountResponse sameAs(UUID userId, UUID id, SameAsRequest request) {
+        userWriteLock.lock(userId);
         Account linked = find(userId, id);
         if (request.manualAccountId() == null) {
             accounts.setPossibleDuplicateOf(userId, id, null);
@@ -298,6 +310,7 @@ public class AccountService {
 
     @Transactional
     public AccountResponse close(UUID userId, UUID id, LocalDate closedOn) {
+        userWriteLock.lock(userId);
         find(userId, id);
         if (closedOn.isAfter(today(userId))) {
             throw ApiException.invalidField("closedOn", "The close date can't be in the future.");
@@ -308,6 +321,7 @@ public class AccountService {
 
     @Transactional
     public AccountResponse reopen(UUID userId, UUID id) {
+        userWriteLock.lock(userId);
         Account account = find(userId, id);
         if (account.closedByProvider()) {
             // The bank no longer sends it, so it carries on as hand-entered with its last balance.
@@ -320,6 +334,7 @@ public class AccountService {
 
     @Transactional
     public void delete(UUID userId, UUID id) {
+        userWriteLock.lock(userId);
         Account account = find(userId, id);
         if (account.source() == AccountSource.PROVIDER) {
             throw new ApiException(

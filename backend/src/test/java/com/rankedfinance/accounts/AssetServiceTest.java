@@ -69,6 +69,7 @@ class AssetServiceTest {
                 .update();
         valuer.calls = 0;
         valuer.failure = null;
+        valuer.duringCall = null;
         valuer.answer =
                 Optional.of(
                         new PropertyEstimate(
@@ -210,6 +211,29 @@ class AssetServiceTest {
         assertThat(accounts.findById(ownerId, manual).orElseThrow().balance())
                 .isEqualByComparingTo("300000");
         assertThat(sourceOf(manual)).isEqualTo("manual");
+    }
+
+    // The lookup runs outside the lock for up to 30 s; a value typed meanwhile must survive it.
+    @Test
+    void refreshNeverOverwritesAValueTypedDuringTheLookup() {
+        UUID id = home("1 Main St, Austin, TX 78701", null, null).id();
+        age(id, 31);
+        valuer.calls = 0;
+        valuer.duringCall =
+                () -> accountService.setBalance(ownerId, id, new BalanceRequest("455000"));
+        valuer.answer =
+                Optional.of(
+                        new PropertyEstimate(
+                                new BigDecimal("500000"),
+                                new BigDecimal("480000"),
+                                new BigDecimal("520000")));
+
+        refresh.run();
+
+        assertThat(valuer.calls).isEqualTo(1);
+        assertThat(accounts.findById(ownerId, id).orElseThrow().balance())
+                .isEqualByComparingTo("455000");
+        assertThat(sourceOf(id)).isEqualTo("manual");
     }
 
     @Test
