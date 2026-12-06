@@ -15,6 +15,11 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -132,6 +137,45 @@ class PlaidVerificationKeysTest {
         clock.now = clock.now.plus(PlaidVerificationKeys.ACTIVE_KEY_TTL).plusSeconds(1);
 
         assertThat(keys.byKid("kid-9")).isPresent();
+        server.verify();
+    }
+
+    // Plaid often sends two webhooks at once (seen in Sandbox right after a restart). The second
+    // must wait for the first one's key fetch, not be throttled into a 401.
+    @Test
+    void secondLookupOfANewKidWaitsForTheFetchInFlight() throws Exception {
+        var fetching = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        server.expect(requestTo(URL))
+                .andRespond(
+                        request -> {
+                            fetching.countDown();
+                            try {
+                                release.await(5, TimeUnit.SECONDS);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                            return withSuccess(keyBody("kid-9", "null"), MediaType.APPLICATION_JSON)
+                                    .createResponse(request);
+                        });
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Optional<VerificationKeys.VerificationKey>> first =
+                    pool.submit(() -> keys.byKid("kid-9"));
+            assertThat(fetching.await(5, TimeUnit.SECONDS)).isTrue();
+            Future<Optional<VerificationKeys.VerificationKey>> second =
+                    pool.submit(() -> keys.byKid("kid-9"));
+            // Give the second lookup time to reach the throttle while the fetch is in flight.
+            Thread.sleep(300);
+            release.countDown();
+
+            assertThat(first.get(5, TimeUnit.SECONDS)).isPresent();
+            assertThat(second.get(5, TimeUnit.SECONDS)).isPresent();
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+        }
         server.verify();
     }
 

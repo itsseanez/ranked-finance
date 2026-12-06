@@ -53,14 +53,20 @@ class PlaidVerificationKeys implements VerificationKeys {
             // On a Plaid blip keep serving the cached key rather than rejecting real webhooks.
             return Optional.of(fetchAndStore(kid, now).orElse(cached.key()));
         }
+        // One unknown-kid fetch at a time. A lookup that waited here may find the key a webhook
+        // sent a moment earlier just fetched, so check the cache again before the throttle.
         synchronized (this) {
+            Entry fetched = cache.get(kid);
+            if (fetched != null) {
+                return Optional.of(fetched.key());
+            }
             if (lastUnknownFetch != null
                     && now.isBefore(lastUnknownFetch.plus(UNKNOWN_KID_FETCH_INTERVAL))) {
                 return Optional.empty();
             }
             lastUnknownFetch = now;
+            return fetchAndStore(kid, now);
         }
-        return fetchAndStore(kid, now);
     }
 
     private Optional<VerificationKey> fetchAndStore(String kid, Instant now) {
