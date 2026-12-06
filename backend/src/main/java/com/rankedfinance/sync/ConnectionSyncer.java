@@ -201,12 +201,13 @@ public class ConnectionSyncer {
             UUID userId, Map<String, UUID> accountIds, TransactionBatch batch) {
         Set<YearMonth> months = new HashSet<>();
         Set<UUID> saved = new HashSet<>();
-        addMonths(months, transactions.deleteByProviderIds(userId, batch.removedIds()));
-        List<String> replacedPending = new ArrayList<>();
+        // Rows are deleted only after the loop: Plaid lists a pending row's id in removed in the
+        // same batch that adds its posted row, and the posted row must first carry its category.
+        List<String> toDelete = new ArrayList<>(batch.removedIds());
         for (ProviderTransaction t :
                 Stream.concat(batch.added().stream(), batch.modified().stream()).toList()) {
             if (t.replacesPendingId() != null) {
-                replacedPending.add(t.replacesPendingId());
+                toDelete.add(t.replacesPendingId());
             }
             UUID accountId = accountIds.get(t.providerAccountId());
             // No id means the account was skipped (another currency), so its rows are too.
@@ -222,12 +223,12 @@ public class ConnectionSyncer {
                 months.add(YearMonth.from(upserted.previousDateOrNull()));
             }
             // A posted row keeps the category you set on its pending row, so carry it over
-            // before the pending row is deleted below.
+            // before the pending row is deleted below (whether it came in removed or not).
             if (t.replacesPendingId() != null) {
                 transactions.carryCategory(userId, t.replacesPendingId(), id);
             }
         }
-        addMonths(months, transactions.deleteByProviderIds(userId, replacedPending));
+        addMonths(months, transactions.deleteByProviderIds(userId, toDelete));
         // Still inside the sync's transaction: listeners run before it commits (ADR 0021).
         events.publishEvent(new TransactionsChanged(userId, saved, months));
     }

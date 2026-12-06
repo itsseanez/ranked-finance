@@ -300,6 +300,49 @@ class ConnectionSyncerTest {
     }
 
     @Test
+    void postedRowKeepsTheCategoryWhenPlaidAlsoRemovesThePendingId() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("pending-1", "acc-1", true, null));
+        syncer.sync(owner, connection);
+        UUID groceries = categories.findByKey("food.groceries").orElseThrow().id();
+        jdbc.sql(
+                        """
+                        update transactions set category_id = :c, category_source = 'user'
+                        where user_id = :u and provider_transaction_id = 'pending-1'
+                        """)
+                .param("c", groceries)
+                .param("u", owner)
+                .update();
+        // What /transactions/sync really sends: the pending id in removed, the posted row added.
+        fake.batch =
+                new TransactionBatch(
+                        List.of(tx("posted-1", "acc-1", false, "pending-1")),
+                        List.of(),
+                        List.of("pending-1"),
+                        "c2");
+
+        syncer.sync(owner, connection);
+
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        select provider_transaction_id, category_id,
+                                               category_source
+                                        from transactions where user_id = :u
+                                        """)
+                                .param("u", owner)
+                                .query()
+                                .listOfRows())
+                .singleElement()
+                .satisfies(
+                        row -> {
+                            assertThat(row.get("provider_transaction_id")).isEqualTo("posted-1");
+                            assertThat(row.get("category_id")).isEqualTo(groceries);
+                            assertThat(row.get("category_source")).isEqualTo("user");
+                        });
+    }
+
+    @Test
     void changeEventNamesTheSavedRowsAndEveryMonthTouched() {
         fake.accounts = List.of(checking("110.00"));
         fake.batch =
