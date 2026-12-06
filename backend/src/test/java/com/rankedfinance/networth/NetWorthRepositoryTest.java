@@ -7,8 +7,10 @@ import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NewAsset;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.accounts.ValuationSource;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -149,6 +151,43 @@ class NetWorthRepositoryTest {
                             assertThat(a.balance()).isEqualTo("2000.00");
                         });
         assertThat(group(r, "liabilities").accounts().get(0).balance()).isEqualTo("300.00");
+    }
+
+    private String equityOfHome() {
+        return group(service.netWorth(owner), "property").accounts().get(0).equity();
+    }
+
+    // A paid-off (closed) loan, or one not counted, is no longer owed against the home.
+    @Test
+    void equitySubtractsOnlyACountedOpenLoan() {
+        UUID loan = account("Mortgage", AccountKind.DEBT, "USD");
+        snap(loan, dec(1), "250000.00");
+        UUID home =
+                accounts.insertAsset(
+                        owner,
+                        new NewAsset(
+                                "Home",
+                                AccountKind.PROPERTY,
+                                "USD",
+                                UpdateReminder.QUARTERLY,
+                                null,
+                                ValuationSource.MANUAL,
+                                null,
+                                null,
+                                dec(1),
+                                loan));
+        snap(home, dec(1), "400000.00");
+        assertThat(equityOfHome()).isEqualTo("150000.00");
+
+        jdbc.sql("update accounts set possible_duplicate_of = :of where id = :id")
+                .param("of", home)
+                .param("id", loan)
+                .update();
+        assertThat(equityOfHome()).isEqualTo("400000.00");
+
+        accounts.setPossibleDuplicateOf(owner, loan, null);
+        accounts.setClosedOn(owner, loan, dec(3));
+        assertThat(equityOfHome()).isEqualTo("400000.00");
     }
 
     @Test

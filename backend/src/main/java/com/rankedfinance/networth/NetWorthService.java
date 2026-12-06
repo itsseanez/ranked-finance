@@ -62,15 +62,23 @@ public class NetWorthService {
         return a.kind().name().toLowerCase(Locale.ROOT);
     }
 
-    /** A home's value minus the latest balance of the loan linked to it; null without both. */
-    private static String equity(Account a, Map<UUID, Account> byId) {
+    /**
+     * A home's value minus the latest balance of the loan linked to it; null without a value or a
+     * linked loan. A loan that is closed or not counted (an open duplicate question, the other
+     * currency) is no longer owed against the home, so equity is the whole value.
+     */
+    private static String equity(Account a, Map<UUID, Account> byId, String home, LocalDate today) {
         if (a.kind() != AccountKind.PROPERTY || a.linkedLoanId() == null || a.balance() == null) {
             return null;
         }
         Account loan = byId.get(a.linkedLoanId());
-        return loan == null || loan.balance() == null
-                ? null
-                : money(a.balance().subtract(loan.balance()));
+        if (loan == null) {
+            return null;
+        }
+        if (!counted(loan, home, today) || loan.balance() == null) {
+            return money(a.balance());
+        }
+        return money(a.balance().subtract(loan.balance()));
     }
 
     /** The live total: every counted account's latest balance, so a change shows at once. */
@@ -109,7 +117,7 @@ public class NetWorthService {
                                         UpdateReminders.needsUpdate(a, today),
                                         a.connectionStatus(),
                                         counted,
-                                        equity(a, byId)));
+                                        equity(a, byId, home, today)));
             }
         }
         BigDecimal total =
