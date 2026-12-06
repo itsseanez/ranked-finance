@@ -31,6 +31,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Import({
     TestcontainersConfiguration.class,
     CategorizationService.class,
+    TransferService.class,
+    TransferSuggestionRepository.class,
     MonthlyTotalsRepository.class,
     CategoryRepository.class,
     CategoryRuleRepository.class,

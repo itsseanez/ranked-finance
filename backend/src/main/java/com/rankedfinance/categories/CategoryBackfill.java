@@ -1,7 +1,5 @@
 package com.rankedfinance.categories;
 
-import java.time.YearMonth;
-import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,14 +22,17 @@ public class CategoryBackfill {
 
     private final CategorizationService categorization;
     private final MonthlyTotalsRepository monthlyTotals;
+    private final TransferService transfers;
     private final TransactionTemplate transaction;
 
     public CategoryBackfill(
             CategorizationService categorization,
             MonthlyTotalsRepository monthlyTotals,
+            TransferService transfers,
             PlatformTransactionManager transactionManager) {
         this.categorization = categorization;
         this.monthlyTotals = monthlyTotals;
+        this.transfers = transfers;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -51,8 +52,11 @@ public class CategoryBackfill {
         for (UUID userId : categorization.usersWithUncategorizedRows()) {
             transaction.executeWithoutResult(
                     status -> {
-                        Set<YearMonth> months = categorization.categorizeUncategorized(userId);
-                        monthlyTotals.recompute(userId, months);
+                        CategorizationService.Changed changed =
+                                categorization.categorizeUncategorized(userId);
+                        // Rows that had no category were never matched, so match them now.
+                        transfers.suggest(userId, changed.ids());
+                        monthlyTotals.recompute(userId, changed.months());
                     });
         }
     }

@@ -42,6 +42,7 @@ public class CategorizationService {
     private final CategoryRepository categories;
     private final CategoryRuleRepository rules;
     private final MonthlyTotalsRepository monthlyTotals;
+    private final TransferService transfers;
     private final ProviderCategoryMap providerMap = ProviderCategoryMap.load();
 
     public CategorizationService(
@@ -49,12 +50,26 @@ public class CategorizationService {
             NamedParameterJdbcTemplate batchJdbc,
             CategoryRepository categories,
             CategoryRuleRepository rules,
-            MonthlyTotalsRepository monthlyTotals) {
+            MonthlyTotalsRepository monthlyTotals,
+            TransferService transfers) {
         this.jdbcClient = jdbcClient;
         this.batchJdbc = batchJdbc;
         this.categories = categories;
         this.rules = rules;
         this.monthlyTotals = monthlyTotals;
+        this.transfers = transfers;
+    }
+
+    /** The rows whose category changed, and their months. */
+    record Changed(Set<UUID> ids, Set<YearMonth> months) {
+        static Changed none() {
+            return new Changed(new HashSet<>(), new HashSet<>());
+        }
+
+        void add(Changed other) {
+            ids.addAll(other.ids());
+            months.addAll(other.months());
+        }
     }
 
     /** One stored row, with what the categorizer needs. */
@@ -76,8 +91,9 @@ public class CategorizationService {
 
     /**
      * Re-runs the pipeline on the user's rows with this merchant key, except those set by hand.
-     * Recomputes the monthly totals for the months of the rows whose category changed (here, so
-     * every caller gets it), and returns those months.
+     * Refreshes the transfer suggestions for the rows whose category changed (a category decides
+     * whether a row can be a transfer) and recomputes their months' totals, here so every caller
+     * gets both, and returns those months.
      */
     public Set<YearMonth> applyNewRule(UUID userId, String merchantKey) {
         Pipeline pipeline = pipeline(userId);
@@ -107,16 +123,18 @@ public class CategorizationService {
                         .stream()
                         .filter(Objects::nonNull)
                         .toList();
-        Set<YearMonth> months = new HashSet<>();
+        Changed changed = Changed.none();
         for (int from = 0; from < matching.size(); from += BATCH_SIZE) {
-            months.addAll(
+            changed.add(
                     apply(
                             userId,
                             pipeline,
                             matching.subList(from, Math.min(matching.size(), from + BATCH_SIZE))));
         }
-        monthlyTotals.recompute(userId, months);
-        return months;
+        // Totals last: recompute takes the per-user lock, which should be the last lock taken.
+        transfers.suggest(userId, changed.ids());
+        monthlyTotals.recompute(userId, changed.months());
+        return changed.months();
     }
 
     /** Re-runs the pipeline on every row the user has, in batches, then recomputes the totals. */
@@ -132,29 +150,29 @@ public class CategorizationService {
             if (batch.isEmpty()) {
                 break;
             }
-            months.addAll(apply(userId, pipeline, batch));
+            months.addAll(apply(userId, pipeline, batch).months());
             after = batch.getLast();
         }
         monthlyTotals.recompute(userId, months);
     }
 
     /**
-     * Categorizes the user's rows that have no category yet, in batches, and returns their months.
-     * Used by {@link CategoryBackfill}.
+     * Categorizes the user's rows that have no category yet, in batches, and returns those rows and
+     * their months. Used by {@link CategoryBackfill}.
      */
-    Set<YearMonth> categorizeUncategorized(UUID userId) {
+    Changed categorizeUncategorized(UUID userId) {
+        Changed changed = Changed.none();
         Pipeline pipeline = pipeline(userId);
         if (pipeline == null) {
-            return Set.of();
+            return changed;
         }
-        Set<YearMonth> months = new HashSet<>();
         UUID after = FIRST;
         while (true) {
             List<UUID> batch = nextIds(userId, after, true);
             if (batch.isEmpty()) {
-                return months;
+                return changed;
             }
-            months.addAll(apply(userId, pipeline, batch));
+            changed.add(apply(userId, pipeline, batch));
             after = batch.getLast();
         }
     }
@@ -196,20 +214,21 @@ public class CategorizationService {
                 new Categorizer(all, rules.starterRules(), providerMap), rules.userRules(userId));
     }
 
-    /** Categorizes these rows, saves the changed ones, and returns their months. */
-    private Set<YearMonth> apply(UUID userId, Pipeline pipeline, Collection<UUID> ids) {
+    /** Categorizes these rows, saves the changed ones, and returns them with their months. */
+    private Changed apply(UUID userId, Pipeline pipeline, Collection<UUID> ids) {
+        Changed changed = Changed.none();
         if (ids.isEmpty()) {
-            return Set.of();
+            return changed;
         }
         List<SqlParameterSource> changes = new ArrayList<>();
-        Set<YearMonth> months = new HashSet<>();
         for (Row row : load(userId, ids)) {
             Assignment a = pipeline.categorizer().categorize(row.facts(), pipeline.userRules());
             if (Objects.equals(a.categoryId(), row.facts().currentCategoryId())
                     && a.source() == row.facts().currentSource()) {
                 continue;
             }
-            months.add(row.month());
+            changed.ids().add(row.id());
+            changed.months().add(row.month());
             changes.add(
                     new MapSqlParameterSource()
                             .addValue("userId", userId)
@@ -225,7 +244,7 @@ public class CategorizationService {
                     """,
                     changes.toArray(SqlParameterSource[]::new));
         }
-        return months;
+        return changed;
     }
 
     private List<Row> load(UUID userId, Collection<UUID> ids) {

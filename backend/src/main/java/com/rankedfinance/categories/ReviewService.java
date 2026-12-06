@@ -183,11 +183,15 @@ public class ReviewService {
             chosen = categories.findByKey(Categorizer.PAYMENT_RECEIVED).orElseThrow().id();
         }
         reviews.setUserCategory(userId, id, chosen);
-        monthlyTotals.recompute(userId, Set.of(YearMonth.from(row.date())));
+        // A category decides whether a row can be a transfer, so its cards are redone.
+        transfers.suggest(userId, Set.of(id));
         if (always) {
             rules.saveUserRule(userId, row.merchantKey(), category.id());
+            // Also refreshes the cards and totals of the rows the rule changes.
             categorization.applyNewRule(userId, row.merchantKey());
         }
+        // Totals last: recompute takes the per-user lock, which should be the last lock taken.
+        monthlyTotals.recompute(userId, Set.of(YearMonth.from(row.date())));
         return reviews.find(userId, id).orElseThrow();
     }
 

@@ -466,6 +466,48 @@ class ReviewControllerTest {
     }
 
     @Test
+    void recategorizingIntoSpendingDropsItsTransferCard() throws Exception {
+        UUID savings = account("Savings");
+        UUID out = add(checking, "2026-11-10", "-500.00", "A SHOP", false, "uncategorized");
+        UUID in = add(savings, "2026-11-11", "500.00", null, false, "uncategorized");
+        suggestions.saveOpen(ownerId, List.of(new Pair(out, in)));
+
+        send(patch("/api/v1/transactions/" + out + "/category"), patchBody("food.coffee", false))
+                .andExpect(status().isOk());
+
+        fetch("/api/v1/review/count").andExpect(jsonPath("$.transfers").value(0));
+    }
+
+    @Test
+    void recategorizingIntoATransferProposesACard() throws Exception {
+        UUID savings = account("Savings");
+        UUID out = add(checking, "2026-11-10", "-500.00", "A SHOP", false, "food.coffee");
+        add(savings, "2026-11-11", "500.00", null, false, "uncategorized");
+
+        send(
+                        patch("/api/v1/transactions/" + out + "/category"),
+                        patchBody("transfer.between_accounts", false))
+                .andExpect(status().isOk());
+
+        fetch("/api/v1/review/count").andExpect(jsonPath("$.transfers").value(1));
+    }
+
+    @Test
+    void aNewRuleProposesCardsForTheRowsItRecategorizes() throws Exception {
+        UUID savings = account("Savings");
+        UUID first = add(checking, "2026-10-01", "-75.00", "ACME MOVE", false, "food.coffee");
+        add(checking, "2026-11-10", "-500.00", "ACME MOVE", false, "food.coffee");
+        add(savings, "2026-11-11", "500.00", null, false, "uncategorized");
+
+        send(
+                        patch("/api/v1/transactions/" + first + "/category"),
+                        patchBody("transfer.between_accounts", true))
+                .andExpect(status().isOk());
+
+        fetch("/api/v1/review/count").andExpect(jsonPath("$.transfers").value(1));
+    }
+
+    @Test
     void rowsOnTheSameDateAreNeitherSkippedNorRepeated() throws Exception {
         UUID a = uncategorized("2026-11-02", "A SHOP");
         UUID b = uncategorized("2026-11-02", "B SHOP");

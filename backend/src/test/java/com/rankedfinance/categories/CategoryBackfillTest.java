@@ -27,6 +27,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Import({
     TestcontainersConfiguration.class,
     CategoryBackfill.class,
+    TransferService.class,
+    TransferSuggestionRepository.class,
     CategorizationService.class,
     MonthlyTotalsRepository.class,
     CategoryRepository.class,
@@ -46,6 +48,7 @@ class CategoryBackfillTest {
     @Autowired AccountRepository accounts;
     @Autowired UserRepository users;
     @Autowired MonthlyTotalsRepository monthlyTotals;
+    @Autowired TransferSuggestionRepository suggestions;
     @Autowired JdbcClient jdbc;
 
     @Test
@@ -120,5 +123,59 @@ class CategoryBackfillTest {
                 .isEqualByComparingTo("9.00");
         assertThat(monthlyTotals.summary(owner, YearMonth.of(2026, 12)).spending())
                 .isEqualByComparingTo("4.50");
+    }
+
+    @Test
+    void backfilledRowsGetTransferSuggestions() {
+        starterData.load();
+        UUID owner = TestOwner.create(users);
+        UUID connectionId =
+                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+        UUID checking = linked(owner, connectionId, "acc-1", "Checking");
+        UUID savings = linked(owner, connectionId, "acc-2", "Savings");
+        transactions.upsert(owner, checking, row("out", "acc-1", 10, "-500.00"));
+        transactions.upsert(owner, savings, row("in", "acc-2", 11, "500.00"));
+
+        backfill.run();
+
+        assertThat(suggestions.open(owner)).hasSize(1);
+    }
+
+    private UUID linked(UUID owner, UUID connectionId, String providerId, String name) {
+        return accounts.insertLinked(
+                owner,
+                new NewLinkedAccount(
+                        connectionId,
+                        providerId,
+                        name,
+                        "Bank",
+                        "0000",
+                        "depository",
+                        "checking",
+                        AccountKind.CASH,
+                        true,
+                        "USD",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
+    }
+
+    // No merchant and a provider category the map leaves out, so the row ends Uncategorized.
+    private static ProviderTransaction row(String id, String account, int day, String amount) {
+        return new ProviderTransaction(
+                id,
+                account,
+                LocalDate.of(2026, 11, day),
+                null,
+                new BigDecimal(amount),
+                "USD",
+                false,
+                null,
+                "ONLINE XFER",
+                null,
+                null);
     }
 }
