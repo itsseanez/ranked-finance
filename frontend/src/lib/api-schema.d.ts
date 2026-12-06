@@ -553,6 +553,10 @@ export interface components {
             group?: string;
             inNetWorth?: boolean;
             notCountedReason?: string;
+            debtType?: string;
+            paysInFull?: boolean;
+            emergencyFund?: boolean;
+            monthlyContribution?: string;
         };
         SetupRequest: {
             code?: string;
@@ -611,6 +615,7 @@ export interface components {
             minimumPayment?: string;
             updateReminder?: string;
             currency?: string;
+            debtType?: string;
         };
         CreateAssetRequest: {
             kind: string;
@@ -661,6 +666,10 @@ export interface components {
             hidden?: boolean;
             /** Format: uuid */
             linkedLoanId?: string;
+            debtType?: string;
+            paysInFull?: boolean;
+            emergencyFund?: boolean;
+            monthlyContribution?: string;
         };
         TransactionPage: {
             items?: components["schemas"]["TransactionRow"][];

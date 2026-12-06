@@ -8,8 +8,10 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
@@ -130,6 +132,7 @@ public class AccountService {
         if (kind == AccountKind.DEBT && apr == null) {
             throw ApiException.invalidField("apr", "A debt needs an interest rate.");
         }
+        DebtType debtType = parseNewDebtType(kind, request.debtType());
         BigDecimal minimumPayment = parseOptionalMoney("minimumPayment", request.minimumPayment());
         UpdateReminder reminder =
                 request.updateReminder() == null
@@ -146,7 +149,8 @@ public class AccountService {
                                 home,
                                 apr,
                                 minimumPayment,
-                                reminder));
+                                reminder,
+                                debtType));
         accounts.upsertSnapshot(userId, id, today(userId), balance);
         return respond(userId, id);
     }
@@ -242,6 +246,7 @@ public class AccountService {
                         ? account.updateReminder()
                         : parseReminder(request.updateReminder()),
                 request.hidden() == null ? account.hidden() : request.hidden());
+        applyFacts(userId, id, request);
         return respond(userId, id);
     }
 
@@ -278,7 +283,54 @@ public class AccountService {
             // Marks the kind as the owner's, so the next sync keeps it.
             accounts.setKindByOwner(userId, account.id(), kind);
         }
+        applyFacts(userId, account.id(), r);
         return respond(userId, account.id());
+    }
+
+    /**
+     * Sets the four rank facts the request carries (a null field is unchanged), checking each
+     * against the account as it is now so a wrong one is a 400 on its own field rather than a
+     * database error. Runs after any kind change, so it sees the new kind.
+     */
+    private void applyFacts(UUID userId, UUID id, UpdateAccountRequest r) {
+        if (r.debtType() == null
+                && r.paysInFull() == null
+                && r.emergencyFund() == null
+                && r.monthlyContribution() == null) {
+            return;
+        }
+        Account a = find(userId, id);
+        DebtType debtType = a.debtType();
+        if (r.debtType() != null) {
+            if (a.kind() != AccountKind.DEBT) {
+                throw ApiException.invalidField("debtType", "Only a debt has a debt type.");
+            }
+            debtType = parseDebtType(r.debtType());
+        }
+        boolean paysInFull = r.paysInFull() == null ? a.paysInFull() : r.paysInFull();
+        if (r.paysInFull() == null && debtType != DebtType.CARD) {
+            // The card became something else, so "paid in full each month" no longer applies.
+            paysInFull = false;
+        }
+        if (paysInFull && debtType != DebtType.CARD) {
+            throw ApiException.invalidField(
+                    "paysInFull", "Only a credit card can be marked as paid in full.");
+        }
+        boolean emergencyFund = r.emergencyFund() == null ? a.emergencyFund() : r.emergencyFund();
+        if (emergencyFund && a.kind() != AccountKind.CASH) {
+            throw ApiException.invalidField(
+                    "emergencyFund", "Only a cash account can be your emergency fund.");
+        }
+        BigDecimal contribution = a.monthlyContribution();
+        if (r.monthlyContribution() != null) {
+            if (!INVESTING_KINDS.contains(a.kind())) {
+                throw ApiException.invalidField(
+                        "monthlyContribution",
+                        "Only an investment, retirement, or HSA account has contributions.");
+            }
+            contribution = parseOptionalMoney("monthlyContribution", r.monthlyContribution());
+        }
+        accounts.setFacts(userId, id, debtType, paysInFull, emergencyFund, contribution);
     }
 
     /**
@@ -410,7 +462,11 @@ public class AccountService {
                 NetWorthCounting.counted(a, homeCurrency, today),
                 NetWorthCounting.open(a, today)
                         ? NetWorthCounting.notCountedReason(a, homeCurrency)
-                        : null);
+                        : null,
+                a.debtType() == null ? null : lower(a.debtType()),
+                a.paysInFull(),
+                a.emergencyFund(),
+                money(a.monthlyContribution()));
     }
 
     static String lower(Enum<?> value) {
@@ -423,6 +479,31 @@ public class AccountService {
 
     static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    private static final Set<AccountKind> INVESTING_KINDS =
+            EnumSet.of(AccountKind.INVESTMENT, AccountKind.RETIREMENT, AccountKind.HSA);
+
+    private static DebtType parseDebtType(String value) {
+        try {
+            return DebtType.valueOf(value.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw ApiException.invalidField("debtType", "Unknown debt type.");
+        }
+    }
+
+    /** A new debt must say what kind it is; any other kind must not. */
+    private static DebtType parseNewDebtType(AccountKind kind, String value) {
+        if (kind != AccountKind.DEBT) {
+            if (value != null) {
+                throw ApiException.invalidField("debtType", "Only a debt has a debt type.");
+            }
+            return null;
+        }
+        if (value == null || value.isBlank()) {
+            throw ApiException.invalidField("debtType", "Choose what kind of debt this is.");
+        }
+        return parseDebtType(value);
     }
 
     private static final int MAX_NAME_LENGTH = 100;

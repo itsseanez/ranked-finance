@@ -190,6 +190,137 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.errors[0].field").value("apr"));
     }
 
+    private String factsOf(UUID id, String column) {
+        return jdbcClient
+                .sql("select " + column + "::text from accounts where id = :id")
+                .param("id", id)
+                .query(String.class)
+                .single();
+    }
+
+    @Test
+    void emergencyFundOnlyOnCash() throws Exception {
+        UUID cash = create("Savings", "cash", "100");
+        UUID brokerage = create("Brokerage", "investment", "100");
+
+        send(patch("/api/v1/accounts/" + brokerage), "{\"emergencyFund\":true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("emergencyFund"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("Only a cash account can be your emergency fund."));
+        send(patch("/api/v1/accounts/" + cash), "{\"emergencyFund\":true}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.emergencyFund").value(true));
+    }
+
+    @Test
+    void paysInFullOnlyOnCards() throws Exception {
+        UUID card = createDebt("Card", "card");
+        UUID mortgage = createDebt("Home loan", "mortgage");
+        UUID cash = create("Savings", "cash", "100");
+
+        send(patch("/api/v1/accounts/" + mortgage), "{\"paysInFull\":true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("paysInFull"));
+        send(patch("/api/v1/accounts/" + cash), "{\"paysInFull\":true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("paysInFull"));
+        send(patch("/api/v1/accounts/" + card), "{\"paysInFull\":true}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paysInFull").value(true));
+    }
+
+    @Test
+    void changingACardsTypeAwayClearsPaysInFull() throws Exception {
+        UUID card = createDebt("Card", "card");
+        send(patch("/api/v1/accounts/" + card), "{\"paysInFull\":true}").andExpect(status().isOk());
+
+        send(patch("/api/v1/accounts/" + card), "{\"debtType\":\"auto\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.debtType").value("auto"))
+                .andExpect(jsonPath("$.paysInFull").value(false));
+    }
+
+    @Test
+    void monthlyContributionOnlyOnInvestmentKinds() throws Exception {
+        UUID cash = create("Savings", "cash", "100");
+        UUID retirement = create("401k", "retirement", "100");
+
+        send(patch("/api/v1/accounts/" + cash), "{\"monthlyContribution\":\"50.00\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("monthlyContribution"));
+        send(patch("/api/v1/accounts/" + retirement), "{\"monthlyContribution\":\"-1\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("monthlyContribution"));
+        send(patch("/api/v1/accounts/" + retirement), "{\"monthlyContribution\":\"500\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.monthlyContribution").value("500.00"));
+    }
+
+    @Test
+    void manualDebtNeedsAType() throws Exception {
+        send(post("/api/v1/accounts/manual"), createJson("Card", "debt", "500", "19.99"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("debtType"));
+        send(
+                        post("/api/v1/accounts/manual"),
+                        "{\"name\":\"Card\",\"kind\":\"debt\",\"balance\":\"5\","
+                                + "\"apr\":\"19.99\",\"debtType\":\"loanshark\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("debtType"));
+        send(
+                        post("/api/v1/accounts/manual"),
+                        "{\"name\":\"Savings\",\"kind\":\"cash\",\"balance\":\"5\","
+                                + "\"debtType\":\"card\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("debtType"));
+    }
+
+    @Test
+    void patchSetsAndReadsBackTheFourFacts() throws Exception {
+        UUID card = createDebt("Card", "card");
+        UUID cash = create("Savings", "cash", "100");
+        UUID retirement = create("401k", "retirement", "100");
+
+        send(patch("/api/v1/accounts/" + card), "{\"debtType\":\"other\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.debtType").value("other"));
+        send(patch("/api/v1/accounts/" + card), "{\"debtType\":\"card\",\"paysInFull\":true}")
+                .andExpect(status().isOk());
+        send(patch("/api/v1/accounts/" + cash), "{\"emergencyFund\":true}")
+                .andExpect(status().isOk());
+        send(patch("/api/v1/accounts/" + retirement), "{\"monthlyContribution\":\"250.5\"}")
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/accounts/" + card).with(owner))
+                .andExpect(jsonPath("$.debtType").value("card"))
+                .andExpect(jsonPath("$.paysInFull").value(true))
+                .andExpect(jsonPath("$.emergencyFund").value(false))
+                .andExpect(jsonPath("$.monthlyContribution").doesNotExist());
+        mvc.perform(get("/api/v1/accounts/" + cash).with(owner))
+                .andExpect(jsonPath("$.emergencyFund").value(true))
+                .andExpect(jsonPath("$.debtType").doesNotExist());
+        mvc.perform(get("/api/v1/accounts/" + retirement).with(owner))
+                .andExpect(jsonPath("$.monthlyContribution").value("250.50"));
+        assertThat(factsOf(card, "debt_type")).isEqualTo("card");
+    }
+
+    private UUID createDebt(String name, String debtType) throws Exception {
+        String body =
+                send(
+                                post("/api/v1/accounts/manual"),
+                                "{\"name\":\"%s\",\"kind\":\"debt\",\"balance\":\"500\",\"apr\":\"19.99\",\"debtType\":\"%s\"}"
+                                        .formatted(name, debtType))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        return UUID.fromString(com.jayway.jsonpath.JsonPath.<String>read(body, "$.id"));
+    }
+
     @Test
     void manualAccountInTheOtherCurrencyIsRejected() throws Exception {
         // The owner's home currency is USD.

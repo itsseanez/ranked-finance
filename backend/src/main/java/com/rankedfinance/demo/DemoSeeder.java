@@ -2,6 +2,7 @@ package com.rankedfinance.demo;
 
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.accounts.NewAsset;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
@@ -47,6 +48,15 @@ class DemoSeeder implements ApplicationRunner {
 
     static final long SEED = 42;
     static final int YEARS = 10;
+
+    // The persona's debts are known by key; the full demo story is built in a later task.
+    private static DebtType debtTypeOf(String key) {
+        return switch (key) {
+            case "mortgage" -> DebtType.MORTGAGE;
+            case "carLoan" -> DebtType.AUTO;
+            default -> DebtType.CARD;
+        };
+    }
 
     private static final Logger log = LoggerFactory.getLogger(DemoSeeder.class);
 
@@ -155,7 +165,8 @@ class DemoSeeder implements ApplicationRunner {
                                     currency,
                                     a.apr(),
                                     null,
-                                    UpdateReminder.NEVER));
+                                    UpdateReminder.NEVER,
+                                    a.kind() == AccountKind.DEBT ? debtTypeOf(a.key()) : null));
             if (a.hidden()) {
                 accounts.update(
                         owner,

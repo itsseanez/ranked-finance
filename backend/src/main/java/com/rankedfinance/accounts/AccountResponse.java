@@ -10,7 +10,8 @@ import java.util.UUID;
  * (address, where its value came from, the estimate's range, the day it was valued, the loan
  * against it); they are null on other accounts. group is the Home card; inNetWorth says whether it
  * counts today, and notCountedReason why an open account doesn't ("currency" or "duplicate"; null
- * otherwise), by the same rule as Home.
+ * otherwise), by the same rule as Home. debtType is set on debts only, emergencyFund is true only
+ * on a cash account, and monthlyContribution is set on investment kinds only.
  */
 public record AccountResponse(
         UUID id,
@@ -43,4 +44,8 @@ public record AccountResponse(
         UUID linkedLoanId,
         String group,
         boolean inNetWorth,
-        String notCountedReason) {}
+        String notCountedReason,
+        String debtType,
+        boolean paysInFull,
+        boolean emergencyFund,
+        String monthlyContribution) {}

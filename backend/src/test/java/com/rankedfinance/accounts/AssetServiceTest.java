@@ -100,7 +100,16 @@ class AssetServiceTest {
                 .createManual(
                         ownerId,
                         new CreateManualAccountRequest(
-                                "Mortgage", null, null, "debt", balance, "6.5", null, null, null))
+                                "Mortgage",
+                                null,
+                                null,
+                                "debt",
+                                balance,
+                                "6.5",
+                                null,
+                                null,
+                                null,
+                                "mortgage"))
                 .id();
     }
 
@@ -354,6 +363,7 @@ class AssetServiceTest {
                                         null,
                                         null,
                                         null,
+                                        null,
                                         null))
                         .id();
         UUID closed = debt("1000");
@@ -374,7 +384,8 @@ class AssetServiceTest {
                         ownerId,
                         r.id(),
                         new UpdateAccountRequest(
-                                null, null, null, null, null, null, null, null, loan));
+                                null, null, null, null, null, null, null, null, loan, null, null,
+                                null, null));
 
         assertThat(after.linkedLoanId()).isEqualTo(loan);
         assertValidationFailed(
@@ -383,7 +394,8 @@ class AssetServiceTest {
                                 ownerId,
                                 loan,
                                 new UpdateAccountRequest(
-                                        null, null, null, null, null, null, null, null, loan)));
+                                        null, null, null, null, null, null, null, null, loan, null,
+                                        null, null, null)));
     }
 
     @Test
