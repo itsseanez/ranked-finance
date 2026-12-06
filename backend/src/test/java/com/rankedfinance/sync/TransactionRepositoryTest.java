@@ -82,10 +82,12 @@ class TransactionRepositoryTest {
 
     @Test
     void upsertBySameProviderIdUpdatesInPlace() {
-        UUID first = transactions.upsert(owner, accountId, tx("t1", "4.50"));
-        UUID second = transactions.upsert(owner, accountId, tx("t1", "5.25"));
+        UpsertedTransaction first = transactions.upsert(owner, accountId, tx("t1", "4.50"));
+        UpsertedTransaction second = transactions.upsert(owner, accountId, tx("t1", "5.25"));
 
-        assertThat(second).isEqualTo(first);
+        assertThat(second.id()).isEqualTo(first.id());
+        assertThat(first.previousDateOrNull()).isNull();
+        assertThat(second.previousDateOrNull()).isEqualTo(LocalDate.of(2026, 12, 1));
         List<StoredTransaction> rows = transactions.findByAccount(owner, accountId);
         assertThat(rows).hasSize(1);
         assertThat(rows.getFirst().amount()).isEqualByComparingTo("5.25");

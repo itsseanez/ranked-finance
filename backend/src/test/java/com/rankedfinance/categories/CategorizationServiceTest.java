@@ -115,7 +115,7 @@ class CategorizationServiceTest {
     }
 
     private UUID save(UUID accountId, ProviderTransaction t) {
-        return transactions.upsert(owner, accountId, t);
+        return transactions.upsert(owner, accountId, t).id();
     }
 
     private UUID categoryId(String key) {

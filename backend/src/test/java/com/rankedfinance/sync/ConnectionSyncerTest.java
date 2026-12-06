@@ -22,6 +22,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
@@ -41,6 +42,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +54,7 @@ import org.springframework.transaction.annotation.Transactional;
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
+@RecordApplicationEvents
 @Import({
     TestcontainersConfiguration.class,
     ConnectionSyncerTest.Config.class,
@@ -104,6 +108,7 @@ class ConnectionSyncerTest {
     @Autowired JdbcClient jdbc;
     @Autowired CategoryRepository categories;
     @Autowired StarterData starterData;
+    @Autowired ApplicationEvents events;
 
     UUID owner;
     UUID connection;
@@ -165,6 +170,22 @@ class ConnectionSyncerTest {
                 "Coffee",
                 "Cafe",
                 "FOOD_AND_DRINK/COFFEE");
+    }
+
+    static ProviderTransaction tx(String id, LocalDate date, boolean pending, String replaces) {
+        ProviderTransaction t = tx(id, "acc-1", pending, replaces);
+        return new ProviderTransaction(
+                t.providerTransactionId(),
+                t.providerAccountId(),
+                date,
+                t.authorizedDate(),
+                t.amount(),
+                t.currency(),
+                t.pending(),
+                t.replacesPendingId(),
+                t.description(),
+                t.merchant(),
+                t.providerCategory());
     }
 
     static TransactionBatch added(String cursor, ProviderTransaction... added) {
@@ -269,6 +290,51 @@ class ConnectionSyncerTest {
                             assertThat(row.get("provider_transaction_id")).isEqualTo("posted-1");
                             assertThat(row.get("category_id")).isEqualTo(groceries);
                             assertThat(row.get("category_source")).isEqualTo("user");
+                        });
+    }
+
+    @Test
+    void changeEventNamesTheSavedRowsAndEveryMonthTouched() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch =
+                added(
+                        "c1",
+                        tx("gone", LocalDate.of(2026, 9, 15), false, null),
+                        tx("pending-1", LocalDate.of(2026, 10, 31), true, null),
+                        tx("moved", LocalDate.of(2026, 11, 30), false, null));
+        syncer.sync(owner, connection);
+        events.clear();
+        fake.batch =
+                new TransactionBatch(
+                        List.of(tx("posted-1", LocalDate.of(2026, 12, 2), false, "pending-1")),
+                        List.of(tx("moved", LocalDate.of(2026, 12, 1), false, null)),
+                        List.of("gone"),
+                        "c2");
+
+        syncer.sync(owner, connection);
+
+        List<UUID> saved =
+                jdbc.sql(
+                                """
+                                select id from transactions
+                                where user_id = :u and provider_transaction_id in ('posted-1', 'moved')
+                                """)
+                        .param("u", owner)
+                        .query(UUID.class)
+                        .list();
+        assertThat(events.stream(TransactionsChanged.class))
+                .singleElement()
+                .satisfies(
+                        e -> {
+                            assertThat(e.userId()).isEqualTo(owner);
+                            assertThat(e.transactionIds())
+                                    .containsExactlyInAnyOrderElementsOf(saved);
+                            assertThat(e.months())
+                                    .containsExactlyInAnyOrder(
+                                            YearMonth.of(2026, 9),
+                                            YearMonth.of(2026, 10),
+                                            YearMonth.of(2026, 11),
+                                            YearMonth.of(2026, 12));
                         });
     }
 

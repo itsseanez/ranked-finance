@@ -213,9 +213,14 @@ public class ConnectionSyncer {
             if (accountId == null) {
                 continue;
             }
-            UUID id = transactions.upsert(userId, accountId, t);
+            UpsertedTransaction upserted = transactions.upsert(userId, accountId, t);
+            UUID id = upserted.id();
             saved.add(id);
             months.add(YearMonth.from(t.date()));
+            // A modified row can move to another month; the month it left changed too.
+            if (upserted.previousDateOrNull() != null) {
+                months.add(YearMonth.from(upserted.previousDateOrNull()));
+            }
             // A posted row keeps the category you set on its pending row, so carry it over
             // before the pending row is deleted below.
             if (t.replacesPendingId() != null) {

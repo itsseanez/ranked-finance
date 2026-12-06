@@ -20,11 +20,12 @@ public class TransactionRepository {
 
     /**
      * Replaying the same provider id updates the row in place, so a re-sync never duplicates. A
-     * transaction with no currency is in its account's currency. Returns the row's id. The category
-     * and transfer columns are never written here, so a provider update keeps what the pipeline or
-     * the owner set; the categorizer runs afterwards.
+     * transaction with no currency is in its account's currency. Returns the row's id and, for an
+     * existing row, its date before the update. The category and transfer columns are never written
+     * here, so a provider update keeps what the pipeline or the owner set; the categorizer runs
+     * afterwards.
      */
-    public UUID upsert(UUID userId, UUID accountId, ProviderTransaction t) {
+    public UpsertedTransaction upsert(UUID userId, UUID accountId, ProviderTransaction t) {
         return jdbcClient
                 .sql(
                         """
@@ -43,7 +44,7 @@ public class TransactionRepository {
                             currency = excluded.currency, pending = excluded.pending,
                             description = excluded.description, merchant = excluded.merchant,
                             provider_category = excluded.provider_category
-                        returning id
+                        returning id, old.date as previous_date
                         """)
                 .param("id", UUID.randomUUID())
                 .param("userId", userId)
@@ -59,7 +60,15 @@ public class TransactionRepository {
                 .param("description", t.description())
                 .param("merchant", t.merchant())
                 .param("category", t.providerCategory())
-                .query(UUID.class)
+                // Postgres 18+ lets RETURNING read the row before the update through old.*; it is
+                // null when the insert went through.
+                .query(
+                        (rs, rowNum) -> {
+                            Date previous = rs.getDate("previous_date");
+                            return new UpsertedTransaction(
+                                    rs.getObject("id", UUID.class),
+                                    previous == null ? null : previous.toLocalDate());
+                        })
                 .single();
     }
 
