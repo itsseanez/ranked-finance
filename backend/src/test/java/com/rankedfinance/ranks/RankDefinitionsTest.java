@@ -1,15 +1,18 @@
 package com.rankedfinance.ranks;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @SpringBootTest
 @Import(com.rankedfinance.TestcontainersConfiguration.class)
@@ -17,11 +20,50 @@ class RankDefinitionsTest {
 
     @Autowired RankDefinitions definitions;
     @Autowired JdbcClient jdbcClient;
+    @Autowired PlatformTransactionManager transactionManager;
 
     // Other test classes truncate every table, so load again rather than rely on startup.
     @BeforeEach
     void load() {
         definitions.load();
+    }
+
+    // Put the table back after a test breaks it; other tests share the database.
+    @AfterEach
+    void restore() {
+        definitions.load();
+    }
+
+    @Test
+    void aMissingRankRowFailsWithAFixedMessage() {
+        jdbcClient.sql("delete from rank_definitions where key = 'legend'").update();
+        assertThatThrownBy(definitions::rules)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
+    void aMissingParameterFailsWithAFixedMessage() {
+        jdbcClient
+                .sql("update rank_definitions set params = '{}'::jsonb where key = 'bronze'")
+                .update();
+        assertThatThrownBy(definitions::rules)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
+    void startupStopsWhenTheTableIsIncomplete() {
+        // load() would repair the table, so this copy skips it to stand in for a bad file.
+        RankDefinitions withBadData =
+                new RankDefinitions(jdbcClient, transactionManager) {
+                    @Override
+                    public void load() {}
+                };
+        jdbcClient.sql("delete from rank_definitions where key = 'legend'").update();
+        assertThatThrownBy(withBadData::loadOnStartup)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
     }
 
     @Test

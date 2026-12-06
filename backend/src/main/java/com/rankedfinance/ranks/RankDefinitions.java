@@ -42,9 +42,13 @@ public class RankDefinitions {
     void loadOnStartup() {
         try {
             load();
+            // Build the rules once now, so a bad file or table stops startup instead of failing
+            // on the first request. A wrong rank rule must never be served.
+            rules();
         } catch (RuntimeException e) {
-            // A fixed message: startup continues, and nothing from the failure is echoed.
+            // A fixed message and no cause: nothing from the data is echoed.
             log.error("Could not load the rank definitions.");
+            throw new IllegalStateException("The rank definitions are incomplete.");
         }
     }
 
