@@ -96,8 +96,9 @@ class ReviewControllerTest {
                         """
                         insert into transactions (id, user_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, merchant, category_id,
-                          category_source)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, :d, :m, :c, 'none')
+                          category_source, merchant_key)
+                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, :d, :m, :c, 'none',
+                          :k)
                         """)
                 .param("id", id)
                 .param("u", ownerId)
@@ -108,6 +109,11 @@ class ReviewControllerTest {
                 .param("pending", pending)
                 .param("d", merchant == null ? "card purchase" : merchant + " 123")
                 .param("m", merchant)
+                // What the categorizer stores for a synced row.
+                .param(
+                        "k",
+                        MerchantKey.of(
+                                merchant, merchant == null ? "card purchase" : merchant + " 123"))
                 .param("c", categories.findByKey(categoryKey).orElseThrow().id())
                 .update();
         return id;
@@ -460,7 +466,8 @@ class ReviewControllerTest {
     @Test
     void aRuleNeedsAMerchantKey() throws Exception {
         UUID id = uncategorized("2026-11-02", "A SHOP");
-        jdbc.sql("update transactions set merchant = null, description = '12345' where id = :id")
+        jdbc.sql(
+                        "update transactions set merchant = null, description = '12345', merchant_key = '' where id = :id")
                 .param("id", id)
                 .update();
         send(patch("/api/v1/transactions/" + id + "/category"), patchBody("food.coffee", true))

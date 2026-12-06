@@ -223,4 +223,65 @@ class CategorizationServiceTest {
 
         assertThat(categoryOf(id)).isEqualTo("food.groceries/user_rule");
     }
+
+    private String keyOf(UUID id) {
+        return jdbc.sql("select merchant_key from transactions where user_id = :u and id = :id")
+                .param("u", owner)
+                .param("id", id)
+                .query(String.class)
+                .optional()
+                .orElse(null);
+    }
+
+    @Test
+    void syncedRowsGetTheirMerchantKey() {
+        UUID a = save(linked, tx("t-1", DEC_4, "-4.50", "SQ *Blue Bottle #123", null));
+        UUID b = save(linked, tx("t-2", DEC_4, "-4.50", "Philz", null));
+        UUID handSet = save(linked, tx("t-3", DEC_4, "-4.50", "Peets", null));
+        service.categorize(owner, Set.of(handSet));
+        setByHand(handSet, "food.restaurants");
+
+        service.categorize(owner, Set.of(a, b, handSet));
+
+        assertThat(keyOf(a))
+                .isEqualTo(MerchantKey.of("SQ *Blue Bottle #123", "SQ *Blue Bottle #123"));
+        assertThat(keyOf(a)).isEqualTo("BLUE BOTTLE");
+        assertThat(keyOf(b)).isEqualTo("PHILZ");
+        assertThat(keyOf(handSet)).isEqualTo("PEETS");
+    }
+
+    @Test
+    void newRuleAppliesThroughTheStoredKey() {
+        UUID s1 = save(linked, tx("t-1", NOV_20, "-6.00", "Starbucks #1", null));
+        UUID s2 = save(linked, tx("t-2", DEC_4, "-6.00", "STARBUCKS", null));
+        UUID handSet = save(linked, tx("t-3", DEC_4, "-6.00", "Starbucks", null));
+        UUID other = save(linked, tx("t-4", DEC_4, "-6.00", "Philz", null));
+        service.categorize(owner, Set.of(s1, s2, handSet, other));
+        setByHand(handSet, "food.restaurants");
+        rules.saveUserRule(owner, "STARBUCKS", categoryId("food.groceries"));
+
+        Set<YearMonth> months = service.applyNewRule(owner, "STARBUCKS");
+
+        assertThat(categoryOf(s1)).isEqualTo("food.groceries/user_rule");
+        assertThat(categoryOf(s2)).isEqualTo("food.groceries/user_rule");
+        assertThat(categoryOf(handSet)).isEqualTo("food.restaurants/user");
+        assertThat(categoryOf(other)).isEqualTo("uncategorized/none");
+        assertThat(months)
+                .containsExactlyInAnyOrder(YearMonth.of(2026, 11), YearMonth.of(2026, 12));
+    }
+
+    @Test
+    void rowWithoutAKeyIsNotMatched() {
+        // Documents that MerchantKeyBackfill must run before a rule can find old rows.
+        UUID id = save(linked, tx("t-1", DEC_4, "-6.00", "Zzyzx", null));
+        service.categorize(owner, Set.of(id));
+        jdbc.sql("update transactions set merchant_key = null where id = :id")
+                .param("id", id)
+                .update();
+        rules.saveUserRule(owner, "ZZYZX", categoryId("food.groceries"));
+
+        service.applyNewRule(owner, "ZZYZX");
+
+        assertThat(categoryOf(id)).isEqualTo("uncategorized/none");
+    }
 }

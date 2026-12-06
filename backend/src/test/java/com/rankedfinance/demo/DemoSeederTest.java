@@ -77,6 +77,12 @@ class DemoSeederTest {
                 .isEqualTo(1);
         assertThat(count("select count(*) from transactions where user_id = :userId"))
                 .isEqualTo(expected.transactions().size());
+        // The seeder's categorize pass stores every row's merchant key.
+        assertThat(
+                        count(
+                                "select count(*) from transactions"
+                                        + " where user_id = :userId and merchant_key is null"))
+                .isZero();
         assertThat(count("select count(*) from balance_snapshots where user_id = :userId"))
                 .isEqualTo(expected.accounts().stream().mapToInt(a -> a.balances().size()).sum());
 

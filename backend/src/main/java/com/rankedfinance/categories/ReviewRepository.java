@@ -18,7 +18,7 @@ class ReviewRepository {
     private static final String SELECT =
             """
             select t.id, t.account_id, a.name as account_name, t.date, t.amount, t.currency, t.description,
-                   t.merchant, t.pending, c.key as category_key, t.category_source
+                   t.merchant, t.merchant_key, t.pending, c.key as category_key, t.category_source
             from transactions t
             join accounts a on a.id = t.account_id
             left join categories c on c.id = t.category_id
@@ -29,6 +29,7 @@ class ReviewRepository {
                 String source = rs.getString("category_source");
                 String merchant = rs.getString("merchant");
                 String description = rs.getString("description");
+                String storedKey = rs.getString("merchant_key");
                 return new TransactionRow(
                         rs.getObject("id", UUID.class),
                         rs.getObject("account_id", UUID.class),
@@ -38,7 +39,8 @@ class ReviewRepository {
                         rs.getString("currency"),
                         description,
                         merchant,
-                        MerchantKey.of(merchant, description),
+                        // Rows saved before the column existed are null until the backfill runs.
+                        storedKey != null ? storedKey : MerchantKey.of(merchant, description),
                         rs.getString("category_key"),
                         source == null ? null : CategorySource.fromDb(source),
                         rs.getBoolean("pending"));
