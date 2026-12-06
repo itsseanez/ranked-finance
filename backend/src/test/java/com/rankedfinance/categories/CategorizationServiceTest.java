@@ -31,6 +31,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Import({
     TestcontainersConfiguration.class,
     CategorizationService.class,
+    MonthlyTotalsRepository.class,
     CategoryRepository.class,
     CategoryRuleRepository.class,
     StarterData.class,
@@ -52,6 +53,7 @@ class CategorizationServiceTest {
     @Autowired ConnectionRepository connections;
     @Autowired AccountRepository accounts;
     @Autowired UserRepository users;
+    @Autowired MonthlyTotalsRepository monthlyTotals;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -189,6 +191,12 @@ class CategorizationServiceTest {
         assertThat(categoryOf(handSet)).isEqualTo("food.restaurants/user");
         assertThat(categoryOf(other)).isEqualTo("uncategorized/none");
         assertThat(months).containsExactly(YearMonth.of(2026, 11));
+        // The rule's rows moved from Uncategorized to Groceries, and the totals followed.
+        assertThat(
+                        monthlyTotals.forMonth(owner, YearMonth.of(2026, 11)).stream()
+                                .map(t -> t.categoryKey() + "=" + t.amount())
+                                .toList())
+                .containsExactly("food.groceries=-6.00");
     }
 
     @Test

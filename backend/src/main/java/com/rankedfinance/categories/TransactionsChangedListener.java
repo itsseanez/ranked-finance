@@ -13,9 +13,12 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class TransactionsChangedListener {
 
     private final CategorizationService categorization;
+    private final MonthlyTotalsRepository monthlyTotals;
 
-    public TransactionsChangedListener(CategorizationService categorization) {
+    public TransactionsChangedListener(
+            CategorizationService categorization, MonthlyTotalsRepository monthlyTotals) {
         this.categorization = categorization;
+        this.monthlyTotals = monthlyTotals;
     }
 
     // @TransactionalEventListener subscribes to an event, but holds it until the publisher's
@@ -25,6 +28,7 @@ public class TransactionsChangedListener {
     void on(TransactionsChanged event) {
         categorization.categorize(event.userId(), event.transactionIds());
         // Next, in this order: transfer suggestions for event.transactionIds() (M3a Task 5), then
-        // monthly totals for event.months() (M3a Task 4).
+        // monthly totals, which read what the steps above decided.
+        monthlyTotals.recompute(event.userId(), event.months());
     }
 }

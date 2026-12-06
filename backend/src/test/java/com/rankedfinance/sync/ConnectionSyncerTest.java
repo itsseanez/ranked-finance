@@ -14,6 +14,7 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.categories.CategorizationService;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.CategoryRuleRepository;
+import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.StarterData;
 import com.rankedfinance.categories.TransactionsChangedListener;
 import com.rankedfinance.user.UserRepository;
@@ -64,6 +65,7 @@ import org.springframework.transaction.annotation.Transactional;
     AccountRepository.class,
     UserRepository.class,
     CategorizationService.class,
+    MonthlyTotalsRepository.class,
     TransactionsChangedListener.class,
     CategoryRepository.class,
     CategoryRuleRepository.class,
@@ -351,6 +353,22 @@ class ConnectionSyncerTest {
                                         select count(*) from transactions
                                         where user_id = :u and category_id is not null
                                         """)
+                                .param("u", owner)
+                                .query(Integer.class)
+                                .single())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void monthlyTotalsAreRecomputedWithTheSync() {
+        fake.accounts = List.of(checking("110.00"));
+        ProviderTransaction t = tx("t-1", "acc-1", false, null);
+        fake.batch = added("c1", t);
+
+        syncer.sync(owner, connection);
+
+        assertThat(
+                        jdbc.sql("select count(*) from monthly_totals where user_id = :u")
                                 .param("u", owner)
                                 .query(Integer.class)
                                 .single())

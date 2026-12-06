@@ -40,17 +40,20 @@ public class CategorizationService {
     private final NamedParameterJdbcTemplate batchJdbc;
     private final CategoryRepository categories;
     private final CategoryRuleRepository rules;
+    private final MonthlyTotalsRepository monthlyTotals;
     private final ProviderCategoryMap providerMap = ProviderCategoryMap.load();
 
     public CategorizationService(
             JdbcClient jdbcClient,
             NamedParameterJdbcTemplate batchJdbc,
             CategoryRepository categories,
-            CategoryRuleRepository rules) {
+            CategoryRuleRepository rules,
+            MonthlyTotalsRepository monthlyTotals) {
         this.jdbcClient = jdbcClient;
         this.batchJdbc = batchJdbc;
         this.categories = categories;
         this.rules = rules;
+        this.monthlyTotals = monthlyTotals;
     }
 
     /** One stored row, with what the categorizer needs. */
@@ -72,7 +75,8 @@ public class CategorizationService {
 
     /**
      * Re-runs the pipeline on the user's rows with this merchant key, except those set by hand.
-     * Returns the months of the rows whose category changed.
+     * Recomputes the monthly totals for the months of the rows whose category changed (here, so
+     * every caller gets it), and returns those months.
      */
     public Set<YearMonth> applyNewRule(UUID userId, String merchantKey) {
         Pipeline pipeline = pipeline(userId);
@@ -110,24 +114,27 @@ public class CategorizationService {
                             pipeline,
                             matching.subList(from, Math.min(matching.size(), from + BATCH_SIZE))));
         }
+        monthlyTotals.recompute(userId, months);
         return months;
     }
 
-    /** Re-runs the pipeline on every row the user has, in batches. */
+    /** Re-runs the pipeline on every row the user has, in batches, then recomputes the totals. */
     public void recategorizeAll(UUID userId) {
         Pipeline pipeline = pipeline(userId);
         if (pipeline == null) {
             return;
         }
+        Set<YearMonth> months = new HashSet<>();
         UUID after = FIRST;
         while (true) {
             List<UUID> batch = nextIds(userId, after, false);
             if (batch.isEmpty()) {
-                return;
+                break;
             }
-            apply(userId, pipeline, batch);
+            months.addAll(apply(userId, pipeline, batch));
             after = batch.getLast();
         }
+        monthlyTotals.recompute(userId, months);
     }
 
     /**

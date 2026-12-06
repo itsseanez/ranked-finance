@@ -13,6 +13,7 @@ import com.rankedfinance.sync.TransactionRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +28,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     TestcontainersConfiguration.class,
     CategoryBackfill.class,
     CategorizationService.class,
+    MonthlyTotalsRepository.class,
     CategoryRepository.class,
     CategoryRuleRepository.class,
     StarterData.class,
@@ -43,6 +45,7 @@ class CategoryBackfillTest {
     @Autowired ConnectionRepository connections;
     @Autowired AccountRepository accounts;
     @Autowired UserRepository users;
+    @Autowired MonthlyTotalsRepository monthlyTotals;
     @Autowired JdbcClient jdbc;
 
     @Test
@@ -112,5 +115,10 @@ class CategoryBackfillTest {
                                 .query(String.class)
                                 .list())
                 .containsExactly("provider");
+        // Two Nov rows and one Dec row, all coffee (restaurants).
+        assertThat(monthlyTotals.summary(owner, YearMonth.of(2026, 11)).spending())
+                .isEqualByComparingTo("9.00");
+        assertThat(monthlyTotals.summary(owner, YearMonth.of(2026, 12)).spending())
+                .isEqualByComparingTo("4.50");
     }
 }

@@ -23,11 +23,15 @@ public class CategoryBackfill {
     private static final Logger log = LoggerFactory.getLogger(CategoryBackfill.class);
 
     private final CategorizationService categorization;
+    private final MonthlyTotalsRepository monthlyTotals;
     private final TransactionTemplate transaction;
 
     public CategoryBackfill(
-            CategorizationService categorization, PlatformTransactionManager transactionManager) {
+            CategorizationService categorization,
+            MonthlyTotalsRepository monthlyTotals,
+            PlatformTransactionManager transactionManager) {
         this.categorization = categorization;
+        this.monthlyTotals = monthlyTotals;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -48,7 +52,7 @@ public class CategoryBackfill {
             transaction.executeWithoutResult(
                     status -> {
                         Set<YearMonth> months = categorization.categorizeUncategorized(userId);
-                        // M3a Task 4: recompute the monthly totals for these months here.
+                        monthlyTotals.recompute(userId, months);
                     });
         }
     }
