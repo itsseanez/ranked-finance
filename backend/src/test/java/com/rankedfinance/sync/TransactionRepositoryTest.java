@@ -81,10 +81,49 @@ class TransactionRepositoryTest {
     }
 
     @Test
-    void upsertBySameProviderIdUpdatesInPlace() {
-        transactions.upsert(owner, accountId, tx("t1", "4.50"));
-        transactions.upsert(owner, accountId, tx("t1", "5.25"));
+    void insertBatchWritesPostedRowsOnlyToTheUsersAccounts() {
+        LocalDate day = LocalDate.of(2026, 12, 1);
+        List<UUID> ids =
+                transactions.insertBatch(
+                        owner,
+                        List.of(
+                                new NewTransaction(
+                                        accountId,
+                                        "demo-1",
+                                        day,
+                                        new BigDecimal("-4.50"),
+                                        "USD",
+                                        "KROGER #12",
+                                        "Kroger"),
+                                new NewTransaction(
+                                        UUID.randomUUID(),
+                                        "demo-2",
+                                        day,
+                                        new BigDecimal("-1.00"),
+                                        "USD",
+                                        "NOT MINE",
+                                        null)));
 
+        assertThat(ids).hasSize(2);
+        assertThat(transactions.findByAccount(owner, accountId))
+                .singleElement()
+                .satisfies(
+                        row -> {
+                            assertThat(row.id()).isEqualTo(ids.getFirst());
+                            assertThat(row.providerTransactionId()).isEqualTo("demo-1");
+                            assertThat(row.amount()).isEqualByComparingTo("-4.50");
+                            assertThat(row.pending()).isFalse();
+                        });
+    }
+
+    @Test
+    void upsertBySameProviderIdUpdatesInPlace() {
+        UpsertedTransaction first = transactions.upsert(owner, accountId, tx("t1", "4.50"));
+        UpsertedTransaction second = transactions.upsert(owner, accountId, tx("t1", "5.25"));
+
+        assertThat(second.id()).isEqualTo(first.id());
+        assertThat(first.previousDateOrNull()).isNull();
+        assertThat(second.previousDateOrNull()).isEqualTo(LocalDate.of(2026, 12, 1));
         List<StoredTransaction> rows = transactions.findByAccount(owner, accountId);
         assertThat(rows).hasSize(1);
         assertThat(rows.getFirst().amount()).isEqualByComparingTo("5.25");
@@ -97,12 +136,25 @@ class TransactionRepositoryTest {
         transactions.upsert(owner, accountId, tx("t2", "2.00"));
         transactions.upsert(owner, accountId, tx("t3", "3.00"));
 
-        int deleted = transactions.deleteByProviderIds(owner, List.of("t1", "t3", "missing"));
+        List<LocalDate> deleted =
+                transactions.deleteByProviderIds(owner, List.of("t1", "t3", "missing"));
 
-        assertThat(deleted).isEqualTo(2);
+        assertThat(deleted).containsExactly(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 1));
         assertThat(transactions.findByAccount(owner, accountId))
                 .extracting(StoredTransaction::providerTransactionId)
                 .containsExactly("t2");
-        assertThat(transactions.deleteByProviderIds(owner, List.of())).isZero();
+        assertThat(transactions.deleteByProviderIds(owner, List.of())).isEmpty();
+    }
+
+    @Test
+    void deleteTakesMoreIdsThanTheDriverCanBindOneByOne() {
+        transactions.upsert(owner, accountId, tx("t1", "1.00"));
+        List<String> ids = new java.util.ArrayList<>(List.of("t1"));
+        for (int i = 0; i < 70_000; i++) {
+            ids.add("missing-" + i);
+        }
+
+        assertThat(transactions.deleteByProviderIds(owner, ids))
+                .containsExactly(LocalDate.of(2026, 12, 1));
     }
 }

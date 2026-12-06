@@ -11,12 +11,21 @@ import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.categories.CategorizationService;
+import com.rankedfinance.categories.CategoryRepository;
+import com.rankedfinance.categories.CategoryRuleRepository;
+import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.categories.StarterData;
+import com.rankedfinance.categories.TransactionsChangedListener;
+import com.rankedfinance.categories.TransferService;
+import com.rankedfinance.categories.TransferSuggestionRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
@@ -36,8 +45,11 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The syncer opens and commits its own transactions, so these tests run outside a test transaction
@@ -46,14 +58,24 @@ import org.springframework.transaction.annotation.Transactional;
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
+@RecordApplicationEvents
 @Import({
+    com.rankedfinance.common.UserWriteLock.class,
     TestcontainersConfiguration.class,
     ConnectionSyncerTest.Config.class,
     ConnectionSyncer.class,
     ConnectionRepository.class,
     TransactionRepository.class,
     AccountRepository.class,
-    UserRepository.class
+    UserRepository.class,
+    CategorizationService.class,
+    MonthlyTotalsRepository.class,
+    TransactionsChangedListener.class,
+    TransferService.class,
+    TransferSuggestionRepository.class,
+    CategoryRepository.class,
+    CategoryRuleRepository.class,
+    StarterData.class
 })
 class ConnectionSyncerTest {
 
@@ -92,12 +114,18 @@ class ConnectionSyncerTest {
     @Autowired TransactionRepository transactions;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
+    @Autowired CategoryRepository categories;
+    @Autowired StarterData starterData;
+    @Autowired ApplicationEvents events;
+    @Autowired com.rankedfinance.common.UserWriteLock userWriteLock;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     UUID owner;
     UUID connection;
 
     @BeforeEach
     void setUp() {
+        starterData.load();
         fake.reset();
         owner = TestOwner.create(users);
         users.updateTimeZone(owner, "America/Los_Angeles");
@@ -152,6 +180,22 @@ class ConnectionSyncerTest {
                 "Coffee",
                 "Cafe",
                 "FOOD_AND_DRINK/COFFEE");
+    }
+
+    static ProviderTransaction tx(String id, LocalDate date, boolean pending, String replaces) {
+        ProviderTransaction t = tx(id, "acc-1", pending, replaces);
+        return new ProviderTransaction(
+                t.providerTransactionId(),
+                t.providerAccountId(),
+                date,
+                t.authorizedDate(),
+                t.amount(),
+                t.currency(),
+                t.pending(),
+                t.replacesPendingId(),
+                t.description(),
+                t.merchant(),
+                t.providerCategory());
     }
 
     static TransactionBatch added(String cursor, ProviderTransaction... added) {
@@ -220,6 +264,211 @@ class ConnectionSyncerTest {
                             assertThat(t.providerTransactionId()).isEqualTo("posted-1");
                             assertThat(t.pending()).isFalse();
                         });
+    }
+
+    @Test
+    void postedRowKeepsTheCategoryYouSetOnItsPendingRow() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("pending-1", "acc-1", true, null));
+        syncer.sync(owner, connection);
+        UUID groceries = categories.findByKey("food.groceries").orElseThrow().id();
+        jdbc.sql(
+                        """
+                        update transactions set category_id = :c, category_source = 'user'
+                        where user_id = :u and provider_transaction_id = 'pending-1'
+                        """)
+                .param("c", groceries)
+                .param("u", owner)
+                .update();
+        fake.batch = added("c2", tx("posted-1", "acc-1", false, "pending-1"));
+
+        syncer.sync(owner, connection);
+
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        select provider_transaction_id, category_id,
+                                               category_source
+                                        from transactions where user_id = :u
+                                        """)
+                                .param("u", owner)
+                                .query()
+                                .listOfRows())
+                .singleElement()
+                .satisfies(
+                        row -> {
+                            assertThat(row.get("provider_transaction_id")).isEqualTo("posted-1");
+                            assertThat(row.get("category_id")).isEqualTo(groceries);
+                            assertThat(row.get("category_source")).isEqualTo("user");
+                        });
+    }
+
+    @Test
+    void postedRowKeepsTheCategoryWhenPlaidAlsoRemovesThePendingId() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("pending-1", "acc-1", true, null));
+        syncer.sync(owner, connection);
+        UUID groceries = categories.findByKey("food.groceries").orElseThrow().id();
+        jdbc.sql(
+                        """
+                        update transactions set category_id = :c, category_source = 'user'
+                        where user_id = :u and provider_transaction_id = 'pending-1'
+                        """)
+                .param("c", groceries)
+                .param("u", owner)
+                .update();
+        // What /transactions/sync really sends: the pending id in removed, the posted row added.
+        fake.batch =
+                new TransactionBatch(
+                        List.of(tx("posted-1", "acc-1", false, "pending-1")),
+                        List.of(),
+                        List.of("pending-1"),
+                        "c2");
+
+        syncer.sync(owner, connection);
+
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        select provider_transaction_id, category_id,
+                                               category_source
+                                        from transactions where user_id = :u
+                                        """)
+                                .param("u", owner)
+                                .query()
+                                .listOfRows())
+                .singleElement()
+                .satisfies(
+                        row -> {
+                            assertThat(row.get("provider_transaction_id")).isEqualTo("posted-1");
+                            assertThat(row.get("category_id")).isEqualTo(groceries);
+                            assertThat(row.get("category_source")).isEqualTo("user");
+                        });
+    }
+
+    @Test
+    void changeEventNamesTheSavedRowsAndEveryMonthTouched() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch =
+                added(
+                        "c1",
+                        tx("gone", LocalDate.of(2026, 9, 15), false, null),
+                        tx("pending-1", LocalDate.of(2026, 10, 31), true, null),
+                        tx("moved", LocalDate.of(2026, 11, 30), false, null));
+        syncer.sync(owner, connection);
+        events.clear();
+        fake.batch =
+                new TransactionBatch(
+                        List.of(tx("posted-1", LocalDate.of(2026, 12, 2), false, "pending-1")),
+                        List.of(tx("moved", LocalDate.of(2026, 12, 1), false, null)),
+                        List.of("gone"),
+                        "c2");
+
+        syncer.sync(owner, connection);
+
+        List<UUID> saved =
+                jdbc.sql(
+                                """
+                                select id from transactions
+                                where user_id = :u and provider_transaction_id in ('posted-1', 'moved')
+                                """)
+                        .param("u", owner)
+                        .query(UUID.class)
+                        .list();
+        assertThat(events.stream(TransactionsChanged.class))
+                .singleElement()
+                .satisfies(
+                        e -> {
+                            assertThat(e.userId()).isEqualTo(owner);
+                            assertThat(e.transactionIds())
+                                    .containsExactlyInAnyOrderElementsOf(saved);
+                            assertThat(e.months())
+                                    .containsExactlyInAnyOrder(
+                                            YearMonth.of(2026, 9),
+                                            YearMonth.of(2026, 10),
+                                            YearMonth.of(2026, 11),
+                                            YearMonth.of(2026, 12));
+                        });
+    }
+
+    @Test
+    void syncedRowsAreCategorizedBeforeCommit() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+
+        syncer.sync(owner, connection);
+
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        select count(*) from transactions
+                                        where user_id = :u and category_id is not null
+                                        """)
+                                .param("u", owner)
+                                .query(Integer.class)
+                                .single())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void aMatchingOutflowAndInflowProduceAnOpenSuggestion() {
+        fake.accounts =
+                List.of(
+                        account("acc-1", "Checking", AccountKind.CASH, true, "USD", "500.00"),
+                        account("acc-2", "Savings", AccountKind.CASH, true, "USD", "500.00"));
+        LocalDate day = LocalDate.of(2026, 12, 4);
+        fake.batch =
+                added(
+                        "c1",
+                        new ProviderTransaction(
+                                "t-out",
+                                "acc-1",
+                                day,
+                                null,
+                                new BigDecimal("-500.00"),
+                                "USD",
+                                false,
+                                null,
+                                "Move",
+                                null,
+                                null),
+                        new ProviderTransaction(
+                                "t-in",
+                                "acc-2",
+                                day,
+                                null,
+                                new BigDecimal("500.00"),
+                                "USD",
+                                false,
+                                null,
+                                "Move",
+                                null,
+                                null));
+
+        syncer.sync(owner, connection);
+
+        assertThat(count("transfer_suggestions")).isEqualTo(1);
+    }
+
+    @Test
+    void monthlyTotalsAreRecomputedWithTheSync() {
+        fake.accounts = List.of(checking("110.00"));
+        ProviderTransaction t = tx("t-1", "acc-1", false, null);
+        fake.batch = added("c1", t);
+
+        syncer.sync(owner, connection);
+
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        select c.key || '=' || m.amount from monthly_totals m
+                                        join categories c on c.id = m.category_id
+                                        where m.user_id = :u
+                                        """)
+                                .param("u", owner)
+                                .query(String.class)
+                                .list())
+                .containsExactly("food.restaurants=-12.34");
     }
 
     // Plaid can send a transaction with neither currency code; it is in its account's currency.
@@ -493,6 +742,36 @@ class ConnectionSyncerTest {
             assertThat(first.get(10, SECONDS)).isEqualTo(SyncOutcome.SYNCED);
             assertThat(second.get(10, SECONDS)).isEqualTo(SyncOutcome.SYNCED);
             assertThat(fake.cursorsSeen).containsExactly(null, "c1");
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void theUserLockIsFreeWhileTheSyncWaitsOnTheProvider() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        fake.blockSyncTransactions(entered, release);
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<SyncOutcome> sync = pool.submit(() -> syncer.sync(owner, connection));
+            assertThat(entered.await(10, SECONDS)).isTrue();
+
+            // A Review write for the same user gets the lock at once (within 200 ms) while the
+            // sync is still fetching, so a slow provider never holds up the owner's changes.
+            new TransactionTemplate(transactionManager)
+                    .executeWithoutResult(
+                            s -> {
+                                jdbc.sql("set local lock_timeout = '200ms'").update();
+                                userWriteLock.lock(owner);
+                            });
+
+            release.countDown();
+            assertThat(sync.get(10, SECONDS)).isEqualTo(SyncOutcome.SYNCED);
+            assertThat(count("transactions")).isEqualTo(1);
         } finally {
             release.countDown();
             pool.shutdownNow();

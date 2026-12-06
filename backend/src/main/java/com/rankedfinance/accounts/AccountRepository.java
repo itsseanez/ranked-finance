@@ -5,9 +5,13 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -75,10 +79,25 @@ public class AccountRepository {
                         rs.getString("possible_duplicate_name"));
             };
 
-    private final JdbcClient jdbcClient;
+    private static final String UPSERT_SNAPSHOT =
+            """
+            insert into balance_snapshots (account_id, user_id, date, balance)
+            select a.id, a.user_id, :date, :balance
+            from accounts a
+            where a.id = :accountId and a.user_id = :userId
+            on conflict (account_id, date) do update set balance = excluded.balance
+            """;
 
-    public AccountRepository(JdbcClient jdbcClient) {
+    private static final int BATCH_SIZE = 1_000;
+
+    private final JdbcClient jdbcClient;
+    // JdbcClient has no batch API; NamedParameterJdbcTemplate.batchUpdate sends many statements in
+    // one round trip.
+    private final NamedParameterJdbcTemplate batchJdbc;
+
+    public AccountRepository(JdbcClient jdbcClient, NamedParameterJdbcTemplate batchJdbc) {
         this.jdbcClient = jdbcClient;
+        this.batchJdbc = batchJdbc;
     }
 
     // Enums are stored as their lowercase names; these two helpers are the only conversion.
@@ -134,19 +153,36 @@ public class AccountRepository {
     /** One snapshot per account per day: a second write on the same date replaces the balance. */
     public void upsertSnapshot(UUID userId, UUID accountId, LocalDate date, BigDecimal balance) {
         jdbcClient
-                .sql(
-                        """
-                        insert into balance_snapshots (account_id, user_id, date, balance)
-                        select a.id, a.user_id, :date, :balance
-                        from accounts a
-                        where a.id = :accountId and a.user_id = :userId
-                        on conflict (account_id, date) do update set balance = excluded.balance
-                        """)
+                .sql(UPSERT_SNAPSHOT)
                 .param("accountId", accountId)
                 .param("userId", userId)
                 .param("date", date)
                 .param("balance", balance)
                 .update();
+    }
+
+    /**
+     * Writes many days of one account's balances in batches, with the same rules as {@link
+     * #upsertSnapshot}: one row per day, and nothing when the account isn't the user's.
+     */
+    public void insertSnapshots(UUID userId, UUID accountId, Map<LocalDate, BigDecimal> balances) {
+        List<SqlParameterSource> rows =
+                balances.entrySet().stream()
+                        .map(
+                                e ->
+                                        (SqlParameterSource)
+                                                new MapSqlParameterSource()
+                                                        .addValue("accountId", accountId)
+                                                        .addValue("userId", userId)
+                                                        .addValue("date", e.getKey())
+                                                        .addValue("balance", e.getValue()))
+                        .toList();
+        for (int from = 0; from < rows.size(); from += BATCH_SIZE) {
+            batchJdbc.batchUpdate(
+                    UPSERT_SNAPSHOT,
+                    rows.subList(from, Math.min(rows.size(), from + BATCH_SIZE))
+                            .toArray(SqlParameterSource[]::new));
+        }
     }
 
     public void update(

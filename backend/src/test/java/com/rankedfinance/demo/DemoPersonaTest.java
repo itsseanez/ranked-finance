@@ -1,0 +1,171 @@
+package com.rankedfinance.demo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.demo.DemoData.Account;
+import com.rankedfinance.demo.DemoData.Flow;
+import com.rankedfinance.demo.DemoData.Transaction;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+class DemoPersonaTest {
+
+    static final LocalDate TODAY = LocalDate.of(2026, 12, 5);
+
+    static DemoData data;
+
+    @BeforeAll
+    static void generate() {
+        data = DemoPersona.generate(42, TODAY, 10);
+    }
+
+    private static Account account(String key) {
+        return data.accounts().stream().filter(a -> a.key().equals(key)).findFirst().orElseThrow();
+    }
+
+    private static BigDecimal balanceAt(Account account, LocalDate date) {
+        return account.balances().floorEntry(date).getValue();
+    }
+
+    @Test
+    void sameSeedSameData() {
+        assertThat(DemoPersona.generate(42, TODAY, 10)).isEqualTo(data);
+        assertThat(DemoPersona.generate(7, TODAY, 10)).isNotEqualTo(data);
+    }
+
+    @Test
+    void tenYearsIsAboutFiftyThousandTransactions() {
+        assertThat(data.transactions()).hasSizeBetween(45_000, 55_000);
+        assertThat(data.transactions().stream().map(Transaction::sourceId).distinct())
+                .hasSize(data.transactions().size());
+        assertThat(data.transactions())
+                .allSatisfy(
+                        t -> {
+                            assertThat(t.date()).isAfter(TODAY.minusYears(10).minusDays(1));
+                            assertThat(t.date()).isBeforeOrEqualTo(TODAY);
+                            assertThat(t.amount().scale()).isEqualTo(2);
+                            assertThat(t.amount().signum()).isNotZero();
+                        });
+    }
+
+    @Test
+    void fifteenAccounts() {
+        assertThat(data.accounts()).hasSize(15);
+        assertThat(data.accounts().stream().map(Account::key).distinct()).hasSize(15);
+        assertThat(data.accounts().stream().filter(Account::hidden))
+                .singleElement()
+                .satisfies(a -> assertThat(balanceAt(a, TODAY)).isEqualByComparingTo("3.00"));
+        assertThat(data.accounts().stream().filter(a -> a.closedOn() != null))
+                .singleElement()
+                .satisfies(a -> assertThat(a.closedOn().getYear()).isEqualTo(2021));
+        // Daily snapshots: about 55,000 rows across the accounts.
+        int snapshots = data.accounts().stream().mapToInt(a -> a.balances().size()).sum();
+        assertThat(snapshots).isBetween(45_000, 56_000);
+    }
+
+    @Test
+    void cashBalancesAreRunningSumsOfTransactions() {
+        for (Account a : data.accounts()) {
+            if (a.kind() != AccountKind.CASH && a.kind() != AccountKind.DEBT) {
+                continue;
+            }
+            BigDecimal sum =
+                    data.transactions().stream()
+                            .filter(t -> t.accountKey().equals(a.key()))
+                            .map(Transaction::amount)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            // Debts are stored as positive balances owed, so money in lowers them.
+            BigDecimal expected =
+                    a.kind() == AccountKind.DEBT
+                            ? a.openingBalance().subtract(sum)
+                            : a.openingBalance().add(sum);
+            assertThat(a.balances().lastEntry().getValue())
+                    .as(a.key())
+                    .isEqualByComparingTo(expected);
+        }
+    }
+
+    @Test
+    void everyCardPaymentHasAMatchingInflow() {
+        List<Transaction> payments =
+                data.transactions().stream()
+                        .filter(t -> t.accountKey().equals("checking"))
+                        .filter(t -> t.description().contains("AUTOPAY"))
+                        .toList();
+        assertThat(payments).hasSizeGreaterThan(200);
+        for (Transaction out : payments) {
+            assertThat(out.amount().signum()).isNegative();
+            boolean matched =
+                    data.transactions().stream()
+                            .anyMatch(
+                                    in ->
+                                            account(in.accountKey()).kind() == AccountKind.DEBT
+                                                    && in.amount().compareTo(out.amount().negate())
+                                                            == 0
+                                                    && Math.abs(
+                                                                    ChronoUnit.DAYS.between(
+                                                                            out.date(), in.date()))
+                                                            <= 5
+                                                    && in.description().contains("AUTOPAY"));
+            assertThat(matched).as(out.sourceId()).isTrue();
+        }
+    }
+
+    @Test
+    void cardBStaysUnderEightPercent() {
+        Account cardB = account("cardB");
+        assertThat(cardB.apr()).isLessThan(new BigDecimal("8"));
+        assertThat(balanceAt(cardB, TODAY)).isPositive();
+        // Being paid down: less is owed now than a year ago.
+        assertThat(balanceAt(cardB, TODAY)).isLessThan(balanceAt(cardB, TODAY.minusYears(1)));
+        // No open debt that carries a balance is over 8%, so the person meets Silver. Card A is
+        // paid in full every month, so it never counts as debt (design.md: a card is debt only
+        // when it carries a balance).
+        assertThat(data.accounts())
+                .filteredOn(
+                        a ->
+                                a.kind() == AccountKind.DEBT
+                                        && a.closedOn() == null
+                                        && !a.key().equals("cardA"))
+                .allSatisfy(a -> assertThat(a.apr()).isLessThan(new BigDecimal("8")))
+                .isNotEmpty();
+    }
+
+    @Test
+    void emergencyFundIsAboutEightyFivePercentOfGold() {
+        Map<YearMonth, BigDecimal> spendingByMonth =
+                data.transactions().stream()
+                        .filter(t -> t.flow() == Flow.SPENDING)
+                        .collect(
+                                Collectors.groupingBy(
+                                        t -> YearMonth.from(t.date()),
+                                        TreeMap::new,
+                                        Collectors.reducing(
+                                                BigDecimal.ZERO,
+                                                t -> t.amount().negate(),
+                                                BigDecimal::add)));
+        List<BigDecimal> lastSix = new ArrayList<>();
+        for (int i = 1; i <= 6; i++) {
+            lastSix.add(spendingByMonth.get(YearMonth.from(TODAY).minusMonths(i)));
+        }
+        lastSix.sort(null);
+        BigDecimal median = lastSix.get(2).add(lastSix.get(3)).divide(BigDecimal.TWO);
+        BigDecimal gold = median.multiply(BigDecimal.valueOf(3));
+        BigDecimal held =
+                balanceAt(account("savings"), TODAY).add(balanceAt(account("brokerage"), TODAY));
+
+        BigDecimal share = held.divide(gold, 4, RoundingMode.HALF_UP);
+        assertThat(share).isBetween(new BigDecimal("0.75"), new BigDecimal("0.95"));
+    }
+}

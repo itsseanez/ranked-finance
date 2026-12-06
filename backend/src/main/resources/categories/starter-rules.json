@@ -1,0 +1,297 @@
+[
+  {
+    "pattern": "PAYROLL",
+    "category": "income.paycheck"
+  },
+  {
+    "pattern": "DIRECT DEP",
+    "category": "income.paycheck"
+  },
+  {
+    "pattern": "DIRECT DEPOSIT",
+    "category": "income.paycheck"
+  },
+  {
+    "pattern": "ADP",
+    "category": "income.paycheck"
+  },
+  {
+    "pattern": "GUSTO",
+    "category": "income.paycheck"
+  },
+  {
+    "pattern": "PAYCHEX",
+    "category": "income.paycheck"
+  },
+  {
+    "pattern": "ROCKET MORTGAGE",
+    "category": "housing.mortgage"
+  },
+  {
+    "pattern": "MR COOPER",
+    "category": "housing.mortgage"
+  },
+  {
+    "pattern": "PENNYMAC",
+    "category": "housing.mortgage"
+  },
+  {
+    "pattern": "HOME MTG",
+    "category": "housing.mortgage"
+  },
+  {
+    "pattern": "TOYOTA FINANCIAL",
+    "category": "transport.car_payment"
+  },
+  {
+    "pattern": "HONDA FINANCIAL",
+    "category": "transport.car_payment"
+  },
+  {
+    "pattern": "ALLY AUTO",
+    "category": "transport.car_payment"
+  },
+  {
+    "pattern": "AUTO LOAN",
+    "category": "transport.car_payment"
+  },
+  {
+    "pattern": "NAVIENT",
+    "category": "debt.student_loan"
+  },
+  {
+    "pattern": "NELNET",
+    "category": "debt.student_loan"
+  },
+  {
+    "pattern": "MOHELA",
+    "category": "debt.student_loan"
+  },
+  {
+    "pattern": "PG&E",
+    "category": "utilities.electric_gas"
+  },
+  {
+    "pattern": "CON ED",
+    "category": "utilities.electric_gas"
+  },
+  {
+    "pattern": "CON EDISON",
+    "category": "utilities.electric_gas"
+  },
+  {
+    "pattern": "DUKE ENERGY",
+    "category": "utilities.electric_gas"
+  },
+  {
+    "pattern": "HYDRO ONE",
+    "category": "utilities.electric_gas"
+  },
+  {
+    "pattern": "COMCAST",
+    "category": "utilities.internet"
+  },
+  {
+    "pattern": "XFINITY",
+    "category": "utilities.internet"
+  },
+  {
+    "pattern": "ROGERS",
+    "category": "utilities.internet"
+  },
+  {
+    "pattern": "VERIZON",
+    "category": "utilities.phone"
+  },
+  {
+    "pattern": "T-MOBILE",
+    "category": "utilities.phone"
+  },
+  {
+    "pattern": "BELL MOBILITY",
+    "category": "utilities.phone"
+  },
+  {
+    "pattern": "KROGER",
+    "category": "food.groceries"
+  },
+  {
+    "pattern": "SAFEWAY",
+    "category": "food.groceries"
+  },
+  {
+    "pattern": "TRADER JOE",
+    "category": "food.groceries"
+  },
+  {
+    "pattern": "TRADER JOES",
+    "category": "food.groceries"
+  },
+  {
+    "pattern": "WHOLE FOODS",
+    "category": "food.groceries"
+  },
+  {
+    "pattern": "LOBLAWS",
+    "category": "food.groceries"
+  },
+  {
+    "pattern": "SOBEYS",
+    "category": "food.groceries"
+  },
+  {
+    "pattern": "COSTCO",
+    "category": "food.groceries"
+  },
+  {
+    "pattern": "ALDI",
+    "category": "food.groceries"
+  },
+  {
+    "pattern": "PUBLIX",
+    "category": "food.groceries"
+  },
+  {
+    "pattern": "SHELL",
+    "category": "transport.gas"
+  },
+  {
+    "pattern": "CHEVRON",
+    "category": "transport.gas"
+  },
+  {
+    "pattern": "EXXON",
+    "category": "transport.gas"
+  },
+  {
+    "pattern": "EXXONMOBIL",
+    "category": "transport.gas"
+  },
+  {
+    "pattern": "PETRO-CANADA",
+    "category": "transport.gas"
+  },
+  {
+    "pattern": "NETFLIX",
+    "category": "entertainment.subscriptions"
+  },
+  {
+    "pattern": "SPOTIFY",
+    "category": "entertainment.subscriptions"
+  },
+  {
+    "pattern": "HULU",
+    "category": "entertainment.subscriptions"
+  },
+  {
+    "pattern": "DISNEY PLUS",
+    "category": "entertainment.subscriptions"
+  },
+  {
+    "pattern": "AUTOPAY",
+    "category": "transfer.card_payment",
+    "priority": -10
+  },
+  {
+    "pattern": "CREDIT CARD PAYMENT",
+    "category": "transfer.card_payment",
+    "priority": -10
+  },
+  {
+    "pattern": "CARD PAYMENT",
+    "category": "transfer.card_payment",
+    "priority": -10
+  },
+  {
+    "pattern": "STARBUCKS",
+    "category": "food.coffee"
+  },
+  {
+    "pattern": "BLUE BOTTLE",
+    "category": "food.coffee"
+  },
+  {
+    "pattern": "TIM HORTONS",
+    "category": "food.coffee"
+  },
+  {
+    "pattern": "MCDONALD",
+    "category": "food.restaurants"
+  },
+  {
+    "pattern": "MCDONALDS",
+    "category": "food.restaurants"
+  },
+  {
+    "pattern": "CHIPOTLE",
+    "category": "food.restaurants"
+  },
+  {
+    "pattern": "DOORDASH",
+    "category": "food.restaurants"
+  },
+  {
+    "pattern": "UBER EATS",
+    "category": "food.restaurants"
+  },
+  {
+    "pattern": "UBER TRIP",
+    "category": "transport.rideshare"
+  },
+  {
+    "pattern": "LYFT",
+    "category": "transport.rideshare"
+  },
+  {
+    "pattern": "CVS",
+    "category": "health.pharmacy"
+  },
+  {
+    "pattern": "WALGREENS",
+    "category": "health.pharmacy"
+  },
+  {
+    "pattern": "PLANET FITNESS",
+    "category": "health.fitness"
+  },
+  {
+    "pattern": "GEICO",
+    "category": "insurance.auto"
+  },
+  {
+    "pattern": "STATE FARM",
+    "category": "insurance.auto"
+  },
+  {
+    "pattern": "AMAZON",
+    "category": "shopping.general"
+  },
+  {
+    "pattern": "TARGET",
+    "category": "shopping.general"
+  },
+  {
+    "pattern": "ATM WITHDRAWAL",
+    "category": "cash.atm"
+  },
+  {
+    "pattern": "ATM WD",
+    "category": "cash.atm"
+  },
+  {
+    "pattern": "CASH WITHDRAWAL",
+    "category": "cash.atm"
+  },
+  {
+    "pattern": "ZELLE",
+    "category": "cash.people"
+  },
+  {
+    "pattern": "VENMO",
+    "category": "cash.people"
+  },
+  {
+    "pattern": "CASH APP",
+    "category": "cash.people"
+  }
+]

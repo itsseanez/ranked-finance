@@ -1,6 +1,7 @@
 package com.rankedfinance.user;
 
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -128,5 +129,13 @@ public class UserRepository {
      */
     public long count() {
         return jdbcClient.sql("select count(*) from users").query(Long.class).single();
+    }
+
+    /**
+     * Every user's id, for background jobs that run once per user. Deliberately not scoped to one
+     * user.
+     */
+    public List<UUID> allIds() {
+        return jdbcClient.sql("select id from users").query(UUID.class).list();
     }
 }

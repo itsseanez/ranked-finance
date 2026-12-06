@@ -60,6 +60,8 @@ public class FakeDataProvider implements DataProvider {
 
     private volatile CountDownLatch firstListEntered;
     private volatile CountDownLatch firstListRelease;
+    private volatile CountDownLatch syncEntered;
+    private volatile CountDownLatch syncRelease;
 
     public void reset() {
         accounts = List.of();
@@ -81,6 +83,14 @@ public class FakeDataProvider implements DataProvider {
         disconnected.clear();
         firstListEntered = null;
         firstListRelease = null;
+        syncEntered = null;
+        syncRelease = null;
+    }
+
+    /** Each syncTransactions call counts down {@code entered}, then waits for {@code release}. */
+    public void blockSyncTransactions(CountDownLatch entered, CountDownLatch release) {
+        syncEntered = entered;
+        syncRelease = release;
     }
 
     /** The first listAccounts call counts down {@code entered}, then waits for {@code release}. */
@@ -104,15 +114,7 @@ public class FakeDataProvider implements DataProvider {
         int call = listAccountsCalls.incrementAndGet();
         if (call == 1 && firstListRelease != null) {
             firstListEntered.countDown();
-            try {
-                // Bounded so a regression fails the test instead of hanging the build.
-                if (!firstListRelease.await(10, TimeUnit.SECONDS)) {
-                    throw new IllegalStateException("never released");
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
+            await(firstListRelease);
         }
         if (listAccountsFailure != null) {
             throw listAccountsFailure;
@@ -120,9 +122,25 @@ public class FakeDataProvider implements DataProvider {
         return accounts;
     }
 
+    // Bounded so a regression fails the test instead of hanging the build.
+    private static void await(CountDownLatch release) {
+        try {
+            if (!release.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("never released");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
     @Override
     public TransactionBatch syncTransactions(ProviderCredential credential, String cursorOrNull) {
         cursorsSeen.add(cursorOrNull);
+        if (syncRelease != null) {
+            syncEntered.countDown();
+            await(syncRelease);
+        }
         if (syncFailure != null) {
             throw syncFailure;
         }

@@ -9,6 +9,7 @@ import com.rankedfinance.sync.ConnectionRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -170,6 +171,32 @@ class AccountRepositoryTest {
 
         accounts.setClosedOn(owner, id, null);
         assertThat(accounts.findById(owner, id).orElseThrow().closedOn()).isNull();
+    }
+
+    @Test
+    void insertSnapshotsWritesEveryDayAndOnlyForTheUsersAccount() {
+        UUID id = cashAccount();
+        LocalDate day = LocalDate.of(2026, 12, 1);
+        accounts.upsertSnapshot(owner, id, day, new BigDecimal("1.00"));
+
+        accounts.insertSnapshots(
+                owner,
+                id,
+                Map.of(day, new BigDecimal("10.00"), day.plusDays(1), new BigDecimal("20.00")));
+        accounts.insertSnapshots(UUID.randomUUID(), id, Map.of(day.plusDays(2), BigDecimal.ONE));
+
+        assertThat(snapshotRows(id)).isEqualTo(2);
+        assertThat(accounts.findById(owner, id).orElseThrow().balance())
+                .isEqualByComparingTo("20.00");
+        assertThat(
+                        jdbc.sql(
+                                        "select balance from balance_snapshots"
+                                                + " where account_id = :id and date = :date")
+                                .param("id", id)
+                                .param("date", day)
+                                .query(BigDecimal.class)
+                                .single())
+                .isEqualByComparingTo("10.00");
     }
 
     @Test

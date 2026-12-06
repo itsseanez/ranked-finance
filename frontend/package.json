@@ -42,7 +42,7 @@
   },
   "lint-staged": {
     "*.{ts,tsx,js}": [
-      "oxlint --fix",
+      "oxlint --fix --no-error-on-unmatched-pattern",
       "prettier --write"
     ],
     "*.{css,json,md,html}": "prettier --write"
