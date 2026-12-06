@@ -364,6 +364,46 @@ class ConnectionSyncerTest {
     }
 
     @Test
+    void aMatchingOutflowAndInflowProduceAnOpenSuggestion() {
+        fake.accounts =
+                List.of(
+                        account("acc-1", "Checking", AccountKind.CASH, true, "USD", "500.00"),
+                        account("acc-2", "Savings", AccountKind.CASH, true, "USD", "500.00"));
+        LocalDate day = LocalDate.of(2026, 12, 4);
+        fake.batch =
+                added(
+                        "c1",
+                        new ProviderTransaction(
+                                "t-out",
+                                "acc-1",
+                                day,
+                                null,
+                                new BigDecimal("-500.00"),
+                                "USD",
+                                false,
+                                null,
+                                "Move",
+                                null,
+                                null),
+                        new ProviderTransaction(
+                                "t-in",
+                                "acc-2",
+                                day,
+                                null,
+                                new BigDecimal("500.00"),
+                                "USD",
+                                false,
+                                null,
+                                "Move",
+                                null,
+                                null));
+
+        syncer.sync(owner, connection);
+
+        assertThat(count("transfer_suggestions")).isEqualTo(1);
+    }
+
+    @Test
     void monthlyTotalsAreRecomputedWithTheSync() {
         fake.accounts = List.of(checking("110.00"));
         ProviderTransaction t = tx("t-1", "acc-1", false, null);

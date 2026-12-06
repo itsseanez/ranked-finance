@@ -32,8 +32,7 @@ public class TransactionsChangedListener {
     void on(TransactionsChanged event) {
         categorization.categorize(event.userId(), event.transactionIds());
         // Suggestions only propose pairs; nothing is paired until the owner confirms, so the
-        // monthly
-        // totals below don't depend on them.
+        // monthly totals below don't depend on them.
         transfers.suggest(event.userId(), event.transactionIds());
         monthlyTotals.recompute(event.userId(), event.months());
     }

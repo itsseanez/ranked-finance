@@ -39,13 +39,16 @@ public class TransferService {
     }
 
     /** A stored row with its category, as the matcher and confirm need it. */
-    private record Row(Candidate candidate, boolean paired) {}
+    private record Row(Candidate candidate, boolean paired, boolean pending) {}
 
     /** Looks for matches for the changed rows among the unpaired settled rows near them. */
     public void suggest(UUID userId, Set<UUID> changedIds) {
         if (changedIds.isEmpty()) {
             return;
         }
+        // What was proposed before may no longer be true (an amount or date moved), so redo the
+        // open ones for these rows; dismissed ones stay.
+        suggestions.deleteOpenInvolving(userId, changedIds);
         List<Candidate> changed =
                 load(
                         "t.id in (:ids) and t.pending = false and t.transfer_pair_id is null",
@@ -104,7 +107,12 @@ public class TransferService {
                                         """)
                         .param("userId", userId)
                         .param("ids", locked)
-                        .query((rs, n) -> new Row(candidate(rs, n), rs.getBoolean("paired")))
+                        .query(
+                                (rs, n) ->
+                                        new Row(
+                                                candidate(rs, n),
+                                                rs.getBoolean("paired"),
+                                                rs.getBoolean("pending")))
                         .list();
         Row outRow =
                 rows.stream().filter(r -> r.candidate().id().equals(out)).findFirst().orElse(null);
@@ -116,6 +124,14 @@ public class TransferService {
         if (outRow.paired() || inRow.paired()) {
             throw new ApiException(
                     ErrorCode.CONFLICT, "One of these transactions is already part of a transfer.");
+        }
+
+        // A sync may have moved a date or amount, or made a row pending, since this was suggested.
+        if (outRow.pending()
+                || inRow.pending()
+                || !TransferMatcher.isPair(outRow.candidate(), inRow.candidate())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT, "These transactions no longer match as a transfer.");
         }
 
         pair(userId, out, in);
@@ -189,7 +205,7 @@ public class TransferService {
     private static final String SELECT_PAIRED =
             """
             select t.id, t.account_id, t.date, t.amount, c.kind, c.key,
-                   t.transfer_pair_id is not null as paired
+                   t.transfer_pair_id is not null as paired, t.pending
             from transactions t
             join categories c on c.id = coalesce(t.category_id,
                 (select id from categories where key = 'uncategorized'))

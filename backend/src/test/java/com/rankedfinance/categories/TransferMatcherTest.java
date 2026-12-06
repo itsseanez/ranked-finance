@@ -107,4 +107,31 @@ class TransferMatcherTest {
         assertThat(TransferMatcher.match(List.of(out, in), List.of(out, in)))
                 .containsExactly(new Pair(out.id(), in.id()));
     }
+
+    @Test
+    void thousandsOfRowsMatchQuickly() {
+        List<Candidate> rows = new java.util.ArrayList<>();
+        for (int i = 0; i < 5_000; i++) {
+            // Distinct amounts, so exactly one pair per i; the accounts alternate.
+            String cents = "%d.%02d".formatted(10 + i / 100, i % 100);
+            rows.add(uncategorized(CHECKING, i % 3, "-" + cents));
+            rows.add(uncategorized(SAVINGS, i % 3, cents));
+        }
+
+        long start = System.nanoTime();
+        List<Pair> pairs = TransferMatcher.match(rows, rows);
+        long millis = (System.nanoTime() - start) / 1_000_000;
+
+        assertThat(pairs).hasSize(5_000);
+        assertThat(millis).isLessThan(2_000);
+    }
+
+    @Test
+    void amountsMatchWhateverTheirScale() {
+        Candidate out = uncategorized(CHECKING, 0, "-500.0");
+        Candidate in = uncategorized(SAVINGS, 0, "500.00");
+
+        assertThat(TransferMatcher.match(List.of(out), List.of(in)))
+                .containsExactly(new Pair(out.id(), in.id()));
+    }
 }

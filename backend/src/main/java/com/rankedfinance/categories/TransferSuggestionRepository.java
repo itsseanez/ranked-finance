@@ -4,6 +4,9 @@ import com.rankedfinance.categories.TransferMatcher.Pair;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -12,35 +15,44 @@ import org.springframework.stereotype.Repository;
 public class TransferSuggestionRepository {
 
     private final JdbcClient jdbcClient;
+    private final NamedParameterJdbcTemplate batchJdbc;
 
-    public TransferSuggestionRepository(JdbcClient jdbcClient) {
+    public TransferSuggestionRepository(
+            JdbcClient jdbcClient, NamedParameterJdbcTemplate batchJdbc) {
         this.jdbcClient = jdbcClient;
+        this.batchJdbc = batchJdbc;
     }
 
     /**
-     * Saves each pair as an open suggestion, skipping pairs already stored (open or dismissed, so a
-     * dismissed pair is never proposed again). The unique key on the pair makes the skip safe even
-     * if two syncs race.
+     * Saves each pair as an open suggestion in one batch, skipping pairs already stored (open or
+     * dismissed, so a dismissed pair is never proposed again). The unique key on the pair makes the
+     * skip safe even if two syncs race.
      */
     public void saveOpen(UUID userId, List<Pair> pairs) {
-        for (Pair pair : pairs) {
-            jdbcClient
-                    .sql(
-                            """
-                            insert into transfer_suggestions
-                              (id, user_id, out_transaction_id, in_transaction_id, state)
-                            select :id, :userId, o.id, i.id, 'open'
-                            from transactions o, transactions i
-                            where o.id = :outId and o.user_id = :userId
-                              and i.id = :inId and i.user_id = :userId
-                            on conflict (out_transaction_id, in_transaction_id) do nothing
-                            """)
-                    .param("id", UUID.randomUUID())
-                    .param("userId", userId)
-                    .param("outId", pair.outId())
-                    .param("inId", pair.inId())
-                    .update();
+        if (pairs.isEmpty()) {
+            return;
         }
+        SqlParameterSource[] batch =
+                pairs.stream()
+                        .map(
+                                pair ->
+                                        new MapSqlParameterSource()
+                                                .addValue("id", UUID.randomUUID())
+                                                .addValue("userId", userId)
+                                                .addValue("outId", pair.outId())
+                                                .addValue("inId", pair.inId()))
+                        .toArray(SqlParameterSource[]::new);
+        batchJdbc.batchUpdate(
+                """
+                insert into transfer_suggestions
+                  (id, user_id, out_transaction_id, in_transaction_id, state)
+                select :id, :userId, o.id, i.id, 'open'
+                from transactions o, transactions i
+                where o.id = :outId and o.user_id = :userId
+                  and i.id = :inId and i.user_id = :userId
+                on conflict (out_transaction_id, in_transaction_id) do nothing
+                """,
+                batch);
     }
 
     public List<TransferSuggestion> open(UUID userId) {
@@ -117,6 +129,23 @@ public class TransferSuggestionRepository {
                         """)
                 .param("userId", userId)
                 .param("tx", transactionId)
+                .update();
+    }
+
+    /** Drops open suggestions that involve any of these rows (dismissed ones stay). */
+    public void deleteOpenInvolving(UUID userId, java.util.Collection<UUID> transactionIds) {
+        if (transactionIds.isEmpty()) {
+            return;
+        }
+        jdbcClient
+                .sql(
+                        """
+                        delete from transfer_suggestions
+                        where user_id = :userId and state = 'open'
+                          and (out_transaction_id in (:ids) or in_transaction_id in (:ids))
+                        """)
+                .param("userId", userId)
+                .param("ids", List.copyOf(transactionIds))
                 .update();
     }
 }

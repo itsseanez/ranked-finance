@@ -115,8 +115,9 @@ class TransferServiceTest {
     private UUID pairIdOf(UUID txId) {
         return jdbc.sql("select transfer_pair_id from transactions where id = :id")
                 .param("id", txId)
-                .query(UUID.class)
-                .single();
+                .query((rs, n) -> rs.getObject("transfer_pair_id", UUID.class))
+                .list()
+                .getFirst();
     }
 
     private UUID suggestionFor(UUID out, UUID in) {
@@ -307,6 +308,51 @@ class TransferServiceTest {
 
         service.suggest(owner, Set.of(out));
 
+        assertThat(suggestions.open(owner)).isEmpty();
+    }
+
+    @Test
+    void confirmingAfterARowChangedIsAConflict() {
+        UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
+        UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
+        service.suggest(owner, Set.of(out));
+        UUID suggestion = suggestionFor(out, in);
+        jdbc.sql("update transactions set amount = 499.00 where id = :id").param("id", in).update();
+
+        assertThatThrownBy(() -> service.confirm(owner, suggestion))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.CONFLICT));
+        assertThat(pairIdOf(out)).isNull();
+    }
+
+    @Test
+    void confirmingARowThatBecamePendingIsAConflict() {
+        UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
+        UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
+        service.suggest(owner, Set.of(out));
+        UUID suggestion = suggestionFor(out, in);
+        jdbc.sql("update transactions set pending = true where id = :id").param("id", in).update();
+
+        assertThatThrownBy(() -> service.confirm(owner, suggestion))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.CONFLICT));
+    }
+
+    @Test
+    void suggestingAgainDropsStaleOpenSuggestionsButKeepsDismissedOnes() {
+        UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
+        UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
+        UUID other = add(savings, 2, "500.00", Category.UNCATEGORIZED_KEY);
+        service.suggest(owner, Set.of(out));
+        service.dismiss(owner, suggestionFor(out, other));
+        jdbc.sql("update transactions set amount = 499.00 where id = :id").param("id", in).update();
+
+        service.suggest(owner, Set.of(in));
+
+        assertThat(suggestions.open(owner)).isEmpty();
+        service.suggest(owner, Set.of(out, other));
         assertThat(suggestions.open(owner)).isEmpty();
     }
 }
