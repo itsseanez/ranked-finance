@@ -27,3 +27,4 @@ To add one, copy [template.md](template.md) to the next number. Don't rewrite an
 | [0019](0019-amount-sign-convention.md) | Positive amounts mean money in | Accepted |
 | [0020](0020-sync-jobs.md) | Sync jobs in Postgres, queued by webhooks and an hourly catch-up | Accepted |
 | [0021](0021-categorize-in-the-sync-transaction.md) | Categorize transactions inside the sync's transaction | Accepted |
+| [0022](0022-charts-with-recharts.md) | Charts with Recharts, with a data table and keyboard scrubbing | Accepted |

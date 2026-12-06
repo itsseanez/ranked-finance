@@ -6,7 +6,11 @@ import {
 } from "@tanstack/react-query";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
-import { accountHealthQueryKey, accountsQueryKey } from "@/lib/query-keys";
+import {
+  accountHealthQueryKey,
+  accountsQueryKey,
+  netWorthQueryKey,
+} from "@/lib/query-keys";
 
 export type Account = components["schemas"]["AccountResponse"];
 export type AccountHealth = components["schemas"]["AccountHealthResponse"];
@@ -23,11 +27,12 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-/** Every change to an account can change the list and the health line. */
+/** Every change to an account can change the list, the health line, and net worth. */
 function invalidateAccounts(client: QueryClient) {
   return Promise.all([
     client.invalidateQueries({ queryKey: accountsQueryKey }),
     client.invalidateQueries({ queryKey: accountHealthQueryKey }),
+    client.invalidateQueries({ queryKey: netWorthQueryKey }),
   ]);
 }
 

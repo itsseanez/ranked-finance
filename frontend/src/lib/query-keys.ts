@@ -5,3 +5,5 @@
 export const accountsQueryKey = ["accounts"] as const;
 export const accountHealthQueryKey = ["accounts", "health"] as const;
 export const connectionsQueryKey = ["connections"] as const;
+/** Net worth and its history. Anything that changes a balance invalidates these. */
+export const netWorthQueryKey = ["net-worth"] as const;

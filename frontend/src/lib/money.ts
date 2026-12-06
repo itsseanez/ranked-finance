@@ -39,3 +39,16 @@ export function formatMoney(
     maximumFractionDigits: 2,
   }).format(debt && value !== 0 ? -Math.abs(value) : value);
 }
+
+/** "2026-11-28" as a local date (new Date("2026-11-28") would be UTC midnight). */
+function localDate(isoDate: string): Date {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+/** Formats an API date ("2026-11-28") for display in the user's locale, e.g. "Nov 28, 2026". */
+export function formatDate(isoDate: string): string {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
+    localDate(isoDate),
+  );
+}
