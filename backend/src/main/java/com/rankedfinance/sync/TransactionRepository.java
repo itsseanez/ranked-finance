@@ -92,6 +92,24 @@ public class TransactionRepository {
     }
 
     /**
+     * Deletes the user's pending rows dated before the cutoff (a pending transaction that never
+     * posted) and returns their dates, so the months they were in can be recomputed.
+     */
+    public List<LocalDate> deletePendingBefore(UUID userId, LocalDate cutoff) {
+        return jdbcClient
+                .sql(
+                        """
+                        delete from transactions
+                        where user_id = :userId and pending and date < :cutoff
+                        returning date
+                        """)
+                .param("userId", userId)
+                .param("cutoff", Date.valueOf(cutoff))
+                .query((rs, rowNum) -> rs.getDate("date").toLocalDate())
+                .list();
+    }
+
+    /**
      * Copies a category the owner set by hand from one row (a pending transaction) to another (the
      * posted row replacing it). Does nothing when the source row's category wasn't set by hand.
      */
