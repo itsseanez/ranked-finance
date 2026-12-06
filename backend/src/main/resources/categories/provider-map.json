@@ -59,7 +59,8 @@
       "RENT_AND_UTILITIES_GAS_AND_ELECTRICITY": "utilities.electric_gas",
       "RENT_AND_UTILITIES_WATER": "utilities.water",
       "RENT_AND_UTILITIES_INTERNET_AND_CABLE": "utilities.internet",
-      "RENT_AND_UTILITIES_TELEPHONE": "utilities.phone"
+      "RENT_AND_UTILITIES_TELEPHONE": "utilities.phone",
+      "TRANSFER_OUT_WITHDRAWAL": "cash.atm"
     }
   }
 }

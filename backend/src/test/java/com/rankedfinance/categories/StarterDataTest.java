@@ -44,7 +44,7 @@ class StarterDataTest {
                         .sql("select count(*) from categories where parent_id is null")
                         .query(Long.class)
                         .single();
-        assertThat(groups).isEqualTo(18L);
+        assertThat(groups).isEqualTo(19L);
 
         Category groceries = categories.findByKey("food.groceries").orElseThrow();
         Category food = categories.findByKey("food").orElseThrow();
@@ -126,6 +126,24 @@ class StarterDataTest {
         assertThat(keyFor(categorizer, "BACON EDDIE'S")).isEqualTo("uncategorized");
         assertThat(keyFor(categorizer, "EXXONMOBIL 4521")).isEqualTo(keyFor(categorizer, "EXXON"));
         assertThat(keyFor(categorizer, "CON EDISON BILL PAY")).isEqualTo("utilities.electric_gas");
+    }
+
+    @Test
+    void cashAndPaymentsToPeopleCountAsSpending() {
+        Categorizer categorizer =
+                new Categorizer(
+                        categories.findAll(), rules.starterRules(), ProviderCategoryMap.load());
+
+        assertThat(keyFor(categorizer, "ATM WITHDRAWAL 1234 MAIN ST")).isEqualTo("cash.atm");
+        assertThat(keyFor(categorizer, "ATM WD 0042")).isEqualTo("cash.atm");
+        assertThat(keyFor(categorizer, "CASH WITHDRAWAL")).isEqualTo("cash.atm");
+        assertThat(keyFor(categorizer, "ZELLE TO JORDAN LEE")).isEqualTo("cash.people");
+        assertThat(keyFor(categorizer, "VENMO PAYMENT 1029384")).isEqualTo("cash.people");
+        assertThat(keyFor(categorizer, "CASH APP*ALEX")).isEqualTo("cash.people");
+        assertThat(categories.findByKey("cash.atm").orElseThrow().kind())
+                .isEqualTo(CategoryKind.SPENDING);
+        assertThat(categories.findByKey("cash.people").orElseThrow().kind())
+                .isEqualTo(CategoryKind.SPENDING);
     }
 
     /**

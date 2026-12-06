@@ -269,5 +269,29 @@
   {
     "pattern": "TARGET",
     "category": "shopping.general"
+  },
+  {
+    "pattern": "ATM WITHDRAWAL",
+    "category": "cash.atm"
+  },
+  {
+    "pattern": "ATM WD",
+    "category": "cash.atm"
+  },
+  {
+    "pattern": "CASH WITHDRAWAL",
+    "category": "cash.atm"
+  },
+  {
+    "pattern": "ZELLE",
+    "category": "cash.people"
+  },
+  {
+    "pattern": "VENMO",
+    "category": "cash.people"
+  },
+  {
+    "pattern": "CASH APP",
+    "category": "cash.people"
   }
 ]

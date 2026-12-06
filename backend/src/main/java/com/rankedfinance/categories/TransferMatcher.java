@@ -29,6 +29,12 @@ public final class TransferMatcher {
                     "debt.student_loan",
                     "debt.personal_loan");
 
+    /**
+     * Payments to people, which are spending unless they turn out to be a move to your own account
+     * elsewhere, so they are still offered as transfers.
+     */
+    static final String PEOPLE_KEY = "cash.people";
+
     public record Candidate(
             UUID id,
             UUID accountId,
@@ -99,6 +105,7 @@ public final class TransferMatcher {
     static boolean eligible(Candidate c) {
         return c.kind() == CategoryKind.TRANSFER
                 || LOAN_PAYMENT_KEYS.contains(c.categoryKey())
+                || PEOPLE_KEY.equals(c.categoryKey())
                 || Category.UNCATEGORIZED_KEY.equals(c.categoryKey());
     }
 }

@@ -89,6 +89,24 @@ class TransferMatcherTest {
                 .containsExactly(new Pair(mortgage.id(), received.id()));
     }
 
+    // A Zelle or Venmo payment to your own account elsewhere is still offered as a transfer.
+    @Test
+    void paymentsToPeopleAreEligible() {
+        Candidate zelle = tx(CHECKING, 0, "-300.00", "cash.people");
+        Candidate in = uncategorized(SAVINGS, 1, "300.00");
+
+        assertThat(TransferMatcher.match(List.of(zelle), List.of(in)))
+                .containsExactly(new Pair(zelle.id(), in.id()));
+    }
+
+    @Test
+    void cashWithdrawalsAreNeverProposed() {
+        Candidate atm = tx(CHECKING, 0, "-200.00", "cash.atm");
+        Candidate in = uncategorized(SAVINGS, 1, "200.00");
+
+        assertThat(TransferMatcher.match(List.of(atm), List.of(in))).isEmpty();
+    }
+
     @Test
     void twoCandidatesAreBothProposedClosestFirst() {
         Candidate out = uncategorized(CHECKING, 0, "-500.00");

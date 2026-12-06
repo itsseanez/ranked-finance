@@ -49,4 +49,18 @@ class ProviderCategoryMapTest {
         assertThat(map.categoryKey("plaid", "TRANSFER_IN/TRANSFER_IN_ACCOUNT_TRANSFER", true))
                 .contains("transfer.payment_received");
     }
+
+    @Test
+    void atmWithdrawalIsCashSpending() {
+        assertThat(map.categoryKey("plaid", "TRANSFER_OUT/TRANSFER_OUT_WITHDRAWAL", false))
+                .contains("cash.atm");
+    }
+
+    // Plaid uses this one for moves to your own accounts at other banks too, so it stays a
+    // transfer; payments to people are caught by the starter rules (Venmo, Zelle, Cash App).
+    @Test
+    void generalAccountTransferStaysATransfer() {
+        assertThat(map.categoryKey("plaid", "TRANSFER_OUT/TRANSFER_OUT_ACCOUNT_TRANSFER", false))
+                .contains("transfer.between_accounts");
+    }
 }

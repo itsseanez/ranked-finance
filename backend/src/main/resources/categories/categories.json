@@ -364,6 +364,21 @@
       ]
     },
     {
+      "key": "cash",
+      "name": "Cash and people",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "cash.atm",
+          "name": "Cash and ATM"
+        },
+        {
+          "key": "cash.people",
+          "name": "Sent to people"
+        }
+      ]
+    },
+    {
       "key": "other",
       "name": "Uncategorized",
       "kind": "spending",
