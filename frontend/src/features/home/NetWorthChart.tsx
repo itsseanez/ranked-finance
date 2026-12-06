@@ -1,5 +1,5 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- a slider and a button group that hold a chart, which <input> and <fieldset> can't */
-import { useId, useState, type KeyboardEvent } from "react";
+import { memo, useId, useMemo, useState, type KeyboardEvent } from "react";
 import {
   Line,
   LineChart,
@@ -15,6 +15,44 @@ import { formatDate, formatMoney } from "@/lib/money";
 
 const RANGES: HistoryRange[] = ["30d", "1y", "all"];
 const ACCENT = "#5B3FD6";
+
+/** Every point as a table row. Memoized: scrubbing re-renders the chart, not hundreds of rows. */
+const PointsTable = memo(function PointsTable({
+  points,
+  currency,
+}: {
+  points: NetWorthPoint[];
+  currency: string;
+}) {
+  return (
+    <table className="w-full text-left text-sm">
+      <caption className="sr-only">{text.chart.tableCaption}</caption>
+      <thead>
+        <tr className="border-b border-line">
+          <th scope="col" className="px-3 py-2 font-medium">
+            {text.chart.dateColumn}
+          </th>
+          <th scope="col" className="px-3 py-2 text-right font-medium">
+            {text.chart.valueColumn}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {points.map((p) => (
+          <tr key={p.date} className="border-b border-line last:border-0">
+            <td className="px-3 py-1.5">{formatDate(p.date ?? "")}</td>
+            <td className="px-3 py-1.5 text-right">
+              {formatMoney(p.value ?? "0", currency)}
+              {p.derived && (
+                <span className="text-ink/70"> ({text.chart.derivedNote})</span>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+});
 
 type NetWorthChartProps = {
   points: NetWorthPoint[];
@@ -42,10 +80,14 @@ export function NetWorthChart({
   const last = points.length - 1;
   const index = Math.min(picked ?? last, last);
   const active = points[index];
-  const chartData = points.map((p) => ({
-    date: p.date ?? "",
-    value: Number(p.value), // for drawing only; every displayed amount is the server's string
-  }));
+  const chartData = useMemo(
+    () =>
+      points.map((p) => ({
+        date: p.date ?? "",
+        value: Number(p.value), // for drawing only; every displayed amount is the server's string
+      })),
+    [points],
+  );
 
   function onKeyDown(event: KeyboardEvent) {
     const next = {
@@ -188,32 +230,7 @@ export function NetWorthChart({
             : "sr-only"
         }
       >
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">{text.chart.tableCaption}</caption>
-          <thead>
-            <tr className="border-b border-line">
-              <th scope="col" className="px-3 py-2 font-medium">
-                {text.chart.dateColumn}
-              </th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">
-                {text.chart.valueColumn}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {points.map((p) => (
-              <tr key={p.date} className="border-b border-line last:border-0">
-                <td className="px-3 py-1.5">{formatDate(p.date ?? "")}</td>
-                <td className="px-3 py-1.5 text-right">
-                  {formatMoney(p.value ?? "0", currency)}
-                  {p.derived && (
-                    <span className="sr-only"> ({text.chart.derivedNote})</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <PointsTable points={points} currency={currency} />
       </div>
     </div>
   );

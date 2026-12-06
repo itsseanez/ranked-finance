@@ -35,7 +35,7 @@ export function HomePage() {
             {text.chart.loadingHistory}
           </p>
         ) : history.isError ? (
-          <FormError message={messageFor(history.error)} />
+          <FormError message={text.chart.historyFailed} />
         ) : netWorth.data ? (
           <NetWorthChart
             points={history.data.points ?? []}

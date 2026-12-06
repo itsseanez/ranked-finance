@@ -21,6 +21,23 @@ export function parseMoneyInput(text: string): string | null {
   return sign && value !== "0.00" ? `-${value}` : value;
 }
 
+// Building an Intl formatter is slow, and a chart table formats hundreds of values per render.
+const moneyFormatters = new Map<string, Intl.NumberFormat>();
+function moneyFormatter(currency: string, wholeDollars: boolean) {
+  const key = `${currency}:${wholeDollars}`;
+  let formatter = moneyFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      minimumFractionDigits: wholeDollars ? 0 : 2,
+      maximumFractionDigits: 2,
+    });
+    moneyFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 /**
  * Formats an API amount ("8450.00") for display in the user's locale. Whole amounts drop the cents
  * ("$8,450"), as the mockups show. Debts are stored as positive balances and shown with a minus.
@@ -32,12 +49,9 @@ export function formatMoney(
 ): string {
   const value = Number(amount);
   const wholeDollars = Number.isInteger(value);
-  return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency,
-    minimumFractionDigits: wholeDollars ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(debt && value !== 0 ? -Math.abs(value) : value);
+  return moneyFormatter(currency, wholeDollars).format(
+    debt && value !== 0 ? -Math.abs(value) : value,
+  );
 }
 
 /** "2026-11-28" as a local date (new Date("2026-11-28") would be UTC midnight). */
@@ -46,9 +60,11 @@ function localDate(isoDate: string): Date {
   return new Date(year, month - 1, day);
 }
 
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+});
+
 /** Formats an API date ("2026-11-28") for display in the user's locale, e.g. "Nov 28, 2026". */
 export function formatDate(isoDate: string): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
-    localDate(isoDate),
-  );
+  return dateFormatter.format(localDate(isoDate));
 }
