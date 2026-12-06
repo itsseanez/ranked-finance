@@ -264,3 +264,13 @@ Notes on the draft:
 3. **TFSA:** `RETIREMENT` or `INVESTMENT`?
 4. **Unknown Plaid subtypes:** default by `type`, or hold the account for the owner to classify?
 5. **Rounding:** confirm `HALF_EVEN` to 2 dp at the provider boundary for amounts and balances.
+
+## Answered in M2b (Sandbox end to end, Dec 5, 2026)
+
+Checked against the M2b code with real Sandbox Items, browser Link, and webhooks through `cloudflared`.
+
+- **Investments with `additional_consented_products`:** an Item linked with `products: [transactions]`, `required_if_supported_products: [liabilities]`, and `additional_consented_products: [investments]` (Tattersall FCU) reported `products` and `billed_products` as `["transactions"]` only. Consent alone doesn't bill investments, unlike `optional_products` (Summary 7), so the link token keeps asking for that consent.
+- **Liabilities not supported:** Tattersall FCU links in browser Link with `required_if_supported_products: [liabilities]`. Its accounts import and sync with no liabilities terms.
+- **OAuth redirect:** Platypus OAuth Bank links and returns to `/plaid/oauth`, which resumes Link with the stored link token. The redirect URI has to be on the dashboard's Allowed redirect URIs list first. Otherwise every `/link/token/create` call that sends `redirect_uri` is refused, including for non-OAuth banks.
+- **Webhooks arrive in pairs:** Plaid can send two webhooks within the same second. The verification-key lookup lets the second one wait for the first one's key fetch rather than rejecting it.
+- **Disconnect warnings:** `PENDING_DISCONNECT` is resolved only by update-mode Link. Syncs keep succeeding until the cutoff, so only a successful reconnect clears the warning (design.md, Sync).
