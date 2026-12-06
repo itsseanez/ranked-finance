@@ -279,6 +279,11 @@ public class AccountService {
     @Transactional
     public void delete(UUID userId, UUID id) {
         Account account = find(userId, id);
+        if (account.source() == AccountSource.PROVIDER) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    "A linked account can't be deleted. Hide it or disconnect its bank instead.");
+        }
         if (!canDelete(account)) {
             throw new ApiException(
                     ErrorCode.CONFLICT, "An account with balance history can't be deleted.");
@@ -305,8 +310,9 @@ public class AccountService {
         }
     }
 
+    // A linked account would come back at the next sync without its history, so it never can.
     private static boolean canDelete(Account account) {
-        return account.snapshotCount() <= 1;
+        return account.source() != AccountSource.PROVIDER && account.snapshotCount() <= 1;
     }
 
     private static AccountResponse toResponse(Account a, LocalDate today) {
