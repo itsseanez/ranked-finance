@@ -1,0 +1,255 @@
+package com.rankedfinance.networth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NewManualAccount;
+import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/** Covers the repository's SQL through NetWorthService. Today is Dec 6 (New York default zone). */
+@JdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({
+    TestcontainersConfiguration.class,
+    NetWorthRepositoryTest.Config.class,
+    NetWorthService.class,
+    NetWorthRepository.class,
+    AccountRepository.class,
+    UserRepository.class
+})
+class NetWorthRepositoryTest {
+
+    @TestConfiguration
+    static class Config {
+        @Bean
+        Clock clock() {
+            return Clock.fixed(java.time.Instant.parse("2026-12-06T20:00:00Z"), ZoneOffset.UTC);
+        }
+    }
+
+    static LocalDate dec(int day) {
+        return LocalDate.of(2026, 12, day);
+    }
+
+    @Autowired NetWorthService service;
+    @Autowired NetWorthRepository repository;
+    @Autowired AccountRepository accounts;
+    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
+
+    UUID owner;
+
+    @BeforeEach
+    void setUp() {
+        TestDatabase.deleteAllRows(jdbc);
+        owner = TestOwner.create(users);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
+
+    private UUID account(String name, AccountKind kind, String currency) {
+        return accounts.insertManual(
+                owner,
+                new NewManualAccount(
+                        name,
+                        null,
+                        null,
+                        kind,
+                        currency,
+                        kind == AccountKind.DEBT ? new BigDecimal("20") : null,
+                        null,
+                        UpdateReminder.NEVER));
+    }
+
+    private UUID cash(String name) {
+        return account(name, AccountKind.CASH, "USD");
+    }
+
+    private void snap(UUID id, LocalDate date, String balance) {
+        accounts.upsertSnapshot(owner, id, date, new BigDecimal(balance));
+    }
+
+    private void markDerived(UUID id, LocalDate date) {
+        jdbc.sql("update balance_snapshots set derived = true where account_id = :id and date = :d")
+                .param("id", id)
+                .param("d", date)
+                .update();
+    }
+
+    private NetWorthGroup group(NetWorthResponse r, String key) {
+        return r.groups().stream().filter(g -> g.key().equals(key)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void onlyCountedAccountsAddUp() {
+        UUID checking = cash("Checking");
+        snap(checking, dec(6), "2000.00");
+        UUID savings = cash("Savings");
+        snap(savings, dec(6), "500.00");
+        jdbc.sql("update accounts set hidden = true where id = :id").param("id", savings).update();
+        UUID card = account("Card", AccountKind.DEBT, "USD");
+        snap(card, dec(6), "300.00");
+        UUID duplicate = cash("Linked checking");
+        snap(duplicate, dec(6), "2000.00");
+        jdbc.sql("update accounts set possible_duplicate_of = :of where id = :id")
+                .param("of", checking)
+                .param("id", duplicate)
+                .update();
+        UUID cad = account("CAD cash", AccountKind.CASH, "CAD");
+        snap(cad, dec(6), "1000.00");
+
+        NetWorthResponse r = service.netWorth(owner);
+
+        assertThat(r.total()).isEqualTo("2200.00");
+        assertThat(r.currency()).isEqualTo("USD");
+        assertThat(r.groups())
+                .extracting(NetWorthGroup::key)
+                .containsExactly("cash", "investments", "liabilities", "property");
+        assertThat(group(r, "cash").total()).isEqualTo("2500.00");
+        assertThat(group(r, "liabilities").total()).isEqualTo("-300.00");
+        assertThat(group(r, "investments").total()).isEqualTo("0.00");
+        NetWorthGroup cash = group(r, "cash");
+        assertThat(cash.accounts())
+                .extracting(NetWorthAccount::name)
+                .doesNotContain("Savings")
+                .contains("CAD cash");
+        assertThat(cash.accountCount()).isEqualTo(cash.accounts().size());
+        assertThat(cash.accounts().stream().filter(a -> a.name().equals("CAD cash")).findFirst())
+                .get()
+                .satisfies(a -> assertThat(a.inNetWorth()).isFalse());
+        assertThat(cash.accounts().stream().filter(a -> a.name().equals("Checking")).findFirst())
+                .get()
+                .satisfies(
+                        a -> {
+                            assertThat(a.inNetWorth()).isTrue();
+                            assertThat(a.balance()).isEqualTo("2000.00");
+                        });
+        assertThat(group(r, "liabilities").accounts().get(0).balance()).isEqualTo("300.00");
+    }
+
+    @Test
+    void closedAccountCountsUntilItsCloseDate() {
+        UUID id = cash("Old");
+        for (int d = 1; d <= 5; d++) {
+            snap(id, dec(d), "100.00");
+        }
+        accounts.setClosedOn(owner, id, dec(4));
+
+        List<NetWorthPoint> points = service.history(owner, NetWorthRange.THIRTY_DAYS).points();
+
+        assertThat(points)
+                .filteredOn(p -> p.date().isBefore(dec(6)))
+                .extracting(NetWorthPoint::date)
+                .containsExactly(dec(1), dec(2), dec(3));
+        assertThat(service.netWorth(owner).total()).isEqualTo("0.00");
+    }
+
+    @Test
+    void liveTotalUsesTheLatestRowPerAccount() {
+        UUID a = cash("A");
+        snap(a, dec(3), "100.00");
+        UUID b = cash("B");
+        snap(b, dec(6), "50.00");
+
+        assertThat(service.netWorth(owner).total()).isEqualTo("150.00");
+    }
+
+    @Test
+    void weekChangeComparesWithSevenDaysAgo() {
+        UUID a = cash("A");
+        snap(a, dec(6), "130.00");
+        snap(a, dec(5), "120.00");
+        snap(a, dec(6).minusDays(7), "100.00");
+
+        assertThat(service.netWorth(owner).changeThisWeek()).isEqualTo("30.00");
+    }
+
+    @Test
+    void weekChangeIsNullWithoutHistory() {
+        snap(cash("A"), dec(6), "130.00");
+
+        assertThat(service.netWorth(owner).changeThisWeek()).isNull();
+    }
+
+    @Test
+    void allRangeIsWeeklyAndEndsToday() {
+        UUID a = cash("A");
+        for (int d = 0; d < 30; d++) {
+            snap(a, dec(6).minusDays(d), "100.00");
+        }
+
+        List<NetWorthPoint> points = service.history(owner, NetWorthRange.ALL).points();
+
+        assertThat(points)
+                .extracting(NetWorthPoint::date)
+                .containsExactly(
+                        dec(5).minusDays(28),
+                        dec(5).minusDays(21),
+                        dec(5).minusDays(14),
+                        dec(5).minusDays(7),
+                        dec(5),
+                        dec(6));
+        assertThat(points.get(points.size() - 1).value()).isEqualTo("100.00");
+    }
+
+    @Test
+    void thirtyDayRangeIsDailyFromTwentyNineDaysBack() {
+        UUID a = cash("A");
+        for (int d = 0; d < 40; d++) {
+            snap(a, dec(6).minusDays(d), "100.00");
+        }
+
+        List<NetWorthPoint> points = service.history(owner, NetWorthRange.THIRTY_DAYS).points();
+
+        assertThat(points).hasSize(30);
+        assertThat(points.get(0).date()).isEqualTo(dec(6).minusDays(29));
+        assertThat(points.get(29).date()).isEqualTo(dec(6));
+    }
+
+    @Test
+    void derivedDaysAreFlagged() {
+        UUID a = cash("A");
+        snap(a, dec(4), "100.00");
+        snap(a, dec(5), "100.00");
+        markDerived(a, dec(4));
+
+        List<NetWorthPoint> points = service.history(owner, NetWorthRange.THIRTY_DAYS).points();
+
+        assertThat(points).extracting(NetWorthPoint::derived).containsExactly(true, false, false);
+    }
+
+    @Test
+    void anotherUsersAccountsNeverCount() {
+        UUID a = cash("A");
+        snap(a, dec(5), "100.00");
+        UUID stranger = UUID.randomUUID();
+
+        assertThat(repository.history(stranger, "USD", dec(1), dec(6), 1)).isEmpty();
+        assertThat(repository.totalOn(stranger, "USD", dec(5))).isEmpty();
+        assertThat(repository.history(owner, "USD", dec(1), dec(6), 1)).hasSize(1);
+    }
+}

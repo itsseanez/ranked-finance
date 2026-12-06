@@ -308,6 +308,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/net-worth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["netWorth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/net-worth/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -542,6 +574,43 @@ export interface components {
             uncategorized?: number;
             /** Format: int32 */
             transfers?: number;
+        };
+        NetWorthAccount: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            kind?: string;
+            balance?: string;
+            currency?: string;
+            /** Format: date */
+            balanceAsOf?: string;
+            needsUpdate?: boolean;
+            connectionStatus?: string;
+            inNetWorth?: boolean;
+            equity?: string;
+        };
+        NetWorthGroup: {
+            key?: string;
+            total?: string;
+            /** Format: int32 */
+            accountCount?: number;
+            accounts?: components["schemas"]["NetWorthAccount"][];
+        };
+        NetWorthResponse: {
+            total?: string;
+            changeThisWeek?: string;
+            currency?: string;
+            groups?: components["schemas"]["NetWorthGroup"][];
+        };
+        NetWorthHistoryResponse: {
+            range?: string;
+            points?: components["schemas"]["NetWorthPoint"][];
+        };
+        NetWorthPoint: {
+            /** Format: date */
+            date?: string;
+            value?: string;
+            derived?: boolean;
         };
         MeResponse: {
             /** Format: uuid */
@@ -1440,6 +1509,84 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ReviewCountResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    netWorth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NetWorthResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    history: {
+        parameters: {
+            query: {
+                range: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NetWorthHistoryResponse"];
                 };
             };
             /** @description Client error */
