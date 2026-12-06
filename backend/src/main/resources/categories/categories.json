@@ -1,0 +1,378 @@
+{
+  "groups": [
+    {
+      "key": "income",
+      "name": "Income",
+      "kind": "income",
+      "categories": [
+        {
+          "key": "income.paycheck",
+          "name": "Paycheck"
+        },
+        {
+          "key": "income.interest",
+          "name": "Interest"
+        },
+        {
+          "key": "income.dividends",
+          "name": "Dividends"
+        },
+        {
+          "key": "income.tax_refund",
+          "name": "Tax refund"
+        },
+        {
+          "key": "income.other",
+          "name": "Other income"
+        }
+      ]
+    },
+    {
+      "key": "transfer",
+      "name": "Transfers",
+      "kind": "transfer",
+      "categories": [
+        {
+          "key": "transfer.between_accounts",
+          "name": "Between your accounts"
+        },
+        {
+          "key": "transfer.card_payment",
+          "name": "Credit card payment"
+        },
+        {
+          "key": "transfer.investment",
+          "name": "Money invested"
+        },
+        {
+          "key": "transfer.payment_received",
+          "name": "Payment received"
+        },
+        {
+          "key": "transfer.loan_received",
+          "name": "Loan received"
+        }
+      ]
+    },
+    {
+      "key": "housing",
+      "name": "Housing",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "housing.rent",
+          "name": "Rent"
+        },
+        {
+          "key": "housing.mortgage",
+          "name": "Mortgage"
+        },
+        {
+          "key": "housing.hoa",
+          "name": "HOA dues"
+        },
+        {
+          "key": "housing.maintenance",
+          "name": "Home maintenance"
+        },
+        {
+          "key": "housing.property_tax",
+          "name": "Property tax"
+        }
+      ]
+    },
+    {
+      "key": "utilities",
+      "name": "Utilities",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "utilities.electric_gas",
+          "name": "Electricity and gas"
+        },
+        {
+          "key": "utilities.water",
+          "name": "Water"
+        },
+        {
+          "key": "utilities.internet",
+          "name": "Internet and cable"
+        },
+        {
+          "key": "utilities.phone",
+          "name": "Phone"
+        },
+        {
+          "key": "utilities.other",
+          "name": "Other utilities"
+        }
+      ]
+    },
+    {
+      "key": "food",
+      "name": "Food and dining",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "food.groceries",
+          "name": "Groceries"
+        },
+        {
+          "key": "food.restaurants",
+          "name": "Restaurants"
+        },
+        {
+          "key": "food.coffee",
+          "name": "Coffee"
+        },
+        {
+          "key": "food.alcohol",
+          "name": "Bars and alcohol"
+        }
+      ]
+    },
+    {
+      "key": "transport",
+      "name": "Transportation",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "transport.car_payment",
+          "name": "Car payment"
+        },
+        {
+          "key": "transport.gas",
+          "name": "Gas"
+        },
+        {
+          "key": "transport.parking_tolls",
+          "name": "Parking and tolls"
+        },
+        {
+          "key": "transport.transit",
+          "name": "Transit"
+        },
+        {
+          "key": "transport.rideshare",
+          "name": "Rideshare and taxis"
+        },
+        {
+          "key": "transport.car_maintenance",
+          "name": "Car maintenance"
+        }
+      ]
+    },
+    {
+      "key": "insurance",
+      "name": "Insurance",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "insurance.auto",
+          "name": "Auto"
+        },
+        {
+          "key": "insurance.home",
+          "name": "Home and renters"
+        },
+        {
+          "key": "insurance.health",
+          "name": "Health"
+        },
+        {
+          "key": "insurance.life",
+          "name": "Life"
+        },
+        {
+          "key": "insurance.other",
+          "name": "Other insurance"
+        }
+      ]
+    },
+    {
+      "key": "health",
+      "name": "Health and fitness",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "health.medical",
+          "name": "Doctor and hospital"
+        },
+        {
+          "key": "health.pharmacy",
+          "name": "Pharmacy"
+        },
+        {
+          "key": "health.dental_vision",
+          "name": "Dental and vision"
+        },
+        {
+          "key": "health.fitness",
+          "name": "Gym and fitness"
+        }
+      ]
+    },
+    {
+      "key": "debt",
+      "name": "Debt payments",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "debt.student_loan",
+          "name": "Student loan payment"
+        },
+        {
+          "key": "debt.personal_loan",
+          "name": "Personal loan payment"
+        },
+        {
+          "key": "debt.interest_fees",
+          "name": "Interest and fees"
+        }
+      ]
+    },
+    {
+      "key": "shopping",
+      "name": "Shopping",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "shopping.general",
+          "name": "General merchandise"
+        },
+        {
+          "key": "shopping.clothing",
+          "name": "Clothing"
+        },
+        {
+          "key": "shopping.electronics",
+          "name": "Electronics"
+        },
+        {
+          "key": "shopping.home",
+          "name": "Home goods"
+        }
+      ]
+    },
+    {
+      "key": "entertainment",
+      "name": "Entertainment",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "entertainment.subscriptions",
+          "name": "Streaming and subscriptions"
+        },
+        {
+          "key": "entertainment.events",
+          "name": "Events and activities"
+        },
+        {
+          "key": "entertainment.hobbies",
+          "name": "Hobbies and games"
+        }
+      ]
+    },
+    {
+      "key": "travel",
+      "name": "Travel",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "travel.flights",
+          "name": "Flights"
+        },
+        {
+          "key": "travel.lodging",
+          "name": "Lodging"
+        },
+        {
+          "key": "travel.other",
+          "name": "Other travel"
+        }
+      ]
+    },
+    {
+      "key": "personal",
+      "name": "Personal care",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "personal.care",
+          "name": "Hair and beauty"
+        }
+      ]
+    },
+    {
+      "key": "family",
+      "name": "Family and pets",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "family.childcare",
+          "name": "Childcare"
+        },
+        {
+          "key": "family.education",
+          "name": "Education"
+        },
+        {
+          "key": "family.pets",
+          "name": "Pets"
+        }
+      ]
+    },
+    {
+      "key": "giving",
+      "name": "Gifts and giving",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "giving.donations",
+          "name": "Donations"
+        },
+        {
+          "key": "giving.gifts",
+          "name": "Gifts"
+        }
+      ]
+    },
+    {
+      "key": "gov",
+      "name": "Taxes and government",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "gov.taxes",
+          "name": "Taxes"
+        },
+        {
+          "key": "gov.fees",
+          "name": "Government fees"
+        }
+      ]
+    },
+    {
+      "key": "services",
+      "name": "Services",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "services.general",
+          "name": "Other services"
+        }
+      ]
+    },
+    {
+      "key": "other",
+      "name": "Uncategorized",
+      "kind": "spending",
+      "categories": [
+        {
+          "key": "uncategorized",
+          "name": "Uncategorized"
+        }
+      ]
+    }
+  ]
+}
