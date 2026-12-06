@@ -8,6 +8,10 @@
     "category": "income.paycheck"
   },
   {
+    "pattern": "DIRECT DEPOSIT",
+    "category": "income.paycheck"
+  },
+  {
     "pattern": "ADP",
     "category": "income.paycheck"
   },
@@ -116,6 +120,10 @@
     "category": "food.groceries"
   },
   {
+    "pattern": "TRADER JOES",
+    "category": "food.groceries"
+  },
+  {
     "pattern": "WHOLE FOODS",
     "category": "food.groceries"
   },
@@ -200,6 +208,10 @@
   },
   {
     "pattern": "MCDONALD",
+    "category": "food.restaurants"
+  },
+  {
+    "pattern": "MCDONALDS",
     "category": "food.restaurants"
   },
   {

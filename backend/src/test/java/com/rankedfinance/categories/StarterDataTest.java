@@ -106,6 +106,20 @@ class StarterDataTest {
                 .isEqualTo("transfer.card_payment");
     }
 
+    @Test
+    void starterPatternsStillMatchCommonSpellings() {
+        Categorizer categorizer =
+                new Categorizer(
+                        categories.findAll(), rules.starterRules(), ProviderCategoryMap.load());
+
+        assertThat(keyFor(categorizer, "ACME DIRECT DEPOSIT")).isEqualTo("income.paycheck");
+        assertThat(keyFor(categorizer, "ACME DIRECT DEP")).isEqualTo("income.paycheck");
+        assertThat(keyFor(categorizer, "MCDONALDS")).isEqualTo("food.restaurants");
+        assertThat(keyFor(categorizer, "MCDONALD'S")).isEqualTo("food.restaurants");
+        assertThat(keyFor(categorizer, "TRADER JOES")).isEqualTo("food.groceries");
+        assertThat(keyFor(categorizer, "BACON EDDIE'S")).isEqualTo("uncategorized");
+    }
+
     private String keyFor(Categorizer categorizer, String merchant) {
         var facts =
                 new Categorizer.TransactionFacts(

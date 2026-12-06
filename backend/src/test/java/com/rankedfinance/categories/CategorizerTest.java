@@ -151,6 +151,24 @@ class CategorizerTest {
     }
 
     @Test
+    void containsPatternMatchesOnlyWholeWords() {
+        var conEd = rule("CON ED", Match.CONTAINS, "food.coffee", 0);
+        var adp = rule("ADP", Match.CONTAINS, "food.groceries", 0);
+        Categorizer c = categorizer(conEd, adp);
+        var starter = new Assignment(id("food.coffee"), CategorySource.STARTER_RULE);
+
+        assertThat(c.categorize(simple("BACON EDDIE'S", null), List.of()).source())
+                .isEqualTo(CategorySource.NONE);
+        assertThat(c.categorize(simple("GRADPOINT", null), List.of()).source())
+                .isEqualTo(CategorySource.NONE);
+        assertThat(c.categorize(simple("CON ED OF NY", null), List.of())).isEqualTo(starter);
+        assertThat(c.categorize(simple("PAY CON ED", null), List.of())).isEqualTo(starter);
+        // A later whole-word hit counts even when an earlier one is inside a word.
+        assertThat(c.categorize(simple("GRADP ADP-PAYROLL", null), List.of()))
+                .isEqualTo(new Assignment(id("food.groceries"), CategorySource.STARTER_RULE));
+    }
+
+    @Test
     void refundKeepsItsSpendingCategory() {
         var t =
                 facts(

@@ -82,7 +82,7 @@ public final class Categorizer {
             boolean hit =
                     rule.match() == Match.EXACT
                             ? rule.pattern().equals(merchantKey)
-                            : merchantKey.contains(rule.pattern());
+                            : containsWords(merchantKey, rule.pattern());
             if (hit) {
                 return resolved(rule.categoryId(), CategorySource.STARTER_RULE, moneyIn);
             }
@@ -95,6 +95,25 @@ public final class Categorizer {
             return resolved(fromProvider.get(), CategorySource.PROVIDER, moneyIn);
         }
         return new Assignment(idByKey.get(Category.UNCATEGORIZED_KEY), CategorySource.NONE);
+    }
+
+    /**
+     * True when the pattern appears in the key starting and ending on a word boundary, so {@code
+     * CON ED} doesn't match "BACON EDDIE S" and {@code ADP} doesn't match inside another word.
+     */
+    static boolean containsWords(String key, String pattern) {
+        if (pattern.isEmpty()) {
+            return false;
+        }
+        for (int at = key.indexOf(pattern); at >= 0; at = key.indexOf(pattern, at + 1)) {
+            int end = at + pattern.length();
+            boolean startsWord = at == 0 || !Character.isLetterOrDigit(key.charAt(at - 1));
+            boolean endsWord = end == key.length() || !Character.isLetterOrDigit(key.charAt(end));
+            if (startsWord && endsWord) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** A loan payment arriving on a debt account is a transfer, never a bill. */
