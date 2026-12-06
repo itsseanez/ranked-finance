@@ -81,6 +81,42 @@ class TransactionRepositoryTest {
     }
 
     @Test
+    void insertBatchWritesPostedRowsOnlyToTheUsersAccounts() {
+        LocalDate day = LocalDate.of(2026, 12, 1);
+        List<UUID> ids =
+                transactions.insertBatch(
+                        owner,
+                        List.of(
+                                new NewTransaction(
+                                        accountId,
+                                        "demo-1",
+                                        day,
+                                        new BigDecimal("-4.50"),
+                                        "USD",
+                                        "KROGER #12",
+                                        "Kroger"),
+                                new NewTransaction(
+                                        UUID.randomUUID(),
+                                        "demo-2",
+                                        day,
+                                        new BigDecimal("-1.00"),
+                                        "USD",
+                                        "NOT MINE",
+                                        null)));
+
+        assertThat(ids).hasSize(2);
+        assertThat(transactions.findByAccount(owner, accountId))
+                .singleElement()
+                .satisfies(
+                        row -> {
+                            assertThat(row.id()).isEqualTo(ids.getFirst());
+                            assertThat(row.providerTransactionId()).isEqualTo("demo-1");
+                            assertThat(row.amount()).isEqualByComparingTo("-4.50");
+                            assertThat(row.pending()).isFalse();
+                        });
+    }
+
+    @Test
     void upsertBySameProviderIdUpdatesInPlace() {
         UpsertedTransaction first = transactions.upsert(owner, accountId, tx("t1", "4.50"));
         UpsertedTransaction second = transactions.upsert(owner, accountId, tx("t1", "5.25"));

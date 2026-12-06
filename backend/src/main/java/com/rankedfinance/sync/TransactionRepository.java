@@ -2,9 +2,13 @@ package com.rankedfinance.sync;
 
 import java.sql.Date;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -12,10 +16,62 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class TransactionRepository {
 
-    private final JdbcClient jdbcClient;
+    private static final int BATCH_SIZE = 1_000;
 
-    public TransactionRepository(JdbcClient jdbcClient) {
+    private final JdbcClient jdbcClient;
+    // JdbcClient has no batch API; NamedParameterJdbcTemplate.batchUpdate sends many statements in
+    // one round trip.
+    private final NamedParameterJdbcTemplate batchJdbc;
+
+    public TransactionRepository(JdbcClient jdbcClient, NamedParameterJdbcTemplate batchJdbc) {
         this.jdbcClient = jdbcClient;
+        this.batchJdbc = batchJdbc;
+    }
+
+    /**
+     * Inserts posted rows in batches and returns their new ids, in order. Nothing is published and
+     * the category and transfer columns stay empty; the caller runs the pipeline afterwards. A row
+     * whose account isn't the user's is skipped, so only the user's own accounts get rows.
+     */
+    public List<UUID> insertBatch(UUID userId, List<NewTransaction> rows) {
+        List<UUID> ids = new ArrayList<>(rows.size());
+        List<SqlParameterSource> batch = new ArrayList<>(BATCH_SIZE);
+        for (NewTransaction t : rows) {
+            UUID id = UUID.randomUUID();
+            ids.add(id);
+            batch.add(
+                    new MapSqlParameterSource()
+                            .addValue("id", id)
+                            .addValue("userId", userId)
+                            .addValue("accountId", t.accountId())
+                            .addValue("sourceId", t.sourceId())
+                            .addValue("date", Date.valueOf(t.date()))
+                            .addValue("amount", t.amount())
+                            .addValue("currency", t.currency())
+                            .addValue("description", t.description())
+                            .addValue("merchant", t.merchant()));
+            if (batch.size() == BATCH_SIZE) {
+                insert(batch);
+                batch.clear();
+            }
+        }
+        if (!batch.isEmpty()) {
+            insert(batch);
+        }
+        return ids;
+    }
+
+    private void insert(List<SqlParameterSource> batch) {
+        batchJdbc.batchUpdate(
+                """
+                insert into transactions (id, user_id, account_id, provider_transaction_id, date,
+                                          amount, currency, pending, description, merchant)
+                select :id, a.user_id, a.id, :sourceId, :date, :amount, :currency, false,
+                       :description, :merchant
+                from accounts a
+                where a.id = :accountId and a.user_id = :userId
+                """,
+                batch.toArray(SqlParameterSource[]::new));
     }
 
     /**

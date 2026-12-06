@@ -8,6 +8,9 @@ Planned in the Milestone 1 plan; update this section once they exist (or re-run 
 - `docker compose down -v`: one time only, if your local database was created before the `rankedfinance_app` role existed (ADR 0015). Init scripts in `db/init/` run only on an empty volume; this wipes local data, so sign in again through first-run setup afterwards.
 - `cd backend && ./mvnw test`: backend tests (Testcontainers needs Docker running)
 - `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`: run the API on :8080
+- `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--seed-demo`: write the demo person (10 years, ~50,000 transactions, 15 accounts) for the owner, then keep serving
+- The seed refuses (startup fails) when the owner already has any account; use it on a fresh install after first-run setup.
+- `cd backend && ./mvnw test -Dtest=DemoSeederFullSizeTest -Ddemo.fullSize=true`: seed the full demo into a throwaway database and print the seed time and query plans (skipped by default)
 - `cd frontend && npm run dev`: run the web app on :5173 (proxies `/api` to :8080)
 - `cd frontend && npx vitest run`: frontend tests
 - `cd frontend && npm run gen:api`: regenerate TypeScript API types from the backend's OpenAPI spec
@@ -19,7 +22,7 @@ Planned in the Milestone 1 plan; update this section once they exist (or re-run 
 - `ROADMAP.md`: the milestones in order. `docs/plans/`: the step-by-step plan for the current milestone.
 - `docs/adr/`: architecture decision records. Add a new numbered ADR when making a hard-to-reverse technical decision (framework, library, data model, license).
 - `design/images/`: UI mockups. Local only (git-ignored); if missing, ask for a screenshot instead of guessing a layout.
-- `backend/src/main/java/com/rankedfinance/`: one package per feature (`auth`, `user`, `sync`, `imports`, `categories`, `accounts`, `networth`, `ranks`, `plan`, `ai`, `notifications`) holding its controller, service, repository, and records. `config/` is for cross-cutting configuration only; `errors/` is the one place failures are shaped (`ErrorCode`, `ApiException`, problem details; ADR 0014); `common/` for small types several features share. Tests mirror the main packages.
+- `backend/src/main/java/com/rankedfinance/`: one package per feature (`auth`, `user`, `sync`, `imports`, `categories`, `accounts`, `networth`, `ranks`, `plan`, `ai`, `notifications`, plus the dev-only `demo` seed) holding its controller, service, repository, and records. `config/` is for cross-cutting configuration only; `errors/` is the one place failures are shaped (`ErrorCode`, `ApiException`, problem details; ADR 0014); `common/` for small types several features share. Tests mirror the main packages.
 - `frontend/src/`: `app/` (providers, router, shell) → `features/<name>/` (same names as the backend) → shared `components/`, `lib/`, `styles/`. A feature never imports another feature; shared code moves to `components/` or `lib/` (Oxlint enforces this in `frontend/.oxlintrc.json`; a new feature folder needs its own override there). Import with the `@/` alias.
 - `frontend/src/lib/api-schema.d.ts` is generated; never edit it.
 - `sync/` holds the `DataProvider` interface with one subpackage per provider (`sync/plaid`, `sync/simplefin`). `imports/` parses CSV, OFX/QFX, and QIF files. Nothing outside `sync/` and `imports/` touches provider types; everything else reads the normalized tables.
