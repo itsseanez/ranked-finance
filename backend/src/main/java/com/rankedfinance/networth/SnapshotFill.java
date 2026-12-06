@@ -34,29 +34,32 @@ public class SnapshotFill {
     // For each account, generate_series makes one candidate row per day from its first snapshot
     // through the limit; the lateral subquery picks the newest row on or before that day, and
     // "on conflict do nothing" skips days that already have a row, so only gaps are written.
+    // The series uses timestamp (not date) arguments: with dates Postgres picks the timestamptz
+    // version and "d::date" would depend on the session time zone.
     // "least(through, closed_on - 1)" keeps closed accounts from getting rows after they close.
     private static final String FILL =
             """
             insert into balance_snapshots (account_id, user_id, date, balance, derived)
-            select a.id, a.user_id, d::date, prior.balance, false
+            select a.id, a.user_id, cast(d as date), prior.balance, false
             from accounts a
             cross join lateral (
                 select min(s.date) as first_date from balance_snapshots s where s.account_id = a.id
             ) first
             cross join lateral generate_series(
-                first.first_date,
-                least(cast(:through as date), coalesce(a.closed_on - 1, cast(:through as date))),
+                cast(first.first_date as timestamp),
+                cast(least(cast(:through as date),
+                           coalesce(a.closed_on - 1, cast(:through as date))) as timestamp),
                 interval '1 day'
             ) d
             cross join lateral (
                 select s.balance from balance_snapshots s
-                where s.account_id = a.id and s.date <= d::date
+                where s.account_id = a.id and s.date <= cast(d as date)
                 order by s.date desc
                 limit 1
             ) prior
             where a.user_id = :userId
               and not exists (
-                  select 1 from balance_snapshots e where e.account_id = a.id and e.date = d::date
+                  select 1 from balance_snapshots e where e.account_id = a.id and e.date = cast(d as date)
               )
             on conflict (account_id, date) do nothing
             """;

@@ -82,7 +82,8 @@ public class AccountMerge {
                 .param("userId", userId)
                 .update();
 
-        // 2. Snapshots move over; on the same date the linked balance wins.
+        // 2. Snapshots move over; on the same date the linked balance wins, except that a derived
+        // linked row never replaces a real one.
         jdbcClient
                 .sql(
                         """
@@ -92,6 +93,7 @@ public class AccountMerge {
                         where account_id = :linkedId and user_id = :userId
                         on conflict (account_id, date) do update
                             set balance = excluded.balance, derived = excluded.derived
+                            where balance_snapshots.derived or not excluded.derived
                         """)
                 .param("manualId", manualId)
                 .param("linkedId", linkedId)
