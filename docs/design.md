@@ -489,7 +489,9 @@ The How you compare tab on the Ranks page, plus the per-rank "X% have reached th
 
 **Open, decided during the build**
 
-- Card debt (M4): when Plaid doesn't report a card's last statement balance or last payment, or the card is hand-entered, the suggestion is to count it as debt, the same as a missing APR.
+- Card debt (M4): when Plaid doesn't report a card's last statement balance or last payment, or the card is hand-entered, the suggestion is to count it as debt, the same as a missing APR. The demo person's hand-entered Card A is paid in full every month at 21.99%; if a hand-entered card always counts as debt, the demo person fails Silver, so M4 needs a "paid in full" signal for hand-entered cards (or a statement-balance field). Also, when the emergency-fund flag arrives, the demo seed must flag "Rainy Day Savings", not the high-yield account, or the demo person is already at Gold.
+
+- Slow rule apply (M3b): applying "Always do this" to a common merchant takes about 3 s with 10 years of data, because it scans the user's history to compute merchant keys in Java. Fix in M3b: a stored, indexed `merchant_key` column, or apply the rule in the background with a progress state.
 
 - Which default model, prompt wording, and how many chat turns to include.
 - Charting library, visual style, and the time the daily sync runs. (Library decided Dec 6, 2026: Recharts, with a data table behind each chart and arrow-key scrubbing; ADR in M3b.)
