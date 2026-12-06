@@ -175,7 +175,14 @@ public class ReviewService {
             throw ApiException.invalidField(
                     "alwaysForMerchant", "This transaction has no merchant to make a rule for.");
         }
-        reviews.setUserCategory(userId, id, category.id());
+        // A loan bill picked for a payment arriving on the loan would cancel the bill counted on
+        // the cash side, so it is stored as the transfer it is (same rule as the pipeline).
+        UUID chosen = category.id();
+        if (Categorizer.LOAN_PAYMENT_BILLS.contains(category.key())
+                && reviews.isMoneyInOnDebt(userId, id)) {
+            chosen = categories.findByKey(Categorizer.PAYMENT_RECEIVED).orElseThrow().id();
+        }
+        reviews.setUserCategory(userId, id, chosen);
         monthlyTotals.recompute(userId, Set.of(YearMonth.from(row.date())));
         if (always) {
             rules.saveUserRule(userId, row.merchantKey(), category.id());

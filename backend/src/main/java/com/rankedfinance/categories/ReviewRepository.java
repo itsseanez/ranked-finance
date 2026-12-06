@@ -116,6 +116,23 @@ class ReviewRepository {
         return byIds(userId, List.of(id)).stream().findFirst();
     }
 
+    /** True when the row is money in on a debt account (a payment arriving on a loan or card). */
+    boolean isMoneyInOnDebt(UUID userId, UUID id) {
+        return jdbcClient
+                .sql(
+                        """
+                        select exists (
+                          select 1 from transactions t
+                          join accounts a on a.id = t.account_id and a.user_id = t.user_id
+                          where t.user_id = :userId and t.id = :id
+                            and t.amount > 0 and a.kind = 'debt')
+                        """)
+                .param("userId", userId)
+                .param("id", id)
+                .query(Boolean.class)
+                .single();
+    }
+
     void setUserCategory(UUID userId, UUID id, UUID categoryId) {
         jdbcClient
                 .sql(

@@ -48,6 +48,7 @@ class ReviewControllerTest {
     @Autowired AccountRepository accounts;
     @Autowired CategoryRepository categories;
     @Autowired TransferSuggestionRepository suggestions;
+    @Autowired MonthlyTotalsRepository monthlyTotals;
 
     UUID ownerId;
     UUID checking;
@@ -66,15 +67,19 @@ class ReviewControllerTest {
     }
 
     private UUID account(String name) {
+        return account(name, AccountKind.CASH);
+    }
+
+    private UUID account(String name, AccountKind kind) {
         return accounts.insertManual(
                 ownerId,
                 new NewManualAccount(
                         name,
                         null,
                         null,
-                        AccountKind.CASH,
+                        kind,
                         "USD",
-                        null,
+                        kind == AccountKind.DEBT ? new BigDecimal("6.50") : null,
                         null,
                         UpdateReminder.MONTHLY));
     }
@@ -433,6 +438,31 @@ class ReviewControllerTest {
         assertThat(monthTotal("2026-10-01", "uncategorized")).isZero();
         assertThat(monthTotal("2026-11-01", "food.coffee")).isEqualByComparingTo("-4.50");
         assertThat(monthTotal("2026-11-01", "uncategorized")).isZero();
+    }
+
+    @Test
+    void handPickedLoanBillOnADebtAccountInflowStaysOutOfSpending() throws Exception {
+        UUID mortgage = account("Mortgage", AccountKind.DEBT);
+        UUID bill =
+                add(checking, "2026-11-01", "-2150.00", "LOAN SERVICER", false, "uncategorized");
+        UUID arrived =
+                add(mortgage, "2026-11-01", "2150.00", "PAYMENT THANK YOU", false, "uncategorized");
+        send(
+                        patch("/api/v1/transactions/" + bill + "/category"),
+                        patchBody("housing.mortgage", false))
+                .andExpect(status().isOk());
+
+        send(
+                        patch("/api/v1/transactions/" + arrived + "/category"),
+                        patchBody("housing.mortgage", false))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categoryKey").value("transfer.payment_received"))
+                .andExpect(jsonPath("$.categorySource").value("USER"));
+
+        assertThat(categoryOf(arrived)).isEqualTo("transfer.payment_received");
+        assertThat(sourceOf(arrived)).isEqualTo("user");
+        assertThat(monthlyTotals.summary(ownerId, java.time.YearMonth.of(2026, 11)).spending())
+                .isEqualByComparingTo("2150.00");
     }
 
     @Test

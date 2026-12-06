@@ -17,8 +17,10 @@ import java.util.UUID;
  */
 public final class Categorizer {
 
-    private static final String PAYMENT_RECEIVED = "transfer.payment_received";
-    private static final Set<String> LOAN_PAYMENT_BILLS =
+    static final String PAYMENT_RECEIVED = "transfer.payment_received";
+
+    /** Loan bills: spending when they leave cash, a transfer when they arrive on the loan. */
+    static final Set<String> LOAN_PAYMENT_BILLS =
             Set.of(
                     "housing.mortgage",
                     "transport.car_payment",
