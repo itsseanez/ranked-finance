@@ -1,0 +1,70 @@
+/** Every piece of UI text for bank connections: linking, reviewing, reconnecting, disconnecting. */
+export const text = {
+  connect: {
+    button: "Connect an account",
+    phoneButton: "Connect",
+    bank: "Bank (Plaid)",
+    manual: "Manual",
+  },
+  status: {
+    connected: "Connected",
+    needsReconnect: "Needs reconnect",
+    reconnectBefore: (date: string) => `Reconnect before ${date}`,
+    newAccounts: "New accounts available",
+    revoked: "Access was turned off at the bank",
+  },
+  card: {
+    updated: (relative: string) => `Updated ${relative}`,
+    reconnect: "Reconnect",
+    add: "Add",
+    linkAgain: "Link again",
+    disconnect: "Disconnect",
+    menu: (name: string) => `More actions for ${name}`,
+  },
+  disconnect: {
+    title: (name: string) => `Disconnect ${name}?`,
+    body: "The app stops syncing this bank login. Choose what happens to its accounts.",
+    choices: "Its accounts",
+    keep: "Keep the accounts with their last balances",
+    keepHint: "They stay as hand-entered accounts you can update yourself.",
+    close: "Close the accounts",
+    closeHint: "They count as zero from today. Their history stays.",
+    cancel: "Cancel",
+    confirm: "Disconnect",
+  },
+  review: {
+    title: (institution: string) => `Accounts from ${institution}`,
+    intro:
+      "Check each account. Anything you leave unanswered stays on its card for later.",
+    mask: (mask: string) => `•••• ${mask}`,
+    type: "Type",
+    confirmType: "Confirm type",
+    chooseType: "Choose a type",
+    sameQuestion: (name: string) => `Is this the same as ${name}?`,
+    yes: "Yes",
+    no: "No",
+    sameAs: "Same as…",
+    sameAsFor: (name: string) => `Same as… for ${name}`,
+    pickLabel: (name: string) => `Hand-entered account that ${name} replaces`,
+    pickPlaceholder: "Choose an account",
+    pickConfirm: "Same account",
+    pickCancel: "Cancel",
+    skippedTitle: "Not added yet",
+    skipped: (currency: string) =>
+      `Accounts in ${currency} arrive with currency support.`,
+    done: "Done",
+  },
+  limit: {
+    title: "Bank connections",
+    used: (used: number, limit: number) => `${used} of ${limit} used`,
+    usedSentence: (used: number, limit: number) =>
+      `${used} of ${limit} bank connections used`,
+    note: "Reconnecting a broken login doesn't use a slot. Disconnecting doesn't give one back.",
+  },
+  oauth: {
+    finishing: "Finishing your bank connection…",
+    expired:
+      "This bank connection can't be resumed. Start again from Settings & accounts.",
+    back: "Back to Settings & accounts",
+  },
+};

@@ -1,16 +1,33 @@
-import { ChevronLeft, Plus } from "lucide-react";
-import { useState } from "react";
+import { ChevronLeft } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { AccountList } from "@/features/accounts/AccountList";
 import { AddManualAccountDialog } from "@/features/accounts/AddManualAccountDialog";
 import { text } from "@/features/accounts/text";
+import { useConnections } from "@/features/connections/api";
+import { ConnectBankButton } from "@/features/connections/ConnectBankButton";
+import { ConnectionCard } from "@/features/connections/ConnectionCard";
+import { ItemLimitCard } from "@/features/connections/ItemLimitCard";
 
 /**
- * Settings & accounts. M2a builds the header and the account column; the right-hand settings
- * sections (appearance, about you, income, notifications) arrive with features/settings in M7.
+ * Settings & accounts. It composes two features: connections (the Connect button, a card per bank
+ * login, the connection limit) and accounts (the rows, hand-entered cards, and their dialogs). The
+ * remaining right-hand sections (appearance, about you, income, notifications) arrive in M7.
  */
 export function SettingsAccountsPage() {
   const [adding, setAdding] = useState(false);
+  const connections = useConnections();
+  const byId = new Map(
+    (connections.data?.connections ?? []).map((c) => [c.id, c]),
+  );
+  const itemLimit = connections.data?.itemLimit;
+
+  const connectionCard = (connectionId: string, rows: ReactNode) => {
+    const connection = byId.get(connectionId);
+    return connection ? (
+      <ConnectionCard connection={connection}>{rows}</ConnectionCard>
+    ) : null;
+  };
 
   return (
     <div className="mx-auto max-w-[1160px]">
@@ -32,19 +49,23 @@ export function SettingsAccountsPage() {
             {text.page.subtitle}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-accent px-5 text-[15px] font-semibold text-white hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          <Plus className="size-4" aria-hidden />
-          <span className="min-[900px]:hidden">{text.page.phoneConnect}</span>
-          <span className="max-[899px]:hidden">{text.page.connect}</span>
-        </button>
+        <ConnectBankButton onManual={() => setAdding(true)} />
       </header>
-      {/* One column until M7 adds the right-hand sections; an empty 436px column squeezed the cards. */}
-      <div className="mt-6 max-w-[720px]">
-        <AccountList />
+      {/* Two columns only when there's a right-hand card; an empty 436px column squeezed the cards. */}
+      <div
+        className={`mt-6 grid gap-6 ${
+          itemLimit != null
+            ? "min-[1200px]:grid-cols-[minmax(0,1fr)_436px] min-[1200px]:items-start"
+            : "max-w-[720px]"
+        }`}
+      >
+        <AccountList connectionCard={connectionCard} />
+        {itemLimit != null && (
+          <ItemLimitCard
+            used={connections.data?.itemsUsed ?? 0}
+            limit={itemLimit}
+          />
+        )}
       </div>
       {adding && <AddManualAccountDialog onClose={() => setAdding(false)} />}
     </div>

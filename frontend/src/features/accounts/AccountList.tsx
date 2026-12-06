@@ -1,11 +1,20 @@
-import { AccountCard } from "@/features/accounts/AccountCard";
+import { Fragment, type ReactNode } from "react";
+import { FormError } from "@/components/Field";
+import { AccountCard, AccountRows } from "@/features/accounts/AccountCard";
 import { groupAccounts, useAccounts } from "@/features/accounts/api";
-import { FormError } from "@/features/accounts/Field";
 import { text } from "@/features/accounts/text";
 import { messageFor } from "@/lib/errors";
 
-/** Every account, one card per institution, closed accounts last. */
-export function AccountList() {
+type AccountListProps = {
+  /**
+   * Wraps a bank connection's account rows in that connection's card. The settings page supplies
+   * it (the connections feature owns that card); null falls back to an institution card.
+   */
+  connectionCard?: (connectionId: string, rows: ReactNode) => ReactNode;
+};
+
+/** Every account: one card per bank connection or institution, closed accounts last. */
+export function AccountList({ connectionCard }: AccountListProps) {
   const accounts = useAccounts();
 
   if (accounts.isPending) {
@@ -23,9 +32,19 @@ export function AccountList() {
   }
   return (
     <div className="flex flex-col gap-4">
-      {groupAccounts(accounts.data).map((group) => (
-        <AccountCard key={group.key} group={group} />
-      ))}
+      {groupAccounts(accounts.data).map((group) => {
+        const card =
+          group.connectionId &&
+          connectionCard?.(
+            group.connectionId,
+            <AccountRows accounts={group.accounts} />,
+          );
+        return card ? (
+          <Fragment key={group.key}>{card}</Fragment>
+        ) : (
+          <AccountCard key={group.key} group={group} />
+        );
+      })}
     </div>
   );
 }

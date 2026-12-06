@@ -7,13 +7,15 @@ type ModalProps = {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** A wider panel, for a dialog with a row per account. */
+  wide?: boolean;
 };
 
 /**
  * A modal dialog: focus moves into it, Tab stays inside, Escape or the backdrop closes it, and
  * focus goes back to whatever opened it.
  */
-export function Modal({ title, onClose, children }: ModalProps) {
+export function Modal({ title, onClose, children, wide = false }: ModalProps) {
   const titleId = useId();
   const panel = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
@@ -70,7 +72,7 @@ export function Modal({ title, onClose, children }: ModalProps) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative max-h-full w-full max-w-[440px] overflow-y-auto rounded-2xl border border-line bg-card p-6 text-ink shadow-xl focus:outline-none"
+        className={`relative max-h-full w-full ${wide ? "max-w-[600px]" : "max-w-[440px]"} overflow-y-auto rounded-2xl border border-line bg-card p-6 text-ink shadow-xl focus:outline-none`}
       >
         <h2 id={titleId} className="text-lg font-semibold">
           {title}

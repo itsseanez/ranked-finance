@@ -1,3 +1,5 @@
+import { kindLabels } from "@/lib/account-kinds";
+
 /** Every piece of UI text for the accounts feature and the Settings & accounts screen. */
 export const text = {
   page: {
@@ -31,6 +33,18 @@ export const text = {
     needsUpdate: "Needs an update",
     closed: (date: string) => `Closed ${date}`,
     unhideAccount: (name: string) => `Unhide ${name}`,
+    confirmType: "Confirm type",
+    confirmTypeFor: (name: string) => `Confirm the type of ${name}`,
+    sameQuestion: (name: string) => `Is this the same as ${name}?`,
+    yes: "Yes",
+    no: "No",
+    enterApr: "Enter APR",
+    enterAprFor: (name: string) => `Enter the APR for ${name}`,
+    closedByBank: (date: string) => `Closed by bank ${date}`,
+    reopen: "Reopen",
+    reopenAccount: (name: string) => `Reopen ${name}`,
+    reopenHint:
+      "The bank no longer sends this account. Reopening keeps it as a hand-entered account at its last balance.",
   },
   balanceForm: {
     label: "Balance today",
@@ -50,14 +64,7 @@ export const text = {
     reopen: "Reopen",
     delete: "Delete",
   },
-  kinds: {
-    cash: "Cash",
-    investment: "Investment",
-    retirement: "Retirement",
-    hsa: "HSA",
-    crypto: "Crypto",
-    debt: "Debt",
-  } as Record<string, string>,
+  kinds: kindLabels,
   reminders: {
     two_weeks: "Every 2 weeks",
     monthly: "Monthly",
@@ -95,7 +102,10 @@ export const text = {
     no: "No, add it",
   },
   rename: { title: "Rename account" },
-  edit: { title: "Edit details" },
+  edit: {
+    title: "Edit details",
+    aprTitle: (name: string) => `Enter the APR for ${name}`,
+  },
   close: {
     title: (name: string) => `Mark ${name} closed`,
     body: "A closed account counts as zero from the day it closes. Its history stays, and you can reopen it.",

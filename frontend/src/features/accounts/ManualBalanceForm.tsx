@@ -4,7 +4,7 @@ import {
   useSetBalance,
   type Account,
 } from "@/features/accounts/api";
-import { inputClass, primaryButton } from "@/features/accounts/form";
+import { inputClass, primaryButton } from "@/components/styles";
 import { text } from "@/features/accounts/text";
 import { messageFor } from "@/lib/errors";
 import { parseMoneyInput } from "@/lib/money";

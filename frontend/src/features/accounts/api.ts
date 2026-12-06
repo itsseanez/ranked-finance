@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
+import { accountHealthQueryKey, accountsQueryKey } from "@/lib/query-keys";
 
 export type Account = components["schemas"]["AccountResponse"];
 export type AccountHealth = components["schemas"]["AccountHealthResponse"];
@@ -14,9 +15,6 @@ export type CreateManualAccount =
   components["schemas"]["CreateManualAccountRequest"];
 export type UpdateAccount = components["schemas"]["UpdateAccountRequest"];
 type ApiProblem = components["schemas"]["ApiProblem"];
-
-export const accountsQueryKey = ["accounts"] as const;
-export const accountHealthQueryKey = ["accounts", "health"] as const;
 
 const BASE = "/api/v1/accounts";
 
@@ -98,6 +96,20 @@ export function useReopenAccount() {
   );
 }
 
+/**
+ * Answers "Is this the same as …?" for a linked account. A manual account's id folds the linked
+ * account into it (the manual account is what's left); null means "no", and the account counts.
+ */
+export function useSameAs() {
+  return useAccountMutation(
+    ({ id, manualAccountId }: { id: string; manualAccountId: string | null }) =>
+      apiFetch<Account>(
+        `${BASE}/${id}/same-as`,
+        json("POST", { manualAccountId }),
+      ),
+  );
+}
+
 export function useDeleteAccount() {
   return useAccountMutation((id: string) =>
     apiFetch<null>(`${BASE}/${id}`, { method: "DELETE" }),
@@ -132,20 +144,27 @@ export type AccountGroup = {
   title: string;
   /** True when the card is titled with the account's own name (no institution). */
   titledByAccount: boolean;
+  /** Set when the card is one bank connection's: its accounts, whatever their institution. */
+  connectionId?: string;
   accounts: Account[];
 };
 
 const isClosed = (account: Account) => account.closedOn != null;
 
 /**
- * One card per institution (grouped the way the backend matches duplicates); an account with no
- * institution gets its own card. Closed accounts sort last, inside a card and across cards.
+ * One card per bank connection, and one per institution for the other accounts (grouped the way
+ * the backend matches duplicates); an account with no institution gets its own card. Closed
+ * accounts sort last, inside a card and across cards.
  */
 export function groupAccounts(accounts: Account[]): AccountGroup[] {
   const groups = new Map<string, AccountGroup>();
   for (const account of accounts) {
     const institution = normalizeInstitution(account.institutionName);
-    const key = institution === "" ? `account:${account.id}` : institution;
+    const key = account.connectionId
+      ? `connection:${account.connectionId}`
+      : institution === ""
+        ? `account:${account.id}`
+        : institution;
     const group = groups.get(key);
     if (group) {
       group.accounts.push(account);
@@ -157,6 +176,7 @@ export function groupAccounts(accounts: Account[]): AccountGroup[] {
             ? (account.name ?? "")
             : (account.institutionName ?? "").trim(),
         titledByAccount: institution === "",
+        connectionId: account.connectionId,
         accounts: [account],
       });
     }

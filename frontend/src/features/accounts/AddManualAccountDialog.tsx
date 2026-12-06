@@ -7,16 +7,15 @@ import {
   type AccountMatch,
   type CreateManualAccount,
 } from "@/features/accounts/api";
-import { Field, FormError } from "@/features/accounts/Field";
+import { Field, FormError } from "@/components/Field";
 import {
-  cleanApr,
   inputClass,
-  KINDS,
   primaryButton,
-  REMINDERS,
   secondaryButton,
-} from "@/features/accounts/form";
-import { Modal } from "@/features/accounts/Modal";
+} from "@/components/styles";
+import { cleanApr, REMINDERS } from "@/features/accounts/form";
+import { KINDS } from "@/lib/account-kinds";
+import { Modal } from "@/components/Modal";
 import { text } from "@/features/accounts/text";
 import { messageFor } from "@/lib/errors";
 import { parseMoneyInput } from "@/lib/money";
