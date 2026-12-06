@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.TestcontainersConfiguration;
+import java.sql.SQLException;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -74,7 +75,13 @@ class UserWriteLockTest {
 
     @Test
     void theSameUsersSecondWriterWaits() throws Exception {
-        assertThatThrownBy(() -> lockWithin200ms(alice)).isInstanceOf(DataAccessException.class);
+        // 55P03 is lock_not_available: the lock timeout, not some other failure. This Spring
+        // version doesn't translate it to CannotAcquireLockException, so check the SQL state.
+        assertThatThrownBy(() -> lockWithin200ms(alice))
+                .isInstanceOf(DataAccessException.class)
+                .rootCause()
+                .isInstanceOfSatisfying(
+                        SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("55P03"));
 
         release.countDown();
         holder.get(10, TimeUnit.SECONDS);
