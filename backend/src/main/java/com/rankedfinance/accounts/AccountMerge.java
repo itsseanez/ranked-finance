@@ -86,11 +86,12 @@ public class AccountMerge {
         jdbcClient
                 .sql(
                         """
-                        insert into balance_snapshots (account_id, user_id, date, balance)
-                        select :manualId, user_id, date, balance
+                        insert into balance_snapshots (account_id, user_id, date, balance, derived)
+                        select :manualId, user_id, date, balance, derived
                         from balance_snapshots
                         where account_id = :linkedId and user_id = :userId
-                        on conflict (account_id, date) do update set balance = excluded.balance
+                        on conflict (account_id, date) do update
+                            set balance = excluded.balance, derived = excluded.derived
                         """)
                 .param("manualId", manualId)
                 .param("linkedId", linkedId)

@@ -85,7 +85,8 @@ public class AccountRepository {
             select a.id, a.user_id, :date, :balance
             from accounts a
             where a.id = :accountId and a.user_id = :userId
-            on conflict (account_id, date) do update set balance = excluded.balance
+            on conflict (account_id, date) do update
+                set balance = excluded.balance, derived = false
             """;
 
     private static final int BATCH_SIZE = 1_000;
