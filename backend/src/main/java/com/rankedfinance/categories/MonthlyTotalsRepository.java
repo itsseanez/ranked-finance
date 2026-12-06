@@ -34,12 +34,25 @@ public class MonthlyTotalsRepository {
      * Rebuilds the user's rows for these months. {@code @Transactional} joins the caller's
      * transaction when there is one (the sync's, before it commits) and otherwise opens its own, so
      * the delete and the insert always succeed or fail together.
+     *
+     * <p>Two transactions may recompute the same month at once (a Review change and a webhook
+     * sync). Each first takes a per-user advisory lock, held until its transaction ends, so the
+     * second waits for the first to commit and then rebuilds from what the first saved instead of
+     * failing on the primary key. Callers make their row changes before calling this, so the lock
+     * is the last one a transaction takes.
      */
     @Transactional
     public void recompute(UUID userId, Set<YearMonth> months) {
         if (months.isEmpty()) {
             return;
         }
+        // pg_advisory_xact_lock is a named mutex in Postgres, released at commit or rollback; the
+        // name is a 64-bit hash of the user id. Taking it again in the same transaction is free.
+        jdbcClient
+                .sql("select pg_advisory_xact_lock(hashtextextended(:userId::text, 0))")
+                .param("userId", userId)
+                .query((rs, rowNum) -> 1)
+                .single();
         List<Date> firsts = months.stream().map(m -> Date.valueOf(m.atDay(1))).toList();
         jdbcClient
                 .sql("delete from monthly_totals where user_id = :userId and month in (:months)")
