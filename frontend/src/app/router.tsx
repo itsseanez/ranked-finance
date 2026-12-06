@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from "react-router";
 import { SettingsAccountsPage } from "@/app/pages/SettingsAccountsPage";
 import { AppShell } from "@/app/shell/AppShell";
+import { AccountDetailPage } from "@/features/accounts/AccountDetailPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { PlaidOAuthPage } from "@/features/connections/PlaidOAuthPage";
@@ -20,6 +21,7 @@ export const routes: RouteObject[] = [
     ),
     children: [
       { index: true, element: <HomePage /> },
+      { path: "accounts/:id", element: <AccountDetailPage /> },
       { path: "plan", element: <PlanPage /> },
       { path: "money", element: <MoneyPage /> },
       { path: "ranks", element: <RanksPage /> },

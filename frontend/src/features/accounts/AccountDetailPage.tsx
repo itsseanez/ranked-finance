@@ -1,0 +1,281 @@
+import { ChevronLeft, Search, Settings } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+import { FormError } from "@/components/Field";
+import { badge, inputClass, secondaryButton } from "@/components/styles";
+import {
+  useAccount,
+  useNetWorthSummary,
+  useRevalue,
+  type Account,
+} from "@/features/accounts/api";
+import { text } from "@/features/accounts/text";
+import { TransactionList } from "@/features/accounts/TransactionList";
+import type { components } from "@/lib/api-schema";
+import { messageFor } from "@/lib/errors";
+import { formatDate, formatMoney } from "@/lib/money";
+import { relativeDay } from "@/lib/relative-date";
+
+type NetWorth = components["schemas"]["NetWorthResponse"];
+
+const SEARCH_DELAY_MS = 300;
+
+// The server's card groups (NetWorthMath.group), for an account Home doesn't list (a hidden one).
+const groupOfKind: Record<string, string> = {
+  cash: "cash",
+  investment: "investments",
+  retirement: "investments",
+  hsa: "investments",
+  crypto: "investments",
+  debt: "liabilities",
+  property: "property",
+  other_asset: "property",
+};
+
+type Status = keyof typeof text.detail.status;
+
+function status(account: Account): Status {
+  if (account.closedOn != null) return "closed";
+  if (account.connectionStatus === "needs_reconnect") return "needsReconnect";
+  if (account.source === "manual") return "manual";
+  return "connected";
+}
+
+const statusStyle: Record<Status, string> = {
+  connected: "border-gain/40 bg-card text-gain",
+  needsReconnect: "border-warn bg-card text-warn",
+  manual: "border-line bg-card text-ink/70",
+  closed: "border-line bg-card text-ink/70",
+};
+
+/**
+ * Whether the account is counted, from the server's net worth: Home lists every open, visible
+ * account with its group and inNetWorth. A hidden account isn't listed but still counts when it
+ * would be counted anyway (open, home currency, no open duplicate question).
+ */
+function counting(account: Account, netWorth: NetWorth) {
+  for (const group of netWorth.groups ?? []) {
+    const listed = group.accounts?.find((a) => a.id === account.id);
+    if (listed) {
+      return {
+        group: group.key ?? "",
+        counted: listed.inNetWorth === true,
+        equity: listed.equity,
+      };
+    }
+  }
+  const counted =
+    account.closedOn == null &&
+    account.possibleDuplicate == null &&
+    account.currency === netWorth.currency;
+  return {
+    group: groupOfKind[account.kind ?? ""] ?? "",
+    counted,
+    equity: undefined,
+  };
+}
+
+function BalanceCard({
+  account,
+  netWorth,
+}: {
+  account: Account;
+  netWorth: NetWorth | undefined;
+}) {
+  const revalue = useRevalue();
+  const t = text.detail;
+  const currency = account.currency ?? "USD";
+  const isDebt = account.kind === "debt";
+  const info = netWorth ? counting(account, netWorth) : null;
+  const otherCurrency =
+    netWorth != null && account.currency !== netWorth.currency;
+  const isProperty = account.kind === "property";
+  const canRevalue =
+    isProperty &&
+    account.valuationSource === "manual" &&
+    account.address != null &&
+    account.closedOn == null;
+
+  return (
+    <section
+      aria-labelledby="balance-heading"
+      className="rounded-2xl border border-line bg-card p-5"
+    >
+      <h2
+        id="balance-heading"
+        className="text-xs font-semibold tracking-wide text-ink/70 uppercase"
+      >
+        {t.balance}
+      </h2>
+      <p
+        className={`mt-2 text-[36px] leading-tight font-bold tabular-nums ${
+          isDebt ? "text-debt" : ""
+        }`}
+      >
+        {account.balance
+          ? formatMoney(account.balance, currency, { debt: isDebt })
+          : ""}
+      </p>
+      {otherCurrency ? (
+        <p className="mt-2 text-sm font-medium text-warn">{t.notInNetWorth}</p>
+      ) : info?.counted && netWorth ? (
+        <p className="mt-2 text-sm text-ink/70">
+          {t.countedIn(
+            t.groups[info.group] ?? info.group,
+            formatMoney(netWorth.total ?? "0", netWorth.currency ?? currency),
+          )}
+        </p>
+      ) : null}
+      {isProperty && (
+        <div className="mt-4 flex flex-col gap-1 border-t border-line pt-4 text-sm">
+          {account.valueLow && account.valueHigh && (
+            <p>
+              {t.range(
+                formatMoney(account.valueLow, currency),
+                formatMoney(account.valueHigh, currency),
+              )}
+            </p>
+          )}
+          {account.valuedOn && (
+            <p className="text-ink/70">
+              {t.valued(formatDate(account.valuedOn))}
+            </p>
+          )}
+          {info?.equity != null && (
+            <p className="font-medium">
+              {t.equity(formatMoney(info.equity, currency))}
+            </p>
+          )}
+          {canRevalue && (
+            <div className="mt-2 flex flex-col items-start gap-2">
+              <button
+                type="button"
+                className={secondaryButton}
+                disabled={revalue.isPending}
+                onClick={() => account.id && revalue.mutate(account.id)}
+              >
+                {revalue.isPending ? t.revaluing : t.revalue}
+              </button>
+              <FormError
+                message={revalue.isError ? messageFor(revalue.error) : null}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The search box's text, passed on once typing has paused for 300 ms. */
+function useDebounced(value: string) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return debounced;
+}
+
+export function AccountDetailPage() {
+  const { id = "" } = useParams();
+  const account = useAccount(id);
+  const netWorth = useNetWorthSummary();
+  const [search, setSearch] = useState("");
+  const q = useDebounced(search.trim());
+  const t = text.detail;
+
+  const back = (
+    <Link
+      to="/"
+      className="inline-flex items-center gap-2 rounded-lg text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <ChevronLeft className="size-4" aria-hidden />
+      {t.back}
+    </Link>
+  );
+
+  if (account.isPending) {
+    return (
+      <div className="flex flex-col gap-6">
+        {back}
+        <p className="text-sm text-ink/70">{t.loading}</p>
+      </div>
+    );
+  }
+  if (account.isError) {
+    return (
+      <div className="flex flex-col gap-6">
+        {back}
+        <FormError message={messageFor(account.error)} />
+      </div>
+    );
+  }
+
+  const data = account.data;
+  const name = data.name ?? "";
+  const institution = data.institutionName?.trim();
+  const title = institution ? `${institution}${t.titleSeparator}${name}` : name;
+  const accountStatus = status(data);
+
+  return (
+    <div className="flex flex-col gap-6">
+      {back}
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-4">
+          <span
+            className="grid size-12 shrink-0 place-items-center rounded-xl bg-black/5 text-lg font-semibold"
+            aria-hidden
+          >
+            {(institution || name).charAt(0).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-[28px] leading-tight font-semibold">{title}</h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <span className={`${badge} ${statusStyle[accountStatus]}`}>
+                {t.status[accountStatus]}
+              </span>
+              {data.balanceAsOf && (
+                <span className="text-sm text-ink/70">
+                  {t.updated(relativeDay(data.balanceAsOf))}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        <Link to="/settings" className={secondaryButton}>
+          <Settings className="mr-2 size-4" aria-hidden />
+          {t.settings}
+        </Link>
+      </header>
+
+      <div className="grid gap-6 min-[1100px]:grid-cols-[minmax(0,1fr)_436px] min-[1100px]:items-start">
+        <div className="order-2 flex flex-col gap-5 min-[1100px]:order-1">
+          <label className="relative block">
+            <span className="sr-only">{t.search}</span>
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink/70"
+              aria-hidden
+            />
+            <input
+              type="search"
+              className={`${inputClass} pl-9`}
+              placeholder={t.search}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+          <TransactionList
+            key={q}
+            accountId={id}
+            q={q}
+            currency={data.currency ?? "USD"}
+          />
+        </div>
+        <div className="order-1 min-[1100px]:order-2">
+          <BalanceCard account={data} netWorth={netWorth.data} />
+        </div>
+      </div>
+    </div>
+  );
+}

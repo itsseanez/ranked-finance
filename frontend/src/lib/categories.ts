@@ -1,0 +1,53 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api-client";
+import type { components } from "@/lib/api-schema";
+import {
+  accountTransactionsQueryKey,
+  categoriesQueryKey,
+  netWorthQueryKey,
+  reviewQueryKey,
+} from "@/lib/query-keys";
+
+/**
+ * Categories and setting a transaction's category. Shared because Money's Review list and an
+ * account's transaction list both change categories.
+ */
+export type CategoryGroup = components["schemas"]["CategoryGroupResponse"];
+export type TransactionRow = components["schemas"]["TransactionRow"];
+
+/** Leaf categories by group; Uncategorized is left out (it can't be chosen). */
+export function useCategories() {
+  return useQuery({
+    queryKey: categoriesQueryKey,
+    queryFn: () => apiFetch<CategoryGroup[]>("/api/v1/categories"),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useSetCategory() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      categoryKey,
+      alwaysForMerchant,
+    }: {
+      id: string;
+      categoryKey: string;
+      alwaysForMerchant: boolean;
+    }) =>
+      apiFetch<TransactionRow>(`/api/v1/transactions/${id}/category`, {
+        method: "PATCH",
+        body: JSON.stringify({ categoryKey, alwaysForMerchant }),
+      }),
+    // A category (and a rule for the merchant) can change the Review lists, any account's
+    // transaction list, and the totals. Refresh even after a failure: a conflict means the lists
+    // are stale.
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: reviewQueryKey }),
+        client.invalidateQueries({ queryKey: accountTransactionsQueryKey }),
+        client.invalidateQueries({ queryKey: netWorthQueryKey }),
+      ]),
+  });
+}

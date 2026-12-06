@@ -1,5 +1,6 @@
 import { Eye, EyeOff, TriangleAlert } from "lucide-react";
 import { useId, useState } from "react";
+import { Link } from "react-router";
 import { FormError } from "@/components/Field";
 import { KindSelect } from "@/components/KindSelect";
 import { badge, smallButton } from "@/components/styles";
@@ -106,7 +107,12 @@ function AccountRow({
       {/* Top-aligned and at least as tall as the input row, so a message under the form never moves the name. */}
       <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[15px]">{label}</span>
+          <Link
+            to={`/accounts/${account.id}`}
+            className="rounded text-[15px] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {label}
+          </Link>
           {hidden && (
             <span className={`${badge} border-line bg-card text-ink/70`}>
               <EyeOff className="size-3" aria-hidden />

@@ -1,6 +1,5 @@
 import { secondaryButton } from "@/components/styles";
 import {
-  useCategories,
   useReviewCount,
   useTransferSuggestions,
   useUncategorized,
@@ -8,6 +7,7 @@ import {
 import { text } from "@/features/money/text";
 import { TransferSuggestionCard } from "@/features/money/TransferSuggestionCard";
 import { UncategorizedRow } from "@/features/money/UncategorizedRow";
+import { useCategories } from "@/lib/categories";
 import { messageFor } from "@/lib/errors";
 
 export function ReviewList() {

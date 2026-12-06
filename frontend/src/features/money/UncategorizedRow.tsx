@@ -1,13 +1,11 @@
 import { useId, useState } from "react";
+import { CategorySelect } from "@/components/CategorySelect";
 import { FormError } from "@/components/Field";
 import { inputClass, primaryButton } from "@/components/styles";
-import {
-  useSetCategory,
-  type CategoryGroup,
-  type TransactionRow,
-} from "@/features/money/api";
+import type { TransactionRow } from "@/features/money/api";
 import { formatAmount, formatDate } from "@/features/money/format";
 import { text } from "@/features/money/text";
+import { useSetCategory, type CategoryGroup } from "@/lib/categories";
 import { messageFor } from "@/lib/errors";
 
 /** Only leaf categories are options; the API already leaves Uncategorized out (it can't be set). */
@@ -54,23 +52,14 @@ export function UncategorizedRow({
           });
         }}
       >
-        <select
+        <CategorySelect
           aria-label={text.uncategorized.categoryFor(description)}
           className={inputClass}
+          categories={categories}
           value={categoryKey}
-          onChange={(event) => setCategoryKey(event.target.value)}
-        >
-          <option value="">{text.uncategorized.choose}</option>
-          {categories.map((group) => (
-            <optgroup key={group.key} label={group.name}>
-              {group.categories?.map((category) => (
-                <option key={category.key} value={category.key}>
-                  {category.name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+          onChange={setCategoryKey}
+          placeholder={text.uncategorized.choose}
+        />
         {categoryKey && (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
             {canAlways && (

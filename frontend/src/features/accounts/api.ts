@@ -1,4 +1,5 @@
 import {
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -9,6 +10,7 @@ import type { components } from "@/lib/api-schema";
 import {
   accountHealthQueryKey,
   accountsQueryKey,
+  accountTransactionsQueryKey,
   netWorthQueryKey,
 } from "@/lib/query-keys";
 
@@ -19,6 +21,10 @@ export type CreateManualAccount =
   components["schemas"]["CreateManualAccountRequest"];
 export type UpdateAccount = components["schemas"]["UpdateAccountRequest"];
 type ApiProblem = components["schemas"]["ApiProblem"];
+export type AccountTransactionPage =
+  components["schemas"]["AccountTransactionPage"];
+export type MonthFlow = components["schemas"]["MonthFlow"];
+type NetWorth = components["schemas"]["NetWorthResponse"];
 
 const BASE = "/api/v1/accounts";
 
@@ -40,6 +46,42 @@ export function useAccounts() {
   return useQuery({
     queryKey: accountsQueryKey,
     queryFn: () => apiFetch<Account[]>(BASE),
+  });
+}
+
+/** One account, for its detail page. Under the accounts key, so every account change refreshes it. */
+export function useAccount(id: string) {
+  return useQuery({
+    queryKey: [...accountsQueryKey, id],
+    queryFn: () => apiFetch<Account>(`${BASE}/${id}`),
+  });
+}
+
+/**
+ * The live net worth (Home reads the same key, so the two share one request), for "part of your
+ * $X net worth" and the account's group.
+ */
+export function useNetWorthSummary() {
+  return useQuery({
+    queryKey: netWorthQueryKey,
+    queryFn: () => apiFetch<NetWorth>("/api/v1/net-worth"),
+  });
+}
+
+/** Cursor pages of one account's transactions, newest first; a new search starts from the top. */
+export function useAccountTransactions(id: string, q: string) {
+  return useInfiniteQuery({
+    queryKey: [...accountTransactionsQueryKey, id, q],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (pageParam) params.set("cursor", pageParam);
+      if (q) params.set("q", q);
+      return apiFetch<AccountTransactionPage>(
+        `${BASE}/${id}/transactions?${params}`,
+      );
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }
 
@@ -112,6 +154,13 @@ export function useSameAs() {
         `${BASE}/${id}/same-as`,
         json("POST", { manualAccountId }),
       ),
+  );
+}
+
+/** Puts a home back on its address's estimate after a value entered by hand. */
+export function useRevalue() {
+  return useAccountMutation((id: string) =>
+    apiFetch<Account>(`${BASE}/${id}/revalue`, { method: "POST" }),
   );
 }
 

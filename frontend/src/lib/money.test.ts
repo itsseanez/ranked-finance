@@ -42,4 +42,20 @@ describe("formatMoney", () => {
     expect(debt).toContain("8,450");
     expect(formatMoney("8200.00", "USD")).not.toMatch(/[-−]/);
   });
+
+  it("showsMoneyInWithAPlusSignAndCentsWhenSigned", () => {
+    const moneyIn = formatMoney("1700.00", "USD", { signed: true });
+    expect(moneyIn).toMatch(/^\+/);
+    expect(moneyIn).toContain("1,700.00");
+    const moneyOut = formatMoney("-14.62", "USD", { signed: true });
+    expect(moneyOut).toMatch(/^[-−]/);
+    expect(moneyOut).toContain("14.62");
+  });
+
+  it("keepsTheCentsWhenAsked", () => {
+    expect(formatMoney("4000.00", "USD", { cents: true })).toContain(
+      "4,000.00",
+    );
+    expect(formatMoney("4000.00", "USD", { cents: true })).not.toMatch(/\+/);
+  });
 });
