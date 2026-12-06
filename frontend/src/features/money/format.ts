@@ -12,8 +12,6 @@ export const formatDate = (isoDate: string) =>
     localDate(isoDate),
   );
 
-/** Spending shows a minus sign, so direction never depends on color. The API has no currency yet. */
+/** Spending shows a minus sign, so direction never depends on color. Uses the row's own currency. */
 export const formatAmount = (row: TransactionRow) =>
-  formatMoney(row.amount ?? "0", "USD");
-
-export const isMoneyOut = (row: TransactionRow) => Number(row.amount) < 0;
+  formatMoney(row.amount ?? "0", row.currency ?? "USD");

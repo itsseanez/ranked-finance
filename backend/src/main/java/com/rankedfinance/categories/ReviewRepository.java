@@ -16,7 +16,7 @@ class ReviewRepository {
 
     private static final String SELECT =
             """
-            select t.id, t.account_id, a.name as account_name, t.date, t.amount, t.description,
+            select t.id, t.account_id, a.name as account_name, t.date, t.amount, t.currency, t.description,
                    t.merchant, t.pending, c.key as category_key, t.category_source
             from transactions t
             join accounts a on a.id = t.account_id
@@ -34,6 +34,7 @@ class ReviewRepository {
                         rs.getString("account_name"),
                         rs.getObject("date", LocalDate.class),
                         rs.getBigDecimal("amount").toPlainString(),
+                        rs.getString("currency"),
                         description,
                         merchant,
                         MerchantKey.of(merchant, description),

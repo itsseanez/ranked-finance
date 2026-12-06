@@ -4,6 +4,7 @@ import { NavLink } from "react-router";
 import { HeaderIcons } from "@/app/shell/HeaderIcons";
 import { navItems } from "@/app/shell/nav";
 import { HealthLine } from "@/features/accounts/HealthLine";
+import { ReviewCount } from "@/features/money/ReviewCount";
 
 type PhoneBarProps = { unreadCount: number; onAsk: () => void };
 
@@ -88,6 +89,7 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
               Ask
             </button>
             <HealthLine className="mt-3 flex items-center gap-2 border-t border-line px-4 pt-4 text-sm text-ink/70" />
+            <ReviewCount className="mx-4 mt-2 inline-block rounded text-sm font-medium text-accent underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
           </nav>
         </div>
       )}

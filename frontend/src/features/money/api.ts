@@ -64,8 +64,9 @@ function useReviewMutation<V>(mutationFn: (variables: V) => Promise<unknown>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn,
-    // Count, uncategorized list, and transfer list all sit under ["review"].
-    onSuccess: () => client.invalidateQueries({ queryKey: reviewKey }),
+    // Count, uncategorized list, and transfer list all sit under ["review"]. Refresh even after a
+    // failure: a conflict or a partly applied change means the lists are stale.
+    onSettled: () => client.invalidateQueries({ queryKey: reviewKey }),
   });
 }
 
@@ -97,11 +98,13 @@ export function useConfirmTransfer() {
 
 /** Dismisses every given suggestion ("None of these" passes all of an outflow's candidates). */
 export function useDismissTransfers() {
-  return useReviewMutation((suggestionIds: string[]) =>
-    Promise.all(
+  return useReviewMutation(async (suggestionIds: string[]) => {
+    const results = await Promise.allSettled(
       suggestionIds.map((id) =>
         apiFetch<null>(`/api/v1/transfers/${id}/dismiss`, { method: "POST" }),
       ),
-    ),
-  );
+    );
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) throw failed.reason;
+  });
 }

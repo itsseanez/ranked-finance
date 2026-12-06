@@ -167,6 +167,7 @@ class ReviewControllerTest {
                         .andExpect(jsonPath("$.items.length()").value(2))
                         .andExpect(jsonPath("$.items[1].id").value(middle.toString()))
                         .andExpect(jsonPath("$.items[0].amount").value("-4.50"))
+                        .andExpect(jsonPath("$.items[0].currency").isNotEmpty())
                         .andExpect(jsonPath("$.items[0].categoryKey").value("uncategorized"))
                         .andReturn()
                         .getResponse()

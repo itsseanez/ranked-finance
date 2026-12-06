@@ -21,7 +21,11 @@ export function TransferSuggestionCard({ group }: { group: TransferGroup }) {
       Math.abs(dayNumber(a.in?.date) - dayNumber(out?.date)) -
       Math.abs(dayNumber(b.in?.date) - dayNumber(out?.date)),
   );
-  const [picked, setPicked] = useState(candidates[0]?.suggestionId ?? "");
+  const [choice, setChoice] = useState("");
+  // A refetch can drop the chosen suggestion; fall back to the closest one.
+  const picked = candidates.some((c) => c.suggestionId === choice)
+    ? choice
+    : (candidates[0]?.suggestionId ?? "");
   const confirm = useConfirmTransfer();
   const dismiss = useDismissTransfers();
   const busy = confirm.isPending || dismiss.isPending;
@@ -71,7 +75,7 @@ export function TransferSuggestionCard({ group }: { group: TransferGroup }) {
                 className="size-5 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 value={candidate.suggestionId}
                 checked={picked === candidate.suggestionId}
-                onChange={() => setPicked(candidate.suggestionId ?? "")}
+                onChange={() => setChoice(candidate.suggestionId ?? "")}
               />
               <span>
                 {candidate.in?.accountName}

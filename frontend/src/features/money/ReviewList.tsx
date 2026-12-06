@@ -16,7 +16,8 @@ export function ReviewList() {
   const uncategorized = useUncategorized();
   const transfers = useTransferSuggestions();
 
-  const failed = count.error ?? uncategorized.error ?? transfers.error;
+  const failed =
+    count.error ?? uncategorized.error ?? transfers.error ?? categories.error;
   const rows = uncategorized.data?.pages.flatMap((p) => p.items ?? []) ?? [];
   const groups = transfers.data ?? [];
 
@@ -24,10 +25,17 @@ export function ReviewList() {
   if (failed) {
     body = (
       <p role="alert" className="text-sm text-debt">
-        {messageFor(failed)}
+        {failed === categories.error
+          ? text.review.categoriesFailed
+          : messageFor(failed)}
       </p>
     );
-  } else if (!count.data || !uncategorized.data || !transfers.data) {
+  } else if (
+    !count.data ||
+    !uncategorized.data ||
+    !transfers.data ||
+    !categories.data
+  ) {
     body = <p className="text-ink/70">{text.review.loading}</p>;
   } else if (rows.length === 0 && groups.length === 0) {
     body = <p className="text-ink/70">{text.review.empty}</p>;
@@ -47,7 +55,7 @@ export function ReviewList() {
                 <UncategorizedRow
                   key={row.id}
                   row={row}
-                  categories={categories.data ?? []}
+                  categories={categories.data}
                 />
               ))}
             </ul>

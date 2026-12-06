@@ -13,6 +13,7 @@ public record TransactionRow(
         String accountName,
         LocalDate date,
         String amount,
+        String currency,
         String description,
         String merchant,
         String merchantKey,

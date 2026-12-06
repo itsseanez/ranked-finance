@@ -501,6 +501,7 @@ export interface components {
             /** Format: date */
             date?: string;
             amount?: string;
+            currency?: string;
             description?: string;
             merchant?: string;
             merchantKey?: string;
