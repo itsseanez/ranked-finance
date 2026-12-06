@@ -1,0 +1,103 @@
+package com.rankedfinance.ranks;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+@SpringBootTest
+@Import(com.rankedfinance.TestcontainersConfiguration.class)
+class RankDefinitionsTest {
+
+    @Autowired RankDefinitions definitions;
+    @Autowired JdbcClient jdbcClient;
+
+    // Other test classes truncate every table, so load again rather than rely on startup.
+    @BeforeEach
+    void load() {
+        definitions.load();
+    }
+
+    @Test
+    void everyRankIsLoadedInLadderOrder() {
+        List<String> keys =
+                jdbcClient
+                        .sql("select key from rank_definitions order by position")
+                        .query(String.class)
+                        .list();
+        assertThat(keys)
+                .containsExactly(
+                        "iron",
+                        "bronze",
+                        "silver",
+                        "gold",
+                        "platinum",
+                        "diamond",
+                        "master",
+                        "grandmaster",
+                        "legend");
+        List<Integer> positions =
+                jdbcClient
+                        .sql("select position from rank_definitions order by position")
+                        .query(Integer.class)
+                        .list();
+        assertThat(positions).containsExactly(0, 1, 2, 3, 4, 5, 6, 7, 8);
+    }
+
+    @Test
+    void loadingTwiceChangesNothing() {
+        String before = snapshot();
+        definitions.load();
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void rulesReadTheShippedNumbers() {
+        RankRules rules = definitions.rules();
+        assertThat(rules.emergencyFund()).isEqualByComparingTo(new BigDecimal("1000.00"));
+        assertThat(rules.maxApr()).isEqualByComparingTo(new BigDecimal("8.000"));
+        assertThat(rules.dropDays(Rank.SILVER)).isZero();
+        assertThat(rules.earnDays(Rank.GOLD)).isEqualTo(14);
+        assertThat(rules.netWorth(Rank.MASTER)).isEqualByComparingTo(new BigDecimal("250000.00"));
+        assertThat(rules.spendingMultiple()).isEqualTo(25);
+        assertThat(rules.spendingMonths()).isEqualTo(3);
+        assertThat(rules.coverBelowApr()).isEqualByComparingTo(new BigDecimal("5.000"));
+        assertThat(rules.investedShare()).isEqualByComparingTo(new BigDecimal("0.15"));
+        assertThat(rules.windowDays()).isEqualTo(90);
+        assertThat(rules.name(Rank.GRANDMASTER)).isEqualTo("Grandmaster");
+    }
+
+    @Test
+    void aChangedRowChangesTheRules() {
+        jdbcClient
+                .sql(
+                        "update rank_definitions set params = '{\"emergencyFund\":\"2000.00\"}'::jsonb"
+                                + " where key = 'bronze'")
+                .update();
+        assertThat(definitions.rules().emergencyFund())
+                .isEqualByComparingTo(new BigDecimal("2000.00"));
+    }
+
+    @Test
+    void rankKeysRoundTripAndStack() {
+        assertThat(Rank.of("gold")).isEqualTo(Rank.GOLD);
+        assertThat(Rank.GOLD.key()).isEqualTo("gold");
+        assertThat(Rank.GOLD.below()).contains(Rank.SILVER);
+        assertThat(Rank.IRON.below()).isEmpty();
+    }
+
+    private String snapshot() {
+        return jdbcClient
+                .sql(
+                        "select string_agg(key || name || position || earn_days || drop_days ||"
+                                + " params::text, ',' order by position) from rank_definitions")
+                .query(String.class)
+                .single();
+    }
+}

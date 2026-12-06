@@ -1,0 +1,110 @@
+package com.rankedfinance.ranks;
+
+import java.math.BigDecimal;
+import java.util.EnumMap;
+import java.util.Map;
+
+/**
+ * An immutable, typed view of the {@code rank_definitions} table. Nothing here is a constant in
+ * code: every threshold, share, multiple, and day count was read from the table.
+ */
+public final class RankRules {
+
+    /** One table row: the per-rank numbers plus its rank-specific parameters. */
+    record Definition(String name, int earnDays, int dropDays, Map<String, String> params) {}
+
+    private final Map<Rank, Definition> definitions;
+    private final BigDecimal emergencyFund;
+    private final BigDecimal maxApr;
+    private final int spendingMonths;
+    private final BigDecimal coverBelowApr;
+    private final BigDecimal investedShare;
+    private final int windowDays;
+    private final int spendingMultiple;
+
+    /** Fails loudly, with a fixed message, when a rank or a parameter is missing. */
+    RankRules(Map<Rank, Definition> rows) {
+        for (Rank rank : Rank.values()) {
+            if (!rows.containsKey(rank)) {
+                throw incomplete();
+            }
+        }
+        this.definitions = new EnumMap<>(rows);
+        this.emergencyFund = decimal(Rank.BRONZE, "emergencyFund");
+        this.maxApr = decimal(Rank.SILVER, "maxApr");
+        this.spendingMonths = integer(Rank.GOLD, "spendingMonths");
+        this.coverBelowApr = decimal(Rank.PLATINUM, "coverBelowApr");
+        this.investedShare = decimal(Rank.PLATINUM, "investedShare");
+        this.windowDays = integer(Rank.PLATINUM, "windowDays");
+        this.spendingMultiple = integer(Rank.LEGEND, "spendingMultiple");
+        netWorth(Rank.DIAMOND);
+        netWorth(Rank.MASTER);
+        netWorth(Rank.GRANDMASTER);
+    }
+
+    public BigDecimal emergencyFund() {
+        return emergencyFund;
+    }
+
+    public BigDecimal maxApr() {
+        return maxApr;
+    }
+
+    public int spendingMonths() {
+        return spendingMonths;
+    }
+
+    public BigDecimal coverBelowApr() {
+        return coverBelowApr;
+    }
+
+    public BigDecimal investedShare() {
+        return investedShare;
+    }
+
+    public int windowDays() {
+        return windowDays;
+    }
+
+    public int spendingMultiple() {
+        return spendingMultiple;
+    }
+
+    /** The net worth a Diamond, Master, or Grandmaster rank asks for. */
+    public BigDecimal netWorth(Rank rank) {
+        return decimal(rank, "netWorth");
+    }
+
+    public int earnDays(Rank rank) {
+        return definitions.get(rank).earnDays();
+    }
+
+    public int dropDays(Rank rank) {
+        return definitions.get(rank).dropDays();
+    }
+
+    public String name(Rank rank) {
+        return definitions.get(rank).name();
+    }
+
+    private BigDecimal decimal(Rank rank, String param) {
+        try {
+            return new BigDecimal(definitions.get(rank).params().get(param));
+        } catch (RuntimeException e) {
+            // NullPointerException (absent) or NumberFormatException (garbled).
+            throw incomplete();
+        }
+    }
+
+    private int integer(Rank rank, String param) {
+        try {
+            return Integer.parseInt(definitions.get(rank).params().get(param));
+        } catch (RuntimeException e) {
+            throw incomplete();
+        }
+    }
+
+    private static IllegalStateException incomplete() {
+        return new IllegalStateException("The rank definitions are incomplete.");
+    }
+}

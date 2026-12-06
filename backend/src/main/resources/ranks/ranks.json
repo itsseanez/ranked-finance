@@ -1,0 +1,83 @@
+[
+  {
+    "key": "iron",
+    "name": "Iron",
+    "earnDays": 14,
+    "dropDays": 14,
+    "params": {}
+  },
+  {
+    "key": "bronze",
+    "name": "Bronze",
+    "earnDays": 14,
+    "dropDays": 14,
+    "params": {
+      "emergencyFund": "1000.00"
+    }
+  },
+  {
+    "key": "silver",
+    "name": "Silver",
+    "earnDays": 14,
+    "dropDays": 0,
+    "params": {
+      "maxApr": "8.000"
+    }
+  },
+  {
+    "key": "gold",
+    "name": "Gold",
+    "earnDays": 14,
+    "dropDays": 14,
+    "params": {
+      "spendingMonths": 3
+    }
+  },
+  {
+    "key": "platinum",
+    "name": "Platinum",
+    "earnDays": 14,
+    "dropDays": 14,
+    "params": {
+      "coverBelowApr": "5.000",
+      "investedShare": "0.15",
+      "windowDays": 90
+    }
+  },
+  {
+    "key": "diamond",
+    "name": "Diamond",
+    "earnDays": 14,
+    "dropDays": 14,
+    "params": {
+      "netWorth": "100000.00"
+    }
+  },
+  {
+    "key": "master",
+    "name": "Master",
+    "earnDays": 14,
+    "dropDays": 14,
+    "params": {
+      "netWorth": "250000.00"
+    }
+  },
+  {
+    "key": "grandmaster",
+    "name": "Grandmaster",
+    "earnDays": 14,
+    "dropDays": 14,
+    "params": {
+      "netWorth": "500000.00"
+    }
+  },
+  {
+    "key": "legend",
+    "name": "Legend",
+    "earnDays": 14,
+    "dropDays": 14,
+    "params": {
+      "spendingMultiple": 25
+    }
+  }
+]
