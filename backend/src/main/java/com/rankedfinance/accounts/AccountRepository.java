@@ -220,6 +220,19 @@ public class AccountRepository {
                 .update();
     }
 
+    public void setValuationAttempt(UUID userId, UUID id, LocalDate date) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts set valuation_attempted_on = :date
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("date", date)
+                .update();
+    }
+
     public void setLinkedLoan(UUID userId, UUID id, UUID loanId) {
         jdbcClient
                 .sql(
@@ -230,18 +243,23 @@ public class AccountRepository {
                 .update();
     }
 
-    /** Open estimated homes last valued on or before the cutoff. */
-    public List<UUID> staleEstimateIds(UUID userId, LocalDate cutoff) {
+    /**
+     * Open estimated homes last valued on or before the cutoff and not already tried today, so a
+     * failing lookup is retried at most once a day.
+     */
+    public List<UUID> staleEstimateIds(UUID userId, LocalDate cutoff, LocalDate today) {
         return jdbcClient
                 .sql(
                         """
                         select id from accounts
                         where user_id = :userId and valuation_source = 'estimate'
                           and closed_on is null and valued_on <= :cutoff
+                          and (valuation_attempted_on is null or valuation_attempted_on < :today)
                         order by valued_on, id
                         """)
                 .param("userId", userId)
                 .param("cutoff", cutoff)
+                .param("today", today)
                 .query(UUID.class)
                 .list();
     }

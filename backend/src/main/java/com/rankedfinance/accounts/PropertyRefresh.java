@@ -36,6 +36,9 @@ public class PropertyRefresh {
     /** Hourly, at 30 minutes past. One home's failure never stops the others. */
     @Scheduled(cron = "0 30 * * * *")
     public void run() {
+        if (!assets.hasValuer()) {
+            return;
+        }
         List<UUID> userIds;
         try {
             userIds = users.allIds();
@@ -47,10 +50,11 @@ public class PropertyRefresh {
             List<UUID> due;
             try {
                 // "Today" is the owner's date, not the server's.
-                LocalDate cutoff =
-                        LocalDate.now(clock.withZone(users.timeZone(userId)))
-                                .minusDays(REFRESH_DAYS);
-                due = accounts.staleEstimateIds(userId, cutoff);
+                if (!assets.canLookUp(userId)) {
+                    continue;
+                }
+                LocalDate today = LocalDate.now(clock.withZone(users.timeZone(userId)));
+                due = accounts.staleEstimateIds(userId, today.minusDays(REFRESH_DAYS), today);
             } catch (RuntimeException e) {
                 log.warn("Could not find homes due for a new value");
                 continue;

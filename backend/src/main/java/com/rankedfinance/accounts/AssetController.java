@@ -23,13 +23,13 @@ class AssetController {
     }
 
     @GetMapping("/assets/options")
-    AssetOptionsResponse options() {
-        return service.options();
+    AssetOptionsResponse options(CurrentUser user) {
+        return service.options(user.id());
     }
 
     @PostMapping("/assets/estimate")
-    PropertyEstimateResponse estimate(@Valid @RequestBody EstimateRequest r) {
-        return service.estimate(r.address());
+    PropertyEstimateResponse estimate(CurrentUser user, @Valid @RequestBody EstimateRequest r) {
+        return service.estimate(user.id(), r.address());
     }
 
     @PostMapping("/assets")

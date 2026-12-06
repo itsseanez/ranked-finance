@@ -3,7 +3,9 @@ package com.rankedfinance.accounts;
 import static com.rankedfinance.TestOwner.asOwner;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -27,6 +29,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -65,6 +68,7 @@ class AssetServiceTest {
                 .param("id", ownerId)
                 .update();
         valuer.calls = 0;
+        valuer.failure = null;
         valuer.answer =
                 Optional.of(
                         new PropertyEstimate(
@@ -218,6 +222,90 @@ class AssetServiceTest {
 
         assertThat(accounts.findById(ownerId, stale).orElseThrow().balance())
                 .isEqualByComparingTo("420000");
+    }
+
+    @Test
+    void anEmptyLookupIsNotRetriedUntilTheNextDay() {
+        UUID stale = home("1 Main St, Austin, TX 78701", null, null).id();
+        age(stale, 40);
+        valuer.answer = Optional.empty();
+        valuer.calls = 0;
+
+        refresh.run();
+        refresh.run();
+
+        assertThat(valuer.calls).isEqualTo(1);
+
+        jdbc.sql("update accounts set valuation_attempted_on = :d where id = :id")
+                .param("d", TODAY.minusDays(1))
+                .param("id", stale)
+                .update();
+        refresh.run();
+
+        assertThat(valuer.calls).isEqualTo(2);
+    }
+
+    @Test
+    void anOutageIsNotRetriedUntilTheNextDay() {
+        UUID stale = home("1 Main St, Austin, TX 78701", null, null).id();
+        age(stale, 40);
+        valuer.failure = new ApiException(ErrorCode.PROVIDER_UNAVAILABLE, "down");
+        valuer.calls = 0;
+
+        refresh.run();
+        refresh.run();
+
+        assertThat(valuer.calls).isEqualTo(1);
+        assertThat(accounts.findById(ownerId, stale).orElseThrow().balance())
+                .isEqualByComparingTo("420000");
+    }
+
+    private void makeCanadian() {
+        jdbc.sql("update users set home_currency = 'CAD' where id = :id")
+                .param("id", ownerId)
+                .update();
+    }
+
+    @Test
+    void lookupIsOffOnACanadianInstall() throws Exception {
+        UUID us = home("1 Main St, Austin, TX 78701", null, null).id();
+        age(us, 40);
+        makeCanadian();
+        valuer.calls = 0;
+
+        mvc.perform(get("/api/v1/accounts/assets/options").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(jsonPath("$.addressLookup").value(false));
+        mvc.perform(
+                        post("/api/v1/accounts/assets/estimate")
+                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"address\":\"1 Main St, Toronto, ON\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("provider_not_configured"));
+        mvc.perform(
+                        post("/api/v1/accounts/assets")
+                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"kind\":\"property\",\"name\":\"Home\","
+                                                + "\"address\":\"1 Main St, Toronto, ON\"}"))
+                .andExpect(jsonPath("$.error").value("provider_not_configured"));
+        mvc.perform(
+                        post("/api/v1/accounts/" + us + "/revalue")
+                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(csrf()))
+                .andExpect(jsonPath("$.error").value("provider_not_configured"));
+        refresh.run();
+
+        assertThat(valuer.calls).isZero();
+    }
+
+    @Test
+    void lookupIsOnForAUsInstall() throws Exception {
+        mvc.perform(get("/api/v1/accounts/assets/options").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(jsonPath("$.addressLookup").value(true));
     }
 
     private void age(UUID id, int days) {

@@ -55,12 +55,22 @@ public class AssetService {
         return LocalDate.now(clock.withZone(users.timeZone(userId)));
     }
 
-    public AssetOptionsResponse options() {
-        return new AssetOptionsResponse(valuer.isPresent());
+    /** The lookup is US-only (design.md): off without a key, and off on a Canadian install. */
+    boolean canLookUp(UUID userId) {
+        return valuer.isPresent() && "USD".equals(users.homeCurrency(userId));
     }
 
-    public PropertyEstimateResponse estimate(String address) {
-        PropertyEstimate e = lookup(address);
+    /** True when any lookup is configured, whatever the owner's currency. */
+    boolean hasValuer() {
+        return valuer.isPresent();
+    }
+
+    public AssetOptionsResponse options(UUID userId) {
+        return new AssetOptionsResponse(canLookUp(userId));
+    }
+
+    public PropertyEstimateResponse estimate(UUID userId, String address) {
+        PropertyEstimate e = lookup(userId, address);
         return new PropertyEstimateResponse(
                 money(e.value()),
                 e.low() == null ? null : money(e.low()),
@@ -96,7 +106,7 @@ public class AssetService {
             if (address == null) {
                 throw ApiException.invalidField("address", "Enter an address or a value.");
             }
-            estimate = lookup(address);
+            estimate = lookup(userId, address);
         }
         PropertyEstimate looked = estimate;
         LocalDate today = today(userId);
@@ -141,7 +151,7 @@ public class AssetService {
             throw new ApiException(
                     ErrorCode.CONFLICT, "Only an open home with an address can be revalued.");
         }
-        applyEstimate(userId, id, lookup(account.address()));
+        applyEstimate(userId, id, lookup(userId, account.address()));
         return accountService.get(userId, id);
     }
 
@@ -154,9 +164,16 @@ public class AssetService {
         if (account == null
                 || account.valuationSource() != ValuationSource.ESTIMATE
                 || account.address() == null
-                || valuer.isEmpty()) {
+                || !canLookUp(userId)) {
             return false;
         }
+        // Recorded before the call, so a failure or an empty answer waits until tomorrow.
+        LocalDate today = today(userId);
+        transaction.executeWithoutResult(
+                status -> {
+                    userWriteLock.lock(userId);
+                    accounts.setValuationAttempt(userId, id, today);
+                });
         Optional<PropertyEstimate> estimate = valuer.get().estimate(account.address());
         estimate.ifPresent(e -> applyEstimate(userId, id, e));
         return estimate.isPresent();
@@ -180,7 +197,12 @@ public class AssetService {
                 });
     }
 
-    private PropertyEstimate lookup(String address) {
+    private PropertyEstimate lookup(UUID userId, String address) {
+        if (!canLookUp(userId)) {
+            throw new ApiException(
+                    ErrorCode.PROVIDER_NOT_CONFIGURED,
+                    "Home lookup by address isn't available. Enter a value instead.");
+        }
         PropertyValuer v =
                 valuer.orElseThrow(
                         () ->
