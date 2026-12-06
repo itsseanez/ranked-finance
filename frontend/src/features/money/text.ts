@@ -1,0 +1,36 @@
+/** Every piece of UI text for the Money page and the review count. */
+export const text = {
+  page: { title: "Money" },
+  review: {
+    title: "Review",
+    loading: "Loading…",
+    loadFailed: "The review list couldn't be loaded. Try again.",
+    empty: "Nothing to review",
+    count: (n: number) => `${n} to review`,
+  },
+  uncategorized: {
+    title: "Uncategorized",
+    loadMore: "Show more",
+    loadingMore: "Loading…",
+    category: "Category",
+    categoryFor: (description: string) => `Category for ${description}`,
+    choose: "Choose a category",
+    always: (merchant: string) => `Always do this for ${merchant}`,
+    save: "Save",
+    saving: "Saving…",
+    pending: "Pending",
+    moneyIn: "money in",
+    moneyOut: "money out",
+  },
+  transfers: {
+    title: "Possible transfers",
+    one: (account: string) => `Is this the transfer to ${account}?`,
+    several: "Which account did this money go to?",
+    candidates: "Possible matching deposits",
+    confirm: "Confirm",
+    confirming: "Confirming…",
+    notATransfer: "Not a transfer",
+    noneOfThese: "None of these",
+    working: "Working…",
+  },
+};
