@@ -3,6 +3,7 @@ package com.rankedfinance.accounts;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+/** currency is optional; when given it must be the install's home currency. */
 public record CreateManualAccountRequest(
         @NotBlank String name,
         String institutionName,
@@ -11,4 +12,5 @@ public record CreateManualAccountRequest(
         @NotNull String balance,
         String apr,
         String minimumPayment,
-        String updateReminder) {}
+        String updateReminder,
+        String currency) {}

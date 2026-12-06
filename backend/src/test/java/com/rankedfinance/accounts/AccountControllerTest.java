@@ -136,6 +136,23 @@ class AccountControllerTest {
     }
 
     @Test
+    void manualAccountInTheOtherCurrencyIsRejected() throws Exception {
+        // The owner's home currency is USD.
+        send(
+                        post("/api/v1/accounts/manual"),
+                        "{\"name\":\"Maple\",\"kind\":\"cash\",\"balance\":\"10\","
+                                + "\"currency\":\"CAD\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("currency"));
+        send(
+                        post("/api/v1/accounts/manual"),
+                        "{\"name\":\"Maple\",\"kind\":\"cash\",\"balance\":\"10\","
+                                + "\"currency\":\"USD\"}")
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void manualMaskMustBeFourDigits() throws Exception {
         send(
                         post("/api/v1/accounts/manual"),

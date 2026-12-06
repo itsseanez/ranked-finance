@@ -29,6 +29,8 @@ public class AccountRepository {
                    a.connection_id, c.status as connection_status, a.provider_account_id,
                    a.kind_confirmed, a.kind_set_by_owner, a.closed_by_provider,
                    a.possible_duplicate_of, dup.name as possible_duplicate_name,
+                   a.address, a.valuation_source, a.value_low, a.value_high, a.valued_on,
+                   a.linked_loan_id,
                    latest.balance, latest.date as balance_as_of,
                    -- Capped at 2: delete only needs 0, 1, or more, so never count all history.
                    (select count(*) from (
@@ -53,6 +55,7 @@ public class AccountRepository {
             (rs, rowNum) -> {
                 Date balanceAsOf = rs.getDate("balance_as_of");
                 Date closedOn = rs.getDate("closed_on");
+                Date valuedOn = rs.getDate("valued_on");
                 return new Account(
                         rs.getObject("id", UUID.class),
                         fromDb(AccountSource.class, rs.getString("source")),
@@ -76,7 +79,15 @@ public class AccountRepository {
                         rs.getBoolean("kind_set_by_owner"),
                         rs.getBoolean("closed_by_provider"),
                         rs.getObject("possible_duplicate_of", UUID.class),
-                        rs.getString("possible_duplicate_name"));
+                        rs.getString("possible_duplicate_name"),
+                        rs.getString("address"),
+                        rs.getString("valuation_source") == null
+                                ? null
+                                : fromDb(ValuationSource.class, rs.getString("valuation_source")),
+                        rs.getBigDecimal("value_low"),
+                        rs.getBigDecimal("value_high"),
+                        valuedOn == null ? null : valuedOn.toLocalDate(),
+                        rs.getObject("linked_loan_id", UUID.class));
             };
 
     private static final String UPSERT_SNAPSHOT =
@@ -149,6 +160,90 @@ public class AccountRepository {
                 .param("updateReminder", toDb(account.updateReminder()))
                 .update();
         return id;
+    }
+
+    /** A home, car, or other asset: always a manual account, with its valuation columns. */
+    public UUID insertAsset(UUID userId, NewAsset asset) {
+        UUID id = UUID.randomUUID();
+        jdbcClient
+                .sql(
+                        """
+                        insert into accounts (id, user_id, source, name, kind, currency,
+                                              update_reminder, address, valuation_source,
+                                              value_low, value_high, valued_on, linked_loan_id)
+                        values (:id, :userId, 'manual', :name, :kind, :currency,
+                                :updateReminder, :address, :valuationSource,
+                                :valueLow, :valueHigh, :valuedOn, :linkedLoanId)
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("name", asset.name())
+                .param("kind", toDb(asset.kind()))
+                .param("currency", asset.currency())
+                .param("updateReminder", toDb(asset.updateReminder()))
+                .param("address", asset.address())
+                .param(
+                        "valuationSource",
+                        asset.valuationSource() == null ? null : toDb(asset.valuationSource()))
+                .param("valueLow", asset.valueLow())
+                .param("valueHigh", asset.valueHigh())
+                .param("valuedOn", asset.valuedOn())
+                .param("linkedLoanId", asset.linkedLoanId())
+                .update();
+        return id;
+    }
+
+    /** Records where a property's value came from, with the estimate's range (null for manual). */
+    public void setValuation(
+            UUID userId,
+            UUID id,
+            ValuationSource source,
+            BigDecimal low,
+            BigDecimal high,
+            LocalDate valuedOn,
+            UpdateReminder reminder) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts
+                        set valuation_source = :source, value_low = :low, value_high = :high,
+                            valued_on = :valuedOn, update_reminder = :reminder
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("source", toDb(source))
+                .param("low", low)
+                .param("high", high)
+                .param("valuedOn", valuedOn)
+                .param("reminder", toDb(reminder))
+                .update();
+    }
+
+    public void setLinkedLoan(UUID userId, UUID id, UUID loanId) {
+        jdbcClient
+                .sql(
+                        "update accounts set linked_loan_id = :loanId where id = :id and user_id = :userId")
+                .param("id", id)
+                .param("userId", userId)
+                .param("loanId", loanId)
+                .update();
+    }
+
+    /** Open estimated homes last valued on or before the cutoff. */
+    public List<UUID> staleEstimateIds(UUID userId, LocalDate cutoff) {
+        return jdbcClient
+                .sql(
+                        """
+                        select id from accounts
+                        where user_id = :userId and valuation_source = 'estimate'
+                          and closed_on is null and valued_on <= :cutoff
+                        order by valued_on, id
+                        """)
+                .param("userId", userId)
+                .param("cutoff", cutoff)
+                .query(UUID.class)
+                .list();
     }
 
     /** One snapshot per account per day: a second write on the same date replaces the balance. */

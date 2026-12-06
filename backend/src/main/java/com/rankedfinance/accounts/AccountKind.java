@@ -6,5 +6,7 @@ public enum AccountKind {
     RETIREMENT,
     HSA,
     CRYPTO,
-    DEBT
+    DEBT,
+    PROPERTY,
+    OTHER_ASSET
 }

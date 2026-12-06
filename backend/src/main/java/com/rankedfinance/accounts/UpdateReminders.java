@@ -6,6 +6,17 @@ import java.time.LocalDate;
 public final class UpdateReminders {
     private UpdateReminders() {}
 
+    /** An estimated home refreshes itself; hand-valued homes and other assets drift slowly. */
+    public static UpdateReminder defaultFor(AccountKind kind, ValuationSource source) {
+        if (kind == AccountKind.PROPERTY && source == ValuationSource.ESTIMATE) {
+            return UpdateReminder.NEVER;
+        }
+        if (kind == AccountKind.PROPERTY || kind == AccountKind.OTHER_ASSET) {
+            return UpdateReminder.QUARTERLY;
+        }
+        return UpdateReminder.MONTHLY;
+    }
+
     public static boolean needsUpdate(Account account, LocalDate today) {
         if (account.closedOn() != null
                 || account.hidden()

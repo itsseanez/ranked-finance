@@ -103,6 +103,12 @@ public class AccountService {
     public AccountResponse createManual(UUID userId, CreateManualAccountRequest request) {
         checkName("name", request.name());
         checkName("institutionName", request.institutionName());
+        String home = users.homeCurrency(userId);
+        if (request.currency() != null && !request.currency().equals(home)) {
+            throw ApiException.invalidField(
+                    "currency",
+                    "Hand-entered accounts use your home currency until currency support arrives.");
+        }
         String mask = parseMask(request.mask());
         AccountKind kind = parseKind(request.kind());
         BigDecimal balance = parseMoney("balance", request.balance());
@@ -126,7 +132,7 @@ public class AccountService {
                                 blankToNull(request.institutionName()),
                                 mask,
                                 kind,
-                                users.homeCurrency(userId),
+                                home,
                                 apr,
                                 minimumPayment,
                                 reminder));
@@ -143,7 +149,31 @@ public class AccountService {
             throw ApiException.invalidField("balance", "Only cash can be negative.");
         }
         accounts.upsertSnapshot(userId, id, today(userId), balance);
+        if (account.kind() == AccountKind.PROPERTY) {
+            // A typed value overrides the estimate until the owner asks for the estimate again.
+            accounts.setValuation(
+                    userId,
+                    id,
+                    ValuationSource.MANUAL,
+                    null,
+                    null,
+                    today(userId),
+                    UpdateReminders.defaultFor(AccountKind.PROPERTY, ValuationSource.MANUAL));
+        }
         return respond(userId, id);
+    }
+
+    public AccountResponse get(UUID userId, UUID id) {
+        return respond(userId, id);
+    }
+
+    /** A loan against a home must be one of the owner's open debt accounts. */
+    void requireOpenDebt(UUID userId, UUID loanId) {
+        Account loan = accounts.findById(userId, loanId).orElse(null);
+        if (loan == null || loan.kind() != AccountKind.DEBT || loan.closedOn() != null) {
+            throw ApiException.invalidField(
+                    "linkedLoanId", "Choose one of your open debt accounts.");
+        }
     }
 
     @Transactional
@@ -158,6 +188,14 @@ public class AccountService {
         if (request.kind() != null) {
             throw new ApiException(
                     ErrorCode.CONFLICT, "Only a linked account's type can be changed.");
+        }
+        if (request.linkedLoanId() != null) {
+            if (account.kind() != AccountKind.PROPERTY) {
+                throw ApiException.invalidField(
+                        "linkedLoanId", "Only a property can have a linked loan.");
+            }
+            requireOpenDebt(userId, request.linkedLoanId());
+            accounts.setLinkedLoan(userId, id, request.linkedLoanId());
         }
         String name = account.name();
         if (request.name() != null) {
@@ -319,7 +357,7 @@ public class AccountService {
         return account.source() != AccountSource.PROVIDER && account.snapshotCount() <= 1;
     }
 
-    private static AccountResponse toResponse(Account a, LocalDate today) {
+    static AccountResponse toResponse(Account a, LocalDate today) {
         return new AccountResponse(
                 a.id(),
                 lower(a.source()),
@@ -344,18 +382,24 @@ public class AccountService {
                         ? null
                         : new AccountMatch(a.possibleDuplicateOf(), a.possibleDuplicateName()),
                 a.closedByProvider(),
-                AccountHealth.needsApr(a));
+                AccountHealth.needsApr(a),
+                a.address(),
+                a.valuationSource() == null ? null : lower(a.valuationSource()),
+                money(a.valueLow()),
+                money(a.valueHigh()),
+                a.valuedOn(),
+                a.linkedLoanId());
     }
 
-    private static String lower(Enum<?> value) {
+    static String lower(Enum<?> value) {
         return value.name().toLowerCase(Locale.ROOT);
     }
 
-    private static String money(BigDecimal value) {
+    static String money(BigDecimal value) {
         return value == null ? null : value.setScale(2).toPlainString();
     }
 
-    private static String blankToNull(String value) {
+    static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.strip();
     }
 
@@ -365,7 +409,7 @@ public class AccountService {
      * Names are at most 100 characters (after trimming) with no control characters. Postgres
      * rejects a NUL byte in text, so without this a NUL would be a 500 instead of a 400.
      */
-    private static void checkName(String field, String value) {
+    static void checkName(String field, String value) {
         if (value == null) {
             return;
         }
@@ -414,7 +458,7 @@ public class AccountService {
     private static final Pattern APR = Pattern.compile("\\d{1,3}(\\.\\d{1,3})?");
 
     /** Parses a plain decimal string: no exponent, at most 2 decimals, fits numeric(14,2). */
-    private static BigDecimal parseMoney(String field, String text) {
+    static BigDecimal parseMoney(String field, String text) {
         String stripped = text.strip();
         if (!MONEY.matcher(stripped).matches()) {
             throw ApiException.invalidField(

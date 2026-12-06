@@ -1,6 +1,7 @@
 package com.rankedfinance.networth;
 
 import com.rankedfinance.accounts.Account;
+import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.UpdateReminders;
 import com.rankedfinance.user.UserRepository;
@@ -8,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -60,6 +62,17 @@ public class NetWorthService {
         return a.kind().name().toLowerCase(Locale.ROOT);
     }
 
+    /** A home's value minus the latest balance of the loan linked to it; null without both. */
+    private static String equity(Account a, Map<UUID, Account> byId) {
+        if (a.kind() != AccountKind.PROPERTY || a.linkedLoanId() == null || a.balance() == null) {
+            return null;
+        }
+        Account loan = byId.get(a.linkedLoanId());
+        return loan == null || loan.balance() == null
+                ? null
+                : money(a.balance().subtract(loan.balance()));
+    }
+
     /** The live total: every counted account's latest balance, so a change shows at once. */
     public NetWorthResponse netWorth(UUID userId) {
         LocalDate today = today(userId);
@@ -70,7 +83,10 @@ public class NetWorthService {
             totals.put(key, BigDecimal.ZERO.setScale(2));
             listed.put(key, new ArrayList<>());
         }
-        for (Account a : accounts.findAll(userId)) {
+        List<Account> all = accounts.findAll(userId);
+        Map<UUID, Account> byId = new HashMap<>();
+        all.forEach(a -> byId.put(a.id(), a));
+        for (Account a : all) {
             if (!open(a, today)) {
                 continue;
             }
@@ -93,7 +109,7 @@ public class NetWorthService {
                                         UpdateReminders.needsUpdate(a, today),
                                         a.connectionStatus(),
                                         counted,
-                                        null));
+                                        equity(a, byId)));
             }
         }
         BigDecimal total =
