@@ -1,6 +1,7 @@
 package com.rankedfinance.sync;
 
 import java.sql.Date;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -19,10 +20,12 @@ public class TransactionRepository {
 
     /**
      * Replaying the same provider id updates the row in place, so a re-sync never duplicates. A
-     * transaction with no currency is in its account's currency.
+     * transaction with no currency is in its account's currency. Returns the row's id. The category
+     * and transfer columns are never written here, so a provider update keeps what the pipeline or
+     * the owner set; the categorizer runs afterwards.
      */
-    public void upsert(UUID userId, UUID accountId, ProviderTransaction t) {
-        jdbcClient
+    public UUID upsert(UUID userId, UUID accountId, ProviderTransaction t) {
+        return jdbcClient
                 .sql(
                         """
                         insert into transactions (id, user_id, account_id, provider_transaction_id,
@@ -40,6 +43,7 @@ public class TransactionRepository {
                             currency = excluded.currency, pending = excluded.pending,
                             description = excluded.description, merchant = excluded.merchant,
                             provider_category = excluded.provider_category
+                        returning id
                         """)
                 .param("id", UUID.randomUUID())
                 .param("userId", userId)
@@ -55,21 +59,47 @@ public class TransactionRepository {
                 .param("description", t.description())
                 .param("merchant", t.merchant())
                 .param("category", t.providerCategory())
-                .update();
+                .query(UUID.class)
+                .single();
     }
 
-    public int deleteByProviderIds(UUID userId, Collection<String> providerTransactionIds) {
+    /** Deletes the rows and returns their dates, so the months they were in can be recomputed. */
+    public List<LocalDate> deleteByProviderIds(
+            UUID userId, Collection<String> providerTransactionIds) {
         if (providerTransactionIds.isEmpty()) {
-            return 0;
+            return List.of();
         }
         return jdbcClient
                 .sql(
                         """
                         delete from transactions
                         where user_id = :userId and provider_transaction_id in (:ids)
+                        returning date
                         """)
                 .param("userId", userId)
                 .param("ids", providerTransactionIds)
+                .query((rs, rowNum) -> rs.getDate("date").toLocalDate())
+                .list();
+    }
+
+    /**
+     * Copies a category the owner set by hand from one row (a pending transaction) to another (the
+     * posted row replacing it). Does nothing when the source row's category wasn't set by hand.
+     */
+    public void carryCategory(UUID userId, String fromProviderId, UUID toId) {
+        jdbcClient
+                .sql(
+                        """
+                        update transactions t
+                        set category_id = p.category_id, category_source = p.category_source
+                        from transactions p
+                        where t.user_id = :userId and t.id = :toId
+                          and p.user_id = :userId and p.provider_transaction_id = :fromId
+                          and p.category_source = 'user'
+                        """)
+                .param("userId", userId)
+                .param("toId", toId)
+                .param("fromId", fromProviderId)
                 .update();
     }
 

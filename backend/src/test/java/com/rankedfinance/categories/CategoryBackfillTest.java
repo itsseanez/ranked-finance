@@ -1,0 +1,116 @@
+package com.rankedfinance.categories;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NewLinkedAccount;
+import com.rankedfinance.sync.ConnectionRepository;
+import com.rankedfinance.sync.ProviderTransaction;
+import com.rankedfinance.sync.TransactionRepository;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+@JdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({
+    TestcontainersConfiguration.class,
+    CategoryBackfill.class,
+    CategorizationService.class,
+    CategoryRepository.class,
+    CategoryRuleRepository.class,
+    StarterData.class,
+    TransactionRepository.class,
+    ConnectionRepository.class,
+    AccountRepository.class,
+    UserRepository.class
+})
+class CategoryBackfillTest {
+
+    @Autowired CategoryBackfill backfill;
+    @Autowired StarterData starterData;
+    @Autowired TransactionRepository transactions;
+    @Autowired ConnectionRepository connections;
+    @Autowired AccountRepository accounts;
+    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
+
+    @Test
+    void rowsSyncedBeforeCategoriesExistedGetOne() {
+        starterData.load();
+        UUID owner = TestOwner.create(users);
+        UUID connectionId =
+                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+        UUID account =
+                accounts.insertLinked(
+                        owner,
+                        new NewLinkedAccount(
+                                connectionId,
+                                "acc-1",
+                                "Checking",
+                                "Bank",
+                                "0000",
+                                "depository",
+                                "checking",
+                                AccountKind.CASH,
+                                true,
+                                "USD",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null));
+        // upsert never writes a category, like a row synced in M2b before categories existed.
+        for (int i = 0; i < 3; i++) {
+            transactions.upsert(
+                    owner,
+                    account,
+                    new ProviderTransaction(
+                            "t-" + i,
+                            "acc-1",
+                            LocalDate.of(2026, 11 + i % 2, 1 + i),
+                            null,
+                            new BigDecimal("-4.50"),
+                            "USD",
+                            false,
+                            null,
+                            "Cafe",
+                            "Cafe",
+                            "FOOD_AND_DRINK/COFFEE"));
+        }
+
+        backfill.run();
+
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        select count(*) from transactions
+                                        where user_id = :u and category_id is null
+                                        """)
+                                .param("u", owner)
+                                .query(Integer.class)
+                                .single())
+                .isZero();
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        select distinct t.category_source from transactions t
+                                        where t.user_id = :u
+                                        """)
+                                .param("u", owner)
+                                .query(String.class)
+                                .list())
+                .containsExactly("provider");
+    }
+}

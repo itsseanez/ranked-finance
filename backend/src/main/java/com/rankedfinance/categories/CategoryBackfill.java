@@ -1,0 +1,55 @@
+package com.rankedfinance.categories;
+
+import java.time.YearMonth;
+import java.util.Set;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Gives a category to rows saved before the pipeline existed (M2b syncs) or while the category list
+ * wasn't loaded. Runs at startup, after {@link StarterData}, one user at a time in its own
+ * transaction; the service works through each user's rows in batches of 1,000.
+ */
+@Component
+public class CategoryBackfill {
+
+    private static final Logger log = LoggerFactory.getLogger(CategoryBackfill.class);
+
+    private final CategorizationService categorization;
+    private final TransactionTemplate transaction;
+
+    public CategoryBackfill(
+            CategorizationService categorization, PlatformTransactionManager transactionManager) {
+        this.categorization = categorization;
+        this.transaction = new TransactionTemplate(transactionManager);
+    }
+
+    // StarterData loads the categories at Order(0); this runs after it.
+    @EventListener(ApplicationReadyEvent.class)
+    @Order(1)
+    void runOnStartup() {
+        try {
+            run();
+        } catch (RuntimeException e) {
+            // A fixed message: startup continues, and nothing from the failure is echoed.
+            log.error("Could not categorize the transactions that had no category.");
+        }
+    }
+
+    public void run() {
+        for (UUID userId : categorization.usersWithUncategorizedRows()) {
+            transaction.executeWithoutResult(
+                    status -> {
+                        Set<YearMonth> months = categorization.categorizeUncategorized(userId);
+                        // M3a Task 4: recompute the monthly totals for these months here.
+                    });
+        }
+    }
+}

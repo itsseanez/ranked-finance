@@ -11,6 +11,11 @@ import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.categories.CategorizationService;
+import com.rankedfinance.categories.CategoryRepository;
+import com.rankedfinance.categories.CategoryRuleRepository;
+import com.rankedfinance.categories.StarterData;
+import com.rankedfinance.categories.TransactionsChangedListener;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
@@ -53,7 +58,12 @@ import org.springframework.transaction.annotation.Transactional;
     ConnectionRepository.class,
     TransactionRepository.class,
     AccountRepository.class,
-    UserRepository.class
+    UserRepository.class,
+    CategorizationService.class,
+    TransactionsChangedListener.class,
+    CategoryRepository.class,
+    CategoryRuleRepository.class,
+    StarterData.class
 })
 class ConnectionSyncerTest {
 
@@ -92,12 +102,15 @@ class ConnectionSyncerTest {
     @Autowired TransactionRepository transactions;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
+    @Autowired CategoryRepository categories;
+    @Autowired StarterData starterData;
 
     UUID owner;
     UUID connection;
 
     @BeforeEach
     void setUp() {
+        starterData.load();
         fake.reset();
         owner = TestOwner.create(users);
         users.updateTimeZone(owner, "America/Los_Angeles");
@@ -220,6 +233,62 @@ class ConnectionSyncerTest {
                             assertThat(t.providerTransactionId()).isEqualTo("posted-1");
                             assertThat(t.pending()).isFalse();
                         });
+    }
+
+    @Test
+    void postedRowKeepsTheCategoryYouSetOnItsPendingRow() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("pending-1", "acc-1", true, null));
+        syncer.sync(owner, connection);
+        UUID groceries = categories.findByKey("food.groceries").orElseThrow().id();
+        jdbc.sql(
+                        """
+                        update transactions set category_id = :c, category_source = 'user'
+                        where user_id = :u and provider_transaction_id = 'pending-1'
+                        """)
+                .param("c", groceries)
+                .param("u", owner)
+                .update();
+        fake.batch = added("c2", tx("posted-1", "acc-1", false, "pending-1"));
+
+        syncer.sync(owner, connection);
+
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        select provider_transaction_id, category_id,
+                                               category_source
+                                        from transactions where user_id = :u
+                                        """)
+                                .param("u", owner)
+                                .query()
+                                .listOfRows())
+                .singleElement()
+                .satisfies(
+                        row -> {
+                            assertThat(row.get("provider_transaction_id")).isEqualTo("posted-1");
+                            assertThat(row.get("category_id")).isEqualTo(groceries);
+                            assertThat(row.get("category_source")).isEqualTo("user");
+                        });
+    }
+
+    @Test
+    void syncedRowsAreCategorizedBeforeCommit() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+
+        syncer.sync(owner, connection);
+
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        select count(*) from transactions
+                                        where user_id = :u and category_id is not null
+                                        """)
+                                .param("u", owner)
+                                .query(Integer.class)
+                                .single())
+                .isEqualTo(1);
     }
 
     // Plaid can send a transaction with neither currency code; it is in its account's currency.

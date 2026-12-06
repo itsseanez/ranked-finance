@@ -82,9 +82,10 @@ class TransactionRepositoryTest {
 
     @Test
     void upsertBySameProviderIdUpdatesInPlace() {
-        transactions.upsert(owner, accountId, tx("t1", "4.50"));
-        transactions.upsert(owner, accountId, tx("t1", "5.25"));
+        UUID first = transactions.upsert(owner, accountId, tx("t1", "4.50"));
+        UUID second = transactions.upsert(owner, accountId, tx("t1", "5.25"));
 
+        assertThat(second).isEqualTo(first);
         List<StoredTransaction> rows = transactions.findByAccount(owner, accountId);
         assertThat(rows).hasSize(1);
         assertThat(rows.getFirst().amount()).isEqualByComparingTo("5.25");
@@ -97,12 +98,13 @@ class TransactionRepositoryTest {
         transactions.upsert(owner, accountId, tx("t2", "2.00"));
         transactions.upsert(owner, accountId, tx("t3", "3.00"));
 
-        int deleted = transactions.deleteByProviderIds(owner, List.of("t1", "t3", "missing"));
+        List<LocalDate> deleted =
+                transactions.deleteByProviderIds(owner, List.of("t1", "t3", "missing"));
 
-        assertThat(deleted).isEqualTo(2);
+        assertThat(deleted).containsExactly(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 1));
         assertThat(transactions.findByAccount(owner, accountId))
                 .extracting(StoredTransaction::providerTransactionId)
                 .containsExactly("t2");
-        assertThat(transactions.deleteByProviderIds(owner, List.of())).isZero();
+        assertThat(transactions.deleteByProviderIds(owner, List.of())).isEmpty();
     }
 }

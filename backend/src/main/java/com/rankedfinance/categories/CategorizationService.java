@@ -1,0 +1,256 @@
+package com.rankedfinance.categories;
+
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.categories.Categorizer.Assignment;
+import com.rankedfinance.categories.Categorizer.TransactionFacts;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+
+/**
+ * Runs the {@link Categorizer} over stored transactions and saves what changed. Reads only the
+ * normalized tables: the provider comes from the account's connection, and accounts without one
+ * (manual and imported) are {@code manual}, which has no provider map, so only rules apply.
+ *
+ * <p>Callers supply the transaction: the sync's listener runs inside the sync, and the backfill
+ * wraps each batch.
+ */
+@Service
+public class CategorizationService {
+
+    static final int BATCH_SIZE = 1_000;
+
+    // Postgres orders uuids by their bytes, unsigned, so the all-zero uuid sorts before every id.
+    private static final UUID FIRST = new UUID(0, 0);
+
+    private final JdbcClient jdbcClient;
+    // JdbcClient has no batch API; NamedParameterJdbcTemplate.batchUpdate sends many updates in one
+    // round trip.
+    private final NamedParameterJdbcTemplate batchJdbc;
+    private final CategoryRepository categories;
+    private final CategoryRuleRepository rules;
+    private final ProviderCategoryMap providerMap = ProviderCategoryMap.load();
+
+    public CategorizationService(
+            JdbcClient jdbcClient,
+            NamedParameterJdbcTemplate batchJdbc,
+            CategoryRepository categories,
+            CategoryRuleRepository rules) {
+        this.jdbcClient = jdbcClient;
+        this.batchJdbc = batchJdbc;
+        this.categories = categories;
+        this.rules = rules;
+    }
+
+    /** One stored row, with what the categorizer needs. */
+    private record Row(UUID id, YearMonth month, TransactionFacts facts) {}
+
+    /** The categorizer and the user's rules, loaded once per call. */
+    private record Pipeline(Categorizer categorizer, List<CategoryRule> userRules) {}
+
+    public void categorize(UUID userId, Set<UUID> transactionIds) {
+        Pipeline pipeline = pipeline(userId);
+        if (pipeline == null) {
+            return;
+        }
+        List<UUID> ids = List.copyOf(transactionIds);
+        for (int from = 0; from < ids.size(); from += BATCH_SIZE) {
+            apply(userId, pipeline, ids.subList(from, Math.min(ids.size(), from + BATCH_SIZE)));
+        }
+    }
+
+    /**
+     * Re-runs the pipeline on the user's rows with this merchant key, except those set by hand.
+     * Returns the months of the rows whose category changed.
+     */
+    public Set<YearMonth> applyNewRule(UUID userId, String merchantKey) {
+        Pipeline pipeline = pipeline(userId);
+        if (pipeline == null) {
+            return Set.of();
+        }
+        // The merchant key is computed in Java, so the candidates are read as narrowly as
+        // possible (three columns, hand-set rows excluded) and matched here.
+        List<UUID> matching =
+                jdbcClient
+                        .sql(
+                                """
+                                select id, merchant, description from transactions
+                                where user_id = :userId
+                                  and category_source is distinct from 'user'
+                                """)
+                        .param("userId", userId)
+                        .query(
+                                (rs, rowNum) ->
+                                        merchantKey.equalsIgnoreCase(
+                                                        MerchantKey.of(
+                                                                rs.getString("merchant"),
+                                                                rs.getString("description")))
+                                                ? rs.getObject("id", UUID.class)
+                                                : null)
+                        .list()
+                        .stream()
+                        .filter(Objects::nonNull)
+                        .toList();
+        Set<YearMonth> months = new HashSet<>();
+        for (int from = 0; from < matching.size(); from += BATCH_SIZE) {
+            months.addAll(
+                    apply(
+                            userId,
+                            pipeline,
+                            matching.subList(from, Math.min(matching.size(), from + BATCH_SIZE))));
+        }
+        return months;
+    }
+
+    /** Re-runs the pipeline on every row the user has, in batches. */
+    public void recategorizeAll(UUID userId) {
+        Pipeline pipeline = pipeline(userId);
+        if (pipeline == null) {
+            return;
+        }
+        UUID after = FIRST;
+        while (true) {
+            List<UUID> batch = nextIds(userId, after, false);
+            if (batch.isEmpty()) {
+                return;
+            }
+            apply(userId, pipeline, batch);
+            after = batch.getLast();
+        }
+    }
+
+    /**
+     * Categorizes the user's rows that have no category yet, in batches, and returns their months.
+     * Used by {@link CategoryBackfill}.
+     */
+    Set<YearMonth> categorizeUncategorized(UUID userId) {
+        Pipeline pipeline = pipeline(userId);
+        if (pipeline == null) {
+            return Set.of();
+        }
+        Set<YearMonth> months = new HashSet<>();
+        UUID after = FIRST;
+        while (true) {
+            List<UUID> batch = nextIds(userId, after, true);
+            if (batch.isEmpty()) {
+                return months;
+            }
+            months.addAll(apply(userId, pipeline, batch));
+            after = batch.getLast();
+        }
+    }
+
+    /** The users who have rows with no category. */
+    List<UUID> usersWithUncategorizedRows() {
+        return jdbcClient
+                .sql("select distinct user_id from transactions where category_id is null")
+                .query(UUID.class)
+                .list();
+    }
+
+    // A keyset page: the ids after the last one seen, in the database's own uuid order.
+    private List<UUID> nextIds(UUID userId, UUID after, boolean uncategorizedOnly) {
+        return jdbcClient
+                .sql(
+                        """
+                        select id from transactions
+                        where user_id = :userId and id > :after
+                          and (not :uncategorizedOnly or category_id is null)
+                        order by id
+                        limit :limit
+                        """)
+                .param("userId", userId)
+                .param("after", after)
+                .param("uncategorizedOnly", uncategorizedOnly)
+                .param("limit", BATCH_SIZE)
+                .query(UUID.class)
+                .list();
+    }
+
+    /** Null when the category list isn't loaded yet; the backfill picks those rows up later. */
+    private Pipeline pipeline(UUID userId) {
+        List<Category> all = categories.findAll();
+        if (all.isEmpty()) {
+            return null;
+        }
+        return new Pipeline(
+                new Categorizer(all, rules.starterRules(), providerMap), rules.userRules(userId));
+    }
+
+    /** Categorizes these rows, saves the changed ones, and returns their months. */
+    private Set<YearMonth> apply(UUID userId, Pipeline pipeline, Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        List<SqlParameterSource> changes = new ArrayList<>();
+        Set<YearMonth> months = new HashSet<>();
+        for (Row row : load(userId, ids)) {
+            Assignment a = pipeline.categorizer().categorize(row.facts(), pipeline.userRules());
+            if (Objects.equals(a.categoryId(), row.facts().currentCategoryId())
+                    && a.source() == row.facts().currentSource()) {
+                continue;
+            }
+            months.add(row.month());
+            changes.add(
+                    new MapSqlParameterSource()
+                            .addValue("userId", userId)
+                            .addValue("id", row.id())
+                            .addValue("categoryId", a.categoryId())
+                            .addValue("source", a.source().dbValue()));
+        }
+        if (!changes.isEmpty()) {
+            batchJdbc.batchUpdate(
+                    """
+                    update transactions set category_id = :categoryId, category_source = :source
+                    where user_id = :userId and id = :id
+                    """,
+                    changes.toArray(SqlParameterSource[]::new));
+        }
+        return months;
+    }
+
+    private List<Row> load(UUID userId, Collection<UUID> ids) {
+        return jdbcClient
+                .sql(
+                        """
+                        select t.id, t.date, t.merchant, t.description, t.amount,
+                               t.provider_category, t.category_id, t.category_source,
+                               a.kind, coalesce(c.provider, 'manual') as provider
+                        from transactions t
+                        join accounts a on a.id = t.account_id and a.user_id = t.user_id
+                        left join connections c on c.id = a.connection_id and c.user_id = t.user_id
+                        where t.user_id = :userId and t.id in (:ids)
+                        """)
+                .param("userId", userId)
+                .param("ids", ids)
+                .query(
+                        (rs, rowNum) -> {
+                            String source = rs.getString("category_source");
+                            return new Row(
+                                    rs.getObject("id", UUID.class),
+                                    YearMonth.from(rs.getDate("date").toLocalDate()),
+                                    new TransactionFacts(
+                                            rs.getString("merchant"),
+                                            rs.getString("description"),
+                                            rs.getBigDecimal("amount"),
+                                            rs.getString("provider"),
+                                            rs.getString("provider_category"),
+                                            AccountKind.valueOf(
+                                                    rs.getString("kind").toUpperCase(Locale.ROOT)),
+                                            source == null ? null : CategorySource.fromDb(source),
+                                            rs.getObject("category_id", UUID.class)));
+                        })
+                .list();
+    }
+}

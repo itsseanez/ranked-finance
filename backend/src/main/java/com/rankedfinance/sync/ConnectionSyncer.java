@@ -9,14 +9,18 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,6 +32,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * ({@code select ... for no key update}), so a second sync of the same connection waits until the
  * first commits and then starts from the cursor the first one saved. A {@link ProviderException}
  * rolls the whole run back; only then, in a fresh transaction, is the connection's status changed.
+ *
+ * <p>Saving transactions publishes {@link TransactionsChanged} inside that same transaction, and
+ * the {@code categories} module handles it before the commit (ADR 0021).
  */
 @Service
 public class ConnectionSyncer {
@@ -39,6 +46,7 @@ public class ConnectionSyncer {
     private final TokenCipher cipher;
     private final ObjectProvider<DataProvider> providers;
     private final TransactionTemplate transaction;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public ConnectionSyncer(
@@ -49,6 +57,7 @@ public class ConnectionSyncer {
             TokenCipher cipher,
             ObjectProvider<DataProvider> providers,
             PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher events,
             Clock clock) {
         this.connections = connections;
         this.accounts = accounts;
@@ -59,6 +68,9 @@ public class ConnectionSyncer {
         // TransactionTemplate is Spring's BEGIN ... COMMIT in code: execute(callback) runs the
         // callback in one transaction, commits when it returns, and rolls back when it throws.
         this.transaction = new TransactionTemplate(transactionManager);
+        // ApplicationEventPublisher is Spring's in-process event bus, like an EventEmitter: other
+        // modules subscribe without this class knowing about them.
+        this.events = events;
         this.clock = clock;
     }
 
@@ -187,23 +199,36 @@ public class ConnectionSyncer {
 
     private void saveTransactions(
             UUID userId, Map<String, UUID> accountIds, TransactionBatch batch) {
-        transactions.deleteByProviderIds(userId, batch.removedIds());
-        List<ProviderTransaction> changed =
-                Stream.concat(batch.added().stream(), batch.modified().stream()).toList();
-        // A posted transaction replaces its pending one: the pending row goes first.
-        transactions.deleteByProviderIds(
-                userId,
-                changed.stream()
-                        .map(ProviderTransaction::replacesPendingId)
-                        .filter(Objects::nonNull)
-                        .toList());
-        for (ProviderTransaction t : changed) {
+        Set<YearMonth> months = new HashSet<>();
+        Set<UUID> saved = new HashSet<>();
+        addMonths(months, transactions.deleteByProviderIds(userId, batch.removedIds()));
+        List<String> replacedPending = new ArrayList<>();
+        for (ProviderTransaction t :
+                Stream.concat(batch.added().stream(), batch.modified().stream()).toList()) {
+            if (t.replacesPendingId() != null) {
+                replacedPending.add(t.replacesPendingId());
+            }
             UUID accountId = accountIds.get(t.providerAccountId());
             // No id means the account was skipped (another currency), so its rows are too.
-            if (accountId != null) {
-                transactions.upsert(userId, accountId, t);
+            if (accountId == null) {
+                continue;
+            }
+            UUID id = transactions.upsert(userId, accountId, t);
+            saved.add(id);
+            months.add(YearMonth.from(t.date()));
+            // A posted row keeps the category you set on its pending row, so carry it over
+            // before the pending row is deleted below.
+            if (t.replacesPendingId() != null) {
+                transactions.carryCategory(userId, t.replacesPendingId(), id);
             }
         }
+        addMonths(months, transactions.deleteByProviderIds(userId, replacedPending));
+        // Still inside the sync's transaction: listeners run before it commits (ADR 0021).
+        events.publishEvent(new TransactionsChanged(userId, saved, months));
+    }
+
+    private static void addMonths(Set<YearMonth> months, List<LocalDate> dates) {
+        dates.forEach(d -> months.add(YearMonth.from(d)));
     }
 
     private SyncOutcome recordFailure(UUID userId, UUID connectionId, ProviderException.Kind kind) {

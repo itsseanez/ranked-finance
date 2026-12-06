@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -36,7 +37,9 @@ public class StarterData {
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
+    // Before CategoryBackfill (Order 1), which needs the categories loaded.
     @EventListener(ApplicationReadyEvent.class)
+    @Order(0)
     void loadOnStartup() {
         try {
             load();
