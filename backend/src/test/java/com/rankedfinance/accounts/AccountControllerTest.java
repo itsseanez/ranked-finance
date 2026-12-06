@@ -100,6 +100,29 @@ class AccountControllerTest {
     }
 
     @Test
+    void getReturnsTheAccount() throws Exception {
+        UUID id = create("Checking", "cash", "12.50");
+
+        mvc.perform(get("/api/v1/accounts/" + id).with(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.name").value("Checking"));
+    }
+
+    @Test
+    void getAnotherUsersOrUnknownAccountIsNotFound() throws Exception {
+        UUID id = create("Theirs", "cash", "7");
+        RequestPostProcessor stranger = asOwner(UUID.randomUUID(), "stranger@example.com");
+
+        mvc.perform(get("/api/v1/accounts/" + id).with(stranger))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
+        mvc.perform(get("/api/v1/accounts/" + UUID.randomUUID()).with(owner))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
+    }
+
+    @Test
     void balanceIsDatedInTheUsersTimeZone() throws Exception {
         send(post("/api/v1/accounts/manual"), createJson("Savings", "cash", "10", null))
                 .andExpect(status().isCreated())

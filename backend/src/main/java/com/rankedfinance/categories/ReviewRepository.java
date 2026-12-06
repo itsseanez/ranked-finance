@@ -15,7 +15,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 class ReviewRepository {
 
-    private static final String SELECT =
+    static final String SELECT =
             """
             select t.id, t.account_id, a.name as account_name, t.date, t.amount, t.currency, t.description,
                    t.merchant, t.merchant_key, t.pending, c.key as category_key, t.category_source
@@ -24,7 +24,7 @@ class ReviewRepository {
             left join categories c on c.id = t.category_id
             """;
 
-    private static final RowMapper<TransactionRow> ROW_MAPPER =
+    static final RowMapper<TransactionRow> ROW_MAPPER =
             (rs, rowNum) -> {
                 String source = rs.getString("category_source");
                 String merchant = rs.getString("merchant");
