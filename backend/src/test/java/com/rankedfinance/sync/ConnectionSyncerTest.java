@@ -49,6 +49,7 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The syncer opens and commits its own transactions, so these tests run outside a test transaction
@@ -116,6 +117,8 @@ class ConnectionSyncerTest {
     @Autowired CategoryRepository categories;
     @Autowired StarterData starterData;
     @Autowired ApplicationEvents events;
+    @Autowired com.rankedfinance.common.UserWriteLock userWriteLock;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     UUID owner;
     UUID connection;
@@ -739,6 +742,36 @@ class ConnectionSyncerTest {
             assertThat(first.get(10, SECONDS)).isEqualTo(SyncOutcome.SYNCED);
             assertThat(second.get(10, SECONDS)).isEqualTo(SyncOutcome.SYNCED);
             assertThat(fake.cursorsSeen).containsExactly(null, "c1");
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void theUserLockIsFreeWhileTheSyncWaitsOnTheProvider() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        fake.blockSyncTransactions(entered, release);
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<SyncOutcome> sync = pool.submit(() -> syncer.sync(owner, connection));
+            assertThat(entered.await(10, SECONDS)).isTrue();
+
+            // A Review write for the same user gets the lock at once (within 200 ms) while the
+            // sync is still fetching, so a slow provider never holds up the owner's changes.
+            new TransactionTemplate(transactionManager)
+                    .executeWithoutResult(
+                            s -> {
+                                jdbc.sql("set local lock_timeout = '200ms'").update();
+                                userWriteLock.lock(owner);
+                            });
+
+            release.countDown();
+            assertThat(sync.get(10, SECONDS)).isEqualTo(SyncOutcome.SYNCED);
+            assertThat(count("transactions")).isEqualTo(1);
         } finally {
             release.countDown();
             pool.shutdownNow();

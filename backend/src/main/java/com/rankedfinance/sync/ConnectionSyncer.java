@@ -29,12 +29,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Runs one full sync of a connection: accounts, balances, and transactions, all or nothing.
  *
- * <p>Each run happens inside one database transaction that starts by taking the user's {@link
- * UserWriteLock} and then locking the connection's row ({@code select ... for no key update}), so a
- * second sync of the same connection waits until the first commits and then starts from the cursor
- * the first one saved, and a Review change of the same user's rows never interleaves with it. A
- * {@link ProviderException} rolls the whole run back; only then, in a fresh transaction, is the
- * connection's status changed.
+ * <p>Each run happens inside one database transaction that starts by locking the connection's row
+ * ({@code select ... for no key update}), so a second sync of the same connection waits until the
+ * first commits and then starts from the cursor the first one saved. After the provider calls and
+ * before the first row write it takes the user's {@link UserWriteLock}, so a Review change of the
+ * same user's rows never interleaves with the writes. A {@link ProviderException} rolls the whole
+ * run back; only then, in a fresh transaction, is the connection's status changed.
  *
  * <p>Saving transactions publishes {@link TransactionsChanged} inside that same transaction, and
  * the {@code categories} module handles it before the commit (ADR 0021).
@@ -106,10 +106,6 @@ public class ConnectionSyncer {
     }
 
     private ImportResult syncLocked(UUID userId, UUID connectionId, boolean withTransactions) {
-        // The user's write lock comes first, before the connection row and any upsert, so this
-        // sync and a Review change of the same user's rows run one after the other instead of
-        // locking rows in different orders and deadlocking.
-        userWriteLock.lock(userId);
         Optional<Connection> locked = connections.lockForSync(userId, connectionId);
         if (locked.isEmpty() || "removed".equals(locked.get().status())) {
             return outcome(SyncOutcome.REMOVED);
@@ -122,13 +118,24 @@ public class ConnectionSyncer {
         var credential = new ProviderCredential(cipher.decrypt(connection.encryptedCredential()));
         LocalDate today = clock.instant().atZone(users.timeZone(userId)).toLocalDate();
 
-        SavedAccounts saved =
-                saveAccounts(userId, connection, provider.listAccounts(credential), today);
-        Map<String, UUID> accountIds = saved.ids();
+        // Every provider call first: a first history sync can page for many seconds, and the
+        // owner's own changes shouldn't wait for it.
+        List<ProviderAccount> incoming = provider.listAccounts(credential);
+        TransactionBatch batch = null;
+        Instant updated = null;
         if (withTransactions) {
-            TransactionBatch batch = provider.syncTransactions(credential, connection.syncCursor());
-            saveTransactions(userId, accountIds, batch);
-            Instant updated = provider.lastSuccessfulUpdate(credential);
+            batch = provider.syncTransactions(credential, connection.syncCursor());
+            updated = provider.lastSuccessfulUpdate(credential);
+        }
+
+        // Then the user's write lock, before the first row write, so this sync and a Review change
+        // of the same user's rows run one after the other instead of locking rows in different
+        // orders and deadlocking. Order: connection row, then user lock. Nothing that takes the
+        // user lock first goes on to lock a connection row, so the order can't form a cycle.
+        userWriteLock.lock(userId);
+        SavedAccounts saved = saveAccounts(userId, connection, incoming, today);
+        if (withTransactions) {
+            saveTransactions(userId, saved.ids(), batch);
             connections.saveSyncResult(
                     userId,
                     connectionId,
