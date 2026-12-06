@@ -170,16 +170,18 @@ class TransferServiceTest {
     }
 
     @Test
-    void confirmingKeepsACategoryAlreadyInATransferKind() {
+    void confirmingKeepsACategoryAlreadyInATransferKindAndLocksBothRows() {
         UUID out = add(checking, 0, "-200.00", "transfer.card_payment");
-        UUID in = add(savings, 0, "200.00", Category.UNCATEGORIZED_KEY);
+        UUID in = add(savings, 0, "200.00", "transfer.between_accounts");
         service.suggest(owner, Set.of(out));
 
         service.confirm(owner, suggestionFor(out, in));
 
+        // Source user on both, so a later rule or provider update can't move them into spending.
         assertThat(categoryOf(out)).isEqualTo("transfer.card_payment");
-        assertThat(sourceOf(out)).isEqualTo("none");
+        assertThat(sourceOf(out)).isEqualTo("user");
         assertThat(categoryOf(in)).isEqualTo("transfer.between_accounts");
+        assertThat(sourceOf(in)).isEqualTo("user");
     }
 
     @Test
@@ -191,6 +193,7 @@ class TransferServiceTest {
         service.confirm(owner, suggestionFor(out, in));
 
         assertThat(categoryOf(out)).isEqualTo("housing.mortgage");
+        assertThat(sourceOf(out)).isEqualTo("user");
         assertThat(categoryOf(in)).isEqualTo("transfer.payment_received");
         assertThat(sourceOf(in)).isEqualTo("user");
         assertThat(pairIdOf(out)).isEqualTo(in);

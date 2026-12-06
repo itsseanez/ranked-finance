@@ -137,13 +137,20 @@ public class TransferService {
 
         pair(userId, out, in);
         pair(userId, in, out);
+        // Both rows end with source user, even one whose category stays (a loan bill, or one
+        // already a transfer), so a later rule or provider update can't move a confirmed transfer
+        // back into spending.
         if (TransferMatcher.LOAN_PAYMENT_KEYS.contains(outRow.candidate().categoryKey())) {
+            setUserCategory(userId, out, outRow.candidate().categoryKey());
             setUserCategory(userId, in, "transfer.payment_received");
         } else {
             for (Row row : rows) {
-                if (row.candidate().kind() != CategoryKind.TRANSFER) {
-                    setUserCategory(userId, row.candidate().id(), "transfer.between_accounts");
-                }
+                setUserCategory(
+                        userId,
+                        row.candidate().id(),
+                        row.candidate().kind() == CategoryKind.TRANSFER
+                                ? row.candidate().categoryKey()
+                                : "transfer.between_accounts");
             }
         }
         // The state column only knows open and dismissed, so the confirmed suggestion is retired as
