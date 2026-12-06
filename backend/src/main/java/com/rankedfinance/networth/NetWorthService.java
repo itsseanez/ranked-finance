@@ -123,11 +123,7 @@ public class NetWorthService {
         }
         BigDecimal total =
                 totals.values().stream().reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
-        String change =
-                repository
-                        .totalOn(userId, home, today.minusDays(7))
-                        .map(weekAgo -> money(total.subtract(weekAgo)))
-                        .orElse(null);
+        String change = weekChange(userId, all, home, today);
         List<NetWorthGroup> groups =
                 GROUP_KEYS.stream()
                         .map(
@@ -139,6 +135,29 @@ public class NetWorthService {
                                                 listed.get(key)))
                         .toList();
         return new NetWorthResponse(money(total), change, home, groups);
+    }
+
+    /**
+     * Live minus seven days ago, over the accounts that count today and already had a row then, so
+     * adding an account never looks like a gain and a closed one never like a loss. Null when no
+     * account is in both.
+     */
+    private String weekChange(UUID userId, List<Account> all, String home, LocalDate today) {
+        Map<UUID, BigDecimal> then = repository.balancesOn(userId, today.minusDays(7));
+        BigDecimal change = BigDecimal.ZERO.setScale(2);
+        boolean any = false;
+        for (Account a : all) {
+            BigDecimal before = then.get(a.id());
+            if (before == null || a.balance() == null || !counted(a, home, today)) {
+                continue;
+            }
+            String kind = kind(a);
+            change =
+                    change.add(NetWorthMath.signed(kind, a.balance()))
+                            .subtract(NetWorthMath.signed(kind, before));
+            any = true;
+        }
+        return any ? money(change) : null;
     }
 
     /** Daily (or weekly) closing totals, ending with today's live total. */

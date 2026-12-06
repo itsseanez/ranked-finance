@@ -274,6 +274,42 @@ class NetWorthRepositoryTest {
     }
 
     @Test
+    void newAccountIsNotAGainThisWeek() {
+        UUID checking = cash("Checking");
+        snap(checking, dec(6).minusDays(7), "1000.00");
+        snap(checking, dec(6), "1100.00");
+        UUID home = account("Home", AccountKind.PROPERTY, "USD");
+        snap(home, dec(6), "420000.00");
+
+        NetWorthResponse response = service.netWorth(owner);
+
+        assertThat(response.changeThisWeek()).isEqualTo("100.00");
+        assertThat(response.total()).isEqualTo("421100.00");
+    }
+
+    @Test
+    void accountClosedThisWeekIsNotALoss() {
+        UUID checking = cash("Checking");
+        snap(checking, dec(6).minusDays(7), "1000.00");
+        snap(checking, dec(6), "1100.00");
+        UUID old = cash("Old");
+        snap(old, dec(6).minusDays(7), "500.00");
+        snap(old, dec(4), "500.00");
+        accounts.setClosedOn(owner, old, dec(5));
+
+        assertThat(service.netWorth(owner).changeThisWeek()).isEqualTo("100.00");
+    }
+
+    @Test
+    void weekChangeStillSubtractsDebtsInTheComparison() {
+        UUID card = account("Card", AccountKind.DEBT, "USD");
+        snap(card, dec(6).minusDays(7), "300.00");
+        snap(card, dec(6), "450.00");
+
+        assertThat(service.netWorth(owner).changeThisWeek()).isEqualTo("-150.00");
+    }
+
+    @Test
     void weekChangeIsNullWithoutHistory() {
         snap(cash("A"), dec(6), "130.00");
 
@@ -334,7 +370,7 @@ class NetWorthRepositoryTest {
         UUID stranger = UUID.randomUUID();
 
         assertThat(repository.history(stranger, "USD", dec(1), dec(6), 1)).isEmpty();
-        assertThat(repository.totalOn(stranger, "USD", dec(5))).isEmpty();
+        assertThat(repository.balancesOn(stranger, dec(5))).isEmpty();
         assertThat(repository.history(owner, "USD", dec(1), dec(6), 1)).hasSize(1);
     }
 }

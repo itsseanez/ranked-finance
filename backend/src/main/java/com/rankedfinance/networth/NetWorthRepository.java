@@ -2,8 +2,9 @@ package com.rankedfinance.networth;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -35,18 +36,14 @@ public class NetWorthRepository {
             order by s.date
             """;
 
-    // "having count(*) > 0" gives no row (not a null sum) when nothing was recorded that day.
-    private static final String TOTAL_ON =
+    // Raw (unsigned) balances: the service decides which accounts count today and applies the debt
+    // sign, so both sides of "this week" use the same set.
+    private static final String BALANCES_ON =
             """
-            select sum(case when a.kind = 'debt' then -s.balance else s.balance end)
+            select s.account_id, s.balance
             from balance_snapshots s
-            join counted_accounts a on a.id = s.account_id
             where s.user_id = :userId
-              and a.user_id = :userId
-              and a.currency = :currency
-              and (a.closed_on is null or s.date < a.closed_on)
               and s.date = :date
-            having count(*) > 0
             """;
 
     private final JdbcClient jdbcClient;
@@ -77,14 +74,21 @@ public class NetWorthRepository {
                 .list();
     }
 
-    /** The net worth on one day, or empty when no counted account has a row that day. */
-    public Optional<BigDecimal> totalOn(UUID userId, String currency, LocalDate date) {
-        return jdbcClient
-                .sql(TOTAL_ON)
+    /** Each account's balance on one day (raw, debts positive), for the accounts with a row. */
+    public Map<UUID, BigDecimal> balancesOn(UUID userId, LocalDate date) {
+        Map<UUID, BigDecimal> balances = new HashMap<>();
+        jdbcClient
+                .sql(BALANCES_ON)
                 .param("userId", userId)
-                .param("currency", currency)
                 .param("date", date)
-                .query(BigDecimal.class)
-                .optional();
+                .query(
+                        (rs, i) -> {
+                            balances.put(
+                                    rs.getObject("account_id", UUID.class),
+                                    rs.getBigDecimal("balance"));
+                            return null;
+                        })
+                .list();
+        return balances;
     }
 }
