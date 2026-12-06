@@ -41,6 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({
+    com.rankedfinance.common.UserWriteLock.class,
     TestcontainersConfiguration.class,
     MonthlyTotalsRepository.class,
     CategoryRepository.class,

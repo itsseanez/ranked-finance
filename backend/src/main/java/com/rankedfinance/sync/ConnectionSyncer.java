@@ -4,6 +4,7 @@ import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.AccountSource;
 import com.rankedfinance.accounts.NewLinkedAccount;
+import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -28,10 +29,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Runs one full sync of a connection: accounts, balances, and transactions, all or nothing.
  *
- * <p>Each run happens inside one database transaction that starts by locking the connection's row
- * ({@code select ... for no key update}), so a second sync of the same connection waits until the
- * first commits and then starts from the cursor the first one saved. A {@link ProviderException}
- * rolls the whole run back; only then, in a fresh transaction, is the connection's status changed.
+ * <p>Each run happens inside one database transaction that starts by taking the user's {@link
+ * UserWriteLock} and then locking the connection's row ({@code select ... for no key update}), so a
+ * second sync of the same connection waits until the first commits and then starts from the cursor
+ * the first one saved, and a Review change of the same user's rows never interleaves with it. A
+ * {@link ProviderException} rolls the whole run back; only then, in a fresh transaction, is the
+ * connection's status changed.
  *
  * <p>Saving transactions publishes {@link TransactionsChanged} inside that same transaction, and
  * the {@code categories} module handles it before the commit (ADR 0021).
@@ -43,6 +46,7 @@ public class ConnectionSyncer {
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
     private final UserRepository users;
+    private final UserWriteLock userWriteLock;
     private final TokenCipher cipher;
     private final ObjectProvider<DataProvider> providers;
     private final TransactionTemplate transaction;
@@ -54,6 +58,7 @@ public class ConnectionSyncer {
             AccountRepository accounts,
             TransactionRepository transactions,
             UserRepository users,
+            UserWriteLock userWriteLock,
             TokenCipher cipher,
             ObjectProvider<DataProvider> providers,
             PlatformTransactionManager transactionManager,
@@ -63,6 +68,7 @@ public class ConnectionSyncer {
         this.accounts = accounts;
         this.transactions = transactions;
         this.users = users;
+        this.userWriteLock = userWriteLock;
         this.cipher = cipher;
         this.providers = providers;
         // TransactionTemplate is Spring's BEGIN ... COMMIT in code: execute(callback) runs the
@@ -100,6 +106,10 @@ public class ConnectionSyncer {
     }
 
     private ImportResult syncLocked(UUID userId, UUID connectionId, boolean withTransactions) {
+        // The user's write lock comes first, before the connection row and any upsert, so this
+        // sync and a Review change of the same user's rows run one after the other instead of
+        // locking rows in different orders and deadlocking.
+        userWriteLock.lock(userId);
         Optional<Connection> locked = connections.lockForSync(userId, connectionId);
         if (locked.isEmpty() || "removed".equals(locked.get().status())) {
             return outcome(SyncOutcome.REMOVED);

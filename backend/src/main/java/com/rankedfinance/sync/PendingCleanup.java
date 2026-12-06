@@ -1,5 +1,6 @@
 package com.rankedfinance.sync;
 
+import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.user.UserRepository;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -29,6 +30,7 @@ public class PendingCleanup {
 
     private final TransactionRepository transactions;
     private final UserRepository users;
+    private final UserWriteLock userWriteLock;
     private final TransactionTemplate transaction;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -36,11 +38,13 @@ public class PendingCleanup {
     public PendingCleanup(
             TransactionRepository transactions,
             UserRepository users,
+            UserWriteLock userWriteLock,
             PlatformTransactionManager transactionManager,
             ApplicationEventPublisher events,
             Clock clock) {
         this.transactions = transactions;
         this.users = users;
+        this.userWriteLock = userWriteLock;
         this.transaction = new TransactionTemplate(transactionManager);
         this.events = events;
         this.clock = clock;
@@ -72,6 +76,7 @@ public class PendingCleanup {
         LocalDate cutoff = LocalDate.now(clock.withZone(zone)).minusDays(KEEP_DAYS);
         transaction.executeWithoutResult(
                 status -> {
+                    userWriteLock.lock(userId);
                     List<LocalDate> dropped = transactions.deletePendingBefore(userId, cutoff);
                     if (dropped.isEmpty()) {
                         return;

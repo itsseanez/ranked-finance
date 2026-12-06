@@ -39,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RecordApplicationEvents
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({
+    com.rankedfinance.common.UserWriteLock.class,
     TestcontainersConfiguration.class,
     PendingCleanupTest.Config.class,
     PendingCleanup.class,

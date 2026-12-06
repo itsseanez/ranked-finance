@@ -1,6 +1,7 @@
 package com.rankedfinance.categories;
 
 import com.rankedfinance.categories.TransferMatcher.Candidate;
+import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import java.sql.Date;
@@ -27,16 +28,19 @@ public class TransferService {
     private final TransferSuggestionRepository suggestions;
     private final CategoryRepository categories;
     private final MonthlyTotalsRepository monthlyTotals;
+    private final UserWriteLock userWriteLock;
 
     public TransferService(
             JdbcClient jdbcClient,
             TransferSuggestionRepository suggestions,
             CategoryRepository categories,
-            MonthlyTotalsRepository monthlyTotals) {
+            MonthlyTotalsRepository monthlyTotals,
+            UserWriteLock userWriteLock) {
         this.jdbcClient = jdbcClient;
         this.suggestions = suggestions;
         this.categories = categories;
         this.monthlyTotals = monthlyTotals;
+        this.userWriteLock = userWriteLock;
     }
 
     /** A stored row with its category, as the matcher and confirm need it. */
@@ -87,6 +91,8 @@ public class TransferService {
      */
     @Transactional
     public void confirm(UUID userId, UUID suggestionId) {
+        // First, so a sync writing the same user's rows runs before or after, never interleaved.
+        userWriteLock.lock(userId);
         TransferSuggestion suggestion = suggestions.findOpen(userId, suggestionId).orElse(null);
         if (suggestion == null) {
             throw suggestions.exists(userId, suggestionId)
@@ -166,7 +172,9 @@ public class TransferService {
         monthlyTotals.recompute(userId, months);
     }
 
+    @Transactional
     public void dismiss(UUID userId, UUID suggestionId) {
+        userWriteLock.lock(userId);
         if (!suggestions.dismiss(userId, suggestionId)
                 && !suggestions.exists(userId, suggestionId)) {
             throw notFound();

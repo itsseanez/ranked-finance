@@ -1,5 +1,6 @@
 package com.rankedfinance.categories;
 
+import com.rankedfinance.common.UserWriteLock;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.YearMonth;
@@ -25,9 +26,11 @@ public class MonthlyTotalsRepository {
     public record SpendingAndIncome(BigDecimal spending, BigDecimal income) {}
 
     private final JdbcClient jdbcClient;
+    private final UserWriteLock userWriteLock;
 
-    public MonthlyTotalsRepository(JdbcClient jdbcClient) {
+    public MonthlyTotalsRepository(JdbcClient jdbcClient, UserWriteLock userWriteLock) {
         this.jdbcClient = jdbcClient;
+        this.userWriteLock = userWriteLock;
     }
 
     /**
@@ -36,23 +39,17 @@ public class MonthlyTotalsRepository {
      * the delete and the insert always succeed or fail together.
      *
      * <p>Two transactions may recompute the same month at once (a Review change and a webhook
-     * sync). Each first takes a per-user advisory lock, held until its transaction ends, so the
+     * sync). Each takes the per-user {@link UserWriteLock}, held until its transaction ends, so the
      * second waits for the first to commit and then rebuilds from what the first saved instead of
-     * failing on the primary key. Callers make their row changes before calling this, so the lock
-     * is the last one a transaction takes.
+     * failing on the primary key. Writers take that lock first, so here it is usually a re-entrant
+     * no-op.
      */
     @Transactional
     public void recompute(UUID userId, Set<YearMonth> months) {
         if (months.isEmpty()) {
             return;
         }
-        // pg_advisory_xact_lock is a named mutex in Postgres, released at commit or rollback; the
-        // name is a 64-bit hash of the user id. Taking it again in the same transaction is free.
-        jdbcClient
-                .sql("select pg_advisory_xact_lock(hashtextextended(:userId::text, 0))")
-                .param("userId", userId)
-                .query((rs, rowNum) -> 1)
-                .single();
+        userWriteLock.lock(userId);
         List<Date> firsts = months.stream().map(m -> Date.valueOf(m.atDay(1))).toList();
         jdbcClient
                 .sql("delete from monthly_totals where user_id = :userId and month in (:months)")

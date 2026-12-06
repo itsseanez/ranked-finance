@@ -1,5 +1,6 @@
 package com.rankedfinance.categories;
 
+import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +35,7 @@ public class ReviewService {
     private final MonthlyTotalsRepository monthlyTotals;
     private final TransferSuggestionRepository suggestions;
     private final TransferService transfers;
+    private final UserWriteLock userWriteLock;
 
     ReviewService(
             ReviewRepository reviews,
@@ -42,7 +44,8 @@ public class ReviewService {
             CategorizationService categorization,
             MonthlyTotalsRepository monthlyTotals,
             TransferSuggestionRepository suggestions,
-            TransferService transfers) {
+            TransferService transfers,
+            UserWriteLock userWriteLock) {
         this.reviews = reviews;
         this.categories = categories;
         this.rules = rules;
@@ -50,6 +53,7 @@ public class ReviewService {
         this.monthlyTotals = monthlyTotals;
         this.suggestions = suggestions;
         this.transfers = transfers;
+        this.userWriteLock = userWriteLock;
     }
 
     /**
@@ -200,6 +204,8 @@ public class ReviewService {
 
     @Transactional
     public TransactionRow changeCategory(UUID userId, UUID id, CategoryChangeRequest request) {
+        // First, so a sync writing the same user's rows runs before or after, never interleaved.
+        userWriteLock.lock(userId);
         TransactionRow row =
                 reviews.find(userId, id)
                         .orElseThrow(
@@ -238,7 +244,7 @@ public class ReviewService {
             // Also refreshes the cards and totals of the rows the rule changes.
             categorization.applyNewRule(userId, row.merchantKey());
         }
-        // Totals last: recompute takes the per-user lock, which should be the last lock taken.
+        // Totals last, from the rows as changed above.
         monthlyTotals.recompute(userId, Set.of(YearMonth.from(row.date())));
         return reviews.find(userId, id).orElseThrow();
     }

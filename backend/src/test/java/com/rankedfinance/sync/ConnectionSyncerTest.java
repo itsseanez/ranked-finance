@@ -59,6 +59,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @RecordApplicationEvents
 @Import({
+    com.rankedfinance.common.UserWriteLock.class,
     TestcontainersConfiguration.class,
     ConnectionSyncerTest.Config.class,
     ConnectionSyncer.class,

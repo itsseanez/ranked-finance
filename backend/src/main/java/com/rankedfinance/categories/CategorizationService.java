@@ -131,7 +131,7 @@ public class CategorizationService {
                             pipeline,
                             matching.subList(from, Math.min(matching.size(), from + BATCH_SIZE))));
         }
-        // Totals last: recompute takes the per-user lock, which should be the last lock taken.
+        // Totals last, from the rows as changed above.
         transfers.suggest(userId, changed.ids());
         monthlyTotals.recompute(userId, changed.months());
         return changed.months();
