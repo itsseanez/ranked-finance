@@ -8,6 +8,7 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -82,6 +83,44 @@ public class TransferService {
                         .query(TransferService::candidate)
                         .list();
         suggestions.saveOpen(userId, TransferMatcher.match(changed, nearby));
+    }
+
+    /**
+     * {@link #suggest} binds the ids as one array, so any number fits; a large set (a backfill, the
+     * demo seed) still goes in chunks, in date order, so each call's nearby window, held in memory,
+     * stays a few months rather than years. A pair split across two chunks is found again by the
+     * second chunk.
+     */
+    static final int SUGGEST_CHUNK = 5_000;
+
+    /** {@link #suggest} for a large set of ids: in date-ordered chunks of 5,000. */
+    public void suggestInChunks(UUID userId, Collection<UUID> changedIds) {
+        suggestInChunks(userId, changedIds, SUGGEST_CHUNK);
+    }
+
+    void suggestInChunks(UUID userId, Collection<UUID> changedIds, int chunkSize) {
+        if (changedIds.isEmpty()) {
+            return;
+        }
+        // Rows deleted meanwhile drop out here; they have no suggestions left to redo.
+        List<UUID> ordered =
+                jdbcClient
+                        .sql(
+                                """
+                                select id from transactions
+                                where user_id = :userId and id = any(:ids)
+                                order by date, id
+                                """)
+                        .param("userId", userId)
+                        .param("ids", new SqlArrayValue("uuid", changedIds.toArray()))
+                        .query(UUID.class)
+                        .list();
+        for (int from = 0; from < ordered.size(); from += chunkSize) {
+            suggest(
+                    userId,
+                    new HashSet<>(
+                            ordered.subList(from, Math.min(ordered.size(), from + chunkSize))));
+        }
     }
 
     /**

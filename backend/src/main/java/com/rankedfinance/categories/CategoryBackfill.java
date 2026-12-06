@@ -60,7 +60,7 @@ public class CategoryBackfill {
                         CategorizationService.Changed changed =
                                 categorization.categorizeUncategorized(userId);
                         // Rows that had no category were never matched, so match them now.
-                        transfers.suggest(userId, changed.ids());
+                        transfers.suggestInChunks(userId, changed.ids());
                         monthlyTotals.recompute(userId, changed.months());
                     });
         }

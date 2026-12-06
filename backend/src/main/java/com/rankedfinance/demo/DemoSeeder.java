@@ -46,11 +46,6 @@ class DemoSeeder implements ApplicationRunner {
     static final long SEED = 42;
     static final int YEARS = 10;
 
-    // TransferService.suggest binds the ids as one array, so any number fits; the ids still go in
-    // chunks (in date order) so each call's nearby window, held in memory, stays a few months
-    // rather than ten years. A pair across two chunks is found again by the second chunk.
-    private static final int SUGGEST_CHUNK = 5_000;
-
     private static final Logger log = LoggerFactory.getLogger(DemoSeeder.class);
 
     private final UserRepository users;
@@ -172,13 +167,8 @@ class DemoSeeder implements ApplicationRunner {
         List<UUID> inserted = transactions.insertBatch(owner, rows);
 
         categorization.recategorizeAll(owner);
-        for (int from = 0; from < inserted.size(); from += SUGGEST_CHUNK) {
-            transfers.suggest(
-                    owner,
-                    new HashSet<>(
-                            inserted.subList(
-                                    from, Math.min(inserted.size(), from + SUGGEST_CHUNK))));
-        }
+        // In date-ordered chunks, so each call's window stays small.
+        transfers.suggestInChunks(owner, inserted);
         Set<YearMonth> months = new HashSet<>();
         for (YearMonth m = YearMonth.from(today.minusYears(years));
                 !m.isAfter(YearMonth.from(today));

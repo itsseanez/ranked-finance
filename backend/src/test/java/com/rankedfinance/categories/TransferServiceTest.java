@@ -172,6 +172,23 @@ class TransferServiceTest {
     }
 
     @Test
+    void suggestingInDateOrderedChunksFindsPairsThatSpanTwoChunks() {
+        UUID late = add(checking, 20, "-40.00", Category.UNCATEGORIZED_KEY);
+        UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
+        UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
+        UUID lateIn = add(savings, 21, "40.00", Category.UNCATEGORIZED_KEY);
+        Set<UUID> changed = new java.util.HashSet<>(Set.of(late, out, in, lateIn));
+        changed.add(UUID.randomUUID()); // a row a sync deleted meanwhile
+
+        // Chunks of one: every pair's two rows land in different chunks.
+        service.suggestInChunks(owner, changed, 1);
+
+        assertThat(suggestions.open(owner))
+                .extracting(s -> new Pair(s.outTransactionId(), s.inTransactionId()))
+                .containsExactlyInAnyOrder(new Pair(out, in), new Pair(late, lateIn));
+    }
+
+    @Test
     void confirmingPairsBothRowsAndTakesThemOutOfSpending() {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
