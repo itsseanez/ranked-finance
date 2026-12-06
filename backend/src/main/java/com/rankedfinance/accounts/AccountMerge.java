@@ -83,17 +83,22 @@ public class AccountMerge {
                 .update();
 
         // 2. Snapshots move over; on the same date the linked balance wins, except that a derived
-        // linked row never replaces a real one.
+        // or filled linked row never replaces a real one. (A real row is neither derived nor
+        // filled.) A linked derived row does replace a manual filled one: it comes from the
+        // transactions, while the filled row only repeats an older balance.
         jdbcClient
                 .sql(
                         """
-                        insert into balance_snapshots (account_id, user_id, date, balance, derived)
-                        select :manualId, user_id, date, balance, derived
+                        insert into balance_snapshots (account_id, user_id, date, balance, derived,
+                                                       filled)
+                        select :manualId, user_id, date, balance, derived, filled
                         from balance_snapshots
                         where account_id = :linkedId and user_id = :userId
                         on conflict (account_id, date) do update
-                            set balance = excluded.balance, derived = excluded.derived
-                            where balance_snapshots.derived or not excluded.derived
+                            set balance = excluded.balance, derived = excluded.derived,
+                                filled = excluded.filled
+                            where balance_snapshots.derived or balance_snapshots.filled
+                               or not (excluded.derived or excluded.filled)
                         """)
                 .param("manualId", manualId)
                 .param("linkedId", linkedId)

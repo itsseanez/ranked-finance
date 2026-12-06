@@ -20,7 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Writes one closing balance per account per day. A day with no row gets the account's newest
  * earlier balance (gaps between real rows included), so the history has no gaps while the app was
- * down or nothing synced. It never touches a row that exists, and stops the day before an account
+ * down or nothing synced. Its rows are marked {@code filled}, so they never count as the owner
+ * updating a balance. It never touches a row that exists, and stops the day before an account
  * closes.
  *
  * <p>Runs at startup and every 15 minutes (like a JS setInterval); each user's fill only writes
@@ -39,8 +40,8 @@ public class SnapshotFill {
     // "least(through, closed_on - 1)" keeps closed accounts from getting rows after they close.
     private static final String FILL =
             """
-            insert into balance_snapshots (account_id, user_id, date, balance, derived)
-            select a.id, a.user_id, cast(d as date), prior.balance, false
+            insert into balance_snapshots (account_id, user_id, date, balance, filled)
+            select a.id, a.user_id, cast(d as date), prior.balance, true
             from accounts a
             cross join lateral (
                 select min(s.date) as first_date from balance_snapshots s where s.account_id = a.id

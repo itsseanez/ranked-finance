@@ -21,7 +21,9 @@ public class AccountRepository {
 
     // "left join lateral" runs the subquery once per account row, so it can see a.id: here it
     // picks each account's newest snapshot (null columns when there is none). Like a
-    // per-item .find() in JS, but done in SQL. The count is a second scalar subquery.
+    // per-item .find() in JS, but done in SQL. The balance is the newest row of any kind (a filled
+    // day repeats the last real balance); "as of" and the count read real rows only, so a day the
+    // fill carried forward never looks like an update.
     private static final String SELECT =
             """
             select a.id, a.source, a.name, a.institution_name, a.mask, a.kind, a.currency, a.apr,
@@ -31,18 +33,22 @@ public class AccountRepository {
                    a.possible_duplicate_of, dup.name as possible_duplicate_name,
                    a.address, a.valuation_source, a.value_low, a.value_high, a.valued_on,
                    a.linked_loan_id,
-                   latest.balance, latest.date as balance_as_of,
+                   latest.balance,
+                   (select max(s.date) from balance_snapshots s
+                    where s.account_id = a.id and s.user_id = :userId
+                      and not s.derived and not s.filled) as balance_as_of,
                    -- Capped at 2: delete only needs 0, 1, or more, so never count all history.
                    (select count(*) from (
                        select 1 from balance_snapshots s
                        where s.account_id = a.id and s.user_id = :userId
+                         and not s.derived and not s.filled
                        limit 2
                    ) x) as snapshot_count
             from accounts a
             left join connections c on c.id = a.connection_id
             left join accounts dup on dup.id = a.possible_duplicate_of and dup.user_id = :userId
             left join lateral (
-                select s.balance, s.date from balance_snapshots s
+                select s.balance from balance_snapshots s
                 where s.account_id = a.id
                 order by s.date desc
                 limit 1
@@ -97,7 +103,7 @@ public class AccountRepository {
             from accounts a
             where a.id = :accountId and a.user_id = :userId
             on conflict (account_id, date) do update
-                set balance = excluded.balance, derived = false
+                set balance = excluded.balance, derived = false, filled = false
             """;
 
     private static final int BATCH_SIZE = 1_000;
@@ -264,7 +270,10 @@ public class AccountRepository {
                 .list();
     }
 
-    /** One snapshot per account per day: a second write on the same date replaces the balance. */
+    /**
+     * One snapshot per account per day: a second write on the same date replaces the balance. This
+     * is a real row, so it also replaces a filled or derived row on that day.
+     */
     public void upsertSnapshot(UUID userId, UUID accountId, LocalDate date, BigDecimal balance) {
         jdbcClient
                 .sql(UPSERT_SNAPSHOT)

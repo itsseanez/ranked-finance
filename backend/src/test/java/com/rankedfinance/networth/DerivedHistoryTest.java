@@ -210,6 +210,27 @@ class DerivedHistoryTest {
         assertThat(rebuild(noSnapshot)).isZero();
     }
 
+    // A filled row only carries a balance forward, so it can't be where history is worked back
+    // from.
+    @Test
+    void theAnchorIsTheFirstRealRowNotAFilledOne() {
+        UUID a = account(AccountKind.CASH);
+        jdbc.sql(
+                        "insert into balance_snapshots (account_id, user_id, date, balance, filled)"
+                                + " values (:id, :user, :date, 1.00, true)")
+                .param("id", a)
+                .param("user", owner)
+                .param("date", dec(5))
+                .update();
+        snap(a, dec(10), "1000.00");
+        tx(a, dec(8), "-200.00");
+
+        rebuild(a);
+
+        assertThat(derivedRows(a))
+                .containsExactly(Map.entry(dec(8), "1000.00"), Map.entry(dec(9), "1000.00"));
+    }
+
     @Test
     void lateTransactionRecomputesDerivedDaysOnly() {
         UUID a = account(AccountKind.CASH);

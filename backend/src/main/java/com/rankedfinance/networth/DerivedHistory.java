@@ -31,14 +31,15 @@ public class DerivedHistory {
 
     private static final Logger log = LoggerFactory.getLogger(DerivedHistory.class);
 
-    // The anchor: the oldest real row of the account, with its balance.
+    // The anchor: the oldest real row of the account, with its balance. Filled rows only repeat an
+    // earlier balance and derived rows are this class's own output, so neither can be the anchor.
     private static final String ANCHOR =
             """
             select s.date, s.balance, a.kind
             from balance_snapshots s
             join accounts a on a.id = s.account_id
             where s.account_id = :accountId and s.user_id = :userId and a.user_id = :userId
-              and a.kind in ('cash', 'debt') and not s.derived
+              and a.kind in ('cash', 'debt') and not s.derived and not s.filled
             order by s.date
             limit 1
             """;
@@ -91,7 +92,7 @@ public class DerivedHistory {
             select a.id from accounts a
             where a.user_id = :userId and a.kind in ('cash', 'debt')
               and (select min(s.date) from balance_snapshots s
-                   where s.account_id = a.id and not s.derived) >= :fromDate
+                   where s.account_id = a.id and not s.derived and not s.filled) >= :fromDate
             """;
 
     private static final String ACCOUNTS_TO_BACKFILL =
@@ -104,7 +105,8 @@ public class DerivedHistory {
                   where t.account_id = a.id and t.user_id = a.user_id
                     and not t.pending and t.parent_transaction_id is null
                     and t.date < (select min(s.date) from balance_snapshots s
-                                  where s.account_id = a.id and not s.derived))
+                                  where s.account_id = a.id and not s.derived
+                                    and not s.filled))
             order by a.user_id
             """;
 

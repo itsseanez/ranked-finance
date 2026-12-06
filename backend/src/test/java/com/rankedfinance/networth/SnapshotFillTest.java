@@ -6,7 +6,10 @@ import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountMerge;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.AccountResponse;
+import com.rankedfinance.accounts.AccountService;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.common.UserWriteLock;
@@ -41,6 +44,8 @@ import org.springframework.transaction.annotation.Transactional;
     SnapshotFillTest.Config.class,
     SnapshotFill.class,
     AccountRepository.class,
+    AccountService.class,
+    AccountMerge.class,
     UserRepository.class
 })
 class SnapshotFillTest {
@@ -59,6 +64,7 @@ class SnapshotFillTest {
 
     @Autowired SnapshotFill fill;
     @Autowired AccountRepository accounts;
+    @Autowired AccountService accountService;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
@@ -184,6 +190,53 @@ class SnapshotFillTest {
 
         assertThat(fill.fillThrough(owner, dec(4))).isEqualTo(3);
         assertThat(fill.fillThrough(owner, dec(4))).isZero();
+    }
+
+    // Filled rows carry the last balance forward; they aren't the owner updating it.
+    @Test
+    void filledDaysDontCountAsAnUpdate() {
+        UUID id = account(owner);
+        LocalDate typed = dec(6).minusDays(40);
+        snap(owner, id, typed, "100.00");
+
+        fill.fillThrough(owner, dec(6));
+
+        AccountResponse account = accountService.get(owner, id);
+        assertThat(account.balance()).isEqualTo("100.00");
+        assertThat(account.balanceAsOf()).isEqualTo(typed);
+        assertThat(account.needsUpdate()).isTrue();
+        assertThat(accountService.health(owner).needsAttention()).isEqualTo(1);
+    }
+
+    @Test
+    void filledDaysDontStopADelete() {
+        UUID id = account(owner);
+        snap(owner, id, dec(5), "100.00");
+
+        fill.fillThrough(owner, dec(6));
+
+        assertThat(accountService.get(owner, id).canDelete()).isTrue();
+    }
+
+    @Test
+    void filledRowsAreMarkedAndARealWriteReplacesOne() {
+        UUID id = account(owner);
+        snap(owner, id, dec(4), "100.00");
+        fill.fillThrough(owner, dec(6));
+
+        snap(owner, id, dec(6), "120.00");
+
+        assertThat(filledDates(id)).containsExactly(dec(5));
+        assertThat(accountService.get(owner, id).balanceAsOf()).isEqualTo(dec(6));
+    }
+
+    private java.util.List<LocalDate> filledDates(UUID accountId) {
+        return jdbc.sql(
+                        "select date from balance_snapshots where account_id = :id and filled"
+                                + " order by date")
+                .param("id", accountId)
+                .query(LocalDate.class)
+                .list();
     }
 
     @Test
