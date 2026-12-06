@@ -239,6 +239,8 @@ class NetWorthRepositoryTest {
     @Test
     void liveTotalUsesTheLatestRowPerAccount() {
         UUID a = cash("A");
+        // An older, different balance: taking the first row or summing every row would show it.
+        snap(a, dec(1), "999.00");
         snap(a, dec(3), "100.00");
         UUID b = cash("B");
         snap(b, dec(6), "50.00");
