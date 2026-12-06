@@ -15,7 +15,9 @@ import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.sync.ConnectionRepository;
 import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -43,6 +45,7 @@ class AccountControllerTest {
     @Autowired JdbcClient jdbcClient;
     @Autowired UserRepository users;
     @Autowired AccountRepository accounts;
+    @Autowired ConnectionRepository connections;
 
     UUID ownerId;
     RequestPostProcessor owner;
@@ -130,6 +133,21 @@ class AccountControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("validation_failed"))
                 .andExpect(jsonPath("$.errors[0].field").value("apr"));
+    }
+
+    @Test
+    void manualMaskMustBeFourDigits() throws Exception {
+        send(
+                        post("/api/v1/accounts/manual"),
+                        "{\"name\":\"X\",\"kind\":\"cash\",\"balance\":\"1\",\"mask\":\"12a4\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("mask"));
+        send(
+                        post("/api/v1/accounts/manual"),
+                        "{\"name\":\"X\",\"kind\":\"cash\",\"balance\":\"1\",\"mask\":\"1234\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mask").value("1234"));
     }
 
     @Test
@@ -222,6 +240,21 @@ class AccountControllerTest {
         UUID fresh = create("Fresh", "cash", "1");
         mvc.perform(delete("/api/v1/accounts/" + fresh).with(owner).with(csrf()))
                 .andExpect(status().isNoContent());
+    }
+
+    // A linked account has one snapshot on its first day, but deleting it would only bring it back
+    // at the next sync without its history: it is hidden or disconnected instead.
+    @Test
+    void linkedAccountCannotBeDeleted() throws Exception {
+        UUID linked = linked(AccountKind.CASH, null);
+        assertThat(snapshotCount(linked)).isEqualTo(1);
+
+        mvc.perform(get("/api/v1/accounts").with(owner))
+                .andExpect(jsonPath("$[?(@.id=='%s')].canDelete", linked).value(false));
+        mvc.perform(delete("/api/v1/accounts/" + linked).with(owner).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("conflict"));
+        assertThat(accounts.findById(ownerId, linked)).isPresent();
     }
 
     @Test
@@ -397,5 +430,179 @@ class AccountControllerTest {
                 .param("source", source)
                 .update();
         return id;
+    }
+
+    private UUID linked(AccountKind kind, UUID possibleDuplicateOf) {
+        UUID connectionId =
+                connections.insert(
+                        ownerId,
+                        "plaid",
+                        "item-" + UUID.randomUUID(),
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
+        UUID id =
+                accounts.insertLinked(
+                        ownerId,
+                        new NewLinkedAccount(
+                                connectionId,
+                                "acc-" + UUID.randomUUID(),
+                                "Plaid Checking",
+                                "Bank",
+                                "0000",
+                                "depository",
+                                "checking",
+                                kind,
+                                true,
+                                "USD",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                possibleDuplicateOf));
+        accounts.upsertSnapshot(ownerId, id, LocalDate.of(2026, 11, 20), new BigDecimal("110.00"));
+        return id;
+    }
+
+    private int countedAccounts() {
+        return jdbcClient
+                .sql("select count(*) from counted_accounts where user_id = :id")
+                .param("id", ownerId)
+                .query(Integer.class)
+                .single();
+    }
+
+    @Test
+    void answeringNoCountsTheAccount() throws Exception {
+        UUID manual = create("Checking", "cash", "100");
+        UUID linked = linked(AccountKind.CASH, manual);
+        assertThat(countedAccounts()).isEqualTo(1);
+        mvc.perform(get("/api/v1/accounts").with(owner))
+                .andExpect(
+                        jsonPath("$[?(@.id=='%s')].possibleDuplicate.name", linked)
+                                .value("Checking"))
+                .andExpect(jsonPath("$[?(@.id=='%s')].connectionStatus", linked).value("active"));
+
+        send(post("/api/v1/accounts/" + linked + "/same-as"), "{\"manualAccountId\":null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(linked.toString()))
+                .andExpect(jsonPath("$.possibleDuplicate").doesNotExist());
+
+        assertThat(countedAccounts()).isEqualTo(2);
+    }
+
+    @Test
+    void sameAsMergesIntoTheManualAccount() throws Exception {
+        UUID manual = create("Checking", "cash", "100");
+        UUID linked = linked(AccountKind.CASH, manual);
+
+        send(
+                        post("/api/v1/accounts/" + linked + "/same-as"),
+                        "{\"manualAccountId\":\"" + manual + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(manual.toString()))
+                .andExpect(jsonPath("$.name").value("Checking"))
+                .andExpect(jsonPath("$.source").value("provider"))
+                .andExpect(jsonPath("$.mask").value("0000"))
+                .andExpect(jsonPath("$.connectionId").isString());
+
+        assertThat(accounts.findById(ownerId, linked)).isEmpty();
+        assertThat(countedAccounts()).isEqualTo(1);
+    }
+
+    @Test
+    void sameAsAnAccountOfAnotherKindIsAConflict() throws Exception {
+        UUID investment = create("Brokerage", "investment", "100");
+        UUID closedCash = create("Old checking", "cash", "100");
+        send(post("/api/v1/accounts/" + closedCash + "/close"), "{\"closedOn\":\"2026-11-27\"}")
+                .andExpect(status().isOk());
+        UUID linked = linked(AccountKind.CASH, null);
+
+        for (UUID target : java.util.List.of(investment, closedCash)) {
+            send(
+                            post("/api/v1/accounts/" + linked + "/same-as"),
+                            "{\"manualAccountId\":\"" + target + "\"}")
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error").value("conflict"));
+        }
+        assertThat(accounts.findById(ownerId, linked)).isPresent();
+    }
+
+    @Test
+    void sameAsAnAccountInAnotherCurrencyIsAConflict() throws Exception {
+        UUID manual = create("Checking", "cash", "100");
+        jdbcClient
+                .sql("update accounts set currency = 'CAD' where id = :id")
+                .param("id", manual)
+                .update();
+        UUID linked = linked(AccountKind.CASH, null);
+
+        send(
+                        post("/api/v1/accounts/" + linked + "/same-as"),
+                        "{\"manualAccountId\":\"" + manual + "\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("conflict"));
+        assertThat(accounts.findById(ownerId, linked)).isPresent();
+        assertThat(accounts.findById(ownerId, manual).orElseThrow().currency()).isEqualTo("CAD");
+    }
+
+    @Test
+    void reopeningAnAccountClosedByTheBankKeepsItAsManual() throws Exception {
+        UUID linked = linked(AccountKind.CASH, null);
+        accounts.closeByProvider(ownerId, linked, LocalDate.of(2026, 11, 25));
+
+        send(post("/api/v1/accounts/" + linked + "/reopen"), "{}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.source").value("manual"))
+                .andExpect(jsonPath("$.closedOn").doesNotExist())
+                .andExpect(jsonPath("$.closedByProvider").value(false))
+                .andExpect(jsonPath("$.connectionId").doesNotExist())
+                .andExpect(jsonPath("$.balance").value("110.00"));
+    }
+
+    @Test
+    void ownerKindChangeOnALinkedAccountIsKept() throws Exception {
+        UUID linked = linked(AccountKind.CASH, null);
+
+        send(patch("/api/v1/accounts/" + linked), "{\"kind\":\"debt\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kind").value("debt"))
+                .andExpect(jsonPath("$.kindConfirmed").value(true))
+                .andExpect(jsonPath("$.needsApr").value(true));
+
+        assertThat(accounts.findById(ownerId, linked).orElseThrow().kindSetByOwner()).isTrue();
+    }
+
+    @Test
+    void linkedAccountAcceptsOnlyNameKindAprAndHidden() throws Exception {
+        UUID linked = linked(AccountKind.CASH, null);
+        String url = "/api/v1/accounts/" + linked;
+
+        for (String body :
+                java.util.List.of(
+                        "{\"mask\":\"1234\"}",
+                        "{\"updateReminder\":\"never\"}",
+                        "{\"minimumPayment\":\"25\"}",
+                        "{\"institutionName\":\"Other\"}")) {
+            send(patch(url), body)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error").value("conflict"));
+        }
+        send(put(url + "/balance"), "{\"balance\":\"1\"}").andExpect(status().isConflict());
+
+        send(patch(url), "{\"name\":\"Bills\",\"apr\":\"1.5\",\"hidden\":true}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Bills"))
+                .andExpect(jsonPath("$.apr").value("1.500"))
+                .andExpect(jsonPath("$.hidden").value(true))
+                .andExpect(jsonPath("$.mask").value("0000"));
+    }
+
+    @Test
+    void kindCanOnlyBeChangedOnALinkedAccount() throws Exception {
+        UUID manual = create("Checking", "cash", "100");
+        send(patch("/api/v1/accounts/" + manual), "{\"kind\":\"investment\"}")
+                .andExpect(status().isConflict());
     }
 }

@@ -13,7 +13,7 @@ public record Account(
         AccountSource source,
         String name,
         String institutionName,
-        String last4,
+        String mask,
         AccountKind kind,
         String currency,
         BigDecimal apr,
@@ -23,4 +23,12 @@ public record Account(
         LocalDate closedOn,
         BigDecimal balance,
         LocalDate balanceAsOf,
-        int snapshotCount) {}
+        int snapshotCount,
+        UUID connectionId,
+        String connectionStatus,
+        String providerAccountId,
+        boolean kindConfirmed,
+        boolean kindSetByOwner,
+        boolean closedByProvider,
+        UUID possibleDuplicateOf,
+        String possibleDuplicateName) {}

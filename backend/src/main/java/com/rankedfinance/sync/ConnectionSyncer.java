@@ -1,0 +1,238 @@
+package com.rankedfinance.sync;
+
+import com.rankedfinance.accounts.Account;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.AccountSource;
+import com.rankedfinance.accounts.NewLinkedAccount;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Stream;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Runs one full sync of a connection: accounts, balances, and transactions, all or nothing.
+ *
+ * <p>Each run happens inside one database transaction that starts by locking the connection's row
+ * ({@code select ... for no key update}), so a second sync of the same connection waits until the
+ * first commits and then starts from the cursor the first one saved. A {@link ProviderException}
+ * rolls the whole run back; only then, in a fresh transaction, is the connection's status changed.
+ */
+@Service
+public class ConnectionSyncer {
+
+    private final ConnectionRepository connections;
+    private final AccountRepository accounts;
+    private final TransactionRepository transactions;
+    private final UserRepository users;
+    private final TokenCipher cipher;
+    private final ObjectProvider<DataProvider> providers;
+    private final TransactionTemplate transaction;
+    private final Clock clock;
+
+    public ConnectionSyncer(
+            ConnectionRepository connections,
+            AccountRepository accounts,
+            TransactionRepository transactions,
+            UserRepository users,
+            TokenCipher cipher,
+            ObjectProvider<DataProvider> providers,
+            PlatformTransactionManager transactionManager,
+            Clock clock) {
+        this.connections = connections;
+        this.accounts = accounts;
+        this.transactions = transactions;
+        this.users = users;
+        this.cipher = cipher;
+        this.providers = providers;
+        // TransactionTemplate is Spring's BEGIN ... COMMIT in code: execute(callback) runs the
+        // callback in one transaction, commits when it returns, and rolls back when it throws.
+        this.transaction = new TransactionTemplate(transactionManager);
+        this.clock = clock;
+    }
+
+    public SyncOutcome sync(UUID userId, UUID connectionId) {
+        return run(userId, connectionId, true).outcome();
+    }
+
+    /**
+     * The accounts step only, for the screen straight after Link. Transactions come later. The
+     * result names the accounts left out (another currency) so the screen can list them.
+     */
+    public ImportResult importAccounts(UUID userId, UUID connectionId) {
+        return run(userId, connectionId, false);
+    }
+
+    private ImportResult run(UUID userId, UUID connectionId, boolean withTransactions) {
+        try {
+            return transaction.execute(
+                    status -> syncLocked(userId, connectionId, withTransactions));
+        } catch (ProviderException e) {
+            return outcome(recordFailure(userId, connectionId, e.kind()));
+        }
+    }
+
+    private static ImportResult outcome(SyncOutcome outcome) {
+        return new ImportResult(outcome, List.of());
+    }
+
+    private ImportResult syncLocked(UUID userId, UUID connectionId, boolean withTransactions) {
+        Optional<Connection> locked = connections.lockForSync(userId, connectionId);
+        if (locked.isEmpty() || "removed".equals(locked.get().status())) {
+            return outcome(SyncOutcome.REMOVED);
+        }
+        Connection connection = locked.get();
+        DataProvider provider = providerFor(connection.provider());
+        if (provider == null) {
+            return outcome(SyncOutcome.FAILED);
+        }
+        var credential = new ProviderCredential(cipher.decrypt(connection.encryptedCredential()));
+        LocalDate today = clock.instant().atZone(users.timeZone(userId)).toLocalDate();
+
+        SavedAccounts saved =
+                saveAccounts(userId, connection, provider.listAccounts(credential), today);
+        Map<String, UUID> accountIds = saved.ids();
+        if (withTransactions) {
+            TransactionBatch batch = provider.syncTransactions(credential, connection.syncCursor());
+            saveTransactions(userId, accountIds, batch);
+            Instant updated = provider.lastSuccessfulUpdate(credential);
+            connections.saveSyncResult(
+                    userId,
+                    connectionId,
+                    batch.nextCursor(),
+                    updated != null ? updated : connection.lastSuccessfulUpdate());
+        }
+        return new ImportResult(SyncOutcome.SYNCED, saved.skipped());
+    }
+
+    /** Every known account's id by its provider id, and the new accounts the plan left out. */
+    private record SavedAccounts(Map<String, UUID> ids, List<SkippedAccount> skipped) {}
+
+    private SavedAccounts saveAccounts(
+            UUID userId, Connection connection, List<ProviderAccount> incoming, LocalDate today) {
+        List<Account> onConnection = accounts.findByConnection(userId, connection.id());
+        List<Account> openManual =
+                accounts.findAll(userId).stream()
+                        .filter(a -> a.source() == AccountSource.MANUAL && a.closedOn() == null)
+                        .toList();
+        AccountPlan plan =
+                LinkedAccountPlanner.plan(
+                        onConnection,
+                        incoming,
+                        openManual,
+                        connection.institutionName(),
+                        users.homeCurrency(userId),
+                        today);
+
+        Map<String, UUID> ids = new HashMap<>();
+        onConnection.forEach(a -> ids.put(a.providerAccountId(), a.id()));
+        for (AccountPlan.Insert insert : plan.inserts()) {
+            ProviderAccount a = insert.account();
+            UUID id =
+                    accounts.insertLinked(
+                            userId,
+                            new NewLinkedAccount(
+                                    connection.id(),
+                                    a.providerAccountId(),
+                                    a.name(),
+                                    connection.institutionName(),
+                                    a.mask(),
+                                    a.rawType(),
+                                    a.rawSubtype(),
+                                    a.kind(),
+                                    a.kindConfirmed(),
+                                    a.currency(),
+                                    a.apr(),
+                                    a.minimumPayment(),
+                                    a.lastStatementBalance(),
+                                    a.lastPaymentAmount(),
+                                    a.lastStatementInterest(),
+                                    insert.possibleDuplicateOf()));
+            ids.put(a.providerAccountId(), id);
+            snapshot(userId, id, today, a.currentBalance());
+        }
+        for (AccountPlan.Update update : plan.updates()) {
+            accounts.updateLinked(userId, update.accountId(), update.change());
+            snapshot(userId, update.accountId(), today, update.balance());
+        }
+        for (AccountPlan.Close close : plan.closes()) {
+            accounts.closeByProvider(userId, close.accountId(), close.closedOn());
+        }
+        for (UUID id : plan.reopens()) {
+            accounts.reopenByProvider(userId, id);
+        }
+        List<SkippedAccount> skipped =
+                plan.skipped().stream()
+                        .map(s -> new SkippedAccount(s.name(), s.currency()))
+                        .toList();
+        return new SavedAccounts(ids, skipped);
+    }
+
+    private void snapshot(UUID userId, UUID accountId, LocalDate today, BigDecimal balance) {
+        if (balance != null) {
+            accounts.upsertSnapshot(userId, accountId, today, balance);
+        }
+    }
+
+    private void saveTransactions(
+            UUID userId, Map<String, UUID> accountIds, TransactionBatch batch) {
+        transactions.deleteByProviderIds(userId, batch.removedIds());
+        List<ProviderTransaction> changed =
+                Stream.concat(batch.added().stream(), batch.modified().stream()).toList();
+        // A posted transaction replaces its pending one: the pending row goes first.
+        transactions.deleteByProviderIds(
+                userId,
+                changed.stream()
+                        .map(ProviderTransaction::replacesPendingId)
+                        .filter(Objects::nonNull)
+                        .toList());
+        for (ProviderTransaction t : changed) {
+            UUID accountId = accountIds.get(t.providerAccountId());
+            // No id means the account was skipped (another currency), so its rows are too.
+            if (accountId != null) {
+                transactions.upsert(userId, accountId, t);
+            }
+        }
+    }
+
+    private SyncOutcome recordFailure(UUID userId, UUID connectionId, ProviderException.Kind kind) {
+        return switch (kind) {
+            case LOGIN_REQUIRED -> {
+                setStatus(userId, connectionId, "needs_reconnect");
+                yield SyncOutcome.LOGIN_REQUIRED;
+            }
+            case REVOKED, NOT_FOUND -> {
+                setStatus(userId, connectionId, "revoked");
+                yield SyncOutcome.REVOKED;
+            }
+            case UNAVAILABLE -> SyncOutcome.UNAVAILABLE;
+            case FAILED -> SyncOutcome.FAILED;
+        };
+    }
+
+    // Locks the row again so a connection the owner removed in the meantime stays removed.
+    private void setStatus(UUID userId, UUID connectionId, String status) {
+        transaction.executeWithoutResult(
+                tx ->
+                        connections
+                                .lockForSync(userId, connectionId)
+                                .filter(c -> !"removed".equals(c.status()))
+                                .ifPresent(
+                                        c -> connections.setStatus(userId, connectionId, status)));
+    }
+
+    private DataProvider providerFor(String id) {
+        return providers.orderedStream().filter(p -> p.id().equals(id)).findFirst().orElse(null);
+    }
+}

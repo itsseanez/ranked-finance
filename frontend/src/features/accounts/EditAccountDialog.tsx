@@ -5,26 +5,31 @@ import {
   type Account,
   type UpdateAccount,
 } from "@/features/accounts/api";
-import { Field, FormError } from "@/features/accounts/Field";
+import { Field, FormError } from "@/components/Field";
+import { KindSelect } from "@/components/KindSelect";
 import {
-  cleanApr,
   inputClass,
   primaryButton,
-  REMINDERS,
   secondaryButton,
-} from "@/features/accounts/form";
-import { Modal } from "@/features/accounts/Modal";
+} from "@/components/styles";
+import { cleanApr, REMINDERS } from "@/features/accounts/form";
+import { Modal } from "@/components/Modal";
 import { text } from "@/features/accounts/text";
 import { messageFor } from "@/lib/errors";
 import { parseMoneyInput } from "@/lib/money";
 
-type Mode = "rename" | "details";
+/** "apr" is the "Enter APR" badge: the interest rate on its own. */
+type Mode = "rename" | "details" | "apr";
 
 /** "8950.00" → "8950", "8950.50" → "8950.50": a starting value for an amount input. */
 const plainAmount = (value: string | undefined) =>
   value ? value.replace(/\.00$/, "") : "";
 
-/** Rename (the name only) or Edit details (institution, reminder, and a debt's rate and payment). */
+/**
+ * Rename (the name only), Edit details, or the interest rate alone. A hand-entered account's
+ * details are its institution, last 4, reminder, and a debt's rate and payment; a linked account's
+ * are its type and a debt's rate (everything else comes from the bank).
+ */
 export function EditAccountDialog({
   account,
   mode,
@@ -34,9 +39,13 @@ export function EditAccountDialog({
   mode: Mode;
   onClose: () => void;
 }) {
-  const isDebt = account.kind === "debt";
+  const linked = account.source !== "manual";
+  const [kind, setKind] = useState(account.kind ?? "cash");
+  // A linked account's type can change here, and a debt asks for its rate.
+  const isDebt = (linked ? kind : account.kind) === "debt";
   const [name, setName] = useState(account.name ?? "");
   const [institution, setInstitution] = useState(account.institutionName ?? "");
+  const [mask, setMask] = useState(account.mask ?? "");
   const [apr, setApr] = useState(account.apr ?? "");
   const [minimumPayment, setMinimumPayment] = useState(
     plainAmount(account.minimumPayment),
@@ -54,10 +63,12 @@ export function EditAccountDialog({
       }
       return { name: name.trim() };
     }
+    if (mode === "apr" || linked) return readRateAndKind();
     const changes: UpdateAccount = {
       // A blank institution clears it; the account then gets a card of its own.
       institutionName: institution.trim(),
       updateReminder: reminder,
+      mask: mask.trim(),
     };
     if (isDebt) {
       if (!cleanApr(apr)) {
@@ -77,12 +88,39 @@ export function EditAccountDialog({
     return changes;
   };
 
+  /** The "apr" mode, and a linked account's details: the kind if it changed, and the rate. */
+  const readRateAndKind = (): UpdateAccount | null => {
+    const changes: UpdateAccount = {};
+    // Saving an unconfirmed kind confirms it, even unchanged.
+    if (
+      linked &&
+      mode === "details" &&
+      (kind !== account.kind || account.kindConfirmed === false)
+    ) {
+      changes.kind = kind;
+    }
+    if (isDebt) {
+      // A hand-entered debt always needs a rate; a linked one may wait for it (the badge asks).
+      if (!cleanApr(apr) && (!linked || mode === "apr")) {
+        setErrors({ apr: text.form.aprRequired });
+        return null;
+      }
+      if (cleanApr(apr)) changes.apr = cleanApr(apr);
+    }
+    return changes;
+  };
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setErrors({});
     setRequestError(null);
     const changes = readForm();
     if (!changes || !account.id) return;
+    // Nothing changed (a linked account's details, say): close without a request.
+    if (Object.keys(changes).length === 0) {
+      onClose();
+      return;
+    }
     update.mutate(
       { id: account.id, changes },
       {
@@ -98,9 +136,30 @@ export function EditAccountDialog({
     );
   };
 
+  const aprField = (
+    <Field label={text.form.apr} error={errors.apr}>
+      {(props) => (
+        <input
+          {...props}
+          className={inputClass}
+          value={apr}
+          onChange={(e) => setApr(e.target.value)}
+          inputMode="decimal"
+          autoComplete="off"
+        />
+      )}
+    </Field>
+  );
+
   return (
     <Modal
-      title={mode === "rename" ? text.rename.title : text.edit.title}
+      title={
+        mode === "rename"
+          ? text.rename.title
+          : mode === "apr"
+            ? text.edit.aprTitle(account.name ?? "")
+            : text.edit.title
+      }
       onClose={onClose}
     >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
@@ -116,6 +175,22 @@ export function EditAccountDialog({
               />
             )}
           </Field>
+        ) : mode === "apr" ? (
+          aprField
+        ) : linked ? (
+          <>
+            <Field label={text.form.kind} error={errors.kind}>
+              {(props) => (
+                <KindSelect
+                  {...props}
+                  className={inputClass}
+                  value={kind}
+                  onChange={setKind}
+                />
+              )}
+            </Field>
+            {isDebt && aprField}
+          </>
         ) : (
           <>
             <Field
@@ -133,20 +208,26 @@ export function EditAccountDialog({
                 />
               )}
             </Field>
+            <Field
+              label={text.form.last4}
+              hint={text.form.last4Hint}
+              error={errors.mask}
+            >
+              {(props) => (
+                <input
+                  {...props}
+                  className={inputClass}
+                  value={mask}
+                  onChange={(e) => setMask(e.target.value)}
+                  inputMode="numeric"
+                  maxLength={4}
+                  autoComplete="off"
+                />
+              )}
+            </Field>
             {isDebt && (
               <>
-                <Field label={text.form.apr} error={errors.apr}>
-                  {(props) => (
-                    <input
-                      {...props}
-                      className={inputClass}
-                      value={apr}
-                      onChange={(e) => setApr(e.target.value)}
-                      inputMode="decimal"
-                      autoComplete="off"
-                    />
-                  )}
-                </Field>
+                {aprField}
                 <Field
                   label={text.form.minimumPayment}
                   error={errors.minimumPayment}

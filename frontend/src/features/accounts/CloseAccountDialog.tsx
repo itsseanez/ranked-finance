@@ -4,13 +4,13 @@ import {
   useCloseAccount,
   type Account,
 } from "@/features/accounts/api";
-import { Field, FormError } from "@/features/accounts/Field";
+import { Field, FormError } from "@/components/Field";
 import {
   inputClass,
   primaryButton,
   secondaryButton,
-} from "@/features/accounts/form";
-import { Modal } from "@/features/accounts/Modal";
+} from "@/components/styles";
+import { Modal } from "@/components/Modal";
 import { text } from "@/features/accounts/text";
 import { messageFor } from "@/lib/errors";
 

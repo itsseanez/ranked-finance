@@ -1,0 +1,19 @@
+{
+  "accounts": [
+    {
+      "account_id": "acc-card",
+      "name": "Rewards Card",
+      "mask": "9001",
+      "type": "credit",
+      "subtype": "credit card",
+      "balances": {
+        "current": -12.50,
+        "available": 2012.50,
+        "limit": 2000,
+        "iso_currency_code": "USD",
+        "unofficial_currency_code": null
+      }
+    }
+  ],
+  "request_id": "req-accounts-2"
+}

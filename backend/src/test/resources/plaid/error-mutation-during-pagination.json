@@ -1,0 +1,7 @@
+{
+  "error_type": "TRANSACTIONS_ERROR",
+  "error_code": "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION",
+  "error_message": "made-up message",
+  "display_message": null,
+  "request_id": "req-err-4"
+}

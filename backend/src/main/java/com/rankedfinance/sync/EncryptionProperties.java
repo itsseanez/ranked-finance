@@ -33,7 +33,7 @@ public record EncryptionProperties(String key, @Min(1) @Max(255) int keyVersion)
         }
     }
 
-    boolean hasKey() {
+    public boolean hasKey() {
         return key != null && !key.isBlank();
     }
 

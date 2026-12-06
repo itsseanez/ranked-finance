@@ -20,11 +20,14 @@ public class AccountService {
     private static final BigDecimal HUNDRED = new BigDecimal("100");
 
     private final AccountRepository accounts;
+    private final AccountMerge merge;
     private final UserRepository users;
     private final Clock clock;
 
-    public AccountService(AccountRepository accounts, UserRepository users, Clock clock) {
+    public AccountService(
+            AccountRepository accounts, AccountMerge merge, UserRepository users, Clock clock) {
         this.accounts = accounts;
+        this.merge = merge;
         this.users = users;
         this.clock = clock;
     }
@@ -48,8 +51,18 @@ public class AccountService {
                 .toList();
     }
 
+    /** The accounts on one connection, oldest first, for the screen straight after linking. */
+    public List<AccountResponse> listByConnection(UUID userId, UUID connectionId) {
+        LocalDate today = today(userId);
+        return accounts.findByConnection(userId, connectionId).stream()
+                .map(a -> toResponse(a, today))
+                .toList();
+    }
+
     public AccountHealthResponse health(UUID userId) {
-        AccountHealth health = AccountHealth.summarize(accounts.findAll(userId), today(userId));
+        AccountHealth health =
+                AccountHealth.summarize(
+                        accounts.findAll(userId), accounts.connectionFlags(userId), today(userId));
         return new AccountHealthResponse(health.upToDate(), health.needsAttention());
     }
 
@@ -60,7 +73,7 @@ public class AccountService {
                         AccountSource.MANUAL,
                         request.name(),
                         request.institutionName(),
-                        null,
+                        parseMask(request.mask()),
                         parseKind(request.kind()),
                         users.homeCurrency(userId),
                         null,
@@ -70,7 +83,15 @@ public class AccountService {
                         null,
                         null,
                         null,
-                        0);
+                        0,
+                        null,
+                        null,
+                        null,
+                        true,
+                        false,
+                        false,
+                        null,
+                        null);
         return DuplicateAccountMatcher.matches(candidate, accounts.findAll(userId)).stream()
                 .map(a -> new AccountMatch(a.id(), a.name()))
                 .toList();
@@ -82,6 +103,7 @@ public class AccountService {
     public AccountResponse createManual(UUID userId, CreateManualAccountRequest request) {
         checkName("name", request.name());
         checkName("institutionName", request.institutionName());
+        String mask = parseMask(request.mask());
         AccountKind kind = parseKind(request.kind());
         BigDecimal balance = parseMoney("balance", request.balance());
         if (kind != AccountKind.CASH && balance.signum() < 0) {
@@ -102,6 +124,7 @@ public class AccountService {
                         new NewManualAccount(
                                 request.name().strip(),
                                 blankToNull(request.institutionName()),
+                                mask,
                                 kind,
                                 users.homeCurrency(userId),
                                 apr,
@@ -129,6 +152,13 @@ public class AccountService {
         if (account.closedOn() != null) {
             throw new ApiException(ErrorCode.CONFLICT, "Closed accounts can't be changed.");
         }
+        if (account.source() == AccountSource.PROVIDER) {
+            return updateLinked(userId, account, request);
+        }
+        if (request.kind() != null) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT, "Only a linked account's type can be changed.");
+        }
         String name = account.name();
         if (request.name() != null) {
             if (request.name().isBlank()) {
@@ -138,6 +168,7 @@ public class AccountService {
             name = request.name().strip();
         }
         checkName("institutionName", request.institutionName());
+        String mask = request.mask() == null ? account.mask() : parseMask(request.mask());
         BigDecimal apr = request.apr() == null ? account.apr() : parseApr(request.apr());
         if (account.kind() == AccountKind.DEBT
                 && account.source() == AccountSource.MANUAL
@@ -151,6 +182,7 @@ public class AccountService {
                 request.institutionName() == null
                         ? account.institutionName()
                         : blankToNull(request.institutionName()),
+                mask,
                 apr,
                 request.minimumPayment() == null
                         ? account.minimumPayment()
@@ -160,6 +192,70 @@ public class AccountService {
                         : parseReminder(request.updateReminder()),
                 request.hidden() == null ? account.hidden() : request.hidden());
         return respond(userId, id);
+    }
+
+    /** A linked account's other fields come from the bank, so only these four can change. */
+    private AccountResponse updateLinked(UUID userId, Account account, UpdateAccountRequest r) {
+        if (r.institutionName() != null
+                || r.mask() != null
+                || r.minimumPayment() != null
+                || r.updateReminder() != null) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    "A linked account's details come from the bank and can't be changed.");
+        }
+        String name = account.name();
+        if (r.name() != null) {
+            if (r.name().isBlank()) {
+                throw ApiException.invalidField("name", "Name can't be blank.");
+            }
+            checkName("name", r.name());
+            name = r.name().strip();
+        }
+        AccountKind kind = r.kind() == null ? null : parseKind(r.kind());
+        accounts.update(
+                userId,
+                account.id(),
+                name,
+                account.institutionName(),
+                account.mask(),
+                r.apr() == null ? account.apr() : parseApr(r.apr()),
+                account.minimumPayment(),
+                account.updateReminder(),
+                r.hidden() == null ? account.hidden() : r.hidden());
+        if (kind != null) {
+            // Marks the kind as the owner's, so the next sync keeps it.
+            accounts.setKindByOwner(userId, account.id(), kind);
+        }
+        return respond(userId, account.id());
+    }
+
+    /**
+     * Answers "is this the same as …?". Null clears the question so the account counts; a manual
+     * account's id folds the linked account into it, and the manual account is what's left.
+     */
+    @Transactional
+    public AccountResponse sameAs(UUID userId, UUID id, SameAsRequest request) {
+        Account linked = find(userId, id);
+        if (request.manualAccountId() == null) {
+            accounts.setPossibleDuplicateOf(userId, id, null);
+            return respond(userId, id);
+        }
+        Account manual = find(userId, request.manualAccountId());
+        if (linked.kind() != manual.kind()) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT, "Only accounts of the same type can be merged.");
+        }
+        if (!linked.currency().equals(manual.currency())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT, "Only accounts in the same currency can be merged.");
+        }
+        if (linked.closedOn() != null || manual.closedOn() != null) {
+            throw new ApiException(ErrorCode.CONFLICT, "Closed accounts can't be merged.");
+        }
+        // Throws conflict unless id is linked and the other is manual.
+        merge.mergeLinkedIntoManual(userId, id, manual.id());
+        return respond(userId, manual.id());
     }
 
     @Transactional
@@ -174,14 +270,24 @@ public class AccountService {
 
     @Transactional
     public AccountResponse reopen(UUID userId, UUID id) {
-        find(userId, id);
-        accounts.setClosedOn(userId, id, null);
+        Account account = find(userId, id);
+        if (account.closedByProvider()) {
+            // The bank no longer sends it, so it carries on as hand-entered with its last balance.
+            accounts.convertToManual(userId, id);
+        } else {
+            accounts.setClosedOn(userId, id, null);
+        }
         return respond(userId, id);
     }
 
     @Transactional
     public void delete(UUID userId, UUID id) {
         Account account = find(userId, id);
+        if (account.source() == AccountSource.PROVIDER) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    "A linked account can't be deleted. Hide it or disconnect its bank instead.");
+        }
         if (!canDelete(account)) {
             throw new ApiException(
                     ErrorCode.CONFLICT, "An account with balance history can't be deleted.");
@@ -208,8 +314,9 @@ public class AccountService {
         }
     }
 
+    // A linked account would come back at the next sync without its history, so it never can.
     private static boolean canDelete(Account account) {
-        return account.snapshotCount() <= 1;
+        return account.source() != AccountSource.PROVIDER && account.snapshotCount() <= 1;
     }
 
     private static AccountResponse toResponse(Account a, LocalDate today) {
@@ -218,6 +325,7 @@ public class AccountService {
                 lower(a.source()),
                 a.name(),
                 a.institutionName(),
+                a.mask(),
                 lower(a.kind()),
                 a.currency(),
                 money(a.balance()),
@@ -228,7 +336,15 @@ public class AccountService {
                 a.hidden(),
                 a.closedOn(),
                 UpdateReminders.needsUpdate(a, today),
-                canDelete(a));
+                canDelete(a),
+                a.connectionId(),
+                a.connectionStatus(),
+                a.kindConfirmed(),
+                a.possibleDuplicateOf() == null
+                        ? null
+                        : new AccountMatch(a.possibleDuplicateOf(), a.possibleDuplicateName()),
+                a.closedByProvider(),
+                AccountHealth.needsApr(a));
     }
 
     private static String lower(Enum<?> value) {
@@ -260,6 +376,20 @@ public class AccountService {
         if (value.chars().anyMatch(Character::isISOControl)) {
             throw ApiException.invalidField(field, "Remove the control characters.");
         }
+    }
+
+    private static final Pattern MANUAL_MASK = Pattern.compile("\\d{4}");
+
+    /** A manual account's mask is the last 4 digits the user typed; blank means none. */
+    private static String parseMask(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String stripped = text.strip();
+        if (!MANUAL_MASK.matcher(stripped).matches()) {
+            throw ApiException.invalidField("mask", "Enter exactly 4 digits.");
+        }
+        return stripped;
     }
 
     private static AccountKind parseKind(String value) {

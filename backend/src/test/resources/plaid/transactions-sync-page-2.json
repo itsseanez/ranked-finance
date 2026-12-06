@@ -1,0 +1,25 @@
+{
+  "added": [
+    {
+      "transaction_id": "tx-page2-a",
+      "account_id": "acc-checking",
+      "amount": 12.34,
+      "iso_currency_code": "USD",
+      "unofficial_currency_code": null,
+      "date": "2026-12-01",
+      "authorized_date": "2026-11-30",
+      "pending": false,
+      "pending_transaction_id": null,
+      "name": "MADE UP STORE tx-page2-a",
+      "merchant_name": "Made Up Store",
+      "personal_finance_category": { "primary": "GENERAL_MERCHANDISE", "detailed": "GENERAL_MERCHANDISE_OTHER" }
+    }
+  ],
+  "modified": [],
+  "removed": [{ "transaction_id": "tx-gone", "account_id": "acc-checking" }],
+  "has_more": false,
+  "next_cursor": "cursor-after-page-2",
+  "transactions_update_status": "HISTORICAL_UPDATE_COMPLETE",
+  "accounts": [],
+  "request_id": "req-sync"
+}

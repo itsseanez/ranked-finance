@@ -1,0 +1,19 @@
+{
+  "accounts": [
+    {
+      "account_id": "acc-crypto",
+      "name": "Coin Wallet",
+      "mask": "5555",
+      "type": "investment",
+      "subtype": "crypto exchange",
+      "balances": {
+        "current": 0.0625,
+        "available": null,
+        "limit": null,
+        "iso_currency_code": null,
+        "unofficial_currency_code": "BTC"
+      }
+    }
+  ],
+  "request_id": "req-accounts-3"
+}

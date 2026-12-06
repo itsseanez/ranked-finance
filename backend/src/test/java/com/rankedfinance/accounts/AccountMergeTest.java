@@ -1,0 +1,275 @@
+package com.rankedfinance.accounts;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.errors.ApiException;
+import com.rankedfinance.sync.ConnectionRepository;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+@JdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({
+    TestcontainersConfiguration.class,
+    AccountMerge.class,
+    AccountRepository.class,
+    ConnectionRepository.class,
+    UserRepository.class
+})
+class AccountMergeTest {
+
+    @Autowired AccountMerge merge;
+    @Autowired AccountRepository accounts;
+    @Autowired ConnectionRepository connections;
+    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
+
+    UUID owner;
+    UUID connectionId;
+
+    @BeforeEach
+    void setUp() {
+        owner = TestOwner.create(users);
+        connectionId =
+                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+    }
+
+    private UUID manual(AccountKind kind, BigDecimal apr) {
+        return accounts.insertManual(
+                owner,
+                new NewManualAccount(
+                        "My Card",
+                        "Hand Typed",
+                        null,
+                        kind,
+                        "USD",
+                        apr,
+                        null,
+                        UpdateReminder.NEVER));
+    }
+
+    private UUID linked(AccountKind kind, BigDecimal apr) {
+        return accounts.insertLinked(
+                owner,
+                new NewLinkedAccount(
+                        connectionId,
+                        "acc-1",
+                        "Plaid Card",
+                        "Bank",
+                        "1234",
+                        "credit",
+                        "credit card",
+                        kind,
+                        true,
+                        "USD",
+                        apr,
+                        new BigDecimal("35.00"),
+                        null,
+                        null,
+                        null,
+                        null));
+    }
+
+    private int count(String sql, UUID id) {
+        return jdbc.sql(sql).param("id", id).query(Integer.class).single();
+    }
+
+    @Test
+    void mergeKeepsTheManualAccountsIdAndHistory() {
+        UUID manual = manual(AccountKind.CASH, null);
+        accounts.upsertSnapshot(owner, manual, LocalDate.of(2026, 11, 1), new BigDecimal("10.00"));
+        accounts.upsertSnapshot(owner, manual, LocalDate.of(2026, 11, 20), new BigDecimal("20.00"));
+        UUID linked = linked(AccountKind.CASH, null);
+        accounts.upsertSnapshot(owner, linked, LocalDate.of(2026, 12, 5), new BigDecimal("30.00"));
+
+        merge.mergeLinkedIntoManual(owner, linked, manual);
+
+        assertThat(count("select count(*) from balance_snapshots where account_id = :id", manual))
+                .isEqualTo(3);
+        Account merged = accounts.findById(owner, manual).orElseThrow();
+        assertThat(merged.source()).isEqualTo(AccountSource.PROVIDER);
+        assertThat(merged.name()).isEqualTo("My Card");
+        assertThat(merged.connectionId()).isEqualTo(connectionId);
+        assertThat(merged.providerAccountId()).isEqualTo("acc-1");
+        assertThat(merged.mask()).isEqualTo("1234");
+        assertThat(merged.possibleDuplicateOf()).isNull();
+        assertThat(accounts.findById(owner, linked)).isEmpty();
+    }
+
+    @Test
+    void linkedBalanceWinsOnTheSameDay() {
+        UUID manual = manual(AccountKind.CASH, null);
+        LocalDate day = LocalDate.of(2026, 12, 5);
+        accounts.upsertSnapshot(owner, manual, day, new BigDecimal("10.00"));
+        UUID linked = linked(AccountKind.CASH, null);
+        accounts.upsertSnapshot(owner, linked, day, new BigDecimal("99.00"));
+
+        merge.mergeLinkedIntoManual(owner, linked, manual);
+
+        assertThat(count("select count(*) from balance_snapshots where account_id = :id", manual))
+                .isEqualTo(1);
+        assertThat(accounts.findById(owner, manual).orElseThrow().balance())
+                .isEqualByComparingTo("99.00");
+    }
+
+    @Test
+    void transactionsMoveToTheManualAccount() {
+        UUID manual = manual(AccountKind.CASH, null);
+        UUID linked = linked(AccountKind.CASH, null);
+        jdbc.sql(
+                        """
+                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                                                  date, amount, currency, pending, description)
+                        values (:tid, :userId, :accountId, 't1', '2026-12-01', 5.00, 'USD', false, 'x')
+                        """)
+                .param("tid", UUID.randomUUID())
+                .param("userId", owner)
+                .param("accountId", linked)
+                .update();
+
+        merge.mergeLinkedIntoManual(owner, linked, manual);
+
+        assertThat(count("select count(*) from transactions where account_id = :id", manual))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void typedAprIsKeptWhenTheLinkedAccountHasNone() {
+        UUID manual = manual(AccountKind.DEBT, new BigDecimal("19.990"));
+        UUID linked = linked(AccountKind.DEBT, null);
+
+        merge.mergeLinkedIntoManual(owner, linked, manual);
+
+        Account merged = accounts.findById(owner, manual).orElseThrow();
+        assertThat(merged.apr()).isEqualByComparingTo("19.99");
+        assertThat(merged.minimumPayment()).isEqualByComparingTo("35.00");
+    }
+
+    @Test
+    void linkedAprReplacesTheTypedOne() {
+        UUID manual = manual(AccountKind.DEBT, new BigDecimal("19.990"));
+        UUID linked = linked(AccountKind.DEBT, new BigDecimal("24.500"));
+
+        merge.mergeLinkedIntoManual(owner, linked, manual);
+
+        assertThat(accounts.findById(owner, manual).orElseThrow().apr())
+                .isEqualByComparingTo("24.50");
+    }
+
+    // A manual account with no last 4 matches every linked account of its kind at that bank. Once
+    // one of them is merged in, the account is linked, so the other questions could only fail.
+    @Test
+    void mergeClearsTheOtherQuestionsAboutTheSameManualAccount() {
+        UUID manual = manual(AccountKind.CASH, null);
+        UUID linked = linked(AccountKind.CASH, null);
+        UUID otherLinked =
+                accounts.insertLinked(
+                        owner,
+                        new NewLinkedAccount(
+                                connectionId,
+                                "acc-2",
+                                "Plaid Savings",
+                                "Bank",
+                                "5678",
+                                "depository",
+                                "savings",
+                                AccountKind.CASH,
+                                true,
+                                "USD",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                manual));
+        accounts.setPossibleDuplicateOf(owner, linked, manual);
+
+        merge.mergeLinkedIntoManual(owner, linked, manual);
+
+        assertThat(accounts.findById(owner, otherLinked).orElseThrow().possibleDuplicateOf())
+                .isNull();
+    }
+
+    @Test
+    void selfMergeIsRejectedAndKeepsTheAccount() {
+        UUID linked = linked(AccountKind.CASH, null);
+        accounts.upsertSnapshot(owner, linked, LocalDate.of(2026, 12, 5), new BigDecimal("30.00"));
+
+        assertThatThrownBy(() -> merge.mergeLinkedIntoManual(owner, linked, linked))
+                .isInstanceOf(ApiException.class);
+
+        assertThat(accounts.findById(owner, linked)).isPresent();
+        assertThat(count("select count(*) from balance_snapshots where account_id = :id", linked))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void anAccountInAnotherCurrencyIsRejected() {
+        UUID linked = linked(AccountKind.CASH, null);
+        UUID cad =
+                accounts.insertManual(
+                        owner,
+                        new NewManualAccount(
+                                "Loonie Checking",
+                                "Hand Typed",
+                                null,
+                                AccountKind.CASH,
+                                "CAD",
+                                null,
+                                null,
+                                UpdateReminder.NEVER));
+
+        assertThatThrownBy(() -> merge.mergeLinkedIntoManual(owner, linked, cad))
+                .isInstanceOf(ApiException.class);
+
+        assertThat(accounts.findById(owner, linked)).isPresent();
+        assertThat(accounts.findById(owner, cad).orElseThrow().source())
+                .isEqualTo(AccountSource.MANUAL);
+    }
+
+    @Test
+    void aProviderAccountAsTheTargetIsRejected() {
+        UUID linked = linked(AccountKind.CASH, null);
+        UUID otherConnection =
+                connections.insert(owner, "plaid", "item-2", "ins_2", "Bank 2", new byte[] {1});
+        UUID target =
+                accounts.insertLinked(
+                        owner,
+                        new NewLinkedAccount(
+                                otherConnection,
+                                "acc-2",
+                                "Other",
+                                "Bank 2",
+                                "9999",
+                                "depository",
+                                "checking",
+                                AccountKind.CASH,
+                                true,
+                                "USD",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null));
+
+        assertThatThrownBy(() -> merge.mergeLinkedIntoManual(owner, linked, target))
+                .isInstanceOf(ApiException.class);
+
+        assertThat(accounts.findById(owner, target).orElseThrow().providerAccountId())
+                .isEqualTo("acc-2");
+        assertThat(accounts.findById(owner, linked)).isPresent();
+    }
+}

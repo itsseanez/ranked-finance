@@ -25,6 +25,7 @@ import org.springframework.security.web.context.RequestAttributeSecurityContextR
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.webauthn.api.PublicKeyCredentialRpEntity;
 import org.springframework.security.web.webauthn.authentication.WebAuthnAuthenticationFilter;
 import org.springframework.security.web.webauthn.authentication.WebAuthnAuthenticationProvider;
@@ -39,6 +40,8 @@ import org.springframework.security.web.webauthn.management.Webauthn4JRelyingPar
  */
 @Configuration
 public class SecurityConfig {
+
+    private static final String WEBHOOK_PATH = "/api/v1/webhooks/plaid";
 
     @Bean
     SecurityFilterChain securityFilterChain(
@@ -57,6 +60,9 @@ public class SecurityConfig {
                         authorize ->
                                 authorize
                                         .requestMatchers(HttpMethod.POST, "/api/v1/setup")
+                                        .permitAll()
+                                        // Plaid calls this with a signed body, not a session.
+                                        .requestMatchers(HttpMethod.POST, WEBHOOK_PATH)
                                         .permitAll()
                                         .requestMatchers("/actuator/health")
                                         .permitAll()
@@ -93,7 +99,14 @@ public class SecurityConfig {
                 // before it.
                 .addFilterAfter(lastPasskeyGuard.filter(), AuthorizationFilter.class)
                 // The SPA reads the XSRF-TOKEN cookie and sends it back in the X-XSRF-TOKEN header.
-                .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens))
+                .csrf(
+                        csrf ->
+                                csrf.spa()
+                                        .csrfTokenRepository(csrfTokens)
+                                        // The signature stands in for the token; this path only.
+                                        .ignoringRequestMatchers(
+                                                PathPatternRequestMatcher.withDefaults()
+                                                        .matcher(HttpMethod.POST, WEBHOOK_PATH)))
                 .securityContext(context -> context.securityContextRepository(securityContexts))
                 // Every 401 and 403 is a problem detail with a code; the CSRF filter uses the same
                 // access-denied handler.

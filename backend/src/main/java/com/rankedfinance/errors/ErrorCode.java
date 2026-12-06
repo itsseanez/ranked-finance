@@ -20,7 +20,12 @@ public enum ErrorCode {
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error"),
     // Shipped in 0.1.0, so kept (codes are never removed).
     LAST_PASSKEY(HttpStatus.CONFLICT, "last_passkey"),
-    OWNER_MISMATCH(HttpStatus.CONFLICT, "owner_mismatch");
+    OWNER_MISMATCH(HttpStatus.CONFLICT, "owner_mismatch"),
+    PROVIDER_NOT_CONFIGURED(HttpStatus.NOT_FOUND, "provider_not_configured"),
+    CONNECTION_LIMIT_REACHED(HttpStatus.CONFLICT, "connection_limit_reached"),
+    DUPLICATE_CONNECTION(HttpStatus.CONFLICT, "duplicate_connection"),
+    PROVIDER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "provider_unavailable"),
+    LINK_FAILED(HttpStatus.BAD_GATEWAY, "link_failed");
 
     private final HttpStatus status;
     private final String code;

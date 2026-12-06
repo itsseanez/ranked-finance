@@ -3,6 +3,7 @@ import { SettingsAccountsPage } from "@/app/pages/SettingsAccountsPage";
 import { AppShell } from "@/app/shell/AppShell";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RequireAuth } from "@/features/auth/RequireAuth";
+import { PlaidOAuthPage } from "@/features/connections/PlaidOAuthPage";
 import { HomePage } from "@/features/home/HomePage";
 import { MoneyPage } from "@/features/money/MoneyPage";
 import { NotificationsPage } from "@/features/notifications/NotificationsPage";
@@ -24,6 +25,8 @@ export const routes: RouteObject[] = [
       { path: "ranks", element: <RanksPage /> },
       { path: "settings", element: <SettingsAccountsPage /> },
       { path: "notifications", element: <NotificationsPage /> },
+      // An OAuth bank returns here (PLAID_REDIRECT_URI) to finish linking.
+      { path: "plaid/oauth", element: <PlaidOAuthPage /> },
     ],
   },
 ];

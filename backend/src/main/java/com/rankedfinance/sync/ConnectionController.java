@@ -1,0 +1,68 @@
+package com.rankedfinance.sync;
+
+import com.rankedfinance.errors.ApiException;
+import com.rankedfinance.user.CurrentUser;
+import jakarta.validation.Valid;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Bank connections: link, repair, and remove. Owner only and CSRF-protected (SecurityConfig). */
+@RestController
+@RequestMapping("/api/v1/connections")
+class ConnectionController {
+
+    private final ConnectionService service;
+
+    ConnectionController(ConnectionService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    ConnectionsResponse list(CurrentUser user) {
+        return service.list(user.id());
+    }
+
+    @PostMapping("/link-token")
+    LinkTokenResponse newLinkToken(CurrentUser user) {
+        return service.newLinkToken(user.id());
+    }
+
+    @PostMapping("/{id}/link-token")
+    LinkTokenResponse linkToken(
+            CurrentUser user, @PathVariable UUID id, @RequestBody LinkTokenRequest r) {
+        return service.linkToken(user.id(), id, r);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    LinkedConnectionResponse exchange(CurrentUser user, @Valid @RequestBody ExchangeRequest r) {
+        return service.exchange(user.id(), r);
+    }
+
+    @PostMapping("/{id}/reconnected")
+    ConnectionResponse reconnected(CurrentUser user, @PathVariable UUID id) {
+        return service.reconnected(user.id(), id);
+    }
+
+    /** {@code accounts=keep} (the default) keeps them as manual; {@code close} also closes them. */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void disconnect(
+            CurrentUser user,
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "keep") String accounts) {
+        if (!"keep".equals(accounts) && !"close".equals(accounts)) {
+            throw ApiException.invalidField("accounts", "Use keep or close.");
+        }
+        service.disconnect(user.id(), id, "close".equals(accounts));
+    }
+}

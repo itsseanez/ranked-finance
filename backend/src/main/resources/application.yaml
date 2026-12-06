@@ -20,6 +20,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true # every API error uses the RFC 9457 JSON shape (type, title, status, detail)
+  http:
+    clients:
+      # Outgoing HTTP calls (Plaid) give up instead of hanging a sync or a request.
+      connect-timeout: 10s
+      read-timeout: 30s
 
 server:
   servlet:
@@ -39,6 +44,18 @@ app:
   encryption:
     key: ${ENCRYPTION_KEY:} # base64 for 32 bytes (openssl rand -base64 32); encrypts provider tokens (ADR 0016)
     key-version: ${ENCRYPTION_KEY_VERSION:1}
+  plaid:
+    # Plaid is off unless this and PLAID_SECRET are set; then PLAID_WEBHOOK_URL and ENCRYPTION_KEY are required.
+    client-id: ${PLAID_CLIENT_ID:}
+    secret: ${PLAID_SECRET:} # never logged; sent to Plaid in a header only
+    env: ${PLAID_ENV:sandbox} # sandbox or production
+    allow-production: ${PLAID_ALLOW_PRODUCTION:false} # PLAID_ENV=production refuses to start without it
+    webhook-url: ${PLAID_WEBHOOK_URL:} # public URL Plaid posts to, ending in /api/v1/webhooks/plaid
+    redirect-uri: ${PLAID_REDIRECT_URI:} # optional; OAuth banks return here (register it with Plaid)
+    item-limit: ${PLAID_ITEM_LIMIT:} # optional cap on bank connections (Plaid's Trial plan allows 10)
+  sync:
+    # Runs queued sync jobs and the hourly catch-up (ADR 0020). Tests set it to false and call the worker themselves.
+    worker-enabled: true
   webauthn:
     rp-id: ${WEBAUTHN_RP_ID:localhost} # the domain passkeys are tied to; every install sets its own
     origins: ${WEBAUTHN_ORIGINS:http://localhost:5173,http://localhost:8080}

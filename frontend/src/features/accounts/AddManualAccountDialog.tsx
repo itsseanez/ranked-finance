@@ -7,16 +7,15 @@ import {
   type AccountMatch,
   type CreateManualAccount,
 } from "@/features/accounts/api";
-import { Field, FormError } from "@/features/accounts/Field";
+import { Field, FormError } from "@/components/Field";
 import {
-  cleanApr,
   inputClass,
-  KINDS,
   primaryButton,
-  REMINDERS,
   secondaryButton,
-} from "@/features/accounts/form";
-import { Modal } from "@/features/accounts/Modal";
+} from "@/components/styles";
+import { cleanApr, REMINDERS } from "@/features/accounts/form";
+import { KINDS } from "@/lib/account-kinds";
+import { Modal } from "@/components/Modal";
 import { text } from "@/features/accounts/text";
 import { messageFor } from "@/lib/errors";
 import { parseMoneyInput } from "@/lib/money";
@@ -32,6 +31,7 @@ export function AddManualAccountDialog({ onClose }: { onClose: () => void }) {
   const [institution, setInstitution] = useState("");
   const [kind, setKind] = useState("cash");
   const [balance, setBalance] = useState("");
+  const [mask, setMask] = useState("");
   const [apr, setApr] = useState("");
   const [minimumPayment, setMinimumPayment] = useState("");
   const [reminder, setReminder] = useState("monthly");
@@ -80,6 +80,7 @@ export function AddManualAccountDialog({ onClose }: { onClose: () => void }) {
     return {
       name: name.trim(),
       institutionName: institution.trim() || undefined,
+      mask: mask.trim() || undefined,
       kind,
       balance: amount,
       apr: isDebt ? cleanApr(apr) : undefined,
@@ -185,6 +186,23 @@ export function AddManualAccountDialog({ onClose }: { onClose: () => void }) {
               className={inputClass}
               value={institution}
               onChange={(e) => setInstitution(e.target.value)}
+              autoComplete="off"
+            />
+          )}
+        </Field>
+        <Field
+          label={text.form.last4}
+          hint={text.form.last4Hint}
+          error={errors.mask}
+        >
+          {(props) => (
+            <input
+              {...props}
+              className={inputClass}
+              value={mask}
+              onChange={(e) => setMask(e.target.value)}
+              inputMode="numeric"
+              maxLength={4}
               autoComplete="off"
             />
           )}

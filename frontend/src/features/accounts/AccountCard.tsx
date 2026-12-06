@@ -1,8 +1,12 @@
 import { Eye, EyeOff, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { FormError } from "@/components/Field";
+import { KindSelect } from "@/components/KindSelect";
+import { badge, smallButton } from "@/components/styles";
 import { AccountMenu, type MenuAction } from "@/features/accounts/AccountMenu";
 import {
   useReopenAccount,
+  useSameAs,
   useUpdateAccount,
   type Account,
   type AccountGroup,
@@ -10,7 +14,6 @@ import {
 import { CloseAccountDialog } from "@/features/accounts/CloseAccountDialog";
 import { DeleteAccountDialog } from "@/features/accounts/DeleteAccountDialog";
 import { EditAccountDialog } from "@/features/accounts/EditAccountDialog";
-import { FormError } from "@/features/accounts/Field";
 import { ManualBalanceForm } from "@/features/accounts/ManualBalanceForm";
 import { text } from "@/features/accounts/text";
 import { messageFor } from "@/lib/errors";
@@ -68,14 +71,18 @@ function menuActions(account: Account): MenuAction[] {
           account.hidden ? "unhide" : "hide",
           "markClosed",
         ];
-  if (account.canDelete) actions.push("delete");
+  // A linked account is hidden or disconnected instead: deleting it would only bring it back at
+  // the next sync without its history.
+  if (account.canDelete && account.source !== "provider")
+    actions.push("delete");
   return actions;
 }
 
-const badge =
-  "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium";
+type Dialog = "rename" | "editDetails" | "apr" | "markClosed" | "delete" | null;
 
-type Dialog = "rename" | "editDetails" | "markClosed" | "delete" | null;
+/** The kind select inside a warning pill, for a kind the bank's data didn't settle. */
+const confirmTypeSelect =
+  "h-8 rounded-full border border-warn bg-card px-3 text-xs font-medium text-warn focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 function AccountRow({
   account,
@@ -87,13 +94,20 @@ function AccountRow({
   showUpdatedLine: boolean;
 }) {
   const [dialog, setDialog] = useState<Dialog>(null);
+  const reopenHintId = useId();
+  const questionId = useId();
   const update = useUpdateAccount();
   const reopen = useReopenAccount();
+  const sameAs = useSameAs();
   const name = account.name ?? "";
   const closed = account.closedOn != null;
   const hidden = account.hidden === true;
   const editable = account.source === "manual" && !closed;
-  const error = update.error ?? reopen.error;
+  const duplicate = closed ? undefined : account.possibleDuplicate;
+  const error = update.error ?? reopen.error ?? sameAs.error;
+
+  const answerSame = (manualAccountId: string | null) =>
+    account.id && sameAs.mutate({ id: account.id, manualAccountId });
 
   const setHidden = (value: boolean) =>
     account.id && update.mutate({ id: account.id, changes: { hidden: value } });
@@ -129,8 +143,34 @@ function AccountRow({
           )}
           {closed && account.closedOn && (
             <span className={`${badge} border-line bg-card text-ink/70`}>
-              {text.card.closed(formatDate(account.closedOn))}
+              {account.closedByProvider
+                ? text.card.closedByBank(formatDate(account.closedOn))
+                : text.card.closed(formatDate(account.closedOn))}
             </span>
+          )}
+          {account.kindConfirmed === false && !closed && (
+            <KindSelect
+              aria-label={text.card.confirmTypeFor(name)}
+              className={confirmTypeSelect}
+              value={account.kind ?? ""}
+              placeholder={text.card.confirmType}
+              disabled={update.isPending}
+              onChange={(kind) =>
+                account.id &&
+                update.mutate({ id: account.id, changes: { kind } })
+              }
+            />
+          )}
+          {account.needsApr && !closed && (
+            <button
+              type="button"
+              aria-label={text.card.enterAprFor(name)}
+              onClick={() => setDialog("apr")}
+              className={`${badge} border-warn bg-card text-warn hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
+            >
+              <TriangleAlert className="size-3" aria-hidden />
+              {text.card.enterApr}
+            </button>
           )}
           {account.needsUpdate && !closed && !hidden && (
             <span className={`${badge} border-warn bg-card text-warn`}>
@@ -141,6 +181,48 @@ function AccountRow({
         </div>
         {showUpdatedLine && (
           <p className="text-[13px] text-ink/70">{updatedLine(account)}</p>
+        )}
+        {duplicate && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span id={questionId} className="text-[13px] font-medium text-warn">
+              {text.card.sameQuestion(duplicate.name ?? "")}
+            </span>
+            <button
+              type="button"
+              className={smallButton}
+              disabled={sameAs.isPending}
+              aria-describedby={questionId}
+              onClick={() => answerSame(duplicate.id ?? null)}
+            >
+              {text.card.yes}
+            </button>
+            <button
+              type="button"
+              className={smallButton}
+              disabled={sameAs.isPending}
+              aria-describedby={questionId}
+              onClick={() => answerSame(null)}
+            >
+              {text.card.no}
+            </button>
+          </div>
+        )}
+        {account.closedByProvider && closed && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-label={text.card.reopenAccount(name)}
+              aria-describedby={reopenHintId}
+              className={smallButton}
+              disabled={reopen.isPending}
+              onClick={() => account.id && reopen.mutate(account.id)}
+            >
+              {text.card.reopen}
+            </button>
+            <p id={reopenHintId} className="text-[13px] text-ink/70">
+              {text.card.reopenHint}
+            </p>
+          </div>
         )}
       </div>
 
@@ -180,10 +262,18 @@ function AccountRow({
         </div>
       )}
 
-      {(dialog === "rename" || dialog === "editDetails") && (
+      {(dialog === "rename" ||
+        dialog === "editDetails" ||
+        dialog === "apr") && (
         <EditAccountDialog
           account={account}
-          mode={dialog === "rename" ? "rename" : "details"}
+          mode={
+            dialog === "rename"
+              ? "rename"
+              : dialog === "apr"
+                ? "apr"
+                : "details"
+          }
           onClose={() => setDialog(null)}
         />
       )}
@@ -197,6 +287,22 @@ function AccountRow({
         />
       )}
     </li>
+  );
+}
+
+/** A bank connection's account rows, for the connection's card on the settings page. */
+export function AccountRows({ accounts }: { accounts: Account[] }) {
+  return (
+    <ul className="mt-2">
+      {accounts.map((account) => (
+        <AccountRow
+          key={account.id}
+          account={account}
+          label={account.name ?? ""}
+          showUpdatedLine={false}
+        />
+      ))}
+    </ul>
   );
 }
 

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.sync.ConnectionRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -20,11 +21,17 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({TestcontainersConfiguration.class, AccountRepository.class, UserRepository.class})
+@Import({
+    TestcontainersConfiguration.class,
+    AccountRepository.class,
+    ConnectionRepository.class,
+    UserRepository.class
+})
 class AccountRepositoryTest {
 
     @Autowired AccountRepository accounts;
     @Autowired UserRepository users;
+    @Autowired ConnectionRepository connections;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -40,6 +47,7 @@ class AccountRepositoryTest {
                 new NewManualAccount(
                         "Checking",
                         "Credit Union",
+                        null,
                         AccountKind.CASH,
                         "USD",
                         null,
@@ -105,20 +113,21 @@ class AccountRepositoryTest {
         assertThat(account.snapshotCount()).isZero();
     }
 
+    private NewManualAccount withMask(String mask) {
+        return new NewManualAccount(
+                "Card", "Bank", mask, AccountKind.CASH, "USD", null, null, UpdateReminder.MONTHLY);
+    }
+
     @Test
-    void manualDebtWithoutAnAprIsRejected() {
-        assertThatThrownBy(
-                        () ->
-                                accounts.insertManual(
-                                        owner,
-                                        new NewManualAccount(
-                                                "Card",
-                                                null,
-                                                AccountKind.DEBT,
-                                                "USD",
-                                                null,
-                                                null,
-                                                UpdateReminder.MONTHLY)))
+    void letterMaskIsStored() {
+        UUID id = accounts.insertManual(owner, withMask("ab12"));
+
+        assertThat(accounts.findById(owner, id).orElseThrow().mask()).isEqualTo("ab12");
+    }
+
+    @Test
+    void fiveCharacterMaskIsRejected() {
+        assertThatThrownBy(() -> accounts.insertManual(owner, withMask("12345")))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -142,6 +151,7 @@ class AccountRepositoryTest {
                 id,
                 "Savings",
                 "Bank",
+                "4321",
                 new BigDecimal("4.250"),
                 new BigDecimal("25.00"),
                 UpdateReminder.NEVER,
@@ -151,6 +161,7 @@ class AccountRepositoryTest {
         Account account = accounts.findById(owner, id).orElseThrow();
         assertThat(account.name()).isEqualTo("Savings");
         assertThat(account.institutionName()).isEqualTo("Bank");
+        assertThat(account.mask()).isEqualTo("4321");
         assertThat(account.apr()).isEqualByComparingTo("4.25");
         assertThat(account.minimumPayment()).isEqualByComparingTo("25.00");
         assertThat(account.updateReminder()).isEqualTo(UpdateReminder.NEVER);
@@ -167,5 +178,153 @@ class AccountRepositoryTest {
 
         assertThat(accounts.findById(UUID.randomUUID(), id)).isEmpty();
         assertThat(accounts.findAll(UUID.randomUUID())).isEmpty();
+    }
+
+    private UUID linkedAccount(AccountKind kind, BigDecimal apr, UUID duplicateOf) {
+        UUID connectionId =
+                connections.insert(
+                        owner,
+                        "plaid",
+                        UUID.randomUUID().toString(),
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
+        return accounts.insertLinked(
+                owner,
+                new NewLinkedAccount(
+                        connectionId,
+                        "acc-" + UUID.randomUUID(),
+                        "Linked",
+                        "Bank",
+                        "1234",
+                        "depository",
+                        "checking",
+                        kind,
+                        true,
+                        "USD",
+                        apr,
+                        null,
+                        null,
+                        null,
+                        null,
+                        duplicateOf));
+    }
+
+    private int countedAccounts() {
+        return jdbc.sql("select count(*) from counted_accounts where user_id = :u")
+                .param("u", owner)
+                .query(Integer.class)
+                .single();
+    }
+
+    @Test
+    void possibleDuplicateIsLeftOutOfCountedAccounts() {
+        UUID manual = cashAccount();
+        UUID linked = linkedAccount(AccountKind.CASH, null, manual);
+
+        assertThat(countedAccounts()).isEqualTo(1);
+        Account shown = accounts.findById(owner, linked).orElseThrow();
+        assertThat(shown.possibleDuplicateOf()).isEqualTo(manual);
+        assertThat(shown.possibleDuplicateName()).isEqualTo("Checking");
+        assertThat(shown.connectionStatus()).isEqualTo("active");
+    }
+
+    @Test
+    void clearingThePossibleDuplicateCountsIt() {
+        UUID manual = cashAccount();
+        UUID linked = linkedAccount(AccountKind.CASH, null, manual);
+
+        accounts.setPossibleDuplicateOf(owner, linked, null);
+
+        assertThat(countedAccounts()).isEqualTo(2);
+        assertThat(accounts.findById(owner, linked).orElseThrow().possibleDuplicateOf()).isNull();
+    }
+
+    @Test
+    void convertToManualKeepsTheBalanceAndHistory() {
+        UUID linked = linkedAccount(AccountKind.CASH, null, null);
+        accounts.upsertSnapshot(owner, linked, LocalDate.of(2026, 11, 1), new BigDecimal("5.00"));
+        accounts.upsertSnapshot(owner, linked, LocalDate.of(2026, 11, 2), new BigDecimal("7.00"));
+        accounts.closeByProvider(owner, linked, LocalDate.of(2026, 11, 3));
+        Account closed = accounts.findById(owner, linked).orElseThrow();
+        assertThat(closed.closedByProvider()).isTrue();
+        assertThat(closed.closedOn()).isEqualTo(LocalDate.of(2026, 11, 3));
+
+        accounts.convertToManual(owner, linked);
+
+        Account manual = accounts.findById(owner, linked).orElseThrow();
+        assertThat(manual.source()).isEqualTo(AccountSource.MANUAL);
+        assertThat(manual.connectionId()).isNull();
+        assertThat(manual.providerAccountId()).isNull();
+        assertThat(manual.closedOn()).isNull();
+        assertThat(manual.closedByProvider()).isFalse();
+        assertThat(manual.updateReminder()).isEqualTo(UpdateReminder.MONTHLY);
+        assertThat(manual.balance()).isEqualByComparingTo("7.00");
+        assertThat(manual.snapshotCount()).isEqualTo(2);
+    }
+
+    // Otherwise the converted account would stay out of counted_accounts with no question left to
+    // answer.
+    @Test
+    void convertToManualClearsThePossibleDuplicate() {
+        UUID manual = cashAccount();
+        UUID linked = linkedAccount(AccountKind.CASH, null, manual);
+
+        accounts.convertToManual(owner, linked);
+
+        assertThat(accounts.findById(owner, linked).orElseThrow().possibleDuplicateOf()).isNull();
+        assertThat(countedAccounts()).isEqualTo(2);
+    }
+
+    // Ruling R2: a linked debt account may have no APR, and still converts to manual.
+    @Test
+    void convertToManualWorksOnALinkedDebtAccountWithNoApr() {
+        UUID linked = linkedAccount(AccountKind.DEBT, null, null);
+
+        accounts.convertToManual(owner, linked);
+
+        Account manual = accounts.findById(owner, linked).orElseThrow();
+        assertThat(manual.source()).isEqualTo(AccountSource.MANUAL);
+        assertThat(manual.apr()).isNull();
+    }
+
+    @Test
+    void reopenAndOwnerKindAndLinkedUpdate() {
+        UUID linked = linkedAccount(AccountKind.CASH, null, null);
+        accounts.closeByProvider(owner, linked, LocalDate.of(2026, 11, 3));
+        accounts.reopenByProvider(owner, linked);
+        Account reopened = accounts.findById(owner, linked).orElseThrow();
+        assertThat(reopened.closedOn()).isNull();
+        assertThat(reopened.closedByProvider()).isFalse();
+
+        accounts.setKindByOwner(owner, linked, AccountKind.INVESTMENT);
+        accounts.updateLinked(
+                owner,
+                linked,
+                new LinkedAccountUpdate(
+                        "9876", "depository", "savings", null, null, null, null, null, null, null));
+
+        Account a = accounts.findById(owner, linked).orElseThrow();
+        assertThat(a.kind()).isEqualTo(AccountKind.INVESTMENT);
+        assertThat(a.kindSetByOwner()).isTrue();
+        assertThat(a.kindConfirmed()).isTrue();
+        assertThat(a.mask()).isEqualTo("9876");
+        assertThat(accounts.findByConnection(owner, a.connectionId())).hasSize(1);
+        assertThat(accounts.findByProviderAccount(owner, a.connectionId(), a.providerAccountId()))
+                .isPresent();
+    }
+
+    @Test
+    void connectionFlagsSkipRemovedConnections() {
+        UUID linked = linkedAccount(AccountKind.CASH, null, null);
+        UUID connectionId = accounts.findById(owner, linked).orElseThrow().connectionId();
+        connections.setDisconnectAt(owner, connectionId, java.time.Instant.now().plusSeconds(3600));
+        connections.setNewAccountsAvailable(owner, connectionId, true);
+
+        assertThat(accounts.connectionFlags(owner))
+                .containsExactly(new ConnectionFlags("active", true, true));
+
+        connections.setStatus(owner, connectionId, "removed");
+        assertThat(accounts.connectionFlags(owner)).isEmpty();
     }
 }

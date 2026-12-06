@@ -1,0 +1,51 @@
+{
+  "accounts": [
+    {
+      "account_id": "acc-checking",
+      "name": "Everyday Checking",
+      "official_name": "Made Up Everyday Checking",
+      "mask": "0042",
+      "type": "depository",
+      "subtype": "checking",
+      "balances": {
+        "current": 1250.4071,
+        "available": 1200.00,
+        "limit": null,
+        "iso_currency_code": "USD",
+        "unofficial_currency_code": null
+      }
+    },
+    {
+      "account_id": "acc-card",
+      "name": "Rewards Card",
+      "official_name": null,
+      "mask": "9001",
+      "type": "credit",
+      "subtype": "credit card",
+      "balances": {
+        "current": 410.27,
+        "available": 1589.73,
+        "limit": 2000,
+        "iso_currency_code": "USD",
+        "unofficial_currency_code": null
+      }
+    },
+    {
+      "account_id": "acc-student",
+      "name": "Student Loan",
+      "official_name": null,
+      "mask": "7777",
+      "type": "loan",
+      "subtype": "student",
+      "balances": {
+        "current": 8100.5,
+        "available": null,
+        "limit": null,
+        "iso_currency_code": "USD",
+        "unofficial_currency_code": null
+      }
+    }
+  ],
+  "item": { "item_id": "item-made-up-1", "institution_id": "ins_109508" },
+  "request_id": "req-accounts-1"
+}
