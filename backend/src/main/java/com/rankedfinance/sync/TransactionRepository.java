@@ -17,7 +17,10 @@ public class TransactionRepository {
         this.jdbcClient = jdbcClient;
     }
 
-    /** Replaying the same provider id updates the row in place, so a re-sync never duplicates. */
+    /**
+     * Replaying the same provider id updates the row in place, so a re-sync never duplicates. A
+     * transaction with no currency is in its account's currency.
+     */
     public void upsert(UUID userId, UUID accountId, ProviderTransaction t) {
         jdbcClient
                 .sql(
@@ -26,7 +29,11 @@ public class TransactionRepository {
                                                   date, authorized_date, amount, currency, pending,
                                                   description, merchant, provider_category)
                         values (:id, :userId, :accountId, :providerId, :date, :authorizedDate,
-                                :amount, :currency, :pending, :description, :merchant, :category)
+                                :amount,
+                                coalesce(cast(:currency as text),
+                                         (select currency from accounts
+                                          where id = :accountId and user_id = :userId)),
+                                :pending, :description, :merchant, :category)
                         on conflict (user_id, provider_transaction_id) do update set
                             account_id = excluded.account_id, date = excluded.date,
                             authorized_date = excluded.authorized_date, amount = excluded.amount,

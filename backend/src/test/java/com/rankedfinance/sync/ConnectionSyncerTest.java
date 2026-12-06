@@ -222,6 +222,37 @@ class ConnectionSyncerTest {
                         });
     }
 
+    // Plaid can send a transaction with neither currency code; it is in its account's currency.
+    @Test
+    void transactionWithoutACurrencyUsesItsAccountsCurrency() {
+        fake.accounts = List.of(checking("110.00"));
+        ProviderTransaction t = tx("t-1", "acc-1", false, null);
+        fake.batch =
+                added(
+                        "c1",
+                        new ProviderTransaction(
+                                t.providerTransactionId(),
+                                t.providerAccountId(),
+                                t.date(),
+                                t.authorizedDate(),
+                                t.amount(),
+                                null,
+                                t.pending(),
+                                t.replacesPendingId(),
+                                t.description(),
+                                t.merchant(),
+                                t.providerCategory()));
+
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(
+                        jdbc.sql("select currency from transactions where user_id = :u")
+                                .param("u", owner)
+                                .query(String.class)
+                                .list())
+                .containsExactly("USD");
+    }
+
     @Test
     void removedTransactionsAreDeleted() {
         fake.accounts = List.of(checking("110.00"));

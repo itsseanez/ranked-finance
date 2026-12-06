@@ -26,6 +26,20 @@ class PlaidMoneyTest {
         assertThat(PlaidMoney.apr(new BigDecimal("24.9995"))).isEqualTo(new BigDecimal("25.000"));
     }
 
+    // accounts.apr allows 0 to 100; one odd value from Plaid must not fail the whole sync. No APR
+    // means the owner is asked for it.
+    @ParameterizedTest
+    @CsvSource({"-0.01", "100.001", "150", "2499"})
+    void outOfRangeAprIsDropped(String in) {
+        assertThat(PlaidMoney.apr(new BigDecimal(in))).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 0.000", "100, 100.000", "100.0004, 100.000"})
+    void aprAtTheEdgesIsKept(String in, String expected) {
+        assertThat(PlaidMoney.apr(new BigDecimal(in))).isEqualTo(new BigDecimal(expected));
+    }
+
     @Test
     void nullStaysNull() {
         assertThat(PlaidMoney.cents(null)).isNull();
