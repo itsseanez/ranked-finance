@@ -116,6 +116,16 @@ public class AccountMerge {
                                                 rs.getBigDecimal("last_payment_amount"),
                                                 rs.getBigDecimal("last_statement_interest")))
                         .single();
+        // Other linked accounts asked "same as this one?" too (a manual account with no last 4
+        // matches every account of its kind at the bank). It's linked now, so those questions are
+        // answered: the accounts count on their own.
+        jdbcClient
+                .sql(
+                        "update accounts set possible_duplicate_of = null "
+                                + "where possible_duplicate_of = :manualId and user_id = :userId")
+                .param("manualId", manualId)
+                .param("userId", userId)
+                .update();
         jdbcClient
                 .sql("delete from accounts where id = :linkedId and user_id = :userId")
                 .param("linkedId", linkedId)

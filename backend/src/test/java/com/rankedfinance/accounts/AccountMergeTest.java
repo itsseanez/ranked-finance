@@ -168,6 +168,40 @@ class AccountMergeTest {
                 .isEqualByComparingTo("24.50");
     }
 
+    // A manual account with no last 4 matches every linked account of its kind at that bank. Once
+    // one of them is merged in, the account is linked, so the other questions could only fail.
+    @Test
+    void mergeClearsTheOtherQuestionsAboutTheSameManualAccount() {
+        UUID manual = manual(AccountKind.CASH, null);
+        UUID linked = linked(AccountKind.CASH, null);
+        UUID otherLinked =
+                accounts.insertLinked(
+                        owner,
+                        new NewLinkedAccount(
+                                connectionId,
+                                "acc-2",
+                                "Plaid Savings",
+                                "Bank",
+                                "5678",
+                                "depository",
+                                "savings",
+                                AccountKind.CASH,
+                                true,
+                                "USD",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                manual));
+        accounts.setPossibleDuplicateOf(owner, linked, manual);
+
+        merge.mergeLinkedIntoManual(owner, linked, manual);
+
+        assertThat(accounts.findById(owner, otherLinked).orElseThrow().possibleDuplicateOf())
+                .isNull();
+    }
+
     @Test
     void selfMergeIsRejectedAndKeepsTheAccount() {
         UUID linked = linked(AccountKind.CASH, null);
