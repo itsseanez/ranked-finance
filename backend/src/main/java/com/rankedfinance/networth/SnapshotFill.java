@@ -103,16 +103,22 @@ public class SnapshotFill {
         }
         for (UUID userId : userIds) {
             try {
-                // "Today" and 6:00 AM are the owner's, not the server's.
-                var zone = users.timeZone(userId);
-                fillThrough(
-                        userId,
-                        SnapshotSchedule.through(clock.instant(), zone, SnapshotSchedule.FILL_AT));
+                fillToday(userId);
             } catch (RuntimeException e) {
                 // Nothing from the exception is logged: it could carry ids.
                 log.warn("Could not fill the daily balances");
             }
         }
+    }
+
+    /**
+     * Fills every missing day through the last day due now: today once the owner's clock has passed
+     * 6:00 AM, otherwise yesterday. "Today" and 6:00 AM are the owner's, not the server's.
+     */
+    public int fillToday(UUID userId) {
+        var zone = users.timeZone(userId);
+        return fillThrough(
+                userId, SnapshotSchedule.through(clock.instant(), zone, SnapshotSchedule.FILL_AT));
     }
 
     /** Fills every missing day through {@code through}; returns the number of rows written. */
