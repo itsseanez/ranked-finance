@@ -94,6 +94,11 @@ public class TransactionRepository {
     /**
      * Deletes the user's pending rows dated before the cutoff (a pending transaction that never
      * posted) and returns their dates, so the months they were in can be recomputed.
+     *
+     * <p>Safe to delete: transfer matching only loads rows that are not pending and not yet paired
+     * (TransferService), and confirming a suggestion refuses a pending row, so a pending row is
+     * never in a pair or an open suggestion (see TransferServiceTest
+     * pendingAndAlreadyPairedRowsAreNotSuggested).
      */
     public List<LocalDate> deletePendingBefore(UUID userId, LocalDate cutoff) {
         return jdbcClient

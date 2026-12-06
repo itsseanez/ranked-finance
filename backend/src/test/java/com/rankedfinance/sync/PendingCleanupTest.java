@@ -2,6 +2,7 @@ package com.rankedfinance.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -14,8 +15,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +28,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The job commits through its own TransactionTemplate; the test's data is rolled back or joined.
@@ -34,8 +37,7 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @RecordApplicationEvents
-@org.springframework.transaction.annotation.Transactional(
-        propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({
     TestcontainersConfiguration.class,
     PendingCleanupTest.Config.class,
@@ -71,7 +73,7 @@ class PendingCleanupTest {
 
     @BeforeEach
     void setUp() {
-        com.rankedfinance.TestDatabase.deleteAllRows(jdbc);
+        TestDatabase.deleteAllRows(jdbc);
         owner = TestOwner.create(users);
         users.updateTimeZone(owner, "America/Los_Angeles");
         UUID connectionId =
@@ -98,9 +100,9 @@ class PendingCleanupTest {
                                 null));
     }
 
-    @org.junit.jupiter.api.AfterEach
+    @AfterEach
     void cleanUp() {
-        com.rankedfinance.TestDatabase.deleteAllRows(jdbc);
+        TestDatabase.deleteAllRows(jdbc);
     }
 
     private void add(String id, String date, boolean pending) {
@@ -163,16 +165,12 @@ class PendingCleanupTest {
 
     @Test
     void cutoffUsesTheOwnersZone() {
-        // UTC's date is Dec 6, so a UTC cutoff would be Nov 22 and drop this row.
+        // UTC's date is Dec 6, so a UTC cutoff would be Nov 22 and drop the Nov 21 row.
         add("la-edge", "2026-11-21", true);
         add("before", "2026-11-20", true);
 
-        List<LocalDate> dropped =
-                transactions.deletePendingBefore(owner, LocalDate.of(2026, 11, 21));
-        assertThat(dropped).containsExactly(LocalDate.of(2026, 11, 20));
-
-        add("before", "2026-11-20", true);
         cleanup.run();
+
         assertThat(exists("la-edge")).isTrue();
         assertThat(exists("before")).isFalse();
     }
