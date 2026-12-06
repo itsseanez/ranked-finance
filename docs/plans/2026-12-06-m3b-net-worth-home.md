@@ -320,7 +320,7 @@ frontend/src/
 - `PropertyValuer { Optional<PropertyEstimate> estimate(String address); }`, with `PropertyEstimate(BigDecimal value, BigDecimal low, BigDecimal high)`.
 - **`RentCastPropertyValuer`:**
   - Exists only when `rentcast.api-key` is set: `RENTCAST_API_KEY` in `application.yml`, read by `RentCastProperties(apiKey, baseUrl = "https://api.rentcast.io/v1")`.
-  - Calls `GET {baseUrl}/avm/value?address=<address>` with header `X-Api-Key`, and maps `price`, `priceRangeLow`, and `priceRangeHigh`. Check the field names against https://developers.rentcast.io/reference/value-estimate before writing the mapping, and record what you found in the report.
+  - Calls `GET {baseUrl}/avm/value?address=<address>` with header `X-Api-Key`, and maps `price`, `priceRangeLow`, and `priceRangeHigh`. Check the field names against https://developers.rentcast.io/reference/value-estimate before writing the mapping, and record what you found in the report. Also confirm RentCast covers only US addresses; the US-only rule is in design.md.
   - A 404 or a missing `price` → `Optional.empty()`. A 5xx, 429, or timeout → `ApiException(PROVIDER_UNAVAILABLE)` with a fixed message.
   - The address and key never appear in logs or errors.
 - **Endpoints:**
