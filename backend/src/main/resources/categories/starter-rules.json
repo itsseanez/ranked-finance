@@ -76,6 +76,10 @@
     "category": "utilities.electric_gas"
   },
   {
+    "pattern": "CON EDISON",
+    "category": "utilities.electric_gas"
+  },
+  {
     "pattern": "DUKE ENERGY",
     "category": "utilities.electric_gas"
   },
@@ -157,6 +161,10 @@
   },
   {
     "pattern": "EXXON",
+    "category": "transport.gas"
+  },
+  {
+    "pattern": "EXXONMOBIL",
     "category": "transport.gas"
   },
   {

@@ -2,10 +2,16 @@ package com.rankedfinance.categories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.demo.DemoData;
+import com.rankedfinance.demo.DemoPersona;
 import java.io.InputStream;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -118,6 +124,47 @@ class StarterDataTest {
         assertThat(keyFor(categorizer, "MCDONALD'S")).isEqualTo("food.restaurants");
         assertThat(keyFor(categorizer, "TRADER JOES")).isEqualTo("food.groceries");
         assertThat(keyFor(categorizer, "BACON EDDIE'S")).isEqualTo("uncategorized");
+        assertThat(keyFor(categorizer, "EXXONMOBIL 4521")).isEqualTo(keyFor(categorizer, "EXXON"));
+        assertThat(keyFor(categorizer, "CON EDISON BILL PAY")).isEqualTo("utilities.electric_gas");
+    }
+
+    /**
+     * Every merchant the demo person spends with or earns from lands in a real category, so the
+     * full-size demo's Review list holds only the rows the persona leaves uncategorized on purpose.
+     */
+    @Test
+    void everyDemoMerchantGetsACategory() {
+        // Rent and the closing-funds wire have no starter rule on purpose (DemoPersona's doc).
+        Set<String> deliberatelyUncategorized =
+                Set.of("MAPLE STREET APARTMENTS RENT", "WIRE OUT CLOSING FUNDS");
+        Categorizer categorizer =
+                new Categorizer(
+                        categories.findAll(), rules.starterRules(), ProviderCategoryMap.load());
+        DemoData demo = DemoPersona.generate(42, java.time.LocalDate.of(2026, 6, 15), 10);
+        Map<String, AccountKind> kindByAccount = new HashMap<>();
+        demo.accounts().forEach(a -> kindByAccount.put(a.key(), a.kind()));
+        UUID uncategorized = categories.uncategorized().id();
+
+        Set<String> fallThrough = new TreeSet<>();
+        for (DemoData.Transaction t : demo.transactions()) {
+            if (t.flow() == DemoData.Flow.TRANSFER) {
+                continue;
+            }
+            var facts =
+                    new Categorizer.TransactionFacts(
+                            t.merchant(),
+                            t.description(),
+                            t.amount(),
+                            "plaid",
+                            null,
+                            kindByAccount.get(t.accountKey()),
+                            CategorySource.NONE,
+                            null);
+            if (categorizer.categorize(facts, List.of()).categoryId().equals(uncategorized)) {
+                fallThrough.add(MerchantKey.of(t.merchant(), t.description()));
+            }
+        }
+        assertThat(fallThrough).containsExactlyInAnyOrderElementsOf(deliberatelyUncategorized);
     }
 
     private String keyFor(Categorizer categorizer, String merchant) {
