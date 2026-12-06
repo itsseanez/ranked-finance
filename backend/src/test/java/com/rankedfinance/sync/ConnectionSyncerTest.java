@@ -17,6 +17,8 @@ import com.rankedfinance.categories.CategoryRuleRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.StarterData;
 import com.rankedfinance.categories.TransactionsChangedListener;
+import com.rankedfinance.categories.TransferService;
+import com.rankedfinance.categories.TransferSuggestionRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
@@ -67,6 +69,8 @@ import org.springframework.transaction.annotation.Transactional;
     CategorizationService.class,
     MonthlyTotalsRepository.class,
     TransactionsChangedListener.class,
+    TransferService.class,
+    TransferSuggestionRepository.class,
     CategoryRepository.class,
     CategoryRuleRepository.class,
     StarterData.class

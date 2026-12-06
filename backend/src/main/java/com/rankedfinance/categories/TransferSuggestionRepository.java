@@ -1,0 +1,122 @@
+package com.rankedfinance.categories;
+
+import com.rankedfinance.categories.TransferMatcher.Pair;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** Stored transfer suggestions. Every query is scoped to the user. */
+@Repository
+public class TransferSuggestionRepository {
+
+    private final JdbcClient jdbcClient;
+
+    public TransferSuggestionRepository(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    /**
+     * Saves each pair as an open suggestion, skipping pairs already stored (open or dismissed, so a
+     * dismissed pair is never proposed again). The unique key on the pair makes the skip safe even
+     * if two syncs race.
+     */
+    public void saveOpen(UUID userId, List<Pair> pairs) {
+        for (Pair pair : pairs) {
+            jdbcClient
+                    .sql(
+                            """
+                            insert into transfer_suggestions
+                              (id, user_id, out_transaction_id, in_transaction_id, state)
+                            select :id, :userId, o.id, i.id, 'open'
+                            from transactions o, transactions i
+                            where o.id = :outId and o.user_id = :userId
+                              and i.id = :inId and i.user_id = :userId
+                            on conflict (out_transaction_id, in_transaction_id) do nothing
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("userId", userId)
+                    .param("outId", pair.outId())
+                    .param("inId", pair.inId())
+                    .update();
+        }
+    }
+
+    public List<TransferSuggestion> open(UUID userId) {
+        return jdbcClient
+                .sql(
+                        """
+                        select id, out_transaction_id, in_transaction_id
+                        from transfer_suggestions
+                        where user_id = :userId and state = 'open'
+                        order by created_at, id
+                        """)
+                .param("userId", userId)
+                .query(
+                        (rs, rowNum) ->
+                                new TransferSuggestion(
+                                        rs.getObject("id", UUID.class),
+                                        rs.getObject("out_transaction_id", UUID.class),
+                                        rs.getObject("in_transaction_id", UUID.class)))
+                .list();
+    }
+
+    /** The suggestion if it is the user's and still open. */
+    public Optional<TransferSuggestion> findOpen(UUID userId, UUID id) {
+        return jdbcClient
+                .sql(
+                        """
+                        select id, out_transaction_id, in_transaction_id
+                        from transfer_suggestions
+                        where user_id = :userId and id = :id and state = 'open'
+                        """)
+                .param("userId", userId)
+                .param("id", id)
+                .query(
+                        (rs, rowNum) ->
+                                new TransferSuggestion(
+                                        rs.getObject("id", UUID.class),
+                                        rs.getObject("out_transaction_id", UUID.class),
+                                        rs.getObject("in_transaction_id", UUID.class)))
+                .optional();
+    }
+
+    /** Whether the user has a suggestion with this id, in any state. */
+    public boolean exists(UUID userId, UUID id) {
+        return jdbcClient
+                .sql(
+                        "select exists (select 1 from transfer_suggestions where user_id = :userId and id = :id)")
+                .param("userId", userId)
+                .param("id", id)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** Marks an open suggestion dismissed. Returns false when it isn't the user's open one. */
+    public boolean dismiss(UUID userId, UUID id) {
+        return jdbcClient
+                        .sql(
+                                """
+                                update transfer_suggestions set state = 'dismissed'
+                                where user_id = :userId and id = :id and state = 'open'
+                                """)
+                        .param("userId", userId)
+                        .param("id", id)
+                        .update()
+                > 0;
+    }
+
+    public void deleteOpenInvolving(UUID userId, UUID transactionId) {
+        jdbcClient
+                .sql(
+                        """
+                        delete from transfer_suggestions
+                        where user_id = :userId and state = 'open'
+                          and (out_transaction_id = :tx or in_transaction_id = :tx)
+                        """)
+                .param("userId", userId)
+                .param("tx", transactionId)
+                .update();
+    }
+}

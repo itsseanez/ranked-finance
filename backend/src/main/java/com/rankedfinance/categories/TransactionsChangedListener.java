@@ -13,11 +13,15 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class TransactionsChangedListener {
 
     private final CategorizationService categorization;
+    private final TransferService transfers;
     private final MonthlyTotalsRepository monthlyTotals;
 
     public TransactionsChangedListener(
-            CategorizationService categorization, MonthlyTotalsRepository monthlyTotals) {
+            CategorizationService categorization,
+            TransferService transfers,
+            MonthlyTotalsRepository monthlyTotals) {
         this.categorization = categorization;
+        this.transfers = transfers;
         this.monthlyTotals = monthlyTotals;
     }
 
@@ -27,8 +31,10 @@ public class TransactionsChangedListener {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     void on(TransactionsChanged event) {
         categorization.categorize(event.userId(), event.transactionIds());
-        // Next, in this order: transfer suggestions for event.transactionIds() (M3a Task 5), then
-        // monthly totals, which read what the steps above decided.
+        // Suggestions only propose pairs; nothing is paired until the owner confirms, so the
+        // monthly
+        // totals below don't depend on them.
+        transfers.suggest(event.userId(), event.transactionIds());
         monthlyTotals.recompute(event.userId(), event.months());
     }
 }
