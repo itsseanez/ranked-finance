@@ -218,12 +218,14 @@ class NetWorthRepositoryTest {
                 .update();
         UUID cad = account("CAD cash", AccountKind.CASH, "CAD");
         // Seven days ago the checking account held 1,500.00; on the other days 2,000.00.
+        // The uncounted duplicate and CAD accounts move between the days, so a leak would show.
         for (LocalDate day : List.of(dec(6).minusDays(7), dec(3), dec(6))) {
-            snap(checking, day, day.equals(dec(6).minusDays(7)) ? "1500.00" : "2000.00");
+            boolean weekAgo = day.equals(dec(6).minusDays(7));
+            snap(checking, day, weekAgo ? "1500.00" : "2000.00");
             snap(savings, day, "500.00");
             snap(card, day, "300.00");
-            snap(duplicate, day, "2000.00");
-            snap(cad, day, "1000.00");
+            snap(duplicate, day, weekAgo ? "2000.00" : "2500.00");
+            snap(cad, day, weekAgo ? "1000.00" : "1400.00");
         }
 
         // Counted: 2,000 + 500 - 300 = 2,200 now; 1,500 + 500 - 300 = 1,700 a week ago.
