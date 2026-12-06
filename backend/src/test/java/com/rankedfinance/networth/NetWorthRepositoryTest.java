@@ -142,12 +142,27 @@ class NetWorthRepositoryTest {
         assertThat(cash.accountCount()).isEqualTo(cash.accounts().size());
         assertThat(cash.accounts().stream().filter(a -> a.name().equals("CAD cash")).findFirst())
                 .get()
-                .satisfies(a -> assertThat(a.inNetWorth()).isFalse());
+                .satisfies(
+                        a -> {
+                            assertThat(a.inNetWorth()).isFalse();
+                            assertThat(a.notCountedReason()).isEqualTo("currency");
+                        });
+        assertThat(
+                        cash.accounts().stream()
+                                .filter(a -> a.name().equals("Linked checking"))
+                                .findFirst())
+                .get()
+                .satisfies(
+                        a -> {
+                            assertThat(a.inNetWorth()).isFalse();
+                            assertThat(a.notCountedReason()).isEqualTo("duplicate");
+                        });
         assertThat(cash.accounts().stream().filter(a -> a.name().equals("Checking")).findFirst())
                 .get()
                 .satisfies(
                         a -> {
                             assertThat(a.inNetWorth()).isTrue();
+                            assertThat(a.notCountedReason()).isNull();
                             assertThat(a.balance()).isEqualTo("2000.00");
                         });
         assertThat(group(r, "liabilities").accounts().get(0).balance()).isEqualTo("300.00");

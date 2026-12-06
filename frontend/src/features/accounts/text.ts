@@ -123,7 +123,12 @@ export const text = {
     } as Record<string, string>,
     countedIn: (group: string, total: string) =>
       `Counted in ${group} · part of your ${total} net worth`,
-    notInNetWorth: "Not in net worth until currency support",
+    notInNetWorth: {
+      currency: "Not in net worth until currency support",
+      duplicate:
+        "Not in net worth until you answer whether it's the same as another account.",
+      answer: "Answer in settings",
+    },
     range: (low: string, high: string) => `Range ${low} to ${high}`,
     valued: (date: string) => `valued ${date}`,
     equity: (amount: string) => `Equity ${amount}`,

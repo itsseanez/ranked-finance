@@ -3,6 +3,7 @@ package com.rankedfinance.networth;
 import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NetWorthCounting;
 import com.rankedfinance.accounts.UpdateReminders;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
@@ -45,13 +46,12 @@ public class NetWorthService {
         return LocalDate.now(clock.withZone(users.timeZone(userId)));
     }
 
-    /** Open means not closed as of today. */
     private static boolean open(Account a, LocalDate today) {
-        return a.closedOn() == null || today.isBefore(a.closedOn());
+        return NetWorthCounting.open(a, today);
     }
 
     private static boolean counted(Account a, String home, LocalDate today) {
-        return open(a, today) && a.possibleDuplicateOf() == null && a.currency().equals(home);
+        return NetWorthCounting.counted(a, home, today);
     }
 
     private static String money(BigDecimal value) {
@@ -117,6 +117,7 @@ public class NetWorthService {
                                         UpdateReminders.needsUpdate(a, today),
                                         a.connectionStatus(),
                                         counted,
+                                        NetWorthCounting.notCountedReason(a, home),
                                         equity(a, byId, home, today)));
             }
         }

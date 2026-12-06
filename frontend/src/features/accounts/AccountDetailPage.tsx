@@ -20,18 +20,6 @@ type NetWorth = components["schemas"]["NetWorthResponse"];
 
 const SEARCH_DELAY_MS = 300;
 
-// The server's card groups (NetWorthMath.group), for an account Home doesn't list (a hidden one).
-const groupOfKind: Record<string, string> = {
-  cash: "cash",
-  investment: "investments",
-  retirement: "investments",
-  hsa: "investments",
-  crypto: "investments",
-  debt: "liabilities",
-  property: "property",
-  other_asset: "property",
-};
-
 type Status = keyof typeof text.detail.status;
 
 function status(account: Account): Status {
@@ -48,31 +36,13 @@ const statusStyle: Record<Status, string> = {
   closed: "border-line bg-card text-ink/70",
 };
 
-/**
- * Whether the account is counted, from the server's net worth: Home lists every open, visible
- * account with its group and inNetWorth. A hidden account isn't listed but still counts when it
- * would be counted anyway (open, home currency, no open duplicate question).
- */
-function counting(account: Account, netWorth: NetWorth) {
-  for (const group of netWorth.groups ?? []) {
+/** A home's equity, which the server computes for Home's list (a hidden home isn't listed). */
+function equityOf(account: Account, netWorth: NetWorth | undefined) {
+  for (const group of netWorth?.groups ?? []) {
     const listed = group.accounts?.find((a) => a.id === account.id);
-    if (listed) {
-      return {
-        group: group.key ?? "",
-        counted: listed.inNetWorth === true,
-        equity: listed.equity,
-      };
-    }
+    if (listed) return listed.equity;
   }
-  const counted =
-    account.closedOn == null &&
-    account.possibleDuplicate == null &&
-    account.currency === netWorth.currency;
-  return {
-    group: groupOfKind[account.kind ?? ""] ?? "",
-    counted,
-    equity: undefined,
-  };
+  return undefined;
 }
 
 function BalanceCard({
@@ -86,9 +56,8 @@ function BalanceCard({
   const t = text.detail;
   const currency = account.currency ?? "USD";
   const isDebt = account.kind === "debt";
-  const info = netWorth ? counting(account, netWorth) : null;
-  const otherCurrency =
-    netWorth != null && account.currency !== netWorth.currency;
+  const equity = equityOf(account, netWorth);
+  const group = account.group ?? "";
   const isProperty = account.kind === "property";
   const canRevalue =
     isProperty &&
@@ -116,12 +85,24 @@ function BalanceCard({
           ? formatMoney(account.balance, currency, { debt: isDebt })
           : ""}
       </p>
-      {otherCurrency ? (
-        <p className="mt-2 text-sm font-medium text-warn">{t.notInNetWorth}</p>
-      ) : info?.counted && netWorth ? (
+      {account.notCountedReason === "duplicate" ? (
+        <p className="mt-2 text-sm font-medium text-warn">
+          {t.notInNetWorth.duplicate}{" "}
+          <Link
+            to="/settings"
+            className="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {t.notInNetWorth.answer}
+          </Link>
+        </p>
+      ) : account.notCountedReason === "currency" ? (
+        <p className="mt-2 text-sm font-medium text-warn">
+          {t.notInNetWorth.currency}
+        </p>
+      ) : account.inNetWorth && netWorth ? (
         <p className="mt-2 text-sm text-ink/70">
           {t.countedIn(
-            t.groups[info.group] ?? info.group,
+            t.groups[group] ?? group,
             formatMoney(netWorth.total ?? "0", netWorth.currency ?? currency),
           )}
         </p>
@@ -141,9 +122,9 @@ function BalanceCard({
               {t.valued(formatDate(account.valuedOn))}
             </p>
           )}
-          {info?.equity != null && (
+          {equity != null && (
             <p className="font-medium">
-              {t.equity(formatMoney(info.equity, currency))}
+              {t.equity(formatMoney(equity, currency))}
             </p>
           )}
           {canRevalue && (

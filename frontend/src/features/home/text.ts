@@ -37,7 +37,11 @@ export const text = {
     updated: (when: string) => `Updated ${when}`,
     enteredByHand: (when: string) => `Entered by hand · ${when}`,
     needsReconnect: "Needs reconnect",
-    notInNetWorth: "Not in net worth until currency support",
+    notInNetWorth: {
+      currency: "Not in net worth until currency support",
+      duplicate:
+        "Not in net worth until you answer whether it's the same as another account",
+    },
     equity: (amount: string) => `Equity ${amount}`,
     emptyProperty:
       "Your car, home, or valuables. They count toward net worth and ranks.",

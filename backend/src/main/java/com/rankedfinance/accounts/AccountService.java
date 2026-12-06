@@ -46,6 +46,7 @@ public class AccountService {
 
     public List<AccountResponse> list(UUID userId) {
         LocalDate today = today(userId);
+        String home = users.homeCurrency(userId);
         // Open accounts first (false sorts before true), then institution and name.
         return accounts.findAll(userId).stream()
                 .sorted(
@@ -54,15 +55,16 @@ public class AccountService {
                                         a -> a.institutionName() == null ? "" : a.institutionName(),
                                         String.CASE_INSENSITIVE_ORDER)
                                 .thenComparing(Account::name, String.CASE_INSENSITIVE_ORDER))
-                .map(a -> toResponse(a, today))
+                .map(a -> toResponse(a, today, home))
                 .toList();
     }
 
     /** The accounts on one connection, oldest first, for the screen straight after linking. */
     public List<AccountResponse> listByConnection(UUID userId, UUID connectionId) {
         LocalDate today = today(userId);
+        String home = users.homeCurrency(userId);
         return accounts.findByConnection(userId, connectionId).stream()
-                .map(a -> toResponse(a, today))
+                .map(a -> toResponse(a, today, home))
                 .toList();
     }
 
@@ -354,7 +356,7 @@ public class AccountService {
     }
 
     private AccountResponse respond(UUID userId, UUID id) {
-        return toResponse(find(userId, id), today(userId));
+        return toResponse(find(userId, id), today(userId), users.homeCurrency(userId));
     }
 
     private static void requireOpenManual(Account account) {
@@ -372,7 +374,7 @@ public class AccountService {
         return account.source() != AccountSource.PROVIDER && account.snapshotCount() <= 1;
     }
 
-    static AccountResponse toResponse(Account a, LocalDate today) {
+    static AccountResponse toResponse(Account a, LocalDate today, String homeCurrency) {
         return new AccountResponse(
                 a.id(),
                 lower(a.source()),
@@ -403,7 +405,12 @@ public class AccountService {
                 money(a.valueLow()),
                 money(a.valueHigh()),
                 a.valuedOn(),
-                a.linkedLoanId());
+                a.linkedLoanId(),
+                a.kind().group(),
+                NetWorthCounting.counted(a, homeCurrency, today),
+                NetWorthCounting.open(a, today)
+                        ? NetWorthCounting.notCountedReason(a, homeCurrency)
+                        : null);
     }
 
     static String lower(Enum<?> value) {

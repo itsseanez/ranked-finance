@@ -14,7 +14,13 @@ function statusLine(
 ): { message: string; warn: boolean } {
   const when = account.balanceAsOf ? relativeDay(account.balanceAsOf) : "";
   if (account.inNetWorth === false)
-    return { message: text.card.notInNetWorth, warn: true };
+    return {
+      message:
+        account.notCountedReason === "duplicate"
+          ? text.card.notInNetWorth.duplicate
+          : text.card.notInNetWorth.currency,
+      warn: true,
+    };
   if (account.connectionStatus === "needs_reconnect")
     return { message: text.card.needsReconnect, warn: true };
   if (account.needsUpdate)

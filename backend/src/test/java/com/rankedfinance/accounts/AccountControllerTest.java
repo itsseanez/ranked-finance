@@ -109,6 +109,38 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.name").value("Checking"));
     }
 
+    // Account detail reads the group and whether the account counts from the server, like Home.
+    @Test
+    void getSaysWhichGroupAndWhyAnAccountIsNotCounted() throws Exception {
+        UUID counted = create("Checking", "cash", "12.50");
+        UUID duplicate = create("Checking again", "cash", "12.50");
+        accounts.setPossibleDuplicateOf(ownerId, duplicate, counted);
+        UUID cad =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Loonie",
+                                null,
+                                null,
+                                AccountKind.INVESTMENT,
+                                "CAD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+
+        mvc.perform(get("/api/v1/accounts/" + counted).with(owner))
+                .andExpect(jsonPath("$.group").value("cash"))
+                .andExpect(jsonPath("$.inNetWorth").value(true))
+                .andExpect(jsonPath("$.notCountedReason").doesNotExist());
+        mvc.perform(get("/api/v1/accounts/" + duplicate).with(owner))
+                .andExpect(jsonPath("$.inNetWorth").value(false))
+                .andExpect(jsonPath("$.notCountedReason").value("duplicate"));
+        mvc.perform(get("/api/v1/accounts/" + cad).with(owner))
+                .andExpect(jsonPath("$.group").value("investments"))
+                .andExpect(jsonPath("$.inNetWorth").value(false))
+                .andExpect(jsonPath("$.notCountedReason").value("currency"));
+    }
+
     @Test
     void getAnotherUsersOrUnknownAccountIsNotFound() throws Exception {
         UUID id = create("Theirs", "cash", "7");

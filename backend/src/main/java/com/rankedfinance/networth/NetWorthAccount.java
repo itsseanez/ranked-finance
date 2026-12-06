@@ -5,8 +5,9 @@ import java.util.UUID;
 
 /**
  * One account on a Home card. balance is as stored (debts positive); inNetWorth is false for an
- * account in the other currency or one waiting on a possible-duplicate question. equity is null
- * unless the account is a property with a linked loan.
+ * account in the other currency or one waiting on a possible-duplicate question, and
+ * notCountedReason says which ("currency" or "duplicate"; null when counted). equity is null unless
+ * the account is a property with a linked loan.
  */
 public record NetWorthAccount(
         UUID id,
@@ -18,4 +19,5 @@ public record NetWorthAccount(
         boolean needsUpdate,
         String connectionStatus,
         boolean inNetWorth,
+        String notCountedReason,
         String equity) {}

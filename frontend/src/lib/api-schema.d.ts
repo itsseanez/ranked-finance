@@ -550,6 +550,9 @@ export interface components {
             valuedOn?: string;
             /** Format: uuid */
             linkedLoanId?: string;
+            group?: string;
+            inNetWorth?: boolean;
+            notCountedReason?: string;
         };
         SetupRequest: {
             code?: string;
@@ -694,6 +697,7 @@ export interface components {
             needsUpdate?: boolean;
             connectionStatus?: string;
             inNetWorth?: boolean;
+            notCountedReason?: string;
             equity?: string;
         };
         NetWorthGroup: {
