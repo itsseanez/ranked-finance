@@ -277,7 +277,7 @@ Every group without a kind in parentheses is `spending`.
   - `ConnectionSyncer.saveTransactions` publishes `TransactionsChanged` through `ApplicationEventPublisher` inside its `TransactionTemplate`.
   - `CategorizationService`:
     - `void categorize(UUID userId, Set<UUID> transactionIds)`: loads the facts in one query that joins `accounts` (kind) and `connections` (provider; `manual` when there's no connection), then writes changed assignments in a batch.
-    - `void applyNewRule(UUID userId, String merchantKey)`: re-categorizes the user's rows with that merchant key whose source isn't `user`, and returns their months.
+    - `Set<YearMonth> applyNewRule(UUID userId, String merchantKey)`: re-categorizes the user's rows with that merchant key whose source isn't `user`, and returns their months.
     - `void recategorizeAll(UUID userId)`.
   - `TransactionsChangedListener`: `@TransactionalEventListener(phase = BEFORE_COMMIT)`. It runs `categorize`, then Task 5's transfer suggestions, then Task 4's `recompute(months)`. Until Tasks 4 and 5 exist, it only categorizes.
   - `CategoryBackfill`: on `ApplicationReadyEvent`, categorizes rows with `category_id is null` for each user, in batches of 1,000, and recomputes their months. A failure logs a fixed message and never stops startup.
@@ -463,7 +463,7 @@ Every group without a kind in parentheses is `spending`.
 - Test: `demo/DemoPersonaTest.java`, `demo/DemoSeederTest.java`
 
 **Interfaces:**
-- Consumes: `AccountRepository.insertManual` and `upsertSnapshot`, a batch insert for transactions (add `TransactionRepository.insertBatch(UUID userId, List<NewTransaction>)` with `record NewTransaction(UUID accountId, String sourceId, LocalDate date, BigDecimal amount, String currency, String description, String merchant)`), `CategorizationService.recategorizeAll`, `TransferService.suggest`, `MonthlyTotalsRepository.recompute`.
+- Consumes: `AccountRepository.insertManual`, a batch insert for snapshots (add `AccountRepository.insertSnapshots(UUID userId, UUID accountId, Map<LocalDate, BigDecimal> balances)`; one row per day for 15 accounts over 10 years is about 55,000 rows, too many for `upsertSnapshot` one at a time), a batch insert for transactions (add `TransactionRepository.insertBatch(UUID userId, List<NewTransaction>)` with `record NewTransaction(UUID accountId, String sourceId, LocalDate date, BigDecimal amount, String currency, String description, String merchant)`), `CategorizationService.recategorizeAll`, `TransferService.suggest`, `MonthlyTotalsRepository.recompute`.
 - Produces:
   - **`DemoPersona.generate(long seed, LocalDate today, int years): DemoData`** is pure and deterministic. `DemoData` holds accounts, daily balances, and transactions. The person (no real names; institutions are made up, e.g. "Harbor Credit Union" and "Northwind Bank"):
     - **Cash:** checking, savings (the intended emergency fund; the flag comes in M4), and a high-yield savings account.
