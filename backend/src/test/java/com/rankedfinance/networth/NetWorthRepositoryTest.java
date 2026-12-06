@@ -152,6 +152,35 @@ class NetWorthRepositoryTest {
     }
 
     @Test
+    void historyAndWeekChangeApplyTheCountingRulesAndDebtSign() {
+        UUID checking = cash("Checking");
+        UUID savings = cash("Savings");
+        jdbc.sql("update accounts set hidden = true where id = :id").param("id", savings).update();
+        UUID card = account("Card", AccountKind.DEBT, "USD");
+        UUID duplicate = cash("Linked checking");
+        jdbc.sql("update accounts set possible_duplicate_of = :of where id = :id")
+                .param("of", checking)
+                .param("id", duplicate)
+                .update();
+        UUID cad = account("CAD cash", AccountKind.CASH, "CAD");
+        // Seven days ago the checking account held 1,500.00; on the other days 2,000.00.
+        for (LocalDate day : List.of(dec(6).minusDays(7), dec(3), dec(6))) {
+            snap(checking, day, day.equals(dec(6).minusDays(7)) ? "1500.00" : "2000.00");
+            snap(savings, day, "500.00");
+            snap(card, day, "300.00");
+            snap(duplicate, day, "2000.00");
+            snap(cad, day, "1000.00");
+        }
+
+        // Counted: 2,000 + 500 - 300 = 2,200 now; 1,500 + 500 - 300 = 1,700 a week ago.
+        assertThat(service.netWorth(owner).changeThisWeek()).isEqualTo("500.00");
+        assertThat(service.history(owner, NetWorthRange.THIRTY_DAYS).points())
+                .filteredOn(p -> p.date().equals(dec(3)))
+                .extracting(NetWorthPoint::value)
+                .containsExactly("2200.00");
+    }
+
+    @Test
     void closedAccountCountsUntilItsCloseDate() {
         UUID id = cash("Old");
         for (int d = 1; d <= 5; d++) {
