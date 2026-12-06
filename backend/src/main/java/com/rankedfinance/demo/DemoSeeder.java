@@ -46,9 +46,9 @@ class DemoSeeder implements ApplicationRunner {
     static final long SEED = 42;
     static final int YEARS = 10;
 
-    // TransferService.suggest puts the ids in an IN list; Postgres allows at most 32,767 bind
-    // parameters per statement, so the ids go in chunks (in date order, so each chunk's nearby
-    // window stays small). A pair across two chunks is found again by the second chunk.
+    // TransferService.suggest binds the ids as one array, so any number fits; the ids still go in
+    // chunks (in date order) so each call's nearby window, held in memory, stays a few months
+    // rather than ten years. A pair across two chunks is found again by the second chunk.
     private static final int SUGGEST_CHUNK = 5_000;
 
     private static final Logger log = LoggerFactory.getLogger(DemoSeeder.class);

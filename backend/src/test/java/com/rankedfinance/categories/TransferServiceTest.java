@@ -134,6 +134,23 @@ class TransferServiceTest {
     }
 
     @Test
+    void aLargeFirstSyncCanSuggestWithFortyThousandChangedIds() {
+        UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
+        UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
+        Set<UUID> changed = new java.util.HashSet<>(Set.of(out, in));
+        while (changed.size() < 40_000) {
+            changed.add(UUID.randomUUID());
+        }
+
+        service.suggest(owner, changed);
+        service.suggest(owner, changed);
+
+        assertThat(suggestions.open(owner))
+                .singleElement()
+                .satisfies(s -> assertThat(s.outTransactionId()).isEqualTo(out));
+    }
+
+    @Test
     void confirmingPairsBothRowsAndTakesThemOutOfSpending() {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);

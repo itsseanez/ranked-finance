@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 /** Reads the rows the Review screens show. Every query is scoped to the user. */
@@ -105,9 +106,9 @@ class ReviewRepository {
             return List.of();
         }
         return jdbcClient
-                .sql(SELECT + " where t.user_id = :userId and t.id in (:ids)")
+                .sql(SELECT + " where t.user_id = :userId and t.id = any(:ids)")
                 .param("userId", userId)
-                .param("ids", ids)
+                .param("ids", new SqlArrayValue("uuid", ids.toArray()))
                 .query(ROW_MAPPER)
                 .list();
     }

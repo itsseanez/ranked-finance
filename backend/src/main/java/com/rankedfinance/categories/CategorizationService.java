@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 
 /**
@@ -237,10 +238,10 @@ public class CategorizationService {
                         from transactions t
                         join accounts a on a.id = t.account_id and a.user_id = t.user_id
                         left join connections c on c.id = a.connection_id and c.user_id = t.user_id
-                        where t.user_id = :userId and t.id in (:ids)
+                        where t.user_id = :userId and t.id = any(:ids)
                         """)
                 .param("userId", userId)
-                .param("ids", ids)
+                .param("ids", new SqlArrayValue("uuid", ids.toArray()))
                 .query(
                         (rs, rowNum) -> {
                             String source = rs.getString("category_source");

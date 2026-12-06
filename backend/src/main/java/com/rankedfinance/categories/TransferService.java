@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,7 +52,7 @@ public class TransferService {
         suggestions.deleteOpenInvolving(userId, changedIds);
         List<Candidate> changed =
                 load(
-                        "t.id in (:ids) and t.pending = false and t.transfer_pair_id is null",
+                        "t.id = any(:ids) and t.pending = false and t.transfer_pair_id is null",
                         userId,
                         changedIds);
         if (changed.isEmpty()) {
@@ -217,7 +218,8 @@ public class TransferService {
                 jdbcClient
                         .sql(SELECT + " where t.user_id = :userId and " + where)
                         .param("userId", userId)
-                        .param("ids", List.copyOf(ids))
+                        // One array parameter, however many rows a sync changed.
+                        .param("ids", new SqlArrayValue("uuid", ids.toArray()))
                         .query(TransferService::candidate)
                         .list());
         return result;

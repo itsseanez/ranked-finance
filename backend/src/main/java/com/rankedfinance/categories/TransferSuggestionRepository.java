@@ -8,6 +8,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 /** Stored transfer suggestions. Every query is scoped to the user. */
@@ -142,10 +143,11 @@ public class TransferSuggestionRepository {
                         """
                         delete from transfer_suggestions
                         where user_id = :userId and state = 'open'
-                          and (out_transaction_id in (:ids) or in_transaction_id in (:ids))
+                          and (out_transaction_id = any(:ids) or in_transaction_id = any(:ids))
                         """)
                 .param("userId", userId)
-                .param("ids", List.copyOf(transactionIds))
+                // One array parameter, so a large first sync never exceeds the driver's limit.
+                .param("ids", new SqlArrayValue("uuid", transactionIds.toArray()))
                 .update();
     }
 }

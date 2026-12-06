@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 /** Every method takes the user id first and scopes its SQL to it. */
@@ -138,11 +139,13 @@ public class TransactionRepository {
                 .sql(
                         """
                         delete from transactions
-                        where user_id = :userId and provider_transaction_id in (:ids)
+                        where user_id = :userId and provider_transaction_id = any(:ids)
                         returning date
                         """)
                 .param("userId", userId)
-                .param("ids", providerTransactionIds)
+                // One array parameter, not one per id: a large sync can exceed the driver's
+                // 65,535-parameter limit.
+                .param("ids", new SqlArrayValue("text", providerTransactionIds.toArray()))
                 .query((rs, rowNum) -> rs.getDate("date").toLocalDate())
                 .list();
     }

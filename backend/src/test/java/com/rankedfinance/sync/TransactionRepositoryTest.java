@@ -145,4 +145,16 @@ class TransactionRepositoryTest {
                 .containsExactly("t2");
         assertThat(transactions.deleteByProviderIds(owner, List.of())).isEmpty();
     }
+
+    @Test
+    void deleteTakesMoreIdsThanTheDriverCanBindOneByOne() {
+        transactions.upsert(owner, accountId, tx("t1", "1.00"));
+        List<String> ids = new java.util.ArrayList<>(List.of("t1"));
+        for (int i = 0; i < 70_000; i++) {
+            ids.add("missing-" + i);
+        }
+
+        assertThat(transactions.deleteByProviderIds(owner, ids))
+                .containsExactly(LocalDate.of(2026, 12, 1));
+    }
 }
