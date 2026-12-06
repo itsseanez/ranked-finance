@@ -76,11 +76,7 @@ function BalanceCard({
       >
         {t.balance}
       </h2>
-      <p
-        className={`mt-2 text-[36px] leading-tight font-bold tabular-nums ${
-          isDebt ? "text-debt" : ""
-        }`}
-      >
+      <p className="mt-2 text-[36px] leading-tight font-bold tabular-nums">
         {account.balance
           ? formatMoney(account.balance, currency, { debt: isDebt })
           : ""}

@@ -53,9 +53,7 @@ function AccountRow({ account }: { account: NetWorthAccount }) {
             </span>
           )}
         </span>
-        <span
-          className={`text-[15px] font-semibold tabular-nums ${isDebt ? "text-debt" : ""}`}
-        >
+        <span className="text-[15px] font-semibold tabular-nums">
           {account.balance
             ? formatMoney(account.balance, currency, { debt: isDebt })
             : ""}
@@ -73,7 +71,7 @@ type Props = {
   onAddAsset?: () => void;
 };
 
-/** One of the four cards on Home: the group's name, count, and server-computed subtotal, then a row per account. */
+/** One of the four cards on Home: the group's name, count, and server-computed subtotal, then a row per account. Every card is the same height. */
 export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
   const key = group.key ?? "";
   const accounts = group.accounts ?? [];
@@ -81,12 +79,11 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
   const isProperty = key === "property";
   const name = text.groups[key] ?? key;
   const total = group.total ?? "0";
-  const negative = Number(total) < 0;
 
   return (
     <section
       aria-label={name}
-      className={`flex flex-col overflow-hidden rounded-2xl bg-card ${
+      className={`flex h-72 flex-col overflow-hidden rounded-2xl bg-card ${
         empty && isProperty
           ? "border border-dashed border-ink/40"
           : "border border-line"
@@ -101,7 +98,7 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
         </h2>
         <span
           className={`text-lg font-semibold tabular-nums ${
-            negative ? "text-debt" : empty ? "text-ink/70" : ""
+            empty ? "text-ink/70" : ""
           }`}
         >
           {formatMoney(total, currency)}
@@ -126,13 +123,14 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
         )
       ) : (
         <>
-          <ul>
+          {/* The card keeps its height; a long list scrolls inside it. */}
+          <ul className="min-h-0 flex-1 overflow-y-auto">
             {accounts.map((account) => (
               <AccountRow key={account.id} account={account} />
             ))}
           </ul>
           {isProperty && onAddAsset && (
-            <div className="mt-auto border-t border-line px-4 py-3">
+            <div className="border-t border-line px-4 py-3">
               <button
                 type="button"
                 onClick={onAddAsset}

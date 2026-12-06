@@ -18,3 +18,20 @@
 body {
   @apply bg-page font-sans text-ink antialiased;
 }
+
+/*
+ * Every dropdown draws its own arrow instead of the browser's, which sits against the border.
+ * The arrow's visible edge is as far from the right border as the text is from the left one:
+ * --select-inset is the select's own side padding (px-3 by default; a select with different
+ * padding sets it, e.g. [--select-inset:0.25rem] beside px-1). The icon has 0.25rem of empty
+ * space on each side, so it is pulled out by that much. Left outside Tailwind's layers on
+ * purpose, so the room kept for the arrow wins over a padding utility.
+ */
+select:not([multiple]) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0a0a' stroke-opacity='0.7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right calc(var(--select-inset, 0.75rem) - 0.25rem) center;
+  background-size: 1rem;
+  padding-right: calc(var(--select-inset, 0.75rem) + 1rem);
+}
