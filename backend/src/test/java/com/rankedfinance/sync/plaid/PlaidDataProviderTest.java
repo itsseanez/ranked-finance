@@ -218,6 +218,47 @@ class PlaidDataProviderTest {
                         e -> assertThat(e.kind()).isEqualTo(ProviderException.Kind.UNAVAILABLE));
     }
 
+    @Test
+    void rateLimitIsUnavailable() {
+        assertListAccountsFailsWith(
+                HttpStatus.TOO_MANY_REQUESTS,
+                "RATE_LIMIT_EXCEEDED",
+                "TRANSACTIONS_LIMIT",
+                ProviderException.Kind.UNAVAILABLE);
+    }
+
+    @Test
+    void serverErrorWithABodyIsUnavailable() {
+        assertListAccountsFailsWith(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "API_ERROR",
+                "INTERNAL_SERVER_ERROR",
+                ProviderException.Kind.UNAVAILABLE);
+    }
+
+    @Test
+    void institutionDownIsUnavailable() {
+        assertListAccountsFailsWith(
+                HttpStatus.BAD_REQUEST,
+                "INSTITUTION_ERROR",
+                "INSTITUTION_DOWN",
+                ProviderException.Kind.UNAVAILABLE);
+    }
+
+    private void assertListAccountsFailsWith(
+            HttpStatus status, String errorType, String errorCode, ProviderException.Kind kind) {
+        var plaid = provider();
+        expect("/accounts/get")
+                .andRespond(
+                        withStatus(status)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .body(PlaidErrorResponses.errorBody(errorType, errorCode)));
+
+        assertThatThrownBy(() -> plaid.listAccounts(TOKEN))
+                .isInstanceOfSatisfying(
+                        ProviderException.class, e -> assertThat(e.kind()).isEqualTo(kind));
+    }
+
     // --- accounts ---
 
     @Test

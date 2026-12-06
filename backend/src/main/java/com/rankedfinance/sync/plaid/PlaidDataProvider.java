@@ -38,6 +38,8 @@ class PlaidDataProvider implements DataProvider {
     private static final List<String> COUNTRY_CODES = List.of("US", "CA");
     private static final Set<String> REVOKED_CODES =
             Set.of("USER_PERMISSION_REVOKED", "USER_ACCOUNT_REVOKED", "ACCESS_NOT_GRANTED");
+    private static final Set<String> TEMPORARY_ERROR_TYPES =
+            Set.of("RATE_LIMIT_EXCEEDED", "API_ERROR", "INSTITUTION_ERROR");
     private static final Set<String> NO_LIABILITIES_CODES =
             Set.of("PRODUCTS_NOT_SUPPORTED", "NO_LIABILITY_ACCOUNTS");
     private static final String MUTATION_DURING_PAGINATION =
@@ -302,9 +304,12 @@ class PlaidDataProvider implements DataProvider {
         if (e instanceof PlaidUnavailableException) {
             return new ProviderException(ProviderException.Kind.UNAVAILABLE, e);
         }
-        String code = e instanceof PlaidApiException api ? api.errorCode() : null;
+        PlaidApiException api = e instanceof PlaidApiException a ? a : null;
+        String code = api != null ? api.errorCode() : null;
         ProviderException.Kind kind;
-        if (code == null) {
+        if (api != null && isTemporary(api)) {
+            kind = ProviderException.Kind.UNAVAILABLE;
+        } else if (code == null) {
             kind = ProviderException.Kind.FAILED;
         } else if ("ITEM_LOGIN_REQUIRED".equals(code)) {
             kind = ProviderException.Kind.LOGIN_REQUIRED;
@@ -316,6 +321,14 @@ class PlaidDataProvider implements DataProvider {
             kind = ProviderException.Kind.FAILED;
         }
         return new ProviderException(kind, e);
+    }
+
+    // Rate limits, Plaid's own failures, and a bank that's down pass on their own; callers retry
+    // them instead of treating the Item as broken.
+    private static boolean isTemporary(PlaidApiException e) {
+        return e.status() == 429
+                || e.status() >= 500
+                || (e.errorType() != null && TEMPORARY_ERROR_TYPES.contains(e.errorType()));
     }
 
     private static String blankToNull(String s) {

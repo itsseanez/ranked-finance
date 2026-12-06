@@ -18,6 +18,7 @@ import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.AccountSource;
 import com.rankedfinance.accounts.NewLinkedAccount;
+import com.rankedfinance.sync.plaid.PlaidErrorResponses;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +34,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
@@ -415,6 +417,24 @@ class ConnectionControllerTest {
         UUID id = connection("active");
         UUID account = linkedAccount(id, "Plaid Checking", "0000");
         fake.disconnectFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
+
+        send(delete("/api/v1/connections/" + id), "")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("provider_unavailable"));
+
+        assertThat(reload(id).status()).isEqualTo("active");
+        assertThat(accounts.findById(ownerId, account).orElseThrow().source())
+                .isEqualTo(AccountSource.PROVIDER);
+    }
+
+    @Test
+    void rateLimitedDisconnectChangesNothing() throws Exception {
+        UUID id = connection("active");
+        UUID account = linkedAccount(id, "Plaid Checking", "0000");
+        // What the real Plaid provider throws when /item/remove is rate limited.
+        fake.disconnectFailure =
+                PlaidErrorResponses.fromDisconnect(
+                        HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", "RATE_LIMIT");
 
         send(delete("/api/v1/connections/" + id), "")
                 .andExpect(status().isServiceUnavailable())
