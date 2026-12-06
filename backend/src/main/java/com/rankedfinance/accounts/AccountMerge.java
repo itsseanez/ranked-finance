@@ -112,7 +112,8 @@ public class AccountMerge {
 
         // The linked row must go before its (connection_id, provider_account_id) can be copied
         // onto the manual row, because that pair is unique. Its snapshots are already copied.
-        // 3. Copy the card and connection fields. The bank's debt type replaces the typed one; the
+        // 3. Copy the card and connection fields. The bank's debt type replaces the typed one when
+        // it is specific (not "other"); the
         // switches the owner set (pays_in_full, emergency_fund, monthly_contribution) stay, except
         // that pays_in_full clears when the bank says it isn't a card.
         // 4. Delete the linked row.
@@ -171,8 +172,8 @@ public class AccountMerge {
                             last_statement_balance = :lastStatementBalance,
                             last_payment_amount = :lastPaymentAmount,
                             last_statement_interest = :lastStatementInterest,
-                            debt_type = coalesce(:debtType, debt_type),
-                            pays_in_full = pays_in_full and coalesce(:debtType, debt_type) = 'card',
+                            debt_type = coalesce(:bankDebtType, debt_type, :debtType),
+                            pays_in_full = pays_in_full and coalesce(:bankDebtType, debt_type) = 'card',
                             source = 'provider', possible_duplicate_of = null
                         where id = :manualId and user_id = :userId
                         """)
@@ -187,6 +188,12 @@ public class AccountMerge {
                         .param("lastStatementBalance", linked.lastStatementBalance())
                         .param("lastPaymentAmount", linked.lastPaymentAmount())
                         .param("lastStatementInterest", linked.lastStatementInterest())
+                        // The bank's type replaces the typed one only when it is specific: "other"
+                        // is what an unrecognized subtype maps to, and must not undo the owner's
+                        // "mortgage" or "student".
+                        .param(
+                                "bankDebtType",
+                                "other".equals(linked.debtType()) ? null : linked.debtType())
                         .param("debtType", linked.debtType())
                         .param("manualId", manualId)
                         .param("userId", userId)

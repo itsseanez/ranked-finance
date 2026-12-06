@@ -11,7 +11,7 @@ alter table accounts
 
 alter table accounts
     add constraint accounts_debt_type_is_debt check (debt_type is null or kind = 'debt'),
-    add constraint accounts_pays_in_full_is_card check (not pays_in_full or debt_type = 'card'),
+    add constraint accounts_pays_in_full_is_card check (not pays_in_full or coalesce(debt_type, '') = 'card'),
     add constraint accounts_emergency_fund_is_cash check (not emergency_fund or kind = 'cash'),
     add constraint accounts_contribution_is_investing
         check (monthly_contribution is null or kind in ('investment', 'retirement', 'hsa'));

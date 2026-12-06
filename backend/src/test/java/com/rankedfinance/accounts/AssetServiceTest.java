@@ -422,4 +422,53 @@ class AssetServiceTest {
                 .andExpect(jsonPath("$.groups[3].total").value("438000.00"))
                 .andExpect(jsonPath("$.groups[3].accounts.length()").value(2));
     }
+
+    private String debtTypeOf(UUID id) {
+        return jdbc.sql("select debt_type from accounts where id = :id")
+                .param("id", id)
+                .query(String.class)
+                .single();
+    }
+
+    private UUID cardDebt() {
+        return accountService
+                .createManual(
+                        ownerId,
+                        new CreateManualAccountRequest(
+                                "Odd loan",
+                                null,
+                                null,
+                                "debt",
+                                "1000",
+                                "6.5",
+                                null,
+                                null,
+                                null,
+                                "other"))
+                .id();
+    }
+
+    @Test
+    void aLoanLinkedWhenTheHomeIsCreatedBecomesAMortgage() {
+        UUID loan = cardDebt();
+
+        home("1 Main St, Austin, TX 78701", "400000", loan);
+
+        assertThat(debtTypeOf(loan)).isEqualTo("mortgage");
+    }
+
+    @Test
+    void aLoanLinkedLaterBecomesAMortgage() {
+        UUID loan = cardDebt();
+        AccountResponse r = home("1 Main St, Austin, TX 78701", "400000", null);
+
+        accountService.update(
+                ownerId,
+                r.id(),
+                new UpdateAccountRequest(
+                        null, null, null, null, null, null, null, null, loan, null, null, null,
+                        null));
+
+        assertThat(debtTypeOf(loan)).isEqualTo("mortgage");
+    }
 }

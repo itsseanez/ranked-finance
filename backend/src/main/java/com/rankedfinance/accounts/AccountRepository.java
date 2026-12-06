@@ -225,6 +225,9 @@ public class AccountRepository {
                 .param("valuedOn", asset.valuedOn())
                 .param("linkedLoanId", asset.linkedLoanId())
                 .update();
+        if (asset.linkedLoanId() != null) {
+            makeMortgage(userId, asset.linkedLoanId());
+        }
         return id;
     }
 
@@ -287,6 +290,23 @@ public class AccountRepository {
                 .param("id", id)
                 .param("userId", userId)
                 .param("loanId", loanId)
+                .update();
+        if (loanId != null) {
+            makeMortgage(userId, loanId);
+        }
+    }
+
+    // A loan linked to a home is a mortgage (docs/design.md). It is no longer a card, so
+    // "paid in full each month" goes with the old type. Runs in the caller's transaction.
+    private void makeMortgage(UUID userId, UUID loanId) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts set debt_type = 'mortgage', pays_in_full = false
+                        where id = :loanId and user_id = :userId and kind = 'debt'
+                        """)
+                .param("loanId", loanId)
+                .param("userId", userId)
                 .update();
     }
 

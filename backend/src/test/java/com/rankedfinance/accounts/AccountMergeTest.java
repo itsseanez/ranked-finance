@@ -341,4 +341,86 @@ class AccountMergeTest {
                 .isEqualTo("acc-2");
         assertThat(accounts.findById(owner, linked)).isPresent();
     }
+
+    private UUID manualDebt(DebtType type) {
+        return accounts.insertManual(
+                owner,
+                new NewManualAccount(
+                        "My Loan",
+                        "Hand Typed",
+                        null,
+                        AccountKind.DEBT,
+                        "USD",
+                        new BigDecimal("6.500"),
+                        null,
+                        UpdateReminder.NEVER,
+                        type));
+    }
+
+    private UUID linkedDebt(String rawType, String rawSubtype) {
+        return accounts.insertLinked(
+                owner,
+                new NewLinkedAccount(
+                        connectionId,
+                        "acc-" + UUID.randomUUID(),
+                        "Plaid Loan",
+                        "Bank",
+                        "1234",
+                        rawType,
+                        rawSubtype,
+                        AccountKind.DEBT,
+                        true,
+                        "USD",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
+    }
+
+    private Account mergedInto(UUID manual, UUID linked) {
+        merge.mergeLinkedIntoManual(owner, linked, manual);
+        return accounts.findById(owner, manual).orElseThrow();
+    }
+
+    @Test
+    void theBanksDebtTypeWinsWhenItIsSpecific() {
+        UUID manual = manualDebt(DebtType.OTHER);
+
+        Account merged = mergedInto(manual, linkedDebt("credit", "credit card"));
+
+        assertThat(merged.debtType()).isEqualTo(DebtType.CARD);
+    }
+
+    @Test
+    void theTypedDebtTypeIsKeptWhenTheBankSaysOther() {
+        UUID manual = manualDebt(DebtType.MORTGAGE);
+
+        Account merged = mergedInto(manual, linkedDebt("loan", "personal"));
+
+        assertThat(merged.debtType()).isEqualTo(DebtType.MORTGAGE);
+    }
+
+    @Test
+    void paysInFullIsClearedWhenTheResultIsNotACard() {
+        UUID manual = manualDebt(DebtType.CARD);
+        accounts.setFacts(owner, manual, DebtType.CARD, true, false, null);
+
+        Account merged = mergedInto(manual, linkedDebt("loan", "auto"));
+
+        assertThat(merged.debtType()).isEqualTo(DebtType.AUTO);
+        assertThat(merged.paysInFull()).isFalse();
+    }
+
+    @Test
+    void paysInFullIsKeptWhenTheResultIsStillACard() {
+        UUID manual = manualDebt(DebtType.CARD);
+        accounts.setFacts(owner, manual, DebtType.CARD, true, false, null);
+
+        Account merged = mergedInto(manual, linkedDebt("loan", "personal"));
+
+        assertThat(merged.debtType()).isEqualTo(DebtType.CARD);
+        assertThat(merged.paysInFull()).isTrue();
+    }
 }

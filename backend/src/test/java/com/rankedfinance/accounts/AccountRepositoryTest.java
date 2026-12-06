@@ -518,4 +518,40 @@ class AccountRepositoryTest {
         return new NewManualAccount(
                 name, null, null, kind, "USD", null, null, UpdateReminder.MONTHLY);
     }
+
+    @Test
+    void paysInFullOnACashAccountIsRejectedByTheDatabase() {
+        UUID id = cashAccount();
+
+        assertThatThrownBy(
+                        () ->
+                                jdbc.sql("update accounts set pays_in_full = true where id = :id")
+                                        .param("id", id)
+                                        .update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void linkingALoanToAHomeMakesItAMortgageAndClearsPaysInFull() {
+        UUID home = accounts.insertManual(owner, manual("Home", AccountKind.PROPERTY));
+        UUID card =
+                accounts.insertManual(
+                        owner,
+                        new NewManualAccount(
+                                "Loan",
+                                null,
+                                null,
+                                AccountKind.DEBT,
+                                "USD",
+                                new BigDecimal("5.000"),
+                                null,
+                                UpdateReminder.MONTHLY,
+                                DebtType.CARD));
+        accounts.setFacts(owner, card, DebtType.CARD, true, false, null);
+
+        accounts.setLinkedLoan(owner, home, card);
+
+        assertThat(debtTypeOf(card)).isEqualTo("mortgage");
+        assertThat(accounts.findById(owner, card).orElseThrow().paysInFull()).isFalse();
+    }
 }
