@@ -204,6 +204,11 @@ export function ConnectionCard({
           />
         </div>
       </div>
+      {connection.status === "revoked" && (
+        <p className="pb-3 text-[13px] text-ink/70">
+          {text.status.revokedHint}
+        </p>
+      )}
       {children}
       {actionButtons.length > 0 && (
         <div className="flex flex-wrap gap-2 pb-3 min-[900px]:hidden">

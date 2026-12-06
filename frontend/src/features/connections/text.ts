@@ -12,6 +12,8 @@ export const text = {
     reconnectBefore: (date: string) => `Reconnect before ${date}`,
     newAccounts: "New accounts available",
     revoked: "Access was turned off at the bank",
+    revokedHint:
+      "If Link again doesn't work, disconnect this bank and connect it as new.",
   },
   card: {
     updated: (relative: string) => `Updated ${relative}`,
