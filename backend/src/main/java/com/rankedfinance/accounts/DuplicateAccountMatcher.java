@@ -2,6 +2,7 @@ package com.rankedfinance.accounts;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /** Finds existing accounts a new one would duplicate. Pure: no database. */
 public final class DuplicateAccountMatcher {
@@ -21,6 +22,11 @@ public final class DuplicateAccountMatcher {
 
     private static boolean matches(Account a, Account b) {
         if (a.kind() != b.kind() || a.closedOn() != null || b.closedOn() != null) {
+            return false;
+        }
+        // Accounts in different currencies are never the same: merging them would put one
+        // currency's balances on an account kept in another.
+        if (!Objects.equals(a.currency(), b.currency())) {
             return false;
         }
         boolean aLinked = a.source() == AccountSource.PROVIDER;

@@ -33,7 +33,10 @@ function ReviewRow({
   const name = account.name ?? "";
   const confirmed = account.kindConfirmed !== false;
   const duplicate = account.possibleDuplicate;
-  const candidates = manualAccounts.filter((m) => m.kind === account.kind);
+  // The server refuses a merge across currencies, so those accounts aren't offered.
+  const candidates = manualAccounts.filter(
+    (m) => m.kind === account.kind && m.currency === account.currency,
+  );
   const error = setKind.error ?? sameAs.error;
 
   const answer = (manualAccountId: string | null) => {

@@ -216,6 +216,30 @@ class AccountMergeTest {
     }
 
     @Test
+    void anAccountInAnotherCurrencyIsRejected() {
+        UUID linked = linked(AccountKind.CASH, null);
+        UUID cad =
+                accounts.insertManual(
+                        owner,
+                        new NewManualAccount(
+                                "Loonie Checking",
+                                "Hand Typed",
+                                null,
+                                AccountKind.CASH,
+                                "CAD",
+                                null,
+                                null,
+                                UpdateReminder.NEVER));
+
+        assertThatThrownBy(() -> merge.mergeLinkedIntoManual(owner, linked, cad))
+                .isInstanceOf(ApiException.class);
+
+        assertThat(accounts.findById(owner, linked)).isPresent();
+        assertThat(accounts.findById(owner, cad).orElseThrow().source())
+                .isEqualTo(AccountSource.MANUAL);
+    }
+
+    @Test
     void aProviderAccountAsTheTargetIsRejected() {
         UUID linked = linked(AccountKind.CASH, null);
         UUID otherConnection =

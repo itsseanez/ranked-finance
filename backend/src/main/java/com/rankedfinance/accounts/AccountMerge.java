@@ -62,6 +62,10 @@ public class AccountMerge {
             throw new ApiException(
                     ErrorCode.CONFLICT, "Only a linked account can merge into a manual one.");
         }
+        if (!currencyOf(userId, linkedId).equals(currencyOf(userId, manualId))) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT, "Only accounts in the same currency can be merged.");
+        }
         // 1. Transactions follow the manual account.
         jdbcClient
                 .sql(
@@ -164,6 +168,15 @@ public class AccountMerge {
         if (updated != 1) {
             throw new IllegalStateException("Merge target vanished; rolling back.");
         }
+    }
+
+    private String currencyOf(UUID userId, UUID id) {
+        return jdbcClient
+                .sql("select currency from accounts where id = :id and user_id = :userId")
+                .param("id", id)
+                .param("userId", userId)
+                .query(String.class)
+                .single();
     }
 
     private String sourceOf(UUID userId, UUID id) {

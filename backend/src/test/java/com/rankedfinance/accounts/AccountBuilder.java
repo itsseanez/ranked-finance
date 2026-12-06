@@ -11,6 +11,7 @@ public final class AccountBuilder {
     private String institutionName = null;
     private String mask = null;
     private AccountKind kind = AccountKind.CASH;
+    private String currency = "USD";
     private UpdateReminder reminder = UpdateReminder.MONTHLY;
     private boolean hidden = false;
     private LocalDate closedOn = null;
@@ -93,6 +94,11 @@ public final class AccountBuilder {
         return this;
     }
 
+    public AccountBuilder currency(String v) {
+        currency = v;
+        return this;
+    }
+
     public AccountBuilder noSnapshot() {
         balance = null;
         balanceAsOf = null;
@@ -108,7 +114,7 @@ public final class AccountBuilder {
                 institutionName,
                 mask,
                 kind,
-                "USD",
+                currency,
                 apr,
                 null,
                 reminder,

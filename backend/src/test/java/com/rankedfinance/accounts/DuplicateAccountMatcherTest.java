@@ -109,6 +109,15 @@ class DuplicateAccountMatcherTest {
                 .isEmpty();
     }
 
+    // Merging would make later syncs write USD balances onto a CAD account.
+    @Test
+    void linkedNeverMatchesManualInAnotherCurrency() {
+        Account manual = account().institution("Chase").mask("1234").currency("CAD").build();
+        Account candidate = linked().institution("Chase").mask("1234").currency("USD").build();
+        assertThat(DuplicateAccountMatcher.matches(candidate, List.of(manual))).isEmpty();
+        assertThat(DuplicateAccountMatcher.matches(manual, List.of(candidate))).isEmpty();
+    }
+
     @Test
     void linkedNeverMatchesLinked() {
         Account existing = linked().institution("Chase").mask("1234").build();

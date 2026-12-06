@@ -246,6 +246,10 @@ public class AccountService {
             throw new ApiException(
                     ErrorCode.CONFLICT, "Only accounts of the same type can be merged.");
         }
+        if (!linked.currency().equals(manual.currency())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT, "Only accounts in the same currency can be merged.");
+        }
         if (linked.closedOn() != null || manual.closedOn() != null) {
             throw new ApiException(ErrorCode.CONFLICT, "Closed accounts can't be merged.");
         }

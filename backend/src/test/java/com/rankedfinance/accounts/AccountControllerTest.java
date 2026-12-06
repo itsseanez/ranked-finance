@@ -530,6 +530,24 @@ class AccountControllerTest {
     }
 
     @Test
+    void sameAsAnAccountInAnotherCurrencyIsAConflict() throws Exception {
+        UUID manual = create("Checking", "cash", "100");
+        jdbcClient
+                .sql("update accounts set currency = 'CAD' where id = :id")
+                .param("id", manual)
+                .update();
+        UUID linked = linked(AccountKind.CASH, null);
+
+        send(
+                        post("/api/v1/accounts/" + linked + "/same-as"),
+                        "{\"manualAccountId\":\"" + manual + "\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("conflict"));
+        assertThat(accounts.findById(ownerId, linked)).isPresent();
+        assertThat(accounts.findById(ownerId, manual).orElseThrow().currency()).isEqualTo("CAD");
+    }
+
+    @Test
     void reopeningAnAccountClosedByTheBankKeepsItAsManual() throws Exception {
         UUID linked = linked(AccountKind.CASH, null);
         accounts.closeByProvider(ownerId, linked, LocalDate.of(2026, 11, 25));
