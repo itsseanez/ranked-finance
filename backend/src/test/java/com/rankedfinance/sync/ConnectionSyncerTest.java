@@ -310,7 +310,7 @@ class ConnectionSyncerTest {
     }
 
     @Test
-    void successClearsNeedsReconnectAndTheDisconnectDate() {
+    void successClearsNeedsReconnectButKeepsTheDisconnectDate() {
         connections.setStatus(owner, connection, "needs_reconnect");
         connections.setDisconnectAt(owner, connection, Instant.parse("2026-12-20T00:00:00Z"));
         fake.batch = FakeDataProvider.emptyBatch("c1");
@@ -319,7 +319,7 @@ class ConnectionSyncerTest {
 
         Connection after = reload();
         assertThat(after.status()).isEqualTo("active");
-        assertThat(after.disconnectAt()).isNull();
+        assertThat(after.disconnectAt()).isEqualTo(Instant.parse("2026-12-20T00:00:00Z"));
         assertThat(after.syncCursor()).isEqualTo("c1");
         assertThat(after.lastSuccessfulUpdate()).isEqualTo(fake.lastSuccessfulUpdate);
     }

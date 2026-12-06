@@ -165,6 +165,9 @@ public class ConnectionService {
         find(userId, connectionId);
         if (syncer.sync(userId, connectionId) == SyncOutcome.SYNCED) {
             connections.setNewAccountsAvailable(userId, connectionId, false);
+            // Plaid's "reconnect before" warning ends only with a reconnect through Link; routine
+            // syncs keep succeeding right up to the cutoff, so they leave it alone.
+            connections.setDisconnectAt(userId, connectionId, null);
         }
         return ConnectionResponse.of(find(userId, connectionId));
     }

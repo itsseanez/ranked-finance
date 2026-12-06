@@ -89,7 +89,7 @@ class ConnectionRepositoryTest {
     }
 
     @Test
-    void syncResultClearsNeedsReconnectAndDisconnectDate() {
+    void syncResultClearsNeedsReconnectButKeepsTheDisconnectDate() {
         UUID id = insert("item-1");
         connections.setStatus(owner, id, "needs_reconnect");
         connections.setDisconnectAt(owner, id, Instant.parse("2027-01-01T00:00:00Z"));
@@ -99,7 +99,8 @@ class ConnectionRepositoryTest {
 
         Connection c = connections.findById(owner, id).orElseThrow();
         assertThat(c.status()).isEqualTo("active");
-        assertThat(c.disconnectAt()).isNull();
+        // Syncs keep working until Plaid's cutoff; only a reconnect through Link clears it.
+        assertThat(c.disconnectAt()).isEqualTo(Instant.parse("2027-01-01T00:00:00Z"));
         assertThat(c.syncCursor()).isEqualTo("cursor-2");
         assertThat(c.lastSuccessfulUpdate()).isEqualTo(when);
         assertThat(connections.lockForSync(owner, id)).isPresent();

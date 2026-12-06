@@ -120,7 +120,7 @@ public class ConnectionRepository {
                         """
                         update connections
                         set sync_cursor = :cursor, last_successful_update = :updated,
-                            status = 'active', disconnect_at = null
+                            status = 'active'
                         where id = :id and user_id = :userId
                         """)
                 .param("id", id)

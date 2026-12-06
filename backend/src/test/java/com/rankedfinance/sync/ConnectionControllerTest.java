@@ -22,6 +22,7 @@ import com.rankedfinance.sync.plaid.PlaidErrorResponses;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -212,6 +213,30 @@ class ConnectionControllerTest {
 
         assertThat(fake.secretsSeen).containsOnly(SECRET);
         assertThat(accounts.findByConnection(ownerId, id)).hasSize(1);
+    }
+
+    @Test
+    void reconnectClearsTheDisconnectDate() throws Exception {
+        UUID id = connection("active");
+        connections.setDisconnectAt(ownerId, id, Instant.parse("2026-12-20T00:00:00Z"));
+
+        send(post("/api/v1/connections/" + id + "/reconnected"), "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.disconnectAt").doesNotExist());
+
+        assertThat(reload(id).disconnectAt()).isNull();
+    }
+
+    @Test
+    void failedReconnectKeepsTheDisconnectDate() throws Exception {
+        UUID id = connection("active");
+        Instant cutoff = Instant.parse("2026-12-20T00:00:00Z");
+        connections.setDisconnectAt(ownerId, id, cutoff);
+        fake.listAccountsFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
+
+        send(post("/api/v1/connections/" + id + "/reconnected"), "").andExpect(status().isOk());
+
+        assertThat(reload(id).disconnectAt()).isEqualTo(cutoff);
     }
 
     @Test
