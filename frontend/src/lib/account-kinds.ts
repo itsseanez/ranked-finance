@@ -18,4 +18,7 @@ export const kindLabels: Record<string, string> = {
   hsa: "HSA",
   crypto: "Crypto",
   debt: "Debt",
+  // Not in KINDS: homes and other assets are added through their own form, not the Type menu.
+  property: "Home",
+  other_asset: "Other asset",
 };

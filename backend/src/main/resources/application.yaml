@@ -53,6 +53,9 @@ app:
     webhook-url: ${PLAID_WEBHOOK_URL:} # public URL Plaid posts to, ending in /api/v1/webhooks/plaid
     redirect-uri: ${PLAID_REDIRECT_URI:} # optional; OAuth banks return here (register it with Plaid)
     item-limit: ${PLAID_ITEM_LIMIT:} # optional cap on bank connections (Plaid's Trial plan allows 10)
+  rentcast:
+    # Homes can be valued by address when this is set; otherwise the owner types a value. US addresses only.
+    api-key: ${RENTCAST_API_KEY:} # never logged; sent to RentCast in a header only
   sync:
     # Runs queued sync jobs and the hourly catch-up (ADR 0020). Tests set it to false and call the worker themselves.
     worker-enabled: true

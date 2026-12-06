@@ -1,0 +1,182 @@
+package com.rankedfinance.networth;
+
+import com.rankedfinance.accounts.Account;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NetWorthCounting;
+import com.rankedfinance.accounts.UpdateReminders;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+
+@Service
+public class NetWorthService {
+
+    private static final List<String> GROUP_KEYS =
+            List.of("cash", "investments", "liabilities", "property");
+    private static final LocalDate EARLIEST = LocalDate.of(1900, 1, 1);
+
+    private final AccountRepository accounts;
+    private final NetWorthRepository repository;
+    private final UserRepository users;
+    private final Clock clock;
+
+    public NetWorthService(
+            AccountRepository accounts,
+            NetWorthRepository repository,
+            UserRepository users,
+            Clock clock) {
+        this.accounts = accounts;
+        this.repository = repository;
+        this.users = users;
+        this.clock = clock;
+    }
+
+    /** Today in the owner's time zone, never the server's. */
+    private LocalDate today(UUID userId) {
+        return LocalDate.now(clock.withZone(users.timeZone(userId)));
+    }
+
+    private static boolean open(Account a, LocalDate today) {
+        return NetWorthCounting.open(a, today);
+    }
+
+    private static boolean counted(Account a, String home, LocalDate today) {
+        return NetWorthCounting.counted(a, home, today);
+    }
+
+    private static String money(BigDecimal value) {
+        return value == null ? null : value.setScale(2).toPlainString();
+    }
+
+    private static String kind(Account a) {
+        return a.kind().name().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * A home's value minus the latest balance of the loan linked to it; null without a value or a
+     * linked loan. A loan that is closed or not counted (an open duplicate question, the other
+     * currency) is no longer owed against the home, so equity is the whole value.
+     */
+    private static String equity(Account a, Map<UUID, Account> byId, String home, LocalDate today) {
+        if (a.kind() != AccountKind.PROPERTY || a.linkedLoanId() == null || a.balance() == null) {
+            return null;
+        }
+        Account loan = byId.get(a.linkedLoanId());
+        if (loan == null) {
+            return null;
+        }
+        if (!counted(loan, home, today) || loan.balance() == null) {
+            return money(a.balance());
+        }
+        return money(a.balance().subtract(loan.balance()));
+    }
+
+    /** The live total: every counted account's latest balance, so a change shows at once. */
+    public NetWorthResponse netWorth(UUID userId) {
+        LocalDate today = today(userId);
+        String home = users.homeCurrency(userId);
+        Map<String, BigDecimal> totals = new LinkedHashMap<>();
+        Map<String, List<NetWorthAccount>> listed = new LinkedHashMap<>();
+        for (String key : GROUP_KEYS) {
+            totals.put(key, BigDecimal.ZERO.setScale(2));
+            listed.put(key, new ArrayList<>());
+        }
+        List<Account> all = accounts.findAll(userId);
+        Map<UUID, Account> byId = new HashMap<>();
+        all.forEach(a -> byId.put(a.id(), a));
+        for (Account a : all) {
+            if (!open(a, today)) {
+                continue;
+            }
+            String kind = kind(a);
+            String group = NetWorthMath.group(kind);
+            boolean counted = counted(a, home, today);
+            if (counted && a.balance() != null) {
+                totals.merge(group, NetWorthMath.signed(kind, a.balance()), BigDecimal::add);
+            }
+            if (!a.hidden()) {
+                listed.get(group)
+                        .add(
+                                new NetWorthAccount(
+                                        a.id(),
+                                        a.name(),
+                                        kind,
+                                        money(a.balance()),
+                                        a.currency(),
+                                        a.balanceAsOf(),
+                                        UpdateReminders.needsUpdate(a, today),
+                                        a.connectionStatus(),
+                                        counted,
+                                        NetWorthCounting.notCountedReason(a, home),
+                                        equity(a, byId, home, today)));
+            }
+        }
+        BigDecimal total =
+                totals.values().stream().reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+        String change = weekChange(userId, all, home, today);
+        List<NetWorthGroup> groups =
+                GROUP_KEYS.stream()
+                        .map(
+                                key ->
+                                        new NetWorthGroup(
+                                                key,
+                                                money(totals.get(key)),
+                                                listed.get(key).size(),
+                                                listed.get(key)))
+                        .toList();
+        return new NetWorthResponse(money(total), change, home, groups);
+    }
+
+    /**
+     * Live minus seven days ago, over the accounts that count today and already had a row then, so
+     * adding an account never looks like a gain and a closed one never like a loss. Null when no
+     * account is in both.
+     */
+    private String weekChange(UUID userId, List<Account> all, String home, LocalDate today) {
+        Map<UUID, BigDecimal> then = repository.balancesOn(userId, today.minusDays(7));
+        BigDecimal change = BigDecimal.ZERO.setScale(2);
+        boolean any = false;
+        for (Account a : all) {
+            BigDecimal before = then.get(a.id());
+            if (before == null || a.balance() == null || !counted(a, home, today)) {
+                continue;
+            }
+            String kind = kind(a);
+            change =
+                    change.add(NetWorthMath.signed(kind, a.balance()))
+                            .subtract(NetWorthMath.signed(kind, before));
+            any = true;
+        }
+        return any ? money(change) : null;
+    }
+
+    /** Daily (or weekly) closing totals, ending with today's live total. */
+    public NetWorthHistoryResponse history(UUID userId, NetWorthRange range) {
+        LocalDate today = today(userId);
+        String home = users.homeCurrency(userId);
+        LocalDate yesterday = today.minusDays(1);
+        LocalDate from = range.from(today);
+        List<NetWorthPoint> points = new ArrayList<>();
+        for (NetWorthRepository.Day day :
+                repository.history(
+                        userId,
+                        home,
+                        from == null ? EARLIEST : from,
+                        yesterday,
+                        range.stepDays())) {
+            points.add(new NetWorthPoint(day.date(), money(day.value()), day.derived()));
+        }
+        points.add(new NetWorthPoint(today, netWorth(userId).total(), false));
+        return new NetWorthHistoryResponse(range.key(), points);
+    }
+}

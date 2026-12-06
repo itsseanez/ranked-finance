@@ -253,10 +253,24 @@ class MonthlyTotalsRepositoryTest {
                     "food.groceries",
                     false);
         }
+        // Enough rows that a one-month range is selective, so the date index beats the indexes
+        // that only match the user.
+        jdbc.sql(
+                        """
+                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                          date, amount, currency, pending, description, category_id)
+                        select gen_random_uuid(), :u, :a, 'bulk-' || n,
+                          date '2020-01-01' + (n % 2200), -1, 'USD', false, 'x', null
+                        from generate_series(1, 20000) n
+                        """)
+                .param("u", owner)
+                .param("a", checking)
+                .update();
         jdbc.sql("analyze transactions").update();
         // Tiny tables can make a seq scan the cheaper plan, so rule it out to prove the filter can
         // use an index (a function on the date column would not).
         jdbc.sql("set local enable_seqscan = off").update();
+
         var query =
                 jdbc.sql("explain " + MonthlyTotalsRepository.insertSql(1))
                         .param("userId", owner)

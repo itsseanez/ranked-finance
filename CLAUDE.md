@@ -8,7 +8,7 @@ Planned in the Milestone 1 plan; update this section once they exist (or re-run 
 - `docker compose down -v`: one time only, if your local database was created before the `rankedfinance_app` role existed (ADR 0015). Init scripts in `db/init/` run only on an empty volume; this wipes local data, so sign in again through first-run setup afterwards.
 - `cd backend && ./mvnw test`: backend tests (Testcontainers needs Docker running)
 - `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`: run the API on :8080
-- `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--seed-demo`: write the demo person (10 years, ~50,000 transactions, 15 accounts) for the owner, then keep serving
+- `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--seed-demo`: write the demo person (10 years, ~50,000 transactions, 17 accounts) for the owner, then keep serving
 - The seed refuses (startup fails) when the owner already has any account; use it on a fresh install after first-run setup.
 - `cd backend && ./mvnw test -Dtest=DemoSeederFullSizeTest -Ddemo.fullSize=true`: seed the full demo into a throwaway database and print the seed time and query plans (skipped by default)
 - `cd frontend && npm run dev`: run the web app on :5173 (proxies `/api` to :8080)

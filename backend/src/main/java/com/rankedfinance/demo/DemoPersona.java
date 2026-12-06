@@ -1,6 +1,7 @@
 package com.rankedfinance.demo;
 
 import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.ValuationSource;
 import com.rankedfinance.demo.DemoData.Account;
 import com.rankedfinance.demo.DemoData.Flow;
 import com.rankedfinance.demo.DemoData.Transaction;
@@ -59,6 +60,13 @@ public final class DemoPersona {
 
     /** Savings plus brokerage hold this share of 3 months' median spending at {@code today}. */
     static final BigDecimal GOLD_SHARE = new BigDecimal("0.85");
+
+    // The home is typed in at its purchase price plus some; the car is worth a little more than
+    // the loan when bought and falls in a straight line to its value today.
+    static final BigDecimal HOME_START_VALUE = money("405000.00");
+    static final BigDecimal HOME_GROWTH_PER_YEAR = new BigDecimal("0.01");
+    static final BigDecimal CAR_VALUE_ABOVE_LOAN = money("3000.00");
+    static final BigDecimal CAR_VALUE_TODAY = money("18000.00");
 
     private DemoPersona() {}
 
@@ -723,6 +731,57 @@ public final class DemoPersona {
             opening.put("brokerage", brokerage.firstEntry().getValue());
         }
 
+        /**
+         * A home or car: balances only, one per day from its purchase (or the history's first day)
+         * to today. With {@code endValue} the value falls in a straight line to it; without, it
+         * grows {@link #HOME_GROWTH_PER_YEAR} a year, a little each day.
+         */
+        private Account asset(
+                String key,
+                String name,
+                AccountKind kind,
+                ValuationSource source,
+                String linkedLoanKey,
+                LocalDate bought,
+                BigDecimal startValue,
+                BigDecimal endValue) {
+            TreeMap<LocalDate, BigDecimal> balances = new TreeMap<>();
+            long total = ChronoUnit.DAYS.between(bought, today);
+            for (LocalDate d = bought.isBefore(start) ? start : bought;
+                    !d.isAfter(today);
+                    d = d.plusDays(1)) {
+                BigDecimal elapsed = BigDecimal.valueOf(ChronoUnit.DAYS.between(bought, d));
+                BigDecimal value;
+                if (endValue != null) {
+                    BigDecimal fall = startValue.subtract(endValue).multiply(elapsed);
+                    value =
+                            startValue.subtract(
+                                    fall.divide(BigDecimal.valueOf(total), MathContext.DECIMAL64));
+                } else {
+                    BigDecimal growth =
+                            startValue
+                                    .multiply(HOME_GROWTH_PER_YEAR)
+                                    .multiply(elapsed)
+                                    .divide(BigDecimal.valueOf(365), MathContext.DECIMAL64);
+                    value = startValue.add(growth);
+                }
+                balances.put(d, value.setScale(2, RoundingMode.HALF_EVEN));
+            }
+            return new Account(
+                    key,
+                    name,
+                    null,
+                    null,
+                    kind,
+                    null,
+                    false,
+                    null,
+                    balances.firstEntry().getValue(),
+                    Collections.unmodifiableNavigableMap(balances),
+                    source,
+                    linkedLoanKey);
+        }
+
         private DemoData result() {
             List<Account> accounts = new ArrayList<>();
             for (Spec spec : SPECS) {
@@ -737,8 +796,30 @@ public final class DemoPersona {
                                 spec.hidden(),
                                 spec.closedOn(),
                                 opening.get(spec.key()),
-                                Collections.unmodifiableNavigableMap(daily.get(spec.key()))));
+                                Collections.unmodifiableNavigableMap(daily.get(spec.key())),
+                                null,
+                                null));
             }
+            accounts.add(
+                    asset(
+                            "home",
+                            "Home",
+                            AccountKind.PROPERTY,
+                            ValuationSource.MANUAL,
+                            "mortgage",
+                            MORTGAGE_OPENED,
+                            HOME_START_VALUE,
+                            null));
+            accounts.add(
+                    asset(
+                            "car",
+                            "Car",
+                            AccountKind.OTHER_ASSET,
+                            null,
+                            null,
+                            CAR_LOAN_OPENED,
+                            CAR_LOAN_PRINCIPAL.add(CAR_VALUE_ABOVE_LOAN),
+                            CAR_VALUE_TODAY));
             List<Transaction> numbered = new ArrayList<>(transactions.size());
             for (int i = 0; i < transactions.size(); i++) {
                 Transaction t = transactions.get(i);

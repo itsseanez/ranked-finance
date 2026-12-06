@@ -31,6 +31,11 @@ class AccountController {
         return service.list(user.id());
     }
 
+    @GetMapping("/{id}")
+    AccountResponse get(CurrentUser user, @PathVariable UUID id) {
+        return service.get(user.id(), id);
+    }
+
     @GetMapping("/health")
     AccountHealthResponse health(CurrentUser user) {
         return service.health(user.id());

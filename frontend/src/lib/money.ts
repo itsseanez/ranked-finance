@@ -21,21 +21,84 @@ export function parseMoneyInput(text: string): string | null {
   return sign && value !== "0.00" ? `-${value}` : value;
 }
 
+// Building an Intl formatter is slow, and a chart table formats hundreds of values per render.
+const moneyFormatters = new Map<string, Intl.NumberFormat>();
+function moneyFormatter(
+  currency: string,
+  wholeDollars: boolean,
+  signed: boolean,
+) {
+  const key = `${currency}:${wholeDollars}:${signed}`;
+  let formatter = moneyFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      minimumFractionDigits: wholeDollars ? 0 : 2,
+      maximumFractionDigits: 2,
+      signDisplay: signed ? "exceptZero" : "auto",
+    });
+    moneyFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+type MoneyOptions = {
+  /** Debts are stored as positive balances and shown with a minus. */
+  debt?: boolean;
+  /** Always show the cents, as transaction amounts and month totals do. */
+  cents?: boolean;
+  /** "+" for money in, "-" for money out, both with cents (a transaction amount). */
+  signed?: boolean;
+};
+
 /**
  * Formats an API amount ("8450.00") for display in the user's locale. Whole amounts drop the cents
- * ("$8,450"), as the mockups show. Debts are stored as positive balances and shown with a minus.
+ * ("$8,450"), as the mockups show, unless `cents` or `signed` is set.
  */
 export function formatMoney(
   amount: string,
   currency: string,
-  { debt = false }: { debt?: boolean } = {},
+  { debt = false, cents = false, signed = false }: MoneyOptions = {},
 ): string {
   const value = Number(amount);
-  const wholeDollars = Number.isInteger(value);
-  return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency,
-    minimumFractionDigits: wholeDollars ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(debt && value !== 0 ? -Math.abs(value) : value);
+  const wholeDollars = Number.isInteger(value) && !cents && !signed;
+  return moneyFormatter(currency, wholeDollars, signed).format(
+    debt && value !== 0 ? -Math.abs(value) : value,
+  );
+}
+
+/** "2026-11-28" as a local date (new Date("2026-11-28") would be UTC midnight). */
+function localDate(isoDate: string): Date {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+});
+
+/** Formats an API date ("2026-11-28") for display in the user's locale, e.g. "Nov 28, 2026". */
+export function formatDate(isoDate: string): string {
+  return dateFormatter.format(localDate(isoDate));
+}
+
+const shortDateFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+});
+
+/** An API date without its year ("Nov 15"), for rows under a month heading. */
+export function formatShortDate(isoDate: string): string {
+  return shortDateFormatter.format(localDate(isoDate));
+}
+
+const monthFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "long",
+  year: "numeric",
+});
+
+/** An API month ("2026-11") in the user's locale, e.g. "November 2026". */
+export function formatMonth(isoMonth: string): string {
+  return monthFormatter.format(localDate(`${isoMonth}-01`));
 }

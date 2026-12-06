@@ -3,12 +3,9 @@ package com.rankedfinance.categories;
 import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
-import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -84,36 +81,13 @@ public class ReviewService {
                 reviews.countUncategorized(userId), reviews.countTransfers(userId));
     }
 
-    /** The last row of a page: an opaque {@code date|id} cursor, base64url. */
-    private record Cursor(LocalDate date, UUID id) {
-        static Cursor parse(String before) {
-            if (before == null || before.isBlank()) {
-                return new Cursor(null, null);
-            }
-            try {
-                String[] parts =
-                        new String(Base64.getUrlDecoder().decode(before), StandardCharsets.UTF_8)
-                                .split("\\|");
-                return new Cursor(LocalDate.parse(parts[0]), UUID.fromString(parts[1]));
-            } catch (RuntimeException e) {
-                throw ApiException.invalidField("before", "That page marker isn't valid.");
-            }
-        }
-
-        String encode() {
-            return Base64.getUrlEncoder()
-                    .withoutPadding()
-                    .encodeToString((date + "|" + id).getBytes(StandardCharsets.UTF_8));
-        }
-    }
-
     private static int size(Integer limit, int defaultLimit, int maxLimit) {
         return limit == null ? defaultLimit : Math.max(1, Math.min(limit, maxLimit));
     }
 
     public TransactionPage uncategorized(UUID userId, String before, Integer limit) {
         int size = size(limit, DEFAULT_LIMIT, MAX_LIMIT);
-        Cursor cursor = Cursor.parse(before);
+        PageCursor cursor = PageCursor.parse("before", before);
         List<TransactionRow> rows =
                 reviews.uncategorized(userId, cursor.date(), cursor.id(), size + 1);
         if (rows.size() <= size) {
@@ -121,7 +95,8 @@ public class ReviewService {
         }
         List<TransactionRow> items = rows.subList(0, size);
         TransactionRow last = items.get(size - 1);
-        return new TransactionPage(List.copyOf(items), new Cursor(last.date(), last.id()).encode());
+        return new TransactionPage(
+                List.copyOf(items), new PageCursor(last.date(), last.id()).encode());
     }
 
     /**
@@ -130,7 +105,7 @@ public class ReviewService {
      */
     public TransferGroupPage transferGroups(UUID userId, String before, Integer limit) {
         int size = size(limit, DEFAULT_TRANSFER_LIMIT, MAX_TRANSFER_LIMIT);
-        Cursor cursor = Cursor.parse(before);
+        PageCursor cursor = PageCursor.parse("before", before);
         List<TransferSuggestionRepository.Outflow> outs =
                 suggestions.openOutflows(userId, cursor.date(), cursor.id(), size + 1);
         boolean more = outs.size() > size;
@@ -144,7 +119,7 @@ public class ReviewService {
             // The cursor is the last outflow asked for, even if its card was dropped below. Its
             // date comes from the same read, so a sync deleting the row meanwhile can't break it.
             TransferSuggestionRepository.Outflow last = pageOuts.getLast();
-            next = new Cursor(last.date(), last.id()).encode();
+            next = new PageCursor(last.date(), last.id()).encode();
         }
         return new TransferGroupPage(items, next);
     }

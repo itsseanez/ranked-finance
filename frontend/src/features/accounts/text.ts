@@ -101,6 +101,51 @@ export const text = {
     yes: "Yes",
     no: "No, add it",
   },
+  detail: {
+    back: "Home",
+    loading: "Loading…",
+    titleSeparator: " · ",
+    status: {
+      connected: "Connected",
+      needsReconnect: "Needs reconnect",
+      manual: "Entered by hand",
+      closed: "Closed",
+    },
+    updated: (relative: string) => `Updated ${relative}`,
+    settings: "Account settings",
+    balance: "Balance",
+    // Same group names as Home's cards.
+    groups: {
+      cash: "Cash",
+      investments: "Investments",
+      liabilities: "Liabilities",
+      property: "Property & other",
+    } as Record<string, string>,
+    countedIn: (group: string, total: string) =>
+      `Counted in ${group} · part of your ${total} net worth`,
+    notInNetWorth: {
+      currency: "Not in net worth until currency support",
+      duplicate:
+        "Not in net worth until you answer whether it's the same as another account.",
+      answer: "Answer in settings",
+    },
+    range: (low: string, high: string) => `Range ${low} to ${high}`,
+    valued: (date: string) => `valued ${date}`,
+    equity: (amount: string) => `Equity ${amount}`,
+    revalue: "Use the estimate again",
+    revaluing: "Looking up the estimate…",
+    search: "Search transactions",
+  },
+  transactions: {
+    loading: "Loading transactions…",
+    loadingMore: "Loading more…",
+    empty: "No transactions yet.",
+    noMatches: (q: string) => `No transactions match “${q}”.`,
+    monthFlow: { in: "In", out: "Out", separator: " · " },
+    pending: "Pending",
+    uncategorized: "Uncategorized",
+    categoryFor: (name: string) => `Category for ${name}`,
+  },
   rename: { title: "Rename account" },
   edit: {
     title: "Edit details",

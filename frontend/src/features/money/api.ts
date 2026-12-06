@@ -6,19 +6,18 @@ import {
 } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
+import { reviewQueryKey } from "@/lib/query-keys";
 
 export type TransactionRow = components["schemas"]["TransactionRow"];
 export type TransactionPage = components["schemas"]["TransactionPage"];
 export type TransferGroup = components["schemas"]["TransferGroupResponse"];
 type TransferGroupPage = components["schemas"]["TransferGroupPage"];
-export type CategoryGroup = components["schemas"]["CategoryGroupResponse"];
 type ReviewCount = components["schemas"]["ReviewCountResponse"];
 
-const reviewKey = ["review"] as const;
+const reviewKey = reviewQueryKey;
 const countKey = [...reviewKey, "count"] as const;
 const uncategorizedKey = [...reviewKey, "uncategorized"] as const;
 const transfersKey = [...reviewKey, "transfers"] as const;
-const categoriesKey = ["categories"] as const;
 
 const PAGE_SIZE = 25;
 const TRANSFER_PAGE_SIZE = 20;
@@ -28,14 +27,6 @@ export function useReviewCount() {
   return useQuery({
     queryKey: countKey,
     queryFn: () => apiFetch<ReviewCount>("/api/v1/review/count"),
-  });
-}
-
-export function useCategories() {
-  return useQuery({
-    queryKey: categoriesKey,
-    queryFn: () => apiFetch<CategoryGroup[]>("/api/v1/categories"),
-    staleTime: 5 * 60_000,
   });
 }
 
@@ -79,24 +70,6 @@ function useReviewMutation<V>(mutationFn: (variables: V) => Promise<unknown>) {
     // failure: a conflict or a partly applied change means the lists are stale.
     onSettled: () => client.invalidateQueries({ queryKey: reviewKey }),
   });
-}
-
-export function useSetCategory() {
-  return useReviewMutation(
-    ({
-      id,
-      categoryKey,
-      alwaysForMerchant,
-    }: {
-      id: string;
-      categoryKey: string;
-      alwaysForMerchant: boolean;
-    }) =>
-      apiFetch<TransactionRow>(`/api/v1/transactions/${id}/category`, {
-        method: "PATCH",
-        body: JSON.stringify({ categoryKey, alwaysForMerchant }),
-      }),
-  );
 }
 
 export function useConfirmTransfer() {

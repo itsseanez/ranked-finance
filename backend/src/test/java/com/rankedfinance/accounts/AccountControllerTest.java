@@ -100,6 +100,61 @@ class AccountControllerTest {
     }
 
     @Test
+    void getReturnsTheAccount() throws Exception {
+        UUID id = create("Checking", "cash", "12.50");
+
+        mvc.perform(get("/api/v1/accounts/" + id).with(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.name").value("Checking"));
+    }
+
+    // Account detail reads the group and whether the account counts from the server, like Home.
+    @Test
+    void getSaysWhichGroupAndWhyAnAccountIsNotCounted() throws Exception {
+        UUID counted = create("Checking", "cash", "12.50");
+        UUID duplicate = create("Checking again", "cash", "12.50");
+        accounts.setPossibleDuplicateOf(ownerId, duplicate, counted);
+        UUID cad =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Loonie",
+                                null,
+                                null,
+                                AccountKind.INVESTMENT,
+                                "CAD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+
+        mvc.perform(get("/api/v1/accounts/" + counted).with(owner))
+                .andExpect(jsonPath("$.group").value("cash"))
+                .andExpect(jsonPath("$.inNetWorth").value(true))
+                .andExpect(jsonPath("$.notCountedReason").doesNotExist());
+        mvc.perform(get("/api/v1/accounts/" + duplicate).with(owner))
+                .andExpect(jsonPath("$.inNetWorth").value(false))
+                .andExpect(jsonPath("$.notCountedReason").value("duplicate"));
+        mvc.perform(get("/api/v1/accounts/" + cad).with(owner))
+                .andExpect(jsonPath("$.group").value("investments"))
+                .andExpect(jsonPath("$.inNetWorth").value(false))
+                .andExpect(jsonPath("$.notCountedReason").value("currency"));
+    }
+
+    @Test
+    void getAnotherUsersOrUnknownAccountIsNotFound() throws Exception {
+        UUID id = create("Theirs", "cash", "7");
+        RequestPostProcessor stranger = asOwner(UUID.randomUUID(), "stranger@example.com");
+
+        mvc.perform(get("/api/v1/accounts/" + id).with(stranger))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
+        mvc.perform(get("/api/v1/accounts/" + UUID.randomUUID()).with(owner))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
+    }
+
+    @Test
     void balanceIsDatedInTheUsersTimeZone() throws Exception {
         send(post("/api/v1/accounts/manual"), createJson("Savings", "cash", "10", null))
                 .andExpect(status().isCreated())
@@ -133,6 +188,23 @@ class AccountControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("validation_failed"))
                 .andExpect(jsonPath("$.errors[0].field").value("apr"));
+    }
+
+    @Test
+    void manualAccountInTheOtherCurrencyIsRejected() throws Exception {
+        // The owner's home currency is USD.
+        send(
+                        post("/api/v1/accounts/manual"),
+                        "{\"name\":\"Maple\",\"kind\":\"cash\",\"balance\":\"10\","
+                                + "\"currency\":\"CAD\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("currency"));
+        send(
+                        post("/api/v1/accounts/manual"),
+                        "{\"name\":\"Maple\",\"kind\":\"cash\",\"balance\":\"10\","
+                                + "\"currency\":\"USD\"}")
+                .andExpect(status().isCreated());
     }
 
     @Test

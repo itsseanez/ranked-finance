@@ -1,6 +1,8 @@
 package com.rankedfinance.demo;
 
+import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NewAsset;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategorizationService;
@@ -119,6 +121,29 @@ class DemoSeeder implements ApplicationRunner {
         Map<String, UUID> ids = new HashMap<>();
         int snapshots = 0;
         for (Account a : data.accounts()) {
+            if (a.kind() == AccountKind.PROPERTY || a.kind() == AccountKind.OTHER_ASSET) {
+                // The loan is generated before the home, so its id is known by now.
+                UUID id =
+                        accounts.insertAsset(
+                                owner,
+                                new NewAsset(
+                                        a.name(),
+                                        a.kind(),
+                                        currency,
+                                        UpdateReminder.NEVER,
+                                        null,
+                                        a.valuationSource(),
+                                        null,
+                                        null,
+                                        a.valuationSource() == null ? null : a.balances().lastKey(),
+                                        a.linkedLoanKey() == null
+                                                ? null
+                                                : ids.get(a.linkedLoanKey())));
+                accounts.insertSnapshots(owner, id, a.balances());
+                snapshots += a.balances().size();
+                ids.put(a.key(), id);
+                continue;
+            }
             UUID id =
                     accounts.insertManual(
                             owner,

@@ -5,3 +5,11 @@
 export const accountsQueryKey = ["accounts"] as const;
 export const accountHealthQueryKey = ["accounts", "health"] as const;
 export const connectionsQueryKey = ["connections"] as const;
+/** Net worth and its history. Anything that changes a balance invalidates these. */
+export const netWorthQueryKey = ["net-worth"] as const;
+/** The Review section on Money: its count, the uncategorized list, and the transfer cards. */
+export const reviewQueryKey = ["review"] as const;
+/** The category list, for every category select. */
+export const categoriesQueryKey = ["categories"] as const;
+/** Every account's transaction list; one account's (searched) list sits under [...key, id, q]. */
+export const accountTransactionsQueryKey = ["account-transactions"] as const;

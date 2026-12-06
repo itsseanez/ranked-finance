@@ -21,7 +21,9 @@ public class AccountRepository {
 
     // "left join lateral" runs the subquery once per account row, so it can see a.id: here it
     // picks each account's newest snapshot (null columns when there is none). Like a
-    // per-item .find() in JS, but done in SQL. The count is a second scalar subquery.
+    // per-item .find() in JS, but done in SQL. The balance is the newest row of any kind (a filled
+    // day repeats the last real balance); "as of" and the count read real rows only, so a day the
+    // fill carried forward never looks like an update.
     private static final String SELECT =
             """
             select a.id, a.source, a.name, a.institution_name, a.mask, a.kind, a.currency, a.apr,
@@ -29,18 +31,24 @@ public class AccountRepository {
                    a.connection_id, c.status as connection_status, a.provider_account_id,
                    a.kind_confirmed, a.kind_set_by_owner, a.closed_by_provider,
                    a.possible_duplicate_of, dup.name as possible_duplicate_name,
-                   latest.balance, latest.date as balance_as_of,
+                   a.address, a.valuation_source, a.value_low, a.value_high, a.valued_on,
+                   a.linked_loan_id,
+                   latest.balance,
+                   (select max(s.date) from balance_snapshots s
+                    where s.account_id = a.id and s.user_id = :userId
+                      and not s.derived and not s.filled) as balance_as_of,
                    -- Capped at 2: delete only needs 0, 1, or more, so never count all history.
                    (select count(*) from (
                        select 1 from balance_snapshots s
                        where s.account_id = a.id and s.user_id = :userId
+                         and not s.derived and not s.filled
                        limit 2
                    ) x) as snapshot_count
             from accounts a
             left join connections c on c.id = a.connection_id
             left join accounts dup on dup.id = a.possible_duplicate_of and dup.user_id = :userId
             left join lateral (
-                select s.balance, s.date from balance_snapshots s
+                select s.balance from balance_snapshots s
                 where s.account_id = a.id
                 order by s.date desc
                 limit 1
@@ -53,6 +61,7 @@ public class AccountRepository {
             (rs, rowNum) -> {
                 Date balanceAsOf = rs.getDate("balance_as_of");
                 Date closedOn = rs.getDate("closed_on");
+                Date valuedOn = rs.getDate("valued_on");
                 return new Account(
                         rs.getObject("id", UUID.class),
                         fromDb(AccountSource.class, rs.getString("source")),
@@ -76,7 +85,15 @@ public class AccountRepository {
                         rs.getBoolean("kind_set_by_owner"),
                         rs.getBoolean("closed_by_provider"),
                         rs.getObject("possible_duplicate_of", UUID.class),
-                        rs.getString("possible_duplicate_name"));
+                        rs.getString("possible_duplicate_name"),
+                        rs.getString("address"),
+                        rs.getString("valuation_source") == null
+                                ? null
+                                : fromDb(ValuationSource.class, rs.getString("valuation_source")),
+                        rs.getBigDecimal("value_low"),
+                        rs.getBigDecimal("value_high"),
+                        valuedOn == null ? null : valuedOn.toLocalDate(),
+                        rs.getObject("linked_loan_id", UUID.class));
             };
 
     private static final String UPSERT_SNAPSHOT =
@@ -85,7 +102,8 @@ public class AccountRepository {
             select a.id, a.user_id, :date, :balance
             from accounts a
             where a.id = :accountId and a.user_id = :userId
-            on conflict (account_id, date) do update set balance = excluded.balance
+            on conflict (account_id, date) do update
+                set balance = excluded.balance, derived = false, filled = false
             """;
 
     private static final int BATCH_SIZE = 1_000;
@@ -150,7 +168,124 @@ public class AccountRepository {
         return id;
     }
 
-    /** One snapshot per account per day: a second write on the same date replaces the balance. */
+    /** A home, car, or other asset: always a manual account, with its valuation columns. */
+    public UUID insertAsset(UUID userId, NewAsset asset) {
+        UUID id = UUID.randomUUID();
+        jdbcClient
+                .sql(
+                        """
+                        insert into accounts (id, user_id, source, name, kind, currency,
+                                              update_reminder, address, valuation_source,
+                                              value_low, value_high, valued_on, linked_loan_id)
+                        values (:id, :userId, 'manual', :name, :kind, :currency,
+                                :updateReminder, :address, :valuationSource,
+                                :valueLow, :valueHigh, :valuedOn, :linkedLoanId)
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("name", asset.name())
+                .param("kind", toDb(asset.kind()))
+                .param("currency", asset.currency())
+                .param("updateReminder", toDb(asset.updateReminder()))
+                .param("address", asset.address())
+                .param(
+                        "valuationSource",
+                        asset.valuationSource() == null ? null : toDb(asset.valuationSource()))
+                .param("valueLow", asset.valueLow())
+                .param("valueHigh", asset.valueHigh())
+                .param("valuedOn", asset.valuedOn())
+                .param("linkedLoanId", asset.linkedLoanId())
+                .update();
+        return id;
+    }
+
+    /** Records where a property's value came from, with the estimate's range (null for manual). */
+    public void setValuation(
+            UUID userId,
+            UUID id,
+            ValuationSource source,
+            BigDecimal low,
+            BigDecimal high,
+            LocalDate valuedOn,
+            UpdateReminder reminder) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts
+                        set valuation_source = :source, value_low = :low, value_high = :high,
+                            valued_on = :valuedOn, update_reminder = :reminder
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("source", toDb(source))
+                .param("low", low)
+                .param("high", high)
+                .param("valuedOn", valuedOn)
+                .param("reminder", toDb(reminder))
+                .update();
+    }
+
+    /** Where a property's value comes from now; null for other kinds or an unknown id. */
+    public ValuationSource valuationSource(UUID userId, UUID id) {
+        return jdbcClient
+                .sql("select valuation_source from accounts where id = :id and user_id = :userId")
+                .param("id", id)
+                .param("userId", userId)
+                .query(String.class)
+                .optional()
+                .map(v -> fromDb(ValuationSource.class, v))
+                .orElse(null);
+    }
+
+    public void setValuationAttempt(UUID userId, UUID id, LocalDate date) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts set valuation_attempted_on = :date
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("date", date)
+                .update();
+    }
+
+    public void setLinkedLoan(UUID userId, UUID id, UUID loanId) {
+        jdbcClient
+                .sql(
+                        "update accounts set linked_loan_id = :loanId where id = :id and user_id = :userId")
+                .param("id", id)
+                .param("userId", userId)
+                .param("loanId", loanId)
+                .update();
+    }
+
+    /**
+     * Open estimated homes last valued on or before the cutoff and not already tried today, so a
+     * failing lookup is retried at most once a day.
+     */
+    public List<UUID> staleEstimateIds(UUID userId, LocalDate cutoff, LocalDate today) {
+        return jdbcClient
+                .sql(
+                        """
+                        select id from accounts
+                        where user_id = :userId and valuation_source = 'estimate'
+                          and closed_on is null and valued_on <= :cutoff
+                          and (valuation_attempted_on is null or valuation_attempted_on < :today)
+                        order by valued_on, id
+                        """)
+                .param("userId", userId)
+                .param("cutoff", cutoff)
+                .param("today", today)
+                .query(UUID.class)
+                .list();
+    }
+
+    /**
+     * One snapshot per account per day: a second write on the same date replaces the balance. This
+     * is a real row, so it also replaces a filled or derived row on that day.
+     */
     public void upsertSnapshot(UUID userId, UUID accountId, LocalDate date, BigDecimal balance) {
         jdbcClient
                 .sql(UPSERT_SNAPSHOT)

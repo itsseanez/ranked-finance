@@ -6,6 +6,7 @@ import com.rankedfinance.errors.ErrorCode;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,10 +35,13 @@ public class AccountMerge {
     private final JdbcClient jdbcClient;
 
     private final UserWriteLock userWriteLock;
+    private final ApplicationEventPublisher events;
 
-    public AccountMerge(JdbcClient jdbcClient, UserWriteLock userWriteLock) {
+    public AccountMerge(
+            JdbcClient jdbcClient, UserWriteLock userWriteLock, ApplicationEventPublisher events) {
         this.jdbcClient = jdbcClient;
         this.userWriteLock = userWriteLock;
+        this.events = events;
     }
 
     // @Transactional wraps the four steps in one BEGIN/COMMIT: any failure rolls all of them back.
@@ -82,15 +86,23 @@ public class AccountMerge {
                 .param("userId", userId)
                 .update();
 
-        // 2. Snapshots move over; on the same date the linked balance wins.
+        // 2. Snapshots move over; on the same date the linked balance wins, except that a derived
+        // or filled linked row never replaces a real one. (A real row is neither derived nor
+        // filled.) A linked derived row does replace a manual filled one: it comes from the
+        // transactions, while the filled row only repeats an older balance.
         jdbcClient
                 .sql(
                         """
-                        insert into balance_snapshots (account_id, user_id, date, balance)
-                        select :manualId, user_id, date, balance
+                        insert into balance_snapshots (account_id, user_id, date, balance, derived,
+                                                       filled)
+                        select :manualId, user_id, date, balance, derived, filled
                         from balance_snapshots
                         where account_id = :linkedId and user_id = :userId
-                        on conflict (account_id, date) do update set balance = excluded.balance
+                        on conflict (account_id, date) do update
+                            set balance = excluded.balance, derived = excluded.derived,
+                                filled = excluded.filled
+                            where balance_snapshots.derived or balance_snapshots.filled
+                               or not (excluded.derived or excluded.filled)
                         """)
                 .param("manualId", manualId)
                 .param("linkedId", linkedId)
@@ -174,6 +186,9 @@ public class AccountMerge {
         if (updated != 1) {
             throw new IllegalStateException("Merge target vanished; rolling back.");
         }
+        // Like emitting an event in Node, but listeners marked BEFORE_COMMIT run just before this
+        // transaction commits: networth rebuilds the merged account's history there.
+        events.publishEvent(new AccountsMerged(userId, manualId));
     }
 
     private String currencyOf(UUID userId, UUID id) {

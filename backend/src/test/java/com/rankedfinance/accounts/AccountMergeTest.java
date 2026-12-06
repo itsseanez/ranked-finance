@@ -126,6 +126,74 @@ class AccountMergeTest {
     }
 
     @Test
+    void aDerivedLinkedRowNeverReplacesARealManualRow() {
+        UUID manual = manual(AccountKind.CASH, null);
+        LocalDate day = LocalDate.of(2026, 12, 5);
+        accounts.upsertSnapshot(owner, manual, day, new BigDecimal("10.00"));
+        UUID linked = linked(AccountKind.CASH, null);
+        jdbc.sql(
+                        """
+                        insert into balance_snapshots (account_id, user_id, date, balance, derived)
+                        values (:id, :userId, :date, 99.00, true)
+                        """)
+                .param("id", linked)
+                .param("userId", owner)
+                .param("date", day)
+                .update();
+
+        merge.mergeLinkedIntoManual(owner, linked, manual);
+
+        assertThat(
+                        jdbc.sql(
+                                        "select balance from balance_snapshots where account_id = :id and date = :date and not derived")
+                                .param("id", manual)
+                                .param("date", day)
+                                .query(BigDecimal.class)
+                                .single())
+                .isEqualByComparingTo("10.00");
+    }
+
+    // A filled row only repeats the manual balance; the linked account's worked-back day knows
+    // more.
+    @Test
+    void aDerivedLinkedRowReplacesAFilledManualRow() {
+        UUID manual = manual(AccountKind.CASH, null);
+        LocalDate day = LocalDate.of(2026, 12, 5);
+        accounts.upsertSnapshot(owner, manual, day.minusDays(3), new BigDecimal("10.00"));
+        insertRow(manual, day, "10.00", false, true);
+        UUID linked = linked(AccountKind.CASH, null);
+        insertRow(linked, day, "99.00", true, false);
+
+        merge.mergeLinkedIntoManual(owner, linked, manual);
+
+        assertThat(
+                        jdbc.sql(
+                                        "select balance from balance_snapshots where account_id = :id"
+                                                + " and date = :date and derived and not filled")
+                                .param("id", manual)
+                                .param("date", day)
+                                .query(BigDecimal.class)
+                                .single())
+                .isEqualByComparingTo("99.00");
+    }
+
+    private void insertRow(
+            UUID id, LocalDate day, String balance, boolean derived, boolean filled) {
+        jdbc.sql(
+                        """
+                        insert into balance_snapshots (account_id, user_id, date, balance, derived, filled)
+                        values (:id, :userId, :date, :balance, :derived, :filled)
+                        """)
+                .param("id", id)
+                .param("userId", owner)
+                .param("date", day)
+                .param("balance", new BigDecimal(balance))
+                .param("derived", derived)
+                .param("filled", filled)
+                .update();
+    }
+
+    @Test
     void transactionsMoveToTheManualAccount() {
         UUID manual = manual(AccountKind.CASH, null);
         UUID linked = linked(AccountKind.CASH, null);

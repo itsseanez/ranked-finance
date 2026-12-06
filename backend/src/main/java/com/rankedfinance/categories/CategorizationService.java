@@ -73,7 +73,7 @@ public class CategorizationService {
     }
 
     /** One stored row, with what the categorizer needs. */
-    private record Row(UUID id, YearMonth month, TransactionFacts facts) {}
+    private record Row(UUID id, YearMonth month, String storedKey, TransactionFacts facts) {}
 
     /** The categorizer and the user's rules, loaded once per call. */
     private record Pipeline(Categorizer categorizer, List<CategoryRule> userRules) {}
@@ -100,29 +100,20 @@ public class CategorizationService {
         if (pipeline == null) {
             return Set.of();
         }
-        // The merchant key is computed in Java, so the candidates are read as narrowly as
-        // possible (three columns, hand-set rows excluded) and matched here.
+        // The key is stored (written by categorize and MerchantKeyBackfill), so this is one
+        // indexed read; hand-set rows are excluded.
         List<UUID> matching =
                 jdbcClient
                         .sql(
                                 """
-                                select id, merchant, description from transactions
-                                where user_id = :userId
+                                select id from transactions
+                                where user_id = :userId and merchant_key = :merchantKey
                                   and category_source is distinct from 'user'
                                 """)
                         .param("userId", userId)
-                        .query(
-                                (rs, rowNum) ->
-                                        merchantKey.equalsIgnoreCase(
-                                                        MerchantKey.of(
-                                                                rs.getString("merchant"),
-                                                                rs.getString("description")))
-                                                ? rs.getObject("id", UUID.class)
-                                                : null)
-                        .list()
-                        .stream()
-                        .filter(Objects::nonNull)
-                        .toList();
+                        .param("merchantKey", merchantKey)
+                        .query(UUID.class)
+                        .list();
         Changed changed = Changed.none();
         for (int from = 0; from < matching.size(); from += BATCH_SIZE) {
             changed.add(
@@ -221,10 +212,20 @@ public class CategorizationService {
             return changed;
         }
         List<SqlParameterSource> changes = new ArrayList<>();
+        List<SqlParameterSource> keyOnly = new ArrayList<>();
         for (Row row : load(userId, ids)) {
             Assignment a = pipeline.categorizer().categorize(row.facts(), pipeline.userRules());
+            // Every row given gets its key, hand-set ones included.
+            String key = MerchantKey.of(row.facts().merchant(), row.facts().description());
             if (Objects.equals(a.categoryId(), row.facts().currentCategoryId())
                     && a.source() == row.facts().currentSource()) {
+                if (!key.equals(row.storedKey())) {
+                    keyOnly.add(
+                            new MapSqlParameterSource()
+                                    .addValue("userId", userId)
+                                    .addValue("id", row.id())
+                                    .addValue("key", key));
+                }
                 continue;
             }
             changed.ids().add(row.id());
@@ -234,12 +235,19 @@ public class CategorizationService {
                             .addValue("userId", userId)
                             .addValue("id", row.id())
                             .addValue("categoryId", a.categoryId())
-                            .addValue("source", a.source().dbValue()));
+                            .addValue("source", a.source().dbValue())
+                            .addValue("key", key));
+        }
+        if (!keyOnly.isEmpty()) {
+            batchJdbc.batchUpdate(
+                    "update transactions set merchant_key = :key where user_id = :userId and id = :id",
+                    keyOnly.toArray(SqlParameterSource[]::new));
         }
         if (!changes.isEmpty()) {
             batchJdbc.batchUpdate(
                     """
-                    update transactions set category_id = :categoryId, category_source = :source
+                    update transactions
+                    set category_id = :categoryId, category_source = :source, merchant_key = :key
                     where user_id = :userId and id = :id
                     """,
                     changes.toArray(SqlParameterSource[]::new));
@@ -252,7 +260,7 @@ public class CategorizationService {
                 .sql(
                         """
                         select t.id, t.date, t.merchant, t.description, t.amount,
-                               t.provider_category, t.category_id, t.category_source,
+                               t.provider_category, t.category_id, t.category_source, t.merchant_key,
                                a.kind, coalesce(c.provider, 'manual') as provider
                         from transactions t
                         join accounts a on a.id = t.account_id and a.user_id = t.user_id
@@ -267,6 +275,7 @@ public class CategorizationService {
                             return new Row(
                                     rs.getObject("id", UUID.class),
                                     YearMonth.from(rs.getDate("date").toLocalDate()),
+                                    rs.getString("merchant_key"),
                                     new TransactionFacts(
                                             rs.getString("merchant"),
                                             rs.getString("description"),

@@ -1,0 +1,148 @@
+package com.rankedfinance.categories;
+
+import com.rankedfinance.errors.ApiException;
+import com.rankedfinance.errors.ErrorCode;
+import java.math.BigDecimal;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** Reads one account's transactions for its detail page. Every query is scoped to the user. */
+@Repository
+class AccountTransactionsRepository {
+
+    static final int DEFAULT_LIMIT = 50;
+    static final int MAX_LIMIT = 100;
+
+    private final JdbcClient jdbcClient;
+
+    AccountTransactionsRepository(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    AccountTransactionPage page(
+            UUID userId, UUID accountId, String cursorText, String q, Integer limit) {
+        PageCursor cursor = PageCursor.parse("cursor", cursorText);
+        int size = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
+        requireAccount(userId, accountId);
+
+        // One row more than asked for, to know whether another page follows.
+        List<TransactionRow> rows = rows(userId, accountId, cursor, q, size + 1);
+        boolean more = rows.size() > size;
+        List<TransactionRow> items = more ? List.copyOf(rows.subList(0, size)) : rows;
+        String next = null;
+        if (more) {
+            TransactionRow last = items.getLast();
+            next = new PageCursor(last.date(), last.id()).encode();
+        }
+        return new AccountTransactionPage(items, months(userId, accountId, items), next);
+    }
+
+    private void requireAccount(UUID userId, UUID accountId) {
+        boolean owned =
+                jdbcClient
+                        .sql(
+                                "select exists (select 1 from accounts where id = :id and user_id = :userId)")
+                        .param("id", accountId)
+                        .param("userId", userId)
+                        .query(Boolean.class)
+                        .single();
+        if (!owned) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "Account not found.");
+        }
+    }
+
+    private List<TransactionRow> rows(
+            UUID userId, UUID accountId, PageCursor cursor, String q, int limit) {
+        boolean search = q != null && !q.isBlank();
+        // A split parent is hidden; its lines are listed instead. Pending rows are listed.
+        var spec =
+                jdbcClient
+                        .sql(
+                                ReviewRepository.SELECT
+                                        + " where t.user_id = :userId and t.account_id = :accountId"
+                                        + " and not exists (select 1 from transactions c"
+                                        + " where c.parent_transaction_id = t.id)"
+                                        + (search
+                                                ? " and (t.merchant ilike :pattern escape '\\'"
+                                                        + " or t.description ilike :pattern escape '\\')"
+                                                : "")
+                                        + (cursor.isFirst()
+                                                ? ""
+                                                : " and (t.date, t.id) < (:beforeDate, :beforeId)")
+                                        + " order by t.date desc, t.id desc limit :limit")
+                        .param("userId", userId)
+                        .param("accountId", accountId)
+                        .param("limit", limit);
+        if (search) {
+            spec = spec.param("pattern", "%" + escapeLike(q.strip()) + "%");
+        }
+        if (!cursor.isFirst()) {
+            spec =
+                    spec.param("beforeDate", Date.valueOf(cursor.date()))
+                            .param("beforeId", cursor.id());
+        }
+        return spec.query(ReviewRepository.ROW_MAPPER).list();
+    }
+
+    /** The text is matched literally: %, _ and the escape character itself lose their meaning. */
+    static String escapeLike(String text) {
+        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    /**
+     * Money in and out for each month on the page, over the whole month and ignoring the search.
+     * Pending rows are left out, and so are split lines (their parent counts once).
+     */
+    private List<MonthFlow> months(UUID userId, UUID accountId, List<TransactionRow> items) {
+        if (items.isEmpty()) {
+            return List.of();
+        }
+        Set<YearMonth> onPage =
+                items.stream().map(r -> YearMonth.from(r.date())).collect(Collectors.toSet());
+        LocalDate from = onPage.stream().min(YearMonth::compareTo).orElseThrow().atDay(1);
+        LocalDate to =
+                onPage.stream().max(YearMonth::compareTo).orElseThrow().plusMonths(1).atDay(1);
+        // One date range over the (account_id, date) index; months between the ends that the page
+        // skips can't exist (the page is contiguous), but are filtered out below anyway.
+        return jdbcClient
+                .sql(
+                        """
+                        select to_char(date_trunc('month', t.date), 'YYYY-MM') as month,
+                               coalesce(sum(t.amount) filter (where t.amount > 0), 0) as money_in,
+                               coalesce(-sum(t.amount) filter (where t.amount < 0), 0) as money_out,
+                               count(*) as n
+                        from transactions t
+                        where t.user_id = :userId and t.account_id = :accountId
+                          and t.date >= :from and t.date < :to
+                          and not t.pending and t.parent_transaction_id is null
+                        group by 1
+                        order by 1 desc
+                        """)
+                .param("userId", userId)
+                .param("accountId", accountId)
+                .param("from", Date.valueOf(from))
+                .param("to", Date.valueOf(to))
+                .query(
+                        (rs, i) ->
+                                new MonthFlow(
+                                        rs.getString("month"),
+                                        money(rs.getBigDecimal("money_in")),
+                                        money(rs.getBigDecimal("money_out")),
+                                        rs.getInt("n")))
+                .list()
+                .stream()
+                .filter(m -> onPage.contains(YearMonth.parse(m.month())))
+                .toList();
+    }
+
+    private static String money(BigDecimal amount) {
+        return amount.setScale(2).toPlainString();
+    }
+}
