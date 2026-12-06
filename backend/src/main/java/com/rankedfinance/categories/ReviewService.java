@@ -166,9 +166,18 @@ public class ReviewService {
                                 () ->
                                         ApiException.invalidField(
                                                 "categoryKey", "That category doesn't exist."));
+        if (category.parentId() == null || Category.UNCATEGORIZED_KEY.equals(category.key())) {
+            throw ApiException.invalidField(
+                    "categoryKey", "Pick a specific category, not a group or Uncategorized.");
+        }
+        boolean always = Boolean.TRUE.equals(request.alwaysForMerchant());
+        if (always && row.merchantKey().isBlank()) {
+            throw ApiException.invalidField(
+                    "alwaysForMerchant", "This transaction has no merchant to make a rule for.");
+        }
         reviews.setUserCategory(userId, id, category.id());
         monthlyTotals.recompute(userId, Set.of(YearMonth.from(row.date())));
-        if (request.alwaysForMerchant()) {
+        if (always) {
             rules.saveUserRule(userId, row.merchantKey(), category.id());
             categorization.applyNewRule(userId, row.merchantKey());
         }

@@ -342,4 +342,120 @@ class ReviewControllerTest {
                 .andExpect(status().isNoContent());
         fetch("/api/v1/review/transfers").andExpect(jsonPath("$.length()").value(0));
     }
+
+    private String patchBody(String key, boolean always) {
+        return "{\"categoryKey\":\"" + key + "\",\"alwaysForMerchant\":" + always + "}";
+    }
+
+    @Test
+    void aGroupCategoryIsRejected() throws Exception {
+        UUID id = uncategorized("2026-11-02", "A SHOP");
+        send(patch("/api/v1/transactions/" + id + "/category"), patchBody("food", false))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("categoryKey"));
+        assertThat(categoryOf(id)).isEqualTo("uncategorized");
+    }
+
+    @Test
+    void uncategorizedCannotBeSetByHand() throws Exception {
+        UUID id = uncategorized("2026-11-02", "A SHOP");
+        send(patch("/api/v1/transactions/" + id + "/category"), patchBody("uncategorized", false))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("categoryKey"));
+        assertThat(sourceOf(id)).isEqualTo("none");
+    }
+
+    @Test
+    void omittingAlwaysForMerchantMeansNo() throws Exception {
+        UUID first = uncategorized("2026-11-02", "BLUE BOTTLE");
+        UUID second = uncategorized("2026-11-03", "BLUE BOTTLE");
+        send(
+                        patch("/api/v1/transactions/" + first + "/category"),
+                        "{\"categoryKey\":\"food.coffee\"}")
+                .andExpect(status().isOk());
+        assertThat(categoryOf(second)).isEqualTo("uncategorized");
+    }
+
+    @Test
+    void aRuleNeedsAMerchantKey() throws Exception {
+        UUID id = uncategorized("2026-11-02", "A SHOP");
+        jdbc.sql("update transactions set merchant = null, description = '12345' where id = :id")
+                .param("id", id)
+                .update();
+        send(patch("/api/v1/transactions/" + id + "/category"), patchBody("food.coffee", true))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("alwaysForMerchant"));
+        assertThat(categoryOf(id)).isEqualTo("uncategorized");
+        assertThat(
+                        jdbc.sql("select count(*) from category_rules where user_id = :u")
+                                .param("u", ownerId)
+                                .query(Integer.class)
+                                .single())
+                .isZero();
+    }
+
+    private BigDecimal monthTotal(String month, String categoryKey) {
+        return jdbc.sql(
+                        """
+                        select coalesce(sum(m.amount), 0) from monthly_totals m
+                        join categories c on c.id = m.category_id
+                        where m.user_id = :u and m.month = :month and c.key = :key
+                        """)
+                .param("u", ownerId)
+                .param("month", LocalDate.parse(month))
+                .param("key", categoryKey)
+                .query(BigDecimal.class)
+                .single();
+    }
+
+    @Test
+    void alwaysForMerchantLeavesHandSetRowsAloneAndUpdatesBothMonths() throws Exception {
+        UUID october = uncategorized("2026-10-20", "BLUE BOTTLE");
+        UUID november = uncategorized("2026-11-02", "BLUE BOTTLE");
+        UUID handSet = add(checking, "2026-11-05", "-4.50", "BLUE BOTTLE", false, "uncategorized");
+        jdbc.sql(
+                        "update transactions set category_id = :c, category_source = 'user'"
+                                + " where id = :id")
+                .param("c", categories.findByKey("shopping.clothing").orElseThrow().id())
+                .param("id", handSet)
+                .update();
+
+        send(patch("/api/v1/transactions/" + october + "/category"), patchBody("food.coffee", true))
+                .andExpect(status().isOk());
+
+        assertThat(categoryOf(october)).isEqualTo("food.coffee");
+        assertThat(categoryOf(november)).isEqualTo("food.coffee");
+        assertThat(sourceOf(november)).isEqualTo("user_rule");
+        assertThat(categoryOf(handSet)).isEqualTo("shopping.clothing");
+        assertThat(sourceOf(handSet)).isEqualTo("user");
+        assertThat(monthTotal("2026-10-01", "food.coffee")).isEqualByComparingTo("-4.50");
+        assertThat(monthTotal("2026-10-01", "uncategorized")).isZero();
+        assertThat(monthTotal("2026-11-01", "food.coffee")).isEqualByComparingTo("-4.50");
+        assertThat(monthTotal("2026-11-01", "uncategorized")).isZero();
+    }
+
+    @Test
+    void rowsOnTheSameDateAreNeitherSkippedNorRepeated() throws Exception {
+        UUID a = uncategorized("2026-11-02", "A SHOP");
+        UUID b = uncategorized("2026-11-02", "B SHOP");
+        String first =
+                fetch("/api/v1/review/uncategorized?limit=1")
+                        .andExpect(jsonPath("$.items.length()").value(1))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String cursor = JsonPath.read(first, "$.next");
+        String second =
+                fetch("/api/v1/review/uncategorized?limit=1&before=" + cursor)
+                        .andExpect(jsonPath("$.items.length()").value(1))
+                        .andExpect(jsonPath("$.next").doesNotExist())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(
+                        List.of(
+                                JsonPath.<String>read(first, "$.items[0].id"),
+                                JsonPath.<String>read(second, "$.items[0].id")))
+                .containsExactlyInAnyOrder(a.toString(), b.toString());
+    }
 }
