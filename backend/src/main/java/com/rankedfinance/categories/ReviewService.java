@@ -127,14 +127,19 @@ public class ReviewService {
     public TransferGroupPage transferGroups(UUID userId, String before, Integer limit) {
         int size = size(limit, DEFAULT_TRANSFER_LIMIT, MAX_TRANSFER_LIMIT);
         Cursor cursor = Cursor.parse(before);
-        List<UUID> outs = suggestions.openOutflows(userId, cursor.date(), cursor.id(), size + 1);
+        List<TransferSuggestionRepository.Outflow> outs =
+                suggestions.openOutflows(userId, cursor.date(), cursor.id(), size + 1);
         boolean more = outs.size() > size;
-        List<UUID> pageOuts = more ? outs.subList(0, size) : outs;
-        List<TransferGroupResponse> items = groups(userId, pageOuts);
+        List<TransferSuggestionRepository.Outflow> pageOuts = more ? outs.subList(0, size) : outs;
+        List<TransferGroupResponse> items =
+                groups(
+                        userId,
+                        pageOuts.stream().map(TransferSuggestionRepository.Outflow::id).toList());
         String next = null;
         if (more) {
-            // The cursor is the last outflow asked for, even if its card was dropped below.
-            TransactionRow last = reviews.find(userId, pageOuts.getLast()).orElseThrow();
+            // The cursor is the last outflow asked for, even if its card was dropped below. Its
+            // date comes from the same read, so a sync deleting the row meanwhile can't break it.
+            TransferSuggestionRepository.Outflow last = pageOuts.getLast();
             next = new Cursor(last.date(), last.id()).encode();
         }
         return new TransferGroupPage(items, next);

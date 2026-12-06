@@ -151,6 +151,26 @@ class TransferServiceTest {
     }
 
     @Test
+    void openOutflowsCarryTheDateTheyWereReadWithForTheNextCursor() {
+        UUID older = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
+        add(savings, 0, "500.00", Category.UNCATEGORIZED_KEY);
+        UUID newer = add(checking, 3, "-70.00", Category.UNCATEGORIZED_KEY);
+        add(savings, 3, "70.00", Category.UNCATEGORIZED_KEY);
+        service.suggest(owner, Set.of(older, newer));
+
+        var page = suggestions.openOutflows(owner, null, null, 1);
+
+        // The page's last (date, id) comes from the same read, so a row deleted by a sync after
+        // the read can't break building the cursor.
+        assertThat(page)
+                .containsExactly(new TransferSuggestionRepository.Outflow(newer, DAY1.plusDays(3)));
+        var next = page.getLast();
+        jdbc.sql("delete from transactions where id = :id").param("id", newer).update();
+        assertThat(suggestions.openOutflows(owner, next.date(), next.id(), 1))
+                .containsExactly(new TransferSuggestionRepository.Outflow(older, DAY1));
+    }
+
+    @Test
     void confirmingPairsBothRowsAndTakesThemOutOfSpending() {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);

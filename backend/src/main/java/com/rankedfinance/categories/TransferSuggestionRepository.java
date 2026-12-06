@@ -78,12 +78,15 @@ public class TransferSuggestionRepository {
                 .list();
     }
 
+    /** An outflow with open suggestions, with the date it was read with (for the page cursor). */
+    public record Outflow(UUID id, LocalDate date) {}
+
     /**
      * One page of the outflows that have open suggestions, newest first, keyset-paginated by the
      * outflow's {@code (date desc, id desc)}. The before pair is the last outflow of the previous
      * page, or null for the first page.
      */
-    public List<UUID> openOutflows(UUID userId, LocalDate beforeDate, UUID beforeId, int limit) {
+    public List<Outflow> openOutflows(UUID userId, LocalDate beforeDate, UUID beforeId, int limit) {
         boolean paged = beforeDate != null;
         var spec =
                 jdbcClient
@@ -105,7 +108,12 @@ public class TransferSuggestionRepository {
         if (paged) {
             spec = spec.param("beforeDate", Date.valueOf(beforeDate)).param("beforeId", beforeId);
         }
-        return spec.query((rs, rowNum) -> rs.getObject("id", UUID.class)).list();
+        return spec.query(
+                        (rs, rowNum) ->
+                                new Outflow(
+                                        rs.getObject("id", UUID.class),
+                                        rs.getObject("date", LocalDate.class)))
+                .list();
     }
 
     /** The open suggestions whose outflow is one of these. */
