@@ -18,7 +18,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Loads the category list and starter rules from JSON on every startup, so editing the files (not
  * code) changes them. Categories are upserted by key and never deleted, because transactions may
- * point at one; starter rules are replaced as a set.
+ * point at one; starter rules are replaced as a set. A rule's {@code priority} is optional (default
+ * 0); a higher priority wins before a longer pattern does.
  */
 @Component
 public class StarterData {
@@ -109,12 +110,15 @@ public class StarterData {
                     .sql(
                             """
                             insert into category_rules (id, user_id, pattern, match, category_id, priority)
-                            select :id, null, :pattern, 'contains', id, 0
+                            select :id, null, :pattern, 'contains', id, :priority
                             from categories where key = :category
                             """)
                     .param("id", UUID.randomUUID())
                     .param("pattern", rule.get("pattern").asString())
                     .param("category", rule.get("category").asString())
+                    // Optional; a generic pattern (AUTOPAY) gets a negative one so any specific
+                    // merchant in the same description wins.
+                    .param("priority", rule.has("priority") ? rule.get("priority").asInt() : 0)
                     .update();
         }
     }

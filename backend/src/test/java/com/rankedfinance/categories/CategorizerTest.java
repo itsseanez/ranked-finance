@@ -141,6 +141,16 @@ class CategorizerTest {
     }
 
     @Test
+    void higherPriorityBeatsALongerPattern() {
+        var generic = rule("CARD PAYMENT", Match.CONTAINS, "food.restaurants", -10);
+        var specific = rule("GEICO", Match.CONTAINS, "food.coffee", 0);
+        assertThat(
+                        categorizer(generic, specific)
+                                .categorize(simple("GEICO CARD PAYMENT", null), List.of()))
+                .isEqualTo(new Assignment(id("food.coffee"), CategorySource.STARTER_RULE));
+    }
+
+    @Test
     void refundKeepsItsSpendingCategory() {
         var t =
                 facts(

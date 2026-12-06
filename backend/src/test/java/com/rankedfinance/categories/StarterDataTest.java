@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.InputStream;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +23,7 @@ class StarterDataTest {
     @Autowired StarterData starterData;
     @Autowired JdbcClient jdbcClient;
     @Autowired CategoryRepository categories;
+    @Autowired CategoryRuleRepository rules;
 
     // Other test classes truncate every table, so load again rather than rely on startup.
     @BeforeEach
@@ -86,6 +89,40 @@ class StarterDataTest {
                 assertThat(known).contains(target.asString());
             }
         }
+    }
+
+    @Test
+    void merchantBeatsGenericAutopay() {
+        Categorizer categorizer =
+                new Categorizer(
+                        categories.findAll(), rules.starterRules(), ProviderCategoryMap.load());
+
+        assertThat(keyFor(categorizer, "GEICO AUTOPAY")).isEqualTo("insurance.auto");
+        assertThat(keyFor(categorizer, "COMCAST AUTOPAY"))
+                .isEqualTo(keyFor(categorizer, "COMCAST"));
+        assertThat(keyFor(categorizer, "VERIZON CARD PAYMENT"))
+                .isEqualTo(keyFor(categorizer, "VERIZON"));
+        assertThat(keyFor(categorizer, "BANK CREDIT CARD AUTOPAY"))
+                .isEqualTo("transfer.card_payment");
+    }
+
+    private String keyFor(Categorizer categorizer, String merchant) {
+        var facts =
+                new Categorizer.TransactionFacts(
+                        merchant,
+                        merchant,
+                        new java.math.BigDecimal("-80.00"),
+                        "plaid",
+                        null,
+                        com.rankedfinance.accounts.AccountKind.CASH,
+                        CategorySource.NONE,
+                        null);
+        UUID id = categorizer.categorize(facts, List.of()).categoryId();
+        return categories.findAll().stream()
+                .filter(c -> c.id().equals(id))
+                .findFirst()
+                .orElseThrow()
+                .key();
     }
 
     private long count(String table) {

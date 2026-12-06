@@ -173,15 +173,18 @@
   },
   {
     "pattern": "AUTOPAY",
-    "category": "transfer.card_payment"
+    "category": "transfer.card_payment",
+    "priority": -10
   },
   {
     "pattern": "CREDIT CARD PAYMENT",
-    "category": "transfer.card_payment"
+    "category": "transfer.card_payment",
+    "priority": -10
   },
   {
     "pattern": "CARD PAYMENT",
-    "category": "transfer.card_payment"
+    "category": "transfer.card_payment",
+    "priority": -10
   },
   {
     "pattern": "STARBUCKS",
