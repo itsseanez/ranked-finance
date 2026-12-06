@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { FormError } from "@/components/Field";
+import { AccountGroupCard } from "@/features/home/AccountGroupCard";
+import { AddAssetDialog } from "@/features/home/AddAssetDialog";
 import {
   useNetWorth,
   useNetWorthHistory,
@@ -11,6 +13,7 @@ import { text } from "@/features/home/text";
 import { messageFor } from "@/lib/errors";
 
 export function HomePage() {
+  const [addingAsset, setAddingAsset] = useState(false);
   const [range, setRange] = useState<HistoryRange>("30d");
   const netWorth = useNetWorth();
   const history = useNetWorthHistory(range);
@@ -45,6 +48,19 @@ export function HomePage() {
           />
         ) : null}
       </section>
+      {netWorth.data && (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {(netWorth.data.groups ?? []).map((group) => (
+            <AccountGroupCard
+              key={group.key}
+              group={group}
+              currency={netWorth.data.currency ?? "USD"}
+              onAddAsset={() => setAddingAsset(true)}
+            />
+          ))}
+        </div>
+      )}
+      {addingAsset && <AddAssetDialog onClose={() => setAddingAsset(false)} />}
     </div>
   );
 }
