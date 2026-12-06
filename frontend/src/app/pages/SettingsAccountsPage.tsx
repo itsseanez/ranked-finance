@@ -3,11 +3,13 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { AccountList } from "@/features/accounts/AccountList";
 import { AddManualAccountDialog } from "@/features/accounts/AddManualAccountDialog";
+import { useAccounts } from "@/features/accounts/api";
 import { text } from "@/features/accounts/text";
 import { useConnections } from "@/features/connections/api";
 import { ConnectBankButton } from "@/features/connections/ConnectBankButton";
 import { ConnectionCard } from "@/features/connections/ConnectionCard";
 import { ItemLimitCard } from "@/features/connections/ItemLimitCard";
+import { text as connectionText } from "@/features/connections/text";
 
 /**
  * Settings & accounts. It composes two features: connections (the Connect button, a card per bank
@@ -21,6 +23,15 @@ export function SettingsAccountsPage() {
     (connections.data?.connections ?? []).map((c) => [c.id, c]),
   );
   const itemLimit = connections.data?.itemLimit;
+  // A connection with no accounts on the list (all skipped, say) still needs its own card, or it
+  // couldn't be reconnected or disconnected. Wait for the accounts, so no card shows twice.
+  const accounts = useAccounts();
+  const withAccounts = new Set(accounts.data?.map((a) => a.connectionId));
+  const emptyConnections = accounts.data
+    ? (connections.data?.connections ?? []).filter(
+        (c) => !withAccounts.has(c.id),
+      )
+    : [];
 
   const connectionCard = (connectionId: string, rows: ReactNode) => {
     const connection = byId.get(connectionId);
@@ -59,7 +70,16 @@ export function SettingsAccountsPage() {
             : "max-w-[720px]"
         }`}
       >
-        <AccountList connectionCard={connectionCard} />
+        <div className="flex flex-col gap-4">
+          {emptyConnections.map((connection) => (
+            <ConnectionCard key={connection.id} connection={connection}>
+              <p className="py-3 text-[15px] text-ink/70">
+                {connectionText.card.noAccounts}
+              </p>
+            </ConnectionCard>
+          ))}
+          <AccountList connectionCard={connectionCard} />
+        </div>
         {itemLimit != null && (
           <ItemLimitCard
             used={connections.data?.itemsUsed ?? 0}

@@ -91,7 +91,12 @@ export function EditAccountDialog({
   /** The "apr" mode, and a linked account's details: the kind if it changed, and the rate. */
   const readRateAndKind = (): UpdateAccount | null => {
     const changes: UpdateAccount = {};
-    if (linked && mode === "details" && kind !== account.kind) {
+    // Saving an unconfirmed kind confirms it, even unchanged.
+    if (
+      linked &&
+      mode === "details" &&
+      (kind !== account.kind || account.kindConfirmed === false)
+    ) {
       changes.kind = kind;
     }
     if (isDebt) {
@@ -111,6 +116,11 @@ export function EditAccountDialog({
     setRequestError(null);
     const changes = readForm();
     if (!changes || !account.id) return;
+    // Nothing changed (a linked account's details, say): close without a request.
+    if (Object.keys(changes).length === 0) {
+      onClose();
+      return;
+    }
     update.mutate(
       { id: account.id, changes },
       {

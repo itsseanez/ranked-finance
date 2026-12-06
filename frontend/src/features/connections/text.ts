@@ -20,6 +20,7 @@ export const text = {
     linkAgain: "Link again",
     disconnect: "Disconnect",
     menu: (name: string) => `More actions for ${name}`,
+    noAccounts: "No accounts in your home currency yet",
   },
   disconnect: {
     title: (name: string) => `Disconnect ${name}?`,
