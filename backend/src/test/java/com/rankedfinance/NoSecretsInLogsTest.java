@@ -131,6 +131,13 @@ class NoSecretsInLogsTest {
         send(post("/api/v1/connections"), ownerId, exchange).andExpectStatus(201);
         UUID connectionId = jdbc.sql("select id from connections").query(UUID.class).single();
 
+        // update-mode link token: sends the decrypted access token to Plaid
+        send(
+                        post("/api/v1/connections/" + connectionId + "/link-token"),
+                        ownerId,
+                        "{\"mode\":\"reconnect\"}")
+                .andExpectStatus(200);
+
         // a full sync, then a signed webhook through the real verifier
         send(post("/api/v1/connections/" + connectionId + "/reconnected"), ownerId, "")
                 .andExpectStatus(200);
@@ -151,6 +158,12 @@ class NoSecretsInLogsTest {
         plaidFails.set(true);
         send(post("/api/v1/connections/" + connectionId + "/reconnected"), ownerId, "")
                 .andExpectStatus(200);
+        assertThat(
+                        jdbc.sql("select status from connections where id = :id")
+                                .param("id", connectionId)
+                                .query(String.class)
+                                .single())
+                .isEqualTo("needs_reconnect");
         plaidFails.set(false);
 
         // disconnect, which sends the stored token back to Plaid
