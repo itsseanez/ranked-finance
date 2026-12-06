@@ -3,6 +3,7 @@ package com.rankedfinance.demo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.ValuationSource;
 import com.rankedfinance.demo.DemoData.Account;
 import com.rankedfinance.demo.DemoData.Flow;
 import com.rankedfinance.demo.DemoData.Transaction;
@@ -60,9 +61,9 @@ class DemoPersonaTest {
     }
 
     @Test
-    void fifteenAccounts() {
-        assertThat(data.accounts()).hasSize(15);
-        assertThat(data.accounts().stream().map(Account::key).distinct()).hasSize(15);
+    void seventeenAccounts() {
+        assertThat(data.accounts()).hasSize(17);
+        assertThat(data.accounts().stream().map(Account::key).distinct()).hasSize(17);
         assertThat(data.accounts().stream().filter(Account::hidden))
                 .singleElement()
                 .satisfies(a -> assertThat(balanceAt(a, TODAY)).isEqualByComparingTo("3.00"));
@@ -72,6 +73,47 @@ class DemoPersonaTest {
         // Daily snapshots: about 55,000 rows across the accounts.
         int snapshots = data.accounts().stream().mapToInt(a -> a.balances().size()).sum();
         assertThat(snapshots).isBetween(45_000, 56_000);
+    }
+
+    @Test
+    void homeIsWorthAboutFourTwentyKAndLinkedToTheMortgage() {
+        Account home = account("home");
+        assertThat(home.kind()).isEqualTo(AccountKind.PROPERTY);
+        assertThat(home.name()).isEqualTo("Home");
+        assertThat(home.valuationSource()).isEqualTo(ValuationSource.MANUAL);
+        assertThat(home.linkedLoanKey()).isEqualTo("mortgage");
+        assertThat(home.hidden()).isFalse();
+        assertThat(balanceAt(home, TODAY))
+                .isBetween(new BigDecimal("418000"), new BigDecimal("426000"));
+        assertThat(balanceAt(home, DemoPersona.MORTGAGE_OPENED)).isEqualByComparingTo("405000.00");
+    }
+
+    @Test
+    void carIsWorthEighteenThousandToday() {
+        Account car = account("car");
+        assertThat(car.kind()).isEqualTo(AccountKind.OTHER_ASSET);
+        assertThat(car.name()).isEqualTo("Car");
+        assertThat(car.linkedLoanKey()).isNull();
+        assertThat(balanceAt(car, TODAY)).isEqualByComparingTo("18000.00");
+        assertThat(balanceAt(car, DemoPersona.CAR_LOAN_OPENED))
+                .isEqualByComparingTo(
+                        DemoPersona.CAR_LOAN_PRINCIPAL.add(new BigDecimal("3000.00")));
+    }
+
+    @Test
+    void assetsHaveADailyBalanceFromTheirStart() {
+        for (String key : List.of("home", "car")) {
+            Account a = account(key);
+            LocalDate opened =
+                    key.equals("home") ? DemoPersona.MORTGAGE_OPENED : DemoPersona.CAR_LOAN_OPENED;
+            assertThat(a.balances().firstKey()).as(key).isEqualTo(opened);
+            assertThat(a.balances().lastKey()).as(key).isEqualTo(TODAY);
+            assertThat(a.balances())
+                    .as(key)
+                    .hasSize((int) ChronoUnit.DAYS.between(opened, TODAY) + 1);
+            assertThat(a.balances().values()).allSatisfy(v -> assertThat(v.scale()).isEqualTo(2));
+            assertThat(data.transactions()).noneMatch(t -> t.accountKey().equals(key));
+        }
     }
 
     @Test

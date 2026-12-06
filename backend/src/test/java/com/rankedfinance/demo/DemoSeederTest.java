@@ -1,7 +1,11 @@
 package com.rankedfinance.demo;
 
+import static com.rankedfinance.TestOwner.asOwner;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
@@ -23,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
@@ -30,6 +35,7 @@ import org.springframework.test.context.ActiveProfiles;
 // The dev profile turns on Docker Compose; tests use Testcontainers instead.
 @SpringBootTest(properties = "spring.docker.compose.enabled=false")
 @ActiveProfiles("dev")
+@AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class DemoSeederTest {
 
@@ -39,6 +45,7 @@ class DemoSeederTest {
     @Autowired MonthlyTotalsRepository totals;
     @Autowired Clock clock;
     @Autowired JdbcClient jdbc;
+    @Autowired org.springframework.test.web.servlet.MockMvc mvc;
 
     UUID owner;
 
@@ -62,12 +69,12 @@ class DemoSeederTest {
 
         LocalDate today = LocalDate.now(clock.withZone(users.timeZone(owner)));
         DemoData expected = DemoPersona.generate(DemoSeeder.SEED, today, 1);
-        assertThat(count("select count(*) from accounts where user_id = :userId")).isEqualTo(15);
+        assertThat(count("select count(*) from accounts where user_id = :userId")).isEqualTo(17);
         assertThat(
                         count(
                                 "select count(*) from accounts where user_id = :userId"
                                         + " and source = 'manual' and update_reminder = 'never'"))
-                .isEqualTo(15);
+                .isEqualTo(17);
         assertThat(count("select count(*) from accounts where user_id = :userId and hidden"))
                 .isEqualTo(1);
         assertThat(
@@ -130,6 +137,26 @@ class DemoSeederTest {
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
         assertThat(totals.summary(owner, lastMonth).spending()).isEqualByComparingTo(intended);
         assertThat(totals.summary(owner, lastMonth).income()).isPositive();
+    }
+
+    @Test
+    void seederWritesTheHomeWithItsLinkedLoan() throws Exception {
+        seeder.seed(1);
+
+        assertThat(
+                        count(
+                                "select count(*) from accounts h join accounts m"
+                                        + " on m.id = h.linked_loan_id and m.user_id = h.user_id"
+                                        + " where h.user_id = :userId and h.kind = 'property'"
+                                        + " and h.valuation_source = 'manual'"
+                                        + " and h.address is null and m.name = 'Mortgage'"))
+                .isEqualTo(1);
+        mvc.perform(get("/api/v1/net-worth").with(asOwner(owner, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.groups[?(@.key == 'property')].accountCount").value(2))
+                .andExpect(
+                        jsonPath("$.groups[?(@.key == 'property')].accounts[*].name")
+                                .value(org.hamcrest.Matchers.containsInAnyOrder("Home", "Car")));
     }
 
     @Test

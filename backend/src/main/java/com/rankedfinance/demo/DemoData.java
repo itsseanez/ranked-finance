@@ -1,6 +1,7 @@
 package com.rankedfinance.demo;
 
 import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.ValuationSource;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -17,7 +18,9 @@ public record DemoData(List<Account> accounts, List<Transaction> transactions) {
     /**
      * One account. {@code openingBalance} is the balance before its first row; cash and debt
      * balances are running sums from there (debts are positive amounts owed, so money in lowers
-     * them). {@code balances} has one entry per day the account was open within the history.
+     * them). {@code balances} has one entry per day the account was open within the history. {@code
+     * valuationSource} and {@code linkedLoanKey} are set only for a typed-in home: the key is the
+     * loan account it is the equity of.
      */
     public record Account(
             String key,
@@ -29,7 +32,9 @@ public record DemoData(List<Account> accounts, List<Transaction> transactions) {
             boolean hidden,
             LocalDate closedOn,
             BigDecimal openingBalance,
-            NavigableMap<LocalDate, BigDecimal> balances) {}
+            NavigableMap<LocalDate, BigDecimal> balances,
+            ValuationSource valuationSource,
+            String linkedLoanKey) {}
 
     /**
      * One posted row. Money out is negative, as in {@code transactions}. {@code flow} is what the
