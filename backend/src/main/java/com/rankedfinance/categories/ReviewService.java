@@ -50,25 +50,26 @@ public class ReviewService {
         this.transfers = transfers;
     }
 
-    /** Groups in position order, each with its categories in position order. */
+    /**
+     * The categories the owner can pick: groups in position order, each with its categories in
+     * position order. Uncategorized can't be picked (changeCategory rejects it), so it is left out,
+     * and so is a group left with nothing to pick.
+     */
     public List<CategoryGroupResponse> categoryGroups() {
         List<Category> all = categories.findAll();
         Map<UUID, List<CategoryResponse>> children = new LinkedHashMap<>();
         for (Category c : all) {
-            if (c.parentId() != null) {
+            if (c.parentId() != null && !Category.UNCATEGORIZED_KEY.equals(c.key())) {
                 children.computeIfAbsent(c.parentId(), k -> new ArrayList<>())
                         .add(new CategoryResponse(c.key(), c.name()));
             }
         }
         return all.stream()
-                .filter(c -> c.parentId() == null)
+                .filter(c -> c.parentId() == null && children.containsKey(c.id()))
                 .map(
                         g ->
                                 new CategoryGroupResponse(
-                                        g.key(),
-                                        g.name(),
-                                        g.kind(),
-                                        children.getOrDefault(g.id(), List.of())))
+                                        g.key(), g.name(), g.kind(), children.get(g.id())))
                 .toList();
     }
 

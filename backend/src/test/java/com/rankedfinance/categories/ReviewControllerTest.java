@@ -161,6 +161,20 @@ class ReviewControllerTest {
     }
 
     @Test
+    void uncategorizedIsNotOfferedAsAChoice() throws Exception {
+        String body =
+                fetch("/api/v1/categories")
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        List<String> keys = JsonPath.read(body, "$[*].categories[*].key");
+        assertThat(keys).doesNotContain("uncategorized");
+        List<List<?>> perGroup = JsonPath.read(body, "$[*].categories");
+        assertThat(perGroup).allSatisfy(categories -> assertThat(categories).isNotEmpty());
+    }
+
+    @Test
     void uncategorizedListIsPagedByDate() throws Exception {
         uncategorized("2026-11-03", "A SHOP");
         UUID middle = uncategorized("2026-11-02", "B SHOP");
