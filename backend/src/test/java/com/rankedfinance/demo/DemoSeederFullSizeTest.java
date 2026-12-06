@@ -1,33 +1,48 @@
 package com.rankedfinance.demo;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.categories.AccountTransactionsProbe;
 import com.rankedfinance.categories.CategorizationService;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.CategoryRuleRepository;
+import com.rankedfinance.networth.NetWorthRange;
+import com.rankedfinance.networth.NetWorthService;
+import com.rankedfinance.networth.SnapshotFill;
 import com.rankedfinance.user.UserRepository;
 import java.sql.Date;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * Seeds the full 10-year demo person into a throwaway Testcontainers database and prints how long
- * it took and how fast the hot queries are at that size. Too slow for every build, so it runs only
- * when asked: {@code ./mvnw test -Dtest=DemoSeederFullSizeTest -Ddemo.fullSize=true}.
+ * Seeds the full 10-year demo person into a throwaway Testcontainers database, then times the hot
+ * reads and writes at that size against their budgets and prints each one's query plan. Too slow
+ * for every build, so it runs only when asked: {@code ./mvnw test -Dtest=DemoSeederFullSizeTest
+ * -Ddemo.fullSize=true}. A missed budget gets an index or a query fix, never a raised budget.
  */
 @EnabledIfSystemProperty(named = "demo.fullSize", matches = "true")
 @SpringBootTest(properties = "spring.docker.compose.enabled=false")
@@ -35,13 +50,62 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(TestcontainersConfiguration.class)
 class DemoSeederFullSizeTest {
 
+    private static final int RUNS = 5;
+    private static final String ACCOUNT_REPOSITORY = "com.rankedfinance.accounts.AccountRepository";
+    private static final String NET_WORTH_REPOSITORY =
+            "com.rankedfinance.networth.NetWorthRepository";
+    private static final String REVIEW_REPOSITORY = "com.rankedfinance.categories.ReviewRepository";
+
+    // The where clause of AccountTransactionsRepository.rows, after ReviewRepository.SELECT; the
+    // first page asks for the default 50 + 1.
+    private static final String PAGE_WHERE =
+            """
+            where t.user_id = :userId and t.account_id = :accountId
+              and not exists (select 1 from transactions c where c.parent_transaction_id = t.id)
+            """;
+    private static final String PAGE_ORDER = " order by t.date desc, t.id desc limit 51";
+    private static final String SEARCH =
+            " and (t.merchant ilike :pattern escape '\\' or t.description ilike :pattern escape '\\')";
+
+    // Same SQL as AccountTransactionsRepository.months.
+    private static final String MONTHS =
+            """
+            select to_char(date_trunc('month', t.date), 'YYYY-MM') as month,
+                   coalesce(sum(t.amount) filter (where t.amount > 0), 0) as money_in,
+                   coalesce(-sum(t.amount) filter (where t.amount < 0), 0) as money_out,
+                   count(*) as n
+            from transactions t
+            where t.user_id = :userId and t.account_id = :accountId
+              and t.date >= :from and t.date < :to
+              and not t.pending and t.parent_transaction_id is null
+            group by 1
+            order by 1 desc
+            """;
+
+    // Same SQL as the read at the start of CategorizationService.applyNewRule.
+    private static final String RULE_MATCHES =
+            """
+            select id from transactions
+            where user_id = :userId and merchant_key = :merchantKey
+              and category_source is distinct from 'user'
+            """;
+
     @Autowired DemoSeeder seeder;
     @Autowired UserRepository users;
     @Autowired CategorizationService categorization;
     @Autowired CategoryRuleRepository rules;
     @Autowired CategoryRepository categories;
+    @Autowired NetWorthService netWorth;
+    @Autowired SnapshotFill fill;
+    @Autowired ApplicationContext context;
     @Autowired Clock clock;
     @Autowired JdbcClient jdbc;
+    @Autowired PostgreSQLContainer postgres;
+    @Autowired NamedParameterJdbcTemplate batchJdbc;
+
+    /** One timed check: its median, its budget, and the plans of the SQL behind it. */
+    private record Timing(
+            String name, double medianMillis, long budgetMillis, List<String> plans) {}
 
     @AfterEach
     void deleteEverything() {
@@ -56,9 +120,19 @@ class DemoSeederFullSizeTest {
         seeder.seed(DemoSeeder.YEARS);
         long seedMillis = (System.nanoTime() - started) / 1_000_000;
 
-        jdbc.sql("analyze").update();
+        analyzeAsOwner();
         LocalDate today = LocalDate.now(clock.withZone(users.timeZone(owner)));
+        LocalDate yesterday = today.minusDays(1);
         Date lastMonth = Date.valueOf(YearMonth.from(today).minusMonths(1).atDay(1));
+        String home = users.homeCurrency(owner);
+        UUID checking =
+                jdbc.sql(
+                                "select id from accounts where user_id = :userId"
+                                        + " and name = 'Everyday Checking'")
+                        .param("userId", owner)
+                        .query(UUID.class)
+                        .single();
+        var transactions = new AccountTransactionsProbe(context);
 
         // Same SQL as ReviewRepository.uncategorized (first page, the default 50 + 1).
         List<String> review =
@@ -73,10 +147,9 @@ class DemoSeederFullSizeTest {
                         where t.user_id = :userId and not t.pending and c.key = 'uncategorized'
                         order by t.date desc, t.id desc limit 51
                         """,
-                        owner,
-                        lastMonth);
+                        Map.of("userId", owner));
         // Same SQL as MonthlyTotalsRepository.summary.
-        List<String> summary =
+        List<String> monthSummary =
                 explain(
                         """
                         select coalesce(-sum(m.amount) filter (where c.kind = 'spending'), 0)
@@ -87,15 +160,141 @@ class DemoSeederFullSizeTest {
                         join categories c on c.id = m.category_id
                         where m.user_id = :userId and m.month = :month
                         """,
-                        owner,
-                        lastMonth);
+                        Map.of("userId", owner, "month", lastMonth));
 
-        // A user action at full size: a rule for the most common merchant, then re-running it.
+        List<Timing> timings = new ArrayList<>();
+
+        timings.add(
+                time(
+                        "NetWorthService.summary",
+                        100,
+                        () -> netWorth.netWorth(owner),
+                        explain(
+                                constant(ACCOUNT_REPOSITORY, "SELECT")
+                                        + " order by a.created_at, a.id",
+                                Map.of("userId", owner)),
+                        explain(
+                                constant(NET_WORTH_REPOSITORY, "TOTAL_ON"),
+                                Map.of(
+                                        "userId",
+                                        owner,
+                                        "currency",
+                                        home,
+                                        "date",
+                                        today.minusDays(7)))));
+        timings.add(
+                historyTiming(
+                        owner,
+                        home,
+                        NetWorthRange.THIRTY_DAYS,
+                        today.minusDays(29),
+                        yesterday,
+                        1,
+                        100));
+        timings.add(
+                historyTiming(
+                        owner,
+                        home,
+                        NetWorthRange.ONE_YEAR,
+                        today.minusDays(364),
+                        yesterday,
+                        1,
+                        150));
+        timings.add(
+                historyTiming(
+                        owner,
+                        home,
+                        NetWorthRange.ALL,
+                        LocalDate.of(1900, 1, 1),
+                        yesterday,
+                        7,
+                        200));
+
+        var firstPage = transactions.firstPage(owner, checking, null);
+        YearMonth newest = YearMonth.parse(firstPage.months().getFirst().month());
+        YearMonth oldest = YearMonth.parse(firstPage.months().getLast().month());
+        timings.add(
+                time(
+                        "Account detail first page (checking)",
+                        100,
+                        () -> transactions.firstPage(owner, checking, null),
+                        explain(
+                                page() + PAGE_ORDER,
+                                Map.of("userId", owner, "accountId", checking)),
+                        explain(
+                                MONTHS,
+                                Map.of(
+                                        "userId",
+                                        owner,
+                                        "accountId",
+                                        checking,
+                                        "from",
+                                        Date.valueOf(oldest.atDay(1)),
+                                        "to",
+                                        Date.valueOf(newest.plusMonths(1).atDay(1))))));
+        timings.add(
+                time(
+                        "Account detail search q=STARBUCKS (checking)",
+                        200,
+                        () -> transactions.firstPage(owner, checking, "STARBUCKS"),
+                        explain(
+                                page() + SEARCH + PAGE_ORDER,
+                                Map.of(
+                                        "userId",
+                                        owner,
+                                        "accountId",
+                                        checking,
+                                        "pattern",
+                                        "%STARBUCKS%"))));
+
+        // A rule for the most common merchant. Each run starts from the rows as the seed left them,
+        // so all five runs do the full work, not just the first.
         rules.saveUserRule(
                 owner, "STARBUCKS", categories.findByKey("food.restaurants").orElseThrow().id());
-        long ruleStarted = System.nanoTime();
-        int months = categorization.applyNewRule(owner, "STARBUCKS").size();
-        long ruleMillis = (System.nanoTime() - ruleStarted) / 1_000_000;
+        List<Map<String, Object>> before =
+                jdbc.sql(
+                                "select id, category_id, category_source from transactions"
+                                        + " where user_id = :userId and merchant_key = 'STARBUCKS'")
+                        .param("userId", owner)
+                        .query()
+                        .listOfRows();
+        List<String> rulePlan =
+                explain(RULE_MATCHES, Map.of("userId", owner, "merchantKey", "STARBUCKS"));
+        int[] monthsRecomputed = new int[1];
+        timings.add(
+                timeEach(
+                        "applyNewRule(STARBUCKS)",
+                        500,
+                        () -> restore(owner, before),
+                        () ->
+                                monthsRecomputed[0] =
+                                        categorization.applyNewRule(owner, "STARBUCKS").size(),
+                        rulePlan));
+
+        // Anything the seed left unfilled is written first, so the timed runs find nothing missing.
+        fill.fillThrough(owner, today);
+        int[] written = new int[1];
+        timings.add(
+                time(
+                        "SnapshotFill.fillThrough(today), nothing missing",
+                        100,
+                        () -> written[0] += fill.fillThrough(owner, today),
+                        explain(
+                                constant(SnapshotFill.class.getName(), "FILL"),
+                                Map.of("userId", owner, "through", today))));
+
+        StringBuilder report = new StringBuilder();
+        for (Timing t : timings) {
+            report.append(
+                    String.format(
+                            "%-50s %8.1f ms  (budget %d ms)%n",
+                            t.name(), t.medianMillis(), t.budgetMillis()));
+        }
+        StringBuilder plans = new StringBuilder();
+        for (Timing t : timings) {
+            plans.append("--- ").append(t.name()).append(" ---\n");
+            t.plans().forEach(p -> plans.append(p).append('\n'));
+        }
 
         System.out.printf(
                 """
@@ -105,8 +304,10 @@ class DemoSeederFullSizeTest {
                 seed: %d ms
                 review-uncategorized plan:%n%s
                 summary(month) plan:%n%s
-                applyNewRule(STARBUCKS): %d ms, %d months recomputed
-                """,
+                applyNewRule(STARBUCKS): %d months recomputed, %d rows matched
+                === Timings (median of %d) ===
+                %s=== Plans: EXPLAIN (ANALYZE, BUFFERS) ===
+                %s""",
                 count("select count(*) from transactions where user_id = :userId", owner),
                 count("select count(*) from balance_snapshots where user_id = :userId", owner),
                 count("select count(*) from accounts where user_id = :userId", owner),
@@ -123,21 +324,126 @@ class DemoSeederFullSizeTest {
                         owner),
                 seedMillis,
                 String.join("\n", review),
-                String.join("\n", summary),
-                ruleMillis,
-                months);
+                String.join("\n", monthSummary),
+                monthsRecomputed[0],
+                before.size(),
+                RUNS,
+                report,
+                plans);
 
-        assertThat(seedMillis).isLessThan(120_000);
+        SoftAssertions soft = new SoftAssertions();
+        soft.assertThat(seedMillis).as("seed").isLessThan(120_000);
+        soft.assertThat(written[0]).as("fill rows written when nothing is missing").isZero();
+        for (Timing t : timings) {
+            soft.assertThat(t.medianMillis()).as(t.name()).isLessThan(t.budgetMillis());
+        }
+        soft.assertAll();
+    }
+
+    private Timing historyTiming(
+            UUID owner,
+            String home,
+            NetWorthRange range,
+            LocalDate from,
+            LocalDate anchor,
+            int step,
+            long budget) {
+        return time(
+                "history " + range.key(),
+                budget,
+                () -> netWorth.history(owner, range),
+                explain(
+                        constant(NET_WORTH_REPOSITORY, "HISTORY"),
+                        Map.of(
+                                "userId", owner,
+                                "currency", home,
+                                "from", from,
+                                "anchor", anchor,
+                                "step", step)));
+    }
+
+    @SafeVarargs
+    private Timing time(String name, long budget, Supplier<?> work, List<String>... plans) {
+        return timeEach(name, budget, () -> {}, () -> work.get(), plans);
+    }
+
+    /** Runs {@code work} RUNS times, each after an untimed {@code reset}; returns the median. */
+    @SafeVarargs
+    private Timing timeEach(
+            String name, long budget, Runnable reset, Runnable work, List<String>... plans) {
+        double[] millis = new double[RUNS];
+        for (int i = 0; i < RUNS; i++) {
+            reset.run();
+            long start = System.nanoTime();
+            work.run();
+            millis[i] = (System.nanoTime() - start) / 1_000_000.0;
+        }
+        Arrays.sort(millis);
+        List<String> all = new ArrayList<>();
+        Arrays.stream(plans).forEach(all::addAll);
+        return new Timing(name, millis[RUNS / 2], budget, all);
+    }
+
+    /** Puts these rows' categories back as they were before the rule ran. */
+    private void restore(UUID owner, List<Map<String, Object>> rows) {
+        batchJdbc.batchUpdate(
+                "update transactions set category_id = :categoryId, category_source = :source"
+                        + " where user_id = :userId and id = :id",
+                rows.stream()
+                        .map(
+                                row ->
+                                        new MapSqlParameterSource()
+                                                .addValue("categoryId", row.get("category_id"))
+                                                .addValue("source", row.get("category_source"))
+                                                .addValue("userId", owner)
+                                                .addValue("id", row.get("id")))
+                        .toArray(SqlParameterSource[]::new));
+    }
+
+    private static String page() {
+        return constant(REVIEW_REPOSITORY, "SELECT") + PAGE_WHERE;
+    }
+
+    /**
+     * A SQL constant read from the class that runs it, so each plan is of the query that runs and
+     * can't drift. Reflection is needed because the constants are private (like reading a module's
+     * unexported variable, which plain JS can't do at all).
+     */
+    private static String constant(String className, String field) {
+        try {
+            var f = Class.forName(className).getDeclaredField(field);
+            f.setAccessible(true);
+            return (String) f.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Fresh planner statistics, as autovacuum keeps them in a running app. ANALYZE needs the table
+     * owner: run as the app role it is skipped without an error, and every plan would be guessed.
+     */
+    private void analyzeAsOwner() {
+        try (var connection =
+                        DriverManager.getConnection(
+                                postgres.getJdbcUrl(),
+                                postgres.getUsername(),
+                                postgres.getPassword());
+                var statement = connection.createStatement()) {
+            statement.execute("analyze");
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private long count(String sql, UUID owner) {
         return jdbc.sql(sql).param("userId", owner).query(Long.class).single();
     }
 
-    private List<String> explain(String sql, UUID owner, Date month) {
-        var spec = jdbc.sql("explain analyze " + sql).param("userId", owner);
-        if (sql.contains(":month")) {
-            spec = spec.param("month", month);
+    private List<String> explain(String sql, Map<String, ?> params) {
+        var spec = jdbc.sql("explain (analyze, buffers) " + sql);
+        for (var entry : params.entrySet()) {
+            spec = spec.param(entry.getKey(), entry.getValue());
         }
         return spec.query(String.class).list();
     }
