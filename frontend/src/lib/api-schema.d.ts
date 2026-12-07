@@ -714,7 +714,9 @@ export interface components {
             rank?: string;
             /** Format: int32 */
             daysLeft?: number;
+            causeRank?: string;
             shortfall?: components["schemas"]["ProgressView"];
+            reason?: string;
         };
         ProgressView: {
             kind?: string;
@@ -748,6 +750,8 @@ export interface components {
             earnDays?: number;
             /** Format: int32 */
             dropDays?: number;
+            /** Format: int32 */
+            earningDays?: number;
         };
         RanksResponse: {
             rank?: string;

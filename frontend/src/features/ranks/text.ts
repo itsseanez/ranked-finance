@@ -73,11 +73,24 @@ function generalSentences(ladder: RankView[]): string[] {
   ].filter((line): line is string => line !== null);
 }
 
-/** One line for each rank that drops at once (0 days), by name. */
+/**
+ * For each rank that drops at once (0 days), by name: the right-away line, then how long a debt
+ * with no APR has, when the rank's data gives those days.
+ */
 function rightAwaySentences(ladder: RankView[]): string[] {
   return ladder
     .filter((r) => r.dropDays === 0)
-    .map((r) => `New high-interest debt drops you below ${r.name} right away.`);
+    .flatMap((r) => {
+      const grace = Number(r.params?.missingAprDropDays ?? 0);
+      return [
+        `New high-interest debt drops you below ${r.name} right away.`,
+        ...(grace > 0
+          ? [
+              `A debt with no APR entered has ${days(grace)} before it does the same.`,
+            ]
+          : []),
+      ];
+    });
 }
 
 /** All the day-count sentences, in order: earn, drop, then each right-away line. */
@@ -123,6 +136,8 @@ export const text = {
     percent: (n: number) => `${n}%`,
     progressLabel: (rank: string) => `Progress toward ${rank}`,
     investedLabel: "Invested toward the share of your income",
+    earning: rankText.earning,
+    earningLabel: (rank: string) => `Days toward ${rank}`,
     describe,
   },
   atRisk: {

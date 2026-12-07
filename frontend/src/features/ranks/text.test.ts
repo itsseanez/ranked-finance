@@ -26,6 +26,17 @@ describe("how ranks work", () => {
     ]);
   });
 
+  // The days a debt may go without an APR are data too, on the rank that drops right away.
+  it("saysHowLongADebtWithNoAprHas", () => {
+    const rules = shipped.map((r) =>
+      r.key === "silver" ? { ...r, params: { missingAprDropDays: "14" } } : r,
+    );
+    expect(text.how.sentences(rules).slice(2)).toEqual([
+      "New high-interest debt drops you below Silver right away.",
+      "A debt with no APR entered has 14 days before it does the same.",
+    ]);
+  });
+
   it("usesTheMostCommonDayCounts", () => {
     const rules = ladder([
       ["iron", "Iron", 7, 10],

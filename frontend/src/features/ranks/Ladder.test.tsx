@@ -74,6 +74,7 @@ describe("Ladder", () => {
       atRisk: {
         rank: "diamond",
         daysLeft: 11,
+        causeRank: "diamond",
         shortfall: {
           kind: "target",
           current: "99600.00",
@@ -91,5 +92,50 @@ describe("Ladder", () => {
     expect(screen.getByText(/\$400 more keeps Diamond/)).toBeInTheDocument();
     expect(screen.getByText(/11 days to recover/)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/lost|failed|unrealistic/i);
+  });
+
+  it("atRiskNamesTheLowerRankToFix", () => {
+    const view: RanksView = {
+      ...heldSilver,
+      atRisk: {
+        rank: "silver",
+        daysLeft: 9,
+        causeRank: "bronze",
+        shortfall: {
+          kind: "target",
+          current: "600.00",
+          target: "1000.00",
+          percent: 60,
+        },
+      },
+    };
+    render(<Ladder view={view} />);
+    expect(
+      screen.getByText(/\$400 more in your emergency fund keeps Silver/),
+    ).toBeInTheDocument();
+  });
+
+  it("showsTheDayCountForARankBeingEarned", () => {
+    const view: RanksView = {
+      ...heldSilver,
+      ladder: (heldSilver.ladder ?? []).map((r) =>
+        r.key === "gold"
+          ? {
+              ...r,
+              earnDays: 14,
+              earningDays: 6,
+              progress: {
+                kind: "target",
+                current: "12000.00",
+                target: "10000.00",
+                percent: 100,
+              },
+            }
+          : r,
+      ),
+    };
+    render(<Ladder view={view} />);
+    expect(screen.getByText("Day 6 of 14")).toBeInTheDocument();
+    expect(screen.queryByText("100%")).not.toBeInTheDocument();
   });
 });

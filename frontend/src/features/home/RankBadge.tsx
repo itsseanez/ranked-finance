@@ -11,7 +11,6 @@ export function RankBadge({ view }: { view: RanksView }) {
   return (
     <Link
       to="/ranks"
-      aria-label={text.ranks.rankLink}
       className="inline-flex items-center gap-2 rounded-full border border-line bg-card py-1 pr-4 pl-1.5 text-sm hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       <RankMedal rank={view.rank ?? null} size="sm" />
@@ -22,11 +21,7 @@ export function RankBadge({ view }: { view: RanksView }) {
         <span className="font-medium text-warn">{text.ranks.atRisk}</span>
       )}
       {!view.atRisk && next && (
-        <span className="text-ink/70">
-          {percent != null
-            ? text.ranks.percentTo(percent, next.name ?? "")
-            : text.ranks.nextIs(next.name ?? "")}
-        </span>
+        <span className="text-ink/70">{text.ranks.tailFor(view)}</span>
       )}
       {!view.atRisk && percent != null && (
         <progress

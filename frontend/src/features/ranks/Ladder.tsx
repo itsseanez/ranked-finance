@@ -21,7 +21,7 @@ function AtRiskBanner({ view }: { view: RanksView }) {
       </p>
       <p className="mt-1 text-[15px]">
         <span className="font-semibold">
-          {text.atRisk.fix(risk, rank, view.currency ?? "USD")}
+          {text.atRisk.fix(risk, view.ladder ?? [], view.currency ?? "USD")}
         </span>
         {" · "}
         {text.atRisk.daysToRecover(risk.daysLeft ?? 0)}
@@ -30,9 +30,25 @@ function AtRiskBanner({ view }: { view: RanksView }) {
   );
 }
 
-/** What stands on the right of a row: a state word, or a percent and a bar. */
+/** What stands on the right of a row: a state word, a percent and a bar, or a day count. */
 function State({ rank }: { rank: RankView }) {
   const state = rank.state ?? "";
+  // Met and being earned: the day count stands in for a percent or a state word.
+  const earning = text.ladder.earning(rank);
+  if (earning)
+    return (
+      <div className="w-36">
+        <p className="text-right text-sm font-semibold text-accent">
+          {earning}
+        </p>
+        <progress
+          className="rank-bar mt-1 h-2 w-full"
+          max={rank.earnDays ?? 1}
+          value={rank.earningDays ?? 0}
+          aria-label={text.ladder.earningLabel(rank.name ?? "")}
+        />
+      </div>
+    );
   if (state !== "in_progress") {
     return (
       <span

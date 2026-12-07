@@ -18,7 +18,7 @@ function minus(target: string, current: string) {
 const lockedReasons = (params: Record<string, string>) =>
   ({
     choose_emergency_fund: "Choose your emergency fund account",
-    enter_apr: "Enter this card's APR",
+    enter_apr: "Enter the APR on your debt",
     needs_spending_history:
       "Needs more spending history to work out your monthly spending",
     needs_income: `Needs income from the last ${params.windowDays ?? ""} days to measure investing`,
@@ -46,6 +46,14 @@ export function goal(rank: RankView, currency: string): string {
   }
 }
 
+/** What a rank's target amount is measured in. */
+const where = (rank: RankView) =>
+  rank.key === "bronze" || rank.key === "gold"
+    ? "in your emergency fund"
+    : rank.key === "legend" || rank.key === "platinum"
+      ? "invested"
+      : "net worth";
+
 /** Where you stand on one measure: "$8,200 of $10,000 in your emergency fund". */
 export function status(
   rank: RankView,
@@ -55,13 +63,7 @@ export function status(
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
   const p = rank.params ?? {};
   if (progress.kind === "target") {
-    const where =
-      rank.key === "bronze" || rank.key === "gold"
-        ? "in your emergency fund"
-        : rank.key === "legend" || rank.key === "platinum"
-          ? "invested"
-          : "net worth";
-    return `${money(progress.current)} of ${money(progress.target)} ${where}`;
+    return `${money(progress.current)} of ${money(progress.target)} ${where(rank)}`;
   }
   if (progress.kind === "remaining") {
     const n = progress.count ?? 0;
@@ -95,22 +97,49 @@ export function requirement(rank: RankView, currency: string): string {
   return rank.progress ? status(rank, rank.progress, currency) : "";
 }
 
-/** The at-risk panel leads with the fix: "$400 more keeps Diamond". */
+const capital = (sentence: string) =>
+  sentence.replace(/^./, (c) => c.toUpperCase());
+
+/**
+ * The at-risk panel leads with the fix: "$400 more keeps Diamond". Ranks stack, so the rank at
+ * risk is often fine itself and a lower one slipped (`causeRank`). The fix is then worded for
+ * that rank: "$400 more in your emergency fund keeps Diamond".
+ */
 export function fix(
   risk: AtRiskView,
-  rank: RankView,
+  ladder: RankView[],
   currency: string,
 ): string {
-  const name = rank.name ?? "";
+  const rank = ladder.find((r) => r.key === risk.rank);
+  const cause = ladder.find((r) => r.key === risk.causeRank) ?? rank;
+  const name = rank?.name ?? "";
   const s = risk.shortfall;
   const money = (v: string) => formatMoney(v, currency);
-  if (s?.kind === "target" && s.current && s.target)
-    return `${money(minus(s.target, s.current))} more keeps ${name}`;
+  // Something to do rather than an amount: "Enter the APR on your debt to keep Gold".
+  const todo = risk.reason && lockedReasons(cause?.params ?? {})[risk.reason];
+  if (todo) return `${todo} to keep ${name}`;
+  if (s?.kind === "target" && s.current && s.target) {
+    const more = `${money(minus(s.target, s.current))} more`;
+    const measured = where(cause ?? {});
+    return cause && cause.key !== rank?.key
+      ? `${more} ${measured === "net worth" ? "in net worth" : measured} keeps ${name}`
+      : `${more} keeps ${name}`;
+  }
   if (s?.kind === "remaining" && s.amount)
     return `Paying off ${money(s.amount)} keeps ${name}`;
-  return `${goal(rank, currency)} to keep ${name}`.replace(/^./, (c) =>
-    c.toUpperCase(),
-  );
+  return cause ? capital(`${goal(cause, currency)} to keep ${name}`) : "";
+}
+
+/** "Day 6 of 14" for a rank that is met and being earned; null for any other rank. */
+export function earning(rank: RankView | undefined): string | null {
+  if (rank?.earningDays == null || rank.earnDays == null) return null;
+  return `Day ${rank.earningDays} of ${rank.earnDays}`;
+}
+
+/** The headline's tail while earning: "earning Bronze · day 6 of 14". */
+export function earningTail(rank: RankView | undefined): string | null {
+  if (rank?.earningDays == null || rank.earnDays == null) return null;
+  return `earning ${rank.name ?? ""} · day ${rank.earningDays} of ${rank.earnDays}`;
 }
 
 export const states: Record<string, string> = {
@@ -135,4 +164,6 @@ export const rankText = {
   parts,
   requirement,
   fix,
+  earning,
+  earningTail,
 };
