@@ -12,9 +12,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Things that must hold for any held rank and any run of days. Days come in streaks, so climbs and
- * drops really happen, and every case is checked under the shipped day counts and under a short set
- * (earn 3, drop 5, Silver at once) where streaks finish far more often. The seed is fixed, so a
- * failure repeats; the failing case is printed in the assertion message.
+ * drops really happen. Every case is checked under the shipped day counts and under two short sets
+ * where streaks finish far more often: earn 4 and drop 4, so the window is exactly one streak in
+ * either direction, and earn 3 and drop 5, so the two counts differ. Silver drops at once in all
+ * three. The seed is fixed, so a failure repeats; the failing case is printed in the assertion
+ * message.
  *
  * <p>"The window" is the newest days the buffer can read: as many as the longest earn or drop count
  * in the rules. A day with no rank sits below Iron.
@@ -28,6 +30,7 @@ class RankBufferInvariantsTest {
     private static final List<RankRules> RULE_SETS =
             List.of(
                     TestRankRules.shipped(),
+                    TestRankRules.withDays(rank -> 4, rank -> rank == Rank.SILVER ? 0 : 4),
                     TestRankRules.withDays(rank -> 3, rank -> rank == Rank.SILVER ? 0 : 5));
 
     /** One generated input: the rank held before, and the stored days, newest first. */
@@ -79,13 +82,13 @@ class RankBufferInvariantsTest {
     void theRankNeverRisesAboveTheHighestDayOfTheWindow() {
         forEveryCase(
                 (c, rules, result) -> {
-                    int highest = NO_RANK;
+                    // With a full window the days alone bound the rank. With fewer days a held
+                    // rank may simply be kept, so it joins the bound.
+                    int highest = coversTheWindow(c, rules) ? NO_RANK : level(c.held());
                     for (Optional<Rank> day : window(c, rules)) {
                         highest = Math.max(highest, level(day));
                     }
-                    assertThat(level(result))
-                            .as("%s", c)
-                            .isLessThanOrEqualTo(Math.max(level(c.held()), highest));
+                    assertThat(level(result)).as("%s", c).isLessThanOrEqualTo(highest);
                 });
     }
 
@@ -93,7 +96,10 @@ class RankBufferInvariantsTest {
     void theRankNeverFallsBelowTheLowestDayOfTheWindow() {
         forEveryCase(
                 (c, rules, result) -> {
-                    int lowest = level(c.held());
+                    // With fewer days than the window a rank above yours can't be earned yet, so
+                    // the held rank joins the bound.
+                    int lowest =
+                            coversTheWindow(c, rules) ? Rank.LEGEND.ordinal() : level(c.held());
                     for (Optional<Rank> day : window(c, rules)) {
                         lowest = Math.min(lowest, level(day));
                     }
@@ -219,11 +225,20 @@ class RankBufferInvariantsTest {
 
     /** The newest days the buffer can read under these rules. */
     private static List<Optional<Rank>> window(Case c, RankRules rules) {
+        return c.days().subList(0, Math.min(windowDays(rules), c.days().size()));
+    }
+
+    /** Whether there are enough stored days for every earn and drop count to be decided. */
+    private static boolean coversTheWindow(Case c, RankRules rules) {
+        return c.days().size() >= windowDays(rules);
+    }
+
+    private static int windowDays(RankRules rules) {
         int longest = 1;
         for (Rank rank : Rank.values()) {
             longest = Math.max(longest, Math.max(rules.earnDays(rank), rules.dropDays(rank)));
         }
-        return c.days().subList(0, Math.min(longest, c.days().size()));
+        return longest;
     }
 
     private static int level(Optional<Rank> rank) {
