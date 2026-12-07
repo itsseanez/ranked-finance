@@ -18,9 +18,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
- * The 14-day earn and drop rule, on the shipped day counts (earn 14 everywhere; drop 14 everywhere
- * except Silver, which drops at once). Day lists read newest first: {@code days(run(GOLD, 13),
- * run(SILVER, 1))} is thirteen Gold days after one Silver day.
+ * The 14-day earn and drop rule, on the shipped day counts: earn 14 and drop 14 everywhere, and a
+ * day with known high-interest debt costs Silver at once. Such a day is built with {@code debt},
+ * which marks it for Silver. Day lists read newest first: {@code days(run(GOLD, 13), run(SILVER,
+ * 1))} is thirteen Gold days after one Silver day.
  */
 class RankBufferTest {
 
@@ -119,24 +120,47 @@ class RankBufferTest {
 
     @Test
     void highInterestDebtDropsSilverAtOnce() {
-        assertThat(next(GOLD, days(run(BRONZE, 1), run(GOLD, 30)))).contains(BRONZE);
-        assertThat(next(GOLD, days(run(BRONZE, 1)))).contains(BRONZE);
-        assertThat(next(SILVER, days(run(BRONZE, 1), run(SILVER, 30)))).contains(BRONZE);
+        assertThat(next(GOLD, days(debt(BRONZE, 1), run(GOLD, 30)))).contains(BRONZE);
+        assertThat(next(GOLD, days(debt(BRONZE, 1)))).contains(BRONZE);
+        assertThat(next(SILVER, days(debt(BRONZE, 1), run(SILVER, 30)))).contains(BRONZE);
     }
 
     @Test
     void droppingSilverAtOnceStillKeepsTheRanksBelowIt() {
-        // Today qualifies for nothing: Silver goes now, Iron and Bronze have 14 days.
-        assertThat(next(GOLD, days(run(NOTHING, 1), run(GOLD, 30)))).contains(BRONZE);
+        // High-interest debt on a day that qualifies for nothing: Silver goes now, Iron and
+        // Bronze have 14 days.
+        assertThat(next(GOLD, days(debt(NOTHING, 1), run(GOLD, 30)))).contains(BRONZE);
+        assertThat(next(GOLD, days(debt(NOTHING, 14), run(GOLD, 30)))).isEmpty();
+    }
+
+    // Only known high-interest debt is at once. A lower rank slipping (the emergency fund dips,
+    // or a debt has no APR yet) is an ordinary day below, with the ordinary 14 days.
+    @Test
+    void aLowerRankSlippingForADayCostsNothing() {
+        assertThat(next(GOLD, days(run(IRON, 1), run(GOLD, 30)))).contains(GOLD);
+        assertThat(next(GOLD, days(run(BRONZE, 1), run(GOLD, 30)))).contains(GOLD);
+        assertThat(next(SILVER, days(run(NOTHING, 13), run(SILVER, 30)))).contains(SILVER);
+        assertThat(atRisk(GOLD, days(run(IRON, 1), run(GOLD, 30))))
+                .contains(new AtRisk(GOLD, 1, 13));
+        assertThat(atRisk(GOLD, days(run(IRON, 3), run(GOLD, 30))))
+                .contains(new AtRisk(GOLD, 3, 11));
+    }
+
+    @Test
+    void aLowerRankSlippingForFourteenDaysDropsToWhatTheWindowAllows() {
+        assertThat(next(GOLD, days(run(IRON, 14), run(GOLD, 30)))).contains(IRON);
+        assertThat(next(GOLD, days(run(BRONZE, 14), run(GOLD, 30)))).contains(BRONZE);
+        assertThat(next(GOLD, days(run(IRON, 6), run(BRONZE, 8), run(GOLD, 30)))).contains(BRONZE);
     }
 
     @Test
     void silverIsEarnedBackAfterFourteenCleanDays() {
-        assertThat(next(BRONZE, days(run(SILVER, 13), run(BRONZE, 1), run(GOLD, 30))))
+        assertThat(next(BRONZE, days(run(SILVER, 13), debt(BRONZE, 1), run(GOLD, 30))))
                 .contains(BRONZE);
-        assertThat(next(BRONZE, days(run(SILVER, 14), run(BRONZE, 1), run(GOLD, 30))))
+        assertThat(next(BRONZE, days(run(SILVER, 14), debt(BRONZE, 1), run(GOLD, 30))))
                 .contains(SILVER);
-        assertThat(next(BRONZE, days(run(GOLD, 14), run(BRONZE, 1), run(GOLD, 30)))).contains(GOLD);
+        assertThat(next(BRONZE, days(run(GOLD, 14), debt(BRONZE, 1), run(GOLD, 30))))
+                .contains(GOLD);
     }
 
     @Test
@@ -208,85 +232,76 @@ class RankBufferTest {
     }
 
     @Test
-    void aRankThatDropsAtOnceIsNeverAtRisk() {
-        assertThat(atRisk(SILVER, days(run(BRONZE, 1), run(SILVER, 30)))).isEmpty();
-        assertThat(atRisk(SILVER, days(run(IRON, 2), run(SILVER, 30))))
+    void aRankLostAtOnceIsNeverAtRisk() {
+        assertThat(atRisk(SILVER, days(debt(BRONZE, 1), run(SILVER, 30)))).isEmpty();
+        // Nor is a rank stacked on the one being lost today.
+        assertThat(atRisk(GOLD, days(debt(BRONZE, 1), run(GOLD, 30)))).isEmpty();
+        assertThat(atRisk(GOLD, days(debt(IRON, 1), run(GOLD, 30))))
+                .contains(new AtRisk(BRONZE, 1, 13));
+        // The caller drops Silver today; Bronze is the rank still to save.
+        assertThat(atRisk(SILVER, days(debt(IRON, 2), run(SILVER, 30))))
                 .contains(new AtRisk(BRONZE, 2, 12));
+        // Without the debt, the same two days put Silver itself at risk.
+        assertThat(atRisk(SILVER, days(run(IRON, 2), run(SILVER, 30))))
+                .contains(new AtRisk(SILVER, 2, 12));
     }
 
-    // ---- Days in grace: a rank missed only for something not yet known ---------------------
+    // ---- Marked days: below a rank for a cause with its own, shorter count -----------------
 
     @Test
-    void daysInGraceKeepARankThatOtherwiseDropsAtOnce() {
-        assertThat(next(SILVER, days(grace(BRONZE, 1), run(SILVER, 30)))).contains(SILVER);
-        assertThat(next(SILVER, days(grace(BRONZE, 13), run(SILVER, 30)))).contains(SILVER);
-        assertThat(next(GOLD, days(grace(BRONZE, 13), run(GOLD, 30)))).contains(GOLD);
-    }
-
-    @Test
-    void graceRunsOutAfterItsDays() {
-        assertThat(next(SILVER, days(grace(BRONZE, 14), run(SILVER, 30)))).contains(BRONZE);
-        assertThat(next(SILVER, days(grace(BRONZE, 15), run(SILVER, 30)))).contains(BRONZE);
-        // Gold goes with it: its own 14 days below are up on the same day.
-        assertThat(next(GOLD, days(grace(BRONZE, 14), run(GOLD, 30)))).contains(BRONZE);
-    }
-
-    @Test
-    void anOrdinaryDayBelowEndsTheGraceAtOnce() {
-        // Thirteen days in grace, then today the debt turns out to be high-interest.
-        assertThat(next(SILVER, days(run(BRONZE, 1), grace(BRONZE, 5), run(SILVER, 30))))
-                .contains(BRONZE);
-        // Today is in grace, but the day before was not: nothing brings the rank back.
-        assertThat(next(SILVER, days(grace(BRONZE, 1), run(BRONZE, 1), run(SILVER, 30))))
-                .contains(BRONZE);
-    }
-
-    @Test
-    void aDayThatQualifiesEndsTheGraceRun() {
-        assertThat(next(SILVER, days(grace(BRONZE, 13), run(SILVER, 1), grace(BRONZE, 13))))
-                .contains(SILVER);
-    }
-
-    @Test
-    void graceCoversOnlyItsOwnRank() {
-        // Bronze itself isn't met, so the day is plainly below Silver: it drops at once, as ever.
-        assertThat(next(SILVER, days(run(IRON, 1), grace(BRONZE, 5), run(SILVER, 30))))
-                .contains(BRONZE);
-        // Diamond is below its line in the ordinary way while Silver is in grace.
-        assertThat(next(DIAMOND, days(grace(BRONZE, 13), run(DIAMOND, 30)))).contains(DIAMOND);
-        assertThat(next(DIAMOND, days(grace(BRONZE, 14), run(DIAMOND, 30)))).contains(BRONZE);
-    }
-
-    @Test
-    void aDayInGraceNeverEarns() {
-        assertThat(next(BRONZE, days(grace(BRONZE, 30)))).contains(BRONZE);
-        assertThat(next(BRONZE, days(run(SILVER, 13), grace(BRONZE, 1), run(SILVER, 30))))
-                .contains(BRONZE);
-        // The very first rank is what the day qualifies for, not the rank in grace.
-        assertThat(next(NOTHING, days(grace(BRONZE, 1)))).contains(BRONZE);
-    }
-
-    @Test
-    void aRankInGraceIsAtRiskWithItsGraceDaysLeft() {
-        assertThat(atRisk(SILVER, days(grace(BRONZE, 1), run(SILVER, 30))))
-                .contains(new AtRisk(SILVER, 1, 13));
-        assertThat(atRisk(SILVER, days(grace(BRONZE, 13), run(SILVER, 30))))
+    void anUnmarkedDayBelowUsesTheDropDays() {
+        // A debt with no APR: below Silver, but not known to be high-interest.
+        assertThat(next(SILVER, days(run(BRONZE, 13), run(SILVER, 30)))).contains(SILVER);
+        assertThat(next(GOLD, days(run(BRONZE, 13), run(GOLD, 30)))).contains(GOLD);
+        assertThat(next(SILVER, days(run(BRONZE, 14), run(SILVER, 30)))).contains(BRONZE);
+        assertThat(next(GOLD, days(run(BRONZE, 14), run(GOLD, 30)))).contains(BRONZE);
+        assertThat(atRisk(SILVER, days(run(BRONZE, 13), run(SILVER, 30))))
                 .contains(new AtRisk(SILVER, 13, 1));
-        // The highest rank in danger is the one shown.
-        assertThat(atRisk(GOLD, days(grace(BRONZE, 3), run(GOLD, 30))))
-                .contains(new AtRisk(GOLD, 3, 11));
-        assertThat(atRisk(SILVER, days(grace(BRONZE, 14), run(SILVER, 30)))).isEmpty();
     }
 
     @Test
-    void theGraceDaysComeFromTheRules() {
-        RankRules rules = TestRankRules.withDays(rank -> 14, rank -> rank == SILVER ? 0 : 14, 3);
-
-        assertThat(RankBuffer.next(Optional.of(SILVER), days(grace(BRONZE, 2)), rules))
-                .contains(SILVER);
-        assertThat(RankBuffer.next(Optional.of(SILVER), days(grace(BRONZE, 3)), rules))
+    void aMarkedDayAnywhereInTheRunEndsIt() {
+        // Five days with no APR, then today the rate turns out to be high.
+        assertThat(next(SILVER, days(debt(BRONZE, 1), run(BRONZE, 5), run(SILVER, 30))))
                 .contains(BRONZE);
-        assertThat(RankBuffer.atRisk(Optional.of(SILVER), days(grace(BRONZE, 2)), rules))
+        // Today is an ordinary day below, but the day before was marked: nothing brings it back.
+        assertThat(next(SILVER, days(run(BRONZE, 1), debt(BRONZE, 1), run(SILVER, 30))))
+                .contains(BRONZE);
+    }
+
+    @Test
+    void aDayAtTheRankEndsTheRun() {
+        assertThat(next(SILVER, days(run(BRONZE, 13), run(SILVER, 1), debt(BRONZE, 5))))
+                .contains(SILVER);
+    }
+
+    @Test
+    void theMarkCoversOnlyItsOwnRank() {
+        // Bronze and Iron are untouched by a mark for Silver, however long it lasts.
+        assertThat(next(BRONZE, days(debt(BRONZE, 30)))).contains(BRONZE);
+        assertThat(next(IRON, days(debt(IRON, 30)))).contains(IRON);
+        assertThat(atRisk(BRONZE, days(debt(BRONZE, 30)))).isEmpty();
+        // Diamond goes with Silver, because ranks stack.
+        assertThat(next(DIAMOND, days(debt(BRONZE, 1), run(DIAMOND, 30)))).contains(BRONZE);
+    }
+
+    @Test
+    void aMarkNeverHelpsEarnARank() {
+        assertThat(next(BRONZE, days(debt(BRONZE, 30)))).contains(BRONZE);
+        // The very first rank is what the day qualifies for.
+        assertThat(next(NOTHING, days(debt(BRONZE, 1)))).contains(BRONZE);
+    }
+
+    @Test
+    void theFastCountComesFromTheRules() {
+        // High-interest debt takes 3 days to cost Silver instead of none.
+        RankRules rules = TestRankRules.withDays(rank -> 14, rank -> 14, 3);
+
+        assertThat(RankBuffer.next(Optional.of(SILVER), days(debt(BRONZE, 2)), rules))
+                .contains(SILVER);
+        assertThat(RankBuffer.next(Optional.of(SILVER), days(debt(BRONZE, 3)), rules))
+                .contains(BRONZE);
+        assertThat(RankBuffer.atRisk(Optional.of(SILVER), days(debt(BRONZE, 2)), rules))
                 .contains(new AtRisk(SILVER, 2, 1));
     }
 
@@ -322,10 +337,12 @@ class RankBufferTest {
         return Collections.nCopies(count, Day.of(Optional.ofNullable(rank)));
     }
 
-    /** {@code count} days at one rank that miss the rank just above only for something unknown. */
-    private static List<Day> grace(Rank rank, int count) {
-        Rank above = Rank.values()[rank.ordinal() + 1];
-        return Collections.nCopies(count, new Day(Optional.of(rank), Optional.of(above)));
+    /**
+     * {@code count} days with known high-interest debt: they qualify for {@code rank} (Bronze at
+     * most) and are marked for Silver, the way the evaluator marks them.
+     */
+    private static List<Day> debt(Rank rank, int count) {
+        return Collections.nCopies(count, new Day(Optional.ofNullable(rank), Optional.of(SILVER)));
     }
 
     /** Runs joined newest first, the order the buffer reads them in. */

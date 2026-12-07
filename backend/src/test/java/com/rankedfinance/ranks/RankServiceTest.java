@@ -164,7 +164,7 @@ class RankServiceTest {
         assertThat(view(response, Rank.BRONZE).params())
                 .isEqualTo(Map.of("emergencyFund", "1000.00"));
         assertThat(view(response, Rank.SILVER).params())
-                .isEqualTo(Map.of("maxApr", "8.000", "missingAprDropDays", "14"));
+                .isEqualTo(Map.of("maxApr", "8.000", "highInterestDropDays", "0"));
         assertThat(view(response, Rank.PLATINUM).params())
                 .isEqualTo(
                         Map.of(
@@ -364,15 +364,11 @@ class RankServiceTest {
                                 "bronze", 12, "bronze", target("1000.00", "1000.00", 100), null));
     }
 
-    // A debt with no APR: Silver is kept for its grace days, and the fix is to enter the rate.
+    // A debt with no APR: an ordinary day below Silver, and the fix is to enter the rate.
     @Test
     void aMissingAprPutsTheRankAtRiskWithItsReason() {
         RankFactsBuilder noApr = aGoldPerson().debtWithNoApr(DebtType.AUTO, "9000.00");
-        List<Day> stored = new ArrayList<>();
-        stored.addAll(
-                Collections.nCopies(
-                        3, new Day(Optional.of(Rank.BRONZE), Optional.of(Rank.SILVER))));
-        stored.addAll(days(11, Rank.GOLD, 0, null));
+        List<Day> stored = days(3, Rank.BRONZE, 11, Rank.GOLD);
 
         RanksResponse gold = response(Rank.GOLD, stored, List.of(), noApr);
         RanksResponse silver = response(Rank.SILVER, stored, List.of(), noApr);
@@ -387,6 +383,23 @@ class RankServiceTest {
         // Still held, so still shown as reached, with the reason on the rank itself too.
         assertThat(view(silver, Rank.SILVER).state()).isEqualTo("reached");
         assertThat(view(silver, Rank.SILVER).lockedReason()).isEqualTo("enter_apr");
+    }
+
+    // The emergency fund under Bronze's line: Gold is kept and at risk, and Bronze is the fix.
+    @Test
+    void aGoldHolderWithAShortEmergencyFundIsAtRiskOnBronze() {
+        RanksResponse response =
+                response(
+                        Rank.GOLD,
+                        days(3, Rank.IRON, 11, Rank.GOLD),
+                        List.of(),
+                        aGoldPerson().emergencyFund("800.00"));
+
+        assertThat(response.rank()).isEqualTo("gold");
+        assertThat(response.atRisk())
+                .isEqualTo(
+                        new AtRiskView(
+                                "gold", 11, "bronze", target("800.00", "1000.00", 80), null));
     }
 
     @Test
@@ -454,18 +467,18 @@ class RankServiceTest {
         // Met today, but today's stored day isn't in yet: no count rather than "day 0".
         RanksResponse notStored =
                 response(Rank.IRON, days(3, Rank.IRON, 0, null), List.of(), aBronzePerson());
-        // A day in grace is not a day at Silver.
-        RanksResponse inGrace =
+        // A day with a debt that has no APR is not a day at Silver.
+        RanksResponse noApr =
                 response(
                         Rank.BRONZE,
-                        List.of(new Day(Optional.of(Rank.BRONZE), Optional.of(Rank.SILVER))),
+                        days(1, Rank.BRONZE, 0, null),
                         List.of(),
                         aSilverPerson().debtWithNoApr(DebtType.AUTO, "900.00"));
 
         assertThat(view(stacked, Rank.DIAMOND).earningDays()).isNull();
         assertThat(view(stacked, Rank.SILVER).earningDays()).isNull();
         assertThat(view(notStored, Rank.BRONZE).earningDays()).isNull();
-        assertThat(view(inGrace, Rank.SILVER).earningDays()).isNull();
+        assertThat(view(noApr, Rank.SILVER).earningDays()).isNull();
     }
 
     @Test
@@ -514,9 +527,7 @@ class RankServiceTest {
 
         for (Rank rank : Rank.values()) {
             assertThat(view(response, rank).earnDays()).as("earnDays " + rank).isEqualTo(14);
-            assertThat(view(response, rank).dropDays())
-                    .as("dropDays " + rank)
-                    .isEqualTo(rank == Rank.SILVER ? 0 : 14);
+            assertThat(view(response, rank).dropDays()).as("dropDays " + rank).isEqualTo(14);
         }
     }
 }

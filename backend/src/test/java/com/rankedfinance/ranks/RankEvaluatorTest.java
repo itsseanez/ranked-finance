@@ -279,43 +279,51 @@ class RankEvaluatorTest {
                 .isEqualTo(new Status(false, remaining(1, "4000.00"), "enter_apr"));
     }
 
-    // A missing APR blocks Silver like a high rate does, but the day is marked as in grace for
-    // Silver, so the buffer can give a holder time to enter the rate.
-    @Test
-    void aMissingAprPutsTheDayInGraceForSilver() {
-        RankResult result = evaluate(aGoldPerson().debtWithNoApr(STUDENT, "4000.00"));
-
-        assertThat(result.qualifying()).contains(Rank.BRONZE);
-        assertThat(result.graceRank()).contains(Rank.SILVER);
-    }
-
-    private static Stream<Arguments> noGraceUnlessOnlyAnAprIsMissing() {
+    // A known rate over the limit marks the day for Silver, so the buffer takes Silver away on
+    // the fast count (at once) rather than after the ordinary drop days.
+    private static Stream<Arguments> aKnownHighRateDebtMarksTheDayForSilver() {
         return Stream.of(
-                Arguments.of("silverIsMet", aSilverPerson()),
+                Arguments.of("aCard", aGoldPerson().debt(CARD, "500.00", "24.000")),
                 Arguments.of(
-                        "aprEnteredUnderTheLimit", aSilverPerson().debt(AUTO, "900.00", "4.000")),
-                Arguments.of("aprEnteredOnTheLimit", aSilverPerson().debt(AUTO, "900.00", "8.000")),
-                Arguments.of("aKnownHighRate", aSilverPerson().debt(CARD, "500.00", "24.000")),
+                        "oneThousandthOverTheLimit", aGoldPerson().debt(AUTO, "9.00", "8.001")),
                 Arguments.of(
-                        "aKnownHighRateBesideAMissingOne",
-                        aSilverPerson()
+                        "besideADebtWithNoApr",
+                        aGoldPerson()
                                 .debtWithNoApr(STUDENT, "4000.00")
-                                .debt(CARD, "500.00", "8.001")),
+                                .debt(CARD, "500.00", "24.000")),
                 Arguments.of(
-                        "bronzeIsNotMetEither",
-                        aSilverPerson().emergencyFund("999.99").debtWithNoApr(STUDENT, "4000.00")),
-                Arguments.of("noAccounts", aPersonWithNothing().debtWithNoApr(STUDENT, "4000.00")),
+                        "evenWhenBronzeIsNotMetEither",
+                        aGoldPerson().emergencyFund("10.00").debt(CARD, "500.00", "24.000")),
                 Arguments.of(
-                        "aMissingAprWithNoBalance", aSilverPerson().debtWithNoApr(AUTO, "0.00")),
-                Arguments.of(
-                        "aPaidInFullCardWithNoApr",
-                        aSilverPerson().debt(CARD, "900.00", null, false)));
+                        "evenWithNothingElse",
+                        aPersonWithNothing().debt(CARD, "500.00", "24.000")));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource
-    void noGraceUnlessOnlyAnAprIsMissing(String name, RankFactsBuilder person) {
-        assertThat(evaluate(person).graceRank()).isEmpty();
+    void aKnownHighRateDebtMarksTheDayForSilver(String name, RankFactsBuilder person) {
+        assertThat(evaluate(person).fastDropRank()).contains(Rank.SILVER);
+    }
+
+    // Every other way of being below a rank is an ordinary day below.
+    private static Stream<Arguments> noMarkWithoutAKnownHighRate() {
+        return Stream.of(
+                Arguments.of("silverIsMet", aSilverPerson()),
+                Arguments.of("aRateUnderTheLimit", aSilverPerson().debt(AUTO, "900.00", "4.000")),
+                Arguments.of("aRateOnTheLimit", aSilverPerson().debt(AUTO, "900.00", "8.000")),
+                Arguments.of("aDebtWithNoApr", aSilverPerson().debtWithNoApr(STUDENT, "4000.00")),
+                Arguments.of("theEmergencyFundIsShort", aGoldPerson().emergencyFund("999.99")),
+                Arguments.of("noAccounts", aPersonWithNothing()),
+                Arguments.of(
+                        "aHighRateWithNoBalance", aSilverPerson().debt(CARD, "0.00", "24.000")),
+                Arguments.of(
+                        "aPaidInFullCard", aSilverPerson().paidInFullCard("900.00", "24.000")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    void noMarkWithoutAKnownHighRate(String name, RankFactsBuilder person) {
+        assertThat(evaluate(person).fastDropRank()).isEmpty();
     }
 
     @Test

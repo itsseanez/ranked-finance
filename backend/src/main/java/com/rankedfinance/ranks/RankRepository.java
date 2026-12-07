@@ -62,17 +62,17 @@ public class RankRepository {
                                                                 "rank",
                                                                 key(e.getValue().qualifying()))
                                                         .addValue(
-                                                                "grace",
-                                                                key(e.getValue().graceRank())))
+                                                                "fastDrop",
+                                                                key(e.getValue().fastDropRank())))
                         .toList();
         for (int from = 0; from < rows.size(); from += BATCH_SIZE) {
             batchJdbc.batchUpdate(
                     """
-                    insert into rank_days (user_id, date, qualifying_rank, grace_rank)
-                    values (:userId, :date, :rank, :grace)
+                    insert into rank_days (user_id, date, qualifying_rank, fast_drop_rank)
+                    values (:userId, :date, :rank, :fastDrop)
                     on conflict (user_id, date) do update
                       set qualifying_rank = excluded.qualifying_rank,
-                          grace_rank = excluded.grace_rank
+                          fast_drop_rank = excluded.fast_drop_rank
                     """,
                     rows.subList(from, Math.min(rows.size(), from + BATCH_SIZE))
                             .toArray(SqlParameterSource[]::new));
@@ -84,7 +84,7 @@ public class RankRepository {
         return jdbcClient
                 .sql(
                         """
-                        select qualifying_rank, grace_rank from rank_days
+                        select qualifying_rank, fast_drop_rank from rank_days
                         where user_id = :userId
                         order by date desc
                         limit :limit
@@ -95,7 +95,7 @@ public class RankRepository {
                         (rs, rowNum) ->
                                 new Day(
                                         rank(rs.getString("qualifying_rank")),
-                                        rank(rs.getString("grace_rank"))))
+                                        rank(rs.getString("fast_drop_rank"))))
                 .list();
     }
 

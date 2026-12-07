@@ -49,31 +49,26 @@ public final class RankEvaluator {
 
         // Ranks stack: climb from the bottom and stop at the first rank that isn't met.
         Optional<Rank> qualifying = Optional.empty();
-        Optional<Rank> graceRank = Optional.empty();
         for (Rank rank : Rank.values()) {
             if (!statuses.get(rank).met()) {
-                if (missedOnlyForTheUnknown(rank, facts, rules)) {
-                    graceRank = Optional.of(rank);
-                }
                 break;
             }
             qualifying = Optional.of(rank);
         }
-        return new RankResult(qualifying, graceRank, Collections.unmodifiableMap(statuses));
+        Optional<Rank> fastDropRank =
+                hasKnownHighInterestDebt(facts, rules)
+                        ? Optional.of(Rank.SILVER)
+                        : Optional.empty();
+        return new RankResult(qualifying, fastDropRank, Collections.unmodifiableMap(statuses));
     }
 
     /**
-     * Whether an unmet rank is missed only for something the app doesn't know yet. Today that is
-     * Silver with a debt that has no APR and none known to be over the limit: the rate may turn out
-     * fine, so the day is in grace for Silver rather than plainly below it.
+     * Whether a debt that counts is known to be over the APR limit. Only this costs Silver on its
+     * fast count; a debt with no APR is not known to be high-interest.
      */
-    private static boolean missedOnlyForTheUnknown(Rank rank, RankFacts facts, RankRules rules) {
-        return rank == Rank.SILVER
-                && owed(facts).stream()
-                        .allMatch(
-                                debt ->
-                                        debt.apr() == null
-                                                || debt.apr().compareTo(rules.maxApr()) <= 0);
+    private static boolean hasKnownHighInterestDebt(RankFacts facts, RankRules rules) {
+        return owed(facts).stream()
+                .anyMatch(debt -> debt.apr() != null && debt.apr().compareTo(rules.maxApr()) > 0);
     }
 
     private static Status iron(RankFacts facts) {

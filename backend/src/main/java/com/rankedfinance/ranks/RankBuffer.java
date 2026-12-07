@@ -11,12 +11,13 @@ import java.util.Optional;
 public final class RankBuffer {
 
     /**
-     * One stored day: the rank its numbers qualified for (empty is below Iron), and the rank it
-     * missed only for something not yet known, if any (see {@link RankResult#graceRank}).
+     * One stored day: the rank its numbers qualified for (empty is below Iron), and the rank the
+     * day is marked for, if any: a rank it is below for a cause with its own, shorter count (see
+     * {@link RankResult#fastDropRank}).
      */
-    public record Day(Optional<Rank> qualifying, Optional<Rank> graceRank) {
+    public record Day(Optional<Rank> qualifying, Optional<Rank> fastDropRank) {
 
-        /** A day with nothing in grace. */
+        /** A day with no mark. */
         public static Day of(Optional<Rank> qualifying) {
             return new Day(qualifying, Optional.empty());
         }
@@ -25,11 +26,11 @@ public final class RankBuffer {
             return qualifying.isEmpty() || qualifying.get().compareTo(rank) < 0;
         }
 
-        /** Below this rank, but only for something not yet known. */
-        boolean inGrace(Rank rank) {
+        /** Below this rank and marked for it. */
+        boolean onFastDrop(Rank rank) {
             // Optional.filter keeps the value only when the test passes, like a one-item
             // Array.filter.
-            return below(rank) && graceRank.filter(rank::equals).isPresent();
+            return below(rank) && fastDropRank.filter(rank::equals).isPresent();
         }
     }
 
@@ -64,18 +65,26 @@ public final class RankBuffer {
     }
 
     /**
-     * The highest held rank that has started to slip but can still be saved: its newest days are
-     * below it, with fewer of them than the run allows. A rank that drops at once is never at risk,
-     * unless its days below are days in grace.
+     * The highest rank that has started to slip but can still be saved: its newest days are below
+     * it, with fewer of them than the run allows. A rank that is being lost today is not at risk,
+     * and neither is any rank stacked on it; the search starts at the highest held rank that is
+     * still kept along with every rank below it.
      */
     public static Optional<AtRisk> atRisk(Optional<Rank> held, List<Day> days, RankRules rules) {
         if (held.isEmpty()) {
             return Optional.empty();
         }
-        for (Optional<Rank> rank = held; rank.isPresent(); rank = rank.get().below()) {
+        Optional<Rank> stillHeld = Optional.empty();
+        for (Rank rank : Rank.values()) {
+            if (rank.compareTo(held.get()) > 0 || !kept(rank, days, rules)) {
+                break;
+            }
+            stillHeld = Optional.of(rank);
+        }
+        for (Optional<Rank> rank = stillHeld; rank.isPresent(); rank = rank.get().below()) {
             int daysBelow = newestDaysBelow(rank.get(), days);
-            int allowed = daysAllowed(rank.get(), days, daysBelow, rules);
-            if (daysBelow >= 1 && daysBelow < allowed) {
+            if (daysBelow >= 1) {
+                int allowed = daysAllowed(rank.get(), days, daysBelow, rules);
                 return Optional.of(new AtRisk(rank.get(), daysBelow, allowed - daysBelow));
             }
         }
@@ -90,13 +99,17 @@ public final class RankBuffer {
 
     /**
      * How long the newest run of days below a rank may get before the rank is lost: the smallest
-     * count any day of the run allows. A day in grace allows the rank's grace days; any other day
-     * allows its drop days. So one ordinary day below ends a grace run on the ordinary count (at
-     * once, for Silver).
+     * count any day of the run allows. A day marked for the rank allows its fast-drop days (none,
+     * for Silver with known high-interest debt); any other day allows its drop days. So one marked
+     * day anywhere in the run puts the whole run on the fast count.
      */
     private static int daysAllowed(Rank rank, List<Day> days, int daysBelow, RankRules rules) {
         return days.subList(0, daysBelow).stream()
-                .mapToInt(day -> day.inGrace(rank) ? rules.graceDays(rank) : rules.dropDays(rank))
+                .mapToInt(
+                        day ->
+                                day.onFastDrop(rank)
+                                        ? rules.fastDropDays(rank)
+                                        : rules.dropDays(rank))
                 .min()
                 .orElse(rules.dropDays(rank));
     }

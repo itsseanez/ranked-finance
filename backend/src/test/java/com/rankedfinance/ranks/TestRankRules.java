@@ -26,25 +26,25 @@ final class TestRankRules {
         return withDays(earnDays, dropDays, null);
     }
 
-    /** The same, also replacing the days a debt may go without an APR (Silver's grace days). */
+    /** The same, also replacing the days known high-interest debt takes to cost Silver. */
     static RankRules withDays(
-            ToIntFunction<Rank> earnDays, ToIntFunction<Rank> dropDays, Integer missingAprDays) {
+            ToIntFunction<Rank> earnDays, ToIntFunction<Rank> dropDays, Integer highInterestDays) {
         return build(
                 node -> earnDays.applyAsInt(Rank.of(node.get("key").asString())),
                 node -> dropDays.applyAsInt(Rank.of(node.get("key").asString())),
-                missingAprDays);
+                highInterestDays);
     }
 
     private static RankRules build(
             ToIntFunction<JsonNode> earnDays,
             ToIntFunction<JsonNode> dropDays,
-            Integer missingAprDays) {
+            Integer highInterestDays) {
         Map<Rank, RankRules.Definition> rows = new EnumMap<>(Rank.class);
         for (JsonNode rank : read()) {
             Map<String, String> params = new LinkedHashMap<>();
             rank.get("params").forEachEntry((key, value) -> params.put(key, value.asString()));
-            if (missingAprDays != null && params.containsKey("missingAprDropDays")) {
-                params.put("missingAprDropDays", missingAprDays.toString());
+            if (highInterestDays != null && params.containsKey("highInterestDropDays")) {
+                params.put("highInterestDropDays", highInterestDays.toString());
             }
             rows.put(
                     Rank.of(rank.get("key").asString()),

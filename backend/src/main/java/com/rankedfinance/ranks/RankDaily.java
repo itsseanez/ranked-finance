@@ -164,7 +164,7 @@ public class RankDaily {
     /** What one day's numbers qualify for. */
     private Day day(RankFactsService.Context context, LocalDate date) {
         RankResult result = RankEvaluator.evaluate(facts.factsFor(context, date), context.rules());
-        return new Day(result.qualifying(), result.graceRank());
+        return new Day(result.qualifying(), result.fastDropRank());
     }
 
     /**

@@ -162,11 +162,11 @@ class RankDailyTest {
                         DebtType.AUTO));
     }
 
-    /** The rank each stored day is in grace for, oldest first, leaving out days with none. */
-    private List<String> graceDays() {
+    /** The rank each stored day is marked for, oldest first, leaving out days with no mark. */
+    private List<String> fastDropDays() {
         return jdbc.sql(
-                        "select grace_rank from rank_days"
-                                + " where user_id = :u and grace_rank is not null order by date")
+                        "select fast_drop_rank from rank_days"
+                                + " where user_id = :u and fast_drop_rank is not null order by date")
                 .param("u", owner)
                 .query(String.class)
                 .list();
@@ -561,12 +561,10 @@ class RankDailyTest {
         }
         expected.put(day(21), "iron"); // today is evaluated for real
         assertThat(days()).isEqualTo(expected);
-        // Nothing is dated in the gap. Today's own numbers are below Silver, which drops at once,
-        // so the one change is dated today.
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(21)));
+        // Nothing is dated in the gap: Gold is kept, and today is its first day below.
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.GOLD), day(1)));
         assertThat(history())
                 .containsExactly(
-                        new HistoryEntry(day(21), Optional.of(Rank.BRONZE), Change.DROPPED, false),
                         new HistoryEntry(day(1), Optional.of(Rank.GOLD), Change.STARTED, false));
     }
 
@@ -616,16 +614,32 @@ class RankDailyTest {
     }
 
     @Test
-    void aDayInGraceIsRepeatedWithItsGrace() {
+    void aMarkedDayIsRepeatedWithItsMark() {
         balance(savings(true), 0, "1500.00");
         evaluateOn(0);
-        balance(loanWithNoApr(), 1, "9000.00");
+        balance(card(), 1, "800.00");
         evaluateOn(1);
 
         evaluateOn(5);
 
-        assertThat(graceDays()).hasSize(5).containsOnly("silver");
+        assertThat(fastDropDays()).hasSize(5).containsOnly("silver");
+        assertThat(held()).contains(Rank.BRONZE);
+    }
+
+    // The emergency fund under Bronze's line is not high-interest debt: nothing is lost that day.
+    @Test
+    void aShortEmergencyFundForADayKeepsTheRank() {
+        UUID savings = savings(true);
+        balance(savings, 0, "1500.00");
+        evaluateOn(0);
         assertThat(held()).contains(Rank.SILVER);
+
+        balance(savings, 1, "400.00");
+        evaluateOn(1);
+
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(0)));
+        assertThat(history()).hasSize(1);
+        assertThat(days()).containsEntry(day(1), "iron");
     }
 
     @Test
@@ -644,7 +658,7 @@ class RankDailyTest {
     }
 
     @Test
-    void aDebtWithNoAprKeepsSilverForItsGraceDays() {
+    void aDebtWithNoAprKeepsSilverForFourteenDays() {
         balance(savings(true), 0, "1500.00");
         evaluateOn(0);
         assertThat(held()).contains(Rank.SILVER);
@@ -655,10 +669,10 @@ class RankDailyTest {
             evaluateOn(d);
             assertThat(held()).as("day %d", d).contains(Rank.SILVER);
         }
-        assertThat(graceDays()).hasSize(13).containsOnly("silver");
+        // Not known to be high-interest, so no day is marked.
+        assertThat(fastDropDays()).isEmpty();
         assertThat(ranks.lastDays(owner, 1))
-                .containsExactly(
-                        new RankBuffer.Day(Optional.of(Rank.BRONZE), Optional.of(Rank.SILVER)));
+                .containsExactly(RankBuffer.Day.of(Optional.of(Rank.BRONZE)));
 
         balance(loan, 14, "9000.00");
         evaluateOn(14);
@@ -683,9 +697,10 @@ class RankDailyTest {
         evaluateOn(2);
 
         assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(2)));
-        // The day is plainly below Silver now, so nothing is in grace.
+        // Known high-interest debt: the day is stored marked for Silver.
         assertThat(ranks.lastDays(owner, 1))
-                .containsExactly(RankBuffer.Day.of(Optional.of(Rank.BRONZE)));
+                .containsExactly(
+                        new RankBuffer.Day(Optional.of(Rank.BRONZE), Optional.of(Rank.SILVER)));
     }
 
     @Test

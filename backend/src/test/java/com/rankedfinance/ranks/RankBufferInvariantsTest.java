@@ -13,16 +13,16 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Things that must hold for any held rank and any run of days. Days come in streaks, so climbs and
- * drops really happen, and about one streak in five is "in grace": it misses the rank just above it
- * only for something not yet known, which is the kind of day a debt with no APR produces. Every
- * case is checked under the shipped day counts and under three short sets where streaks finish far
- * more often: earn 4, drop 4, and grace 4, so the window is exactly one streak; earn 3 and drop 5
- * with a grace of 2, shorter than both; and the same with a grace of 7, longer than both. Silver
- * drops at once in all four. The seed is fixed, so a failure repeats; the failing case is printed
- * in the assertion message.
+ * drops really happen, and some streaks are "marked": below a rank for a cause with its own count,
+ * which is what a day with known high-interest debt is for Silver. Every case is checked under the
+ * shipped day counts (earn 14, drop 14, a marked day costs Silver at once) and under three short
+ * sets where streaks finish far more often: earn 4 and drop 4, so the window is exactly one streak;
+ * earn 3 and drop 5, so the two counts differ; and the same with a marked day costing Silver after
+ * 2 days instead of none. The seed is fixed, so a failure repeats; the failing case is printed in
+ * the assertion message.
  *
- * <p>"The window" is the newest days the buffer can read: as many as the longest earn, drop, or
- * grace count in the rules. A day with no rank sits below Iron.
+ * <p>"The window" is the newest days the buffer can read: as many as the longest count in the
+ * rules. A day with no rank sits below Iron.
  */
 class RankBufferInvariantsTest {
 
@@ -33,9 +33,9 @@ class RankBufferInvariantsTest {
     private static final List<RankRules> RULE_SETS =
             List.of(
                     TestRankRules.shipped(),
-                    TestRankRules.withDays(rank -> 4, rank -> rank == Rank.SILVER ? 0 : 4, 4),
-                    TestRankRules.withDays(rank -> 3, rank -> rank == Rank.SILVER ? 0 : 5, 2),
-                    TestRankRules.withDays(rank -> 3, rank -> rank == Rank.SILVER ? 0 : 5, 7));
+                    TestRankRules.withDays(rank -> 4, rank -> 4, 0),
+                    TestRankRules.withDays(rank -> 3, rank -> 5, 0),
+                    TestRankRules.withDays(rank -> 3, rank -> 5, 2));
 
     /** One generated input: the rank held before, and the stored days, newest first. */
     private record Case(Optional<Rank> held, List<Day> days) {}
@@ -60,7 +60,7 @@ class RankBufferInvariantsTest {
             int stayed = 0;
             int first = 0;
             int atRisk = 0;
-            int graceKept = 0;
+            int fastDropped = 0;
             for (Case c : cases) {
                 int before = level(c.held());
                 int after = level(RankBuffer.next(c.held(), c.days(), rules));
@@ -76,16 +76,16 @@ class RankBufferInvariantsTest {
                 if (RankBuffer.atRisk(c.held(), c.days(), rules).isPresent()) {
                     atRisk++;
                 }
-                // The same days with nothing in grace end lower: grace is what kept the rank.
-                if (after > level(RankBuffer.next(c.held(), withoutGrace(c.days()), rules))) {
-                    graceKept++;
+                // The same days with no marks end higher: a mark is what cost the rank.
+                if (after < level(RankBuffer.next(c.held(), withoutFastDrop(c.days()), rules))) {
+                    fastDropped++;
                 }
             }
             assertThat(List.of(rose, fell, stayed, first, atRisk))
                     .as("rose, fell, stayed, first, at risk")
                     .allMatch(count -> count > 100);
-            // Rarer, above all where the grace is only two days: one day in grace is all it has.
-            assertThat(graceKept).as("kept by grace").isGreaterThan(10);
+            // Rarer where a marked day's count (2) is close to the ordinary one (5).
+            assertThat(fastDropped).as("dropped by a mark").isGreaterThan(20);
         }
         assertThat(cases).anyMatch(c -> c.days().isEmpty());
         assertThat(cases).anyMatch(c -> c.days().size() == LONGEST);
@@ -154,7 +154,7 @@ class RankBufferInvariantsTest {
     }
 
     @Test
-    void daysInGraceNeverLoseARankBeforeItsGraceDays() {
+    void aRunWithNoMarkedDayNeverLosesARankBeforeItsDropDays() {
         forEveryCase(
                 (c, rules, result) -> {
                     if (level(result) >= level(c.held())) {
@@ -162,48 +162,48 @@ class RankBufferInvariantsTest {
                     }
                     Rank lost = Rank.values()[level(result) + 1];
                     int run = newestDaysBelow(c.days(), lost);
-                    if (c.days().subList(0, run).stream().allMatch(day -> inGrace(day, lost))) {
-                        assertThat(run).as("%s", c).isGreaterThanOrEqualTo(rules.graceDays(lost));
+                    if (c.days().subList(0, run).stream().noneMatch(day -> onFastDrop(day, lost))) {
+                        assertThat(run).as("%s", c).isGreaterThanOrEqualTo(rules.dropDays(lost));
                     }
                 });
     }
 
     @Test
-    void graceNeverLowersTheRank() {
+    void marksNeverRaiseTheRank() {
         forEveryCase(
                 (c, rules, result) -> {
-                    // Only meaningful when grace is the longer wait, as it is for a rank that
-                    // otherwise drops at once.
-                    boolean graceIsLonger = true;
+                    // True whenever the marked count is the shorter one, as it is in every set.
                     for (Rank rank : Rank.values()) {
-                        graceIsLonger &= rules.graceDays(rank) >= rules.dropDays(rank);
+                        assertThat(rules.fastDropDays(rank))
+                                .isLessThanOrEqualTo(rules.dropDays(rank));
                     }
-                    if (graceIsLonger) {
-                        assertThat(level(result))
-                                .as("%s", c)
-                                .isGreaterThanOrEqualTo(
-                                        level(
-                                                RankBuffer.next(
-                                                        c.held(), withoutGrace(c.days()), rules)));
-                    }
+                    assertThat(level(result))
+                            .as("%s", c)
+                            .isLessThanOrEqualTo(
+                                    level(
+                                            RankBuffer.next(
+                                                    c.held(), withoutFastDrop(c.days()), rules)));
                 });
     }
 
     @Test
-    void aDayInGraceNeverCountsTowardEarning() {
+    void aMarkCostsNothingBelowItsOwnRank() {
         forEveryCase(
-                (c, rules, result) ->
-                        // Earning reads only what each day qualified for.
-                        assertThat(level(result))
-                                .as("%s", c)
-                                .isLessThanOrEqualTo(
-                                        Math.max(
-                                                level(c.held()),
-                                                level(
-                                                        RankBuffer.next(
-                                                                c.held(),
-                                                                withoutGrace(c.days()),
-                                                                rules)))));
+                (c, rules, result) -> {
+                    // A mark can only take its own rank (and so the ranks stacked on it). Whatever
+                    // the unmarked days leave below the lowest marked rank is left as it is.
+                    int unmarked =
+                            level(RankBuffer.next(c.held(), withoutFastDrop(c.days()), rules));
+                    int lowestMarked =
+                            c.days().stream()
+                                    .flatMap(day -> day.fastDropRank().stream())
+                                    .mapToInt(Rank::ordinal)
+                                    .min()
+                                    .orElse(Integer.MAX_VALUE);
+                    assertThat(level(result))
+                            .as("%s", c)
+                            .isGreaterThanOrEqualTo(Math.min(unmarked, lowestMarked - 1));
+                });
     }
 
     @Test
@@ -303,7 +303,7 @@ class RankBufferInvariantsTest {
         int longest = 1;
         for (Rank rank : Rank.values()) {
             longest = Math.max(longest, Math.max(rules.earnDays(rank), rules.dropDays(rank)));
-            longest = Math.max(longest, rules.graceDays(rank));
+            longest = Math.max(longest, rules.fastDropDays(rank));
         }
         return longest;
     }
@@ -316,8 +316,8 @@ class RankBufferInvariantsTest {
         return level(day.qualifying());
     }
 
-    private static boolean inGrace(Day day, Rank rank) {
-        return day.graceRank().filter(rank::equals).isPresent();
+    private static boolean onFastDrop(Day day, Rank rank) {
+        return day.fastDropRank().filter(rank::equals).isPresent();
     }
 
     private static int newestDaysBelow(List<Day> days, Rank rank) {
@@ -329,8 +329,8 @@ class RankBufferInvariantsTest {
     }
 
     /**
-     * The fewest days below {@code rank} that any day of its newest run allows: a day in grace
-     * allows the rank's grace days, any other day its drop days.
+     * The fewest days below {@code rank} that any day of its newest run allows: a day marked for
+     * the rank allows its fast-drop days, any other day its drop days.
      */
     private static int leastPatience(Case c, Rank rank, int run, RankRules rules) {
         int least = Integer.MAX_VALUE;
@@ -338,12 +338,14 @@ class RankBufferInvariantsTest {
             least =
                     Math.min(
                             least,
-                            inGrace(day, rank) ? rules.graceDays(rank) : rules.dropDays(rank));
+                            onFastDrop(day, rank)
+                                    ? rules.fastDropDays(rank)
+                                    : rules.dropDays(rank));
         }
         return least;
     }
 
-    private static List<Day> withoutGrace(List<Day> days) {
+    private static List<Day> withoutFastDrop(List<Day> days) {
         return days.stream().map(day -> Day.of(day.qualifying())).toList();
     }
 
@@ -352,25 +354,25 @@ class RankBufferInvariantsTest {
     }
 
     /**
-     * 0 to 60 days in streaks of 1 to 20; each streak is usually a step or two from the last. One
-     * streak in five is in grace for the rank just above it. One case in five starts at Bronze, so
-     * its newest streak is often in grace for Silver, the one rank whose grace days differ from its
-     * drop days.
+     * 0 to 60 days in streaks of 1 to 20; each streak is usually a step or two from the last. A
+     * streak below Silver is marked for Silver one time in three, like days with known
+     * high-interest debt; any other streak is marked for the rank just above it one time in ten.
      */
     private static List<Day> days(Random random) {
         int length = random.nextInt(LONGEST + 1);
         int top = Rank.values().length - 1;
-        int level =
-                random.nextInt(5) == 0 ? Rank.BRONZE.ordinal() : random.nextInt(NO_RANK, top + 1);
+        int level = random.nextInt(NO_RANK, top + 1);
         List<Day> days = new ArrayList<>();
         while (days.size() < length) {
             int streak = 1 + random.nextInt(20);
-            Optional<Rank> grace =
-                    level < top && random.nextInt(level == Rank.BRONZE.ordinal() ? 2 : 5) == 0
-                            ? rank(level + 1)
-                            : Optional.empty();
+            Optional<Rank> mark = Optional.empty();
+            if (level < Rank.SILVER.ordinal()) {
+                mark = random.nextInt(3) == 0 ? Optional.of(Rank.SILVER) : Optional.empty();
+            } else if (level < top && random.nextInt(10) == 0) {
+                mark = rank(level + 1);
+            }
             for (int i = 0; i < streak && days.size() < length; i++) {
-                days.add(new Day(rank(level), grace));
+                days.add(new Day(rank(level), mark));
             }
             level =
                     random.nextInt(4) == 0

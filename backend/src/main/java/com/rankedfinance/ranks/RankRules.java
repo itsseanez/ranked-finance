@@ -17,7 +17,7 @@ public final class RankRules {
     private final Map<Rank, Definition> definitions;
     private final BigDecimal emergencyFund;
     private final BigDecimal maxApr;
-    private final int missingAprDropDays;
+    private final int highInterestDropDays;
     private final int spendingMonths;
     private final int medianMonths;
     private final int minMonths;
@@ -33,7 +33,7 @@ public final class RankRules {
     RankRules(Map<Rank, Definition> rows) {
         for (Rank rank : Rank.values()) {
             // Zero earn days would hand out a rank on no evidence. Zero drop days is legal: that
-            // rank is lost at once (Silver).
+            // rank is lost on its first day below.
             if (!rows.containsKey(rank) || rows.get(rank).earnDays() < 1) {
                 throw incomplete();
             }
@@ -41,7 +41,7 @@ public final class RankRules {
         this.definitions = new EnumMap<>(rows);
         this.emergencyFund = decimal(Rank.BRONZE, "emergencyFund");
         this.maxApr = decimal(Rank.SILVER, "maxApr");
-        this.missingAprDropDays = integer(Rank.SILVER, "missingAprDropDays");
+        this.highInterestDropDays = integer(Rank.SILVER, "highInterestDropDays");
         this.spendingMonths = integer(Rank.GOLD, "spendingMonths");
         this.medianMonths = integer(Rank.GOLD, "medianMonths");
         this.minMonths = integer(Rank.GOLD, "minMonths");
@@ -107,23 +107,23 @@ public final class RankRules {
     }
 
     /**
-     * How many days in a row a held rank survives days that miss it only for something not yet
-     * known (see {@link RankResult#graceRank}). Silver's is its own number, the days a debt may go
-     * without an APR; a rank with no such rule uses its drop days.
+     * How many days in a row below it a held rank survives when a day is marked for it (see {@link
+     * RankResult#fastDropRank}). Silver's is its own number, the days known high-interest debt
+     * takes to cost it (0 as shipped: at once); a rank with no such rule uses its drop days.
      */
-    public int graceDays(Rank rank) {
-        return rank == Rank.SILVER ? missingAprDropDays : dropDays(rank);
+    public int fastDropDays(Rank rank) {
+        return rank == Rank.SILVER ? highInterestDropDays : dropDays(rank);
     }
 
     /**
-     * The most days the buffer ever reads: the largest earn, drop, or grace count of any rank.
+     * The most days the buffer ever reads: the largest earn, drop, or fast-drop count of any rank.
      * Reading this many of the newest stored days is enough to decide every rank.
      */
     public int longestBuffer() {
         int longest = 0;
         for (Rank rank : Rank.values()) {
             longest = Math.max(longest, Math.max(earnDays(rank), dropDays(rank)));
-            longest = Math.max(longest, graceDays(rank));
+            longest = Math.max(longest, fastDropDays(rank));
         }
         return longest;
     }
