@@ -6,6 +6,7 @@ import { ranksQueryKey } from "@/lib/query-keys";
 export type RanksView = components["schemas"]["RanksResponse"];
 export type RankView = components["schemas"]["RankView"];
 export type ProgressView = components["schemas"]["ProgressView"];
+export type RankHistoryEntry = components["schemas"]["RankHistoryEntry"];
 export type AtRiskView = components["schemas"]["AtRiskView"];
 
 /** The ladder from the bottom up. The server's ladder comes in this order too. */

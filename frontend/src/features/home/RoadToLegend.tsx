@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
-import { RankMedal } from "@/features/home/RankMedal";
+import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/home/text";
 import {
   nextRank,

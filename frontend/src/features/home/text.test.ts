@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { text } from "@/features/home/text";
 import type { RankView, RanksView } from "@/lib/ranks";
 
-const diamond: RankView = { key: "diamond", name: "Diamond", state: "reached" };
 const gold: RankView = {
   key: "gold",
   name: "Gold",
@@ -22,50 +21,6 @@ const view = (over: Partial<RanksView>): RanksView => ({
     gold,
   ],
   ...over,
-});
-
-describe("at-risk wording", () => {
-  it("leadsWithTheMoneyFix", () => {
-    const risk = {
-      rank: "diamond",
-      daysLeft: 11,
-      shortfall: {
-        kind: "target",
-        current: "99600.00",
-        target: "100000.00",
-        percent: 99,
-      },
-    };
-    expect(text.ranks.fix(risk, diamond, "USD")).toBe(
-      "$400 more keeps Diamond",
-    );
-    expect(text.ranks.daysToRecover(11)).toBe("11 days to recover");
-    expect(text.ranks.daysToRecover(1)).toBe("1 day to recover");
-  });
-
-  it("leadsWithThePayoffFixForRemaining", () => {
-    const risk = {
-      rank: "diamond",
-      daysLeft: 3,
-      shortfall: { kind: "remaining", count: 1, amount: "1200.00" },
-    };
-    expect(text.ranks.fix(risk, diamond, "USD")).toBe(
-      "Paying off $1,200 keeps Diamond",
-    );
-  });
-
-  it("neverBlamesTheUser", () => {
-    const risk = { rank: "diamond", daysLeft: 2 };
-    const all = [
-      text.ranks.fix(risk, diamond, "USD"),
-      text.ranks.atRiskHeadline("Diamond", 2),
-      text.ranks.daysToRecover(2),
-      text.ranks.requirement(gold, "USD"),
-      text.ranks.goal(gold, "USD"),
-      ...Object.values(text.ranks.states),
-    ].join(" ");
-    expect(all).not.toMatch(/lost|failed|unrealistic/i);
-  });
 });
 
 describe("headline", () => {

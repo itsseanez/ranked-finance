@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { text } from "@/features/home/text";
-import { RankMedal } from "@/features/home/RankMedal";
+import { RankMedal } from "@/components/RankMedal";
 import { nextRank, percentTo, type RanksView } from "@/lib/ranks";
 
 /** The rank beside net worth: medal, name, and how close the next rank is. Links to /ranks. */
