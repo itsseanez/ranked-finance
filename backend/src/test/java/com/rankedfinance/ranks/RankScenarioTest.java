@@ -168,6 +168,7 @@ class RankScenarioTest {
                 .andExpect(jsonPath("$.ladder[1].state").value("reached"))
                 .andExpect(jsonPath("$.atRisk.rank").value("bronze"))
                 .andExpect(jsonPath("$.atRisk.daysLeft").value(13))
+                .andExpect(jsonPath("$.atRisk.causeRank").value("bronze"))
                 .andExpect(jsonPath("$.atRisk.shortfall.kind").value("target"))
                 .andExpect(jsonPath("$.atRisk.shortfall.current").value("800.00"))
                 .andExpect(jsonPath("$.atRisk.shortfall.target").value("1000.00"))

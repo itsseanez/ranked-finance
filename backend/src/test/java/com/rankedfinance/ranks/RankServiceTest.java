@@ -1,6 +1,7 @@
 package com.rankedfinance.ranks;
 
 import static com.rankedfinance.ranks.RankFactsBuilder.aBronzePerson;
+import static com.rankedfinance.ranks.RankFactsBuilder.aDiamondPerson;
 import static com.rankedfinance.ranks.RankFactsBuilder.aGoldPerson;
 import static com.rankedfinance.ranks.RankFactsBuilder.aLegendPerson;
 import static com.rankedfinance.ranks.RankFactsBuilder.aPersonWithNothing;
@@ -310,10 +311,52 @@ class RankServiceTest {
                 response(Rank.BRONZE, days(13, Rank.IRON, 1, Rank.BRONZE), List.of(), short200);
 
         assertThat(twoDaysIn.atRisk())
-                .isEqualTo(new AtRiskView("bronze", 12, target("800.00", "1000.00", 80)));
+                .isEqualTo(new AtRiskView("bronze", 12, "bronze", target("800.00", "1000.00", 80)));
         assertThat(lastDay.atRisk().daysLeft()).isEqualTo(1);
         // Still held, so still shown as reached.
         assertThat(view(twoDaysIn, Rank.BRONZE).state()).isEqualTo("reached");
+    }
+
+    // Ranks stack, so a rank is usually at risk because a lower one slipped: the fix is there.
+    @Test
+    void atRiskShowsTheLowerRankThatSlipped() {
+        // Net worth is well past Diamond's line, but the emergency fund dipped under Gold's.
+        RankFactsBuilder dipped = aDiamondPerson().netWorth("150000.00").emergencyFund("8600.00");
+
+        RanksResponse response =
+                response(Rank.DIAMOND, days(2, Rank.SILVER, 12, Rank.DIAMOND), List.of(), dipped);
+
+        assertThat(response.atRisk())
+                .isEqualTo(new AtRiskView("diamond", 12, "gold", target("8600.00", "9000.00", 95)));
+    }
+
+    @Test
+    void atRiskNamesTheLowestRankThatSlipped() {
+        // Both Bronze's and Gold's lines are missed; Bronze is the first thing to fix.
+        RankFactsBuilder dipped = aDiamondPerson().netWorth("150000.00").emergencyFund("400.00");
+
+        RanksResponse response =
+                response(Rank.DIAMOND, days(1, Rank.IRON, 13, Rank.DIAMOND), List.of(), dipped);
+
+        assertThat(response.atRisk())
+                .isEqualTo(
+                        new AtRiskView("diamond", 13, "bronze", target("400.00", "1000.00", 40)));
+    }
+
+    // The stored days can be older than today's numbers. With nothing left to fix, the warning
+    // shows the rank at risk itself.
+    @Test
+    void atRiskPointsAtItsOwnRankWhenNothingBelowIsUnmet() {
+        RanksResponse response =
+                response(
+                        Rank.BRONZE,
+                        days(2, Rank.IRON, 12, Rank.BRONZE),
+                        List.of(),
+                        aBronzePerson());
+
+        assertThat(response.atRisk())
+                .isEqualTo(
+                        new AtRiskView("bronze", 12, "bronze", target("1000.00", "1000.00", 100)));
     }
 
     @Test

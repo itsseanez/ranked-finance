@@ -97,9 +97,7 @@ public class RankService {
         }
 
         AtRiskView atRisk =
-                RankBuffer.atRisk(held, days, rules)
-                        .map(risk -> atRisk(risk, today.statuses().get(risk.rank())))
-                        .orElse(null);
+                RankBuffer.atRisk(held, days, rules).map(risk -> atRisk(risk, today)).orElse(null);
 
         return new RanksResponse(
                 held.map(Rank::key).orElse(null),
@@ -137,9 +135,28 @@ public class RankService {
         return params;
     }
 
-    private static AtRiskView atRisk(AtRisk risk, Status status) {
+    /**
+     * The warning, pointing at the rank to fix: the lowest rank at or below the one at risk that
+     * today's numbers don't meet. When they all are met (the numbers recovered since the last
+     * stored day), it is the rank at risk itself.
+     */
+    private static AtRiskView atRisk(AtRisk risk, RankResult today) {
+        Rank cause = risk.rank();
+        for (Rank rank : Rank.values()) {
+            if (rank.compareTo(risk.rank()) > 0) {
+                break;
+            }
+            if (!today.statuses().get(rank).met()) {
+                cause = rank;
+                break;
+            }
+        }
+        Status status = today.statuses().get(cause);
         return new AtRiskView(
-                risk.rank().key(), risk.daysLeft(), progress(status.progress(), status.met()));
+                risk.rank().key(),
+                risk.daysLeft(),
+                cause.key(),
+                progress(status.progress(), status.met()));
     }
 
     private static RankHistoryEntry historyEntry(HistoryEntry entry) {
