@@ -74,6 +74,24 @@ describe("at-risk wording", () => {
     );
   });
 
+  // Bronze slipped, but keeping Gold takes the fund all the way to Gold's line.
+  it("statesTheAmountThatKeepsTheRankAtRisk", () => {
+    const risk = {
+      rank: "gold",
+      daysLeft: 11,
+      causeRank: "bronze",
+      shortfall: {
+        kind: "target",
+        current: "800.00",
+        target: "9000.00",
+        percent: 8,
+      },
+    };
+    expect(rankText.fix(risk, ladder, "USD")).toBe(
+      "$8,200 more in your emergency fund keeps Gold",
+    );
+  });
+
   it("namesTheDebtToPayOffForALowerRank", () => {
     const risk = {
       rank: "diamond",

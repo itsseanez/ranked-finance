@@ -165,9 +165,11 @@ public class RankService {
     }
 
     /**
-     * The warning, pointing at the rank to fix: the lowest rank at or below the one at risk that
-     * today's numbers don't meet. When they all are met (the numbers recovered since the last
-     * stored day), it is the rank at risk itself.
+     * The warning. {@code causeRank} is the lowest rank at or below the one at risk that today's
+     * numbers don't meet (the rank at risk itself when they all are met). The amount shown is what
+     * keeps the rank at risk: the progress of the highest unmet rank on the cause's measure, since
+     * every rank from the cause up to it must be met. Where that rank's progress is unknown (no
+     * spending history yet), the cause's own is shown. The reason is always the cause's.
      */
     private static AtRiskView atRisk(AtRisk risk, RankResult today) {
         Rank cause = risk.rank();
@@ -180,13 +182,28 @@ public class RankService {
                 break;
             }
         }
-        Status status = today.statuses().get(cause);
+        Status causeStatus = today.statuses().get(cause);
+        RiskMeasure measure = RiskMeasure.of(cause, causeStatus);
+        Progress shown = measure.progressOf(causeStatus);
+        boolean shownMet = causeStatus.met();
+        for (Rank rank : Rank.values()) {
+            if (rank.compareTo(risk.rank()) > 0) {
+                break;
+            }
+            Status status = today.statuses().get(rank);
+            if (!status.met()
+                    && RiskMeasure.of(rank, status) == measure
+                    && !(measure.progressOf(status) instanceof None)) {
+                shown = measure.progressOf(status);
+                shownMet = false;
+            }
+        }
         return new AtRiskView(
                 risk.rank().key(),
                 risk.daysLeft(),
                 cause.key(),
-                progress(status.progress(), status.met()),
-                status.lockedReason());
+                progress(shown, shownMet),
+                causeStatus.lockedReason());
     }
 
     private static RankHistoryEntry historyEntry(HistoryEntry entry) {

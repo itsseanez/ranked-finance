@@ -335,7 +335,8 @@ class RankServiceTest {
 
     @Test
     void atRiskNamesTheLowestRankThatSlipped() {
-        // Both Bronze's and Gold's lines are missed; Bronze is the first thing to fix.
+        // Both Bronze's and Gold's lines are missed. Bronze is where it starts (causeRank), but
+        // keeping Diamond takes the fund to Gold's line, so that is the progress shown.
         RankFactsBuilder dipped = aDiamondPerson().netWorth("150000.00").emergencyFund("400.00");
 
         RanksResponse response =
@@ -344,7 +345,7 @@ class RankServiceTest {
         assertThat(response.atRisk())
                 .isEqualTo(
                         new AtRiskView(
-                                "diamond", 13, "bronze", target("400.00", "1000.00", 40), null));
+                                "diamond", 13, "bronze", target("400.00", "9000.00", 4), null));
     }
 
     // The stored days can be older than today's numbers. With nothing left to fix, the warning
@@ -385,7 +386,8 @@ class RankServiceTest {
         assertThat(view(silver, Rank.SILVER).lockedReason()).isEqualTo("enter_apr");
     }
 
-    // The emergency fund under Bronze's line: Gold is kept and at risk, and Bronze is the fix.
+    // The emergency fund under Bronze's line: Gold is kept and at risk. Bronze is where it starts,
+    // but only Gold's line keeps Gold, so the amount shown is the way to Gold's line.
     @Test
     void aGoldHolderWithAShortEmergencyFundIsAtRiskOnBronze() {
         RanksResponse response =
@@ -398,8 +400,7 @@ class RankServiceTest {
         assertThat(response.rank()).isEqualTo("gold");
         assertThat(response.atRisk())
                 .isEqualTo(
-                        new AtRiskView(
-                                "gold", 11, "bronze", target("800.00", "1000.00", 80), null));
+                        new AtRiskView("gold", 11, "bronze", target("800.00", "9000.00", 8), null));
     }
 
     @Test
