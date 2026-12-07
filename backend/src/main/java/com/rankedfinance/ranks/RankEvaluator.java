@@ -99,12 +99,15 @@ public final class RankEvaluator {
         Remaining debt = platinumDebt(facts, rules);
 
         // Compared unrounded: 15% of 12,345.67 is 1,851.8505, so 1,851.85 is short. The target
-        // shown rounds up, to the first whole cent that passes.
+        // shown rounds up, to the first whole cent that passes, and never goes below zero
+        // (refunds of income can outweigh it).
         BigDecimal needed = rules.investedShare().multiply(facts.income());
         boolean hasIncome = facts.income().signum() > 0;
         boolean investedEnough = hasIncome && facts.invested().compareTo(needed) >= 0;
         Target invested =
-                new Target(cents(facts.invested()), needed.setScale(2, RoundingMode.CEILING));
+                new Target(
+                        cents(facts.invested()),
+                        needed.max(BigDecimal.ZERO).setScale(2, RoundingMode.CEILING));
 
         return new Status(
                 debt.count() == 0 && investedEnough,
@@ -157,7 +160,7 @@ public final class RankEvaluator {
 
     private static Status legend(RankFacts facts, RankRules rules) {
         if (facts.monthlySpendingWithoutDebtPayments().isEmpty()) {
-            return new Status(false, new None(), null);
+            return new Status(false, new None(), NEEDS_SPENDING_HISTORY);
         }
         BigDecimal yearsOfMonths =
                 BigDecimal.valueOf((long) rules.spendingMultiple() * MONTHS_IN_A_YEAR);

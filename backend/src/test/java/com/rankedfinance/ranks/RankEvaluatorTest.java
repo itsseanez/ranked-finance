@@ -506,6 +506,28 @@ class RankEvaluatorTest {
                                 "needs_income"));
     }
 
+    /** Refunds of income can outweigh it. The target shown never goes below zero. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("incomeBelowZero")
+    void negativeIncomeIsNoIncome(String name, String income, String invested) {
+        RankFactsBuilder person = aGoldPerson().income(income).invested(invested);
+
+        assertThat(evaluate(person).qualifying()).contains(Rank.GOLD);
+        assertThat(status(person, Rank.PLATINUM))
+                .isEqualTo(
+                        new Status(
+                                false,
+                                new Parts(remaining(0, "0.00"), target(invested, "0.00")),
+                                "needs_income"));
+    }
+
+    private static Stream<Arguments> incomeBelowZero() {
+        return Stream.of(
+                Arguments.of("oneCentBelowZero", "-0.01", "3000.00"),
+                Arguments.of("wellBelowZero", "-1000.00", "3000.00"),
+                Arguments.of("nothingInvested", "-1000.00", "0.00"));
+    }
+
     @Test
     void fifteenPercentExactlyCounts() {
         RankFactsBuilder met = aGoldPerson().income("20000.00").invested("3000.00");
@@ -586,7 +608,8 @@ class RankEvaluatorTest {
         RankFactsBuilder person = aLegendPerson().noSpendingWithoutDebtPayments();
 
         assertThat(evaluate(person).qualifying()).contains(Rank.GRANDMASTER);
-        assertThat(status(person, Rank.LEGEND)).isEqualTo(new Status(false, new None(), null));
+        assertThat(status(person, Rank.LEGEND))
+                .isEqualTo(new Status(false, new None(), "needs_spending_history"));
     }
 
     @Test
