@@ -1,6 +1,7 @@
 package com.rankedfinance.ranks;
 
 import static com.rankedfinance.TestOwner.asOwner;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -10,8 +11,12 @@ import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.AccountService;
+import com.rankedfinance.accounts.BalanceRequest;
+import com.rankedfinance.accounts.CreateManualAccountRequest;
 import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.accounts.NewManualAccount;
+import com.rankedfinance.accounts.UpdateAccountRequest;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
@@ -22,9 +27,12 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -59,6 +67,7 @@ class RankScenarioTest {
     @Autowired JdbcClient jdbc;
     @Autowired UserRepository users;
     @Autowired AccountRepository accounts;
+    @Autowired AccountService accountService;
     @Autowired RankDaily daily;
     @Autowired MovableClock clock;
 
@@ -112,11 +121,68 @@ class RankScenarioTest {
         balance(savings, amount);
     }
 
+    private static CreateManualAccountRequest manual(String name, String kind, String balance) {
+        return new CreateManualAccountRequest(
+                name, null, null, kind, balance, null, null, null, null, null);
+    }
+
+    private ResultActions ranksPage() throws Exception {
+        return mvc.perform(get("/api/v1/ranks").with(asOwner(owner, TestOwner.EMAIL)))
+                .andExpect(status().isOk());
+    }
+
     /** Runs the daily job for today, then reads the page. */
     private ResultActions endOfDay() throws Exception {
         daily.evaluate(owner);
         return mvc.perform(get("/api/v1/ranks").with(asOwner(owner, TestOwner.EMAIL)))
                 .andExpect(status().isOk());
+    }
+
+    // No daily.evaluate() here: the account service's own commit is what triggers the evaluation.
+    @Test
+    void anAccountChangeIsEvaluatedRightAwayWithoutTheJob() throws Exception {
+        accountService.createManual(owner, manual("Checking", "cash", "500.00"));
+
+        ranksPage()
+                .andExpect(jsonPath("$.rank").value("iron"))
+                .andExpect(jsonPath("$.history.length()").value(1))
+                .andExpect(jsonPath("$.history[0].kind").value("started"));
+
+        // Still the first day: marking an emergency fund of 25,000.00 moves the rank at once.
+        UUID fund = accountService.createManual(owner, manual("Savings", "cash", "25000.00")).id();
+        ranksPage().andExpect(jsonPath("$.rank").value("iron"));
+        accountService.update(
+                owner,
+                fund,
+                new UpdateAccountRequest(
+                        null, null, null, null, null, null, null, null, null, null, null, true,
+                        null));
+
+        ranksPage()
+                .andExpect(jsonPath("$.rank").value("silver"))
+                .andExpect(jsonPath("$.since").value(day(0)))
+                .andExpect(jsonPath("$.history.length()").value(1))
+                .andExpect(jsonPath("$.history[0].rank").value("silver"))
+                .andExpect(jsonPath("$.history[0].kind").value("started"));
+
+        // A balance typed in and an account closed are evaluated too.
+        accountService.setBalance(owner, fund, new BalanceRequest("400.00"));
+        ranksPage().andExpect(jsonPath("$.rank").value("iron"));
+    }
+
+    // The account is already saved when the evaluation runs, so its failure is logged and the
+    // request still succeeds. Here the rank rules are missing, which makes every evaluation throw.
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aFailedEvaluationNeverFailsTheAccountChange(CapturedOutput output) {
+        jdbc.sql("delete from rank_definitions").update();
+
+        UUID id = accountService.createManual(owner, manual("Checking", "cash", "500.00")).id();
+
+        assertThat(accounts.findById(owner, id)).isPresent();
+        assertThat(jdbc.sql("select count(*) from rank_state").query(Integer.class).single())
+                .isZero();
+        assertThat(output).contains("Could not evaluate the rank after an account change");
     }
 
     @Test

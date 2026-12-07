@@ -122,6 +122,21 @@ class SyncWorkerTest {
         assertThat(fake.listAccountsCalls).hasValue(1);
     }
 
+    // The ranks module listens for the sync's commit, so new balances reach the rank at once.
+    @Test
+    void aSyncThatCommitsHasTheRankEvaluated() {
+        jobs.enqueue(owner, connection, NOW);
+
+        worker.drain();
+
+        assertThat(
+                        jdbc.sql("select count(*) from rank_days where user_id = :u")
+                                .param("u", owner)
+                                .query(Integer.class)
+                                .single())
+                .isEqualTo(1);
+    }
+
     @Test
     void eighthFailureMarksTheJobFailed() {
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.FAILED);

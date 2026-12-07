@@ -292,17 +292,120 @@ class RankDailyTest {
                         Rank.IRON);
     }
 
+    // Setting up takes more than one step (link, mark the emergency fund, enter an APR), so for
+    // the whole first day the rank is whatever today's numbers qualify for, with no 14-day wait.
     @Test
-    void aRankStartedAndLostOnOneDayReadsInOrder() {
+    void theFirstRankFollowsTodaysNumbersAllDay() {
+        balance(savings(false), 0, "500.00"); // checking
+        evaluateOn(0);
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
+
+        // Later the same day: an emergency fund of 25,000.00 and no debts.
+        balance(savings(true), 0, "25000.00");
+        evaluateOn(0);
+
+        // Silver, not Gold: there is no spending history yet. Still one row, moved in place.
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(0)));
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(0), Optional.of(Rank.SILVER), Change.STARTED, false));
+    }
+
+    @Test
+    void theFirstRankCanGoDownOnItsFirstDayToo() {
         balance(savings(true), 0, "1500.00");
         evaluateOn(0);
+        assertThat(held()).contains(Rank.SILVER);
+
         balance(card(), 0, "800.00"); // later the same day
         evaluateOn(0);
 
+        // Not a drop: the day's setup just isn't finished.
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(0)));
         assertThat(history())
                 .containsExactly(
-                        new HistoryEntry(day(0), Optional.of(Rank.BRONZE), Change.DROPPED, false),
+                        new HistoryEntry(day(0), Optional.of(Rank.BRONZE), Change.STARTED, false));
+    }
+
+    @Test
+    void fromTheSecondDayAnImprovementTakesFourteenDays() {
+        balance(savings(false), 0, "500.00");
+        evaluateOn(0);
+
+        UUID fund = savings(true);
+        for (int d = 1; d <= 13; d++) {
+            balance(fund, d, "25000.00");
+            evaluateOn(d);
+            assertThat(held()).as("day %d", d).contains(Rank.IRON);
+        }
+        balance(fund, 14, "25000.00");
+        evaluateOn(14);
+
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(14)));
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(14), Optional.of(Rank.SILVER), Change.EARNED, false),
+                        new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
+    }
+
+    @Test
+    void theFirstDayEndsAtTheOwnersMidnight() {
+        balance(savings(true), 0, "1500.00");
+        evaluateOn(0);
+
+        balance(card(), 1, "800.00");
+        evaluateOn(1);
+
+        // The next day the usual rules apply: a real drop, with its own row.
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(1), Optional.of(Rank.BRONZE), Change.DROPPED, false),
                         new HistoryEntry(day(0), Optional.of(Rank.SILVER), Change.STARTED, false));
+    }
+
+    @Test
+    void aFirstDayThatEndsWithNoAccountHasNoRankAndNoHistory() {
+        UUID checking = savings(false);
+        balance(checking, 0, "500.00");
+        evaluateOn(0);
+        assertThat(held()).contains(Rank.IRON);
+
+        accounts.setClosedOn(owner, checking, day(0)); // added by mistake and closed again
+        evaluateOn(0);
+
+        assertThat(ranks.state(owner)).isEmpty();
+        assertThat(history()).isEmpty();
+
+        // The next account starts the rank afresh, at once.
+        balance(savings(true), 1, "1500.00");
+        evaluateOn(1);
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(1), Optional.of(Rank.SILVER), Change.STARTED, false));
+    }
+
+    // A rank earned and then lost on one date (not the first day) keeps both rows, in order.
+    @Test
+    void aRankEarnedAndLostOnOneDayReadsInOrder() {
+        UUID savings = savings(false);
+        balance(savings, 0, "1500.00");
+        evaluateOn(0); // started at Iron
+        markEmergencyFund(savings);
+        for (int d = 1; d <= 14; d++) {
+            evaluateOn(d);
+        }
+        assertThat(held()).contains(Rank.SILVER);
+
+        balance(card(), 14, "800.00"); // later the same day
+        evaluateOn(14);
+
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.DROPPED, false),
+                        new HistoryEntry(day(14), Optional.of(Rank.SILVER), Change.EARNED, false),
+                        new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
     }
 
     @Test

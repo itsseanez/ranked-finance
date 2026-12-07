@@ -4,6 +4,7 @@ import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.AccountService;
 import com.rankedfinance.accounts.AccountSource;
+import com.rankedfinance.accounts.AccountsChanged;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.sync.plaid.PlaidProperties;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,6 +43,7 @@ public class ConnectionService {
     private final ObjectProvider<DataProvider> providers;
     private final PlaidProperties plaid;
     private final TransactionTemplate transaction;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public ConnectionService(
@@ -54,6 +57,7 @@ public class ConnectionService {
             ObjectProvider<DataProvider> providers,
             PlaidProperties plaid,
             PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher events,
             Clock clock) {
         this.connections = connections;
         this.accounts = accounts;
@@ -65,6 +69,7 @@ public class ConnectionService {
         this.providers = providers;
         this.plaid = plaid;
         this.transaction = new TransactionTemplate(transactionManager);
+        this.events = events;
         this.clock = clock;
     }
 
@@ -205,6 +210,9 @@ public class ConnectionService {
                         return;
                     }
                     connections.setStatus(userId, connectionId, REMOVED);
+                    // The accounts below change (and may close), so the rank is worked out
+                    // again once this commits.
+                    events.publishEvent(new AccountsChanged(userId));
                     for (Account account : accounts.findByConnection(userId, connectionId)) {
                         LocalDate closedOn =
                                 account.closedOn() != null

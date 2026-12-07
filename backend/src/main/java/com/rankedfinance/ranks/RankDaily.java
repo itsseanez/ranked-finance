@@ -3,6 +3,7 @@ package com.rankedfinance.ranks;
 import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.Change;
+import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
 import com.rankedfinance.user.UserRepository;
 import java.time.Clock;
@@ -29,8 +30,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the pure {@link RankEvaluator} and {@link RankBuffer}; this class only joins them to the
  * database.
  *
- * <p>Runs at startup and every 15 minutes, 5 minutes after each snapshot fill. A second run on the
- * same day only updates that day's row, so it never counts a day twice.
+ * <p>The first rank is instant, and stays so until the end of the owner-local day it started on:
+ * each run that day sets the rank to what today's numbers qualify for. From the next day a change
+ * goes through the buffer.
+ *
+ * <p>Runs at startup, every 15 minutes (5 minutes after each snapshot fill), and right after an
+ * account change (see {@code AccountsChangedListener}). A second run on the same day only updates
+ * that day's row, so it never counts a day twice.
  */
 @Component
 public class RankDaily {
@@ -176,12 +182,27 @@ public class RankDaily {
         Optional<State> state = ranks.state(userId);
         boolean started = state.isPresent();
         Optional<Rank> held = state.flatMap(State::rank);
+        boolean firstDay = started && isFirstDay(userId, state.get(), dates.getFirst());
 
         for (int i = 0; i < dates.size(); i++) {
             LocalDate date = dates.get(i);
             // stored is newest first, so the oldest new day sits furthest from the front.
             int newest = dates.size() - 1 - i;
             List<Day> days = stored.subList(newest, Math.min(newest + longest, stored.size()));
+            if (i == 0 && firstDay) {
+                // Still the day the rank started: setting up takes several steps, so the rank
+                // follows today's numbers at once, the way the buffer treats a first rank (no
+                // held rank). The one "started" row moves with it; nothing else is written.
+                Optional<Rank> today = RankBuffer.next(Optional.empty(), days, rules);
+                if (today.isEmpty()) {
+                    ranks.clearStart(userId);
+                    started = false;
+                } else if (!today.equals(held)) {
+                    ranks.moveStart(userId, today, date);
+                }
+                held = today;
+                continue;
+            }
             Optional<Rank> next = RankBuffer.next(held, days, rules);
             if (!started) {
                 if (next.isEmpty()) {
@@ -200,6 +221,20 @@ public class RankDaily {
             started = true;
             held = next;
         }
+    }
+
+    /**
+     * Whether {@code date} is still the owner-local day the rank started on: the rank began that
+     * day and the "started" row is the only history there is.
+     */
+    private boolean isFirstDay(UUID userId, State state, LocalDate date) {
+        if (!state.since().equals(date)) {
+            return false;
+        }
+        List<HistoryEntry> history = ranks.history(userId, 2);
+        return history.size() == 1
+                && history.getFirst().change() == Change.STARTED
+                && history.getFirst().date().equals(date);
     }
 
     private void record(

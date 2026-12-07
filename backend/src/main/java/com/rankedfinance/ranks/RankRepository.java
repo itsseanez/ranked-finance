@@ -168,6 +168,39 @@ public class RankRepository {
                 .update();
     }
 
+    /**
+     * Moves the first rank while it is still its first day: the state and the one "started" row
+     * change in place, so the history never shows the steps of setting up.
+     */
+    public void moveStart(UUID userId, Optional<Rank> rank, LocalDate date) {
+        saveState(userId, rank, date);
+        jdbcClient
+                .sql(
+                        """
+                        update rank_history set rank = :rank
+                        where user_id = :userId and kind = 'started' and date = :date
+                        """)
+                .param("rank", key(rank))
+                .param("userId", userId)
+                .param("date", date)
+                .update();
+    }
+
+    /**
+     * Takes the first rank back on its first day (the day ended up qualifying for nothing), as if
+     * it had never started. The next day that qualifies starts it again.
+     */
+    public void clearStart(UUID userId) {
+        jdbcClient
+                .sql("delete from rank_history where user_id = :userId and kind = 'started'")
+                .param("userId", userId)
+                .update();
+        jdbcClient
+                .sql("delete from rank_state where user_id = :userId")
+                .param("userId", userId)
+                .update();
+    }
+
     /** The newest changes first; changes on one date in the reverse of the order written. */
     public List<HistoryEntry> history(UUID userId, int limit) {
         return jdbcClient

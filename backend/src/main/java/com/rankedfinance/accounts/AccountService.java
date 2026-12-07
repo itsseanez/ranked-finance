@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +27,7 @@ public class AccountService {
     private final AccountMerge merge;
     private final UserRepository users;
     private final UserWriteLock userWriteLock;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public AccountService(
@@ -33,12 +35,23 @@ public class AccountService {
             AccountMerge merge,
             UserRepository users,
             UserWriteLock userWriteLock,
+            ApplicationEventPublisher events,
             Clock clock) {
         this.accounts = accounts;
         this.merge = merge;
         this.users = users;
         this.userWriteLock = userWriteLock;
+        this.events = events;
         this.clock = clock;
+    }
+
+    /**
+     * Starts a write: takes the owner's write lock (see UserWriteLock) and announces the change.
+     * The announcement reaches its after-commit listeners only if this transaction commits.
+     */
+    private void startWrite(UUID userId) {
+        userWriteLock.lock(userId);
+        events.publishEvent(new AccountsChanged(userId));
     }
 
     /** Today in the user's time zone, never the server's. */
@@ -113,7 +126,7 @@ public class AccountService {
     // owner's write lock first (see UserWriteLock), so it never interleaves with a sync or refresh.
     @Transactional
     public AccountResponse createManual(UUID userId, CreateManualAccountRequest request) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         checkName("name", request.name());
         checkName("institutionName", request.institutionName());
         String home = users.homeCurrency(userId);
@@ -157,7 +170,7 @@ public class AccountService {
 
     @Transactional
     public AccountResponse setBalance(UUID userId, UUID id, BalanceRequest request) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         Account account = find(userId, id);
         requireOpenManual(account);
         BigDecimal balance = parseMoney("balance", request.balance());
@@ -194,7 +207,7 @@ public class AccountService {
 
     @Transactional
     public AccountResponse update(UUID userId, UUID id, UpdateAccountRequest request) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         Account account = find(userId, id);
         if (account.closedOn() != null) {
             throw new ApiException(ErrorCode.CONFLICT, "Closed accounts can't be changed.");
@@ -343,7 +356,7 @@ public class AccountService {
      */
     @Transactional
     public AccountResponse sameAs(UUID userId, UUID id, SameAsRequest request) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         Account linked = find(userId, id);
         if (request.manualAccountId() == null) {
             accounts.setPossibleDuplicateOf(userId, id, null);
@@ -368,7 +381,7 @@ public class AccountService {
 
     @Transactional
     public AccountResponse close(UUID userId, UUID id, LocalDate closedOn) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         find(userId, id);
         if (closedOn.isAfter(today(userId))) {
             throw ApiException.invalidField("closedOn", "The close date can't be in the future.");
@@ -379,7 +392,7 @@ public class AccountService {
 
     @Transactional
     public AccountResponse reopen(UUID userId, UUID id) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         Account account = find(userId, id);
         if (account.closedByProvider()) {
             // The bank no longer sends it, so it carries on as hand-entered with its last balance.
@@ -392,7 +405,7 @@ public class AccountService {
 
     @Transactional
     public void delete(UUID userId, UUID id) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         Account account = find(userId, id);
         if (account.source() == AccountSource.PROVIDER) {
             throw new ApiException(
