@@ -1,0 +1,61 @@
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api-client";
+import type { components } from "@/lib/api-schema";
+import { ranksQueryKey } from "@/lib/query-keys";
+
+export type RanksView = components["schemas"]["RanksResponse"];
+export type RankView = components["schemas"]["RankView"];
+export type ProgressView = components["schemas"]["ProgressView"];
+export type AtRiskView = components["schemas"]["AtRiskView"];
+
+/** The ladder from the bottom up. The server's ladder comes in this order too. */
+export const rankOrder = [
+  "iron",
+  "bronze",
+  "silver",
+  "gold",
+  "platinum",
+  "diamond",
+  "master",
+  "grandmaster",
+  "legend",
+] as const;
+
+/**
+ * One medal color per rank. Each is at least 3:1 against the white card (WCAG non-text contrast),
+ * so the ring and the white star both stay visible. The name is always shown beside the medal.
+ * Silver and Gold are a shade darker than the usual grey and yellow for that reason.
+ */
+export const rankColors: Record<string, string> = {
+  iron: "#57534E",
+  bronze: "#B45309",
+  silver: "#7B8494",
+  gold: "#B7791F",
+  platinum: "#0F766E",
+  diamond: "#2563EB",
+  master: "#7E22CE",
+  grandmaster: "#BE185D",
+  legend: "#0A0A0A",
+};
+
+export function useRanks() {
+  return useQuery({
+    queryKey: ranksQueryKey,
+    queryFn: () => apiFetch<RanksView>("/api/v1/ranks"),
+  });
+}
+
+/** The first rank not yet reached: the one you are working toward. Undefined at the top. */
+export function nextRank(view: RanksView): RankView | undefined {
+  return (view.ladder ?? []).find((r) => r.state !== "reached");
+}
+
+/**
+ * The next rank's percent (0 to 100), or null when its progress isn't a single target
+ * (debts left, two parts, or nothing to measure yet).
+ */
+export function percentTo(view: RanksView): number | null {
+  const progress = nextRank(view)?.progress;
+  if (progress?.kind !== "target" || progress.percent == null) return null;
+  return progress.percent;
+}

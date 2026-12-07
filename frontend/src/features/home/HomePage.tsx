@@ -8,15 +8,19 @@ import {
   type HistoryRange,
 } from "@/features/home/api";
 import { NetWorthChart } from "@/features/home/NetWorthChart";
+import { RankBadge } from "@/features/home/RankBadge";
+import { RoadToLegend } from "@/features/home/RoadToLegend";
 import { NetWorthHeader } from "@/features/home/NetWorthHeader";
 import { text } from "@/features/home/text";
 import { messageFor } from "@/lib/errors";
+import { useRanks } from "@/lib/ranks";
 
 export function HomePage() {
   const [addingAsset, setAddingAsset] = useState(false);
   const [range, setRange] = useState<HistoryRange>("30d");
   const netWorth = useNetWorth();
   const history = useNetWorthHistory(range);
+  const ranks = useRanks();
 
   return (
     <div className="flex flex-col gap-6">
@@ -31,6 +35,7 @@ export function HomePage() {
             total={netWorth.data.total ?? "0"}
             changeThisWeek={netWorth.data.changeThisWeek}
             currency={netWorth.data.currency ?? "USD"}
+            badge={ranks.data && <RankBadge view={ranks.data} />}
           />
         )}
         {history.isPending || netWorth.isPending ? (
@@ -60,6 +65,11 @@ export function HomePage() {
           ))}
         </div>
       )}
+      {ranks.isError ? (
+        <FormError message={text.ranks.loadFailed} />
+      ) : ranks.data ? (
+        <RoadToLegend view={ranks.data} />
+      ) : null}
       {addingAsset && <AddAssetDialog onClose={() => setAddingAsset(false)} />}
     </div>
   );
