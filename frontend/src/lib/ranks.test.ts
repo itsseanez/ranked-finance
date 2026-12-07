@@ -29,4 +29,18 @@ describe("percentTo", () => {
     const view = ladder({ kind: "remaining", count: 2, amount: "3200.00" });
     expect(percentTo(view)).toBeNull();
   });
+
+  it("noPercentForPartsProgress", () => {
+    const view = ladder({
+      kind: "parts",
+      debt: { kind: "remaining", count: 1, amount: "12000.00" },
+      invested: {
+        kind: "target",
+        current: "2000.00",
+        target: "3000.00",
+        percent: 67,
+      },
+    });
+    expect(percentTo(view)).toBeNull();
+  });
 });

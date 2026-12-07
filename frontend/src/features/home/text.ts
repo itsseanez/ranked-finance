@@ -1,5 +1,12 @@
 import { formatMoney } from "@/lib/money";
-import type { AtRiskView, ProgressView, RankView } from "@/lib/ranks";
+import {
+  nextRank,
+  percentTo,
+  type AtRiskView,
+  type ProgressView,
+  type RankView,
+  type RanksView,
+} from "@/lib/ranks";
 
 /** "8.000" -> "8", "0.15" -> "15" (as a share), so the numbers read like words. */
 const plain = (value: string | undefined) => String(Number(value ?? 0));
@@ -69,18 +76,28 @@ function status(
       rank.key === "silver" ? `over ${plain(p.maxApr)}%` : "not yet covered";
     return `${n} ${plural(n, "debt", "debts")} ${which} · ${money(progress.amount)} left`;
   }
-  if (progress.kind === "parts" && progress.debt && progress.invested) {
-    const debt = status(rank, progress.debt, currency);
-    const invested = status(rank, progress.invested, currency);
-    return `${debt}. ${invested}`;
-  }
   return "";
+}
+
+/** Platinum's two requirements, each on its own line; the invested part has its own bar. */
+function parts(rank: RankView, currency: string) {
+  const p = rank.progress;
+  if (rank.lockedReason || p?.kind !== "parts" || !p.debt || !p.invested)
+    return null;
+  const debt =
+    (p.debt.count ?? 0) === 0 ? "Debt: done" : status(rank, p.debt, currency);
+  return {
+    debt,
+    invested: status(rank, p.invested, currency),
+    investedPercent: p.invested.percent ?? 0,
+  };
 }
 
 /** The panel's second line, or the reason there is no number yet. */
 function requirement(rank: RankView, currency: string): string {
   const reason = rank.lockedReason;
   if (reason) return lockedReasons(rank.params ?? {})[reason] ?? "";
+  if (rank.progress?.kind === "parts") return "";
   return rank.progress ? status(rank, rank.progress, currency) : "";
 }
 
@@ -96,6 +113,35 @@ function fix(risk: AtRiskView, rank: RankView, currency: string): string {
   return `${goal(rank, currency)} to keep ${name}`.replace(/^./, (c) =>
     c.toUpperCase(),
   );
+}
+
+/** "Silver · 84% to Gold", "Unranked · next: Iron", or just the rank at the top. */
+function headlineFor(view: RanksView): string {
+  const ladder = view.ladder ?? [];
+  const current = ladder.find((r) => r.key === view.rank)?.name;
+  const next = nextRank(view);
+  if (!next) return current ?? text.ranks.unranked;
+  const percent = percentTo(view);
+  return text.ranks.headline(
+    current ?? text.ranks.unranked,
+    percent != null
+      ? text.ranks.percentTo(percent, next.name ?? "")
+      : text.ranks.nextIs(next.name ?? ""),
+  );
+}
+
+/** The one line under the track on a phone: "You: Silver · Next: Gold · At risk". */
+function youLine(view: RanksView): string {
+  const ladder = view.ladder ?? [];
+  const current = ladder.find((r) => r.key === view.rank)?.name;
+  const next = nextRank(view)?.name;
+  return [
+    `You: ${current ?? text.ranks.unranked}`,
+    next && `Next: ${next}`,
+    view.atRisk && text.ranks.atRisk,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Every piece of UI text for the Home page. */
@@ -123,10 +169,15 @@ export const text = {
     atRiskHeadline: (rank: string, days: number) =>
       `${rank} at risk · ${days} ${plural(days, "day", "days")} to recover`,
     reachLabel: (rank: string) => `To reach ${rank}:`,
-    keepLabel: (rank: string) => `To keep ${rank}:`,
     afterThat: (rank: string) => `After that: ${rank}`,
+    investedLabel: "Invested toward the share of your income",
     progressLabel: (rank: string) => `Progress toward ${rank}`,
+    daysToRecover: (days: number) =>
+      `${days} ${plural(days, "day", "days")} to recover`,
+    headlineFor,
+    youLine,
     goal,
+    parts,
     requirement,
     fix,
   },

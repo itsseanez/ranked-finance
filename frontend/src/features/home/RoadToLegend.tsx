@@ -18,7 +18,6 @@ function barPercent(rank: RankView): number | null {
   if (rank.lockedReason) return null;
   const p: ProgressView | undefined = rank.progress;
   if (p?.kind === "target") return p.percent ?? null;
-  if (p?.kind === "parts") return p.invested?.percent ?? null;
   return null;
 }
 
@@ -32,21 +31,14 @@ export function RoadToLegend({ view }: { view: RanksView }) {
   const after =
     riskRank || !target ? undefined : ladder[ladder.indexOf(target) + 1];
   const percent = percentTo(view);
-  const current = ladder.find((r) => r.key === view.rank);
 
   const headline =
     risk && riskRank
       ? text.ranks.atRiskHeadline(riskRank.name ?? "", risk.daysLeft ?? 0)
-      : !target
-        ? (current?.name ?? text.ranks.unranked)
-        : text.ranks.headline(
-            current?.name ?? text.ranks.unranked,
-            percent != null
-              ? text.ranks.percentTo(percent, target.name ?? "")
-              : text.ranks.nextIs(target.name ?? ""),
-          );
+      : text.ranks.headlineFor(view);
   const bar = target ? barPercent(target) : null;
   const detail = target ? text.ranks.requirement(target, currency) : "";
+  const parts = target ? text.ranks.parts(target, currency) : null;
 
   return (
     <section
@@ -78,8 +70,8 @@ export function RoadToLegend({ view }: { view: RanksView }) {
           const isTarget = rank.key === target?.key;
           const reached = rank.state === "reached";
           const atRisk = risk?.rank === rank.key;
-          // Phones show only the names that matter; every name is still in the list for screen readers.
-          const showName = isYou || isTarget || atRisk;
+          // Below md the names would collide, so they are screen-reader text there and one line
+          // of words sits under the track instead.
           return (
             <li
               key={rank.key}
@@ -101,30 +93,37 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 />
               </span>
               <span
-                className={`text-xs sm:text-[13px] ${showName ? "" : "sr-only sm:not-sr-only"} ${isYou ? "font-semibold" : "text-ink/70"}`}
+                className={`sr-only md:not-sr-only md:text-[13px] ${isYou ? "font-semibold" : "text-ink/70"}`}
               >
                 {rank.name}
               </span>
               <span className="sr-only">
                 {text.ranks.states[rank.state ?? ""]}
               </span>
-              {atRisk ? (
-                <span className="text-xs font-semibold text-warn">
-                  {text.ranks.atRisk}
-                </span>
-              ) : isYou ? (
-                <span className="text-xs font-semibold text-accent">
+              {isYou && (
+                <span className="sr-only text-xs font-semibold text-accent md:not-sr-only">
                   {text.ranks.you}
                 </span>
-              ) : isTarget && percent != null ? (
-                <span className="text-xs font-semibold text-accent">
+              )}
+              {atRisk && (
+                <span className="sr-only text-xs font-semibold text-warn md:not-sr-only">
+                  {text.ranks.atRisk}
+                </span>
+              )}
+              {isTarget && !atRisk && percent != null && (
+                <span className="sr-only text-xs font-semibold text-accent md:not-sr-only">
                   {percent}%
                 </span>
-              ) : null}
+              )}
             </li>
           );
         })}
       </ol>
+      <p
+        className={`mt-3 text-sm font-medium md:hidden ${risk ? "text-warn" : ""}`}
+      >
+        {text.ranks.youLine(view)}
+      </p>
 
       <div className="mt-6 grid gap-4 md:grid-cols-[3fr_2fr]">
         <div className="rounded-xl bg-accent-tint p-4">
@@ -134,9 +133,10 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 {risk && riskRank ? (
                   <>
                     <span className="font-semibold">
-                      {text.ranks.keepLabel(riskRank.name ?? "")}
-                    </span>{" "}
-                    {text.ranks.fix(risk, riskRank, currency)}
+                      {text.ranks.fix(risk, riskRank, currency)}
+                    </span>
+                    {" · "}
+                    {text.ranks.daysToRecover(risk.daysLeft ?? 0)}
                   </>
                 ) : (
                   <>
@@ -154,6 +154,20 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                   value={bar}
                   aria-label={text.ranks.progressLabel(target.name ?? "")}
                 />
+              )}
+              {parts && (
+                <div className="mt-2 space-y-2 text-sm">
+                  <p>{parts.debt}</p>
+                  <div>
+                    <p>{parts.invested}</p>
+                    <progress
+                      className="rank-bar mt-1 h-2 w-full"
+                      max={100}
+                      value={parts.investedPercent}
+                      aria-label={text.ranks.investedLabel}
+                    />
+                  </div>
+                </div>
               )}
               {detail && <p className="mt-2 text-sm text-ink/70">{detail}</p>}
             </>

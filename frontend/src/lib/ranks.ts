@@ -55,7 +55,10 @@ export function nextRank(view: RanksView): RankView | undefined {
  * (debts left, two parts, or nothing to measure yet).
  */
 export function percentTo(view: RanksView): number | null {
-  const progress = nextRank(view)?.progress;
+  const next = nextRank(view);
+  // A reason ("needs income") replaces the number, so a locked rank never reads as "0%".
+  if (next?.lockedReason) return null;
+  const progress = next?.progress;
   if (progress?.kind !== "target" || progress.percent == null) return null;
   return progress.percent;
 }
