@@ -7,7 +7,7 @@ const silver: RankView = {
   key: "silver",
   name: "Silver",
   state: "reached",
-  params: { maxApr: "8.000", missingAprDropDays: "14" },
+  params: { maxApr: "8.000", highInterestDropDays: "0" },
 };
 const gold: RankView = {
   key: "gold",

@@ -74,23 +74,20 @@ function generalSentences(ladder: RankView[]): string[] {
 }
 
 /**
- * For each rank that drops at once (0 days), by name: the right-away line, then how long a debt
- * with no APR has, when the rank's data gives those days.
+ * One line for each rank that known high-interest debt costs on its own count, by name. The count
+ * is the rank's `highInterestDropDays` from the server (0 is "right away"), never its drop days.
  */
 function rightAwaySentences(ladder: RankView[]): string[] {
-  return ladder
-    .filter((r) => r.dropDays === 0)
-    .flatMap((r) => {
-      const grace = Number(r.params?.missingAprDropDays ?? 0);
-      return [
-        `New high-interest debt drops you below ${r.name} right away.`,
-        ...(grace > 0
-          ? [
-              `A debt with no APR entered has ${days(grace)} before it does the same.`,
-            ]
-          : []),
-      ];
-    });
+  return ladder.flatMap((r) => {
+    const sent = r.params?.highInterestDropDays;
+    if (sent == null) return [];
+    const count = Number(sent);
+    return [
+      count === 0
+        ? `New high-interest debt drops you below ${r.name} right away.`
+        : `New high-interest debt drops you below ${r.name} after ${days(count)}.`,
+    ];
+  });
 }
 
 /** All the day-count sentences, in order: earn, drop, then each right-away line. */

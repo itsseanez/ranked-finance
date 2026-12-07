@@ -10,12 +10,22 @@ const ladder = (days: [string, string, number, number][]): RankView[] =>
     dropDays,
   }));
 
-const shipped = ladder([
-  ["iron", "Iron", 14, 14],
-  ["bronze", "Bronze", 14, 14],
-  ["silver", "Silver", 14, 0],
-  ["gold", "Gold", 14, 14],
-]);
+/** Silver with the days known high-interest debt takes to cost it. */
+const withHighInterestDays = (rules: RankView[], days: string): RankView[] =>
+  rules.map((r) =>
+    r.key === "silver" ? { ...r, params: { highInterestDropDays: days } } : r,
+  );
+
+// Every rank earns and drops in 14 days; high-interest debt costs Silver at once.
+const shipped = withHighInterestDays(
+  ladder([
+    ["iron", "Iron", 14, 14],
+    ["bronze", "Bronze", 14, 14],
+    ["silver", "Silver", 14, 14],
+    ["gold", "Gold", 14, 14],
+  ]),
+  "0",
+);
 
 describe("how ranks work", () => {
   it("writesTheShippedNumbersAsThreeSentences", () => {
@@ -26,15 +36,22 @@ describe("how ranks work", () => {
     ]);
   });
 
-  // The days a debt may go without an APR are data too, on the rank that drops right away.
-  it("saysHowLongADebtWithNoAprHas", () => {
-    const rules = shipped.map((r) =>
-      r.key === "silver" ? { ...r, params: { missingAprDropDays: "14" } } : r,
-    );
-    expect(text.how.sentences(rules).slice(2)).toEqual([
-      "New high-interest debt drops you below Silver right away.",
-      "A debt with no APR entered has 14 days before it does the same.",
+  // "Right away" comes from the high-interest rule the server sends, never from a rank's
+  // drop days: a rank that drops in 0 days for any reason is a different rule.
+  it("readsRightAwayFromTheHighInterestRule", () => {
+    const zeroDropDays = ladder([
+      ["iron", "Iron", 14, 14],
+      ["silver", "Silver", 14, 0],
     ]);
+    expect(text.how.sentences(zeroDropDays).join(" ")).not.toMatch(
+      /right away/,
+    );
+  });
+
+  it("saysTheDaysWhenHighInterestDebtIsNotAtOnce", () => {
+    expect(
+      text.how.sentences(withHighInterestDays(shipped, "3")).slice(2),
+    ).toEqual(["New high-interest debt drops you below Silver after 3 days."]);
   });
 
   it("usesTheMostCommonDayCounts", () => {
