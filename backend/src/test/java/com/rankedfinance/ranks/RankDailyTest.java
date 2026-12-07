@@ -1,0 +1,458 @@
+package com.rankedfinance.ranks;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+
+import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.DebtType;
+import com.rankedfinance.accounts.NewManualAccount;
+import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.ranks.RankRepository.Change;
+import com.rankedfinance.ranks.RankRepository.HistoryEntry;
+import com.rankedfinance.ranks.RankRepository.State;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** The job commits through its own TransactionTemplate, so the test runs outside a transaction. */
+@JdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Import({
+    TestcontainersConfiguration.class,
+    RankDailyTest.Config.class,
+    RankDaily.class,
+    RankRepository.class,
+    RankFactsService.class,
+    RankFactsRepository.class,
+    RankDefinitions.class,
+    MonthlyTotalsRepository.class,
+    AccountRepository.class,
+    UserRepository.class,
+    UserWriteLock.class
+})
+class RankDailyTest {
+
+    static final LocalDate START = LocalDate.of(2026, 9, 1);
+
+    @TestConfiguration
+    static class Config {
+        @Bean
+        MovableClock clock() {
+            return new MovableClock(Instant.parse("2026-09-01T17:00:00Z"));
+        }
+    }
+
+    @Autowired RankDaily daily;
+    @Autowired RankRepository ranks;
+    @Autowired AccountRepository accounts;
+    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
+    @Autowired MovableClock clock;
+
+    UUID owner;
+
+    @BeforeEach
+    void setUp() {
+        TestDatabase.deleteAllRows(jdbc);
+        owner = TestOwner.create(users);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
+
+    static LocalDate day(int n) {
+        return START.plusDays(n);
+    }
+
+    /** Moves the clock to 1:00 PM on that day for the owner (New York until a zone is set). */
+    private void goTo(int n) {
+        clock.set(day(n).atTime(17, 0).toInstant(ZoneOffset.UTC));
+    }
+
+    private void evaluateOn(int n) {
+        goTo(n);
+        daily.evaluate(owner);
+    }
+
+    private UUID savings(boolean emergencyFund) {
+        UUID id =
+                accounts.insertManual(
+                        owner,
+                        new NewManualAccount(
+                                "Savings",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+        if (emergencyFund) {
+            markEmergencyFund(id);
+        }
+        return id;
+    }
+
+    private void markEmergencyFund(UUID accountId) {
+        jdbc.sql("update accounts set emergency_fund = true where id = :id")
+                .param("id", accountId)
+                .update();
+    }
+
+    /** A card at 24%, which blocks Silver while it carries a balance. */
+    private UUID card() {
+        return accounts.insertManual(
+                owner,
+                new NewManualAccount(
+                        "Card",
+                        null,
+                        null,
+                        AccountKind.DEBT,
+                        "USD",
+                        new BigDecimal("24.000"),
+                        null,
+                        UpdateReminder.MONTHLY,
+                        DebtType.CARD));
+    }
+
+    private void balance(UUID accountId, int day, String amount) {
+        accounts.upsertSnapshot(owner, accountId, day(day), new BigDecimal(amount));
+    }
+
+    /** One row per day, the way the snapshot fill leaves them. */
+    private void balances(UUID accountId, int fromDay, int toDay, String amount) {
+        for (int d = fromDay; d <= toDay; d++) {
+            balance(accountId, d, amount);
+        }
+    }
+
+    /** The stored days, oldest first; "none" for a day that qualified for nothing. */
+    private Map<LocalDate, String> days() {
+        Map<LocalDate, String> out = new LinkedHashMap<>();
+        jdbc.sql(
+                        "select date, coalesce(qualifying_rank, 'none') as rank from rank_days"
+                                + " where user_id = :u order by date")
+                .param("u", owner)
+                .query(
+                        (rs, i) -> {
+                            out.put(rs.getDate("date").toLocalDate(), rs.getString("rank"));
+                            return null;
+                        })
+                .list();
+        return out;
+    }
+
+    private Optional<Rank> held() {
+        return ranks.state(owner).orElseThrow().rank();
+    }
+
+    private List<HistoryEntry> history() {
+        return ranks.history(owner, 50);
+    }
+
+    private void deleteRankRows() {
+        for (String table : List.of("rank_history", "rank_state", "rank_days")) {
+            jdbc.sql("delete from " + table + " where user_id = :u").param("u", owner).update();
+        }
+    }
+
+    @Test
+    void theFirstRunSetsTheRankAtOnce() {
+        balance(savings(false), 0, "500.00");
+
+        evaluateOn(0);
+
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.IRON), day(0)));
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
+        assertThat(days()).containsExactly(Map.entry(day(0), "iron"));
+    }
+
+    @Test
+    void theFirstRunWithNoAccountsStartsUnranked() {
+        evaluateOn(0);
+
+        assertThat(ranks.state(owner)).contains(new State(Optional.empty(), day(0)));
+        assertThat(history())
+                .containsExactly(new HistoryEntry(day(0), Optional.empty(), Change.STARTED, false));
+        assertThat(days()).containsExactly(Map.entry(day(0), "none"));
+
+        // The first account is Iron at once: with no rank yet, there is nothing to buffer.
+        balance(savings(false), 1, "500.00");
+        evaluateOn(1);
+
+        assertThat(held()).contains(Rank.IRON);
+        assertThat(history().getFirst())
+                .isEqualTo(new HistoryEntry(day(1), Optional.of(Rank.IRON), Change.EARNED, false));
+    }
+
+    @Test
+    void fourteenDaysEarnsTheNextRank() {
+        UUID savings = savings(false);
+        balance(savings, 0, "1500.00");
+        balance(card(), 0, "300.00");
+        evaluateOn(0);
+        assertThat(held()).contains(Rank.IRON);
+
+        markEmergencyFund(savings); // from day 1 on, the day's numbers are Bronze
+        for (int d = 1; d <= 13; d++) {
+            evaluateOn(d);
+            assertThat(held()).as("day %d", d).contains(Rank.IRON);
+        }
+        evaluateOn(14);
+
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(14)));
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.EARNED, false),
+                        new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
+    }
+
+    @Test
+    void runningTwiceInADayCountsOneDay() {
+        UUID savings = savings(false);
+        balance(savings, 0, "1500.00");
+        balance(card(), 0, "300.00");
+        evaluateOn(0);
+        markEmergencyFund(savings);
+        for (int d = 1; d <= 13; d++) {
+            evaluateOn(d);
+            evaluateOn(d);
+        }
+
+        // 26 runs, 13 days: one short of Bronze.
+        assertThat(days()).hasSize(14);
+        assertThat(held()).contains(Rank.IRON);
+        assertThat(history()).hasSize(1);
+
+        evaluateOn(14);
+        State afterOne = ranks.state(owner).orElseThrow();
+        List<HistoryEntry> historyAfterOne = history();
+        evaluateOn(14);
+
+        assertThat(afterOne.rank()).contains(Rank.BRONZE);
+        assertThat(ranks.state(owner)).contains(afterOne);
+        assertThat(history()).isEqualTo(historyAfterOne);
+        assertThat(days()).hasSize(15);
+    }
+
+    @Test
+    void aSecondRunUpdatesTodaysRow() {
+        UUID savings = savings(true);
+        balance(savings, 0, "500.00");
+        evaluateOn(0);
+        assertThat(days()).containsExactly(Map.entry(day(0), "iron"));
+
+        balance(savings, 0, "1500.00");
+        evaluateOn(0);
+
+        assertThat(days()).containsExactly(Map.entry(day(0), "silver"));
+    }
+
+    @Test
+    void theDayIsTheOwnersNotTheServers() {
+        users.updateTimeZone(owner, "America/Los_Angeles");
+        balance(savings(false), 0, "500.00");
+        // 11:30 PM on Dec 6 in Los Angeles; the server's UTC date is already Dec 7.
+        clock.set(Instant.parse("2026-12-07T07:30:00Z"));
+
+        daily.evaluate(owner);
+
+        assertThat(days()).containsOnlyKeys(LocalDate.of(2026, 12, 6));
+        assertThat(ranks.state(owner).orElseThrow().since()).isEqualTo(LocalDate.of(2026, 12, 6));
+        assertThat(ranks.latestDay(owner)).contains(LocalDate.of(2026, 12, 6));
+    }
+
+    @Test
+    void missedDaysAreEvaluatedBeforeTheBufferRuns() {
+        UUID savings = savings(true);
+        UUID card = card();
+        balances(card, 1, 7, "300.00");
+        balance(savings, 1, "500.00");
+        evaluateOn(1);
+
+        // The app is down for days 2 to 6; the snapshot fill has written each day's balance.
+        balance(savings, 2, "500.00");
+        balances(savings, 3, 5, "1500.00");
+        balance(savings, 6, "400.00");
+        balance(savings, 7, "1500.00");
+        evaluateOn(7);
+
+        assertThat(days())
+                .containsExactly(
+                        Map.entry(day(1), "iron"),
+                        Map.entry(day(2), "iron"),
+                        Map.entry(day(3), "bronze"),
+                        Map.entry(day(4), "bronze"),
+                        Map.entry(day(5), "bronze"),
+                        Map.entry(day(6), "iron"),
+                        Map.entry(day(7), "bronze"));
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.IRON), day(1)));
+        assertThat(history()).hasSize(1);
+    }
+
+    @Test
+    void aRankEarnedDuringAGapIsDatedOnItsTrueDay() {
+        UUID savings = savings(true);
+        UUID card = card();
+        balances(card, 0, 20, "300.00");
+        balance(savings, 0, "500.00");
+        evaluateOn(0);
+
+        balances(savings, 1, 20, "1500.00");
+        evaluateOn(20);
+
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(14)));
+        assertThat(history().getFirst())
+                .isEqualTo(
+                        new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.EARNED, false));
+        assertThat(history()).hasSize(2);
+    }
+
+    @Test
+    void aNewHighInterestCardDropsSilverTheSameDay() {
+        balance(savings(true), 0, "1500.00");
+        evaluateOn(0);
+        assertThat(held()).contains(Rank.SILVER);
+
+        balance(card(), 1, "800.00");
+        evaluateOn(1);
+
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(1)));
+        assertThat(history().getFirst())
+                .isEqualTo(
+                        new HistoryEntry(day(1), Optional.of(Rank.BRONZE), Change.DROPPED, false));
+    }
+
+    @Test
+    void earningARankBackIsAComeback() {
+        balance(savings(true), 0, "1500.00");
+        evaluateOn(0); // started at Silver
+        UUID card = card();
+        balance(card, 1, "800.00");
+        evaluateOn(1); // dropped to Bronze
+
+        balance(card, 2, "0.00"); // paid off
+        for (int d = 2; d <= 14; d++) {
+            evaluateOn(d);
+            assertThat(held()).as("day %d", d).contains(Rank.BRONZE);
+        }
+        evaluateOn(15);
+
+        assertThat(history().getFirst())
+                .isEqualTo(
+                        new HistoryEntry(day(15), Optional.of(Rank.SILVER), Change.EARNED, true));
+    }
+
+    @Test
+    void replayGivesTheSameRankAsDailyRuns() {
+        UUID savings = savings(true);
+        UUID card = card();
+        balances(card, 0, 40, "300.00");
+        balance(savings, 0, "500.00");
+        balances(savings, 1, 20, "1500.00"); // Bronze from day 14
+        balances(savings, 21, 40, "400.00"); // 14 days below: Iron again on day 34
+        for (int d = 0; d <= 40; d++) {
+            if (d >= 5 && d <= 9 || d == 33 || d == 34) {
+                continue; // the app was down; the next run catches up
+            }
+            evaluateOn(d);
+        }
+        Map<LocalDate, String> dailyDays = days();
+        Optional<State> dailyState = ranks.state(owner);
+        List<HistoryEntry> dailyHistory = history();
+        assertThat(dailyHistory)
+                .containsExactly(
+                        new HistoryEntry(day(34), Optional.of(Rank.IRON), Change.DROPPED, false),
+                        new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.EARNED, false),
+                        new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
+
+        deleteRankRows();
+        daily.replay(owner, day(0), day(40));
+
+        assertThat(days()).isEqualTo(dailyDays);
+        assertThat(ranks.state(owner)).isEqualTo(dailyState);
+        assertThat(history()).isEqualTo(dailyHistory);
+    }
+
+    @Test
+    void aDayStoredAheadOfTodayIsLeftAlone() {
+        balance(savings(false), 0, "500.00");
+        // 12:30 AM on Sep 2 in New York; still Sep 1 in Los Angeles.
+        clock.set(Instant.parse("2026-09-02T04:30:00Z"));
+        daily.evaluate(owner);
+        assertThat(days()).containsOnlyKeys(day(1));
+
+        users.updateTimeZone(owner, "America/Los_Angeles");
+        daily.evaluate(owner);
+
+        assertThat(days()).containsOnlyKeys(day(1));
+        assertThat(history()).hasSize(1);
+    }
+
+    // v1 allows one user row (users_single_owner), so "another user" is an id with no rows.
+    @Test
+    void anotherUsersDaysAreUntouched() {
+        balance(savings(false), 0, "500.00");
+        evaluateOn(0);
+        UUID other = UUID.randomUUID();
+
+        assertThat(ranks.lastDays(other, 14)).isEmpty();
+        assertThat(ranks.latestDay(other)).isEmpty();
+        assertThat(ranks.state(other)).isEmpty();
+        assertThat(ranks.history(other, 50)).isEmpty();
+        assertThat(ranks.heldBefore(other, Rank.IRON)).isFalse();
+        assertThat(ranks.lastDays(owner, 14)).containsExactly(Optional.of(Rank.IRON));
+        assertThat(ranks.heldBefore(owner, Rank.IRON)).isTrue();
+        assertThat(ranks.heldBefore(owner, Rank.BRONZE)).isFalse();
+    }
+
+    @Test
+    void theJobEvaluatesTheOwner() {
+        balance(savings(false), 0, "500.00");
+        goTo(0);
+
+        daily.run();
+
+        assertThat(held()).contains(Rank.IRON);
+    }
+
+    @Test
+    void aFailingUserNeverStopsTheJob() {
+        balance(savings(false), 0, "500.00");
+        users.updateTimeZone(owner, "Not/AZone");
+
+        assertThatCode(daily::run).doesNotThrowAnyException();
+
+        assertThat(days()).isEmpty();
+    }
+}

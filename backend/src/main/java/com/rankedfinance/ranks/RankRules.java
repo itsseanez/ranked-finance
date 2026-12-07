@@ -88,6 +88,17 @@ public final class RankRules {
         return definitions.get(rank).dropDays();
     }
 
+    /**
+     * The most days the buffer ever reads: the largest earn or drop count of any rank. Reading this
+     * many of the newest stored days is enough to decide every rank.
+     */
+    public int longestBuffer() {
+        return definitions.values().stream()
+                .mapToInt(d -> Math.max(d.earnDays(), d.dropDays()))
+                .max()
+                .orElseThrow();
+    }
+
     public String name(Rank rank) {
         return definitions.get(rank).name();
     }
