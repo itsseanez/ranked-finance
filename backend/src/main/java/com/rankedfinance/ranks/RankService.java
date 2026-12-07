@@ -94,7 +94,8 @@ public class RankService {
                             progress(status.progress(), status.met()),
                             status.lockedReason(),
                             rules.earnDays(rank),
-                            rules.dropDays(rank)));
+                            rules.dropDays(rank),
+                            earningDays(rank, state, days, today, rules)));
         }
 
         AtRiskView atRisk =
@@ -108,6 +109,33 @@ public class RankService {
                 atRisk,
                 ladder,
                 history.stream().map(RankService::historyEntry).toList());
+    }
+
+    /**
+     * How many days into earning a rank the user is: the newest run of stored days at or above it,
+     * never more than its earn days. Null unless the rank is above the held one and today's numbers
+     * qualify for it (every rank below included), and null while today isn't stored yet.
+     */
+    private static Integer earningDays(
+            Rank rank, Optional<State> state, List<Day> days, RankResult today, RankRules rules) {
+        if (state.isEmpty()) {
+            // Never ranked: the first rank is instant, so there is nothing to count toward.
+            return null;
+        }
+        Optional<Rank> held = state.get().rank();
+        boolean aboveHeld = held.isEmpty() || rank.compareTo(held.get()) > 0;
+        boolean metToday =
+                today.qualifying().isPresent() && today.qualifying().get().compareTo(rank) >= 0;
+        if (!aboveHeld || !metToday) {
+            return null;
+        }
+        int run = 0;
+        while (run < days.size()
+                && days.get(run).qualifying().isPresent()
+                && days.get(run).qualifying().get().compareTo(rank) >= 0) {
+            run++;
+        }
+        return run == 0 ? null : Math.min(run, rules.earnDays(rank));
     }
 
     /** {@code stepsAbove} is how far a rank sits above the held one; zero or less is held. */

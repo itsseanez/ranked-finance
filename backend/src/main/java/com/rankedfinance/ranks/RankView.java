@@ -8,6 +8,9 @@ import java.util.Map;
  * carry "target", the computed amount, once it is known. lockedReason is a stable code for what the
  * user must do before the rank can be worked out, or null. {@code earnDays} and {@code dropDays}
  * are the buffer lengths from the rank data (0 drops right away), so the page can state them.
+ * earningDays is set only for a rank above the held one that today's numbers meet along with every
+ * rank below it: the newest run of stored days at or above it, today included, out of earnDays.
+ * Null for every other rank.
  */
 public record RankView(
         String key,
@@ -17,4 +20,5 @@ public record RankView(
         ProgressView progress,
         String lockedReason,
         Integer earnDays,
-        Integer dropDays) {}
+        Integer dropDays,
+        Integer earningDays) {}
