@@ -238,6 +238,35 @@ class MonthlyTotalsRepositoryTest {
     }
 
     @Test
+    void forMonthsReadsARangeInclusiveInOneQuery() {
+        add(checking, "-40.00", "food.groceries");
+        add(checking, LocalDate.of(2026, 10, 5), "-7.00", "food.groceries", false);
+        add(checking, LocalDate.of(2026, 9, 5), "-9.00", "food.groceries", false);
+        add(checking, LocalDate.of(2026, 8, 5), "-11.00", "food.groceries", false);
+        totals.recompute(
+                owner,
+                Set.of(NOV, YearMonth.of(2026, 10), YearMonth.of(2026, 9), YearMonth.of(2026, 8)));
+
+        var range = totals.forMonths(owner, YearMonth.of(2026, 9), NOV);
+
+        assertThat(range.keySet())
+                .containsExactlyInAnyOrder(NOV, YearMonth.of(2026, 10), YearMonth.of(2026, 9));
+        assertThat(range.get(YearMonth.of(2026, 10)))
+                .extracting(MonthTotal::categoryKey, MonthTotal::amount)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(
+                                "food.groceries", new BigDecimal("-7.00")));
+    }
+
+    @Test
+    void forMonthsLeavesOutAnotherUsersRows() {
+        add(checking, "-40.00", "food.groceries");
+        recompute();
+
+        assertThat(totals.forMonths(UUID.randomUUID(), NOV, NOV)).isEmpty();
+    }
+
+    @Test
     void emptyMonthIsZeros() {
         assertThat(totals.summary(owner, NOV))
                 .isEqualTo(new SpendingAndIncome(new BigDecimal("0.00"), new BigDecimal("0.00")));
