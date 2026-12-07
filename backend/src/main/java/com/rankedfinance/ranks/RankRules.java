@@ -17,6 +17,7 @@ public final class RankRules {
     private final Map<Rank, Definition> definitions;
     private final BigDecimal emergencyFund;
     private final BigDecimal maxApr;
+    private final int missingAprDropDays;
     private final int spendingMonths;
     private final int medianMonths;
     private final int minMonths;
@@ -40,6 +41,7 @@ public final class RankRules {
         this.definitions = new EnumMap<>(rows);
         this.emergencyFund = decimal(Rank.BRONZE, "emergencyFund");
         this.maxApr = decimal(Rank.SILVER, "maxApr");
+        this.missingAprDropDays = integer(Rank.SILVER, "missingAprDropDays");
         this.spendingMonths = integer(Rank.GOLD, "spendingMonths");
         this.medianMonths = integer(Rank.GOLD, "medianMonths");
         this.minMonths = integer(Rank.GOLD, "minMonths");
@@ -105,14 +107,25 @@ public final class RankRules {
     }
 
     /**
-     * The most days the buffer ever reads: the largest earn or drop count of any rank. Reading this
-     * many of the newest stored days is enough to decide every rank.
+     * How many days in a row a held rank survives days that miss it only for something not yet
+     * known (see {@link RankResult#graceRank}). Silver's is its own number, the days a debt may go
+     * without an APR; a rank with no such rule uses its drop days.
+     */
+    public int graceDays(Rank rank) {
+        return rank == Rank.SILVER ? missingAprDropDays : dropDays(rank);
+    }
+
+    /**
+     * The most days the buffer ever reads: the largest earn, drop, or grace count of any rank.
+     * Reading this many of the newest stored days is enough to decide every rank.
      */
     public int longestBuffer() {
-        return definitions.values().stream()
-                .mapToInt(d -> Math.max(d.earnDays(), d.dropDays()))
-                .max()
-                .orElseThrow();
+        int longest = 0;
+        for (Rank rank : Rank.values()) {
+            longest = Math.max(longest, Math.max(earnDays(rank), dropDays(rank)));
+            longest = Math.max(longest, graceDays(rank));
+        }
+        return longest;
     }
 
     public String name(Rank rank) {

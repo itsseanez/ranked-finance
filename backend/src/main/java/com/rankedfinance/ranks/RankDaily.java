@@ -2,6 +2,7 @@ package com.rankedfinance.ranks;
 
 import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.networth.SnapshotFill;
+import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.Change;
 import com.rankedfinance.ranks.RankRepository.State;
 import com.rankedfinance.user.UserRepository;
@@ -153,17 +154,17 @@ public class RankDaily {
         // datesUntil leaves out its end, like a JS range helper, so add a day to include it.
         List<LocalDate> dates = from.datesUntil(to.plusDays(1)).toList();
         // A LinkedHashMap keeps the days in the order they were added, oldest first.
-        Map<LocalDate, Optional<Rank>> qualifying = new LinkedHashMap<>();
+        Map<LocalDate, Day> evaluated = new LinkedHashMap<>();
         for (LocalDate date : dates) {
             RankResult result = RankEvaluator.evaluate(facts.factsFor(context, date), rules);
-            qualifying.put(date, result.qualifying());
+            evaluated.put(date, new Day(result.qualifying(), result.graceRank()));
         }
-        ranks.upsertDays(userId, qualifying);
+        ranks.upsertDays(userId, evaluated);
 
         // The buffer never reads more than its longest count, so the newest day needs that many
         // rows and each older new day needs one more.
         int longest = rules.longestBuffer();
-        List<Optional<Rank>> stored = ranks.lastDays(userId, dates.size() + longest - 1);
+        List<Day> stored = ranks.lastDays(userId, dates.size() + longest - 1);
         Optional<State> state = ranks.state(userId);
         boolean started = state.isPresent();
         Optional<Rank> held = state.flatMap(State::rank);
@@ -172,8 +173,7 @@ public class RankDaily {
             LocalDate date = dates.get(i);
             // stored is newest first, so the oldest new day sits furthest from the front.
             int newest = dates.size() - 1 - i;
-            List<Optional<Rank>> days =
-                    stored.subList(newest, Math.min(newest + longest, stored.size()));
+            List<Day> days = stored.subList(newest, Math.min(newest + longest, stored.size()));
             Optional<Rank> next = RankBuffer.next(held, days, rules);
             if (!started) {
                 if (next.isEmpty()) {

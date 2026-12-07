@@ -21,7 +21,8 @@
     "earnDays": 14,
     "dropDays": 0,
     "params": {
-      "maxApr": "8.000"
+      "maxApr": "8.000",
+      "missingAprDropDays": 14
     }
   },
   {

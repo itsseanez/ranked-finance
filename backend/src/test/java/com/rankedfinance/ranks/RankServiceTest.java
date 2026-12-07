@@ -11,6 +11,7 @@ import static com.rankedfinance.ranks.RankFactsBuilder.anIronPerson;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.accounts.DebtType;
+import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.Change;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
@@ -33,10 +34,7 @@ class RankServiceTest {
     }
 
     private static RanksResponse response(
-            Rank held,
-            List<Optional<Rank>> days,
-            List<HistoryEntry> history,
-            RankFactsBuilder person) {
+            Rank held, List<Day> days, List<HistoryEntry> history, RankFactsBuilder person) {
         Optional<State> state =
                 Optional.ofNullable(held).map(rank -> new State(Optional.of(rank), SINCE));
         return RankService.response(
@@ -63,10 +61,10 @@ class RankServiceTest {
             new ProgressView("none", null, null, null, null, null, null, null);
 
     /** Newest first: {@code newest} days at one rank, then older days at another. */
-    private static List<Optional<Rank>> days(int newest, Rank rank, int older, Rank before) {
-        List<Optional<Rank>> days = new ArrayList<>();
-        days.addAll(Collections.nCopies(newest, Optional.ofNullable(rank)));
-        days.addAll(Collections.nCopies(older, Optional.ofNullable(before)));
+    private static List<Day> days(int newest, Rank rank, int older, Rank before) {
+        List<Day> days = new ArrayList<>();
+        days.addAll(Collections.nCopies(newest, Day.of(Optional.ofNullable(rank))));
+        days.addAll(Collections.nCopies(older, Day.of(Optional.ofNullable(before))));
         return days;
     }
 
@@ -165,7 +163,8 @@ class RankServiceTest {
         assertThat(view(response, Rank.IRON).params()).isEmpty();
         assertThat(view(response, Rank.BRONZE).params())
                 .isEqualTo(Map.of("emergencyFund", "1000.00"));
-        assertThat(view(response, Rank.SILVER).params()).isEqualTo(Map.of("maxApr", "8.000"));
+        assertThat(view(response, Rank.SILVER).params())
+                .isEqualTo(Map.of("maxApr", "8.000", "missingAprDropDays", "14"));
         assertThat(view(response, Rank.PLATINUM).params())
                 .isEqualTo(
                         Map.of(
@@ -311,7 +310,9 @@ class RankServiceTest {
                 response(Rank.BRONZE, days(13, Rank.IRON, 1, Rank.BRONZE), List.of(), short200);
 
         assertThat(twoDaysIn.atRisk())
-                .isEqualTo(new AtRiskView("bronze", 12, "bronze", target("800.00", "1000.00", 80)));
+                .isEqualTo(
+                        new AtRiskView(
+                                "bronze", 12, "bronze", target("800.00", "1000.00", 80), null));
         assertThat(lastDay.atRisk().daysLeft()).isEqualTo(1);
         // Still held, so still shown as reached.
         assertThat(view(twoDaysIn, Rank.BRONZE).state()).isEqualTo("reached");
@@ -327,7 +328,9 @@ class RankServiceTest {
                 response(Rank.DIAMOND, days(2, Rank.SILVER, 12, Rank.DIAMOND), List.of(), dipped);
 
         assertThat(response.atRisk())
-                .isEqualTo(new AtRiskView("diamond", 12, "gold", target("8600.00", "9000.00", 95)));
+                .isEqualTo(
+                        new AtRiskView(
+                                "diamond", 12, "gold", target("8600.00", "9000.00", 95), null));
     }
 
     @Test
@@ -340,7 +343,8 @@ class RankServiceTest {
 
         assertThat(response.atRisk())
                 .isEqualTo(
-                        new AtRiskView("diamond", 13, "bronze", target("400.00", "1000.00", 40)));
+                        new AtRiskView(
+                                "diamond", 13, "bronze", target("400.00", "1000.00", 40), null));
     }
 
     // The stored days can be older than today's numbers. With nothing left to fix, the warning
@@ -356,7 +360,44 @@ class RankServiceTest {
 
         assertThat(response.atRisk())
                 .isEqualTo(
-                        new AtRiskView("bronze", 12, "bronze", target("1000.00", "1000.00", 100)));
+                        new AtRiskView(
+                                "bronze", 12, "bronze", target("1000.00", "1000.00", 100), null));
+    }
+
+    // A debt with no APR: Silver is kept for its grace days, and the fix is to enter the rate.
+    @Test
+    void aMissingAprPutsTheRankAtRiskWithItsReason() {
+        RankFactsBuilder noApr = aGoldPerson().debtWithNoApr(DebtType.AUTO, "9000.00");
+        List<Day> stored = new ArrayList<>();
+        stored.addAll(
+                Collections.nCopies(
+                        3, new Day(Optional.of(Rank.BRONZE), Optional.of(Rank.SILVER))));
+        stored.addAll(days(11, Rank.GOLD, 0, null));
+
+        RanksResponse gold = response(Rank.GOLD, stored, List.of(), noApr);
+        RanksResponse silver = response(Rank.SILVER, stored, List.of(), noApr);
+
+        assertThat(gold.atRisk())
+                .isEqualTo(
+                        new AtRiskView("gold", 11, "silver", remaining(1, "9000.00"), "enter_apr"));
+        assertThat(silver.atRisk())
+                .isEqualTo(
+                        new AtRiskView(
+                                "silver", 11, "silver", remaining(1, "9000.00"), "enter_apr"));
+        // Still held, so still shown as reached, with the reason on the rank itself too.
+        assertThat(view(silver, Rank.SILVER).state()).isEqualTo("reached");
+        assertThat(view(silver, Rank.SILVER).lockedReason()).isEqualTo("enter_apr");
+    }
+
+    @Test
+    void anUnmarkedEmergencyFundIsTheReasonToo() {
+        RankFactsBuilder unmarked = aGoldPerson().emergencyFund("0.00").emergencyFundAccount(false);
+
+        RanksResponse response =
+                response(Rank.GOLD, days(2, Rank.IRON, 12, Rank.GOLD), List.of(), unmarked);
+
+        assertThat(response.atRisk().causeRank()).isEqualTo("bronze");
+        assertThat(response.atRisk().reason()).isEqualTo("choose_emergency_fund");
     }
 
     @Test
@@ -364,7 +405,7 @@ class RankServiceTest {
         RanksResponse steady =
                 response(Rank.BRONZE, days(14, Rank.BRONZE, 0, null), List.of(), aBronzePerson());
         // Recovered today after five days below.
-        List<Optional<Rank>> recovered = new ArrayList<>(days(1, Rank.BRONZE, 5, Rank.IRON));
+        List<Day> recovered = new ArrayList<>(days(1, Rank.BRONZE, 5, Rank.IRON));
         recovered.addAll(days(8, Rank.BRONZE, 0, null));
 
         assertThat(steady.atRisk()).isNull();

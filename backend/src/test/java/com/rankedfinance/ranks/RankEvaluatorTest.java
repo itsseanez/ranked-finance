@@ -279,6 +279,45 @@ class RankEvaluatorTest {
                 .isEqualTo(new Status(false, remaining(1, "4000.00"), "enter_apr"));
     }
 
+    // A missing APR blocks Silver like a high rate does, but the day is marked as in grace for
+    // Silver, so the buffer can give a holder time to enter the rate.
+    @Test
+    void aMissingAprPutsTheDayInGraceForSilver() {
+        RankResult result = evaluate(aGoldPerson().debtWithNoApr(STUDENT, "4000.00"));
+
+        assertThat(result.qualifying()).contains(Rank.BRONZE);
+        assertThat(result.graceRank()).contains(Rank.SILVER);
+    }
+
+    private static Stream<Arguments> noGraceUnlessOnlyAnAprIsMissing() {
+        return Stream.of(
+                Arguments.of("silverIsMet", aSilverPerson()),
+                Arguments.of(
+                        "aprEnteredUnderTheLimit", aSilverPerson().debt(AUTO, "900.00", "4.000")),
+                Arguments.of("aprEnteredOnTheLimit", aSilverPerson().debt(AUTO, "900.00", "8.000")),
+                Arguments.of("aKnownHighRate", aSilverPerson().debt(CARD, "500.00", "24.000")),
+                Arguments.of(
+                        "aKnownHighRateBesideAMissingOne",
+                        aSilverPerson()
+                                .debtWithNoApr(STUDENT, "4000.00")
+                                .debt(CARD, "500.00", "8.001")),
+                Arguments.of(
+                        "bronzeIsNotMetEither",
+                        aSilverPerson().emergencyFund("999.99").debtWithNoApr(STUDENT, "4000.00")),
+                Arguments.of("noAccounts", aPersonWithNothing().debtWithNoApr(STUDENT, "4000.00")),
+                Arguments.of(
+                        "aMissingAprWithNoBalance", aSilverPerson().debtWithNoApr(AUTO, "0.00")),
+                Arguments.of(
+                        "aPaidInFullCardWithNoApr",
+                        aSilverPerson().debt(CARD, "900.00", null, false)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    void noGraceUnlessOnlyAnAprIsMissing(String name, RankFactsBuilder person) {
+        assertThat(evaluate(person).graceRank()).isEmpty();
+    }
+
     @Test
     void theAprReasonIsReportedEvenBelowBronze() {
         RankFactsBuilder person = anIronPerson().debtWithNoApr(CARD, "100.00");

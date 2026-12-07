@@ -146,6 +146,31 @@ class RankDailyTest {
                         DebtType.CARD));
     }
 
+    private UUID loanWithNoApr() {
+        return accounts.insertManual(
+                owner,
+                new NewManualAccount(
+                        "Loan",
+                        null,
+                        null,
+                        AccountKind.DEBT,
+                        "USD",
+                        null,
+                        null,
+                        UpdateReminder.MONTHLY,
+                        DebtType.AUTO));
+    }
+
+    /** The rank each stored day is in grace for, oldest first, leaving out days with none. */
+    private List<String> graceDays() {
+        return jdbc.sql(
+                        "select grace_rank from rank_days"
+                                + " where user_id = :u and grace_rank is not null order by date")
+                .param("u", owner)
+                .query(String.class)
+                .list();
+    }
+
     private void balance(UUID accountId, int day, String amount) {
         accounts.upsertSnapshot(owner, accountId, day(day), new BigDecimal(amount));
     }
@@ -451,6 +476,51 @@ class RankDailyTest {
     }
 
     @Test
+    void aDebtWithNoAprKeepsSilverForItsGraceDays() {
+        balance(savings(true), 0, "1500.00");
+        evaluateOn(0);
+        assertThat(held()).contains(Rank.SILVER);
+
+        UUID loan = loanWithNoApr();
+        for (int d = 1; d <= 13; d++) {
+            balance(loan, d, "9000.00");
+            evaluateOn(d);
+            assertThat(held()).as("day %d", d).contains(Rank.SILVER);
+        }
+        assertThat(graceDays()).hasSize(13).containsOnly("silver");
+        assertThat(ranks.lastDays(owner, 1))
+                .containsExactly(
+                        new RankBuffer.Day(Optional.of(Rank.BRONZE), Optional.of(Rank.SILVER)));
+
+        balance(loan, 14, "9000.00");
+        evaluateOn(14);
+
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(14)));
+        assertThat(history().getFirst())
+                .isEqualTo(
+                        new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.DROPPED, false));
+    }
+
+    @Test
+    void enteringAHighAprDropsSilverThatDay() {
+        balance(savings(true), 0, "1500.00");
+        evaluateOn(0);
+        UUID loan = loanWithNoApr();
+        balance(loan, 1, "9000.00");
+        evaluateOn(1);
+        assertThat(held()).contains(Rank.SILVER);
+
+        jdbc.sql("update accounts set apr = 12.000 where id = :id").param("id", loan).update();
+        balance(loan, 2, "9000.00");
+        evaluateOn(2);
+
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(2)));
+        // The day is plainly below Silver now, so nothing is in grace.
+        assertThat(ranks.lastDays(owner, 1))
+                .containsExactly(RankBuffer.Day.of(Optional.of(Rank.BRONZE)));
+    }
+
+    @Test
     void earningARankBackIsAComeback() {
         balance(savings(true), 0, "1500.00");
         evaluateOn(0); // started at Silver
@@ -528,7 +598,8 @@ class RankDailyTest {
         assertThat(ranks.state(other)).isEmpty();
         assertThat(ranks.history(other, 50)).isEmpty();
         assertThat(ranks.heldBefore(other, Rank.IRON)).isFalse();
-        assertThat(ranks.lastDays(owner, 14)).containsExactly(Optional.of(Rank.IRON));
+        assertThat(ranks.lastDays(owner, 14))
+                .containsExactly(RankBuffer.Day.of(Optional.of(Rank.IRON)));
         assertThat(ranks.heldBefore(owner, Rank.IRON)).isTrue();
         assertThat(ranks.heldBefore(owner, Rank.BRONZE)).isFalse();
     }

@@ -1,5 +1,6 @@
 package com.rankedfinance.ranks;
 
+import com.rankedfinance.ranks.RankBuffer.Day;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.util.List;
@@ -48,43 +49,53 @@ public class RankRepository {
      * One row per user per day: a second write on the same day replaces the rank. The days go to
      * the database in batches, so a replay over years is a few round trips, not one per day.
      */
-    public void upsertDays(UUID userId, Map<LocalDate, Optional<Rank>> qualifying) {
+    public void upsertDays(UUID userId, Map<LocalDate, Day> days) {
         List<SqlParameterSource> rows =
-                qualifying.entrySet().stream()
+                days.entrySet().stream()
                         .map(
                                 e ->
                                         (SqlParameterSource)
                                                 new MapSqlParameterSource()
                                                         .addValue("userId", userId)
                                                         .addValue("date", e.getKey())
-                                                        .addValue("rank", key(e.getValue())))
+                                                        .addValue(
+                                                                "rank",
+                                                                key(e.getValue().qualifying()))
+                                                        .addValue(
+                                                                "grace",
+                                                                key(e.getValue().graceRank())))
                         .toList();
         for (int from = 0; from < rows.size(); from += BATCH_SIZE) {
             batchJdbc.batchUpdate(
                     """
-                    insert into rank_days (user_id, date, qualifying_rank)
-                    values (:userId, :date, :rank)
+                    insert into rank_days (user_id, date, qualifying_rank, grace_rank)
+                    values (:userId, :date, :rank, :grace)
                     on conflict (user_id, date) do update
-                      set qualifying_rank = excluded.qualifying_rank
+                      set qualifying_rank = excluded.qualifying_rank,
+                          grace_rank = excluded.grace_rank
                     """,
                     rows.subList(from, Math.min(rows.size(), from + BATCH_SIZE))
                             .toArray(SqlParameterSource[]::new));
         }
     }
 
-    /** The newest stored days' qualifying ranks, newest first. */
-    public List<Optional<Rank>> lastDays(UUID userId, int limit) {
+    /** The newest stored days, newest first. */
+    public List<Day> lastDays(UUID userId, int limit) {
         return jdbcClient
                 .sql(
                         """
-                        select qualifying_rank from rank_days
+                        select qualifying_rank, grace_rank from rank_days
                         where user_id = :userId
                         order by date desc
                         limit :limit
                         """)
                 .param("userId", userId)
                 .param("limit", limit)
-                .query((rs, rowNum) -> rank(rs.getString("qualifying_rank")))
+                .query(
+                        (rs, rowNum) ->
+                                new Day(
+                                        rank(rs.getString("qualifying_rank")),
+                                        rank(rs.getString("grace_rank"))))
                 .list();
     }
 

@@ -125,6 +125,9 @@ class RankDefinitionsTest {
         assertThat(rules.emergencyFund()).isEqualByComparingTo(new BigDecimal("1000.00"));
         assertThat(rules.maxApr()).isEqualByComparingTo(new BigDecimal("8.000"));
         assertThat(rules.dropDays(Rank.SILVER)).isZero();
+        assertThat(rules.graceDays(Rank.SILVER)).isEqualTo(14);
+        assertThat(rules.graceDays(Rank.GOLD)).isEqualTo(14);
+        assertThat(rules.longestBuffer()).isEqualTo(14);
         assertThat(rules.earnDays(Rank.GOLD)).isEqualTo(14);
         assertThat(rules.netWorth(Rank.MASTER)).isEqualByComparingTo(new BigDecimal("250000.00"));
         assertThat(rules.spendingMultiple()).isEqualTo(25);

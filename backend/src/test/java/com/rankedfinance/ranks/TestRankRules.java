@@ -14,7 +14,8 @@ final class TestRankRules {
     private TestRankRules() {}
 
     static RankRules shipped() {
-        return build(node -> node.get("earnDays").asInt(), node -> node.get("dropDays").asInt());
+        return build(
+                node -> node.get("earnDays").asInt(), node -> node.get("dropDays").asInt(), null);
     }
 
     /**
@@ -22,17 +23,29 @@ final class TestRankRules {
      * ToIntFunction is a function that returns an int, like {@code (rank) => number} in JS.
      */
     static RankRules withDays(ToIntFunction<Rank> earnDays, ToIntFunction<Rank> dropDays) {
+        return withDays(earnDays, dropDays, null);
+    }
+
+    /** The same, also replacing the days a debt may go without an APR (Silver's grace days). */
+    static RankRules withDays(
+            ToIntFunction<Rank> earnDays, ToIntFunction<Rank> dropDays, Integer missingAprDays) {
         return build(
                 node -> earnDays.applyAsInt(Rank.of(node.get("key").asString())),
-                node -> dropDays.applyAsInt(Rank.of(node.get("key").asString())));
+                node -> dropDays.applyAsInt(Rank.of(node.get("key").asString())),
+                missingAprDays);
     }
 
     private static RankRules build(
-            ToIntFunction<JsonNode> earnDays, ToIntFunction<JsonNode> dropDays) {
+            ToIntFunction<JsonNode> earnDays,
+            ToIntFunction<JsonNode> dropDays,
+            Integer missingAprDays) {
         Map<Rank, RankRules.Definition> rows = new EnumMap<>(Rank.class);
         for (JsonNode rank : read()) {
             Map<String, String> params = new LinkedHashMap<>();
             rank.get("params").forEachEntry((key, value) -> params.put(key, value.asString()));
+            if (missingAprDays != null && params.containsKey("missingAprDropDays")) {
+                params.put("missingAprDropDays", missingAprDays.toString());
+            }
             rows.put(
                     Rank.of(rank.get("key").asString()),
                     new RankRules.Definition(

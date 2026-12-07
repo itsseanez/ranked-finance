@@ -1,6 +1,7 @@
 package com.rankedfinance.ranks;
 
 import com.rankedfinance.ranks.RankBuffer.AtRisk;
+import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
 import com.rankedfinance.ranks.RankResult.None;
@@ -66,13 +67,13 @@ public class RankService {
      * The page from what was read. Pure, so every state can be tested without a database.
      *
      * @param state the stored rank; empty until the first real rank
-     * @param days the stored qualifying ranks, newest first, at most the rules' longest buffer
+     * @param days the stored days, newest first, at most the rules' longest buffer
      * @param history the stored changes, newest first
      * @param today what today's numbers qualify for, with each rank's progress
      */
     static RanksResponse response(
             Optional<State> state,
-            List<Optional<Rank>> days,
+            List<Day> days,
             List<HistoryEntry> history,
             RankResult today,
             RankRules rules,
@@ -156,7 +157,8 @@ public class RankService {
                 risk.rank().key(),
                 risk.daysLeft(),
                 cause.key(),
-                progress(status.progress(), status.met()));
+                progress(status.progress(), status.met()),
+                status.lockedReason());
     }
 
     private static RankHistoryEntry historyEntry(HistoryEntry entry) {
