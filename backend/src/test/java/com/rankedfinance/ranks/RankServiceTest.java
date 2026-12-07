@@ -1,0 +1,344 @@
+package com.rankedfinance.ranks;
+
+import static com.rankedfinance.ranks.RankFactsBuilder.aBronzePerson;
+import static com.rankedfinance.ranks.RankFactsBuilder.aGoldPerson;
+import static com.rankedfinance.ranks.RankFactsBuilder.aLegendPerson;
+import static com.rankedfinance.ranks.RankFactsBuilder.aPersonWithNothing;
+import static com.rankedfinance.ranks.RankFactsBuilder.aPlatinumPerson;
+import static com.rankedfinance.ranks.RankFactsBuilder.aSilverPerson;
+import static com.rankedfinance.ranks.RankFactsBuilder.anIronPerson;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rankedfinance.accounts.DebtType;
+import com.rankedfinance.ranks.RankRepository.Change;
+import com.rankedfinance.ranks.RankRepository.HistoryEntry;
+import com.rankedfinance.ranks.RankRepository.State;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** The response is built by a pure method: stored rows and today's result in, the page out. */
+class RankServiceTest {
+
+    private static final RankRules RULES = TestRankRules.shipped();
+    private static final LocalDate SINCE = LocalDate.of(2026, 9, 1);
+
+    private static RanksResponse response(Rank held, RankFactsBuilder person) {
+        return response(held, List.of(), List.of(), person);
+    }
+
+    private static RanksResponse response(
+            Rank held,
+            List<Optional<Rank>> days,
+            List<HistoryEntry> history,
+            RankFactsBuilder person) {
+        Optional<State> state =
+                Optional.ofNullable(held).map(rank -> new State(Optional.of(rank), SINCE));
+        return RankService.response(
+                state, days, history, RankEvaluator.evaluate(person.build(), RULES), RULES, "USD");
+    }
+
+    private static RankView view(RanksResponse response, Rank rank) {
+        return response.ladder().get(rank.ordinal());
+    }
+
+    private static ProgressView progress(RanksResponse response, Rank rank) {
+        return view(response, rank).progress();
+    }
+
+    private static ProgressView target(String current, String target, int percent) {
+        return new ProgressView("target", current, target, percent, null, null, null, null);
+    }
+
+    private static ProgressView remaining(int count, String amount) {
+        return new ProgressView("remaining", null, null, null, count, amount, null, null);
+    }
+
+    private static final ProgressView NONE =
+            new ProgressView("none", null, null, null, null, null, null, null);
+
+    /** Newest first: {@code newest} days at one rank, then older days at another. */
+    private static List<Optional<Rank>> days(int newest, Rank rank, int older, Rank before) {
+        List<Optional<Rank>> days = new ArrayList<>();
+        days.addAll(Collections.nCopies(newest, Optional.ofNullable(rank)));
+        days.addAll(Collections.nCopies(older, Optional.ofNullable(before)));
+        return days;
+    }
+
+    @Test
+    void ladderStatesFollowTheHeldRank() {
+        RanksResponse response = response(Rank.SILVER, aSilverPerson());
+
+        assertThat(response.rank()).isEqualTo("silver");
+        assertThat(response.since()).isEqualTo(SINCE);
+        assertThat(response.currency()).isEqualTo("USD");
+        assertThat(response.ladder())
+                .extracting(RankView::key)
+                .containsExactly(
+                        "iron",
+                        "bronze",
+                        "silver",
+                        "gold",
+                        "platinum",
+                        "diamond",
+                        "master",
+                        "grandmaster",
+                        "legend");
+        assertThat(response.ladder())
+                .extracting(RankView::state)
+                .containsExactly(
+                        "reached",
+                        "reached",
+                        "reached",
+                        "in_progress",
+                        "next",
+                        "locked",
+                        "locked",
+                        "locked",
+                        "locked");
+        assertThat(view(response, Rank.GRANDMASTER).name()).isEqualTo("Grandmaster");
+    }
+
+    @Test
+    void theTopOfTheLadderHasNothingInProgress() {
+        RanksResponse grandmaster = response(Rank.GRANDMASTER, aLegendPerson());
+        RanksResponse legend = response(Rank.LEGEND, aLegendPerson());
+
+        assertThat(grandmaster.ladder())
+                .extracting(RankView::state)
+                .endsWith("reached", "in_progress");
+        assertThat(legend.ladder()).extracting(RankView::state).containsOnly("reached");
+    }
+
+    @Test
+    void unrankedShowsIronInProgress() {
+        RanksResponse response = response(null, aPersonWithNothing());
+
+        assertThat(response.rank()).isNull();
+        assertThat(response.since()).isNull();
+        assertThat(response.atRisk()).isNull();
+        assertThat(response.history()).isEmpty();
+        assertThat(response.ladder())
+                .extracting(RankView::state)
+                .containsExactly(
+                        "in_progress",
+                        "next",
+                        "locked",
+                        "locked",
+                        "locked",
+                        "locked",
+                        "locked",
+                        "locked",
+                        "locked");
+        assertThat(progress(response, Rank.IRON)).isEqualTo(NONE);
+    }
+
+    /** A user who lost every rank has a stored state with no rank in it. */
+    @Test
+    void aUserWhoLostEveryRankIsUnranked() {
+        RanksResponse response =
+                RankService.response(
+                        Optional.of(new State(Optional.empty(), SINCE)),
+                        days(14, null, 0, null),
+                        List.of(new HistoryEntry(SINCE, Optional.empty(), Change.DROPPED, false)),
+                        RankEvaluator.evaluate(aPersonWithNothing().build(), RULES),
+                        RULES,
+                        "USD");
+
+        assertThat(response.rank()).isNull();
+        assertThat(response.since()).isNull();
+        assertThat(response.atRisk()).isNull();
+        assertThat(view(response, Rank.IRON).state()).isEqualTo("in_progress");
+        assertThat(response.history())
+                .containsExactly(new RankHistoryEntry(SINCE, null, "dropped", false));
+    }
+
+    @Test
+    void paramsAreTheDefinitionNumbersAsStrings() {
+        RanksResponse response = response(Rank.SILVER, aSilverPerson());
+
+        assertThat(view(response, Rank.IRON).params()).isEmpty();
+        assertThat(view(response, Rank.BRONZE).params())
+                .isEqualTo(Map.of("emergencyFund", "1000.00"));
+        assertThat(view(response, Rank.SILVER).params()).isEqualTo(Map.of("maxApr", "8.000"));
+        assertThat(view(response, Rank.PLATINUM).params())
+                .isEqualTo(
+                        Map.of(
+                                "coverBelowApr", "5.000",
+                                "investedShare", "0.15",
+                                "windowDays", "90"));
+        assertThat(view(response, Rank.DIAMOND).params())
+                .isEqualTo(Map.of("netWorth", "100000.00"));
+    }
+
+    @Test
+    void goldCarriesItsComputedTarget() {
+        // 3 x 2,345.67 a month.
+        RanksResponse known = response(Rank.SILVER, aSilverPerson().spending("2345.67"));
+        RanksResponse unknown = response(Rank.SILVER, aSilverPerson());
+
+        assertThat(view(known, Rank.GOLD).params())
+                .isEqualTo(Map.of("spendingMonths", "3", "target", "7037.01"));
+        assertThat(view(known, Rank.GOLD).progress()).isEqualTo(target("1000.00", "7037.01", 14));
+        assertThat(view(known, Rank.GOLD).lockedReason()).isNull();
+
+        assertThat(view(unknown, Rank.GOLD).params()).isEqualTo(Map.of("spendingMonths", "3"));
+        assertThat(view(unknown, Rank.GOLD).progress()).isEqualTo(NONE);
+        assertThat(view(unknown, Rank.GOLD).lockedReason()).isEqualTo("needs_spending_history");
+    }
+
+    @Test
+    void legendCarriesItsComputedTarget() {
+        // 25 x 12 x 3,000.00 a month.
+        RanksResponse known = response(Rank.GRANDMASTER, aLegendPerson());
+        RanksResponse unknown =
+                response(Rank.GRANDMASTER, aLegendPerson().noSpendingWithoutDebtPayments());
+
+        assertThat(view(known, Rank.LEGEND).params())
+                .isEqualTo(Map.of("spendingMultiple", "25", "target", "900000.00"));
+        assertThat(view(unknown, Rank.LEGEND).params()).isEqualTo(Map.of("spendingMultiple", "25"));
+        assertThat(view(unknown, Rank.LEGEND).lockedReason()).isEqualTo("needs_spending_history");
+    }
+
+    @Test
+    void lockedReasonsAreCarriedThrough() {
+        RanksResponse response =
+                response(Rank.IRON, anIronPerson().debtWithNoApr(DebtType.OTHER, "200.00"));
+
+        assertThat(view(response, Rank.IRON).lockedReason()).isNull();
+        assertThat(view(response, Rank.BRONZE).lockedReason()).isEqualTo("choose_emergency_fund");
+        assertThat(view(response, Rank.SILVER).lockedReason()).isEqualTo("enter_apr");
+        assertThat(view(response, Rank.PLATINUM).lockedReason()).isEqualTo("needs_income");
+    }
+
+    @Test
+    void percentIsFlooredAndCapped() {
+        assertThat(progress(response(Rank.IRON, anIronPerson().emergencyFund("0.00")), Rank.BRONZE))
+                .isEqualTo(target("0.00", "1000.00", 0));
+        // 99.999% is not 100%.
+        assertThat(
+                        progress(
+                                response(Rank.IRON, anIronPerson().emergencyFund("999.99")),
+                                Rank.BRONZE))
+                .isEqualTo(target("999.99", "1000.00", 99));
+        assertThat(
+                        progress(
+                                response(Rank.IRON, anIronPerson().emergencyFund("1000.00")),
+                                Rank.BRONZE))
+                .isEqualTo(target("1000.00", "1000.00", 100));
+        assertThat(
+                        progress(
+                                response(Rank.IRON, anIronPerson().emergencyFund("2500.00")),
+                                Rank.BRONZE))
+                .isEqualTo(target("2500.00", "1000.00", 100));
+        // 1 / 3 and 2 / 3 of 100,000.00 round down.
+        assertThat(progress(response(Rank.IRON, anIronPerson().netWorth("33333.33")), Rank.DIAMOND))
+                .isEqualTo(target("33333.33", "100000.00", 33));
+        assertThat(progress(response(Rank.IRON, anIronPerson().netWorth("66666.67")), Rank.DIAMOND))
+                .isEqualTo(target("66666.67", "100000.00", 66));
+    }
+
+    @Test
+    void percentIsNeverBelowZero() {
+        RanksResponse response = response(Rank.IRON, anIronPerson().netWorth("-5000.00"));
+
+        assertThat(progress(response, Rank.DIAMOND)).isEqualTo(target("-5000.00", "100000.00", 0));
+    }
+
+    @Test
+    void percentOfAZeroTargetFollowsTheRule() {
+        // Legend with no spending at all: met with a counted account, not met without one.
+        RanksResponse met = response(Rank.IRON, anIronPerson().spendingWithoutDebtPayments("0.00"));
+        RanksResponse notMet =
+                response(null, aPersonWithNothing().spendingWithoutDebtPayments("0.00"));
+        // Platinum's invested part with no income: nothing can be reached yet.
+        RanksResponse noIncome = response(Rank.GOLD, aGoldPerson().invested("3000.00"));
+
+        assertThat(progress(met, Rank.LEGEND)).isEqualTo(target("0.00", "0.00", 100));
+        assertThat(progress(notMet, Rank.LEGEND)).isEqualTo(target("0.00", "0.00", 0));
+        assertThat(progress(noIncome, Rank.PLATINUM).invested())
+                .isEqualTo(target("3000.00", "0.00", 0));
+    }
+
+    @Test
+    void silverShowsWhatIsLeft() {
+        RanksResponse response = response(Rank.BRONZE, aBronzePerson());
+
+        assertThat(progress(response, Rank.SILVER)).isEqualTo(remaining(1, "500.00"));
+        assertThat(view(response, Rank.SILVER).state()).isEqualTo("in_progress");
+    }
+
+    @Test
+    void platinumShowsBothParts() {
+        RanksResponse response =
+                response(
+                        Rank.GOLD,
+                        aPlatinumPerson()
+                                .invested("1500.00")
+                                .debt(DebtType.OTHER, "10.00", "6.000"));
+
+        assertThat(progress(response, Rank.PLATINUM))
+                .isEqualTo(
+                        new ProgressView(
+                                "parts",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                remaining(1, "10.00"),
+                                target("1500.00", "3000.00", 50)));
+    }
+
+    @Test
+    void atRiskIsReportedWithDaysLeft() {
+        RankFactsBuilder short200 = aBronzePerson().emergencyFund("800.00");
+
+        RanksResponse twoDaysIn =
+                response(Rank.BRONZE, days(2, Rank.IRON, 12, Rank.BRONZE), List.of(), short200);
+        RanksResponse lastDay =
+                response(Rank.BRONZE, days(13, Rank.IRON, 1, Rank.BRONZE), List.of(), short200);
+
+        assertThat(twoDaysIn.atRisk())
+                .isEqualTo(new AtRiskView("bronze", 12, target("800.00", "1000.00", 80)));
+        assertThat(lastDay.atRisk().daysLeft()).isEqualTo(1);
+        // Still held, so still shown as reached.
+        assertThat(view(twoDaysIn, Rank.BRONZE).state()).isEqualTo("reached");
+    }
+
+    @Test
+    void noRiskWhileTheNewestDayQualifies() {
+        RanksResponse steady =
+                response(Rank.BRONZE, days(14, Rank.BRONZE, 0, null), List.of(), aBronzePerson());
+        // Recovered today after five days below.
+        List<Optional<Rank>> recovered = new ArrayList<>(days(1, Rank.BRONZE, 5, Rank.IRON));
+        recovered.addAll(days(8, Rank.BRONZE, 0, null));
+
+        assertThat(steady.atRisk()).isNull();
+        assertThat(response(Rank.BRONZE, recovered, List.of(), aBronzePerson()).atRisk()).isNull();
+    }
+
+    @Test
+    void historyIsNewestFirst() {
+        // The repository hands the rows over newest first; the response keeps that order.
+        List<HistoryEntry> stored =
+                List.of(
+                        new HistoryEntry(
+                                SINCE.plusDays(40), Optional.of(Rank.BRONZE), Change.EARNED, true),
+                        new HistoryEntry(
+                                SINCE.plusDays(20), Optional.of(Rank.IRON), Change.DROPPED, false),
+                        new HistoryEntry(SINCE, Optional.of(Rank.BRONZE), Change.STARTED, false));
+
+        RanksResponse response = response(Rank.BRONZE, List.of(), stored, aBronzePerson());
+
+        assertThat(response.history())
+                .containsExactly(
+                        new RankHistoryEntry(SINCE.plusDays(40), "bronze", "earned", true),
+                        new RankHistoryEntry(SINCE.plusDays(20), "iron", "dropped", false),
+                        new RankHistoryEntry(SINCE, "bronze", "started", false));
+    }
+}

@@ -1,6 +1,7 @@
 package com.rankedfinance.ranks;
 
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -101,6 +102,11 @@ public final class RankRules {
 
     public String name(Rank rank) {
         return definitions.get(rank).name();
+    }
+
+    /** A rank's own numbers as stored, such as {@code emergencyFund -> 1000.00}. Read-only. */
+    public Map<String, String> params(Rank rank) {
+        return Collections.unmodifiableMap(definitions.get(rank).params());
     }
 
     private BigDecimal decimal(Rank rank, String param) {
