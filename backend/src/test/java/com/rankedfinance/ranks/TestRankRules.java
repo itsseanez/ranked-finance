@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.ToIntFunction;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -13,6 +14,21 @@ final class TestRankRules {
     private TestRankRules() {}
 
     static RankRules shipped() {
+        return build(node -> node.get("earnDays").asInt(), node -> node.get("dropDays").asInt());
+    }
+
+    /**
+     * The shipped rules with other day counts, for buffer tests that must not lean on 14. A
+     * ToIntFunction is a function that returns an int, like {@code (rank) => number} in JS.
+     */
+    static RankRules withDays(ToIntFunction<Rank> earnDays, ToIntFunction<Rank> dropDays) {
+        return build(
+                node -> earnDays.applyAsInt(Rank.of(node.get("key").asString())),
+                node -> dropDays.applyAsInt(Rank.of(node.get("key").asString())));
+    }
+
+    private static RankRules build(
+            ToIntFunction<JsonNode> earnDays, ToIntFunction<JsonNode> dropDays) {
         Map<Rank, RankRules.Definition> rows = new EnumMap<>(Rank.class);
         for (JsonNode rank : read()) {
             Map<String, String> params = new LinkedHashMap<>();
@@ -21,8 +37,8 @@ final class TestRankRules {
                     Rank.of(rank.get("key").asString()),
                     new RankRules.Definition(
                             rank.get("name").asString(),
-                            rank.get("earnDays").asInt(),
-                            rank.get("dropDays").asInt(),
+                            earnDays.applyAsInt(rank),
+                            dropDays.applyAsInt(rank),
                             params));
         }
         return new RankRules(rows);
