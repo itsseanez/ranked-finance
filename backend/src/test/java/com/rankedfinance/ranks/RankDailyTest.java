@@ -14,7 +14,6 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.common.UserWriteLock;
-import com.rankedfinance.networth.SnapshotFill;
 import com.rankedfinance.ranks.RankRepository.Change;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
@@ -22,11 +21,13 @@ import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,7 +53,6 @@ import org.springframework.transaction.annotation.Transactional;
     RankRepository.class,
     RankFactsService.class,
     RankFactsRepository.class,
-    SnapshotFill.class,
     RankDefinitions.class,
     MonthlyTotalsRepository.class,
     AccountRepository.class,
@@ -73,6 +73,7 @@ class RankDailyTest {
 
     @Autowired RankDaily daily;
     @Autowired RankRepository ranks;
+    @Autowired MonthlyTotalsRepository monthlyTotals;
     @Autowired AccountRepository accounts;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
@@ -169,6 +170,28 @@ class RankDailyTest {
                 .param("u", owner)
                 .query(String.class)
                 .list();
+    }
+
+    /** 500.00 of groceries in each of the two full months before the test's first day. */
+    private void spendingHistory(UUID accountId) {
+        for (LocalDate date : List.of(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 8, 10))) {
+            UUID id = UUID.randomUUID();
+            jdbc.sql(
+                            """
+                            insert into transactions (id, user_id, account_id,
+                              provider_transaction_id, date, amount, currency, pending,
+                              description, category_id)
+                            values (:id, :u, :a, :p, :date, -500.00, 'USD', false, 'x',
+                              (select id from categories where key = 'food.groceries'))
+                            """)
+                    .param("id", id)
+                    .param("u", owner)
+                    .param("a", accountId)
+                    .param("p", id.toString())
+                    .param("date", date)
+                    .update();
+        }
+        monthlyTotals.recompute(owner, Set.of(YearMonth.of(2026, 7), YearMonth.of(2026, 8)));
     }
 
     private void balance(UUID accountId, int day, String amount) {
@@ -283,12 +306,13 @@ class RankDailyTest {
     }
 
     @Test
-    void missedDaysWithNoSnapshotRowsUseTheLastBalance() {
+    void aGapWithNoSnapshotRowsStillStoresEveryDay() {
         balance(savings(true), 1, "1500.00");
         evaluateOn(1);
         assertThat(held()).contains(Rank.SILVER);
 
-        // Down for days 2 to 6, and the snapshot fill never ran for them either.
+        // Down for days 2 to 6, and the snapshot fill never ran for them or for today either:
+        // the missed days repeat day 1, and today reads the latest balance.
         evaluateOn(7);
 
         assertThat(days().values()).hasSize(7).containsOnly("silver");
@@ -414,50 +438,91 @@ class RankDailyTest {
         assertThat(ranks.latestDay(owner)).contains(LocalDate.of(2026, 12, 6));
     }
 
+    // After downtime the transactions for the missed days may not have synced yet, so those days
+    // can't be judged. They repeat the last stored day; only today is worked out from the numbers.
     @Test
-    void missedDaysAreEvaluatedBeforeTheBufferRuns() {
+    void missedDaysRepeatTheLastStoredDay() {
         UUID savings = savings(true);
-        UUID card = card();
-        balances(card, 1, 7, "300.00");
-        balance(savings, 1, "500.00");
+        spendingHistory(savings); // 500.00 a month, so Gold asks for 1,500.00
+        balance(savings, 1, "1500.00");
         evaluateOn(1);
+        assertThat(held()).contains(Rank.GOLD);
 
-        // The app is down for days 2 to 6; the snapshot fill has written each day's balance.
-        balance(savings, 2, "500.00");
-        balances(savings, 3, 5, "1500.00");
-        balance(savings, 6, "400.00");
-        balance(savings, 7, "1500.00");
-        evaluateOn(7);
+        // Down for days 2 to 20. The balances written for those days would be Iron's.
+        balances(savings, 2, 21, "400.00");
+        evaluateOn(21);
 
-        assertThat(days())
+        Map<LocalDate, String> expected = new LinkedHashMap<>();
+        for (int d = 1; d <= 20; d++) {
+            expected.put(day(d), "gold");
+        }
+        expected.put(day(21), "iron"); // today is evaluated for real
+        assertThat(days()).isEqualTo(expected);
+        // Nothing is dated in the gap. Today's own numbers are below Silver, which drops at once,
+        // so the one change is dated today.
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(21)));
+        assertThat(history())
                 .containsExactly(
-                        Map.entry(day(1), "iron"),
-                        Map.entry(day(2), "iron"),
-                        Map.entry(day(3), "bronze"),
-                        Map.entry(day(4), "bronze"),
-                        Map.entry(day(5), "bronze"),
-                        Map.entry(day(6), "iron"),
-                        Map.entry(day(7), "bronze"));
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.IRON), day(1)));
-        assertThat(history()).hasSize(1);
+                        new HistoryEntry(day(21), Optional.of(Rank.BRONZE), Change.DROPPED, false),
+                        new HistoryEntry(day(1), Optional.of(Rank.GOLD), Change.STARTED, false));
     }
 
     @Test
-    void aRankEarnedDuringAGapIsDatedOnItsTrueDay() {
+    void missedDaysNeverEarnARank() {
+        UUID savings = savings(true);
+        UUID card = card();
+        balances(card, 0, 33, "300.00");
+        balance(savings, 0, "500.00");
+        evaluateOn(0);
+
+        // Down for days 1 to 19, with Bronze's balance on every one of them.
+        balances(savings, 1, 33, "1500.00");
+        evaluateOn(20);
+
+        assertThat(days().values()).startsWith("iron").endsWith("iron", "bronze").hasSize(21);
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.IRON), day(0)));
+        assertThat(history()).hasSize(1);
+
+        // Day 20 was the first day that counted, so Bronze arrives on day 33.
+        for (int d = 21; d <= 32; d++) {
+            evaluateOn(d);
+        }
+        assertThat(held()).contains(Rank.IRON);
+        evaluateOn(33);
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(33)));
+    }
+
+    @Test
+    void aStreakStoredBeforeAGapCarriesThroughIt() {
         UUID savings = savings(true);
         UUID card = card();
         balances(card, 0, 20, "300.00");
         balance(savings, 0, "500.00");
         evaluateOn(0);
-
         balances(savings, 1, 20, "1500.00");
+        evaluateOn(1); // the last stored day is Bronze's first
+
         evaluateOn(20);
 
+        // Days 2 to 19 repeat day 1, so the fourteenth Bronze day is day 14, and it is dated there.
         assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(14)));
         assertThat(history().getFirst())
                 .isEqualTo(
                         new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.EARNED, false));
         assertThat(history()).hasSize(2);
+    }
+
+    @Test
+    void aDayInGraceIsRepeatedWithItsGrace() {
+        balance(savings(true), 0, "1500.00");
+        evaluateOn(0);
+        balance(loanWithNoApr(), 1, "9000.00");
+        evaluateOn(1);
+
+        evaluateOn(5);
+
+        assertThat(graceDays()).hasSize(5).containsOnly("silver");
+        assertThat(held()).contains(Rank.SILVER);
     }
 
     @Test
@@ -550,7 +615,7 @@ class RankDailyTest {
         balances(savings, 21, 40, "400.00"); // 14 days below: Iron again on day 34
         for (int d = 0; d <= 40; d++) {
             if (d >= 5 && d <= 9 || d == 33 || d == 34) {
-                continue; // the app was down; the next run catches up
+                continue; // the app was down; the balances didn't change, so repeating is right
             }
             evaluateOn(d);
         }
