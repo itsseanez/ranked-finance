@@ -30,7 +30,9 @@
     "earnDays": 14,
     "dropDays": 14,
     "params": {
-      "spendingMonths": 3
+      "spendingMonths": 3,
+      "medianMonths": 6,
+      "minMonths": 2
     }
   },
   {

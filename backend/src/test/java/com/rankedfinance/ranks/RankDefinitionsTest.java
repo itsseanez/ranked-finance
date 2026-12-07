@@ -129,6 +129,8 @@ class RankDefinitionsTest {
         assertThat(rules.netWorth(Rank.MASTER)).isEqualByComparingTo(new BigDecimal("250000.00"));
         assertThat(rules.spendingMultiple()).isEqualTo(25);
         assertThat(rules.spendingMonths()).isEqualTo(3);
+        assertThat(rules.medianMonths()).isEqualTo(6);
+        assertThat(rules.minMonths()).isEqualTo(2);
         assertThat(rules.coverBelowApr()).isEqualByComparingTo(new BigDecimal("5.000"));
         assertThat(rules.investedShare()).isEqualByComparingTo(new BigDecimal("0.15"));
         assertThat(rules.windowDays()).isEqualTo(90);

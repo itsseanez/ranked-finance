@@ -301,11 +301,12 @@ class RankFactsServiceTest {
                         YearMonth.of(2026, 11),
                         YearMonth.of(2026, 12)));
 
-        // Dec 6 reads Sep, Oct, Nov: 1,000 / 2,300 / 3,000.
+        // Dec 6 reads every complete month the data covers, up to six: Aug, Sep, Oct, Nov are
+        // 500 / 1,000 / 2,300 / 3,000, so the median is the mean of the middle two.
         RankFacts december = facts.factsFor(owner, TODAY);
-        assertThat(december.monthlySpending().orElseThrow()).isEqualByComparingTo("2300.00");
+        assertThat(december.monthlySpending().orElseThrow()).isEqualByComparingTo("1650.00");
         assertThat(december.monthlySpendingWithoutDebtPayments().orElseThrow())
-                .isEqualByComparingTo("2000.00");
+                .isEqualByComparingTo("1500.00");
 
         // Nov 15 reads Aug, Sep, Oct: 500 / 1,000 / 2,300.
         RankFacts november = facts.factsFor(owner, LocalDate.of(2026, 11, 15));
@@ -313,6 +314,32 @@ class RankFactsServiceTest {
 
         // Sep 20 has one full month behind it, which is not enough for a median.
         assertThat(facts.factsFor(owner, LocalDate.of(2026, 9, 20)).monthlySpending()).isEmpty();
+    }
+
+    @Test
+    void theMedianReadsTheLatestSixMonths() {
+        UUID checking = account(AccountKind.CASH, TODAY, "20000.00");
+        set(checking, "emergency_fund", true);
+        // A seventh, older month the median must not read.
+        spend(checking, LocalDate.of(2026, 5, 1), "-9000.00", "food.groceries");
+        String[] oldestFirst = {"1000", "1000", "1000", "3000", "3000", "3000"};
+        Set<YearMonth> months = new java.util.HashSet<>(Set.of(YearMonth.of(2026, 5)));
+        for (int i = 0; i < oldestFirst.length; i++) {
+            YearMonth month = YearMonth.of(2026, 6 + i);
+            spend(checking, month.atDay(10), "-" + oldestFirst[i] + ".00", "food.groceries");
+            months.add(month);
+        }
+        monthlyTotals.recompute(owner, months);
+
+        RankFacts today = facts.factsFor(owner, TODAY);
+
+        assertThat(today.monthlySpending().orElseThrow()).isEqualByComparingTo("2000.00");
+        RankResult.Status gold =
+                RankEvaluator.evaluate(today, definitions.rules()).statuses().get(Rank.GOLD);
+        assertThat(gold.progress())
+                .isEqualTo(
+                        new RankResult.Target(
+                                new BigDecimal("20000.00"), new BigDecimal("6000.00")));
     }
 
     @Test
@@ -335,6 +362,8 @@ class RankFactsServiceTest {
     }
 
     // A replay loads its whole range at once; each day must still read only its own numbers.
+    // The range crosses a month boundary, and there are more months of spending than the median
+    // reads, so a preload that reaches back too few months gives a wrong median.
     @Test
     void aRangeOfDaysGivesEachDayTheFactsItHasAlone() {
         UUID checking = account(AccountKind.CASH, "USD");
@@ -342,8 +371,8 @@ class RankFactsServiceTest {
         UUID k401 = account(AccountKind.RETIREMENT, "USD");
         set(k401, "monthly_contribution", new BigDecimal("600.00"));
         UUID card = debt(DebtType.CARD, "24.000", TODAY.minusDays(3), "250.00");
-        LocalDate from = TODAY.minusDays(4);
-        for (int i = 0; i <= 4; i++) {
+        LocalDate from = TODAY.minusDays(8); // Nov 28
+        for (int i = 0; i <= 8; i++) {
             snapshot(checking, from.plusDays(i), (900 + 50 * i) + ".00");
         }
         snapshot(k401, from.plusDays(2), "7000.00");
@@ -351,9 +380,14 @@ class RankFactsServiceTest {
         spend(checking, from.minusDays(89), "1000.00", "income.paycheck"); // only day one's window
         spend(checking, from.plusDays(1), "2000.00", "income.paycheck");
         spend(checking, from.plusDays(3), "-400.00", "transfer.investment");
-        spend(checking, LocalDate.of(2026, 10, 10), "-2000.00", "food.groceries");
-        spend(checking, LocalDate.of(2026, 11, 10), "-3000.00", "food.groceries");
-        monthlyTotals.recompute(owner, Set.of(YearMonth.of(2026, 10), YearMonth.of(2026, 11)));
+        // May to November: 100, 200 … 700. Seven months, one more than the median reads.
+        Set<YearMonth> months = new java.util.HashSet<>();
+        for (int i = 0; i < 7; i++) {
+            YearMonth month = YearMonth.of(2026, 5 + i);
+            spend(checking, month.atDay(1), "-" + (100 * (i + 1)) + ".00", "food.groceries");
+            months.add(month);
+        }
+        monthlyTotals.recompute(owner, months);
 
         RankFactsService.Context range = facts.context(owner, TODAY, from, TODAY);
 
@@ -362,10 +396,15 @@ class RankFactsServiceTest {
                     .as("%s", day)
                     .isEqualTo(facts.factsFor(owner, day));
         }
+        // Nov 28 reads May to October; Dec 6 reads June to November.
+        assertThat(facts.factsFor(range, from).monthlySpending().orElseThrow())
+                .isEqualByComparingTo("350.00");
+        assertThat(facts.factsFor(range, TODAY).monthlySpending().orElseThrow())
+                .isEqualByComparingTo("450.00");
         assertThat(facts.factsFor(range, from).income()).isEqualByComparingTo("1000.00");
         assertThat(facts.factsFor(range, TODAY).income()).isEqualByComparingTo("2000.00");
         assertThat(facts.factsFor(range, TODAY).invested()).isEqualByComparingTo("2200.00");
         assertThat(facts.factsFor(range, from).emergencyFund()).isEqualByComparingTo("900.00");
-        assertThat(facts.factsFor(range, TODAY).emergencyFund()).isEqualByComparingTo("1100.00");
+        assertThat(facts.factsFor(range, TODAY).emergencyFund()).isEqualByComparingTo("1300.00");
     }
 }

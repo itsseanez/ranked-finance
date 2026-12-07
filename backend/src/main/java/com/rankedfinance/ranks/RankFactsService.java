@@ -88,8 +88,9 @@ public class RankFactsService {
      */
     Context context(UUID userId, LocalDate today, LocalDate from, LocalDate to) {
         RankRules rules = definitions.rules();
-        // The oldest day reads the months just before it; the newest reads up to last month.
-        YearMonth firstMonth = YearMonth.from(from).minusMonths(rules.spendingMonths());
+        // The oldest day reads as many months before it as the median does; the newest reads up
+        // to last month.
+        YearMonth firstMonth = YearMonth.from(from).minusMonths(rules.medianMonths());
         YearMonth lastMonth = YearMonth.from(to).minusMonths(1);
         // The oldest day's income window starts this far back.
         LocalDate firstWindowDay = windowStart(from, rules);
@@ -168,7 +169,7 @@ public class RankFactsService {
                 SpendingMonths.eligible(
                         YearMonth.from(date),
                         context.earliestTransaction().orElse(null),
-                        rules.spendingMonths());
+                        rules.medianMonths());
         LocalDate windowStart = windowStart(date, rules);
         // Seen transfers in the window, plus the entered contributions for the window's length.
         BigDecimal invested =
@@ -234,7 +235,8 @@ public class RankFactsService {
                 months.stream()
                         .map(month -> context.monthlyTotals().getOrDefault(month, List.of()))
                         .map(totals -> SpendingMonths.spending(totals, withoutKeys))
-                        .toList());
+                        .toList(),
+                context.rules().minMonths());
     }
 
     private static BigDecimal zero() {

@@ -182,11 +182,17 @@ class RankServiceTest {
         RanksResponse unknown = response(Rank.SILVER, aSilverPerson());
 
         assertThat(view(known, Rank.GOLD).params())
-                .isEqualTo(Map.of("spendingMonths", "3", "target", "7037.01"));
+                .isEqualTo(
+                        Map.of(
+                                "spendingMonths", "3",
+                                "medianMonths", "6",
+                                "minMonths", "2",
+                                "target", "7037.01"));
         assertThat(view(known, Rank.GOLD).progress()).isEqualTo(target("1000.00", "7037.01", 14));
         assertThat(view(known, Rank.GOLD).lockedReason()).isNull();
 
-        assertThat(view(unknown, Rank.GOLD).params()).isEqualTo(Map.of("spendingMonths", "3"));
+        assertThat(view(unknown, Rank.GOLD).params())
+                .isEqualTo(Map.of("spendingMonths", "3", "medianMonths", "6", "minMonths", "2"));
         assertThat(view(unknown, Rank.GOLD).progress()).isEqualTo(NONE);
         assertThat(view(unknown, Rank.GOLD).lockedReason()).isEqualTo("needs_spending_history");
     }

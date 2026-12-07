@@ -18,6 +18,8 @@ public final class RankRules {
     private final BigDecimal emergencyFund;
     private final BigDecimal maxApr;
     private final int spendingMonths;
+    private final int medianMonths;
+    private final int minMonths;
     private final BigDecimal coverBelowApr;
     private final BigDecimal investedShare;
     private final int windowDays;
@@ -39,6 +41,8 @@ public final class RankRules {
         this.emergencyFund = decimal(Rank.BRONZE, "emergencyFund");
         this.maxApr = decimal(Rank.SILVER, "maxApr");
         this.spendingMonths = integer(Rank.GOLD, "spendingMonths");
+        this.medianMonths = integer(Rank.GOLD, "medianMonths");
+        this.minMonths = integer(Rank.GOLD, "minMonths");
         this.coverBelowApr = decimal(Rank.PLATINUM, "coverBelowApr");
         this.investedShare = decimal(Rank.PLATINUM, "investedShare");
         this.windowDays = integer(Rank.PLATINUM, "windowDays");
@@ -56,8 +60,19 @@ public final class RankRules {
         return maxApr;
     }
 
+    /** Gold's multiplier: the emergency fund must cover this many months of spending. */
     public int spendingMonths() {
         return spendingMonths;
+    }
+
+    /** The most complete months the "monthly spending" median reads. */
+    public int medianMonths() {
+        return medianMonths;
+    }
+
+    /** The fewest complete months that make a median; with fewer, spending is unknown. */
+    public int minMonths() {
+        return minMonths;
     }
 
     public BigDecimal coverBelowApr() {

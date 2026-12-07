@@ -43,9 +43,12 @@ public final class SpendingMonths {
         return months;
     }
 
-    /** Empty with fewer than 2 months; for an even count the mean of the middle two. */
-    public static Optional<BigDecimal> median(List<BigDecimal> monthly) {
-        if (monthly.size() < 2) {
+    /**
+     * Empty with fewer than {@code minMonths} months (or none); for an even count the mean of the
+     * middle two.
+     */
+    public static Optional<BigDecimal> median(List<BigDecimal> monthly, int minMonths) {
+        if (monthly.isEmpty() || monthly.size() < minMonths) {
             return Optional.empty();
         }
         List<BigDecimal> sorted = monthly.stream().sorted().toList();

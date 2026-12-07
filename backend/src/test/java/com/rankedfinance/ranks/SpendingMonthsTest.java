@@ -16,6 +16,9 @@ class SpendingMonthsTest {
 
     static final YearMonth CURRENT = YearMonth.of(2026, 12);
 
+    /** The fewest months that make a median, from the shipped data (2). */
+    static final int MIN = TestRankRules.shipped().minMonths();
+
     private static BigDecimal d(String s) {
         return new BigDecimal(s);
     }
@@ -64,26 +67,37 @@ class SpendingMonthsTest {
     void medianOfSixIsTheMeanOfTheMiddleTwo() {
         Optional<BigDecimal> median =
                 SpendingMonths.median(
-                        List.of(d("1000"), d("1200"), d("1400"), d("1600"), d("9000"), d("1100")));
+                        List.of(d("1000"), d("1200"), d("1400"), d("1600"), d("9000"), d("1100")),
+                        MIN);
         assertThat(median).contains(d("1300.00"));
         assertThat(median.get().scale()).isEqualTo(2);
     }
 
     @Test
     void medianOfAnOddCountIsTheMiddleValue() {
-        assertThat(SpendingMonths.median(List.of(d("300"), d("100"), d("200"))))
+        assertThat(SpendingMonths.median(List.of(d("300"), d("100"), d("200")), MIN))
                 .contains(d("200.00"));
     }
 
     @Test
     void medianRoundsHalfUpToCents() {
-        assertThat(SpendingMonths.median(List.of(d("0.01"), d("0.02")))).contains(d("0.02"));
+        assertThat(SpendingMonths.median(List.of(d("0.01"), d("0.02")), MIN)).contains(d("0.02"));
     }
 
     @Test
     void oneMonthIsNotEnough() {
-        assertThat(SpendingMonths.median(List.of(d("1000")))).isEmpty();
-        assertThat(SpendingMonths.median(List.of())).isEmpty();
+        assertThat(SpendingMonths.median(List.of(d("1000")), MIN)).isEmpty();
+        assertThat(SpendingMonths.median(List.of(), MIN)).isEmpty();
+    }
+
+    @Test
+    void theFewestMonthsIsData() {
+        List<BigDecimal> two = List.of(d("1000"), d("2000"));
+        assertThat(SpendingMonths.median(two, 2)).contains(d("1500.00"));
+        assertThat(SpendingMonths.median(two, 3)).isEmpty();
+        assertThat(SpendingMonths.median(List.of(d("1000")), 1)).contains(d("1000.00"));
+        // No months is never a median, whatever the data says.
+        assertThat(SpendingMonths.median(List.of(), 0)).isEmpty();
     }
 
     @Test
