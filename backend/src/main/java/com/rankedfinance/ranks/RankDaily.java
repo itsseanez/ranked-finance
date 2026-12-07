@@ -7,7 +7,9 @@ import com.rankedfinance.ranks.RankRepository.State;
 import com.rankedfinance.user.UserRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -119,19 +121,23 @@ public class RankDaily {
     }
 
     /**
-     * Builds the rank rows for a date range, for a user with none: the same steps as {@link
-     * #evaluate}, with each history row dated on the day the change happened. Throws when the user
-     * already has rank rows.
+     * Builds the rank rows for a date range, for a user who has never had a rank: the same steps as
+     * {@link #evaluate}, with each history row dated on the day the change happened. Throws when
+     * the user has a rank or a history, or a stored day outside the range.
+     *
+     * <p>Stored days inside the range are allowed and written again. Without a rank they can only
+     * be days that qualified for nothing, which the daily job stores before the first account.
      */
     public void replay(UUID userId, LocalDate from, LocalDate to) {
         transaction.executeWithoutResult(
                 status -> {
                     userWriteLock.lock(userId);
-                    if (ranks.latestDay(userId).isPresent()
-                            || ranks.state(userId).isPresent()
-                            || !ranks.history(userId, 1).isEmpty()) {
+                    if (ranks.state(userId).isPresent()
+                            || !ranks.history(userId, 1).isEmpty()
+                            || ranks.hasDayOutside(userId, from, to)) {
                         // A fixed message: nothing about the user is echoed.
-                        throw new IllegalStateException("Replay needs a user with no rank rows.");
+                        throw new IllegalStateException(
+                                "Replay needs a user who has never had a rank.");
                     }
                     advance(userId, today(userId), from, to);
                 });
@@ -146,10 +152,13 @@ public class RankDaily {
         RankRules rules = context.rules();
         // datesUntil leaves out its end, like a JS range helper, so add a day to include it.
         List<LocalDate> dates = from.datesUntil(to.plusDays(1)).toList();
+        // A LinkedHashMap keeps the days in the order they were added, oldest first.
+        Map<LocalDate, Optional<Rank>> qualifying = new LinkedHashMap<>();
         for (LocalDate date : dates) {
             RankResult result = RankEvaluator.evaluate(facts.factsFor(context, date), rules);
-            ranks.upsertDay(userId, date, result.qualifying());
+            qualifying.put(date, result.qualifying());
         }
+        ranks.upsertDays(userId, qualifying);
 
         // The buffer never reads more than its longest count, so the newest day needs that many
         // rows and each older new day needs one more.

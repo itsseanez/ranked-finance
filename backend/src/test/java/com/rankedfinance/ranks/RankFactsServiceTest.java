@@ -333,4 +333,39 @@ class RankFactsServiceTest {
         assertThat(yesterday.income()).isEqualByComparingTo("3000.00");
         assertThat(yesterday.invested()).isEqualByComparingTo("0.00");
     }
+
+    // A replay loads its whole range at once; each day must still read only its own numbers.
+    @Test
+    void aRangeOfDaysGivesEachDayTheFactsItHasAlone() {
+        UUID checking = account(AccountKind.CASH, "USD");
+        set(checking, "emergency_fund", true);
+        UUID k401 = account(AccountKind.RETIREMENT, "USD");
+        set(k401, "monthly_contribution", new BigDecimal("600.00"));
+        UUID card = debt(DebtType.CARD, "24.000", TODAY.minusDays(3), "250.00");
+        LocalDate from = TODAY.minusDays(4);
+        for (int i = 0; i <= 4; i++) {
+            snapshot(checking, from.plusDays(i), (900 + 50 * i) + ".00");
+        }
+        snapshot(k401, from.plusDays(2), "7000.00");
+        snapshot(card, TODAY.minusDays(1), "0.00");
+        spend(checking, from.minusDays(89), "1000.00", "income.paycheck"); // only day one's window
+        spend(checking, from.plusDays(1), "2000.00", "income.paycheck");
+        spend(checking, from.plusDays(3), "-400.00", "transfer.investment");
+        spend(checking, LocalDate.of(2026, 10, 10), "-2000.00", "food.groceries");
+        spend(checking, LocalDate.of(2026, 11, 10), "-3000.00", "food.groceries");
+        monthlyTotals.recompute(owner, Set.of(YearMonth.of(2026, 10), YearMonth.of(2026, 11)));
+
+        RankFactsService.Context range = facts.context(owner, TODAY, from, TODAY);
+
+        for (LocalDate day : from.datesUntil(TODAY.plusDays(1)).toList()) {
+            assertThat(facts.factsFor(range, day))
+                    .as("%s", day)
+                    .isEqualTo(facts.factsFor(owner, day));
+        }
+        assertThat(facts.factsFor(range, from).income()).isEqualByComparingTo("1000.00");
+        assertThat(facts.factsFor(range, TODAY).income()).isEqualByComparingTo("2000.00");
+        assertThat(facts.factsFor(range, TODAY).invested()).isEqualByComparingTo("2200.00");
+        assertThat(facts.factsFor(range, from).emergencyFund()).isEqualByComparingTo("900.00");
+        assertThat(facts.factsFor(range, TODAY).emergencyFund()).isEqualByComparingTo("1100.00");
+    }
 }

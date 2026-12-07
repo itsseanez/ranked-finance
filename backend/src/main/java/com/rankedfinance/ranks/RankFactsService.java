@@ -10,6 +10,7 @@ import com.rankedfinance.networth.NetWorthMath;
 import com.rankedfinance.ranks.RankFacts.Debt;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -34,8 +36,10 @@ import org.springframework.stereotype.Service;
 public class RankFactsService {
 
     /**
-     * What stays the same across a run of days, loaded once so a replay doesn't ask again for each
-     * day: the accounts, the rules, and the monthly totals every day in the range can need.
+     * Everything a run of days reads, loaded once so a replay over years asks the database a fixed
+     * number of times, not once per day: the accounts, the rules, the monthly totals every day in
+     * the range can need, each day's balances, and each day's income and money invested (reaching
+     * back one window before the first day).
      */
     record Context(
             UUID userId,
@@ -44,7 +48,11 @@ public class RankFactsService {
             List<Account> accounts,
             RankRules rules,
             Optional<LocalDate> earliestTransaction,
-            Map<YearMonth, List<MonthTotal>> monthlyTotals) {}
+            Map<YearMonth, List<MonthTotal>> monthlyTotals,
+            Map<LocalDate, Map<UUID, BigDecimal>> balancesByDay,
+            NavigableMap<LocalDate, BigDecimal> incomeByDay,
+            NavigableMap<LocalDate, BigDecimal> investedByDay,
+            BigDecimal monthlyContributions) {}
 
     private final RankFactsRepository repository;
     private final RankDefinitions definitions;
@@ -83,6 +91,8 @@ public class RankFactsService {
         // The oldest day reads the months just before it; the newest reads up to last month.
         YearMonth firstMonth = YearMonth.from(from).minusMonths(rules.spendingMonths());
         YearMonth lastMonth = YearMonth.from(to).minusMonths(1);
+        // The oldest day's income window starts this far back.
+        LocalDate firstWindowDay = windowStart(from, rules);
         return new Context(
                 userId,
                 today,
@@ -90,14 +100,17 @@ public class RankFactsService {
                 accounts.findAll(userId),
                 rules,
                 repository.earliestTransaction(userId),
-                monthlyTotals.forMonths(userId, firstMonth, lastMonth));
+                monthlyTotals.forMonths(userId, firstMonth, lastMonth),
+                repository.balancesByDay(userId, from, to),
+                repository.incomeByDay(userId, firstWindowDay, to),
+                repository.investedByDay(userId, firstWindowDay, to),
+                repository.monthlyContributions(userId));
     }
 
     /** One day's facts; {@code date} must be inside the range the context was loaded for. */
     RankFacts factsFor(Context context, LocalDate date) {
-        UUID userId = context.userId();
         RankRules rules = context.rules();
-        Map<UUID, BigDecimal> onTheDay = repository.balancesOn(userId, date);
+        Map<UUID, BigDecimal> onTheDay = context.balancesByDay().getOrDefault(date, Map.of());
         boolean isToday = date.equals(context.today());
 
         boolean hasCountedAccount = false;
@@ -156,7 +169,11 @@ public class RankFactsService {
                         YearMonth.from(date),
                         context.earliestTransaction().orElse(null),
                         rules.spendingMonths());
-        LocalDate windowStart = date.minusDays(rules.windowDays() - 1L);
+        LocalDate windowStart = windowStart(date, rules);
+        // Seen transfers in the window, plus the entered contributions for the window's length.
+        BigDecimal invested =
+                total(context.investedByDay(), windowStart, date)
+                        .add(entered(context.monthlyContributions(), rules.windowDays()));
 
         return new RankFacts(
                 hasCountedAccount,
@@ -166,10 +183,33 @@ public class RankFactsService {
                 debts,
                 medianSpending(context, months, Set.of()),
                 medianSpending(context, months, SpendingMonths.DEBT_PAYMENT_KEYS),
-                repository.income(userId, windowStart, date),
-                repository.invested(userId, windowStart, date),
+                total(context.incomeByDay(), windowStart, date),
+                invested,
                 netWorth,
                 investedAssets);
+    }
+
+    /** The window ends on {@code date} and counts both ends. */
+    private static LocalDate windowStart(LocalDate date, RankRules rules) {
+        return date.minusDays(rules.windowDays() - 1L);
+    }
+
+    /** The sum of the days from {@code from} through {@code to}; zero when there are none. */
+    private static BigDecimal total(
+            NavigableMap<LocalDate, BigDecimal> byDay, LocalDate from, LocalDate to) {
+        // subMap is a view of the keys in that span (both ends included here), like filtering a
+        // sorted array by a range without copying it.
+        return byDay.subMap(from, true, to, true).values().stream().reduce(zero(), BigDecimal::add);
+    }
+
+    /**
+     * Entered monthly contributions over a window of {@code days}: the monthly amount times the
+     * days over 30 (months to two places).
+     */
+    static BigDecimal entered(BigDecimal monthly, int days) {
+        BigDecimal months =
+                BigDecimal.valueOf(days).divide(BigDecimal.valueOf(30), 2, RoundingMode.HALF_UP);
+        return monthly.multiply(months).setScale(2, RoundingMode.HALF_UP);
     }
 
     private static Debt debt(Account account, BigDecimal balance) {

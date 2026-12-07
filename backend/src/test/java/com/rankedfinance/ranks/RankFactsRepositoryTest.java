@@ -13,6 +13,8 @@ import com.rankedfinance.categories.StarterData;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -149,7 +151,7 @@ class RankFactsRepositoryTest {
         add(checking, "-50.00", "food.groceries");
         add(checking, LocalDate.of(2026, 9, 7), "999.00", "income.paycheck", false, owner);
 
-        assertThat(facts.income(owner, FROM, TO)).isEqualByComparingTo("3000.00");
+        assertThat(income(owner, FROM, TO)).isEqualByComparingTo("3000.00");
     }
 
     @Test
@@ -161,7 +163,7 @@ class RankFactsRepositoryTest {
                 .param("id", line)
                 .update();
 
-        assertThat(facts.income(owner, FROM, TO)).isEqualByComparingTo("600.00");
+        assertThat(income(owner, FROM, TO)).isEqualByComparingTo("600.00");
     }
 
     @Test
@@ -169,7 +171,7 @@ class RankFactsRepositoryTest {
         add(checking, "3000.00", "income.paycheck");
         add(checking, DAY, "500.00", "income.paycheck", true, owner);
 
-        assertThat(facts.income(owner, FROM, TO)).isEqualByComparingTo("3000.00");
+        assertThat(income(owner, FROM, TO)).isEqualByComparingTo("3000.00");
     }
 
     @Test
@@ -182,7 +184,7 @@ class RankFactsRepositoryTest {
         add(checking, DAY, "-90.00", "transfer.investment", true, owner);
         add(checking, "-70.00", "transfer.between_accounts");
 
-        assertThat(facts.invested(owner, FROM, TO)).isEqualByComparingTo("700.00");
+        assertThat(invested(owner, FROM, TO)).isEqualByComparingTo("700.00");
     }
 
     @Test
@@ -193,7 +195,7 @@ class RankFactsRepositoryTest {
         UUID in = add(k401, "500.00", "transfer.investment");
         pair(out, in);
 
-        assertThat(facts.invested(owner, FROM, TO)).isEqualByComparingTo("1800.00");
+        assertThat(invested(owner, FROM, TO)).isEqualByComparingTo("1800.00");
     }
 
     @Test
@@ -202,7 +204,24 @@ class RankFactsRepositoryTest {
         contribution(k401, "600.00");
 
         // 45 days = 1.50 months
-        assertThat(facts.invested(owner, TO.minusDays(44), TO)).isEqualByComparingTo("900.00");
+        assertThat(invested(owner, TO.minusDays(44), TO)).isEqualByComparingTo("900.00");
+    }
+
+    @Test
+    void incomeAndInvestedAreKeptByDay() {
+        add(checking, FROM, "1000.00", "income.paycheck", false, owner);
+        add(checking, DAY, "2000.00", "income.paycheck", false, owner);
+        add(checking, DAY, "500.00", "income.paycheck", false, owner);
+        add(checking, TO, "-300.00", "transfer.investment", false, owner);
+        add(checking, TO.plusDays(1), "9.00", "income.paycheck", false, owner);
+        add(checking, TO.plusDays(1), "-9.00", "transfer.investment", false, owner);
+
+        assertThat(facts.incomeByDay(owner, FROM, TO))
+                .containsExactly(
+                        Map.entry(FROM, new BigDecimal("1000.00")),
+                        Map.entry(DAY, new BigDecimal("2500.00")));
+        assertThat(facts.investedByDay(owner, FROM, TO))
+                .containsExactly(Map.entry(TO, new BigDecimal("300.00")));
     }
 
     @Test
@@ -231,8 +250,8 @@ class RankFactsRepositoryTest {
                 .param("id", checking)
                 .update();
 
-        assertThat(facts.invested(owner, FROM, TO)).isEqualByComparingTo("0.00");
-        assertThat(facts.income(owner, FROM, TO)).isEqualByComparingTo("0.00");
+        assertThat(invested(owner, FROM, TO)).isEqualByComparingTo("0.00");
+        assertThat(income(owner, FROM, TO)).isEqualByComparingTo("0.00");
         assertThat(facts.earliestTransaction(owner)).isEmpty();
     }
 
@@ -243,23 +262,45 @@ class RankFactsRepositoryTest {
         contribution(k401, "600.00");
         add(checking, "3000.00", "income.paycheck");
 
-        assertThat(facts.income(other, FROM, TO)).isEqualByComparingTo("0.00");
-        assertThat(facts.invested(other, FROM, TO)).isEqualByComparingTo("0.00");
+        assertThat(income(other, FROM, TO)).isEqualByComparingTo("0.00");
+        assertThat(invested(other, FROM, TO)).isEqualByComparingTo("0.00");
         assertThat(facts.earliestTransaction(other)).isEmpty();
-        assertThat(facts.balancesOn(other, TO)).isEmpty();
+        assertThat(facts.balancesByDay(other, FROM, TO)).isEmpty();
     }
 
     @Test
-    void balancesOnReadsEachAccountsSnapshotThatDay() {
+    void balancesByDayReadsEachAccountsSnapshotOnEachDayOfTheRange() {
         UUID brokerage = account(AccountKind.INVESTMENT, "USD");
         snapshot(checking, TO, "1200.50");
         snapshot(brokerage, TO, "9000.00");
         snapshot(brokerage, TO.minusDays(1), "8000.00");
+        snapshot(brokerage, TO.minusDays(2), "7000.00"); // before the range
+        snapshot(brokerage, TO.plusDays(1), "9500.00"); // after it
 
-        assertThat(facts.balancesOn(owner, TO))
-                .containsOnlyKeys(checking, brokerage)
-                .containsEntry(checking, new BigDecimal("1200.50"))
-                .containsEntry(brokerage, new BigDecimal("9000.00"));
+        assertThat(facts.balancesByDay(owner, TO.minusDays(1), TO))
+                .containsOnlyKeys(TO.minusDays(1), TO)
+                .containsEntry(TO.minusDays(1), Map.of(brokerage, new BigDecimal("8000.00")))
+                .containsEntry(
+                        TO,
+                        Map.of(
+                                checking,
+                                new BigDecimal("1200.50"),
+                                brokerage,
+                                new BigDecimal("9000.00")));
+    }
+
+    /** The window total the rank rules read: every day's income in [from, to]. */
+    private BigDecimal income(UUID userId, LocalDate from, LocalDate to) {
+        return facts.incomeByDay(userId, from, to).values().stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** Seen transfers in [from, to] plus the entered contributions for that many days. */
+    private BigDecimal invested(UUID userId, LocalDate from, LocalDate to) {
+        int days = (int) ChronoUnit.DAYS.between(from, to) + 1;
+        return facts.investedByDay(userId, from, to).values().stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .add(RankFactsService.entered(facts.monthlyContributions(userId), days));
     }
 
     private void snapshot(UUID accountId, LocalDate date, String balance) {

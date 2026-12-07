@@ -278,10 +278,38 @@ class RankDailyTest {
 
         assertThatThrownBy(() -> daily.replay(owner, day(0), day(1)))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Replay needs a user with no rank rows.");
+                .hasMessage("Replay needs a user who has never had a rank.");
 
         assertThat(days()).containsExactly(Map.entry(day(0), "iron"));
         assertThat(history()).hasSize(1);
+    }
+
+    // Before the first account, the daily job stores days that qualify for nothing. They are not
+    // a rank, so a replay over those days writes them again (the demo seed relies on this).
+    @Test
+    void replayRewritesUnrankedDaysInsideItsRange() {
+        evaluateOn(0);
+        evaluateOn(1);
+        balances(savings(false), 0, 1, "500.00");
+
+        daily.replay(owner, day(0), day(1));
+
+        assertThat(days()).containsExactly(Map.entry(day(0), "iron"), Map.entry(day(1), "iron"));
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
+    }
+
+    @Test
+    void replayRefusesStoredDaysOutsideItsRange() {
+        evaluateOn(0);
+        balances(savings(false), 1, 2, "500.00");
+
+        assertThatThrownBy(() -> daily.replay(owner, day(1), day(2)))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(days()).containsExactly(Map.entry(day(0), "none"));
+        assertThat(history()).isEmpty();
     }
 
     @Test

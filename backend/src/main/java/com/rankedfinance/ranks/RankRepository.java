@@ -4,8 +4,12 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -30,26 +34,42 @@ public class RankRepository {
     public record HistoryEntry(
             LocalDate date, Optional<Rank> rank, Change change, boolean comeback) {}
 
-    private final JdbcClient jdbcClient;
+    private static final int BATCH_SIZE = 1_000;
 
-    public RankRepository(JdbcClient jdbcClient) {
+    private final JdbcClient jdbcClient;
+    private final NamedParameterJdbcTemplate batchJdbc;
+
+    public RankRepository(JdbcClient jdbcClient, NamedParameterJdbcTemplate batchJdbc) {
         this.jdbcClient = jdbcClient;
+        this.batchJdbc = batchJdbc;
     }
 
-    /** One row per user per day: a second write on the same day replaces the rank. */
-    public void upsertDay(UUID userId, LocalDate date, Optional<Rank> qualifying) {
-        jdbcClient
-                .sql(
-                        """
-                        insert into rank_days (user_id, date, qualifying_rank)
-                        values (:userId, :date, :rank)
-                        on conflict (user_id, date) do update
-                          set qualifying_rank = excluded.qualifying_rank
-                        """)
-                .param("userId", userId)
-                .param("date", date)
-                .param("rank", key(qualifying))
-                .update();
+    /**
+     * One row per user per day: a second write on the same day replaces the rank. The days go to
+     * the database in batches, so a replay over years is a few round trips, not one per day.
+     */
+    public void upsertDays(UUID userId, Map<LocalDate, Optional<Rank>> qualifying) {
+        List<SqlParameterSource> rows =
+                qualifying.entrySet().stream()
+                        .map(
+                                e ->
+                                        (SqlParameterSource)
+                                                new MapSqlParameterSource()
+                                                        .addValue("userId", userId)
+                                                        .addValue("date", e.getKey())
+                                                        .addValue("rank", key(e.getValue())))
+                        .toList();
+        for (int from = 0; from < rows.size(); from += BATCH_SIZE) {
+            batchJdbc.batchUpdate(
+                    """
+                    insert into rank_days (user_id, date, qualifying_rank)
+                    values (:userId, :date, :rank)
+                    on conflict (user_id, date) do update
+                      set qualifying_rank = excluded.qualifying_rank
+                    """,
+                    rows.subList(from, Math.min(rows.size(), from + BATCH_SIZE))
+                            .toArray(SqlParameterSource[]::new));
+        }
     }
 
     /** The newest stored days' qualifying ranks, newest first. */
@@ -73,6 +93,22 @@ public class RankRepository {
                 .sql("select max(date) from rank_days where user_id = :userId")
                 .param("userId", userId)
                 .query((rs, rowNum) -> Optional.ofNullable(rs.getDate(1)).map(Date::toLocalDate))
+                .single();
+    }
+
+    /** Whether any stored day falls before {@code from} or after {@code to}. */
+    public boolean hasDayOutside(UUID userId, LocalDate from, LocalDate to) {
+        return jdbcClient
+                .sql(
+                        """
+                        select exists (
+                            select 1 from rank_days
+                            where user_id = :userId and (date < :from or date > :to))
+                        """)
+                .param("userId", userId)
+                .param("from", from)
+                .param("to", to)
+                .query(Boolean.class)
                 .single();
     }
 
