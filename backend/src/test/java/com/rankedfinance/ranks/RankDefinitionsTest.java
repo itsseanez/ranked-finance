@@ -53,6 +53,26 @@ class RankDefinitionsTest {
     }
 
     @Test
+    void aRankEarnedInNoDaysFailsWithAFixedMessage() {
+        // Zero earn days would hand out a rank on no evidence. Zero drop days is legal (Silver).
+        jdbcClient.sql("update rank_definitions set earn_days = 0 where key = 'gold'").update();
+        assertThatThrownBy(definitions::rules)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
+    void testRulesCannotBeBuiltWithNoEarnDaysEither() {
+        assertThatThrownBy(
+                        () ->
+                                TestRankRules.withDays(
+                                        rank -> rank == Rank.GOLD ? 0 : 14, rank -> 14))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+        assertThat(TestRankRules.withDays(rank -> 1, rank -> 0).earnDays(Rank.GOLD)).isEqualTo(1);
+    }
+
+    @Test
     void startupStopsWhenTheTableIsIncomplete() {
         // load() would repair the table, so this copy skips it to stand in for a bad file.
         RankDefinitions withBadData =

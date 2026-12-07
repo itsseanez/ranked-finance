@@ -22,10 +22,15 @@ public final class RankRules {
     private final int windowDays;
     private final int spendingMultiple;
 
-    /** Fails loudly, with a fixed message, when a rank or a parameter is missing. */
+    /**
+     * Fails loudly, with a fixed message, when a rank or a parameter is missing, or a rank has no
+     * earn days.
+     */
     RankRules(Map<Rank, Definition> rows) {
         for (Rank rank : Rank.values()) {
-            if (!rows.containsKey(rank)) {
+            // Zero earn days would hand out a rank on no evidence. Zero drop days is legal: that
+            // rank is lost at once (Silver).
+            if (!rows.containsKey(rank) || rows.get(rank).earnDays() < 1) {
                 throw incomplete();
             }
         }
