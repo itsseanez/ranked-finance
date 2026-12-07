@@ -260,6 +260,24 @@ class AccountControllerTest {
     }
 
     @Test
+    void aZeroContributionIsStoredAsNone() throws Exception {
+        UUID retirement = create("401k", "retirement", "100");
+
+        send(patch("/api/v1/accounts/" + retirement), "{\"monthlyContribution\":\"250\"}")
+                .andExpect(jsonPath("$.monthlyContribution").value("250.00"));
+        for (String zero : new String[] {"0", "0.00"}) {
+            send(patch("/api/v1/accounts/" + retirement), "{\"monthlyContribution\":\"250\"}");
+            send(
+                            patch("/api/v1/accounts/" + retirement),
+                            "{\"monthlyContribution\":\"" + zero + "\"}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.monthlyContribution").doesNotExist());
+            mvc.perform(get("/api/v1/accounts/" + retirement).with(owner))
+                    .andExpect(jsonPath("$.monthlyContribution").doesNotExist());
+        }
+    }
+
+    @Test
     void manualDebtNeedsAType() throws Exception {
         send(post("/api/v1/accounts/manual"), createJson("Card", "debt", "500", "19.99"))
                 .andExpect(status().isBadRequest())

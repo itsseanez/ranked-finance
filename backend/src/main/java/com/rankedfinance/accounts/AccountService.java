@@ -329,6 +329,10 @@ public class AccountService {
                         "Only an investment, retirement, or HSA account has contributions.");
             }
             contribution = parseOptionalMoney("monthlyContribution", r.monthlyContribution());
+            // Zero means "none", not "a figure that replaces the detected transfers".
+            if (contribution != null && contribution.signum() == 0) {
+                contribution = null;
+            }
         }
         accounts.setFacts(userId, id, debtType, paysInFull, emergencyFund, contribution);
     }
