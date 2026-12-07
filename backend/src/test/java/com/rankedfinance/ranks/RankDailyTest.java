@@ -2,6 +2,7 @@ package com.rankedfinance.ranks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
@@ -13,6 +14,7 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.networth.SnapshotFill;
 import com.rankedfinance.ranks.RankRepository.Change;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
@@ -50,6 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
     RankRepository.class,
     RankFactsService.class,
     RankFactsRepository.class,
+    SnapshotFill.class,
     RankDefinitions.class,
     MonthlyTotalsRepository.class,
     AccountRepository.class,
@@ -198,21 +201,87 @@ class RankDailyTest {
     }
 
     @Test
-    void theFirstRunWithNoAccountsStartsUnranked() {
+    void aFirstRunWithNoAccountsWritesNoStateOrHistory() {
         evaluateOn(0);
 
-        assertThat(ranks.state(owner)).contains(new State(Optional.empty(), day(0)));
-        assertThat(history())
-                .containsExactly(new HistoryEntry(day(0), Optional.empty(), Change.STARTED, false));
+        assertThat(ranks.state(owner)).isEmpty();
+        assertThat(history()).isEmpty();
         assertThat(days()).containsExactly(Map.entry(day(0), "none"));
+    }
 
-        // The first account is Iron at once: with no rank yet, there is nothing to buffer.
-        balance(savings(false), 1, "500.00");
+    @Test
+    void theFirstAccountStartsTheRankAtOnce() {
+        evaluateOn(0); // the job runs before the owner links anything
         evaluateOn(1);
 
-        assertThat(held()).contains(Rank.IRON);
-        assertThat(history().getFirst())
-                .isEqualTo(new HistoryEntry(day(1), Optional.of(Rank.IRON), Change.EARNED, false));
+        balance(savings(true), 2, "1500.00");
+        evaluateOn(2);
+
+        // No 14-day wait, and no "started with nothing" row before it.
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(2)));
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(2), Optional.of(Rank.SILVER), Change.STARTED, false));
+    }
+
+    @Test
+    void sameDayHistoryIsNewestWrittenFirst() {
+        for (Rank rank : Rank.values()) {
+            ranks.addHistory(owner, day(0), Optional.of(rank), Change.EARNED, false);
+        }
+
+        assertThat(history())
+                .extracting(entry -> entry.rank().orElseThrow())
+                .containsExactly(
+                        Rank.LEGEND,
+                        Rank.GRANDMASTER,
+                        Rank.MASTER,
+                        Rank.DIAMOND,
+                        Rank.PLATINUM,
+                        Rank.GOLD,
+                        Rank.SILVER,
+                        Rank.BRONZE,
+                        Rank.IRON);
+    }
+
+    @Test
+    void aRankStartedAndLostOnOneDayReadsInOrder() {
+        balance(savings(true), 0, "1500.00");
+        evaluateOn(0);
+        balance(card(), 0, "800.00"); // later the same day
+        evaluateOn(0);
+
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(0), Optional.of(Rank.BRONZE), Change.DROPPED, false),
+                        new HistoryEntry(day(0), Optional.of(Rank.SILVER), Change.STARTED, false));
+    }
+
+    @Test
+    void missedDaysWithNoSnapshotRowsUseTheLastBalance() {
+        balance(savings(true), 1, "1500.00");
+        evaluateOn(1);
+        assertThat(held()).contains(Rank.SILVER);
+
+        // Down for days 2 to 6, and the snapshot fill never ran for them either.
+        evaluateOn(7);
+
+        assertThat(days().values()).hasSize(7).containsOnly("silver");
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(1)));
+        assertThat(history()).hasSize(1);
+    }
+
+    @Test
+    void replayRefusesAUserWhoHasRankRows() {
+        balance(savings(false), 0, "500.00");
+        evaluateOn(0);
+
+        assertThatThrownBy(() -> daily.replay(owner, day(0), day(1)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Replay needs a user with no rank rows.");
+
+        assertThat(days()).containsExactly(Map.entry(day(0), "iron"));
+        assertThat(history()).hasSize(1);
     }
 
     @Test
@@ -287,7 +356,7 @@ class RankDailyTest {
 
         daily.evaluate(owner);
 
-        assertThat(days()).containsOnlyKeys(LocalDate.of(2026, 12, 6));
+        assertThat(days()).containsExactly(Map.entry(LocalDate.of(2026, 12, 6), "iron"));
         assertThat(ranks.state(owner).orElseThrow().since()).isEqualTo(LocalDate.of(2026, 12, 6));
         assertThat(ranks.latestDay(owner)).contains(LocalDate.of(2026, 12, 6));
     }

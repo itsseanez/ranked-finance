@@ -69,14 +69,17 @@ public class RankFactsService {
     }
 
     public RankFacts factsFor(UUID userId, LocalDate date) {
-        return factsFor(context(userId, date, date), date);
-    }
-
-    /** Loads what every day from {@code from} through {@code to} shares. */
-    Context context(UUID userId, LocalDate from, LocalDate to) {
-        RankRules rules = definitions.rules();
         // "Today" is the owner's date, not the server's.
         LocalDate today = LocalDate.now(clock.withZone(users.timeZone(userId)));
+        return factsFor(context(userId, today, date, date), date);
+    }
+
+    /**
+     * Loads what every day from {@code from} through {@code to} shares. The caller passes the
+     * owner's {@code today}, so one run reads the clock once and can't straddle midnight.
+     */
+    Context context(UUID userId, LocalDate today, LocalDate from, LocalDate to) {
+        RankRules rules = definitions.rules();
         // The oldest day reads the months just before it; the newest reads up to last month.
         YearMonth firstMonth = YearMonth.from(from).minusMonths(rules.spendingMonths());
         YearMonth lastMonth = YearMonth.from(to).minusMonths(1);

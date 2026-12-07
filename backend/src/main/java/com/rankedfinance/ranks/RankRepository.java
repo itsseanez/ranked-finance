@@ -121,14 +121,14 @@ public class RankRepository {
                 .update();
     }
 
-    /** The newest changes first. */
+    /** The newest changes first; changes on one date in the reverse of the order written. */
     public List<HistoryEntry> history(UUID userId, int limit) {
         return jdbcClient
                 .sql(
                         """
                         select date, rank, kind, comeback from rank_history
                         where user_id = :userId
-                        order by date desc, id
+                        order by date desc, seq desc
                         limit :limit
                         """)
                 .param("userId", userId)

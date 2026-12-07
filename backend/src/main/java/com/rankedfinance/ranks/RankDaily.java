@@ -1,6 +1,7 @@
 package com.rankedfinance.ranks;
 
 import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.networth.SnapshotFill;
 import com.rankedfinance.ranks.RankRepository.Change;
 import com.rankedfinance.ranks.RankRepository.State;
 import com.rankedfinance.user.UserRepository;
@@ -35,6 +36,7 @@ public class RankDaily {
 
     private final RankFactsService facts;
     private final RankRepository ranks;
+    private final SnapshotFill snapshotFill;
     private final UserRepository users;
     private final UserWriteLock userWriteLock;
     private final TransactionTemplate transaction;
@@ -43,12 +45,14 @@ public class RankDaily {
     public RankDaily(
             RankFactsService facts,
             RankRepository ranks,
+            SnapshotFill snapshotFill,
             UserRepository users,
             UserWriteLock userWriteLock,
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.facts = facts;
         this.ranks = ranks;
+        this.snapshotFill = snapshotFill;
         this.users = users;
         this.userWriteLock = userWriteLock;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -88,35 +92,48 @@ public class RankDaily {
      * run, once per day in date order, so a missed-days run ends where daily runs would have.
      */
     public void evaluate(UUID userId) {
-        // "Today" is the owner's date, not the server's.
-        LocalDate today = LocalDate.now(clock.withZone(users.timeZone(userId)));
         transaction.executeWithoutResult(
                 status -> {
                     userWriteLock.lock(userId);
+                    // Read once, after any wait for the lock, and passed to everything below, so
+                    // a run near midnight has one "today". It is the owner's date, not the
+                    // server's.
+                    LocalDate today = today(userId);
                     Optional<LocalDate> latest = ranks.latestDay(userId);
                     if (latest.isPresent() && latest.get().isAfter(today)) {
                         // The owner's date moved back (a time zone change). That day is already
                         // stored; evaluating an older "today" would put the days out of order.
                         return;
                     }
+                    // Missed days are read from their snapshot rows. If the snapshot fill
+                    // hasn't written them (it failed, or hasn't run yet), a day would look like
+                    // "no accounts" and cost a rank, so fill first. It joins this transaction.
+                    snapshotFill.fillThrough(userId, today);
                     // Today's row is written again on every run, so it follows today's numbers.
                     LocalDate from =
                             latest.filter(day -> day.isBefore(today))
                                     .map(day -> day.plusDays(1))
                                     .orElse(today);
-                    advance(userId, from, today);
+                    advance(userId, today, from, today);
                 });
     }
 
     /**
      * Builds the rank rows for a date range, for a user with none: the same steps as {@link
-     * #evaluate}, with each history row dated on the day the change happened.
+     * #evaluate}, with each history row dated on the day the change happened. Throws when the user
+     * already has rank rows.
      */
     public void replay(UUID userId, LocalDate from, LocalDate to) {
         transaction.executeWithoutResult(
                 status -> {
                     userWriteLock.lock(userId);
-                    advance(userId, from, to);
+                    if (ranks.latestDay(userId).isPresent()
+                            || ranks.state(userId).isPresent()
+                            || !ranks.history(userId, 1).isEmpty()) {
+                        // A fixed message: nothing about the user is echoed.
+                        throw new IllegalStateException("Replay needs a user with no rank rows.");
+                    }
+                    advance(userId, today(userId), from, to);
                 });
     }
 
@@ -124,8 +141,8 @@ public class RankDaily {
      * Stores each day from {@code from} through {@code to}, then applies the buffer once per day,
      * oldest first. The days must follow the newest stored day with no gap.
      */
-    private void advance(UUID userId, LocalDate from, LocalDate to) {
-        RankFactsService.Context context = facts.context(userId, from, to);
+    private void advance(UUID userId, LocalDate today, LocalDate from, LocalDate to) {
+        RankFactsService.Context context = facts.context(userId, today, from, to);
         RankRules rules = context.rules();
         // datesUntil leaves out its end, like a JS range helper, so add a day to include it.
         List<LocalDate> dates = from.datesUntil(to.plusDays(1)).toList();
@@ -150,6 +167,11 @@ public class RankDaily {
                     stored.subList(newest, Math.min(newest + longest, stored.size()));
             Optional<Rank> next = RankBuffer.next(held, days, rules);
             if (!started) {
+                if (next.isEmpty()) {
+                    // Nothing linked yet: the day is stored, but there is no rank to start at.
+                    // The first day that qualifies becomes the "started" row, at once.
+                    continue;
+                }
                 record(userId, date, next, Change.STARTED, false);
             } else if (isAbove(next, held)) {
                 // Asked before the row is added, so earning a rank the first time isn't one.
@@ -167,6 +189,10 @@ public class RankDaily {
             UUID userId, LocalDate date, Optional<Rank> rank, Change change, boolean comeback) {
         ranks.saveState(userId, rank, date);
         ranks.addHistory(userId, date, rank, change, comeback);
+    }
+
+    private LocalDate today(UUID userId) {
+        return LocalDate.now(clock.withZone(users.timeZone(userId)));
     }
 
     /** No rank at all is below Iron. */

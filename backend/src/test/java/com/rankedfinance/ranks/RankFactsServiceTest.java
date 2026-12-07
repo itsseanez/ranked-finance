@@ -18,11 +18,9 @@ import com.rankedfinance.networth.NetWorthRepository;
 import com.rankedfinance.networth.NetWorthService;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,11 +56,13 @@ class RankFactsServiceTest {
     /** 3:00 PM on Dec 6 for the owner (New York until a zone is set). */
     static final LocalDate TODAY = LocalDate.of(2026, 12, 6);
 
+    static final Instant NOON = Instant.parse("2026-12-06T20:00:00Z");
+
     @TestConfiguration
     static class Config {
         @Bean
-        Clock clock() {
-            return Clock.fixed(Instant.parse("2026-12-06T20:00:00Z"), ZoneOffset.UTC);
+        MovableClock clock() {
+            return new MovableClock(NOON);
         }
     }
 
@@ -75,6 +75,7 @@ class RankFactsServiceTest {
     @Autowired NetWorthService netWorth;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
+    @Autowired MovableClock clock;
 
     UUID owner;
 
@@ -84,6 +85,7 @@ class RankFactsServiceTest {
         starterData.load();
         definitions.load();
         owner = TestOwner.create(users);
+        clock.set(NOON); // the clock bean is shared by every test in the class
     }
 
     private UUID account(AccountKind kind, String currency) {
@@ -182,6 +184,20 @@ class RankFactsServiceTest {
         assertThat(today.netWorth())
                 .isEqualByComparingTo(new BigDecimal(netWorth.netWorth(owner).total()));
         assertThat(today.hasCountedAccount()).isTrue();
+    }
+
+    @Test
+    void todayIsTheOwnersDateNotTheServers() {
+        users.updateTimeZone(owner, "America/Los_Angeles");
+        account(AccountKind.CASH, TODAY.minusDays(5), "5000.00"); // no row today
+        // 9:00 PM on Dec 6 in Los Angeles; the server's UTC date is already Dec 7.
+        clock.set(Instant.parse("2026-12-07T05:00:00Z"));
+
+        // Dec 6 is still today for the owner, so the latest balance stands in for today's row.
+        RankFacts today = facts.factsFor(owner, TODAY);
+
+        assertThat(today.hasCountedAccount()).isTrue();
+        assertThat(today.netWorth()).isEqualByComparingTo("5000.00");
     }
 
     @Test
