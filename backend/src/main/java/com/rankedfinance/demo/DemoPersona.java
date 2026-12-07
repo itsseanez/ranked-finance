@@ -1,6 +1,7 @@
 package com.rankedfinance.demo;
 
 import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.accounts.ValuationSource;
 import com.rankedfinance.demo.DemoData.Account;
 import com.rankedfinance.demo.DemoData.Flow;
@@ -30,8 +31,14 @@ import java.util.TreeMap;
  * pays the down payment); pays Card A in full every month; moved an old 24.99% card's balance to
  * Card B at 0% in 2021, closed the old card, and pays Card B down; took a 4.9% car loan in 2023.
  * Investments (including an old employer's 401(k), rolled over into an IRA) follow a seeded random
- * walk with monthly contributions. At {@code today} the savings account (the intended emergency
- * fund) plus the brokerage hold about 85% of Gold's target.
+ * walk with monthly contributions.
+ *
+ * <p>The rank story, over the ten years before {@code today}: Rainy Day Savings (the emergency
+ * fund) starts under $1,000, so the person begins at Iron; a fixed transfer every month takes it
+ * past $1,000 within the first year (Bronze); the balance transfer clears the only high-interest
+ * debt (Silver); and by {@code today} the fund holds about 85% of three months' spending, so Gold
+ * is close but never reached. A shorter history opens with what the earlier transfers had already
+ * put in.
  *
  * <p>Merchant names are chosen to hit the starter rules. Transfers between the person's own
  * accounts (savings, the high-yield sweep, the balance transfer) and rent have no rule, so they
@@ -56,10 +63,16 @@ public final class DemoPersona {
     static final BigDecimal CAR_PAYMENT = money("452.18");
     static final BigDecimal OLD_CARD_BALANCE = money("9600.00");
     static final BigDecimal CARD_B_EXTRA = money("120.00");
-    static final BigDecimal TO_SAVINGS = money("75.00");
+    static final BigDecimal K401_CONTRIBUTION = money("1250.00");
 
-    /** Savings plus brokerage hold this share of 3 months' median spending at {@code today}. */
-    static final BigDecimal GOLD_SHARE = new BigDecimal("0.85");
+    /** How far back the rank story starts, however short the generated history is. */
+    static final int STORY_YEARS = 10;
+
+    // Tuned together: ten years of transfers bring the fund from under Bronze's $1,000 to about
+    // 85% of Gold's target (three months of this person's spending).
+    static final BigDecimal SAVINGS_AT_STORY_START = money("250.00");
+    static final BigDecimal TO_SAVINGS = money("185.00");
+    static final int SAVINGS_TRANSFER_DAY = 26;
 
     // The home is typed in at its purchase price plus some; the car is worth a little more than
     // the loan when bought and falls in a straight line to its value today.
@@ -87,60 +100,70 @@ public final class DemoPersona {
             BigDecimal apr,
             boolean hidden,
             LocalDate openedOn,
-            LocalDate closedOn) {}
+            LocalDate closedOn,
+            DebtType debtType,
+            boolean paysInFull,
+            boolean emergencyFund,
+            BigDecimal monthlyContribution) {}
 
     // Institutions are made up; masks are made-up 4-digit strings.
     private static final List<Spec> SPECS =
             List.of(
-                    cash("checking", "Everyday Checking", "Harbor Credit Union", "4821"),
-                    cash("savings", "Rainy Day Savings", "Harbor Credit Union", "4822"),
-                    cash("hysa", "High-Yield Savings", "Northwind Bank", "7310"),
-                    debt("cardA", "Rewards Card", "Northwind Bank", "9014", "21.990", null, null),
-                    debt(
+                    cash("checking", "Everyday Checking", "Harbor Credit Union", "4821", false),
+                    // The one account marked as the emergency fund; the high-yield account isn't.
+                    cash("savings", "Rainy Day Savings", "Harbor Credit Union", "4822", true),
+                    cash("hysa", "High-Yield Savings", "Northwind Bank", "7310", false),
+                    // Paid in full every month, so its 21.99% never makes it debt.
+                    card("cardA", "Rewards Card", "Northwind Bank", "9014", "21.990", true, null),
+                    card(
                             "cardB",
                             "Balance Card",
                             "Harbor Credit Union",
                             "3307",
                             "0.000",
-                            null,
+                            false,
                             null),
-                    debt(
+                    card(
                             "oldCard",
                             "Cashback Card",
                             "Summit Card Services",
                             "5562",
                             "24.990",
-                            null,
+                            false,
                             OLD_CARD_CLOSED),
-                    debt(
+                    loan(
                             "carLoan",
                             "Car Loan",
                             "Harbor Credit Union",
                             "6608",
                             "4.900",
-                            CAR_LOAN_OPENED,
-                            null),
-                    debt(
+                            DebtType.AUTO,
+                            CAR_LOAN_OPENED),
+                    loan(
                             "mortgage",
                             "Mortgage",
                             "Keystone Home Lending",
                             "1145",
                             "5.250",
-                            MORTGAGE_OPENED,
-                            null),
+                            DebtType.MORTGAGE,
+                            MORTGAGE_OPENED),
+                    // The 401(k) money comes out of the paycheck before it is paid, so no
+                    // transaction shows it: the account carries the monthly amount instead.
                     invest(
                             "k401",
                             "401(k)",
                             "Evergreen Retirement",
                             "2290",
                             AccountKind.RETIREMENT,
-                            null),
+                            null,
+                            K401_CONTRIBUTION),
                     invest(
                             "roth",
                             "Roth IRA",
                             "Brightline Investing",
                             "7781",
                             AccountKind.RETIREMENT,
+                            null,
                             null),
                     invest(
                             "rolloverIra",
@@ -148,6 +171,7 @@ public final class DemoPersona {
                             "Evergreen Retirement",
                             "2291",
                             AccountKind.RETIREMENT,
+                            null,
                             null),
                     invest(
                             "brokerage",
@@ -155,15 +179,24 @@ public final class DemoPersona {
                             "Brightline Investing",
                             "7782",
                             AccountKind.INVESTMENT,
+                            null,
                             null),
-                    invest("hsa", "HSA", "Clearwater Health Bank", "4409", AccountKind.HSA, null),
+                    invest(
+                            "hsa",
+                            "HSA",
+                            "Clearwater Health Bank",
+                            "4409",
+                            AccountKind.HSA,
+                            null,
+                            null),
                     invest(
                             "crypto",
                             "Crypto Wallet",
                             "Coinfield Exchange",
                             "0057",
                             AccountKind.CRYPTO,
-                            CRYPTO_OPENED),
+                            CRYPTO_OPENED,
+                            null),
                     new Spec(
                             "oldSavings",
                             "Old Savings",
@@ -173,19 +206,37 @@ public final class DemoPersona {
                             null,
                             true,
                             null,
+                            null,
+                            null,
+                            false,
+                            false,
                             null));
 
-    private static Spec cash(String key, String name, String institution, String mask) {
-        return new Spec(key, name, institution, mask, AccountKind.CASH, null, false, null, null);
+    private static Spec cash(
+            String key, String name, String institution, String mask, boolean emergencyFund) {
+        return new Spec(
+                key,
+                name,
+                institution,
+                mask,
+                AccountKind.CASH,
+                null,
+                false,
+                null,
+                null,
+                null,
+                false,
+                emergencyFund,
+                null);
     }
 
-    private static Spec debt(
+    private static Spec card(
             String key,
             String name,
             String institution,
             String mask,
             String apr,
-            LocalDate openedOn,
+            boolean paysInFull,
             LocalDate closedOn) {
         return new Spec(
                 key,
@@ -195,8 +246,36 @@ public final class DemoPersona {
                 AccountKind.DEBT,
                 new BigDecimal(apr),
                 false,
+                null,
+                closedOn,
+                DebtType.CARD,
+                paysInFull,
+                false,
+                null);
+    }
+
+    private static Spec loan(
+            String key,
+            String name,
+            String institution,
+            String mask,
+            String apr,
+            DebtType debtType,
+            LocalDate openedOn) {
+        return new Spec(
+                key,
+                name,
+                institution,
+                mask,
+                AccountKind.DEBT,
+                new BigDecimal(apr),
+                false,
                 openedOn,
-                closedOn);
+                null,
+                debtType,
+                false,
+                false,
+                null);
     }
 
     private static Spec invest(
@@ -205,8 +284,22 @@ public final class DemoPersona {
             String institution,
             String mask,
             AccountKind kind,
-            LocalDate openedOn) {
-        return new Spec(key, name, institution, mask, kind, null, false, openedOn, null);
+            LocalDate openedOn,
+            BigDecimal monthlyContribution) {
+        return new Spec(
+                key,
+                name,
+                institution,
+                mask,
+                kind,
+                null,
+                false,
+                openedOn,
+                null,
+                null,
+                false,
+                false,
+                monthlyContribution);
     }
 
     /** A merchant everyday purchases can come from; amounts are in cents. */
@@ -275,7 +368,6 @@ public final class DemoPersona {
                 investments(d);
                 snapshot(d);
             }
-            scaleBrokerageToTarget();
             return result();
         }
 
@@ -283,7 +375,16 @@ public final class DemoPersona {
 
         private void openingBalances() {
             open("checking", money("3000.00"));
-            open("savings", money("1000.00"));
+            // What the monthly transfers had put in before this history starts (nothing, for the
+            // full ten years).
+            long earlier =
+                    datesOnDay(
+                            today.minusYears(STORY_YEARS).minusDays(1),
+                            start,
+                            SAVINGS_TRANSFER_DAY);
+            open(
+                    "savings",
+                    SAVINGS_AT_STORY_START.add(TO_SAVINGS.multiply(BigDecimal.valueOf(earlier))));
             open("hysa", start.isBefore(DOWN_PAYMENT) ? money("20000.00") : money("15000.00"));
             open("oldSavings", money("3.00"));
             open("cardA", BigDecimal.ZERO.setScale(2));
@@ -412,7 +513,7 @@ public final class DemoPersona {
             if (dom == 20) {
                 cardPayments(d);
             }
-            if (dom == 26) {
+            if (dom == SAVINGS_TRANSFER_DAY) {
                 add("checking", d, TO_SAVINGS.negate(), "TRANSFER TO SAVINGS", null, Flow.TRANSFER);
                 add("savings", d, TO_SAVINGS, "TRANSFER FROM CHECKING", null, Flow.TRANSFER);
             }
@@ -653,7 +754,7 @@ public final class DemoPersona {
          * daily return is a rate, not money, so it's drawn as a double and applied with BigDecimal.
          */
         private void investments(LocalDate d) {
-            step(d, "k401", 0.07, 0.009, money("1250.00"));
+            step(d, "k401", 0.07, 0.009, K401_CONTRIBUTION);
             step(d, "roth", 0.07, 0.009, money("500.00"));
             // An old employer's 401(k), rolled over: it grows but gets no contributions.
             step(d, "rolloverIra", 0.07, 0.009, BigDecimal.ZERO);
@@ -695,40 +796,6 @@ public final class DemoPersona {
                     daily.get(spec.key()).put(d, balance.get(spec.key()));
                 }
             }
-        }
-
-        /**
-         * Rescales the brokerage's whole walk so that savings plus brokerage end at {@link
-         * #GOLD_SHARE} of 3 × the median monthly spending of the last 6 full months.
-         */
-        private void scaleBrokerageToTarget() {
-            Map<YearMonth, BigDecimal> spending = new TreeMap<>();
-            for (Transaction t : transactions) {
-                if (t.flow() == Flow.SPENDING) {
-                    spending.merge(YearMonth.from(t.date()), t.amount().negate(), BigDecimal::add);
-                }
-            }
-            List<BigDecimal> lastSix = new ArrayList<>();
-            for (int i = 1; i <= 6; i++) {
-                lastSix.add(
-                        spending.getOrDefault(
-                                YearMonth.from(today).minusMonths(i), BigDecimal.ZERO));
-            }
-            Collections.sort(lastSix);
-            BigDecimal median = lastSix.get(2).add(lastSix.get(3)).divide(BigDecimal.TWO);
-            BigDecimal target =
-                    median.multiply(BigDecimal.valueOf(3))
-                            .multiply(GOLD_SHARE)
-                            .subtract(daily.get("savings").lastEntry().getValue())
-                            .max(money("1000.00"));
-            TreeMap<LocalDate, BigDecimal> brokerage = daily.get("brokerage");
-            BigDecimal factor =
-                    target.divide(brokerage.lastEntry().getValue(), MathContext.DECIMAL64);
-            brokerage.replaceAll(
-                    (date, value) -> value.multiply(factor).setScale(2, RoundingMode.HALF_EVEN));
-            // Pin the last day exactly, so rounding can't move the target.
-            brokerage.put(brokerage.lastKey(), target.setScale(2, RoundingMode.HALF_EVEN));
-            opening.put("brokerage", brokerage.firstEntry().getValue());
         }
 
         /**
@@ -779,7 +846,11 @@ public final class DemoPersona {
                     balances.firstEntry().getValue(),
                     Collections.unmodifiableNavigableMap(balances),
                     source,
-                    linkedLoanKey);
+                    linkedLoanKey,
+                    null,
+                    false,
+                    false,
+                    null);
         }
 
         private DemoData result() {
@@ -798,7 +869,11 @@ public final class DemoPersona {
                                 opening.get(spec.key()),
                                 Collections.unmodifiableNavigableMap(daily.get(spec.key())),
                                 null,
-                                null));
+                                null,
+                                spec.debtType(),
+                                spec.paysInFull(),
+                                spec.emergencyFund(),
+                                spec.monthlyContribution()));
             }
             accounts.add(
                     asset(

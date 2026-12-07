@@ -11,6 +11,7 @@ import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.TransferService;
 import com.rankedfinance.demo.DemoData.Account;
 import com.rankedfinance.demo.DemoData.Transaction;
+import com.rankedfinance.ranks.RankDaily;
 import com.rankedfinance.sync.NewTransaction;
 import com.rankedfinance.sync.TransactionRepository;
 import com.rankedfinance.user.UserRepository;
@@ -40,7 +41,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Refuses (throws, so startup fails and the command exits non-zero) when there is no owner or
  * the owner already has an account: it only ever fills an empty install. Everything is written in
  * one transaction, and the pipeline (categories, transfer suggestions, monthly totals) is called
- * directly rather than through events, so it runs exactly once.
+ * directly rather than through events, so it runs exactly once. Last of all, the daily rank
+ * evaluation is replayed over every day of the history, so the demo person has a real rank history.
  */
 @Component
 @Profile("dev")
@@ -48,15 +50,6 @@ class DemoSeeder implements ApplicationRunner {
 
     static final long SEED = 42;
     static final int YEARS = 10;
-
-    // The persona's debts are known by key; the full demo story is built in a later task.
-    private static DebtType debtTypeOf(String key) {
-        return switch (key) {
-            case "mortgage" -> DebtType.MORTGAGE;
-            case "carLoan" -> DebtType.AUTO;
-            default -> DebtType.CARD;
-        };
-    }
 
     private static final Logger log = LoggerFactory.getLogger(DemoSeeder.class);
 
@@ -66,6 +59,7 @@ class DemoSeeder implements ApplicationRunner {
     private final CategorizationService categorization;
     private final TransferService transfers;
     private final MonthlyTotalsRepository monthlyTotals;
+    private final RankDaily rankDaily;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
@@ -76,6 +70,7 @@ class DemoSeeder implements ApplicationRunner {
             CategorizationService categorization,
             TransferService transfers,
             MonthlyTotalsRepository monthlyTotals,
+            RankDaily rankDaily,
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.users = users;
@@ -84,6 +79,7 @@ class DemoSeeder implements ApplicationRunner {
         this.categorization = categorization;
         this.transfers = transfers;
         this.monthlyTotals = monthlyTotals;
+        this.rankDaily = rankDaily;
         this.transaction = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -93,6 +89,14 @@ class DemoSeeder implements ApplicationRunner {
         if (args.containsOption("seed-demo")) {
             seed(YEARS);
         }
+    }
+
+    /** A debt the persona gave no type would be ranked as the wrong kind, so refuse it. */
+    private static DebtType debtType(Account a) {
+        if (a.kind() == AccountKind.DEBT && a.debtType() == null) {
+            throw new IllegalStateException("Demo debt without a type: " + a.key());
+        }
+        return a.debtType();
     }
 
     private record Counts(int accounts, int transactions, int snapshots) {}
@@ -166,7 +170,16 @@ class DemoSeeder implements ApplicationRunner {
                                     a.apr(),
                                     null,
                                     UpdateReminder.NEVER,
-                                    a.kind() == AccountKind.DEBT ? debtTypeOf(a.key()) : null));
+                                    debtType(a)));
+            if (a.paysInFull() || a.emergencyFund() || a.monthlyContribution() != null) {
+                accounts.setFacts(
+                        owner,
+                        id,
+                        a.debtType(),
+                        a.paysInFull(),
+                        a.emergencyFund(),
+                        a.monthlyContribution());
+            }
             if (a.hidden()) {
                 accounts.update(
                         owner,
@@ -212,6 +225,16 @@ class DemoSeeder implements ApplicationRunner {
             months.add(m);
         }
         monthlyTotals.recompute(owner, months);
+
+        // Last, because each day's rank reads the balances, categories, and monthly totals above.
+        // It joins this transaction, so a failed replay leaves no demo data behind.
+        LocalDate firstDay =
+                data.accounts().stream()
+                        .filter(a -> !a.balances().isEmpty())
+                        .map(a -> a.balances().firstKey())
+                        .min(LocalDate::compareTo)
+                        .orElseThrow();
+        rankDaily.replay(owner, firstDay, today);
         return new Counts(data.accounts().size(), inserted.size(), snapshots);
     }
 }

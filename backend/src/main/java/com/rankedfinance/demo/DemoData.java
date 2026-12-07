@@ -1,6 +1,7 @@
 package com.rankedfinance.demo;
 
 import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.accounts.ValuationSource;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -21,6 +22,11 @@ public record DemoData(List<Account> accounts, List<Transaction> transactions) {
      * them). {@code balances} has one entry per day the account was open within the history. {@code
      * valuationSource} and {@code linkedLoanKey} are set only for a typed-in home: the key is the
      * loan account it is the equity of.
+     *
+     * <p>The last four are the facts the rank rules read: every debt has a {@code debtType}; {@code
+     * paysInFull} is for a card whose statement is paid off each month; {@code emergencyFund} marks
+     * the cash account that is the emergency fund; {@code monthlyContribution} is money put into an
+     * investment account that never shows up as a transaction (it comes out of the paycheck).
      */
     public record Account(
             String key,
@@ -34,7 +40,11 @@ public record DemoData(List<Account> accounts, List<Transaction> transactions) {
             BigDecimal openingBalance,
             NavigableMap<LocalDate, BigDecimal> balances,
             ValuationSource valuationSource,
-            String linkedLoanKey) {}
+            String linkedLoanKey,
+            DebtType debtType,
+            boolean paysInFull,
+            boolean emergencyFund,
+            BigDecimal monthlyContribution) {}
 
     /**
      * One posted row. Money out is negative, as in {@code transactions}. {@code flow} is what the

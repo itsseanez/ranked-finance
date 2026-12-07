@@ -16,19 +16,27 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.demo.DemoData.Flow;
+import com.rankedfinance.ranks.RankDaily;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -36,10 +44,24 @@ import org.springframework.test.context.ActiveProfiles;
 @SpringBootTest(properties = "spring.docker.compose.enabled=false")
 @ActiveProfiles("dev")
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, DemoSeederTest.Config.class})
 class DemoSeederTest {
 
+    /** The day the demo person's rank story is pinned on. */
+    static final LocalDate TODAY = LocalDate.of(2026, 6, 15);
+
+    @TestConfiguration
+    static class Config {
+        // @Primary makes this clock win over ClockConfig's real one, so "today" never moves.
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return Clock.fixed(Instant.parse("2026-06-15T17:00:00Z"), ZoneOffset.UTC);
+        }
+    }
+
     @Autowired DemoSeeder seeder;
+    @Autowired RankDaily daily;
     @Autowired UserRepository users;
     @Autowired AccountRepository accounts;
     @Autowired MonthlyTotalsRepository totals;
@@ -157,6 +179,119 @@ class DemoSeederTest {
                 .andExpect(
                         jsonPath("$.groups[?(@.key == 'property')].accounts[*].name")
                                 .value(org.hamcrest.Matchers.containsInAnyOrder("Home", "Car")));
+    }
+
+    /** Each rank change as "date kind rank", oldest first. */
+    private List<String> rankHistory() {
+        return jdbc.sql(
+                        """
+                        select date || ' ' || kind || ' ' || rank from rank_history
+                        where user_id = :userId
+                        order by date, seq
+                        """)
+                .param("userId", owner)
+                .query(String.class)
+                .list();
+    }
+
+    private void expectSilverCloseToGold() throws Exception {
+        mvc.perform(get("/api/v1/ranks").with(asOwner(owner, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rank").value("silver"))
+                .andExpect(jsonPath("$.ladder[2].key").value("silver"))
+                .andExpect(jsonPath("$.ladder[2].state").value("reached"))
+                .andExpect(jsonPath("$.ladder[3].key").value("gold"))
+                .andExpect(jsonPath("$.ladder[3].state").value("in_progress"))
+                .andExpect(jsonPath("$.ladder[3].progress.kind").value("target"))
+                .andExpect(
+                        jsonPath("$.ladder[3].progress.percent")
+                                .value(
+                                        org.hamcrest.Matchers.allOf(
+                                                org.hamcrest.Matchers.greaterThanOrEqualTo(70),
+                                                org.hamcrest.Matchers.lessThanOrEqualTo(95))));
+    }
+
+    @Test
+    void cardAIsPaidInFullAndRainyDayIsTheEmergencyFund() {
+        seeder.seed(1);
+
+        List<Map<String, Object>> facts =
+                jdbc.sql(
+                                """
+                                select name, debt_type, pays_in_full, emergency_fund,
+                                       monthly_contribution
+                                from accounts
+                                where user_id = :userId
+                                  and (kind = 'debt' or pays_in_full or emergency_fund
+                                       or monthly_contribution is not null)
+                                order by name
+                                """)
+                        .param("userId", owner)
+                        .query()
+                        .listOfRows();
+        assertThat(facts)
+                .extracting(
+                        row ->
+                                row.get("name")
+                                        + ": "
+                                        + row.get("debt_type")
+                                        + (Boolean.TRUE.equals(row.get("pays_in_full"))
+                                                ? ", pays in full"
+                                                : "")
+                                        + (Boolean.TRUE.equals(row.get("emergency_fund"))
+                                                ? ", emergency fund"
+                                                : "")
+                                        + (row.get("monthly_contribution") == null
+                                                ? ""
+                                                : ", " + row.get("monthly_contribution")))
+                .containsExactly(
+                        "401(k): null, 1250.00",
+                        "Balance Card: card",
+                        "Car Loan: auto",
+                        "Cashback Card: card",
+                        "Mortgage: mortgage",
+                        "Rainy Day Savings: null, emergency fund",
+                        "Rewards Card: card, pays in full");
+    }
+
+    @Test
+    void demoPersonEndsAtSilverCloseToGold() throws Exception {
+        seeder.seed(1);
+
+        expectSilverCloseToGold();
+        // One stored day per day of the history, and the daily job finds nothing left to do.
+        assertThat(count("select count(*) from rank_days where user_id = :userId"))
+                .isEqualTo(TODAY.minusYears(1).datesUntil(TODAY.plusDays(1)).count());
+        List<String> history = rankHistory();
+        daily.evaluate(owner);
+        assertThat(rankHistory()).isEqualTo(history);
+        expectSilverCloseToGold();
+    }
+
+    // The climb needs the full history: the old card is cleared in 2021, so a short seed starts
+    // after it and begins at Silver.
+    @Test
+    void demoHistoryClimbsIronBronzeSilver() throws Exception {
+        seeder.seed(DemoSeeder.YEARS);
+
+        List<String> history = rankHistory();
+        assertThat(history).hasSize(3);
+        assertThat(history.get(0)).isEqualTo(TODAY.minusYears(10) + " started iron");
+        assertThat(history.get(1)).endsWith(" earned bronze");
+        // The balance transfer clears the high-interest card; Silver takes 14 days in a row.
+        assertThat(history.get(2))
+                .isEqualTo(DemoPersona.BALANCE_TRANSFER.plusDays(13) + " earned silver");
+        expectSilverCloseToGold();
+    }
+
+    // A fresh install's daily job stores "nothing yet" days before the demo is seeded.
+    @Test
+    void seedsAfterTheDailyJobRanOnTheEmptyInstall() throws Exception {
+        daily.evaluate(owner);
+
+        seeder.seed(1);
+
+        expectSilverCloseToGold();
     }
 
     @Test
