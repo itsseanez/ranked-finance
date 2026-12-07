@@ -52,7 +52,7 @@ function YourRank({ view }: { view: RanksView }) {
       <div className="flex items-center gap-4">
         <RankMedal rank={view.rank ?? null} size="lg" />
         <div>
-          <p className="text-xs font-semibold tracking-wider text-white/80">
+          <p className="text-xs font-semibold tracking-wider text-white/80 uppercase">
             {text.banner.yourRank}
           </p>
           <p className="text-3xl font-bold">
@@ -122,12 +122,12 @@ export function RanksPage() {
               >
                 <h2
                   id="how-ranks-work"
-                  className="text-xs font-semibold tracking-wider text-ink/70"
+                  className="text-xs font-semibold tracking-wider text-ink/70 uppercase"
                 >
                   {text.how.heading}
                 </h2>
                 <div className="mt-4 space-y-3 text-[15px]">
-                  {text.how.paragraphs.map((p) => (
+                  {text.how.paragraphs(view.ladder ?? []).map((p) => (
                     <p key={p}>{p}</p>
                   ))}
                 </div>

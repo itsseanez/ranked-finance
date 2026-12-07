@@ -36,9 +36,64 @@ function historyLine(entry: RankHistoryEntry, ladder: RankView[]): string {
       return name ? `Dropped to ${name}` : "Dropped to unranked";
     case "started":
       return `Started at ${name ?? "Iron"}`;
-    default:
+    case "earned":
       return `${name} ${entry.comeback ? "earned back" : "earned"}`;
+    default:
+      // A kind this page doesn't know yet: show the rank, never "null earned".
+      return name ?? "";
   }
+}
+
+/** The most common value, the smaller one on a tie; undefined when there are none. */
+function mostCommon(values: number[]): number | undefined {
+  const counts = new Map<number, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  return [...counts.entries()].sort(
+    (a, b) => b[1] - a[1] || a[0] - b[0],
+  )[0]?.[0];
+}
+
+const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+
+/** The general earn and drop sentences, from the most common day counts. */
+function generalSentences(ladder: RankView[]): string[] {
+  const earn = mostCommon(
+    ladder.flatMap((r) => (r.earnDays ? [r.earnDays] : [])),
+  );
+  const drop = mostCommon(
+    ladder.flatMap((r) => (r.dropDays ? [r.dropDays] : [])),
+  );
+  return [
+    earn != null
+      ? `Stay at or above a rank's line for ${days(earn)} to earn it.`
+      : null,
+    drop != null
+      ? `Fall below it for ${days(drop)} straight and you drop.`
+      : null,
+  ].filter((line): line is string => line !== null);
+}
+
+/** One line for each rank that drops at once (0 days), by name. */
+function rightAwaySentences(ladder: RankView[]): string[] {
+  return ladder
+    .filter((r) => r.dropDays === 0)
+    .map((r) => `New high-interest debt drops you below ${r.name} right away.`);
+}
+
+/** All the day-count sentences, in order: earn, drop, then each right-away line. */
+const sentences = (ladder: RankView[]) => [
+  ...generalSentences(ladder),
+  ...rightAwaySentences(ladder),
+];
+
+/** "How ranks work" as paragraphs: the lead with the general rule, right-away lines, the close. */
+function paragraphs(ladder: RankView[]): string[] {
+  const right = rightAwaySentences(ladder);
+  return [
+    [text.how.lead, ...generalSentences(ladder)].join(" "),
+    right.length > 0 ? right.join(" ") : "",
+    text.how.closing,
+  ].filter(Boolean);
 }
 
 /** Every piece of UI text for the Ranks page. */
@@ -54,14 +109,14 @@ export const text = {
   loading: "Loading…",
   loadFailed: "Your ranks couldn't be loaded.",
   banner: {
-    yourRank: "YOUR RANK",
+    yourRank: "Your rank",
     unranked: "Unranked",
     topRank: "You have reached the top rank.",
     next: "Next:",
     progress: (rank: string) => `Progress toward ${rank}`,
   },
   ladder: {
-    label: "The nine ranks, Legend first",
+    heading: "The nine ranks, Legend first",
     youAreHere: "You are here",
     states: rankText.states,
     inProgress: rankText.states.in_progress,
@@ -76,15 +131,15 @@ export const text = {
     daysToRecover: rankText.daysToRecover,
   },
   how: {
-    heading: "HOW RANKS WORK",
-    paragraphs: [
-      "Your rank is where you are now. Stay at or above a rank's line long enough and you earn it.",
-      "Your rank can move down as well as up. If one is at risk, the banner above the ladder shows what keeps it.",
-      "Ranks use only your real balances, never estimates. Your plan's steps are your route up.",
-    ],
+    heading: "How ranks work",
+    lead: "Your rank is where you are now.",
+    sentences,
+    paragraphs,
+    closing:
+      "Ranks use only your real balances, never estimates. If a rank is at risk, the banner above the ladder shows what keeps it. Your plan's steps are your route up.",
   },
   history: {
-    heading: "YOUR RANK HISTORY",
+    heading: "Your rank history",
     empty: "Your rank changes will show here.",
     note: "Drops show here too, so you can see what changed and when.",
     line: historyLine,

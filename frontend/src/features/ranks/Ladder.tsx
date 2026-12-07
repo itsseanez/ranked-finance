@@ -70,9 +70,12 @@ export function Ladder({ view }: { view: RanksView }) {
   const rows = [...(view.ladder ?? [])].reverse();
   return (
     <section
-      aria-label={text.ladder.label}
+      aria-labelledby="rank-ladder"
       className="overflow-hidden rounded-2xl border border-line bg-card"
     >
+      <h2 id="rank-ladder" className="sr-only">
+        {text.ladder.heading}
+      </h2>
       <AtRiskBanner view={view} />
       <ol>
         {rows.map((rank) => {

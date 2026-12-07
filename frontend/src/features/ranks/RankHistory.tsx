@@ -14,7 +14,7 @@ export function RankHistory({ view }: { view: RanksView }) {
     >
       <h2
         id="rank-history"
-        className="text-xs font-semibold tracking-wider text-ink/70"
+        className="text-xs font-semibold tracking-wider text-ink/70 uppercase"
       >
         {text.history.heading}
       </h2>
