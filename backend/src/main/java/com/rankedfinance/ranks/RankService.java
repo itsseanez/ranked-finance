@@ -91,7 +91,9 @@ public class RankService {
                             state(rank.ordinal() - heldAt),
                             params(rank, status, rules),
                             progress(status.progress(), status.met()),
-                            status.lockedReason()));
+                            status.lockedReason(),
+                            rules.earnDays(rank),
+                            rules.dropDays(rank)));
         }
 
         AtRiskView atRisk =

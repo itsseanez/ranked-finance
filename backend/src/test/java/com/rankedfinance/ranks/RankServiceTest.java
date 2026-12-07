@@ -341,4 +341,16 @@ class RankServiceTest {
                         new RankHistoryEntry(SINCE.plusDays(20), "iron", "dropped", false),
                         new RankHistoryEntry(SINCE, "bronze", "started", false));
     }
+
+    @Test
+    void everyRankCarriesItsEarnAndDropDays() {
+        RanksResponse response = response(Rank.SILVER, aSilverPerson());
+
+        for (Rank rank : Rank.values()) {
+            assertThat(view(response, rank).earnDays()).as("earnDays " + rank).isEqualTo(14);
+            assertThat(view(response, rank).dropDays())
+                    .as("dropDays " + rank)
+                    .isEqualTo(rank == Rank.SILVER ? 0 : 14);
+        }
+    }
 }

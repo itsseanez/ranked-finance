@@ -744,6 +744,10 @@ export interface components {
             };
             progress?: components["schemas"]["ProgressView"];
             lockedReason?: string;
+            /** Format: int32 */
+            earnDays?: number;
+            /** Format: int32 */
+            dropDays?: number;
         };
         RanksResponse: {
             rank?: string;
