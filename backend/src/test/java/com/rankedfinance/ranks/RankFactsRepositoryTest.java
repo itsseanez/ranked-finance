@@ -198,6 +198,52 @@ class RankFactsRepositoryTest {
         assertThat(invested(owner, FROM, TO)).isEqualByComparingTo("1800.00");
     }
 
+    // Money leaving an investment account isn't new investing, even into another one.
+    @Test
+    void aMoveBetweenInvestmentAccountsIsNotInvesting() {
+        UUID brokerage = account(AccountKind.INVESTMENT, "USD");
+        UUID ira = account(AccountKind.RETIREMENT, "USD");
+        UUID hsa = account(AccountKind.HSA, "USD");
+        UUID out = add(brokerage, "-5000.00", "transfer.investment");
+        UUID in = add(ira, "5000.00", "transfer.investment");
+        pair(out, in);
+        add(ira, "-700.00", "transfer.investment");
+        add(hsa, "-80.00", "transfer.investment");
+        add(checking, "-200.00", "transfer.investment"); // the one real contribution
+
+        assertThat(invested(owner, FROM, TO)).isEqualByComparingTo("200.00");
+    }
+
+    // A transfer is left out only when the account it went to adds its entered contribution
+    // instead. An account whose contribution doesn't count (closed, an open duplicate question,
+    // another currency) leaves the seen transfer in.
+    @Test
+    void aTransferCountsWhenThePairedAccountsContributionDoesNot() {
+        UUID closed = account(AccountKind.RETIREMENT, "USD");
+        contribution(closed, "600.00");
+        jdbc.sql("update accounts set closed_on = :d where id = :id")
+                .param("d", LocalDate.of(2026, 11, 30))
+                .param("id", closed)
+                .update();
+        UUID duplicate = account(AccountKind.RETIREMENT, "USD");
+        contribution(duplicate, "600.00");
+        markDuplicate(duplicate);
+        UUID cad = account(AccountKind.RETIREMENT, "CAD");
+        contribution(cad, "600.00");
+        pair(
+                add(checking, "-100.00", "transfer.investment"),
+                add(closed, "100.00", "transfer.investment"));
+        pair(
+                add(checking, "-20.00", "transfer.investment"),
+                add(duplicate, "20.00", "transfer.investment"));
+        pair(
+                add(checking, "-3.00", "transfer.investment"),
+                add(cad, "3.00", "transfer.investment"));
+
+        assertThat(facts.monthlyContributions(owner)).isEqualByComparingTo("0.00");
+        assertThat(invested(owner, FROM, TO)).isEqualByComparingTo("123.00");
+    }
+
     @Test
     void aPartialWindowScalesTheContributionByThirtyDays() {
         UUID k401 = account(AccountKind.RETIREMENT, "USD");
