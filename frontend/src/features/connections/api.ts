@@ -6,7 +6,11 @@ import {
 } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
-import { accountsQueryKey, connectionsQueryKey } from "@/lib/query-keys";
+import {
+  accountsQueryKey,
+  connectionsQueryKey,
+  ranksQueryKey,
+} from "@/lib/query-keys";
 
 export type Connections = components["schemas"]["ConnectionsResponse"];
 export type Connection = components["schemas"]["ConnectionResponse"];
@@ -30,12 +34,14 @@ const json = (method: string, body: unknown): RequestInit => ({
 
 /**
  * Linking, reconnecting, or disconnecting changes the connections, the accounts, and the health
- * line (whose key starts with "accounts", so one prefix covers both).
+ * line (whose key starts with "accounts", so one prefix covers both). The accounts feed the rank,
+ * so the ranks are read again too.
  */
 function invalidateAll(client: QueryClient) {
   return Promise.all([
     client.invalidateQueries({ queryKey: connectionsQueryKey }),
     client.invalidateQueries({ queryKey: accountsQueryKey }),
+    client.invalidateQueries({ queryKey: ranksQueryKey }),
   ]);
 }
 
