@@ -53,20 +53,27 @@ export function FormError({ message }: { message: string | null }) {
   );
 }
 
-/** A labelled checkbox with a hint under it, for an on/off switch in a form. */
+/** A labelled checkbox with hints and an error under it, for an on/off switch in a form. */
 export function CheckboxField({
   label,
-  hint,
+  hints = [],
+  error,
   checked,
   onChange,
 }: {
   label: string;
-  hint?: string;
+  hints?: string[];
+  error?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
   const id = useId();
-  const hintId = `${id}-hint`;
+  const hintId = (index: number) => `${id}-hint-${index}`;
+  const errorId = `${id}-error`;
+  const describedBy =
+    [...hints.map((_, index) => hintId(index)), error && errorId]
+      .filter(Boolean)
+      .join(" ") || undefined;
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
@@ -75,16 +82,22 @@ export function CheckboxField({
           type="checkbox"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
-          aria-describedby={hint ? hintId : undefined}
+          aria-invalid={Boolean(error)}
+          aria-describedby={describedBy}
           className="size-5 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         />
         <label htmlFor={id} className="text-sm font-medium">
           {label}
         </label>
       </div>
-      {hint && (
-        <p id={hintId} className="text-xs text-ink/70">
+      {hints.map((hint, index) => (
+        <p key={hint} id={hintId(index)} className="text-xs text-ink/70">
           {hint}
+        </p>
+      ))}
+      {error && (
+        <p id={errorId} className="text-sm text-debt">
+          {error}
         </p>
       )}
     </div>

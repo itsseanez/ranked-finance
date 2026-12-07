@@ -27,6 +27,16 @@ const plainAmount = (value: string | undefined) =>
   value ? value.replace(/\.00$/, "") : "";
 
 /**
+ * A contribution as the server should get it: "" for blank or zero (the server stores that as
+ * none; a stored 0 would replace the detected transfers), the parsed amount otherwise, null when
+ * it isn't an amount.
+ */
+const contributionOf = (value: string) => {
+  const amount = value.trim() ? parseMoneyInput(value) : "";
+  return amount !== null && Number(amount) === 0 ? "" : amount;
+};
+
+/**
  * Rename (the name only), Edit details, or the interest rate alone. A hand-entered account's
  * details are its institution, last 4, reminder, and a debt's rate and payment; a linked account's
  * are its type and a debt's rate (everything else comes from the bank).
@@ -83,16 +93,18 @@ export function EditAccountDialog({
     if (isCash && emergencyFund !== (account.emergencyFund ?? false)) {
       changes.emergencyFund = emergencyFund;
     }
-    if (
-      isInvesting &&
-      contribution.trim() !== plainAmount(account.monthlyContribution)
-    ) {
-      const amount = contribution.trim() ? parseMoneyInput(contribution) : "";
+    if (isInvesting) {
+      const amount = contributionOf(contribution);
       if (amount === null) {
         setErrors({ monthlyContribution: text.form.invalidAmount });
         return false;
       }
-      changes.monthlyContribution = amount;
+      // A stored none and a typed 0 or blank are the same state, so nothing is sent.
+      if (
+        amount !== (contributionOf(account.monthlyContribution ?? "") ?? "")
+      ) {
+        changes.monthlyContribution = amount;
+      }
     }
     return true;
   };
@@ -218,35 +230,25 @@ export function EditAccountDialog({
         </Field>
       )}
       {isCard && (
-        <>
-          <CheckboxField
-            label={text.form.paysInFull}
-            hint={text.form.paysInFullHint}
-            checked={paysInFull}
-            onChange={setPaysInFull}
-          />
-          {errors.paysInFull && (
-            <p className="text-sm text-debt">{errors.paysInFull}</p>
-          )}
-          {linked && paysInFull && (
-            <p className="text-xs text-ink/70">
-              {text.form.paysInFullLinkedHint}
-            </p>
-          )}
-        </>
+        <CheckboxField
+          label={text.form.paysInFull}
+          hints={[
+            text.form.paysInFullHint,
+            ...(linked ? [text.form.paysInFullLinkedHint] : []),
+          ]}
+          error={errors.paysInFull}
+          checked={paysInFull}
+          onChange={setPaysInFull}
+        />
       )}
       {isCash && (
-        <>
-          <CheckboxField
-            label={text.form.emergencyFund}
-            hint={text.form.emergencyFundHint}
-            checked={emergencyFund}
-            onChange={setEmergencyFund}
-          />
-          {errors.emergencyFund && (
-            <p className="text-sm text-debt">{errors.emergencyFund}</p>
-          )}
-        </>
+        <CheckboxField
+          label={text.form.emergencyFund}
+          hints={[text.form.emergencyFundHint]}
+          error={errors.emergencyFund}
+          checked={emergencyFund}
+          onChange={setEmergencyFund}
+        />
       )}
       {isInvesting && (
         <Field
