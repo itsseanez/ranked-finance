@@ -110,6 +110,8 @@ public class NetWorthService {
                                 new NetWorthAccount(
                                         a.id(),
                                         a.name(),
+                                        a.institutionName(),
+                                        a.connectionId(),
                                         kind,
                                         money(a.balance()),
                                         a.currency(),

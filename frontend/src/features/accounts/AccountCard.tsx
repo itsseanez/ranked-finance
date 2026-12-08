@@ -1,3 +1,4 @@
+import { InstitutionMark } from "@/components/InstitutionMark";
 import { Eye, EyeOff, TriangleAlert } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router";
@@ -304,12 +305,7 @@ export function AccountCard({ group }: { group: AccountGroup }) {
       }`}
     >
       <div className="flex items-center gap-3">
-        <span
-          className="grid size-9 shrink-0 place-items-center rounded-lg bg-black/5 text-sm font-semibold"
-          aria-hidden
-        >
-          {group.title.charAt(0).toUpperCase()}
-        </span>
+        <InstitutionMark name={group.title} />
         <div className="min-w-0">
           <h2 className="truncate text-base font-semibold">{group.title}</h2>
           {subtitle && <p className="text-[13px] text-ink/70">{subtitle}</p>}

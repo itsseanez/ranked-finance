@@ -37,6 +37,19 @@ class ConnectionRepositoryTest {
     }
 
     @Test
+    void logoIsStoredAndReadForItsOwnerOnly() {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 1, 2};
+        UUID withLogo =
+                connections.insert(
+                        owner, "plaid", "item-logo", "ins_1", "Test Bank", png, new byte[] {1});
+        UUID without = insert("item-plain");
+
+        assertThat(connections.logo(owner, withLogo)).contains(png);
+        assertThat(connections.logo(owner, without)).isEmpty();
+        assertThat(connections.logo(UUID.randomUUID(), withLogo)).isEmpty();
+    }
+
+    @Test
     void externalIdIsUniquePerProvider() {
         insert("item-1");
         assertThat(connections.findByExternalId("plaid", "item-1")).isPresent();

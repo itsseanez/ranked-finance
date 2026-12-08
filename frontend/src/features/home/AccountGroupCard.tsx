@@ -1,3 +1,4 @@
+import { InstitutionMark } from "@/components/InstitutionMark";
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 import { textLink } from "@/components/styles";
@@ -51,6 +52,10 @@ function AccountRow({ account }: { account: NetWorthAccount }) {
         to={`/accounts/${account.id}`}
         className="flex items-center gap-3 px-4 py-3 hover:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
+        <InstitutionMark
+          connectionId={account.connectionId}
+          name={account.institutionName?.trim() || account.name || ""}
+        />
         <span className="min-w-0 flex-1">
           <span className="block text-[15px]">{account.name}</span>
           {status.message && (
