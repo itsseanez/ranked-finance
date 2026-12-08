@@ -46,6 +46,7 @@ function AccountRow({ account }: { account: NetWorthAccount }) {
   const currency = account.currency ?? "USD";
   const status = statusLine(account, currency);
   const isDebt = account.kind === "debt";
+  const institution = account.institutionName?.trim();
   return (
     <li className="border-t border-line first:border-t-0">
       <Link
@@ -54,22 +55,30 @@ function AccountRow({ account }: { account: NetWorthAccount }) {
       >
         <InstitutionMark
           connectionId={account.connectionId}
-          name={account.institutionName?.trim() || account.name || ""}
+          name={institution || account.name || ""}
         />
+        {/* Left: the account, with its bank under it. Right: the balance, with its status under it. */}
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px]">{account.name}</span>
+          <span className="block truncate text-[15px]">{account.name}</span>
+          {institution && (
+            <span className="block truncate text-xs text-ink/70">
+              {institution}
+            </span>
+          )}
+        </span>
+        <span className="flex max-w-[55%] shrink-0 flex-col items-end text-right">
+          <span className="text-[15px] font-semibold tabular-nums">
+            {account.balance
+              ? formatMoney(account.balance, currency, { debt: isDebt })
+              : ""}
+          </span>
           {status.message && (
             <span
-              className={`block text-xs ${status.warn ? `font-medium ${warning}` : "text-ink/70"}`}
+              className={`text-xs ${status.warn ? `font-medium ${warning}` : "text-ink/70"}`}
             >
               {status.message}
             </span>
           )}
-        </span>
-        <span className="text-[15px] font-semibold tabular-nums">
-          {account.balance
-            ? formatMoney(account.balance, currency, { debt: isDebt })
-            : ""}
         </span>
         <ChevronRight className="size-4 text-ink/70" aria-hidden />
       </Link>
