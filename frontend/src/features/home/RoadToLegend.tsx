@@ -83,11 +83,12 @@ export function RoadToLegend({ view }: { view: RanksView }) {
               {i > 0 && (
                 <span
                   aria-hidden
-                  className={`absolute top-[21px] right-1/2 left-[-50%] h-0.5 ${reached || isYou ? "bg-accent" : "bg-line"}`}
+                  className={`absolute top-[21px] right-1/2 left-[-50%] z-0 h-0.5 ${reached || isYou ? "bg-accent" : "bg-line"}`}
                 />
               )}
               <span
-                className={`relative rounded-full bg-card ${isYou ? "ring-2 ring-accent ring-offset-2" : ""}`}
+                // Above every connecting line, including the next rank's, which starts at this medal.
+                className={`relative z-10 rounded-full bg-card ${isYou ? "ring-2 ring-accent ring-offset-2" : ""}`}
               >
                 <RankMedal
                   rank={rank.key ?? null}

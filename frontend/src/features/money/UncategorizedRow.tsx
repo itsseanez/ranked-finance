@@ -25,7 +25,7 @@ export function UncategorizedRow({
   const description = row.description ?? "";
 
   return (
-    <li className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
+    <li className="flex flex-col gap-3 border-t border-line p-4 first:border-t-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <p className="truncate text-[15px] font-medium">{description}</p>
