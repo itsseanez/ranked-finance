@@ -97,10 +97,11 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
           : "border border-line"
       }`}
     >
-      <div className="flex items-baseline justify-between gap-2 border-b border-line px-4 py-3">
+      <div className="flex items-start justify-between gap-2 border-b border-line px-4 py-3">
+        {/* The count always sits on its own line under the name, whatever the card's width. */}
         <h2 className="text-sm font-semibold">
-          {name}{" "}
-          <span className="ml-1 text-xs font-normal text-ink/70">
+          {name}
+          <span className="block text-xs font-normal text-ink/70">
             {text.card.count(group.accountCount ?? accounts.length, key)}
           </span>
         </h2>
