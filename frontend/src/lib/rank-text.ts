@@ -136,10 +136,10 @@ export function earning(rank: RankView | undefined): string | null {
   return `Day ${rank.earningDays} of ${rank.earnDays}`;
 }
 
-/** The headline's tail while earning: "earning Bronze · day 6 of 14". */
+/** The headline's tail while earning: "earning Bronze · Day 6 of 14". */
 export function earningTail(rank: RankView | undefined): string | null {
   if (rank?.earningDays == null || rank.earnDays == null) return null;
-  return `earning ${rank.name ?? ""} · day ${rank.earningDays} of ${rank.earnDays}`;
+  return `earning ${rank.name ?? ""} · Day ${rank.earningDays} of ${rank.earnDays}`;
 }
 
 export const states: Record<string, string> = {

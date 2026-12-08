@@ -88,7 +88,7 @@ describe("headline", () => {
       ],
     });
     expect(text.ranks.headlineFor(v)).toBe(
-      "Iron · earning Bronze · day 6 of 14",
+      "Iron · earning Bronze · Day 6 of 14",
     );
     expect(text.ranks.headlineFor(v)).not.toMatch(/100%/);
   });

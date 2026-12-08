@@ -1,7 +1,7 @@
 import { rankText } from "@/lib/rank-text";
 import { nextRank, percentTo, type RanksView } from "@/lib/ranks";
 
-/** What comes after the rank's name: "84% to Gold", "earning Gold · day 6 of 14", "next: Gold". */
+/** What comes after the rank's name: "84% to Gold", "earning Gold · Day 6 of 14", "next: Gold". */
 function tailFor(view: RanksView): string {
   const next = nextRank(view);
   const percent = percentTo(view);
