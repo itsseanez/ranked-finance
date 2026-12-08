@@ -112,8 +112,13 @@ export const text = {
     equity: (amount: string) => `Equity ${amount}`,
     emptyProperty:
       "Your car, home, or valuables. They count toward net worth and ranks.",
-    addAsset: "+ Add an asset",
-    addAnother: "+ Add an asset",
+    /** The link at the foot of each card, by group key. */
+    add: {
+      cash: "+ Add a cash account",
+      investments: "+ Add an investment",
+      liabilities: "+ Add a liability",
+      property: "+ Add an asset",
+    } as Record<string, string>,
     loadFailed: "Your accounts couldn't be loaded.",
   },
   asset: {

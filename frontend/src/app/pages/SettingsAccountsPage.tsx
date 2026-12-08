@@ -1,6 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { AccountList } from "@/features/accounts/AccountList";
 import { AddManualAccountDialog } from "@/features/accounts/AddManualAccountDialog";
 import { useAccounts } from "@/features/accounts/api";
@@ -18,6 +18,17 @@ import { text as connectionText } from "@/features/connections/text";
  */
 export function SettingsAccountsPage() {
   const [adding, setAdding] = useState(false);
+  // Home's cards link here with ?add=cash|investment|debt, which opens the form on that kind.
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("add");
+  const addKind =
+    requested === "cash" || requested === "investment" || requested === "debt"
+      ? requested
+      : null;
+  const closeAdd = () => {
+    setAdding(false);
+    if (requested) setParams({}, { replace: true });
+  };
   const connections = useConnections();
   const byId = new Map(
     (connections.data?.connections ?? []).map((c) => [c.id, c]),
@@ -87,7 +98,12 @@ export function SettingsAccountsPage() {
           />
         )}
       </div>
-      {adding && <AddManualAccountDialog onClose={() => setAdding(false)} />}
+      {(adding || addKind) && (
+        <AddManualAccountDialog
+          onClose={closeAdd}
+          initialKind={addKind ?? undefined}
+        />
+      )}
     </div>
   );
 }

@@ -7,6 +7,17 @@ import { relativeDay } from "@/lib/relative-date";
 
 const warning = "text-warn";
 
+/** The add link at the foot of a card: a full-width row that darkens on hover, like an account row. */
+const addLink =
+  "flex h-11 w-full shrink-0 cursor-pointer items-center border-t border-line px-4 text-left text-sm font-medium text-accent hover:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
+
+/** Which kind the add-account form opens on for each card. */
+const addKinds: Record<string, string> = {
+  cash: "cash",
+  investments: "investment",
+  liabilities: "debt",
+};
+
 /** The small line under an account name, and whether it is a warning (never color alone: it has words). */
 function statusLine(
   account: NetWorthAccount,
@@ -105,42 +116,31 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
         </span>
       </div>
       {empty ? (
-        isProperty && onAddAsset ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-6 text-center">
-            <p className="text-sm text-ink/70">{text.card.emptyProperty}</p>
-            <button
-              type="button"
-              onClick={onAddAsset}
-              className="inline-flex h-9 items-center rounded-lg border border-accent bg-card px-3 text-sm font-medium text-accent hover:bg-accent-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              {text.card.addAsset}
-            </button>
-          </div>
-        ) : (
-          <p className="px-4 py-3 text-sm text-ink/70">
-            {text.card.noAccounts}
-          </p>
+        <p className="flex flex-1 items-center justify-center px-4 py-6 text-center text-sm text-ink/70">
+          {isProperty ? text.card.emptyProperty : text.card.noAccounts}
+        </p>
+      ) : (
+        // The card keeps its height; a long list scrolls inside it.
+        <ul className="min-h-0 flex-1 overflow-y-auto">
+          {accounts.map((account) => (
+            <AccountRow key={account.id} account={account} />
+          ))}
+        </ul>
+      )}
+      {/* Every card ends with its own way to add to it, styled like the rows above. */}
+      {isProperty ? (
+        onAddAsset && (
+          <button type="button" onClick={onAddAsset} className={addLink}>
+            {text.card.add[key]}
+          </button>
         )
       ) : (
-        <>
-          {/* The card keeps its height; a long list scrolls inside it. */}
-          <ul className="min-h-0 flex-1 overflow-y-auto">
-            {accounts.map((account) => (
-              <AccountRow key={account.id} account={account} />
-            ))}
-          </ul>
-          {isProperty && onAddAsset && (
-            <div className="border-t border-line px-4 py-3">
-              <button
-                type="button"
-                onClick={onAddAsset}
-                className="text-sm font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                {text.card.addAnother}
-              </button>
-            </div>
-          )}
-        </>
+        <Link
+          to={`/settings?add=${addKinds[key] ?? "cash"}`}
+          className={addLink}
+        >
+          {text.card.add[key]}
+        </Link>
       )}
     </section>
   );

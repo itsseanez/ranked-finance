@@ -67,3 +67,17 @@ progress.rank-bar.rank-bar-on-accent::-webkit-progress-value {
 progress.rank-bar.rank-bar-on-accent::-moz-progress-bar {
   background: #fff;
 }
+
+/*
+ * Tailwind v4 leaves buttons with the default arrow cursor. Anything you can click shows the
+ * pointer, the same as a link.
+ */
+button:not(:disabled),
+[role="button"]:not(:disabled),
+summary,
+select:not(:disabled),
+label[for],
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled) {
+  cursor: pointer;
+}
