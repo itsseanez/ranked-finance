@@ -219,7 +219,7 @@ export function NetWorthChart({
         type="button"
         aria-pressed={showTable}
         onClick={() => setShowTable((v) => !v)}
-        className="mt-3 text-sm font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="mt-3 text-sm font-medium text-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         {showTable ? text.chart.hideTable : text.chart.showTable}
       </button>

@@ -36,7 +36,7 @@ export function Sidebar() {
         </nav>
         <div className="mt-auto flex flex-col gap-1 px-7 pb-6 text-xs text-ink/70">
           <HealthLine className="flex items-start gap-2" dotClassName="mt-1" />
-          <ReviewCount className="ml-4 rounded font-medium text-accent underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
+          <ReviewCount className="ml-4 rounded font-medium text-accent underline hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
         </div>
       </div>
     </aside>

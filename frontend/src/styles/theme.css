@@ -4,6 +4,8 @@
 @theme {
   --color-accent: #5b3fd6;
   --color-accent-tint: #f1eefc;
+  /* A text link in the accent color darkens to this on hover. */
+  --color-accent-dark: #3f2aa3;
   --color-gain: #15803d;
   --color-debt: #b91c1c;
   --color-warn: #a16207;

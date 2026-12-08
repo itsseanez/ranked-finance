@@ -1,15 +1,12 @@
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
+import { textLink } from "@/components/styles";
 import { type NetWorthAccount, type NetWorthGroup } from "@/features/home/api";
 import { text } from "@/features/home/text";
 import { formatMoney } from "@/lib/money";
 import { relativeDay } from "@/lib/relative-date";
 
 const warning = "text-warn";
-
-/** The add link at the foot of a card: a full-width row that darkens on hover, like an account row. */
-const addLink =
-  "flex h-11 w-full shrink-0 cursor-pointer items-center border-t border-line px-4 text-left text-sm font-medium text-accent hover:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 
 /** Which kind the add-account form opens on for each card. */
 const addKinds: Record<string, string> = {
@@ -127,21 +124,23 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
           ))}
         </ul>
       )}
-      {/* Every card ends with its own way to add to it, styled like the rows above. */}
-      {isProperty ? (
-        onAddAsset && (
-          <button type="button" onClick={onAddAsset} className={addLink}>
+      {/* Every card ends with its own way to add to it: a text link that darkens on hover. */}
+      <div className="shrink-0 border-t border-line px-4 py-3">
+        {isProperty ? (
+          onAddAsset && (
+            <button type="button" onClick={onAddAsset} className={textLink}>
+              {text.card.add[key]}
+            </button>
+          )
+        ) : (
+          <Link
+            to={`/settings?add=${addKinds[key] ?? "cash"}`}
+            className={textLink}
+          >
             {text.card.add[key]}
-          </button>
-        )
-      ) : (
-        <Link
-          to={`/settings?add=${addKinds[key] ?? "cash"}`}
-          className={addLink}
-        >
-          {text.card.add[key]}
-        </Link>
-      )}
+          </Link>
+        )}
+      </div>
     </section>
   );
 }
