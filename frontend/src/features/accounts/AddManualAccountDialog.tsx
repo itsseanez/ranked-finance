@@ -14,7 +14,7 @@ import {
   secondaryButton,
 } from "@/components/styles";
 import { cleanApr, REMINDERS } from "@/features/accounts/form";
-import { KINDS } from "@/lib/account-kinds";
+import { DEBT_TYPES, KINDS } from "@/lib/account-kinds";
 import { Modal } from "@/components/Modal";
 import { text } from "@/features/accounts/text";
 import { messageFor } from "@/lib/errors";
@@ -32,6 +32,7 @@ export function AddManualAccountDialog({ onClose }: { onClose: () => void }) {
   const [kind, setKind] = useState("cash");
   const [balance, setBalance] = useState("");
   const [mask, setMask] = useState("");
+  const [debtType, setDebtType] = useState("");
   const [apr, setApr] = useState("");
   const [minimumPayment, setMinimumPayment] = useState("");
   const [reminder, setReminder] = useState("monthly");
@@ -71,6 +72,7 @@ export function AddManualAccountDialog({ onClose }: { onClose: () => void }) {
       : "";
     if (!name.trim()) found.name = text.form.nameRequired;
     if (amount === null) found.balance = text.form.invalidAmount;
+    if (isDebt && !debtType) found.debtType = text.form.debtTypeRequired;
     if (isDebt && !cleanApr(apr)) found.apr = text.form.aprRequired;
     if (isDebt && payment === null)
       found.minimumPayment = text.form.invalidAmount;
@@ -83,6 +85,7 @@ export function AddManualAccountDialog({ onClose }: { onClose: () => void }) {
       mask: mask.trim() || undefined,
       kind,
       balance: amount,
+      debtType: isDebt ? debtType : undefined,
       apr: isDebt ? cleanApr(apr) : undefined,
       minimumPayment: isDebt && payment ? payment : undefined,
       updateReminder: reminder,
@@ -241,6 +244,23 @@ export function AddManualAccountDialog({ onClose }: { onClose: () => void }) {
         </Field>
         {isDebt && (
           <>
+            <Field label={text.form.debtType} error={errors.debtType}>
+              {(props) => (
+                <select
+                  {...props}
+                  className={inputClass}
+                  value={debtType}
+                  onChange={(e) => setDebtType(e.target.value)}
+                >
+                  <option value="">{text.form.debtTypeChoose}</option>
+                  {DEBT_TYPES.map((d) => (
+                    <option key={d} value={d}>
+                      {text.debtTypes[d]}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
             <Field label={text.form.apr} error={errors.apr}>
               {(props) => (
                 <input

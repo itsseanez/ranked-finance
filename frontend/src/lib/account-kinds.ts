@@ -22,3 +22,20 @@ export const kindLabels: Record<string, string> = {
   property: "Home",
   other_asset: "Other asset",
 };
+
+/** Types of debt, in the order the Type of debt menu lists them (values the API accepts). */
+export const DEBT_TYPES = [
+  "card",
+  "mortgage",
+  "auto",
+  "student",
+  "other",
+] as const;
+
+export const debtTypeLabels: Record<string, string> = {
+  card: "Credit card",
+  mortgage: "Mortgage",
+  auto: "Auto loan",
+  student: "Student loan",
+  other: "Other",
+};

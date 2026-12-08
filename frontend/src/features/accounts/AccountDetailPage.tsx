@@ -212,6 +212,11 @@ export function AccountDetailPage() {
               <span className={`${badge} ${statusStyle[accountStatus]}`}>
                 {t.status[accountStatus]}
               </span>
+              {data.kind === "cash" && data.emergencyFund && (
+                <span className={`${badge} border-line bg-card text-ink/70`}>
+                  {t.emergencyFund}
+                </span>
+              )}
               {data.balanceAsOf && (
                 <span className="text-sm text-ink/70">
                   {t.updated(relativeDay(data.balanceAsOf))}

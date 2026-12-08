@@ -354,4 +354,204 @@ class AccountRepositoryTest {
         connections.setStatus(owner, connectionId, "removed");
         assertThat(accounts.connectionFlags(owner)).isEmpty();
     }
+
+    private String debtTypeOf(UUID id) {
+        return jdbc.sql("select debt_type from accounts where id = :id")
+                .param("id", id)
+                .query(String.class)
+                .optional()
+                .orElse(null);
+    }
+
+    private UUID linkedWith(String rawType, String rawSubtype, AccountKind kind) {
+        UUID connectionId =
+                connections.insert(
+                        owner,
+                        "plaid",
+                        UUID.randomUUID().toString(),
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
+        return accounts.insertLinked(
+                owner,
+                new NewLinkedAccount(
+                        connectionId,
+                        "acc-" + UUID.randomUUID(),
+                        "Linked",
+                        "Bank",
+                        "1234",
+                        rawType,
+                        rawSubtype,
+                        kind,
+                        true,
+                        "USD",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
+    }
+
+    @Test
+    void linkedCreditAccountBecomesACard() {
+        UUID id = linkedWith("credit", "credit card", AccountKind.DEBT);
+
+        assertThat(debtTypeOf(id)).isEqualTo("card");
+    }
+
+    @Test
+    void linkedMortgageSubtypeBecomesAMortgage() {
+        UUID id = linkedWith("loan", "mortgage", AccountKind.DEBT);
+
+        assertThat(debtTypeOf(id)).isEqualTo("mortgage");
+    }
+
+    @Test
+    void aLinkedAccountThatIsNotDebtHasNoDebtType() {
+        UUID id = linkedWith("depository", "checking", AccountKind.CASH);
+
+        assertThat(debtTypeOf(id)).isNull();
+    }
+
+    @Test
+    void anOwnerKindChangeKeepsTheFactsConsistent() {
+        UUID id = linkedWith("depository", "checking", AccountKind.CASH);
+        jdbc.sql("update accounts set emergency_fund = true where id = :id")
+                .param("id", id)
+                .update();
+
+        accounts.setKindByOwner(owner, id, AccountKind.DEBT);
+        assertThat(debtTypeOf(id)).isEqualTo("other");
+        assertThat(
+                        jdbc.sql("select emergency_fund from accounts where id = :id")
+                                .param("id", id)
+                                .query(Boolean.class)
+                                .single())
+                .isFalse();
+
+        accounts.setKindByOwner(owner, id, AccountKind.INVESTMENT);
+        assertThat(debtTypeOf(id)).isNull();
+    }
+
+    // The V16 backfill runs against rows written before the "a debt has a type" check existed. The
+    // real table has that check now (and the app's role can't drop it), so the test copies the
+    // table's columns without its checks into a temporary table, writes such rows there, and runs
+    // the statements between the markers in the migration file itself against the copy. The
+    // temporary table goes away when the test's transaction rolls back.
+    @Test
+    void aLoanLinkedToAHomeIsAMortgage() throws Exception {
+        jdbc.sql("create temporary table legacy_accounts (like accounts including defaults)")
+                .update();
+        UUID homeLoan = legacyAccount("debt", null, null, null);
+        UUID card = legacyAccount("debt", "credit", "credit card", null);
+        UUID equity = legacyAccount("debt", "loan", "home equity", null);
+        UUID auto = legacyAccount("debt", "loan", "auto", null);
+        UUID student = legacyAccount("debt", "loan", "student", null);
+        UUID unknown = legacyAccount("debt", "loan", "personal", null);
+        UUID handEntered = legacyAccount("debt", null, null, null);
+        UUID carLinkedToHome = legacyAccount("debt", "loan", "auto", null);
+        UUID home = legacyAccount("property", null, null, homeLoan);
+        legacyAccount("property", null, null, carLinkedToHome);
+
+        String migration =
+                new String(
+                        getClass()
+                                .getResourceAsStream("/db/migration/V16__rank_facts.sql")
+                                .readAllBytes(),
+                        java.nio.charset.StandardCharsets.UTF_8);
+        String backfill =
+                migration.substring(
+                        migration.indexOf("-- backfill:start"),
+                        migration.indexOf("-- backfill:end"));
+        for (String statement : backfill.split(";")) {
+            String sql =
+                    statement
+                            .replaceAll("(?m)^--.*$", "")
+                            .replaceAll("\\baccounts\\b", "legacy_accounts")
+                            .strip();
+            if (!sql.isEmpty()) {
+                jdbc.sql(sql).update();
+            }
+        }
+
+        assertThat(legacyDebtType(homeLoan)).isEqualTo("mortgage");
+        assertThat(legacyDebtType(carLinkedToHome)).isEqualTo("mortgage");
+        assertThat(legacyDebtType(card)).isEqualTo("card");
+        assertThat(legacyDebtType(equity)).isEqualTo("mortgage");
+        assertThat(legacyDebtType(auto)).isEqualTo("auto");
+        assertThat(legacyDebtType(student)).isEqualTo("student");
+        assertThat(legacyDebtType(unknown)).isEqualTo("other");
+        assertThat(legacyDebtType(handEntered)).isEqualTo("other");
+        assertThat(legacyDebtType(home)).isNull();
+    }
+
+    private String legacyDebtType(UUID id) {
+        return jdbc.sql("select debt_type from legacy_accounts where id = :id")
+                .param("id", id)
+                .query(String.class)
+                .optional()
+                .orElse(null);
+    }
+
+    private UUID legacyAccount(String kind, String rawType, String rawSubtype, UUID linkedLoan) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        insert into legacy_accounts (id, user_id, source, name, kind, currency,
+                                                     update_reminder, raw_type, raw_subtype,
+                                                     linked_loan_id)
+                        values (:id, :userId, 'manual', 'Legacy', :kind, 'USD', 'monthly',
+                                :rawType, :rawSubtype, :linkedLoan)
+                        """)
+                .param("id", id)
+                .param("userId", owner)
+                .param("kind", kind)
+                .param("rawType", rawType)
+                .param("rawSubtype", rawSubtype)
+                .param("linkedLoan", linkedLoan)
+                .update();
+        return id;
+    }
+
+    private static NewManualAccount manual(String name, AccountKind kind) {
+        return new NewManualAccount(
+                name, null, null, kind, "USD", null, null, UpdateReminder.MONTHLY);
+    }
+
+    @Test
+    void paysInFullOnACashAccountIsRejectedByTheDatabase() {
+        UUID id = cashAccount();
+
+        assertThatThrownBy(
+                        () ->
+                                jdbc.sql("update accounts set pays_in_full = true where id = :id")
+                                        .param("id", id)
+                                        .update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void linkingALoanToAHomeMakesItAMortgageAndClearsPaysInFull() {
+        UUID home = accounts.insertManual(owner, manual("Home", AccountKind.PROPERTY));
+        UUID card =
+                accounts.insertManual(
+                        owner,
+                        new NewManualAccount(
+                                "Loan",
+                                null,
+                                null,
+                                AccountKind.DEBT,
+                                "USD",
+                                new BigDecimal("5.000"),
+                                null,
+                                UpdateReminder.MONTHLY,
+                                DebtType.CARD));
+        accounts.setFacts(owner, card, DebtType.CARD, true, false, null);
+
+        accounts.setLinkedLoan(owner, home, card);
+
+        assertThat(debtTypeOf(card)).isEqualTo("mortgage");
+        assertThat(accounts.findById(owner, card).orElseThrow().paysInFull()).isFalse();
+    }
 }

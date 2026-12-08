@@ -1,0 +1,210 @@
+import { ChevronRight } from "lucide-react";
+import { Link } from "react-router";
+import { RankMedal } from "@/components/RankMedal";
+import { text } from "@/features/home/text";
+import {
+  nextRank,
+  percentTo,
+  type ProgressView,
+  type RankView,
+  type RanksView,
+} from "@/lib/ranks";
+
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+/** The bar's percent for a rank's progress, or null when it has none (or a reason instead). */
+function barPercent(rank: RankView): number | null {
+  if (rank.lockedReason) return null;
+  // A rank being earned shows its day count, not "100%".
+  if (rank.earningDays != null) return null;
+  const p: ProgressView | undefined = rank.progress;
+  if (p?.kind === "target") return p.percent ?? null;
+  return null;
+}
+
+/** The full-width band: where you are on the nine ranks and what the next one asks for. */
+export function RoadToLegend({ view }: { view: RanksView }) {
+  const ladder = view.ladder ?? [];
+  const currency = view.currency ?? "USD";
+  const risk = view.atRisk;
+  const riskRank = risk ? ladder.find((r) => r.key === risk.rank) : undefined;
+  const target = riskRank ?? nextRank(view);
+  const after =
+    riskRank || !target ? undefined : ladder[ladder.indexOf(target) + 1];
+  const percent = percentTo(view);
+
+  const headline =
+    risk && riskRank
+      ? text.ranks.atRiskHeadline(riskRank.name ?? "", risk.daysLeft ?? 0)
+      : text.ranks.headlineFor(view);
+  const bar = target ? barPercent(target) : null;
+  const detail = target ? text.ranks.requirement(target, currency) : "";
+  const parts = target ? text.ranks.parts(target, currency) : null;
+  const earning = risk ? null : text.ranks.earning(target);
+
+  return (
+    <section
+      aria-labelledby="road-to-legend"
+      className="rounded-2xl border border-line bg-card p-6"
+    >
+      <div className="flex items-start justify-between gap-4">
+        <p className="text-xs font-semibold tracking-wider text-accent">
+          {text.ranks.eyebrow}
+        </p>
+        <Link
+          to="/ranks"
+          className={`inline-flex items-center text-sm font-semibold text-accent ${focus}`}
+        >
+          {text.ranks.allRanks}
+          <ChevronRight className="size-4" aria-hidden />
+        </Link>
+      </div>
+      <h2
+        id="road-to-legend"
+        className={`mt-1 text-3xl font-bold tracking-tight ${risk ? "text-warn" : ""}`}
+      >
+        {headline}
+      </h2>
+
+      <ol aria-label={text.ranks.track} className="mt-6 flex">
+        {ladder.map((rank, i) => {
+          const isYou = rank.key === view.rank;
+          const isTarget = rank.key === target?.key;
+          const reached = rank.state === "reached";
+          const atRisk = risk?.rank === rank.key;
+          // Below md the names would collide, so they are screen-reader text there and one line
+          // of words sits under the track instead.
+          return (
+            <li
+              key={rank.key}
+              className="relative flex min-w-0 flex-1 flex-col items-center gap-1 text-center"
+            >
+              {i > 0 && (
+                <span
+                  aria-hidden
+                  className={`absolute top-[21px] right-1/2 left-[-50%] z-0 h-0.5 ${reached || isYou ? "bg-accent" : "bg-line"}`}
+                />
+              )}
+              <span
+                // Above every connecting line, including the next rank's, which starts at this medal.
+                className={`relative z-10 rounded-full bg-card ${isYou ? "ring-2 ring-accent ring-offset-2" : ""}`}
+              >
+                <RankMedal
+                  rank={rank.key ?? null}
+                  size={isYou ? "lg" : "md"}
+                  faint={rank.state === "locked"}
+                />
+              </span>
+              <span
+                className={`sr-only md:not-sr-only md:text-[13px] ${isYou ? "font-semibold" : "text-ink/70"}`}
+              >
+                {rank.name}
+              </span>
+              <span className="sr-only">
+                {text.ranks.states[rank.state ?? ""]}
+              </span>
+              {isYou && (
+                <span className="sr-only text-xs font-semibold text-accent md:not-sr-only">
+                  {text.ranks.you}
+                </span>
+              )}
+              {atRisk && (
+                <span className="sr-only text-xs font-semibold text-warn md:not-sr-only">
+                  {text.ranks.atRisk}
+                </span>
+              )}
+              {isTarget && !atRisk && percent != null && (
+                <span className="sr-only text-xs font-semibold text-accent md:not-sr-only">
+                  {percent}%
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <p
+        className={`mt-3 text-sm font-medium md:hidden ${risk ? "text-warn" : ""}`}
+      >
+        {text.ranks.youLine(view)}
+      </p>
+
+      <div className="mt-6 grid gap-4 md:grid-cols-[3fr_2fr]">
+        <div className="rounded-xl bg-accent-tint p-4">
+          {target ? (
+            <>
+              <p className="text-[15px]">
+                {risk && riskRank ? (
+                  <>
+                    <span className="font-semibold">
+                      {text.ranks.fix(risk, ladder, currency)}
+                    </span>
+                    {" · "}
+                    {text.ranks.daysToRecover(risk.daysLeft ?? 0)}
+                  </>
+                ) : (
+                  <>
+                    <span className="font-semibold">
+                      {text.ranks.reachLabel(target.name ?? "")}
+                    </span>{" "}
+                    {text.ranks.goal(target, currency)}
+                  </>
+                )}
+              </p>
+              {bar != null && (
+                <progress
+                  className="rank-bar mt-2 h-2 w-full"
+                  max={100}
+                  value={bar}
+                  aria-label={text.ranks.progressLabel(target.name ?? "")}
+                />
+              )}
+              {earning && (
+                <>
+                  <p className="mt-2 text-sm font-semibold text-accent">
+                    {earning}
+                  </p>
+                  <progress
+                    className="rank-bar mt-1 h-2 w-full"
+                    max={target.earnDays ?? 1}
+                    value={target.earningDays ?? 0}
+                    aria-label={text.ranks.earningLabel(target.name ?? "")}
+                  />
+                </>
+              )}
+              {parts && (
+                <div className="mt-2 space-y-2 text-sm">
+                  <p>{parts.debt}</p>
+                  <div>
+                    <p>{parts.invested}</p>
+                    <progress
+                      className="rank-bar mt-1 h-2 w-full"
+                      max={100}
+                      value={parts.investedPercent}
+                      aria-label={text.ranks.investedLabel}
+                    />
+                  </div>
+                </div>
+              )}
+              {detail && <p className="mt-2 text-sm text-ink/70">{detail}</p>}
+            </>
+          ) : (
+            <p className="text-[15px] font-semibold">{text.ranks.topRank}</p>
+          )}
+        </div>
+        {after && (
+          <div className="rounded-xl border border-line p-4">
+            <p className="text-xs font-semibold text-ink/70">
+              {text.ranks.afterThat(after.name ?? "")}
+            </p>
+            <p className="mt-1 text-[15px]">
+              {text.ranks
+                .goal(after, currency)
+                .replace(/^./, (c) => c.toUpperCase())}
+            </p>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -22,6 +22,13 @@ public final class AccountBuilder {
     private UUID connectionId = null;
     private boolean kindConfirmed = true;
     private UUID possibleDuplicateOf = null;
+    private DebtType debtType = null;
+    private boolean paysInFull = false;
+    private boolean emergencyFund = false;
+    private BigDecimal monthlyContribution = null;
+    private BigDecimal lastStatementBalance = null;
+    private BigDecimal lastPaymentAmount = null;
+    private BigDecimal lastStatementInterest = null;
 
     public static AccountBuilder account() {
         return new AccountBuilder();
@@ -106,6 +113,36 @@ public final class AccountBuilder {
         return this;
     }
 
+    /** A debt of the given type; a debt must have one. */
+    public AccountBuilder debt(DebtType v) {
+        kind = AccountKind.DEBT;
+        debtType = v;
+        return this;
+    }
+
+    public AccountBuilder paysInFull() {
+        paysInFull = true;
+        return this;
+    }
+
+    public AccountBuilder emergencyFund() {
+        emergencyFund = true;
+        return this;
+    }
+
+    public AccountBuilder monthlyContribution(String v) {
+        monthlyContribution = new BigDecimal(v);
+        return this;
+    }
+
+    /** The last statement's balance, the payment made against it, and the interest it charged. */
+    public AccountBuilder statement(String balance, String payment, String interest) {
+        lastStatementBalance = new BigDecimal(balance);
+        lastPaymentAmount = new BigDecimal(payment);
+        lastStatementInterest = new BigDecimal(interest);
+        return this;
+    }
+
     public Account build() {
         return new Account(
                 UUID.randomUUID(),
@@ -130,6 +167,19 @@ public final class AccountBuilder {
                 false,
                 false,
                 possibleDuplicateOf,
-                possibleDuplicateOf == null ? null : "Duplicate");
+                possibleDuplicateOf == null ? null : "Duplicate",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                kind == AccountKind.DEBT && debtType == null ? DebtType.OTHER : debtType,
+                paysInFull,
+                emergencyFund,
+                monthlyContribution,
+                lastStatementBalance,
+                lastPaymentAmount,
+                lastStatementInterest);
     }
 }

@@ -12,6 +12,7 @@ import {
   accountsQueryKey,
   accountTransactionsQueryKey,
   netWorthQueryKey,
+  ranksQueryKey,
 } from "@/lib/query-keys";
 
 export type Account = components["schemas"]["AccountResponse"];
@@ -33,12 +34,13 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-/** Every change to an account can change the list, the health line, and net worth. */
+/** Every change to an account can change the list, the health line, net worth, and ranks. */
 function invalidateAccounts(client: QueryClient) {
   return Promise.all([
     client.invalidateQueries({ queryKey: accountsQueryKey }),
     client.invalidateQueries({ queryKey: accountHealthQueryKey }),
     client.invalidateQueries({ queryKey: netWorthQueryKey }),
+    client.invalidateQueries({ queryKey: ranksQueryKey }),
   ]);
 }
 
@@ -122,7 +124,7 @@ export function useSetBalance() {
   );
 }
 
-/** A null field is left alone; a blank apr or minimumPayment clears it. */
+/** A null field is left alone; a blank apr, minimumPayment, or monthlyContribution clears it. */
 export function useUpdateAccount() {
   return useAccountMutation(
     ({ id, changes }: { id: string; changes: UpdateAccount }) =>

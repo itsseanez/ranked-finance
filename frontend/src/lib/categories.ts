@@ -5,6 +5,7 @@ import {
   accountTransactionsQueryKey,
   categoriesQueryKey,
   netWorthQueryKey,
+  ranksQueryKey,
   reviewQueryKey,
 } from "@/lib/query-keys";
 
@@ -48,6 +49,8 @@ export function useSetCategory() {
         client.invalidateQueries({ queryKey: reviewQueryKey }),
         client.invalidateQueries({ queryKey: accountTransactionsQueryKey }),
         client.invalidateQueries({ queryKey: netWorthQueryKey }),
+        // Spending, income, and money invested are read by category, and ranks read those.
+        client.invalidateQueries({ queryKey: ranksQueryKey }),
       ]),
   });
 }

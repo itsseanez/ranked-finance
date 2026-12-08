@@ -8,10 +8,13 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +27,7 @@ public class AccountService {
     private final AccountMerge merge;
     private final UserRepository users;
     private final UserWriteLock userWriteLock;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public AccountService(
@@ -31,12 +35,23 @@ public class AccountService {
             AccountMerge merge,
             UserRepository users,
             UserWriteLock userWriteLock,
+            ApplicationEventPublisher events,
             Clock clock) {
         this.accounts = accounts;
         this.merge = merge;
         this.users = users;
         this.userWriteLock = userWriteLock;
+        this.events = events;
         this.clock = clock;
+    }
+
+    /**
+     * Starts a write: takes the owner's write lock (see UserWriteLock) and announces the change.
+     * The announcement reaches its after-commit listeners only if this transaction commits.
+     */
+    private void startWrite(UUID userId) {
+        userWriteLock.lock(userId);
+        events.publishEvent(new AccountsChanged(userId));
     }
 
     /** Today in the user's time zone, never the server's. */
@@ -111,7 +126,7 @@ public class AccountService {
     // owner's write lock first (see UserWriteLock), so it never interleaves with a sync or refresh.
     @Transactional
     public AccountResponse createManual(UUID userId, CreateManualAccountRequest request) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         checkName("name", request.name());
         checkName("institutionName", request.institutionName());
         String home = users.homeCurrency(userId);
@@ -130,6 +145,7 @@ public class AccountService {
         if (kind == AccountKind.DEBT && apr == null) {
             throw ApiException.invalidField("apr", "A debt needs an interest rate.");
         }
+        DebtType debtType = parseNewDebtType(kind, request.debtType());
         BigDecimal minimumPayment = parseOptionalMoney("minimumPayment", request.minimumPayment());
         UpdateReminder reminder =
                 request.updateReminder() == null
@@ -146,14 +162,15 @@ public class AccountService {
                                 home,
                                 apr,
                                 minimumPayment,
-                                reminder));
+                                reminder,
+                                debtType));
         accounts.upsertSnapshot(userId, id, today(userId), balance);
         return respond(userId, id);
     }
 
     @Transactional
     public AccountResponse setBalance(UUID userId, UUID id, BalanceRequest request) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         Account account = find(userId, id);
         requireOpenManual(account);
         BigDecimal balance = parseMoney("balance", request.balance());
@@ -190,7 +207,7 @@ public class AccountService {
 
     @Transactional
     public AccountResponse update(UUID userId, UUID id, UpdateAccountRequest request) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         Account account = find(userId, id);
         if (account.closedOn() != null) {
             throw new ApiException(ErrorCode.CONFLICT, "Closed accounts can't be changed.");
@@ -242,6 +259,7 @@ public class AccountService {
                         ? account.updateReminder()
                         : parseReminder(request.updateReminder()),
                 request.hidden() == null ? account.hidden() : request.hidden());
+        applyFacts(userId, id, request);
         return respond(userId, id);
     }
 
@@ -278,7 +296,58 @@ public class AccountService {
             // Marks the kind as the owner's, so the next sync keeps it.
             accounts.setKindByOwner(userId, account.id(), kind);
         }
+        applyFacts(userId, account.id(), r);
         return respond(userId, account.id());
+    }
+
+    /**
+     * Sets the four rank facts the request carries (a null field is unchanged), checking each
+     * against the account as it is now so a wrong one is a 400 on its own field rather than a
+     * database error. Runs after any kind change, so it sees the new kind.
+     */
+    private void applyFacts(UUID userId, UUID id, UpdateAccountRequest r) {
+        if (r.debtType() == null
+                && r.paysInFull() == null
+                && r.emergencyFund() == null
+                && r.monthlyContribution() == null) {
+            return;
+        }
+        Account a = find(userId, id);
+        DebtType debtType = a.debtType();
+        if (r.debtType() != null) {
+            if (a.kind() != AccountKind.DEBT) {
+                throw ApiException.invalidField("debtType", "Only a debt has a debt type.");
+            }
+            debtType = parseDebtType(r.debtType());
+        }
+        boolean paysInFull = r.paysInFull() == null ? a.paysInFull() : r.paysInFull();
+        if (r.paysInFull() == null && debtType != DebtType.CARD) {
+            // The card became something else, so "paid in full each month" no longer applies.
+            paysInFull = false;
+        }
+        if (paysInFull && debtType != DebtType.CARD) {
+            throw ApiException.invalidField(
+                    "paysInFull", "Only a credit card can be marked as paid in full.");
+        }
+        boolean emergencyFund = r.emergencyFund() == null ? a.emergencyFund() : r.emergencyFund();
+        if (emergencyFund && a.kind() != AccountKind.CASH) {
+            throw ApiException.invalidField(
+                    "emergencyFund", "Only a cash account can be your emergency fund.");
+        }
+        BigDecimal contribution = a.monthlyContribution();
+        if (r.monthlyContribution() != null) {
+            if (!INVESTING_KINDS.contains(a.kind())) {
+                throw ApiException.invalidField(
+                        "monthlyContribution",
+                        "Only an investment, retirement, or HSA account has contributions.");
+            }
+            contribution = parseOptionalMoney("monthlyContribution", r.monthlyContribution());
+            // Zero means "none", not "a figure that replaces the detected transfers".
+            if (contribution != null && contribution.signum() == 0) {
+                contribution = null;
+            }
+        }
+        accounts.setFacts(userId, id, debtType, paysInFull, emergencyFund, contribution);
     }
 
     /**
@@ -287,7 +356,7 @@ public class AccountService {
      */
     @Transactional
     public AccountResponse sameAs(UUID userId, UUID id, SameAsRequest request) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         Account linked = find(userId, id);
         if (request.manualAccountId() == null) {
             accounts.setPossibleDuplicateOf(userId, id, null);
@@ -312,7 +381,7 @@ public class AccountService {
 
     @Transactional
     public AccountResponse close(UUID userId, UUID id, LocalDate closedOn) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         find(userId, id);
         if (closedOn.isAfter(today(userId))) {
             throw ApiException.invalidField("closedOn", "The close date can't be in the future.");
@@ -323,7 +392,7 @@ public class AccountService {
 
     @Transactional
     public AccountResponse reopen(UUID userId, UUID id) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         Account account = find(userId, id);
         if (account.closedByProvider()) {
             // The bank no longer sends it, so it carries on as hand-entered with its last balance.
@@ -336,7 +405,7 @@ public class AccountService {
 
     @Transactional
     public void delete(UUID userId, UUID id) {
-        userWriteLock.lock(userId);
+        startWrite(userId);
         Account account = find(userId, id);
         if (account.source() == AccountSource.PROVIDER) {
             throw new ApiException(
@@ -410,7 +479,11 @@ public class AccountService {
                 NetWorthCounting.counted(a, homeCurrency, today),
                 NetWorthCounting.open(a, today)
                         ? NetWorthCounting.notCountedReason(a, homeCurrency)
-                        : null);
+                        : null,
+                a.debtType() == null ? null : lower(a.debtType()),
+                a.paysInFull(),
+                a.emergencyFund(),
+                money(a.monthlyContribution()));
     }
 
     static String lower(Enum<?> value) {
@@ -423,6 +496,31 @@ public class AccountService {
 
     static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    private static final Set<AccountKind> INVESTING_KINDS =
+            EnumSet.of(AccountKind.INVESTMENT, AccountKind.RETIREMENT, AccountKind.HSA);
+
+    private static DebtType parseDebtType(String value) {
+        try {
+            return DebtType.valueOf(value.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw ApiException.invalidField("debtType", "Unknown debt type.");
+        }
+    }
+
+    /** A new debt must say what kind it is; any other kind must not. */
+    private static DebtType parseNewDebtType(AccountKind kind, String value) {
+        if (kind != AccountKind.DEBT) {
+            if (value != null) {
+                throw ApiException.invalidField("debtType", "Only a debt has a debt type.");
+            }
+            return null;
+        }
+        if (value == null || value.isBlank()) {
+            throw ApiException.invalidField("debtType", "Choose what kind of debt this is.");
+        }
+        return parseDebtType(value);
     }
 
     private static final int MAX_NAME_LENGTH = 100;

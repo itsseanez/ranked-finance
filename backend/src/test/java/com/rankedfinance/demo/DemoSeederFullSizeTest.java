@@ -10,6 +10,10 @@ import com.rankedfinance.categories.CategoryRuleRepository;
 import com.rankedfinance.networth.NetWorthRange;
 import com.rankedfinance.networth.NetWorthService;
 import com.rankedfinance.networth.SnapshotFill;
+import com.rankedfinance.ranks.RankDaily;
+import com.rankedfinance.ranks.RankService;
+import com.rankedfinance.ranks.RankView;
+import com.rankedfinance.ranks.RanksResponse;
 import com.rankedfinance.user.UserRepository;
 import java.sql.Date;
 import java.sql.DriverManager;
@@ -43,11 +47,14 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * reads and writes at that size against their budgets and prints each one's query plan. Too slow
  * for every build, so it runs only when asked: {@code ./mvnw test -Dtest=DemoSeederFullSizeTest
  * -Ddemo.fullSize=true}. A missed budget gets an index or a query fix, never a raised budget.
+ *
+ * <p>"Today" is fixed at 2026-06-15, the day the demo person's rank story is pinned on, so the run
+ * also checks that story: Iron, then Bronze, then Silver, and close to Gold.
  */
 @EnabledIfSystemProperty(named = "demo.fullSize", matches = "true")
 @SpringBootTest(properties = "spring.docker.compose.enabled=false")
 @ActiveProfiles("dev")
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, DemoSeederTest.Config.class})
 class DemoSeederFullSizeTest {
 
     private static final int RUNS = 5;
@@ -90,6 +97,28 @@ class DemoSeederFullSizeTest {
               and category_source is distinct from 'user'
             """;
 
+    // Same SQL as RankFactsRepository.balancesByDay.
+    private static final String RANK_BALANCES =
+            """
+            select s.date, s.account_id, s.balance
+            from balance_snapshots s
+            where s.user_id = :userId and s.date >= :from and s.date <= :to
+            """;
+
+    // Same SQL as RankFactsRepository.incomeByDay; the shared part is read from the class.
+    private static final String RANK_INCOME =
+            "select t.date, sum(t.amount)::numeric(14,2) as total "
+                    + constant("com.rankedfinance.ranks.RankFactsRepository", "COUNTED_ROWS")
+                    + """
+                      and t.date >= :from and t.date <= :to
+                      and t.category_id in (
+                          select id from categories
+                          where kind = 'income'
+                            and key not in ('income.interest', 'income.dividends',
+                                            'income.tax_refund'))
+                    group by t.date
+                    """;
+
     @Autowired DemoSeeder seeder;
     @Autowired UserRepository users;
     @Autowired CategorizationService categorization;
@@ -97,6 +126,8 @@ class DemoSeederFullSizeTest {
     @Autowired CategoryRepository categories;
     @Autowired NetWorthService netWorth;
     @Autowired SnapshotFill fill;
+    @Autowired RankDaily rankDaily;
+    @Autowired RankService rankService;
     @Autowired ApplicationContext context;
     @Autowired Clock clock;
     @Autowired JdbcClient jdbc;
@@ -174,14 +205,8 @@ class DemoSeederFullSizeTest {
                                         + " order by a.created_at, a.id",
                                 Map.of("userId", owner)),
                         explain(
-                                constant(NET_WORTH_REPOSITORY, "TOTAL_ON"),
-                                Map.of(
-                                        "userId",
-                                        owner,
-                                        "currency",
-                                        home,
-                                        "date",
-                                        today.minusDays(7)))));
+                                constant(NET_WORTH_REPOSITORY, "BALANCES_ON"),
+                                Map.of("userId", owner, "date", today.minusDays(7)))));
         timings.add(
                 historyTiming(
                         owner,
@@ -283,6 +308,65 @@ class DemoSeederFullSizeTest {
                                 constant(SnapshotFill.class.getName(), "FILL"),
                                 Map.of("userId", owner, "through", today))));
 
+        // The seed already replayed the ranks; this is what it stored, read before the timings
+        // below write the rows again.
+        List<String> rankHistory = rankHistory(owner);
+        RanksResponse ranksPage = rankService.ranks(owner);
+        RankView gold = ranksPage.ladder().get(3);
+        LocalDate firstDay = today.minusYears(DemoSeeder.YEARS);
+
+        // The Ranks page reads today's snapshots and one 90-day window of income.
+        timings.add(
+                time(
+                        "RankService.ranks (GET /api/v1/ranks)",
+                        100,
+                        () -> rankService.ranks(owner),
+                        explain(RANK_BALANCES, Map.of("userId", owner, "from", today, "to", today)),
+                        explain(
+                                RANK_INCOME,
+                                Map.of(
+                                        "userId",
+                                        owner,
+                                        "from",
+                                        today.minusDays(89),
+                                        "to",
+                                        today))));
+        // Taking today's stored day away makes today a new day for the job, every run.
+        timings.add(
+                timeEach(
+                        "RankDaily.evaluate, one new day",
+                        200,
+                        () ->
+                                jdbc.sql(
+                                                "delete from rank_days"
+                                                        + " where user_id = :userId and date = :date")
+                                        .param("userId", owner)
+                                        .param("date", today)
+                                        .update(),
+                        () -> rankDaily.evaluate(owner)));
+        // Ten years in one go, from no rank rows at all: too long to repeat, so it runs once.
+        for (String table : List.of("rank_history", "rank_state", "rank_days")) {
+            jdbc.sql("delete from " + table + " where user_id = :userId")
+                    .param("userId", owner)
+                    .update();
+        }
+        long replayStarted = System.nanoTime();
+        rankDaily.replay(owner, firstDay, today);
+        double replayMillis = (System.nanoTime() - replayStarted) / 1_000_000.0;
+        List<String> replayPlans =
+                new ArrayList<>(
+                        explain(
+                                RANK_BALANCES,
+                                Map.of("userId", owner, "from", firstDay, "to", today)));
+        replayPlans.addAll(
+                explain(
+                        RANK_INCOME,
+                        Map.of("userId", owner, "from", firstDay.minusDays(89), "to", today)));
+        timings.add(
+                new Timing(
+                        "RankDaily.replay, 10 years (one run)", replayMillis, 30_000, replayPlans));
+        List<String> replayedAgain = rankHistory(owner);
+
         StringBuilder report = new StringBuilder();
         for (Timing t : timings) {
             report.append(
@@ -305,6 +389,8 @@ class DemoSeederFullSizeTest {
                 review-uncategorized plan:%n%s
                 summary(month) plan:%n%s
                 applyNewRule(STARBUCKS): %d months recomputed, %d rows matched
+                rank: %s, Gold %s at %d%%
+                rank history: %s
                 === Timings (median of %d) ===
                 %s=== Plans: EXPLAIN (ANALYZE, BUFFERS) ===
                 %s""",
@@ -327,6 +413,10 @@ class DemoSeederFullSizeTest {
                 String.join("\n", monthSummary),
                 monthsRecomputed[0],
                 before.size(),
+                ranksPage.rank(),
+                gold.state(),
+                gold.progress().percent(),
+                rankHistory,
                 RUNS,
                 report,
                 plans);
@@ -337,7 +427,36 @@ class DemoSeederFullSizeTest {
         for (Timing t : timings) {
             soft.assertThat(t.medianMillis()).as(t.name()).isLessThan(t.budgetMillis());
         }
+        // The demo person's story: Iron from the first day, Bronze, then Silver once the balance
+        // transfer has cleared the old card for 14 days, and nothing higher, ever.
+        soft.assertThat(rankHistory).as("rank history").hasSize(3);
+        if (rankHistory.size() == 3) {
+            soft.assertThat(rankHistory.get(0)).isEqualTo(firstDay + " started iron");
+            soft.assertThat(rankHistory.get(1)).endsWith(" earned bronze");
+            soft.assertThat(rankHistory.get(2))
+                    .isEqualTo(DemoPersona.BALANCE_TRANSFER.plusDays(13) + " earned silver");
+        }
+        soft.assertThat(ranksPage.rank()).as("rank held").isEqualTo("silver");
+        soft.assertThat(gold.key()).isEqualTo("gold");
+        soft.assertThat(gold.state()).as("Gold's state").isEqualTo("in_progress");
+        soft.assertThat(gold.progress().percent()).as("Gold percent").isBetween(70, 95);
+        soft.assertThat(replayedAgain)
+                .as("a second replay writes the same history")
+                .isEqualTo(rankHistory);
         soft.assertAll();
+    }
+
+    /** Each rank change as "date kind rank", oldest first. */
+    private List<String> rankHistory(UUID owner) {
+        return jdbc.sql(
+                        """
+                        select date || ' ' || kind || ' ' || rank from rank_history
+                        where user_id = :userId
+                        order by date, seq
+                        """)
+                .param("userId", owner)
+                .query(String.class)
+                .list();
     }
 
     private Timing historyTiming(

@@ -1,6 +1,7 @@
 package com.rankedfinance;
 
 import com.rankedfinance.categories.StarterData;
+import com.rankedfinance.ranks.RankDefinitions;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -14,7 +15,8 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
  * <p>The sweep also empties {@code categories} and {@code category_rules}, which the app loads only
  * once per Spring context at startup. Every sync categorizes its rows, so an empty category list
  * would break the next test that syncs; this method loads the starter categories and rules again
- * right after truncating.
+ * right after truncating. It reloads {@code rank_definitions} the same way, so every test sees the
+ * nine ranks.
  */
 public final class TestDatabase {
 
@@ -34,7 +36,9 @@ public final class TestDatabase {
                         .query(String.class)
                         .single();
         jdbcClient.sql("truncate table " + tables + " cascade").update();
-        new StarterData(jdbcClient, new NoTransactions()).load();
+        NoTransactions noTransactions = new NoTransactions();
+        new StarterData(jdbcClient, noTransactions).load();
+        new RankDefinitions(jdbcClient, noTransactions).load();
     }
 
     /**

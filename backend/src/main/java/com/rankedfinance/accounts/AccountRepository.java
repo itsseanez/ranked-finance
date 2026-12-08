@@ -32,7 +32,9 @@ public class AccountRepository {
                    a.kind_confirmed, a.kind_set_by_owner, a.closed_by_provider,
                    a.possible_duplicate_of, dup.name as possible_duplicate_name,
                    a.address, a.valuation_source, a.value_low, a.value_high, a.valued_on,
-                   a.linked_loan_id,
+                   a.linked_loan_id, a.debt_type, a.pays_in_full, a.emergency_fund,
+                   a.monthly_contribution, a.last_statement_balance, a.last_payment_amount,
+                   a.last_statement_interest,
                    latest.balance,
                    (select max(s.date) from balance_snapshots s
                     where s.account_id = a.id and s.user_id = :userId
@@ -93,7 +95,16 @@ public class AccountRepository {
                         rs.getBigDecimal("value_low"),
                         rs.getBigDecimal("value_high"),
                         valuedOn == null ? null : valuedOn.toLocalDate(),
-                        rs.getObject("linked_loan_id", UUID.class));
+                        rs.getObject("linked_loan_id", UUID.class),
+                        rs.getString("debt_type") == null
+                                ? null
+                                : fromDb(DebtType.class, rs.getString("debt_type")),
+                        rs.getBoolean("pays_in_full"),
+                        rs.getBoolean("emergency_fund"),
+                        rs.getBigDecimal("monthly_contribution"),
+                        rs.getBigDecimal("last_statement_balance"),
+                        rs.getBigDecimal("last_payment_amount"),
+                        rs.getBigDecimal("last_statement_interest"));
             };
 
     private static final String UPSERT_SNAPSHOT =
@@ -107,6 +118,21 @@ public class AccountRepository {
             """;
 
     private static final int BATCH_SIZE = 1_000;
+
+    // The four facts follow the account's kind, so a kind change never breaks a check: a debt
+    // keeps (or gets) a type, and the cash-only, card-only, and investing-only facts clear when
+    // the account stops being that. In one UPDATE the old row's values are what each expression
+    // reads, so the new kind comes in as :kind (null means unchanged).
+    private static final String FACTS_FOLLOW_KIND =
+            """
+            debt_type = case when coalesce(cast(:kind as text), kind) = 'debt'
+                             then coalesce(debt_type, :mappedDebtType) end,
+            pays_in_full = pays_in_full and coalesce(cast(:kind as text), kind) = 'debt',
+            emergency_fund = emergency_fund and coalesce(cast(:kind as text), kind) = 'cash',
+            monthly_contribution = case
+                when coalesce(cast(:kind as text), kind) in ('investment', 'retirement', 'hsa')
+                then monthly_contribution end
+            """;
 
     private final JdbcClient jdbcClient;
     // JdbcClient has no batch API; NamedParameterJdbcTemplate.batchUpdate sends many statements in
@@ -150,9 +176,11 @@ public class AccountRepository {
                 .sql(
                         """
                         insert into accounts (id, user_id, source, name, institution_name, mask,
-                                              kind, currency, apr, minimum_payment, update_reminder)
+                                              kind, currency, apr, minimum_payment, update_reminder,
+                                              debt_type)
                         values (:id, :userId, 'manual', :name, :institutionName, :mask,
-                                :kind, :currency, :apr, :minimumPayment, :updateReminder)
+                                :kind, :currency, :apr, :minimumPayment, :updateReminder,
+                                :debtType)
                         """)
                 .param("id", id)
                 .param("userId", userId)
@@ -164,6 +192,7 @@ public class AccountRepository {
                 .param("apr", account.apr())
                 .param("minimumPayment", account.minimumPayment())
                 .param("updateReminder", toDb(account.updateReminder()))
+                .param("debtType", account.debtType() == null ? null : toDb(account.debtType()))
                 .update();
         return id;
     }
@@ -196,6 +225,9 @@ public class AccountRepository {
                 .param("valuedOn", asset.valuedOn())
                 .param("linkedLoanId", asset.linkedLoanId())
                 .update();
+        if (asset.linkedLoanId() != null) {
+            makeMortgage(userId, asset.linkedLoanId());
+        }
         return id;
     }
 
@@ -258,6 +290,23 @@ public class AccountRepository {
                 .param("id", id)
                 .param("userId", userId)
                 .param("loanId", loanId)
+                .update();
+        if (loanId != null) {
+            makeMortgage(userId, loanId);
+        }
+    }
+
+    // A loan linked to a home is a mortgage (docs/design.md). It is no longer a card, so
+    // "paid in full each month" goes with the old type. Runs in the caller's transaction.
+    private void makeMortgage(UUID userId, UUID loanId) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts set debt_type = 'mortgage', pays_in_full = false
+                        where id = :loanId and user_id = :userId and kind = 'debt'
+                        """)
+                .param("loanId", loanId)
+                .param("userId", userId)
                 .update();
     }
 
@@ -393,12 +442,13 @@ public class AccountRepository {
                                               mask, kind, kind_confirmed, currency, apr, minimum_payment,
                                               provider_account_id, raw_type, raw_subtype,
                                               possible_duplicate_of, last_statement_balance,
-                                              last_payment_amount, last_statement_interest)
+                                              last_payment_amount, last_statement_interest,
+                                              debt_type)
                         values (:id, :userId, :connectionId, 'provider', :name, :institutionName,
                                 :mask, :kind, :kindConfirmed, :currency, :apr, :minimumPayment,
                                 :providerAccountId, :rawType, :rawSubtype,
                                 :possibleDuplicateOf, :lastStatementBalance,
-                                :lastPaymentAmount, :lastStatementInterest)
+                                :lastPaymentAmount, :lastStatementInterest, :debtType)
                         """)
                 .param("id", id)
                 .param("userId", userId)
@@ -418,6 +468,13 @@ public class AccountRepository {
                 .param("lastStatementBalance", account.lastStatementBalance())
                 .param("lastPaymentAmount", account.lastPaymentAmount())
                 .param("lastStatementInterest", account.lastStatementInterest())
+                .param(
+                        "debtType",
+                        account.kind() == AccountKind.DEBT
+                                ? toDb(
+                                        DebtType.fromProvider(
+                                                account.rawType(), account.rawSubtype()))
+                                : null)
                 .update();
         return id;
     }
@@ -435,9 +492,10 @@ public class AccountRepository {
                             minimum_payment = coalesce(:minimumPayment, minimum_payment),
                             last_statement_balance = coalesce(:lastStatementBalance, last_statement_balance),
                             last_payment_amount = coalesce(:lastPaymentAmount, last_payment_amount),
-                            last_statement_interest = coalesce(:lastStatementInterest, last_statement_interest)
-                        where id = :id and user_id = :userId
-                        """)
+                            last_statement_interest = coalesce(:lastStatementInterest, last_statement_interest),
+                        """
+                                + FACTS_FOLLOW_KIND
+                                + " where id = :id and user_id = :userId")
                 .param("id", id)
                 .param("userId", userId)
                 .param("mask", u.mask())
@@ -450,6 +508,7 @@ public class AccountRepository {
                 .param("lastStatementBalance", u.lastStatementBalanceOrNull())
                 .param("lastPaymentAmount", u.lastPaymentAmountOrNull())
                 .param("lastStatementInterest", u.lastStatementInterestOrNull())
+                .param("mappedDebtType", toDb(DebtType.fromProvider(u.rawType(), u.rawSubtype())))
                 .update();
     }
 
@@ -531,16 +590,60 @@ public class AccountRepository {
     }
 
     public void setKindByOwner(UUID userId, UUID id, AccountKind kind) {
+        // The provider's own words, if there are any, pick the debt type when the owner says
+        // "debt".
+        var raw =
+                jdbcClient
+                        .sql(
+                                "select raw_type, raw_subtype from accounts "
+                                        + "where id = :id and user_id = :userId")
+                        .param("id", id)
+                        .param("userId", userId)
+                        .query(
+                                (rs, rowNum) ->
+                                        DebtType.fromProvider(
+                                                rs.getString("raw_type"),
+                                                rs.getString("raw_subtype")))
+                        .optional()
+                        .orElse(DebtType.OTHER);
         jdbcClient
                 .sql(
                         """
                         update accounts
-                        set kind = :kind, kind_set_by_owner = true, kind_confirmed = true
+                        set kind = :kind, kind_set_by_owner = true, kind_confirmed = true,
+                        """
+                                + FACTS_FOLLOW_KIND
+                                + " where id = :id and user_id = :userId")
+                .param("id", id)
+                .param("userId", userId)
+                .param("kind", toDb(kind))
+                .param("mappedDebtType", toDb(raw))
+                .update();
+    }
+
+    /** The owner's four facts. The service has already checked them against the account's kind. */
+    public void setFacts(
+            UUID userId,
+            UUID id,
+            DebtType debtType,
+            boolean paysInFull,
+            boolean emergencyFund,
+            BigDecimal monthlyContribution) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts
+                        set debt_type = :debtType, pays_in_full = :paysInFull,
+                            emergency_fund = :emergencyFund,
+                            monthly_contribution = :monthlyContribution
                         where id = :id and user_id = :userId
                         """)
                 .param("id", id)
                 .param("userId", userId)
-                .param("kind", toDb(kind))
+                .param("debtType", debtType == null ? null : toDb(debtType))
+                .param("paysInFull", paysInFull)
+                .param("emergencyFund", emergencyFund)
+                .param("monthlyContribution", monthlyContribution)
                 .update();
     }
 

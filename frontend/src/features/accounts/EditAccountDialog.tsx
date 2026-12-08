@@ -5,7 +5,7 @@ import {
   type Account,
   type UpdateAccount,
 } from "@/features/accounts/api";
-import { Field, FormError } from "@/components/Field";
+import { CheckboxField, Field, FormError } from "@/components/Field";
 import { KindSelect } from "@/components/KindSelect";
 import {
   inputClass,
@@ -15,6 +15,7 @@ import {
 import { cleanApr, REMINDERS } from "@/features/accounts/form";
 import { Modal } from "@/components/Modal";
 import { text } from "@/features/accounts/text";
+import { DEBT_TYPES } from "@/lib/account-kinds";
 import { messageFor } from "@/lib/errors";
 import { parseMoneyInput } from "@/lib/money";
 
@@ -24,6 +25,16 @@ type Mode = "rename" | "details" | "apr";
 /** "8950.00" → "8950", "8950.50" → "8950.50": a starting value for an amount input. */
 const plainAmount = (value: string | undefined) =>
   value ? value.replace(/\.00$/, "") : "";
+
+/**
+ * A contribution as the server should get it: "" for blank or zero (the server stores that as
+ * none; a stored 0 would replace the detected transfers), the parsed amount otherwise, null when
+ * it isn't an amount.
+ */
+const contributionOf = (value: string) => {
+  const amount = value.trim() ? parseMoneyInput(value) : "";
+  return amount !== null && Number(amount) === 0 ? "" : amount;
+};
 
 /**
  * Rename (the name only), Edit details, or the interest rate alone. A hand-entered account's
@@ -43,6 +54,20 @@ export function EditAccountDialog({
   const [kind, setKind] = useState(account.kind ?? "cash");
   // A linked account's type can change here, and a debt asks for its rate.
   const isDebt = (linked ? kind : account.kind) === "debt";
+  const effectiveKind = linked ? kind : account.kind;
+  const isCash = effectiveKind === "cash";
+  const isInvesting = ["investment", "retirement", "hsa"].includes(
+    effectiveKind ?? "",
+  );
+  const [debtType, setDebtType] = useState(account.debtType ?? "other");
+  const [paysInFull, setPaysInFull] = useState(account.paysInFull ?? false);
+  const [emergencyFund, setEmergencyFund] = useState(
+    account.emergencyFund ?? false,
+  );
+  const [contribution, setContribution] = useState(
+    plainAmount(account.monthlyContribution),
+  );
+  const isCard = isDebt && debtType === "card";
   const [name, setName] = useState(account.name ?? "");
   const [institution, setInstitution] = useState(account.institutionName ?? "");
   const [mask, setMask] = useState(account.mask ?? "");
@@ -55,6 +80,35 @@ export function EditAccountDialog({
   const [requestError, setRequestError] = useState<string | null>(null);
   const update = useUpdateAccount();
 
+  /**
+   * Adds the rank switches that changed to the request. Returns false after showing an error.
+   * Only what changed is sent (null on the server means unchanged); a blank contribution is sent
+   * as "", which the server stores as no contribution.
+   */
+  const addSwitches = (changes: UpdateAccount): boolean => {
+    if (isDebt && debtType !== account.debtType) changes.debtType = debtType;
+    if (isCard && paysInFull !== (account.paysInFull ?? false)) {
+      changes.paysInFull = paysInFull;
+    }
+    if (isCash && emergencyFund !== (account.emergencyFund ?? false)) {
+      changes.emergencyFund = emergencyFund;
+    }
+    if (isInvesting) {
+      const amount = contributionOf(contribution);
+      if (amount === null) {
+        setErrors({ monthlyContribution: text.form.invalidAmount });
+        return false;
+      }
+      // A stored none and a typed 0 or blank are the same state, so nothing is sent.
+      if (
+        amount !== (contributionOf(account.monthlyContribution ?? "") ?? "")
+      ) {
+        changes.monthlyContribution = amount;
+      }
+    }
+    return true;
+  };
+
   const readForm = (): UpdateAccount | null => {
     if (mode === "rename") {
       if (!name.trim()) {
@@ -63,7 +117,11 @@ export function EditAccountDialog({
       }
       return { name: name.trim() };
     }
-    if (mode === "apr" || linked) return readRateAndKind();
+    if (mode === "apr") return readRateAndKind();
+    if (linked) {
+      const changes = readRateAndKind();
+      return changes && addSwitches(changes) ? changes : null;
+    }
     const changes: UpdateAccount = {
       // A blank institution clears it; the account then gets a card of its own.
       institutionName: institution.trim(),
@@ -85,7 +143,7 @@ export function EditAccountDialog({
       changes.apr = cleanApr(apr);
       changes.minimumPayment = payment; // "" clears it
     }
-    return changes;
+    return addSwitches(changes) ? changes : null;
   };
 
   /** The "apr" mode, and a linked account's details: the kind if it changed, and the rate. */
@@ -151,6 +209,68 @@ export function EditAccountDialog({
     </Field>
   );
 
+  const switchFields = (
+    <>
+      {isDebt && (
+        <Field label={text.form.debtType} error={errors.debtType}>
+          {(props) => (
+            <select
+              {...props}
+              className={inputClass}
+              value={debtType}
+              onChange={(e) => setDebtType(e.target.value)}
+            >
+              {DEBT_TYPES.map((d) => (
+                <option key={d} value={d}>
+                  {text.debtTypes[d]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+      {isCard && (
+        <CheckboxField
+          label={text.form.paysInFull}
+          hints={[
+            text.form.paysInFullHint,
+            ...(linked ? [text.form.paysInFullLinkedHint] : []),
+          ]}
+          error={errors.paysInFull}
+          checked={paysInFull}
+          onChange={setPaysInFull}
+        />
+      )}
+      {isCash && (
+        <CheckboxField
+          label={text.form.emergencyFund}
+          hints={[text.form.emergencyFundHint]}
+          error={errors.emergencyFund}
+          checked={emergencyFund}
+          onChange={setEmergencyFund}
+        />
+      )}
+      {isInvesting && (
+        <Field
+          label={text.form.monthlyContribution}
+          hint={text.form.monthlyContributionHint}
+          error={errors.monthlyContribution}
+        >
+          {(props) => (
+            <input
+              {...props}
+              className={inputClass}
+              value={contribution}
+              onChange={(e) => setContribution(e.target.value)}
+              inputMode="decimal"
+              autoComplete="off"
+            />
+          )}
+        </Field>
+      )}
+    </>
+  );
+
   return (
     <Modal
       title={
@@ -190,6 +310,7 @@ export function EditAccountDialog({
               )}
             </Field>
             {isDebt && aprField}
+            {switchFields}
           </>
         ) : (
           <>
@@ -245,6 +366,7 @@ export function EditAccountDialog({
                 </Field>
               </>
             )}
+            {switchFields}
             <Field label={text.form.reminder} error={errors.updateReminder}>
               {(props) => (
                 <select

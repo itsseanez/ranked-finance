@@ -4,8 +4,13 @@ import com.rankedfinance.common.UserWriteLock;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -56,8 +61,10 @@ public class MonthlyTotalsRepository {
                 .param("userId", userId)
                 .param("months", firsts)
                 .update();
-        // Left out: pending rows (they never count), split parents (their lines count instead), and
-        // rows dated after their account closed. Rows of possible-duplicate accounts stay in:
+        // Left out: pending rows (they never count), split parents (their lines count instead),
+        // rows dated after their account closed, and accounts outside the home currency (their
+        // amounts can't be added 1:1; they wait for currency support, as in net worth). Rows of
+        // possible-duplicate accounts stay in:
         // their transactions move to the manual account on merge.
         // A row with no category (one that slipped past the pipeline) counts as Uncategorized
         // rather than being dropped silently.
@@ -89,8 +96,10 @@ public class MonthlyTotalsRepository {
                        sum(t.amount)
                 from transactions t
                 join accounts a on a.id = t.account_id and a.user_id = t.user_id
+                join users u on u.id = t.user_id
                 where t.user_id = :userId
                   and (%s)
+                  and a.currency = u.home_currency
                   and t.pending = false
                   and not exists (
                       select 1 from transactions c where c.parent_transaction_id = t.id)
@@ -98,6 +107,31 @@ public class MonthlyTotalsRepository {
                 group by 1, 2, 3
                 """
                 .formatted(ranges);
+    }
+
+    /**
+     * For each user with an account outside their home currency, the months that account has
+     * transactions in. Totals stored for those months may predate the home-currency rule.
+     */
+    public Map<UUID, Set<YearMonth>> otherCurrencyMonths() {
+        Map<UUID, Set<YearMonth>> months = new HashMap<>();
+        jdbcClient
+                .sql(
+                        """
+                        select distinct t.user_id, date_trunc('month', t.date)::date as month
+                        from transactions t
+                        join accounts a on a.id = t.account_id and a.user_id = t.user_id
+                        join users u on u.id = t.user_id
+                        where a.currency <> u.home_currency
+                        """)
+                .query(
+                        rs -> {
+                            months.computeIfAbsent(
+                                            rs.getObject("user_id", UUID.class),
+                                            id -> new HashSet<>())
+                                    .add(YearMonth.from(rs.getDate("month").toLocalDate()));
+                        });
+        return months;
     }
 
     public List<MonthTotal> forMonth(UUID userId, YearMonth month) {
@@ -119,6 +153,38 @@ public class MonthlyTotalsRepository {
                                         CategoryKind.fromDb(rs.getString("kind")),
                                         rs.getBigDecimal("amount")))
                 .list();
+    }
+
+    /**
+     * Every month from {@code from} through {@code to}, in one query; months with no rows are
+     * absent.
+     */
+    public Map<YearMonth, List<MonthTotal>> forMonths(UUID userId, YearMonth from, YearMonth to) {
+        Map<YearMonth, List<MonthTotal>> byMonth = new TreeMap<>();
+        jdbcClient
+                .sql(
+                        """
+                        select m.month, c.key, c.kind, m.amount
+                        from monthly_totals m
+                        join categories c on c.id = m.category_id
+                        where m.user_id = :userId and m.month >= :from and m.month <= :to
+                        order by m.month, c.position, c.key
+                        """)
+                .param("userId", userId)
+                .param("from", Date.valueOf(from.atDay(1)))
+                .param("to", Date.valueOf(to.atDay(1)))
+                .query(
+                        (rs, rowNum) ->
+                                byMonth.computeIfAbsent(
+                                                YearMonth.from(rs.getDate("month").toLocalDate()),
+                                                m -> new ArrayList<>())
+                                        .add(
+                                                new MonthTotal(
+                                                        rs.getString("key"),
+                                                        CategoryKind.fromDb(rs.getString("kind")),
+                                                        rs.getBigDecimal("amount"))))
+                .list();
+        return byMonth;
     }
 
     /** Zeros (scale 2) when the month has no rows. */

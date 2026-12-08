@@ -14,6 +14,7 @@ import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +59,10 @@ class MonthlyTotalsRepositoryTest {
     }
 
     private UUID account(String name, AccountKind kind) {
+        return account(name, kind, "USD");
+    }
+
+    private UUID account(String name, AccountKind kind, String currency) {
         return accounts.insertManual(
                 owner,
                 new NewManualAccount(
@@ -65,7 +70,7 @@ class MonthlyTotalsRepositoryTest {
                         null,
                         null,
                         kind,
-                        "USD",
+                        currency,
                         kind == AccountKind.DEBT ? new BigDecimal("5.000") : null,
                         null,
                         UpdateReminder.MONTHLY));
@@ -215,6 +220,71 @@ class MonthlyTotalsRepositoryTest {
         assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("40.00");
     }
 
+    // Money in another currency can't be added 1:1. Until currency support, an account that isn't
+    // in the install's home currency is left out, as it is from net worth.
+    @Test
+    void anotherCurrencysPurchasesDontCount() {
+        UUID cadCard = account("CAD card", AccountKind.DEBT, "CAD");
+        add(checking, "-40.00", "food.groceries");
+        add(cadCard, "-900.00", "food.groceries");
+        add(cadCard, "-70.00", "shopping.clothing");
+
+        recompute();
+
+        assertThat(amountOf("food.groceries")).isEqualByComparingTo("-40.00");
+        assertThat(amountOf("shopping.clothing")).isNull();
+        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("40.00");
+    }
+
+    // Decided in M3: a possible duplicate's rows stay in, since they move to the manual account
+    // on a merge.
+    @Test
+    void aPossibleDuplicatesRowsStillCount() {
+        UUID duplicate = account("Maybe the same", AccountKind.CASH);
+        jdbc.sql("update accounts set possible_duplicate_of = :o where id = :id")
+                .param("o", checking)
+                .param("id", duplicate)
+                .update();
+        add(duplicate, "-25.00", "food.groceries");
+
+        recompute();
+
+        assertThat(amountOf("food.groceries")).isEqualByComparingTo("-25.00");
+    }
+
+    @Test
+    void theMonthsOfOtherCurrencyAccountsAreFound() {
+        UUID cadCard = account("CAD card", AccountKind.DEBT, "CAD");
+        add(cadCard, LocalDate.of(2026, 9, 3), "-10.00", "food.groceries", false);
+        add(cadCard, LocalDate.of(2026, 9, 20), "-10.00", "food.groceries", false);
+        add(cadCard, NOV_10, "-10.00", "food.groceries", false);
+        add(checking, LocalDate.of(2026, 10, 5), "-10.00", "food.groceries", false);
+
+        assertThat(totals.otherCurrencyMonths())
+                .isEqualTo(Map.of(owner, Set.of(YearMonth.of(2026, 9), NOV)));
+    }
+
+    // Totals stored before this rule counted the other currency; the startup pass rebuilds them.
+    @Test
+    void theStartupPassCorrectsStoredTotals() {
+        UUID cadCard = account("CAD card", AccountKind.DEBT, "CAD");
+        add(checking, "-40.00", "food.groceries");
+        add(cadCard, "-900.00", "food.groceries");
+        jdbc.sql(
+                        """
+                        insert into monthly_totals (user_id, month, category_id, amount)
+                        values (:u, :m, (select id from categories where key = 'food.groceries'),
+                                -940.00)
+                        """)
+                .param("u", owner)
+                .param("m", NOV.atDay(1))
+                .update();
+
+        new OtherCurrencyTotalsFix(totals).run();
+
+        assertThat(amountOf("food.groceries")).isEqualByComparingTo("-40.00");
+    }
+
     @Test
     void recomputeOnlyTouchesTheGivenMonths() {
         add(checking, "-40.00", "food.groceries");
@@ -235,6 +305,35 @@ class MonthlyTotalsRepositoryTest {
         recompute();
 
         assertThat(amountOf("uncategorized")).isEqualByComparingTo("-12.00");
+    }
+
+    @Test
+    void forMonthsReadsARangeInclusiveInOneQuery() {
+        add(checking, "-40.00", "food.groceries");
+        add(checking, LocalDate.of(2026, 10, 5), "-7.00", "food.groceries", false);
+        add(checking, LocalDate.of(2026, 9, 5), "-9.00", "food.groceries", false);
+        add(checking, LocalDate.of(2026, 8, 5), "-11.00", "food.groceries", false);
+        totals.recompute(
+                owner,
+                Set.of(NOV, YearMonth.of(2026, 10), YearMonth.of(2026, 9), YearMonth.of(2026, 8)));
+
+        var range = totals.forMonths(owner, YearMonth.of(2026, 9), NOV);
+
+        assertThat(range.keySet())
+                .containsExactlyInAnyOrder(NOV, YearMonth.of(2026, 10), YearMonth.of(2026, 9));
+        assertThat(range.get(YearMonth.of(2026, 10)))
+                .extracting(MonthTotal::categoryKey, MonthTotal::amount)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(
+                                "food.groceries", new BigDecimal("-7.00")));
+    }
+
+    @Test
+    void forMonthsLeavesOutAnotherUsersRows() {
+        add(checking, "-40.00", "food.groceries");
+        recompute();
+
+        assertThat(totals.forMonths(UUID.randomUUID(), NOV, NOV)).isEmpty();
     }
 
     @Test

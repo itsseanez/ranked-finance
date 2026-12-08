@@ -13,3 +13,5 @@ export const reviewQueryKey = ["review"] as const;
 export const categoriesQueryKey = ["categories"] as const;
 /** Every account's transaction list; one account's (searched) list sits under [...key, id, q]. */
 export const accountTransactionsQueryKey = ["account-transactions"] as const;
+/** The rank ladder, progress, and history. Anything that changes a rank fact invalidates it. */
+export const ranksQueryKey = ["ranks"] as const;

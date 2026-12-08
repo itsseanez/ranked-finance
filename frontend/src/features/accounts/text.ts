@@ -1,4 +1,4 @@
-import { kindLabels } from "@/lib/account-kinds";
+import { debtTypeLabels, kindLabels } from "@/lib/account-kinds";
 
 /** Every piece of UI text for the accounts feature and the Settings & accounts screen. */
 export const text = {
@@ -65,6 +65,7 @@ export const text = {
     delete: "Delete",
   },
   kinds: kindLabels,
+  debtTypes: debtTypeLabels,
   reminders: {
     two_weeks: "Every 2 weeks",
     monthly: "Monthly",
@@ -90,6 +91,19 @@ export const text = {
     nameRequired: "Enter a name.",
     invalidAmount: "Enter an amount like 1,250.00.",
     aprRequired: "A debt needs an interest rate.",
+    debtType: "Type of debt",
+    debtTypeChoose: "Choose…",
+    debtTypeRequired: "Choose the type of debt.",
+    emergencyFund: "This is my emergency fund",
+    emergencyFundHint: "Bronze and Gold count only the accounts you mark.",
+    paysInFull: "I pay this card in full every month",
+    paysInFullHint:
+      "A card you pay in full isn't debt. Turn this off if you carry a balance.",
+    paysInFullLinkedHint:
+      "Used only when your bank doesn't report your statements.",
+    monthlyContribution: "Monthly contribution (optional)",
+    monthlyContributionHint:
+      "For money taken from your paycheck, such as a 401(k).",
   },
   add: {
     title: "Add an account by hand",
@@ -111,6 +125,7 @@ export const text = {
       manual: "Entered by hand",
       closed: "Closed",
     },
+    emergencyFund: "Emergency fund",
     updated: (relative: string) => `Updated ${relative}`,
     settings: "Account settings",
     balance: "Balance",

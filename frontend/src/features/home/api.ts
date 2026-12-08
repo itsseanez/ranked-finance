@@ -6,7 +6,11 @@ import {
 } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
-import { accountsQueryKey, netWorthQueryKey } from "@/lib/query-keys";
+import {
+  accountsQueryKey,
+  netWorthQueryKey,
+  ranksQueryKey,
+} from "@/lib/query-keys";
 
 export type NetWorth = components["schemas"]["NetWorthResponse"];
 export type NetWorthGroup = components["schemas"]["NetWorthGroup"];
@@ -81,10 +85,12 @@ export function useCreateAsset() {
         body: JSON.stringify(request),
       }),
     // Net worth keys cover the totals and the history; the accounts key covers the account list.
+    // An asset counts toward net worth, so the ranks are read again too.
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: netWorthQueryKey }),
         client.invalidateQueries({ queryKey: accountsQueryKey }),
+        client.invalidateQueries({ queryKey: ranksQueryKey }),
       ]),
   });
 }

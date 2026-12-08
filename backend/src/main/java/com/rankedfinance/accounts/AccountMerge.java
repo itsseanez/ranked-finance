@@ -30,7 +30,8 @@ public class AccountMerge {
             BigDecimal minimumPayment,
             BigDecimal lastStatementBalance,
             BigDecimal lastPaymentAmount,
-            BigDecimal lastStatementInterest) {}
+            BigDecimal lastStatementInterest,
+            String debtType) {}
 
     private final JdbcClient jdbcClient;
 
@@ -111,14 +112,18 @@ public class AccountMerge {
 
         // The linked row must go before its (connection_id, provider_account_id) can be copied
         // onto the manual row, because that pair is unique. Its snapshots are already copied.
-        // 3. Copy the card and connection fields, then 4. delete the linked row.
+        // 3. Copy the card and connection fields. The bank's debt type replaces the typed one when
+        // it is specific (not "other"); the
+        // switches the owner set (pays_in_full, emergency_fund, monthly_contribution) stay, except
+        // that pays_in_full clears when the bank says it isn't a card.
+        // 4. Delete the linked row.
         var linked =
                 jdbcClient
                         .sql(
                                 """
                                 select connection_id, provider_account_id, mask, raw_type, raw_subtype,
                                        institution_name, apr, minimum_payment, last_statement_balance,
-                                       last_payment_amount, last_statement_interest
+                                       last_payment_amount, last_statement_interest, debt_type
                                 from accounts where id = :linkedId and user_id = :userId
                                 """)
                         .param("linkedId", linkedId)
@@ -136,7 +141,8 @@ public class AccountMerge {
                                                 rs.getBigDecimal("minimum_payment"),
                                                 rs.getBigDecimal("last_statement_balance"),
                                                 rs.getBigDecimal("last_payment_amount"),
-                                                rs.getBigDecimal("last_statement_interest")))
+                                                rs.getBigDecimal("last_statement_interest"),
+                                                rs.getString("debt_type")))
                         .single();
         // Other linked accounts asked "same as this one?" too (a manual account with no last 4
         // matches every account of its kind at the bank). It's linked now, so those questions are
@@ -166,6 +172,8 @@ public class AccountMerge {
                             last_statement_balance = :lastStatementBalance,
                             last_payment_amount = :lastPaymentAmount,
                             last_statement_interest = :lastStatementInterest,
+                            debt_type = coalesce(:bankDebtType, debt_type, :debtType),
+                            pays_in_full = pays_in_full and coalesce(:bankDebtType, debt_type) = 'card',
                             source = 'provider', possible_duplicate_of = null
                         where id = :manualId and user_id = :userId
                         """)
@@ -180,6 +188,13 @@ public class AccountMerge {
                         .param("lastStatementBalance", linked.lastStatementBalance())
                         .param("lastPaymentAmount", linked.lastPaymentAmount())
                         .param("lastStatementInterest", linked.lastStatementInterest())
+                        // The bank's type replaces the typed one only when it is specific: "other"
+                        // is what an unrecognized subtype maps to, and must not undo the owner's
+                        // "mortgage" or "student".
+                        .param(
+                                "bankDebtType",
+                                "other".equals(linked.debtType()) ? null : linked.debtType())
+                        .param("debtType", linked.debtType())
                         .param("manualId", manualId)
                         .param("userId", userId)
                         .update();

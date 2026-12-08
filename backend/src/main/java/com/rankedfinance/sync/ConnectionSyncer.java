@@ -3,6 +3,7 @@ package com.rankedfinance.sync;
 import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.AccountSource;
+import com.rankedfinance.accounts.AccountsChanged;
 import com.rankedfinance.accounts.NewLinkedAccount;
 import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.user.UserRepository;
@@ -133,6 +134,8 @@ public class ConnectionSyncer {
         // orders and deadlocking. Order: connection row, then user lock. Nothing that takes the
         // user lock first goes on to lock a connection row, so the order can't form a cycle.
         userWriteLock.lock(userId);
+        // Heard once this sync commits, so the rank is worked out from the new balances at once.
+        events.publishEvent(new AccountsChanged(userId));
         SavedAccounts saved = saveAccounts(userId, connection, incoming, today);
         if (withTransactions) {
             saveTransactions(userId, saved.ids(), batch);

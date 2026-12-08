@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -29,6 +30,7 @@ public class AssetService {
     private final UserRepository users;
     private final UserWriteLock userWriteLock;
     private final TransactionTemplate transaction;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
     // Spring supplies Optional.empty() when no bean exists, like an optional dependency in JS.
     private final Optional<PropertyValuer> valuer;
@@ -39,6 +41,7 @@ public class AssetService {
             UserRepository users,
             UserWriteLock userWriteLock,
             PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher events,
             Clock clock,
             Optional<PropertyValuer> valuer) {
         this.accounts = accounts;
@@ -46,6 +49,7 @@ public class AssetService {
         this.users = users;
         this.userWriteLock = userWriteLock;
         this.transaction = new TransactionTemplate(transactionManager);
+        this.events = events;
         this.clock = clock;
         this.valuer = valuer;
     }
@@ -119,6 +123,8 @@ public class AssetService {
                 transaction.execute(
                         status -> {
                             userWriteLock.lock(userId);
+                            // Heard after the commit (the rank evaluation), never on a rollback.
+                            events.publishEvent(new AccountsChanged(userId));
                             UUID created =
                                     accounts.insertAsset(
                                             userId,
@@ -204,6 +210,7 @@ public class AssetService {
                             UpdateReminders.defaultFor(
                                     AccountKind.PROPERTY, ValuationSource.ESTIMATE));
                     accounts.upsertSnapshot(userId, id, today, scale(e.value()));
+                    events.publishEvent(new AccountsChanged(userId));
                 });
     }
 

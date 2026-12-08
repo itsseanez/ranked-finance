@@ -356,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ranks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ranks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/net-worth": {
         parameters: {
             query?: never;
@@ -553,6 +569,10 @@ export interface components {
             group?: string;
             inNetWorth?: boolean;
             notCountedReason?: string;
+            debtType?: string;
+            paysInFull?: boolean;
+            emergencyFund?: boolean;
+            monthlyContribution?: string;
         };
         SetupRequest: {
             code?: string;
@@ -611,6 +631,7 @@ export interface components {
             minimumPayment?: string;
             updateReminder?: string;
             currency?: string;
+            debtType?: string;
         };
         CreateAssetRequest: {
             kind: string;
@@ -661,6 +682,10 @@ export interface components {
             hidden?: boolean;
             /** Format: uuid */
             linkedLoanId?: string;
+            debtType?: string;
+            paysInFull?: boolean;
+            emergencyFund?: boolean;
+            monthlyContribution?: string;
         };
         TransactionPage: {
             items?: components["schemas"]["TransactionRow"][];
@@ -684,6 +709,58 @@ export interface components {
             uncategorized?: number;
             /** Format: int32 */
             transfers?: number;
+        };
+        AtRiskView: {
+            rank?: string;
+            /** Format: int32 */
+            daysLeft?: number;
+            causeRank?: string;
+            shortfall?: components["schemas"]["ProgressView"];
+            reason?: string;
+        };
+        ProgressView: {
+            kind?: string;
+            current?: string;
+            target?: string;
+            /** Format: int32 */
+            percent?: number;
+            /** Format: int32 */
+            count?: number;
+            amount?: string;
+            debt?: components["schemas"]["ProgressView"];
+            invested?: components["schemas"]["ProgressView"];
+        };
+        RankHistoryEntry: {
+            /** Format: date */
+            date?: string;
+            rank?: string;
+            kind?: string;
+            comeback?: boolean;
+        };
+        RankView: {
+            key?: string;
+            name?: string;
+            state?: string;
+            params?: {
+                [key: string]: string;
+            };
+            progress?: components["schemas"]["ProgressView"];
+            lockedReason?: string;
+            /** Format: int32 */
+            earnDays?: number;
+            /** Format: int32 */
+            dropDays?: number;
+            /** Format: int32 */
+            earningDays?: number;
+        };
+        RanksResponse: {
+            rank?: string;
+            /** Format: date */
+            since?: string;
+            currency?: string;
+            atRisk?: components["schemas"]["AtRiskView"];
+            ladder?: components["schemas"]["RankView"][];
+            history?: components["schemas"]["RankHistoryEntry"][];
         };
         NetWorthAccount: {
             /** Format: uuid */
@@ -1799,6 +1876,44 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ReviewCountResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    ranks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RanksResponse"];
                 };
             };
             /** @description Client error */

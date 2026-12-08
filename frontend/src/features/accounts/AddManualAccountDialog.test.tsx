@@ -180,3 +180,24 @@ describe("AddManualAccountDialog (duplicate-account matching)", () => {
     expect(posts("/api/v1/accounts/a1/balance")).toHaveLength(0);
   });
 });
+
+describe("AddManualAccountDialog (type of debt)", () => {
+  it("debtNeedsAType", async () => {
+    stubFetch({});
+    renderDialog();
+
+    await userEvent.type(screen.getByLabelText("Account name"), "Visa");
+    await userEvent.selectOptions(screen.getByLabelText("Type"), "debt");
+    await userEvent.type(screen.getByLabelText("Balance today"), "500");
+    await userEvent.type(
+      screen.getByLabelText("Interest rate (APR %)"),
+      "19.9",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Add account" }));
+
+    expect(
+      await screen.findByText("Choose the type of debt."),
+    ).toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+  });
+});

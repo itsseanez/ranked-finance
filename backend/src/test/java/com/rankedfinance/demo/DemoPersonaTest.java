@@ -1,8 +1,10 @@
 package com.rankedfinance.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.accounts.ValuationSource;
 import com.rankedfinance.demo.DemoData.Account;
 import com.rankedfinance.demo.DemoData.Flow;
@@ -26,9 +28,23 @@ class DemoPersonaTest {
 
     static DemoData data;
 
+    /** What the generator meant to spend in each month, refunds netted. */
+    static Map<YearMonth, BigDecimal> spendingByMonth;
+
     @BeforeAll
     static void generate() {
         data = DemoPersona.generate(42, TODAY, 10);
+        spendingByMonth =
+                data.transactions().stream()
+                        .filter(t -> t.flow() == Flow.SPENDING)
+                        .collect(
+                                Collectors.groupingBy(
+                                        t -> YearMonth.from(t.date()),
+                                        TreeMap::new,
+                                        Collectors.reducing(
+                                                BigDecimal.ZERO,
+                                                t -> t.amount().negate(),
+                                                BigDecimal::add)));
     }
 
     private static Account account(String key) {
@@ -179,35 +195,110 @@ class DemoPersonaTest {
                         a ->
                                 a.kind() == AccountKind.DEBT
                                         && a.closedOn() == null
-                                        && !a.key().equals("cardA"))
+                                        && !a.paysInFull())
                 .allSatisfy(a -> assertThat(a.apr()).isLessThan(new BigDecimal("8")))
                 .isNotEmpty();
     }
 
     @Test
-    void emergencyFundIsAboutEightyFivePercentOfGold() {
-        Map<YearMonth, BigDecimal> spendingByMonth =
-                data.transactions().stream()
-                        .filter(t -> t.flow() == Flow.SPENDING)
-                        .collect(
-                                Collectors.groupingBy(
-                                        t -> YearMonth.from(t.date()),
-                                        TreeMap::new,
-                                        Collectors.reducing(
-                                                BigDecimal.ZERO,
-                                                t -> t.amount().negate(),
-                                                BigDecimal::add)));
-        List<BigDecimal> lastSix = new ArrayList<>();
-        for (int i = 1; i <= 6; i++) {
-            lastSix.add(spendingByMonth.get(YearMonth.from(TODAY).minusMonths(i)));
-        }
-        lastSix.sort(null);
-        BigDecimal median = lastSix.get(2).add(lastSix.get(3)).divide(BigDecimal.TWO);
-        BigDecimal gold = median.multiply(BigDecimal.valueOf(3));
-        BigDecimal held =
-                balanceAt(account("savings"), TODAY).add(balanceAt(account("brokerage"), TODAY));
+    void everyDebtHasATypeAndTheRankFactsAreMarked() {
+        assertThat(data.accounts())
+                .filteredOn(a -> a.kind() == AccountKind.DEBT)
+                .extracting(Account::key, Account::debtType)
+                .containsExactlyInAnyOrder(
+                        tuple("cardA", DebtType.CARD),
+                        tuple("cardB", DebtType.CARD),
+                        tuple("oldCard", DebtType.CARD),
+                        tuple("carLoan", DebtType.AUTO),
+                        tuple("mortgage", DebtType.MORTGAGE));
+        assertThat(data.accounts())
+                .filteredOn(a -> a.kind() != AccountKind.DEBT)
+                .allSatisfy(a -> assertThat(a.debtType()).as(a.key()).isNull());
+        assertThat(data.accounts().stream().filter(Account::paysInFull).map(Account::key))
+                .containsExactly("cardA");
+        // Rainy Day Savings is the fund; the high-yield account is not.
+        assertThat(data.accounts().stream().filter(Account::emergencyFund).map(Account::key))
+                .containsExactly("savings");
+        // The 401(k) is paid from the paycheck, so no transaction shows what goes in.
+        assertThat(data.accounts().stream().filter(a -> a.monthlyContribution() != null))
+                .singleElement()
+                .satisfies(
+                        a -> {
+                            assertThat(a.key()).isEqualTo("k401");
+                            assertThat(a.monthlyContribution()).isEqualByComparingTo("1250.00");
+                        });
+        assertThat(data.transactions()).noneMatch(t -> t.accountKey().equals("k401"));
+    }
 
-        BigDecimal share = held.divide(gold, 4, RoundingMode.HALF_UP);
+    /** 3 × the median spending of the three full months before {@code date}: Gold's target. */
+    private static BigDecimal goldTarget(LocalDate date) {
+        List<BigDecimal> months = new ArrayList<>();
+        for (int i = 1; i <= 3; i++) {
+            months.add(spendingByMonth.get(YearMonth.from(date).minusMonths(i)));
+        }
+        months.sort(null);
+        return months.get(1).multiply(BigDecimal.valueOf(3));
+    }
+
+    @Test
+    void emergencyFundIsAboutEightyFivePercentOfGold() {
+        BigDecimal share =
+                balanceAt(account("savings"), TODAY)
+                        .divide(goldTarget(TODAY), 4, RoundingMode.HALF_UP);
+
         assertThat(share).isBetween(new BigDecimal("0.75"), new BigDecimal("0.95"));
+    }
+
+    @Test
+    void theFundStartsUnderBronzeAndPassesItBeforeTheOldCardIsCleared() {
+        Account savings = account("savings");
+        BigDecimal bronze = new BigDecimal("1000.00");
+        assertThat(savings.balances().firstEntry().getValue()).isLessThan(bronze);
+        LocalDate reached =
+                savings.balances().entrySet().stream()
+                        .filter(e -> e.getValue().compareTo(bronze) >= 0)
+                        .findFirst()
+                        .orElseThrow()
+                        .getKey();
+        // Bronze takes 14 days in a row, and it must be held before Silver can be earned.
+        assertThat(reached.plusDays(14)).isBefore(DemoPersona.BALANCE_TRANSFER);
+        // It only ever grows, so Bronze is never lost.
+        BigDecimal previous = BigDecimal.ZERO;
+        for (BigDecimal balance : savings.balances().values()) {
+            assertThat(balance).isGreaterThanOrEqualTo(previous);
+            previous = balance;
+        }
+
+        // The old card is the only high-interest debt, and the balance transfer ends it.
+        Account oldCard = account("oldCard");
+        assertThat(oldCard.apr()).isGreaterThan(new BigDecimal("8"));
+        assertThat(oldCard.balances().headMap(DemoPersona.BALANCE_TRANSFER).values())
+                .allSatisfy(balance -> assertThat(balance).isPositive());
+        assertThat(oldCard.balances().tailMap(DemoPersona.BALANCE_TRANSFER).values())
+                .isNotEmpty()
+                .allSatisfy(balance -> assertThat(balance).isEqualByComparingTo("0.00"));
+    }
+
+    @Test
+    void theFundNeverReachesGold() {
+        Account savings = account("savings");
+        // The first three full months have to exist before there is a target.
+        LocalDate first = savings.balances().firstKey().plusMonths(4).withDayOfMonth(1);
+        for (var day : savings.balances().tailMap(first).entrySet()) {
+            assertThat(day.getValue()).as("%s", day.getKey()).isLessThan(goldTarget(day.getKey()));
+        }
+    }
+
+    @Test
+    void aShorterHistoryOpensWithWhatTheEarlierTransfersPutIn() {
+        Account oneYear =
+                DemoPersona.generate(42, TODAY, 1).accounts().stream()
+                        .filter(a -> a.key().equals("savings"))
+                        .findFirst()
+                        .orElseThrow();
+
+        assertThat(balanceAt(oneYear, TODAY))
+                .isEqualByComparingTo(balanceAt(account("savings"), TODAY));
+        assertThat(oneYear.openingBalance()).isGreaterThan(new BigDecimal("1000.00"));
     }
 }

@@ -35,3 +35,35 @@ select:not([multiple]) {
   background-size: 1rem;
   padding-right: calc(var(--select-inset, 0.75rem) + 1rem);
 }
+
+/* A native <progress> drawn as a rounded accent bar (the bar and track need separate selectors). */
+progress.rank-bar {
+  appearance: none;
+  border: 0;
+  border-radius: 9999px;
+  background: #e4defa;
+  overflow: hidden;
+}
+progress.rank-bar::-webkit-progress-bar {
+  background: #e4defa;
+}
+progress.rank-bar::-webkit-progress-value {
+  background: var(--color-accent);
+  border-radius: 9999px;
+}
+progress.rank-bar::-moz-progress-bar {
+  background: var(--color-accent);
+  border-radius: 9999px;
+}
+
+/* The same bar on the purple Ranks banner: a white fill on a translucent white track. */
+progress.rank-bar.rank-bar-on-accent,
+progress.rank-bar.rank-bar-on-accent::-webkit-progress-bar {
+  background: rgb(255 255 255 / 0.3);
+}
+progress.rank-bar.rank-bar-on-accent::-webkit-progress-value {
+  background: #fff;
+}
+progress.rank-bar.rank-bar-on-accent::-moz-progress-bar {
+  background: #fff;
+}
