@@ -1,10 +1,13 @@
 package com.rankedfinance.ranks;
 
+import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.ranks.RankFacts.Debt;
+import com.rankedfinance.ranks.RankFacts.FactAccount;
 import com.rankedfinance.ranks.RankFacts.HabitWindow;
 import com.rankedfinance.ranks.RankResult.None;
 import com.rankedfinance.ranks.RankResult.Parts;
+import com.rankedfinance.ranks.RankResult.Progress;
 import com.rankedfinance.ranks.RankResult.Remaining;
 import com.rankedfinance.ranks.RankResult.Status;
 import com.rankedfinance.ranks.RankResult.Target;
@@ -16,10 +19,16 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
- * Turns one day's facts into the rank they qualify for and each rank's progress. Pure: facts and
- * rules in, a result out. No clock, no database, and every number comes from {@link RankRules}.
+ * Turns one day's facts into the rank they qualify for and each rank's outcome and progress. A
+ * stale input makes a rank {@link Outcome#UNVERIFIED} whatever its numbers say; otherwise a rank is
+ * unverified only for the causes listed beside its method. Pure: facts and rules in, a result out.
+ * No clock, no database, and every number comes from {@link RankRules}.
  *
  * <p>Comparisons use {@code compareTo}, never {@code equals}: for a BigDecimal, {@code equals} says
  * 1000.0 and 1000.00 differ.
@@ -30,6 +39,8 @@ public final class RankEvaluator {
     static final String ENTER_APR = "enter_apr";
     static final String NEEDS_SPENDING_HISTORY = "needs_spending_history";
     static final String NEEDS_INCOME = "needs_income";
+    static final String RECONNECT_ACCOUNT = "reconnect_account";
+    static final String NEEDS_INVESTING_HISTORY = "needs_investing_history";
 
     private static final int MONTHS_IN_A_YEAR = 12;
 
@@ -73,12 +84,16 @@ public final class RankEvaluator {
     }
 
     private static Status iron(RankFacts facts) {
-        return new Status(facts.hasCountedAccount(), new None(), null);
+        return new Status(
+                facts.hasCountedAccount() ? Outcome.MET : Outcome.FAILED, new None(), null);
     }
 
     private static Status bronze(RankFacts facts, RankRules rules) {
         BigDecimal target = rules.emergencyFund();
-        return new Status(
+        List<UUID> stale = stale(facts, FactAccount::isEmergencyFundCash);
+        return decided(
+                stale,
+                false,
                 facts.emergencyFund().compareTo(target) >= 0,
                 new Target(cents(facts.emergencyFund()), cents(target)),
                 facts.hasEmergencyFundAccount() ? null : CHOOSE_EMERGENCY_FUND);
@@ -95,27 +110,39 @@ public final class RankEvaluator {
                 inTheWay.add(debt);
             }
         }
-        return new Status(inTheWay.isEmpty(), remaining(inTheWay), aprMissing ? ENTER_APR : null);
+        // A debt with no APR can't be judged, unless another debt is known to be over the limit.
+        boolean unverified = aprMissing && !hasKnownHighInterestDebt(facts, rules);
+        return decided(
+                stale(facts, account -> account.kind() == AccountKind.DEBT),
+                unverified,
+                inTheWay.isEmpty(),
+                remaining(inTheWay),
+                aprMissing ? ENTER_APR : null);
     }
 
     private static Status gold(RankFacts facts, RankRules rules) {
         Optional<BigDecimal> target = goldTarget(facts, rules);
+        List<UUID> stale = stale(facts, FactAccount::isEmergencyFundCash);
         if (target.isEmpty()) {
-            return new Status(false, new None(), NEEDS_SPENDING_HISTORY);
+            return decided(stale, true, false, new None(), NEEDS_SPENDING_HISTORY);
         }
-        return new Status(
+        return decided(
+                stale,
+                false,
                 facts.emergencyFund().compareTo(target.get()) >= 0,
                 new Target(cents(facts.emergencyFund()), target.get()),
                 null);
     }
 
     private static Status platinum(RankFacts facts, RankRules rules) {
-        Remaining debt = platinumDebt(facts, rules);
+        List<Debt> inTheWay = platinumDebt(facts, rules);
+        Remaining debt = remaining(inTheWay);
 
         // Compared unrounded: 15% of 12,345.67 is 1,851.8505, so 1,851.85 is short. The target
         // shown rounds up, to the first whole cent that passes, and never goes below zero
         // (refunds of income can outweigh it).
-        // With no window yet (not enough history), it reads as no income and nothing invested.
+        // With no window yet (not enough history) the rank is unverified; the figures shown read
+        // as no income and nothing invested.
         BigDecimal income = facts.investing().map(HabitWindow::income).orElse(BigDecimal.ZERO);
         BigDecimal investedTotal =
                 facts.investing().map(HabitWindow::invested).orElse(BigDecimal.ZERO);
@@ -127,17 +154,50 @@ public final class RankEvaluator {
                         cents(investedTotal),
                         needed.max(BigDecimal.ZERO).setScale(2, RoundingMode.CEILING));
 
+        Progress progress = new Parts(debt, invested);
+
+        // Mortgages don't count here, so a stale mortgage doesn't either.
+        Set<UUID> mortgages =
+                facts.debts().stream()
+                        .filter(d -> d.type() == DebtType.MORTGAGE)
+                        .map(Debt::id)
+                        .collect(Collectors.toSet());
+        List<UUID> stale =
+                stale(
+                        facts,
+                        account ->
+                                (account.kind() == AccountKind.DEBT
+                                                && !mortgages.contains(account.id()))
+                                        || account.isEmergencyFundCash()
+                                        || account.kind() == AccountKind.INVESTMENT);
+        if (!stale.isEmpty()) {
+            return new Status(Outcome.UNVERIFIED, progress, RECONNECT_ACCOUNT, stale);
+        }
+        if (facts.investing().isEmpty()) {
+            return new Status(Outcome.UNVERIFIED, progress, NEEDS_INVESTING_HISTORY, stale);
+        }
+        boolean met = inTheWay.isEmpty() && investedEnough;
+        // When investing is met and the only thing in the way is debts with no rate, the rate
+        // is what's missing, not the user's effort.
+        boolean aprMissing =
+                investedEnough
+                        && !inTheWay.isEmpty()
+                        && inTheWay.stream().allMatch(d -> d.apr() == null);
+        if (aprMissing) {
+            return new Status(Outcome.UNVERIFIED, progress, ENTER_APR, stale);
+        }
         return new Status(
-                debt.count() == 0 && investedEnough,
-                new Parts(debt, invested),
-                hasIncome ? null : NEEDS_INCOME);
+                met ? Outcome.MET : Outcome.FAILED,
+                progress,
+                hasIncome ? null : NEEDS_INCOME,
+                stale);
     }
 
     /**
      * The non-mortgage debts in the way of Platinum: any at or over the covered rate or with no
      * rate, plus every low-rate one when together they aren't covered.
      */
-    private static Remaining platinumDebt(RankFacts facts, RankRules rules) {
+    private static List<Debt> platinumDebt(RankFacts facts, RankRules rules) {
         List<Debt> inTheWay = new ArrayList<>();
         List<Debt> lowRate = new ArrayList<>();
         for (Debt debt : owed(facts)) {
@@ -153,7 +213,7 @@ public final class RankEvaluator {
         if (coverPool(facts, rules).compareTo(total(lowRate)) < 0) {
             inTheWay.addAll(lowRate);
         }
-        return remaining(inTheWay);
+        return inTheWay;
     }
 
     /**
@@ -170,15 +230,25 @@ public final class RankEvaluator {
 
     private static Status netWorth(Rank rank, RankFacts facts, RankRules rules) {
         BigDecimal target = rules.netWorth(rank);
-        return new Status(
+        return decided(
+                stale(facts, account -> true),
+                false,
                 facts.netWorth().compareTo(target) >= 0,
                 new Target(cents(facts.netWorth()), cents(target)),
                 null);
     }
 
     private static Status legend(RankFacts facts, RankRules rules) {
+        List<UUID> stale =
+                stale(
+                        facts,
+                        account ->
+                                switch (account.kind()) {
+                                    case CASH, INVESTMENT, RETIREMENT, HSA, CRYPTO -> true;
+                                    default -> false;
+                                });
         if (facts.monthlySpendingWithoutDebtPayments().isEmpty()) {
-            return new Status(false, new None(), NEEDS_SPENDING_HISTORY);
+            return decided(stale, true, false, new None(), NEEDS_SPENDING_HISTORY);
         }
         BigDecimal yearsOfMonths =
                 BigDecimal.valueOf((long) rules.spendingMultiple() * MONTHS_IN_A_YEAR);
@@ -186,10 +256,41 @@ public final class RankEvaluator {
                 target(facts.monthlySpendingWithoutDebtPayments().get().multiply(yearsOfMonths));
         // Someone with no accounts and no spending has not reached independence.
         boolean somethingToCount = target.signum() > 0 || facts.hasCountedAccount();
-        return new Status(
-                somethingToCount && facts.investedAssets().compareTo(target) >= 0,
+        // With a rolling average, the better of today and the average counts. The progress still
+        // shows today's number: Home keeps showing live values.
+        BigDecimal counted = facts.investedAssets().max(facts.investedAssetsAverage());
+        return decided(
+                stale,
+                false,
+                somethingToCount && counted.compareTo(target) >= 0,
                 new Target(cents(facts.investedAssets()), target),
                 null);
+    }
+
+    /** The ids of today's stale accounts that {@code affects} says this rank reads. */
+    private static List<UUID> stale(RankFacts facts, Predicate<FactAccount> affects) {
+        return facts.accounts().stream()
+                .filter(FactAccount::stale)
+                .filter(affects)
+                .map(FactAccount::id)
+                .toList();
+    }
+
+    /**
+     * Builds a status. A stale input comes first (and is the reason shown); then {@code unverified}
+     * for any other cause the rank can't be judged; then the numbers decide.
+     */
+    private static Status decided(
+            List<UUID> stale,
+            boolean unverified,
+            boolean met,
+            Progress progress,
+            String lockedReason) {
+        if (!stale.isEmpty()) {
+            return new Status(Outcome.UNVERIFIED, progress, RECONNECT_ACCOUNT, stale);
+        }
+        Outcome outcome = unverified ? Outcome.UNVERIFIED : met ? Outcome.MET : Outcome.FAILED;
+        return new Status(outcome, progress, lockedReason, stale);
     }
 
     /** Gold's emergency fund target; empty while monthly spending is unknown. */

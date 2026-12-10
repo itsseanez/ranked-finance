@@ -2,6 +2,7 @@ package com.rankedfinance.ranks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.DebtType;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -75,10 +76,11 @@ class RankEvaluatorInvariantsTest {
             RankResult result = evaluate(facts);
             assertThat(result.statuses()).as("%s", facts).containsOnlyKeys(Rank.values());
 
-            // The first rank whose own rule is not met; the qualifying rank is the one below it.
+            // The first rank whose own rule is not MET (failed or unverified); the qualifying rank
+            // is the one below it.
             Optional<Rank> expected = Optional.empty();
             for (Rank rank : Rank.values()) {
-                if (!result.statuses().get(rank).met()) {
+                if (result.statuses().get(rank).outcome() != Outcome.MET) {
                     break;
                 }
                 expected = Optional.of(rank);
@@ -98,6 +100,57 @@ class RankEvaluatorInvariantsTest {
                 }
             }
         }
+    }
+
+    @Test
+    void markingAnAccountStaleNeverMakesARankMet() {
+        Random random = new Random(SEED + 5);
+        AccountKind[] kinds = AccountKind.values();
+        for (RankFacts facts : people) {
+            RankFactsBuilder staler = RankFactsBuilder.from(facts);
+            // One stale account of a random kind, and often a stale copy of one of the debts.
+            staler.staleAccount(kinds[random.nextInt(kinds.length)], random.nextBoolean());
+            if (!facts.debts().isEmpty() && random.nextBoolean()) {
+                RankFacts.Debt debt = facts.debts().get(random.nextInt(facts.debts().size()));
+                staler.account(new RankFacts.FactAccount(debt.id(), AccountKind.DEBT, false, true));
+            }
+            RankFacts stale = staler.build();
+
+            RankResult before = evaluate(facts);
+            RankResult after = evaluate(stale);
+            for (Rank rank : Rank.values()) {
+                if (after.statuses().get(rank).outcome() == Outcome.MET) {
+                    assertThat(before.statuses().get(rank).outcome())
+                            .as("%s before: %s%nafter: %s", rank, facts, stale)
+                            .isEqualTo(Outcome.MET);
+                }
+            }
+        }
+    }
+
+    @Test
+    void withCompleteDataNothingIsUnverified() {
+        int checked = 0;
+        for (RankFacts facts : people) {
+            boolean complete =
+                    facts.accounts().stream().noneMatch(RankFacts.FactAccount::stale)
+                            && facts.debts().stream().allMatch(debt -> debt.apr() != null)
+                            && facts.monthlySpending().isPresent()
+                            && facts.monthlySpendingWithoutDebtPayments().isPresent()
+                            && facts.investing().isPresent();
+            if (!complete) {
+                continue;
+            }
+            checked++;
+            evaluate(facts)
+                    .statuses()
+                    .forEach(
+                            (rank, status) ->
+                                    assertThat(status.outcome())
+                                            .as("%s for %s", rank, facts)
+                                            .isNotEqualTo(Outcome.UNVERIFIED));
+        }
+        assertThat(checked).isGreaterThan(100);
     }
 
     @Test

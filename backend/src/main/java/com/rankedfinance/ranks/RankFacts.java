@@ -60,7 +60,13 @@ public record RankFacts(
      * @param stale true when a linked account hasn't synced lately; only ever true in today's
      *     facts, because the app keeps no history of sync health
      */
-    public record FactAccount(UUID id, AccountKind kind, boolean emergencyFund, boolean stale) {}
+    public record FactAccount(UUID id, AccountKind kind, boolean emergencyFund, boolean stale) {
+
+        /** Cash the user marked as the emergency fund. */
+        boolean isEmergencyFundCash() {
+            return kind == AccountKind.CASH && emergencyFund;
+        }
+    }
 
     /** Income and money invested over {@code from} through {@code to}, both days included. */
     public record HabitWindow(

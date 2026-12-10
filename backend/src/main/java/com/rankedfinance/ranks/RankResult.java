@@ -1,8 +1,10 @@
 package com.rankedfinance.ranks;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * What one day's facts qualify for.
@@ -20,11 +22,27 @@ public record RankResult(
         Optional<Rank> qualifying, Optional<Rank> fastDropRank, Map<Rank, Status> statuses) {
 
     /**
-     * @param met whether this rank's own rule is met, ignoring the ranks below it
+     * @param outcome this rank's own rule on its own, ignoring the ranks below it
      * @param lockedReason a stable code (never display text) for what the user must do before this
      *     rank can be worked out, or null
+     * @param staleAccountIds the stale accounts this rank reads, in the order of the day's accounts
      */
-    public record Status(boolean met, Progress progress, String lockedReason) {}
+    public record Status(
+            Outcome outcome, Progress progress, String lockedReason, List<UUID> staleAccountIds) {
+
+        public Status {
+            staleAccountIds = List.copyOf(staleAccountIds);
+        }
+
+        /** A status with no stale accounts. */
+        public Status(Outcome outcome, Progress progress, String lockedReason) {
+            this(outcome, progress, lockedReason, List.of());
+        }
+
+        public boolean met() {
+            return outcome == Outcome.MET;
+        }
+    }
 
     // A sealed interface lists every type that may implement it, like a TypeScript union:
     // type Progress = Target | Remaining | Parts | None.

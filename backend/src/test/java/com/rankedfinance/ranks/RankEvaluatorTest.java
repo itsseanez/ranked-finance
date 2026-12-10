@@ -17,13 +17,16 @@ import static com.rankedfinance.ranks.RankFactsBuilder.aSilverPerson;
 import static com.rankedfinance.ranks.RankFactsBuilder.anIronPerson;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.ranks.RankResult.None;
 import com.rankedfinance.ranks.RankResult.Parts;
 import com.rankedfinance.ranks.RankResult.Remaining;
 import com.rankedfinance.ranks.RankResult.Status;
 import com.rankedfinance.ranks.RankResult.Target;
 import java.math.BigDecimal;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -66,7 +69,8 @@ class RankEvaluatorTest {
 
         assertThat(result.qualifying()).isEmpty();
         assertThat(result.statuses()).containsOnlyKeys(Rank.values());
-        assertThat(result.statuses().get(Rank.IRON)).isEqualTo(new Status(false, new None(), null));
+        assertThat(result.statuses().get(Rank.IRON))
+                .isEqualTo(new Status(Outcome.FAILED, new None(), null));
     }
 
     @Test
@@ -74,7 +78,8 @@ class RankEvaluatorTest {
         RankResult result = evaluate(aPersonWithNothing().countedAccount(true));
 
         assertThat(result.qualifying()).contains(Rank.IRON);
-        assertThat(result.statuses().get(Rank.IRON)).isEqualTo(new Status(true, new None(), null));
+        assertThat(result.statuses().get(Rank.IRON))
+                .isEqualTo(new Status(Outcome.MET, new None(), null));
     }
 
     private static Stream<Arguments> eachPersonQualifiesForTheirRank() {
@@ -204,7 +209,7 @@ class RankEvaluatorTest {
         assertThat(result.qualifying()).contains(Rank.MASTER);
         assertThat(result.statuses().get(Rank.GRANDMASTER).met()).isFalse();
         assertThat(result.statuses().get(Rank.LEGEND))
-                .isEqualTo(new Status(true, target("350000.00", "300000.00"), null));
+                .isEqualTo(new Status(Outcome.MET, target("350000.00", "300000.00"), null));
     }
 
     @Test
@@ -215,15 +220,19 @@ class RankEvaluatorTest {
 
         assertThat(result.qualifying()).contains(Rank.IRON);
         assertThat(result.statuses().get(Rank.BRONZE))
-                .isEqualTo(new Status(false, target("0.00", "1000.00"), "choose_emergency_fund"));
+                .isEqualTo(
+                        new Status(
+                                Outcome.FAILED,
+                                target("0.00", "1000.00"),
+                                "choose_emergency_fund"));
         assertThat(result.statuses().get(Rank.SILVER))
-                .isEqualTo(new Status(true, remaining(0, "0.00"), null));
+                .isEqualTo(new Status(Outcome.MET, remaining(0, "0.00"), null));
         assertThat(result.statuses().get(Rank.DIAMOND))
-                .isEqualTo(new Status(true, target("120000.00", "100000.00"), null));
+                .isEqualTo(new Status(Outcome.MET, target("120000.00", "100000.00"), null));
         assertThat(result.statuses().get(Rank.MASTER))
-                .isEqualTo(new Status(false, target("120000.00", "250000.00"), null));
+                .isEqualTo(new Status(Outcome.FAILED, target("120000.00", "250000.00"), null));
         assertThat(result.statuses().get(Rank.GRANDMASTER))
-                .isEqualTo(new Status(false, target("120000.00", "500000.00"), null));
+                .isEqualTo(new Status(Outcome.FAILED, target("120000.00", "500000.00"), null));
     }
 
     // ---- Bronze -----------------------------------------------------------------------------
@@ -236,13 +245,17 @@ class RankEvaluatorTest {
 
         assertThat(result.qualifying()).contains(Rank.IRON);
         assertThat(result.statuses().get(Rank.BRONZE))
-                .isEqualTo(new Status(false, target("0.00", "1000.00"), "choose_emergency_fund"));
+                .isEqualTo(
+                        new Status(
+                                Outcome.FAILED,
+                                target("0.00", "1000.00"),
+                                "choose_emergency_fund"));
     }
 
     @Test
     void aMarkedEmergencyFundHasNoBronzeReason() {
         assertThat(status(anIronPerson().emergencyFund("250.00"), Rank.BRONZE))
-                .isEqualTo(new Status(false, target("250.00", "1000.00"), null));
+                .isEqualTo(new Status(Outcome.FAILED, target("250.00", "1000.00"), null));
     }
 
     // ---- Silver -----------------------------------------------------------------------------
@@ -256,7 +269,7 @@ class RankEvaluatorTest {
                         .debt(AUTO, "9000.00", "6.000");
 
         assertThat(status(person, Rank.SILVER))
-                .isEqualTo(new Status(false, remaining(2, "1500.75"), null));
+                .isEqualTo(new Status(Outcome.FAILED, remaining(2, "1500.75"), null));
         assertThat(evaluate(person).qualifying()).contains(Rank.BRONZE);
     }
 
@@ -267,7 +280,7 @@ class RankEvaluatorTest {
 
         assertThat(evaluate(person).qualifying()).contains(Rank.SILVER);
         assertThat(status(person, Rank.SILVER))
-                .isEqualTo(new Status(true, remaining(0, "0.00"), null));
+                .isEqualTo(new Status(Outcome.MET, remaining(0, "0.00"), null));
     }
 
     @Test
@@ -276,7 +289,7 @@ class RankEvaluatorTest {
 
         assertThat(evaluate(person).qualifying()).contains(Rank.BRONZE);
         assertThat(status(person, Rank.SILVER))
-                .isEqualTo(new Status(false, remaining(1, "4000.00"), "enter_apr"));
+                .isEqualTo(new Status(Outcome.UNVERIFIED, remaining(1, "4000.00"), "enter_apr"));
     }
 
     // A known rate over the limit marks the day for Silver, so the buffer takes Silver away on
@@ -358,11 +371,11 @@ class RankEvaluatorTest {
 
         assertThat(result.qualifying()).contains(Rank.LEGEND);
         assertThat(result.statuses().get(Rank.SILVER))
-                .isEqualTo(new Status(true, remaining(0, "0.00"), null));
+                .isEqualTo(new Status(Outcome.MET, remaining(0, "0.00"), null));
         assertThat(result.statuses().get(Rank.PLATINUM))
                 .isEqualTo(
                         new Status(
-                                true,
+                                Outcome.MET,
                                 new Parts(remaining(0, "0.00"), target("3000.00", "3000.00")),
                                 null));
     }
@@ -375,7 +388,7 @@ class RankEvaluatorTest {
 
         assertThat(evaluate(person).qualifying()).contains(Rank.SILVER);
         assertThat(status(person, Rank.GOLD))
-                .isEqualTo(new Status(false, new None(), "needs_spending_history"));
+                .isEqualTo(new Status(Outcome.UNVERIFIED, new None(), "needs_spending_history"));
     }
 
     @Test
@@ -385,10 +398,10 @@ class RankEvaluatorTest {
                 aSilverPerson().spending("3333.33").emergencyFund("9999.98");
 
         assertThat(status(onTheLine, Rank.GOLD))
-                .isEqualTo(new Status(true, target("9999.99", "9999.99"), null));
+                .isEqualTo(new Status(Outcome.MET, target("9999.99", "9999.99"), null));
         assertThat(evaluate(onTheLine).qualifying()).contains(Rank.GOLD);
         assertThat(status(oneCentShort, Rank.GOLD))
-                .isEqualTo(new Status(false, target("9999.98", "9999.99"), null));
+                .isEqualTo(new Status(Outcome.FAILED, target("9999.98", "9999.99"), null));
         assertThat(evaluate(oneCentShort).qualifying()).contains(Rank.SILVER);
     }
 
@@ -399,9 +412,9 @@ class RankEvaluatorTest {
                 aSilverPerson().spending("-100.00").spendingWithoutDebtPayments("-100.00");
 
         assertThat(status(person, Rank.GOLD))
-                .isEqualTo(new Status(true, target("1000.00", "0.00"), null));
+                .isEqualTo(new Status(Outcome.MET, target("1000.00", "0.00"), null));
         assertThat(status(person, Rank.LEGEND))
-                .isEqualTo(new Status(true, target("0.00", "0.00"), null));
+                .isEqualTo(new Status(Outcome.MET, target("0.00", "0.00"), null));
     }
 
     // ---- Platinum: debt ---------------------------------------------------------------------
@@ -424,14 +437,14 @@ class RankEvaluatorTest {
         assertThat(status(covered, Rank.PLATINUM))
                 .isEqualTo(
                         new Status(
-                                true,
+                                Outcome.MET,
                                 new Parts(remaining(0, "0.00"), target("3000.00", "3000.00")),
                                 null));
         assertThat(evaluate(oneCentShort).qualifying()).contains(Rank.GOLD);
         assertThat(status(oneCentShort, Rank.PLATINUM))
                 .isEqualTo(
                         new Status(
-                                false,
+                                Outcome.FAILED,
                                 new Parts(remaining(1, "12000.00"), target("3000.00", "3000.00")),
                                 null));
     }
@@ -507,7 +520,7 @@ class RankEvaluatorTest {
         assertThat(result.statuses().get(Rank.PLATINUM))
                 .isEqualTo(
                         new Status(
-                                false,
+                                Outcome.FAILED,
                                 new Parts(remaining(1, "2000.00"), target("3000.00", "3000.00")),
                                 null));
     }
@@ -533,9 +546,9 @@ class RankEvaluatorTest {
         assertThat(status(person, Rank.PLATINUM))
                 .isEqualTo(
                         new Status(
-                                false,
+                                Outcome.UNVERIFIED,
                                 new Parts(remaining(1, "2000.00"), target("3000.00", "3000.00")),
-                                null));
+                                "enter_apr"));
     }
 
     // ---- Platinum: investing ----------------------------------------------------------------
@@ -548,7 +561,7 @@ class RankEvaluatorTest {
         assertThat(status(person, Rank.PLATINUM))
                 .isEqualTo(
                         new Status(
-                                false,
+                                Outcome.FAILED,
                                 new Parts(remaining(0, "0.00"), target("3000.00", "0.00")),
                                 "needs_income"));
     }
@@ -563,7 +576,7 @@ class RankEvaluatorTest {
         assertThat(status(person, Rank.PLATINUM))
                 .isEqualTo(
                         new Status(
-                                false,
+                                Outcome.FAILED,
                                 new Parts(remaining(0, "0.00"), target(invested, "0.00")),
                                 "needs_income"));
     }
@@ -585,7 +598,7 @@ class RankEvaluatorTest {
         assertThat(status(oneCentShort, Rank.PLATINUM))
                 .isEqualTo(
                         new Status(
-                                false,
+                                Outcome.FAILED,
                                 new Parts(remaining(0, "0.00"), target("2999.99", "3000.00")),
                                 null));
     }
@@ -643,10 +656,10 @@ class RankEvaluatorTest {
                         .netWorth("2000000.00");
 
         assertThat(status(person.investedAssets("1200000.00"), Rank.LEGEND))
-                .isEqualTo(new Status(true, target("1200000.00", "1200000.00"), null));
+                .isEqualTo(new Status(Outcome.MET, target("1200000.00", "1200000.00"), null));
         assertThat(evaluate(person).qualifying()).contains(Rank.LEGEND);
         assertThat(status(person.investedAssets("1199999.99"), Rank.LEGEND))
-                .isEqualTo(new Status(false, target("1199999.99", "1200000.00"), null));
+                .isEqualTo(new Status(Outcome.FAILED, target("1199999.99", "1200000.00"), null));
         assertThat(evaluate(person).qualifying()).contains(Rank.GRANDMASTER);
     }
 
@@ -656,7 +669,7 @@ class RankEvaluatorTest {
 
         assertThat(evaluate(person).qualifying()).contains(Rank.GRANDMASTER);
         assertThat(status(person, Rank.LEGEND))
-                .isEqualTo(new Status(false, new None(), "needs_spending_history"));
+                .isEqualTo(new Status(Outcome.UNVERIFIED, new None(), "needs_spending_history"));
     }
 
     @Test
@@ -666,8 +679,265 @@ class RankEvaluatorTest {
         RankFactsBuilder withNothing = aPersonWithNothing().spendingWithoutDebtPayments("0.00");
 
         assertThat(status(withAnAccount, Rank.LEGEND))
-                .isEqualTo(new Status(true, target("10.00", "0.00"), null));
+                .isEqualTo(new Status(Outcome.MET, target("10.00", "0.00"), null));
         assertThat(status(withNothing, Rank.LEGEND))
-                .isEqualTo(new Status(false, target("0.00", "0.00"), null));
+                .isEqualTo(new Status(Outcome.FAILED, target("0.00", "0.00"), null));
+    }
+
+    // ---- Timing policies: met, failed, or unverified ----------------------------------------
+
+    private static Stream<Arguments> staleInputs() {
+        // Each row starts from a Legend person, so every rank is met until one account goes stale.
+        return Stream.of(
+                Arguments.of(
+                        "emergencyFundCash",
+                        AccountKind.CASH,
+                        true,
+                        Set.of(Rank.BRONZE, Rank.GOLD, Rank.PLATINUM, Rank.LEGEND)),
+                Arguments.of(
+                        "otherCash", AccountKind.CASH, false, Set.of(Rank.DIAMOND, Rank.LEGEND)),
+                Arguments.of(
+                        "debt",
+                        AccountKind.DEBT,
+                        false,
+                        Set.of(Rank.SILVER, Rank.PLATINUM, Rank.DIAMOND)),
+                Arguments.of(
+                        "brokerage",
+                        AccountKind.INVESTMENT,
+                        false,
+                        Set.of(Rank.PLATINUM, Rank.DIAMOND, Rank.LEGEND)),
+                Arguments.of(
+                        "retirement",
+                        AccountKind.RETIREMENT,
+                        false,
+                        Set.of(Rank.DIAMOND, Rank.LEGEND)),
+                Arguments.of("hsa", AccountKind.HSA, false, Set.of(Rank.DIAMOND, Rank.LEGEND)),
+                Arguments.of(
+                        "crypto", AccountKind.CRYPTO, false, Set.of(Rank.DIAMOND, Rank.LEGEND)),
+                Arguments.of("property", AccountKind.PROPERTY, false, Set.of(Rank.DIAMOND)));
+    }
+
+    /**
+     * Diamond, Master and Grandmaster read every account; the table lists only the ranks above them
+     * that differ, so those three are always added.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    void staleInputs(String name, AccountKind kind, boolean emergencyFund, Set<Rank> unverified) {
+        RankFactsBuilder person = aLegendPerson().staleAccount(kind, emergencyFund);
+        Set<Rank> expected = EnumSet.of(Rank.DIAMOND, Rank.MASTER, Rank.GRANDMASTER);
+        expected.addAll(unverified);
+
+        RankResult result = evaluate(person);
+
+        for (Rank rank : Rank.values()) {
+            Status status = result.statuses().get(rank);
+            if (expected.contains(rank)) {
+                assertThat(status.outcome()).as("%s", rank).isEqualTo(Outcome.UNVERIFIED);
+                assertThat(status.lockedReason()).as("%s", rank).isEqualTo("reconnect_account");
+                assertThat(status.staleAccountIds()).as("%s", rank).hasSize(1);
+            } else {
+                assertThat(status.outcome()).as("%s", rank).isEqualTo(Outcome.MET);
+                assertThat(status.staleAccountIds()).as("%s", rank).isEmpty();
+            }
+        }
+    }
+
+    @Test
+    void staleAccountUnverifiesEvenWhenNumbersPass() {
+        RankFactsBuilder person = aBronzePerson().staleAccount(AccountKind.CASH, true);
+
+        Status bronze = status(person, Rank.BRONZE);
+
+        assertThat(bronze.outcome()).isEqualTo(Outcome.UNVERIFIED);
+        assertThat(bronze.lockedReason()).isEqualTo(RankEvaluator.RECONNECT_ACCOUNT);
+        assertThat(bronze.progress()).isEqualTo(target("1000.00", "1000.00"));
+        assertThat(evaluate(person).qualifying()).contains(Rank.IRON);
+    }
+
+    @Test
+    void staleNonEmergencyCashLeavesBronzeAlone() {
+        RankFactsBuilder person = aGoldPerson().staleAccount(AccountKind.CASH, false);
+
+        assertThat(status(person, Rank.BRONZE).outcome()).isEqualTo(Outcome.MET);
+        assertThat(status(person, Rank.GOLD).outcome()).isEqualTo(Outcome.MET);
+    }
+
+    @Test
+    void staleCardUnverifiesSilverPlatinumAndNetWorthRanksOnly() {
+        RankFactsBuilder person = aLegendPerson().staleAccount(AccountKind.DEBT, false);
+
+        RankResult result = evaluate(person);
+
+        for (Rank rank : Rank.values()) {
+            Outcome expected =
+                    switch (rank) {
+                        case SILVER, PLATINUM, DIAMOND, MASTER, GRANDMASTER -> Outcome.UNVERIFIED;
+                        default -> Outcome.MET;
+                    };
+            assertThat(result.statuses().get(rank).outcome()).as("%s", rank).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    void aStaleMortgageDoesNotUnverifyPlatinum() {
+        RankFactsBuilder person =
+                aPlatinumPerson().staleDebt(MORTGAGE, "200000.00", "4.000").netWorth("0.00");
+
+        assertThat(status(person, Rank.SILVER).outcome()).isEqualTo(Outcome.UNVERIFIED);
+        assertThat(status(person, Rank.PLATINUM).outcome()).isEqualTo(Outcome.MET);
+    }
+
+    @Test
+    void ironIgnoresStaleness() {
+        RankFactsBuilder person =
+                anIronPerson()
+                        .staleAccount(AccountKind.CASH, true)
+                        .staleAccount(AccountKind.DEBT, false);
+
+        Status iron = status(person, Rank.IRON);
+
+        assertThat(iron.outcome()).isEqualTo(Outcome.MET);
+        assertThat(iron.staleAccountIds()).isEmpty();
+    }
+
+    @Test
+    void staleAccountIdsFollowTheOrderOfTheDaysAccounts() {
+        RankFacts facts =
+                aLegendPerson()
+                        .staleAccount(AccountKind.RETIREMENT, false)
+                        .staleAccount(AccountKind.PROPERTY, false)
+                        .staleAccount(AccountKind.CASH, false)
+                        .build();
+
+        RankResult result = RankEvaluator.evaluate(facts, RULES);
+
+        assertThat(result.statuses().get(Rank.DIAMOND).staleAccountIds())
+                .containsExactlyElementsOf(facts.accounts().stream().map(a -> a.id()).toList());
+        assertThat(result.statuses().get(Rank.LEGEND).staleAccountIds())
+                .containsExactly(facts.accounts().get(0).id(), facts.accounts().get(2).id());
+    }
+
+    @Test
+    void reconnectComesBeforeEnterApr() {
+        RankFactsBuilder person =
+                aSilverPerson()
+                        .debtWithNoApr(STUDENT, "4000.00")
+                        .staleAccount(AccountKind.DEBT, false);
+
+        assertThat(status(person, Rank.SILVER).lockedReason()).isEqualTo("reconnect_account");
+    }
+
+    @Test
+    void debtWithNoAprIsUnverifiedForSilver() {
+        RankFactsBuilder person = aSilverPerson().debtWithNoApr(STUDENT, "4000.00");
+
+        assertThat(status(person, Rank.SILVER).outcome()).isEqualTo(Outcome.UNVERIFIED);
+    }
+
+    @Test
+    void knownHighInterestBeatsMissingApr() {
+        RankFactsBuilder person =
+                aSilverPerson().debtWithNoApr(STUDENT, "4000.00").debt(CARD, "500.00", "24.000");
+
+        Status silver = status(person, Rank.SILVER);
+
+        assertThat(silver.outcome()).isEqualTo(Outcome.FAILED);
+        assertThat(silver.lockedReason()).isEqualTo("enter_apr");
+    }
+
+    @Test
+    void goldWithoutHistoryIsUnverified() {
+        RankFactsBuilder person = aSilverPerson().emergencyFund("50000.00");
+
+        assertThat(status(person, Rank.GOLD).outcome()).isEqualTo(Outcome.UNVERIFIED);
+        assertThat(status(person, Rank.GOLD).lockedReason()).isEqualTo("needs_spending_history");
+    }
+
+    @Test
+    void platinumWithoutAWholeMonthIsUnverified() {
+        RankFactsBuilder person = aGoldPerson().noInvestingHistory();
+
+        Status platinum = status(person, Rank.PLATINUM);
+
+        assertThat(platinum.outcome()).isEqualTo(Outcome.UNVERIFIED);
+        assertThat(platinum.lockedReason()).isEqualTo(RankEvaluator.NEEDS_INVESTING_HISTORY);
+        assertThat(evaluate(person).qualifying()).contains(Rank.GOLD);
+    }
+
+    @Test
+    void platinumWithNoIncomeFails() {
+        RankFactsBuilder person = aGoldPerson().income("0.00").invested("0.00");
+
+        Status platinum = status(person, Rank.PLATINUM);
+
+        assertThat(platinum.outcome()).isEqualTo(Outcome.FAILED);
+        assertThat(platinum.lockedReason()).isEqualTo("needs_income");
+    }
+
+    private static Stream<Arguments> platinumWithMissingAprs() {
+        return Stream.of(
+                Arguments.of(
+                        "onlyDebtsWithNoAprAndInvestingMet",
+                        aPlatinumPerson().debtWithNoApr(AUTO, "1000.00"),
+                        Outcome.UNVERIFIED,
+                        "enter_apr"),
+                Arguments.of(
+                        "investingNotMet",
+                        aPlatinumPerson().debtWithNoApr(AUTO, "1000.00").invested("10.00"),
+                        Outcome.FAILED,
+                        null),
+                Arguments.of(
+                        "aKnownHighDebtAlsoInTheWay",
+                        aPlatinumPerson()
+                                .debtWithNoApr(AUTO, "1000.00")
+                                .debt(CARD, "500.00", "24.000"),
+                        Outcome.FAILED,
+                        null));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    void platinumWithMissingAprs(
+            String name, RankFactsBuilder person, Outcome outcome, String reason) {
+        Status platinum = status(person, Rank.PLATINUM);
+
+        assertThat(platinum.outcome()).isEqualTo(outcome);
+        assertThat(platinum.lockedReason()).isEqualTo(reason);
+    }
+
+    @Test
+    void legendMetByAverageAfterADip() {
+        // Independence number 900,000.00: today 24x (864,000.00), the average 25.2x (907,200.00).
+        RankFactsBuilder person =
+                aLegendPerson().investedAssets("864000.00").investedAssetsAverage("907200.00");
+
+        Status legend = status(person, Rank.LEGEND);
+
+        assertThat(legend.outcome()).isEqualTo(Outcome.MET);
+        assertThat(legend.progress()).isEqualTo(target("864000.00", "900000.00"));
+        assertThat(evaluate(person).qualifying()).contains(Rank.LEGEND);
+    }
+
+    @Test
+    void legendFailsWhenBothAreBelow() {
+        RankFactsBuilder person =
+                aLegendPerson().investedAssets("864000.00").investedAssetsAverage("880000.00");
+
+        assertThat(status(person, Rank.LEGEND).outcome()).isEqualTo(Outcome.FAILED);
+    }
+
+    @Test
+    void qualifyingStopsAtFirstUnverified() {
+        RankFactsBuilder person = aLegendPerson().staleAccount(AccountKind.DEBT, false);
+
+        assertThat(evaluate(person).qualifying()).contains(Rank.BRONZE);
+    }
+
+    @Test
+    void outcomeKeysAreLowercase() {
+        assertThat(Outcome.UNVERIFIED.key()).isEqualTo("unverified");
+        assertThat(Outcome.MET.key()).isEqualTo("met");
+        assertThat(Outcome.FAILED.key()).isEqualTo("failed");
     }
 }

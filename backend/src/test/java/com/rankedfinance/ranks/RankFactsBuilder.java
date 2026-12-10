@@ -211,6 +211,14 @@ final class RankFactsBuilder {
         return account(new RankFacts.FactAccount(UUID.randomUUID(), kind, emergencyFund, true));
     }
 
+    /** A debt that counts, whose own account is stale. */
+    RankFactsBuilder staleDebt(DebtType type, String balance, String apr) {
+        debt(type, balance, apr);
+        return account(
+                new RankFacts.FactAccount(
+                        debts.get(debts.size() - 1).id(), AccountKind.DEBT, false, true));
+    }
+
     RankFactsBuilder netWorth(String amount) {
         this.netWorth = d(amount);
         return this;
