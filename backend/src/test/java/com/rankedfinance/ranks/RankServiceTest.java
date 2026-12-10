@@ -169,8 +169,7 @@ class RankServiceTest {
                 .isEqualTo(
                         Map.of(
                                 "coverBelowApr", "5.000",
-                                "investedShare", "0.15",
-                                "windowDays", "90"));
+                                "investedShare", "0.15"));
         assertThat(view(response, Rank.DIAMOND).params())
                 .isEqualTo(Map.of("netWorth", "100000.00"));
     }

@@ -138,7 +138,12 @@ class RankEvaluatorInvariantsTest {
                 richer.investedAssets(facts.investedAssets().add(extra(random)).toPlainString());
             }
             if ((mix & 4) != 0) {
-                richer.invested(facts.invested().add(extra(random)).toPlainString());
+                richer.invested(
+                        facts.investing()
+                                .orElseThrow()
+                                .invested()
+                                .add(extra(random))
+                                .toPlainString());
             }
             assertNeverLower(facts, richer.build());
         }
@@ -240,7 +245,7 @@ class RankEvaluatorInvariantsTest {
         if (chance(random, 30)) {
             BigDecimal line =
                     RULES.investedShare()
-                            .multiply(person.build().income())
+                            .multiply(person.build().investing().orElseThrow().income())
                             .setScale(2, RoundingMode.CEILING);
             person.invested(money(random, 1_000_000, line));
         }

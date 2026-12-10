@@ -178,7 +178,7 @@ class RankDefinitionsTest {
         assertThat(rules.minMonths()).isEqualTo(2);
         assertThat(rules.coverBelowApr()).isEqualByComparingTo(new BigDecimal("5.000"));
         assertThat(rules.investedShare()).isEqualByComparingTo(new BigDecimal("0.15"));
-        assertThat(rules.windowDays()).isEqualTo(90);
+        assertThat(rules.params(Rank.PLATINUM)).doesNotContainKey("windowDays");
         assertThat(rules.name(Rank.GRANDMASTER)).isEqualTo("Grandmaster");
     }
 

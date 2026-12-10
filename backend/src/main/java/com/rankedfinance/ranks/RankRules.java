@@ -32,7 +32,6 @@ public final class RankRules {
     private final int minMonths;
     private final BigDecimal coverBelowApr;
     private final BigDecimal investedShare;
-    private final int windowDays;
     private final int spendingMultiple;
 
     /**
@@ -57,7 +56,6 @@ public final class RankRules {
         this.minMonths = integer(Rank.GOLD, "minMonths");
         this.coverBelowApr = decimal(Rank.PLATINUM, "coverBelowApr");
         this.investedShare = decimal(Rank.PLATINUM, "investedShare");
-        this.windowDays = integer(Rank.PLATINUM, "windowDays");
         this.spendingMultiple = integer(Rank.LEGEND, "spendingMultiple");
         netWorth(Rank.DIAMOND);
         netWorth(Rank.MASTER);
@@ -113,10 +111,6 @@ public final class RankRules {
 
     public BigDecimal investedShare() {
         return investedShare;
-    }
-
-    public int windowDays() {
-        return windowDays;
     }
 
     public int spendingMultiple() {

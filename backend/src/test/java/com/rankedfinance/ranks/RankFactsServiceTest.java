@@ -342,23 +342,128 @@ class RankFactsServiceTest {
                                 new BigDecimal("20000.00"), new BigDecimal("6000.00")));
     }
 
+    private static final LocalDate DEC_9 = LocalDate.of(2026, 12, 9);
+
     @Test
-    void incomeAndInvestedCoverTheWindowEndingThatDay() {
+    void calendarMonthWindowIsLastCompleteMonth() {
+        clock.set(Instant.parse("2026-12-09T20:00:00Z"));
+        UUID checking = account(AccountKind.CASH, DEC_9, "100.00");
+        UUID k401 = account(AccountKind.RETIREMENT, DEC_9, "5000.00");
+        set(k401, "monthly_contribution", new BigDecimal("600.00"));
+        spend(checking, LocalDate.of(2026, 10, 31), "1000.00", "income.paycheck"); // too early
+        spend(checking, LocalDate.of(2026, 11, 1), "2000.00", "income.paycheck");
+        spend(checking, LocalDate.of(2026, 11, 30), "3000.00", "income.paycheck");
+        spend(checking, LocalDate.of(2026, 12, 1), "4000.00", "income.paycheck"); // this month
+        spend(checking, LocalDate.of(2026, 11, 30), "-700.00", "transfer.investment");
+        spend(checking, LocalDate.of(2026, 12, 1), "-50.00", "transfer.investment");
+
+        RankFacts.HabitWindow window = facts.factsFor(owner, DEC_9).investing().orElseThrow();
+
+        assertThat(window.from()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(window.to()).isEqualTo(LocalDate.of(2026, 11, 30));
+        assertThat(window.income()).isEqualByComparingTo("5000.00");
+        // 700 seen, plus the entered 600 a month exactly once.
+        assertThat(window.invested()).isEqualByComparingTo("1300.00");
+    }
+
+    @Test
+    void calendarMonthNeedsTheWholeMonth() {
+        clock.set(Instant.parse("2026-12-09T20:00:00Z"));
+        UUID checking = account(AccountKind.CASH, DEC_9, "100.00");
+        assertThat(facts.factsFor(owner, DEC_9).investing()).isEmpty(); // no transactions at all
+
+        spend(checking, LocalDate.of(2026, 11, 2), "10.00", "income.paycheck");
+        assertThat(facts.factsFor(owner, DEC_9).investing()).isEmpty();
+
+        spend(checking, LocalDate.of(2026, 11, 1), "10.00", "income.paycheck");
+        assertThat(facts.factsFor(owner, DEC_9).investing()).isPresent();
+    }
+
+    @Test
+    void rollingRatioWindow() {
+        jdbc.sql(
+                        "update rank_definitions set measure = 'rolling_ratio', window_days = 60"
+                                + " where key = 'platinum'")
+                .update();
         UUID checking = account(AccountKind.CASH, TODAY, "100.00");
-        LocalDate first = TODAY.minusDays(89); // the first of the 90 days
+        UUID k401 = account(AccountKind.RETIREMENT, TODAY, "5000.00");
+        set(k401, "monthly_contribution", new BigDecimal("300.00"));
+        LocalDate first = TODAY.minusDays(59);
         spend(checking, first.minusDays(1), "1000.00", "income.paycheck"); // one day too old
         spend(checking, first, "2000.00", "income.paycheck");
         spend(checking, TODAY, "3000.00", "income.paycheck");
         spend(checking, TODAY, "-600.00", "transfer.investment");
 
-        RankFacts today = facts.factsFor(owner, TODAY);
-        assertThat(today.income()).isEqualByComparingTo("5000.00");
-        assertThat(today.invested()).isEqualByComparingTo("600.00");
+        RankFacts.HabitWindow window = facts.factsFor(owner, TODAY).investing().orElseThrow();
 
-        // The day before, today's rows are not in the window and the older paycheck is.
-        RankFacts yesterday = facts.factsFor(owner, TODAY.minusDays(1));
-        assertThat(yesterday.income()).isEqualByComparingTo("3000.00");
-        assertThat(yesterday.invested()).isEqualByComparingTo("0.00");
+        assertThat(window.from()).isEqualTo(first);
+        assertThat(window.to()).isEqualTo(TODAY);
+        assertThat(window.income()).isEqualByComparingTo("5000.00");
+        // 600 seen plus 300 a month for 60 days (two months).
+        assertThat(window.invested())
+                .isEqualByComparingTo("1200.00")
+                .isEqualByComparingTo(
+                        new BigDecimal("600.00")
+                                .add(RankFactsService.entered(new BigDecimal("300.00"), 60)));
+    }
+
+    @Test
+    void investedAssetsAverageOverThirtyDays() {
+        UUID brokerage = account(AccountKind.INVESTMENT, "USD");
+        // 100 for the 20 oldest days of the window, then 200 for the newest 10.
+        for (int i = 0; i < 30; i++) {
+            snapshot(brokerage, TODAY.minusDays(i), i < 10 ? "200.00" : "100.00");
+        }
+        // Days before the first snapshot are left out, not counted as zero.
+        RankFacts today = facts.factsFor(owner, TODAY);
+
+        assertThat(today.investedAssets()).isEqualByComparingTo("200.00");
+        assertThat(today.investedAssetsAverage()).isEqualByComparingTo("133.33");
+
+        // Eight days of history only: 100 for 8 days, none before.
+        RankFacts early = facts.factsFor(owner, TODAY.minusDays(21));
+        assertThat(early.investedAssetsAverage()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void investedAssetsAverageUsesLiveBalancesForTodayWithNoRow() {
+        UUID brokerage = account(AccountKind.INVESTMENT, TODAY.minusDays(1), "100.00");
+        snapshot(brokerage, TODAY.minusDays(2), "100.00");
+
+        // No row today: the account's latest balance (100.00) stands in.
+        assertThat(facts.factsFor(owner, TODAY).investedAssetsAverage())
+                .isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void staleOnlyToday() {
+        UUID connection = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        insert into connections (id, user_id, provider, encrypted_credential, status)
+                        values (:id, :u, 'plaid', :cred, 'needs_reconnect')
+                        """)
+                .param("id", connection)
+                .param("u", owner)
+                .param("cred", new byte[] {1})
+                .update();
+        UUID linked = account(AccountKind.CASH, TODAY, "100.00");
+        snapshot(linked, TODAY.minusDays(1), "100.00");
+        jdbc.sql(
+                        """
+                        update accounts set source = 'provider', connection_id = :c,
+                          provider_account_id = 'p' where id = :id
+                        """)
+                .param("c", connection)
+                .param("id", linked)
+                .update();
+
+        RankFactsService.Context range = facts.context(owner, TODAY, TODAY.minusDays(1), TODAY);
+
+        assertThat(facts.factsFor(range, TODAY).accounts())
+                .containsExactly(new RankFacts.FactAccount(linked, AccountKind.CASH, false, true));
+        assertThat(facts.factsFor(range, TODAY.minusDays(1)).accounts())
+                .containsExactly(new RankFacts.FactAccount(linked, AccountKind.CASH, false, false));
     }
 
     // A replay loads its whole range at once; each day must still read only its own numbers.
@@ -377,9 +482,10 @@ class RankFactsServiceTest {
         }
         snapshot(k401, from.plusDays(2), "7000.00");
         snapshot(card, TODAY.minusDays(1), "0.00");
-        spend(checking, from.minusDays(89), "1000.00", "income.paycheck"); // only day one's window
-        spend(checking, from.plusDays(1), "2000.00", "income.paycheck");
-        spend(checking, from.plusDays(3), "-400.00", "transfer.investment");
+        // Nov 28 reads October, Dec 6 reads November.
+        spend(checking, LocalDate.of(2026, 10, 5), "1000.00", "income.paycheck");
+        spend(checking, LocalDate.of(2026, 11, 5), "2000.00", "income.paycheck");
+        spend(checking, LocalDate.of(2026, 11, 8), "-400.00", "transfer.investment");
         // May to November: 100, 200 … 700. Seven months, one more than the median reads.
         Set<YearMonth> months = new java.util.HashSet<>();
         for (int i = 0; i < 7; i++) {
@@ -401,9 +507,13 @@ class RankFactsServiceTest {
                 .isEqualByComparingTo("350.00");
         assertThat(facts.factsFor(range, TODAY).monthlySpending().orElseThrow())
                 .isEqualByComparingTo("450.00");
-        assertThat(facts.factsFor(range, from).income()).isEqualByComparingTo("1000.00");
-        assertThat(facts.factsFor(range, TODAY).income()).isEqualByComparingTo("2000.00");
-        assertThat(facts.factsFor(range, TODAY).invested()).isEqualByComparingTo("2200.00");
+        assertThat(facts.factsFor(range, from).investing().orElseThrow().income())
+                .isEqualByComparingTo("1000.00");
+        assertThat(facts.factsFor(range, TODAY).investing().orElseThrow().income())
+                .isEqualByComparingTo("2000.00");
+        // 400 seen plus the entered 600 a month.
+        assertThat(facts.factsFor(range, TODAY).investing().orElseThrow().invested())
+                .isEqualByComparingTo("1000.00");
         assertThat(facts.factsFor(range, from).emergencyFund()).isEqualByComparingTo("900.00");
         assertThat(facts.factsFor(range, TODAY).emergencyFund()).isEqualByComparingTo("1300.00");
     }

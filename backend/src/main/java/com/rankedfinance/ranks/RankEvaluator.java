@@ -2,6 +2,7 @@ package com.rankedfinance.ranks;
 
 import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.ranks.RankFacts.Debt;
+import com.rankedfinance.ranks.RankFacts.HabitWindow;
 import com.rankedfinance.ranks.RankResult.None;
 import com.rankedfinance.ranks.RankResult.Parts;
 import com.rankedfinance.ranks.RankResult.Remaining;
@@ -114,12 +115,16 @@ public final class RankEvaluator {
         // Compared unrounded: 15% of 12,345.67 is 1,851.8505, so 1,851.85 is short. The target
         // shown rounds up, to the first whole cent that passes, and never goes below zero
         // (refunds of income can outweigh it).
-        BigDecimal needed = rules.investedShare().multiply(facts.income());
-        boolean hasIncome = facts.income().signum() > 0;
-        boolean investedEnough = hasIncome && facts.invested().compareTo(needed) >= 0;
+        // With no window yet (not enough history), it reads as no income and nothing invested.
+        BigDecimal income = facts.investing().map(HabitWindow::income).orElse(BigDecimal.ZERO);
+        BigDecimal investedTotal =
+                facts.investing().map(HabitWindow::invested).orElse(BigDecimal.ZERO);
+        BigDecimal needed = rules.investedShare().multiply(income);
+        boolean hasIncome = income.signum() > 0;
+        boolean investedEnough = hasIncome && investedTotal.compareTo(needed) >= 0;
         Target invested =
                 new Target(
-                        cents(facts.invested()),
+                        cents(investedTotal),
                         needed.max(BigDecimal.ZERO).setScale(2, RoundingMode.CEILING));
 
         return new Status(
