@@ -10,6 +10,7 @@ import static com.rankedfinance.ranks.RankFactsBuilder.aSilverPerson;
 import static com.rankedfinance.ranks.RankFactsBuilder.anIronPerson;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.Change;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** The response is built by a pure method: stored rows and today's result in, the page out. */
@@ -34,10 +36,25 @@ class RankServiceTest {
 
     private static RanksResponse response(
             Rank held, List<Day> days, List<HistoryEntry> history, RankFactsBuilder person) {
+        return response(held, days, history, person, Map.of());
+    }
+
+    private static RanksResponse response(
+            Rank held,
+            List<Day> days,
+            List<HistoryEntry> history,
+            RankFactsBuilder person,
+            Map<UUID, AtRiskAccountView> accounts) {
         Optional<State> state =
                 Optional.ofNullable(held).map(rank -> new State(Optional.of(rank), SINCE));
         return RankService.response(
-                state, days, history, RankEvaluator.evaluate(person.build(), RULES), RULES, "USD");
+                state,
+                days,
+                history,
+                RankEvaluator.evaluate(person.build(), RULES),
+                RULES,
+                "USD",
+                accounts);
     }
 
     private static RankView view(RanksResponse response, Rank rank) {
@@ -148,7 +165,8 @@ class RankServiceTest {
                         List.of(new HistoryEntry(SINCE, Optional.empty(), Change.DROPPED, false)),
                         RankEvaluator.evaluate(aPersonWithNothing().build(), RULES),
                         RULES,
-                        "USD");
+                        "USD",
+                        Map.of());
 
         assertThat(response.rank()).isNull();
         assertThat(response.since()).isNull();
@@ -312,7 +330,12 @@ class RankServiceTest {
         assertThat(twoDaysIn.atRisk())
                 .isEqualTo(
                         new AtRiskView(
-                                "bronze", 12, "bronze", target("800.00", "1000.00", 80), null));
+                                "bronze",
+                                12,
+                                "bronze",
+                                target("800.00", "1000.00", 80),
+                                null,
+                                List.of()));
         assertThat(lastDay.atRisk().daysLeft()).isEqualTo(1);
         // Still held, so still shown as reached.
         assertThat(view(twoDaysIn, Rank.BRONZE).state()).isEqualTo("reached");
@@ -330,7 +353,12 @@ class RankServiceTest {
         assertThat(response.atRisk())
                 .isEqualTo(
                         new AtRiskView(
-                                "diamond", 12, "gold", target("8600.00", "9000.00", 95), null));
+                                "diamond",
+                                12,
+                                "gold",
+                                target("8600.00", "9000.00", 95),
+                                null,
+                                List.of()));
     }
 
     @Test
@@ -345,7 +373,12 @@ class RankServiceTest {
         assertThat(response.atRisk())
                 .isEqualTo(
                         new AtRiskView(
-                                "diamond", 13, "bronze", target("400.00", "9000.00", 4), null));
+                                "diamond",
+                                13,
+                                "bronze",
+                                target("400.00", "9000.00", 4),
+                                null,
+                                List.of()));
     }
 
     // The stored days can be older than today's numbers. With nothing left to fix, the warning
@@ -362,7 +395,12 @@ class RankServiceTest {
         assertThat(response.atRisk())
                 .isEqualTo(
                         new AtRiskView(
-                                "bronze", 12, "bronze", target("1000.00", "1000.00", 100), null));
+                                "bronze",
+                                12,
+                                "bronze",
+                                target("1000.00", "1000.00", 100),
+                                null,
+                                List.of()));
     }
 
     // A debt with no APR: Silver is unverified, and the fix is to enter the rate.
@@ -376,11 +414,22 @@ class RankServiceTest {
 
         assertThat(gold.atRisk())
                 .isEqualTo(
-                        new AtRiskView("gold", 11, "silver", remaining(1, "9000.00"), "enter_apr"));
+                        new AtRiskView(
+                                "gold",
+                                11,
+                                "silver",
+                                remaining(1, "9000.00"),
+                                "enter_apr",
+                                List.of()));
         assertThat(silver.atRisk())
                 .isEqualTo(
                         new AtRiskView(
-                                "silver", 11, "silver", remaining(1, "9000.00"), "enter_apr"));
+                                "silver",
+                                11,
+                                "silver",
+                                remaining(1, "9000.00"),
+                                "enter_apr",
+                                List.of()));
         // Still held, so still shown as reached, with the reason on the rank itself too.
         assertThat(view(silver, Rank.SILVER).state()).isEqualTo("reached");
         assertThat(view(silver, Rank.SILVER).lockedReason()).isEqualTo("enter_apr");
@@ -400,7 +449,100 @@ class RankServiceTest {
         assertThat(response.rank()).isEqualTo("gold");
         assertThat(response.atRisk())
                 .isEqualTo(
-                        new AtRiskView("gold", 11, "bronze", target("800.00", "9000.00", 8), null));
+                        new AtRiskView(
+                                "gold",
+                                11,
+                                "bronze",
+                                target("800.00", "9000.00", 8),
+                                null,
+                                List.of()));
+    }
+
+    @Test
+    void staleCauseListsTheAccountsToReconnect() {
+        RankFactsBuilder stale = aGoldPerson().staleAccount(AccountKind.CASH, true);
+        UUID staleId =
+                RankEvaluator.evaluate(stale.build(), RULES)
+                        .statuses()
+                        .get(Rank.BRONZE)
+                        .staleAccountIds()
+                        .getFirst();
+        UUID otherId = UUID.randomUUID();
+        Map<UUID, AtRiskAccountView> accounts =
+                Map.of(
+                        staleId, new AtRiskAccountView(staleId, "Everyday", "Test Credit Union"),
+                        otherId, new AtRiskAccountView(otherId, "Other", "Elsewhere"));
+
+        RanksResponse response =
+                response(Rank.GOLD, days(5, Rank.IRON, 9, Rank.GOLD), List.of(), stale, accounts);
+
+        // Bronze is unverified, not failed, for 5 of its 14 days.
+        assertThat(response.atRisk().causeRank()).isEqualTo("bronze");
+        assertThat(response.atRisk().reason()).isEqualTo("reconnect_account");
+        assertThat(response.atRisk().daysLeft()).isEqualTo(9);
+        assertThat(response.atRisk().accounts())
+                .containsExactly(new AtRiskAccountView(staleId, "Everyday", "Test Credit Union"));
+    }
+
+    @Test
+    void aprCauseHasNoAccounts() {
+        RankFactsBuilder noApr = aGoldPerson().debtWithNoApr(DebtType.AUTO, "9000.00");
+
+        RanksResponse response =
+                response(
+                        Rank.GOLD,
+                        days(3, Rank.BRONZE, 11, Rank.GOLD),
+                        List.of(),
+                        noApr,
+                        Map.of(UUID.randomUUID(), new AtRiskAccountView(null, "x", "y")));
+
+        assertThat(response.atRisk().reason()).isEqualTo("enter_apr");
+        assertThat(response.atRisk().accounts()).isEmpty();
+    }
+
+    // Gold is held; Diamond has counted down 10 days, Bronze 12: Bronze runs out first. Today only
+    // Gold's line is missed, but the warning still names Bronze and shows Bronze's reason.
+    @Test
+    void theCauseCanDifferFromTheLowestUnmetRankToday() {
+        List<Day> stored =
+                TestDays.days(
+                        TestDays.run(TestDays.day("MFMMMF"), 10),
+                        TestDays.run(TestDays.day("MFMMMM"), 2),
+                        TestDays.run(Rank.DIAMOND, 5));
+        RankFactsBuilder person = aDiamondPerson().netWorth("150000.00").emergencyFund("5000.00");
+
+        RanksResponse response = response(Rank.DIAMOND, stored, List.of(), person);
+
+        assertThat(response.atRisk().causeRank()).isEqualTo("bronze");
+        assertThat(response.atRisk().daysLeft()).isEqualTo(2);
+        assertThat(response.atRisk().reason()).isNull();
+        // Bronze's measure is the emergency fund; keeping Diamond takes it to Gold's line.
+        assertThat(response.atRisk().shortfall()).isEqualTo(target("5000.00", "9000.00", 55));
+    }
+
+    // The stored days lag today's numbers: Bronze is met today, so it carries no reason, and the
+    // stale account that unverifies Silver is not listed because Bronze is the cause.
+    @Test
+    void accountsAreEmptyUnlessTheCauseNeedsAReconnect() {
+        RankFactsBuilder person = aGoldPerson().staleAccount(AccountKind.DEBT, false);
+        UUID staleId =
+                RankEvaluator.evaluate(person.build(), RULES)
+                        .statuses()
+                        .get(Rank.SILVER)
+                        .staleAccountIds()
+                        .getFirst();
+
+        RanksResponse response =
+                response(
+                        Rank.GOLD,
+                        days(2, Rank.IRON, 12, Rank.GOLD),
+                        List.of(),
+                        person,
+                        Map.of(staleId, new AtRiskAccountView(staleId, "Card", "Bank")));
+
+        assertThat(response.atRisk().causeRank()).isEqualTo("bronze");
+        assertThat(response.atRisk().reason()).isNull();
+        assertThat(response.atRisk().accounts()).isEmpty();
     }
 
     @Test

@@ -10,6 +10,9 @@ import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.user.UserRepository;
+import java.time.LocalDate;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +34,7 @@ class RankControllerTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
     @Autowired UserRepository users;
+    @Autowired RankRepository ranks;
 
     UUID ownerId;
 
@@ -69,6 +73,31 @@ class RankControllerTest {
                 .andExpect(jsonPath("$.ladder[1].lockedReason").value("choose_emergency_fund"))
                 .andExpect(jsonPath("$.ladder[2].state").value("locked"))
                 .andExpect(jsonPath("$.ladder[8].key").value("legend"));
+    }
+
+    // An at-risk warning carries its accounts list; the removed earningDays never comes back.
+    @Test
+    void theAtRiskWarningCarriesAccountsAndNoEarningDays() throws Exception {
+        // Held Bronze, with the last two days showing Bronze unmet.
+        LocalDate today = LocalDate.now();
+        ranks.saveState(ownerId, Optional.of(Rank.BRONZE), today.minusDays(30));
+        ranks.upsertDays(
+                ownerId,
+                Map.of(
+                        today.minusDays(1), TestDays.metUpTo(Rank.IRON),
+                        today.minusDays(2), TestDays.metUpTo(Rank.IRON)));
+
+        String json =
+                mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.atRisk.rank").value("bronze"))
+                        .andExpect(jsonPath("$.atRisk.daysLeft").value(12))
+                        .andExpect(jsonPath("$.atRisk.accounts.length()").value(0))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+
+        assertThat(json).doesNotContain("earningDays");
     }
 
     /** Reading the page never writes: no rank day, state, or history row appears. */

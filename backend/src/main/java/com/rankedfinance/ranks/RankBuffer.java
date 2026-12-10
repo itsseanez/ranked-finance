@@ -92,7 +92,7 @@ public final class RankBuffer {
 
     /**
      * The held rank's warning, when any rule at or below it is counting down: the one with the
-     * fewest days left, the lowest rank on a tie.
+     * fewest days left, the lowest rank on a tie. A rule already at or past its grace is skipped.
      */
     public static Optional<AtRisk> atRisk(Optional<Rank> held, List<Day> days, RankRules rules) {
         if (held.isEmpty()) {
@@ -108,6 +108,10 @@ public final class RankBuffer {
                 continue;
             }
             int daysLeft = rules.graceDays(rank) - countdown;
+            if (daysLeft < 1) {
+                // Past its grace (lowered in data since the last run): being lost, not at risk.
+                continue;
+            }
             // Strictly fewer, so the lowest rank wins a tie.
             if (soonest.isEmpty() || daysLeft < soonest.get().daysLeft()) {
                 soonest = Optional.of(new AtRisk(held.get(), rank, daysLeft));

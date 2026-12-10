@@ -1,5 +1,6 @@
 package com.rankedfinance.ranks;
 
+import com.rankedfinance.accounts.Account;
 import com.rankedfinance.ranks.RankBuffer.AtRisk;
 import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
@@ -16,10 +17,12 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -60,7 +63,19 @@ public class RankService {
                 ranks.history(userId, HISTORY_LIMIT),
                 result,
                 rules,
-                context.homeCurrency());
+                context.homeCurrency(),
+                accountViews(context));
+    }
+
+    /** The user's accounts by id, for naming the ones the warning says to reconnect. */
+    private static Map<UUID, AtRiskAccountView> accountViews(RankFactsService.Context context) {
+        Map<UUID, AtRiskAccountView> views = new HashMap<>();
+        for (Account account : context.accounts()) {
+            views.put(
+                    account.id(),
+                    new AtRiskAccountView(account.id(), account.name(), account.institutionName()));
+        }
+        return views;
     }
 
     /**
@@ -70,6 +85,7 @@ public class RankService {
      * @param days the evaluated days, newest first, at most the rules' longest grace
      * @param history the stored changes, newest first
      * @param today each rank's outcome and progress from today's numbers
+     * @param accounts the user's accounts by id, to name the stale ones in the warning
      */
     static RanksResponse response(
             Optional<State> state,
@@ -77,7 +93,8 @@ public class RankService {
             List<HistoryEntry> history,
             RankResult today,
             RankRules rules,
-            String currency) {
+            String currency,
+            Map<UUID, AtRiskAccountView> accounts) {
         Optional<Rank> held = state.flatMap(State::rank);
         // -1 while unranked, so Iron is the rank in progress.
         int heldAt = held.map(Rank::ordinal).orElse(-1);
@@ -97,7 +114,9 @@ public class RankService {
         }
 
         AtRiskView atRisk =
-                RankBuffer.atRisk(held, days, rules).map(risk -> atRisk(risk, today)).orElse(null);
+                RankBuffer.atRisk(held, days, rules)
+                        .map(risk -> atRisk(risk, today, accounts))
+                        .orElse(null);
 
         return new RanksResponse(
                 held.map(Rank::key).orElse(null),
@@ -142,7 +161,8 @@ public class RankService {
      * met. Where that rank's progress is unknown (no spending history yet), the cause's own is
      * shown. The reason is always the cause's.
      */
-    private static AtRiskView atRisk(AtRisk risk, RankResult today) {
+    private static AtRiskView atRisk(
+            AtRisk risk, RankResult today, Map<UUID, AtRiskAccountView> accounts) {
         Rank cause = risk.causeRank();
         Status causeStatus = today.statuses().get(cause);
         RiskMeasure measure = RiskMeasure.of(cause, causeStatus);
@@ -165,7 +185,20 @@ public class RankService {
                 risk.daysLeft(),
                 cause.key(),
                 progress(shown, shownMet),
-                causeStatus.lockedReason());
+                causeStatus.lockedReason(),
+                accountsToReconnect(causeStatus, accounts));
+    }
+
+    /** The stale accounts, only when reconnecting them is the fix; otherwise none. */
+    private static List<AtRiskAccountView> accountsToReconnect(
+            Status causeStatus, Map<UUID, AtRiskAccountView> accounts) {
+        if (!RankEvaluator.RECONNECT_ACCOUNT.equals(causeStatus.lockedReason())) {
+            return List.of();
+        }
+        return causeStatus.staleAccountIds().stream()
+                .map(accounts::get)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     private static RankHistoryEntry historyEntry(HistoryEntry entry) {

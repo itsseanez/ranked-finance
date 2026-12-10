@@ -223,6 +223,21 @@ class RankBufferTest {
         assertThat(atRisk(GOLD, List.of())).isEmpty();
     }
 
+    // graceDays can be lowered in data before the next daily run. A rule already past its grace is
+    // being lost, not at risk, and never shows zero or negative days.
+    @Test
+    void aRuleAlreadyPastItsLoweredGraceIsNotTheCause() {
+        RankRules lowered = TestRankRules.withGrace(BRONZE, 3);
+        // Bronze has been unmet 5 days (past its 3); Silver 5 days of its 14.
+        List<Day> days = days(run(day("MFFMM"), 5), run(GOLD, 9));
+
+        assertThat(RankBuffer.atRisk(Optional.of(GOLD), days, lowered))
+                .contains(new AtRisk(GOLD, SILVER, 9));
+        // With only the past-grace rule counting down there is nothing to warn about.
+        List<Day> onlyBronze = days(run(day("MFMMM"), 5), run(GOLD, 9));
+        assertThat(RankBuffer.atRisk(Optional.of(GOLD), onlyBronze, lowered)).isEmpty();
+    }
+
     @Test
     void aRuleAboveTheHeldRankIsNeverAtRisk() {
         assertThat(atRisk(SILVER, days(run(day("MMMF"), 10), run(PLATINUM, 1)))).isEmpty();
