@@ -167,8 +167,16 @@ describe("atRiskFix", () => {
       "Reconnect Chase and Amex within 9 days to keep Gold.",
     );
     expect(fix.links).toEqual([
-      { href: "/accounts/a1", label: "Reconnect Chase" },
-      { href: "/accounts/a2", label: "Reconnect Chase" },
+      {
+        href: "/accounts/a1",
+        label: "Reconnect Chase",
+        ariaLabel: "Reconnect Chase (Checking)",
+      },
+      {
+        href: "/accounts/a2",
+        label: "Reconnect Chase",
+        ariaLabel: "Reconnect Chase (Savings)",
+      },
       { href: "/accounts/a3", label: "Reconnect Amex" },
     ]);
   });
@@ -184,6 +192,22 @@ describe("atRiskFix", () => {
     expect(fix.links).toEqual([
       { href: "/accounts/a1", label: "Reconnect Joint checking" },
     ]);
+  });
+
+  it("saysWhetherTheDaysAreInTheSentence", () => {
+    expect(
+      atRiskFix({ ...goldRisk, reason: "enter_apr" }, ladder).hasDays,
+    ).toBe(true);
+    // A reason that goes through `fix` has no days in its sentence.
+    const other = atRiskFix(
+      { ...goldRisk, reason: "choose_emergency_fund" },
+      ladder,
+    );
+    expect(other.text).toBe("Choose your emergency fund account to keep Gold");
+    expect(other.hasDays).toBe(false);
+    expect(atRiskFix({ rank: "diamond", daysLeft: 3 }, ladder).hasDays).toBe(
+      false,
+    );
   });
 
   it("aprFix", () => {

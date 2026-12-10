@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { FixLinks } from "@/components/FixLinks";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
 import { type RankView, type RanksView } from "@/lib/ranks";
@@ -9,10 +9,6 @@ function percentOf(rank: RankView): number | null {
   const p = rank.progress;
   return p?.kind === "target" && p.percent != null ? p.percent : null;
 }
-
-/** Real links with visible focus; a plain `<a>` would reload the page. */
-const fixLinkClass =
-  "font-semibold text-accent underline hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /** The at-risk banner: it leads with the fix, a link for each account to reconnect. */
 function AtRiskBanner({ view }: { view: RanksView }) {
@@ -27,24 +23,14 @@ function AtRiskBanner({ view }: { view: RanksView }) {
       </p>
       <p className="mt-1 text-[15px]">
         <span className="font-semibold">{fix.text}</span>
-        {!risk.reason && (
+        {!fix.hasDays && (
           <>
             {" · "}
             {text.atRisk.daysToRecover(risk.daysLeft ?? 0)}
           </>
         )}
       </p>
-      {fix.links.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          {fix.links.map((link) => (
-            <li key={link.href}>
-              <Link to={link.href} className={fixLinkClass}>
-                {link.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <FixLinks links={fix.links} />
     </output>
   );
 }

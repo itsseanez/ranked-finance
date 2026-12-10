@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
+import { FixLinks } from "@/components/FixLinks";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/home/text";
 import {
@@ -41,7 +42,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
   const fix =
     risk && riskRank
       ? text.ranks.fix(risk, ladder, currency)
-      : { text: "", links: [] };
+      : { text: "", links: [], hasDays: true };
   const parts = target ? text.ranks.parts(target, currency) : null;
 
   return (
@@ -138,7 +139,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 {risk && riskRank ? (
                   <>
                     <span className="font-semibold">{fix.text}</span>
-                    {!risk.reason && (
+                    {!fix.hasDays && (
                       <>
                         {" · "}
                         {text.ranks.daysToRecover(risk.daysLeft ?? 0)}
@@ -154,20 +155,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                   </>
                 )}
               </p>
-              {fix.links.length > 0 && (
-                <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                  {fix.links.map((link) => (
-                    <li key={link.href}>
-                      <Link
-                        to={link.href}
-                        className={`font-semibold text-accent underline hover:text-accent-dark ${focus}`}
-                      >
-                        {link.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <FixLinks links={fix.links} />
               {bar != null && (
                 <progress
                   className="rank-bar mt-2 h-2 w-full"

@@ -52,6 +52,24 @@ const heldSilver: RanksView = {
 };
 
 describe("Ladder", () => {
+  it("atRiskKeepsTheDeadlineForAReasonWithoutDays", () => {
+    const view: RanksView = {
+      ...heldSilver,
+      atRisk: {
+        rank: "silver",
+        daysLeft: 9,
+        causeRank: "bronze",
+        reason: "choose_emergency_fund",
+      },
+    };
+    render(
+      <MemoryRouter>
+        <Ladder view={view} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/9 days to recover/)).toBeInTheDocument();
+  });
+
   it("showsEachStateInWords", () => {
     render(<Ladder view={heldSilver} />);
     expect(screen.getAllByText("Reached")).toHaveLength(3);
