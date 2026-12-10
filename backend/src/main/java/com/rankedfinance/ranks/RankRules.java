@@ -3,7 +3,9 @@ package com.rankedfinance.ranks;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * An immutable, typed view of the {@code rank_definitions} table. Nothing here is a constant in
@@ -12,7 +14,14 @@ import java.util.Map;
 public final class RankRules {
 
     /** One table row: the per-rank numbers plus its rank-specific parameters. */
-    record Definition(String name, int earnDays, int dropDays, Map<String, String> params) {}
+    record Definition(
+            String name,
+            int earnDays,
+            int dropDays,
+            int graceDays,
+            Measure measure,
+            Integer windowDays,
+            Map<String, String> params) {}
 
     private final Map<Rank, Definition> definitions;
     private final BigDecimal emergencyFund;
@@ -37,6 +46,7 @@ public final class RankRules {
             if (!rows.containsKey(rank) || rows.get(rank).earnDays() < 1) {
                 throw incomplete();
             }
+            checkPolicy(rank, rows.get(rank));
         }
         this.definitions = new EnumMap<>(rows);
         this.emergencyFund = decimal(Rank.BRONZE, "emergencyFund");
@@ -52,6 +62,26 @@ public final class RankRules {
         netWorth(Rank.DIAMOND);
         netWorth(Rank.MASTER);
         netWorth(Rank.GRANDMASTER);
+    }
+
+    /** The measures each rank's rule can read; every rank not listed reads only CURRENT. */
+    private static void checkPolicy(Rank rank, Definition row) {
+        Measure measure = row.measure();
+        Set<Measure> supported =
+                switch (rank) {
+                    case PLATINUM -> EnumSet.of(Measure.CALENDAR_MONTH, Measure.ROLLING_RATIO);
+                    case LEGEND -> EnumSet.of(Measure.CURRENT, Measure.ROLLING_AVERAGE);
+                    case GOLD -> EnumSet.of(Measure.MEDIAN_OF_MONTHS);
+                    default -> EnumSet.of(Measure.CURRENT);
+                };
+        boolean windowed = measure == Measure.ROLLING_RATIO || measure == Measure.ROLLING_AVERAGE;
+        if (row.graceDays() < 1
+                || measure == null
+                || !supported.contains(measure)
+                || (row.windowDays() != null && row.windowDays() < 1)
+                || (windowed && row.windowDays() == null)) {
+            throw incomplete();
+        }
     }
 
     public BigDecimal emergencyFund() {
@@ -96,6 +126,33 @@ public final class RankRules {
     /** The net worth a Diamond, Master, or Grandmaster rank asks for. */
     public BigDecimal netWorth(Rank rank) {
         return decimal(rank, "netWorth");
+    }
+
+    /** How many days a held rank survives while its numbers are below it. */
+    public int graceDays(Rank rank) {
+        return definitions.get(rank).graceDays();
+    }
+
+    public Measure measure(Rank rank) {
+        return definitions.get(rank).measure();
+    }
+
+    /** The rank's own window in days; throws when the rank has none. */
+    public int windowDays(Rank rank) {
+        Integer days = definitions.get(rank).windowDays();
+        if (days == null) {
+            throw incomplete();
+        }
+        return days;
+    }
+
+    /** The largest grace of any rank. */
+    public int longestGrace() {
+        int longest = 0;
+        for (Rank rank : Rank.values()) {
+            longest = Math.max(longest, graceDays(rank));
+        }
+        return longest;
     }
 
     public int earnDays(Rank rank) {

@@ -4,6 +4,8 @@
     "name": "Iron",
     "earnDays": 14,
     "dropDays": 14,
+    "graceDays": 14,
+    "measure": "current",
     "params": {}
   },
   {
@@ -11,6 +13,8 @@
     "name": "Bronze",
     "earnDays": 14,
     "dropDays": 14,
+    "graceDays": 14,
+    "measure": "current",
     "params": {
       "emergencyFund": "1000.00"
     }
@@ -20,6 +24,8 @@
     "name": "Silver",
     "earnDays": 14,
     "dropDays": 14,
+    "graceDays": 14,
+    "measure": "current",
     "params": {
       "maxApr": "8.000",
       "highInterestDropDays": 0
@@ -30,6 +36,8 @@
     "name": "Gold",
     "earnDays": 14,
     "dropDays": 14,
+    "graceDays": 14,
+    "measure": "median_of_months",
     "params": {
       "spendingMonths": 3,
       "medianMonths": 6,
@@ -41,6 +49,8 @@
     "name": "Platinum",
     "earnDays": 14,
     "dropDays": 14,
+    "graceDays": 14,
+    "measure": "calendar_month",
     "params": {
       "coverBelowApr": "5.000",
       "investedShare": "0.15",
@@ -52,6 +62,8 @@
     "name": "Diamond",
     "earnDays": 14,
     "dropDays": 14,
+    "graceDays": 14,
+    "measure": "current",
     "params": {
       "netWorth": "100000.00"
     }
@@ -61,6 +73,8 @@
     "name": "Master",
     "earnDays": 14,
     "dropDays": 14,
+    "graceDays": 14,
+    "measure": "current",
     "params": {
       "netWorth": "250000.00"
     }
@@ -70,6 +84,8 @@
     "name": "Grandmaster",
     "earnDays": 14,
     "dropDays": 14,
+    "graceDays": 14,
+    "measure": "current",
     "params": {
       "netWorth": "500000.00"
     }
@@ -79,6 +95,9 @@
     "name": "Legend",
     "earnDays": 14,
     "dropDays": 14,
+    "graceDays": 30,
+    "measure": "rolling_average",
+    "windowDays": 30,
     "params": {
       "spendingMultiple": 25
     }

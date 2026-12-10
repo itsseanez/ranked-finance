@@ -35,10 +35,48 @@ final class TestRankRules {
                 highInterestDays);
     }
 
+    /** The shipped rules with one rank's grace days replaced. */
+    static RankRules withGrace(Rank rank, int graceDays) {
+        return build(
+                node -> node.get("earnDays").asInt(),
+                node -> node.get("dropDays").asInt(),
+                null,
+                rank,
+                graceDays,
+                null,
+                false,
+                null);
+    }
+
+    /** The shipped rules with one rank's measure and window replaced. */
+    static RankRules withMeasure(Rank rank, Measure measure, Integer windowDays) {
+        return build(
+                node -> node.get("earnDays").asInt(),
+                node -> node.get("dropDays").asInt(),
+                null,
+                rank,
+                null,
+                measure,
+                true,
+                windowDays);
+    }
+
     private static RankRules build(
             ToIntFunction<JsonNode> earnDays,
             ToIntFunction<JsonNode> dropDays,
             Integer highInterestDays) {
+        return build(earnDays, dropDays, highInterestDays, null, null, null, false, null);
+    }
+
+    private static RankRules build(
+            ToIntFunction<JsonNode> earnDays,
+            ToIntFunction<JsonNode> dropDays,
+            Integer highInterestDays,
+            Rank changed,
+            Integer graceOverride,
+            Measure measureOverride,
+            boolean replaceMeasure,
+            Integer windowOverride) {
         Map<Rank, RankRules.Definition> rows = new EnumMap<>(Rank.class);
         for (JsonNode rank : read()) {
             Map<String, String> params = new LinkedHashMap<>();
@@ -46,12 +84,28 @@ final class TestRankRules {
             if (highInterestDays != null && params.containsKey("highInterestDropDays")) {
                 params.put("highInterestDropDays", highInterestDays.toString());
             }
+            Rank key = Rank.of(rank.get("key").asString());
+            int grace = rank.get("graceDays").asInt();
+            Measure measure = Measure.of(rank.get("measure").asString());
+            Integer window = rank.has("windowDays") ? rank.get("windowDays").asInt() : null;
+            if (key == changed) {
+                if (graceOverride != null) {
+                    grace = graceOverride;
+                }
+                if (replaceMeasure) {
+                    measure = measureOverride;
+                    window = windowOverride;
+                }
+            }
             rows.put(
-                    Rank.of(rank.get("key").asString()),
+                    key,
                     new RankRules.Definition(
                             rank.get("name").asString(),
                             earnDays.applyAsInt(rank),
                             dropDays.applyAsInt(rank),
+                            grace,
+                            measure,
+                            window,
                             params));
         }
         return new RankRules(rows);

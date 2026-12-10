@@ -8,6 +8,8 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -38,6 +40,46 @@ class RankDefinitionsTest {
     void aMissingRankRowFailsWithAFixedMessage() {
         jdbcClient.sql("delete from rank_definitions where key = 'legend'").update();
         assertThatThrownBy(definitions::rules)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
+    void loadsEachRanksPolicy() {
+        RankRules rules = definitions.rules();
+        assertThat(rules.graceDays(Rank.LEGEND)).isEqualTo(30);
+        assertThat(rules.graceDays(Rank.SILVER)).isEqualTo(14);
+        assertThat(rules.longestGrace()).isEqualTo(30);
+        assertThat(rules.measure(Rank.PLATINUM)).isEqualTo(Measure.CALENDAR_MONTH);
+        assertThat(rules.measure(Rank.LEGEND)).isEqualTo(Measure.ROLLING_AVERAGE);
+        assertThat(rules.windowDays(Rank.LEGEND)).isEqualTo(30);
+        assertThat(rules.measure(Rank.GOLD)).isEqualTo(Measure.MEDIAN_OF_MONTHS);
+        assertThat(rules.measure(Rank.DIAMOND)).isEqualTo(Measure.CURRENT);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DIAMOND,ROLLING_AVERAGE", "PLATINUM,MEDIAN_OF_MONTHS", "GOLD,CURRENT"})
+    void rejectsAMeasureTheRuleDoesNotSupport(Rank rank, Measure measure) {
+        assertThatThrownBy(() -> TestRankRules.withMeasure(rank, measure, 30))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
+    void rejectsAWindowedMeasureWithoutAWindow() {
+        assertThatThrownBy(
+                        () -> TestRankRules.withMeasure(Rank.LEGEND, Measure.ROLLING_AVERAGE, null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+        assertThatThrownBy(
+                        () -> TestRankRules.withMeasure(Rank.PLATINUM, Measure.ROLLING_RATIO, null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
+    void rejectsZeroGraceDays() {
+        assertThatThrownBy(() -> TestRankRules.withGrace(Rank.GOLD, 0))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The rank definitions are incomplete.");
     }

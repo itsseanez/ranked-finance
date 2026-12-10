@@ -1,6 +1,6 @@
 # 0023. Store each day's qualifying rank
 
-- **Status:** Accepted
+- **Status:** Superseded by [0024](0024-store-each-days-rank-statuses.md)
 - **Date:** 2026-12-06
 
 ## Context
