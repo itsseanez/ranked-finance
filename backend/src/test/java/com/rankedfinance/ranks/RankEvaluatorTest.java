@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class RankEvaluatorTest {
 
@@ -672,7 +673,7 @@ class RankEvaluatorTest {
                         "emergencyFundCash",
                         AccountKind.CASH,
                         true,
-                        Set.of(Rank.BRONZE, Rank.GOLD, Rank.PLATINUM, Rank.LEGEND)),
+                        Set.of(Rank.BRONZE, Rank.GOLD, Rank.LEGEND)),
                 Arguments.of(
                         "otherCash", AccountKind.CASH, false, Set.of(Rank.DIAMOND, Rank.LEGEND)),
                 Arguments.of(
@@ -684,7 +685,7 @@ class RankEvaluatorTest {
                         "brokerage",
                         AccountKind.INVESTMENT,
                         false,
-                        Set.of(Rank.PLATINUM, Rank.DIAMOND, Rank.LEGEND)),
+                        Set.of(Rank.DIAMOND, Rank.LEGEND)),
                 Arguments.of(
                         "retirement",
                         AccountKind.RETIREMENT,
@@ -720,6 +721,53 @@ class RankEvaluatorTest {
                 assertThat(status.staleAccountIds()).as("%s", rank).isEmpty();
             }
         }
+    }
+
+    // The emergency fund and the brokerage feed Platinum only through its cover, so with no
+    // low-rate debt to cover a stale one leaves Platinum to its numbers.
+    @Test
+    void staleBrokerageWithNoDebtLeavesPlatinumToItsNumbers() {
+        RankFactsBuilder person = aPlatinumPerson().staleAccount(AccountKind.INVESTMENT, false);
+
+        Status platinum = status(person, Rank.PLATINUM);
+
+        assertThat(platinum.outcome()).isEqualTo(Outcome.MET);
+        assertThat(platinum.staleAccountIds()).isEmpty();
+    }
+
+    @Test
+    void staleBrokerageWithNoDebtStillFailsPlatinumOnItsNumbers() {
+        RankFactsBuilder person =
+                aPlatinumPerson().invested("0.00").staleAccount(AccountKind.INVESTMENT, false);
+
+        assertThat(status(person, Rank.PLATINUM).outcome()).isEqualTo(Outcome.FAILED);
+    }
+
+    @ParameterizedTest(name = "emergencyFund={0}")
+    @ValueSource(booleans = {true, false})
+    void staleCoverAccountUnverifiesPlatinumWhenALoanNeedsCover(boolean emergencyFund) {
+        AccountKind kind = emergencyFund ? AccountKind.CASH : AccountKind.INVESTMENT;
+        RankFactsBuilder person =
+                aPlatinumPerson()
+                        .brokerage("10000.00")
+                        .debt(AUTO, "8000.00", "3.000")
+                        .staleAccount(kind, emergencyFund);
+
+        Status platinum = status(person, Rank.PLATINUM);
+
+        assertThat(platinum.outcome()).isEqualTo(Outcome.UNVERIFIED);
+        assertThat(platinum.lockedReason()).isEqualTo(RankEvaluator.RECONNECT_ACCOUNT);
+        assertThat(platinum.staleAccountIds()).hasSize(1);
+    }
+
+    @Test
+    void staleCoverAccountIsIgnoredWhenTheOnlyDebtIsAMortgage() {
+        RankFactsBuilder person =
+                aPlatinumPerson()
+                        .debt(MORTGAGE, "200000.00", "3.000")
+                        .staleAccount(AccountKind.INVESTMENT, false);
+
+        assertThat(status(person, Rank.PLATINUM).outcome()).isEqualTo(Outcome.MET);
     }
 
     @Test

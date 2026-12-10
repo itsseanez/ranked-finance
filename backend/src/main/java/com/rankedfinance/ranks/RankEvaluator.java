@@ -152,20 +152,25 @@ public final class RankEvaluator {
 
         Progress progress = new Parts(debt, invested);
 
-        // Mortgages don't count here, so a stale mortgage doesn't either.
+        // Mortgages don't count here, so a stale mortgage doesn't either. The emergency fund and
+        // the brokerage feed Platinum only as cover, so they count only when a low-rate debt
+        // needs covering.
         Set<UUID> mortgages =
                 facts.debts().stream()
                         .filter(d -> d.type() == DebtType.MORTGAGE)
                         .map(Debt::id)
                         .collect(Collectors.toSet());
+        boolean coverNeeded = !lowRateDebt(facts, rules).isEmpty();
         List<UUID> stale =
                 stale(
                         facts,
                         account ->
                                 (account.kind() == AccountKind.DEBT
                                                 && !mortgages.contains(account.id()))
-                                        || account.isEmergencyFundCash()
-                                        || account.kind() == AccountKind.INVESTMENT);
+                                        || (coverNeeded
+                                                && (account.isEmergencyFundCash()
+                                                        || account.kind()
+                                                                == AccountKind.INVESTMENT)));
         if (!stale.isEmpty()) {
             return new Status(Outcome.UNVERIFIED, progress, RECONNECT_ACCOUNT, stale);
         }
@@ -195,21 +200,27 @@ public final class RankEvaluator {
      */
     private static List<Debt> platinumDebt(RankFacts facts, RankRules rules) {
         List<Debt> inTheWay = new ArrayList<>();
-        List<Debt> lowRate = new ArrayList<>();
         for (Debt debt : owed(facts)) {
-            if (debt.type() == DebtType.MORTGAGE) {
-                continue;
-            }
-            if (debt.apr() != null && debt.apr().compareTo(rules.coverBelowApr()) < 0) {
-                lowRate.add(debt);
-            } else {
+            if (debt.type() != DebtType.MORTGAGE && !isLowRate(debt, rules)) {
                 inTheWay.add(debt);
             }
         }
+        List<Debt> lowRate = lowRateDebt(facts, rules);
         if (coverPool(facts, rules).compareTo(total(lowRate)) < 0) {
             inTheWay.addAll(lowRate);
         }
         return inTheWay;
+    }
+
+    /** The non-mortgage debts below the covered rate, which Platinum lets savings cover. */
+    private static List<Debt> lowRateDebt(RankFacts facts, RankRules rules) {
+        return owed(facts).stream()
+                .filter(debt -> debt.type() != DebtType.MORTGAGE && isLowRate(debt, rules))
+                .toList();
+    }
+
+    private static boolean isLowRate(Debt debt, RankRules rules) {
+        return debt.apr() != null && debt.apr().compareTo(rules.coverBelowApr()) < 0;
     }
 
     /**
