@@ -69,9 +69,6 @@ function YourRank({ view }: { view: RanksView }) {
                 {next.name}, {text.goal(next, currency)}
               </p>
               {percent != null && <p className="font-semibold">{percent}%</p>}
-              {text.ladder.earning(next) && (
-                <p className="font-semibold">{text.ladder.earning(next)}</p>
-              )}
             </div>
             {percent != null && (
               <progress

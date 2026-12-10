@@ -55,14 +55,12 @@ export function nextRank(view: RanksView): RankView | undefined {
 
 /**
  * The next rank's percent (0 to 100), or null when its progress isn't a single target
- * (debts left, two parts, or nothing to measure yet) or the rank is already being earned.
+ * (debts left, two parts, or nothing to measure yet).
  */
 export function percentTo(view: RanksView): number | null {
   const next = nextRank(view);
   // A reason ("needs income") replaces the number, so a locked rank never reads as "0%".
   if (next?.lockedReason) return null;
-  // A rank that is met and being earned shows its day count instead, never "100% to Gold".
-  if (next?.earningDays != null) return null;
   const progress = next?.progress;
   if (progress?.kind !== "target" || progress.percent == null) return null;
   return progress.percent;

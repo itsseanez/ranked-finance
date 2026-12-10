@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
 import { type RankView, type RanksView } from "@/lib/ranks";
@@ -9,46 +10,48 @@ function percentOf(rank: RankView): number | null {
   return p?.kind === "target" && p.percent != null ? p.percent : null;
 }
 
-/** The at-risk banner: it leads with the fix, then says how many days are left. */
+/** Real links with visible focus; a plain `<a>` would reload the page. */
+const fixLinkClass =
+  "font-semibold text-accent underline hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+/** The at-risk banner: it leads with the fix, a link for each account to reconnect. */
 function AtRiskBanner({ view }: { view: RanksView }) {
   const risk = view.atRisk;
   const rank = (view.ladder ?? []).find((r) => r.key === risk?.rank);
   if (!risk || !rank) return null;
+  const fix = text.atRisk.fix(risk, view.ladder ?? [], view.currency ?? "USD");
   return (
     <output className="block border-b border-warn bg-card p-4">
       <p className="text-sm font-semibold text-warn">
         {text.atRisk.headline(rank.name ?? "")}
       </p>
       <p className="mt-1 text-[15px]">
-        <span className="font-semibold">
-          {text.atRisk.fix(risk, view.ladder ?? [], view.currency ?? "USD")}
-        </span>
-        {" · "}
-        {text.atRisk.daysToRecover(risk.daysLeft ?? 0)}
+        <span className="font-semibold">{fix.text}</span>
+        {!risk.reason && (
+          <>
+            {" · "}
+            {text.atRisk.daysToRecover(risk.daysLeft ?? 0)}
+          </>
+        )}
       </p>
+      {fix.links.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {fix.links.map((link) => (
+            <li key={link.href}>
+              <Link to={link.href} className={fixLinkClass}>
+                {link.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </output>
   );
 }
 
-/** What stands on the right of a row: a state word, a percent and a bar, or a day count. */
+/** What stands on the right of a row: a state word, or a percent and a bar. */
 function State({ rank }: { rank: RankView }) {
   const state = rank.state ?? "";
-  // Met and being earned: the day count stands in for a percent or a state word.
-  const earning = text.ladder.earning(rank);
-  if (earning)
-    return (
-      <div className="w-36">
-        <p className="text-right text-sm font-semibold text-accent">
-          {earning}
-        </p>
-        <progress
-          className="rank-bar mt-1 h-2 w-full"
-          max={rank.earnDays ?? 1}
-          value={rank.earningDays ?? 0}
-          aria-label={text.ladder.earningLabel(rank.name ?? "")}
-        />
-      </div>
-    );
   if (state !== "in_progress") {
     return (
       <span

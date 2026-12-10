@@ -15,13 +15,15 @@ function minus(target: string, current: string) {
   return (Math.max(0, cents) / 100).toFixed(2);
 }
 
-const lockedReasons = (params: Record<string, string>) =>
+const lockedReasons = () =>
   ({
     choose_emergency_fund: "Choose your emergency fund account",
     enter_apr: "Enter the APR on your debt",
     needs_spending_history:
       "Needs more spending history to work out your monthly spending",
-    needs_income: `Needs income from the last ${params.windowDays ?? ""} days to measure investing`,
+    needs_investing_history:
+      "Needs a full month of transactions to measure investing",
+    needs_income: "Needs income last month to measure investing",
   }) as Record<string, string>;
 
 /** What a rank asks for, in words, from the numbers the server sent. */
@@ -92,7 +94,7 @@ export function parts(rank: RankView, currency: string) {
 /** The panel's second line, or the reason there is no number yet. */
 export function requirement(rank: RankView, currency: string): string {
   const reason = rank.lockedReason;
-  if (reason) return lockedReasons(rank.params ?? {})[reason] ?? "";
+  if (reason) return lockedReasons()[reason] ?? "";
   if (rank.progress?.kind === "parts") return "";
   return rank.progress ? status(rank, rank.progress, currency) : "";
 }
@@ -116,7 +118,7 @@ export function fix(
   const s = risk.shortfall;
   const money = (v: string) => formatMoney(v, currency);
   // Something to do rather than an amount: "Enter the APR on your debt to keep Gold".
-  const todo = risk.reason && lockedReasons(cause?.params ?? {})[risk.reason];
+  const todo = risk.reason && lockedReasons()[risk.reason];
   if (todo) return `${todo} to keep ${name}`;
   if (s?.kind === "target" && s.current && s.target) {
     const more = `${money(minus(s.target, s.current))} more`;
@@ -130,16 +132,52 @@ export function fix(
   return cause ? capital(`${goal(cause, currency)} to keep ${name}`) : "";
 }
 
-/** "Day 6 of 14" for a rank that is met and being earned; null for any other rank. */
-export function earning(rank: RankView | undefined): string | null {
-  if (rank?.earningDays == null || rank.earnDays == null) return null;
-  return `Day ${rank.earningDays} of ${rank.earnDays}`;
-}
+export const days = (n: number) => `${n} ${plural(n, "day", "days")}`;
 
-/** The headline's tail while earning: "earning Bronze · Day 6 of 14". */
-export function earningTail(rank: RankView | undefined): string | null {
-  if (rank?.earningDays == null || rank.earnDays == null) return null;
-  return `earning ${rank.name ?? ""} · Day ${rank.earningDays} of ${rank.earnDays}`;
+/**
+ * The fix for an at-risk rank, in words, plus a link for each account to reconnect. The server
+ * says why the rank is at risk (`reason`); an amount shortfall has no reason and is worded by
+ * `fix`. A rank at risk always has `daysLeft`, so the days are part of every sentence but the
+ * amount one (the caller adds "N days to recover" after that).
+ */
+export function atRiskFix(
+  risk: AtRiskView,
+  ladder: RankView[],
+  currency = "USD",
+): { text: string; links: { href: string; label: string }[] } {
+  const name = ladder.find((r) => r.key === risk.rank)?.name ?? "";
+  const left = days(risk.daysLeft ?? 0);
+  switch (risk.reason) {
+    case "reconnect_account": {
+      const accounts = risk.accounts ?? [];
+      const label = (a: (typeof accounts)[number]) =>
+        a.institutionName || a.name || "";
+      const names = new Intl.ListFormat("en", {
+        style: "long",
+        type: "conjunction",
+      }).format([...new Set(accounts.map(label))]);
+      return {
+        text: `Reconnect ${names} within ${left} to keep ${name}.`,
+        links: accounts.map((a) => ({
+          href: `/accounts/${a.id}`,
+          label: `Reconnect ${label(a)}`,
+        })),
+      };
+    }
+    case "enter_apr":
+      return {
+        text: `Enter the APR on your debt within ${left} to keep ${name}.`,
+        links: [],
+      };
+    case "needs_spending_history":
+    case "needs_investing_history":
+      return {
+        text: `${name} needs more history to check. You have ${left} before it drops.`,
+        links: [],
+      };
+    default:
+      return { text: fix(risk, ladder, currency), links: [] };
+  }
 }
 
 export const states: Record<string, string> = {
@@ -164,6 +202,5 @@ export const rankText = {
   parts,
   requirement,
   fix,
-  earning,
-  earningTail,
+  atRiskFix,
 };

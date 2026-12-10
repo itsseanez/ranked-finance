@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rankText } from "@/lib/rank-text";
+import { atRiskFix, rankText } from "@/lib/rank-text";
 import type { RankView } from "@/lib/ranks";
 
 const diamond: RankView = { key: "diamond", name: "Diamond", state: "reached" };
@@ -7,7 +7,7 @@ const silver: RankView = {
   key: "silver",
   name: "Silver",
   state: "reached",
-  params: { maxApr: "8.000", highInterestDropDays: "0" },
+  params: { maxApr: "8.000" },
 };
 const gold: RankView = {
   key: "gold",
@@ -138,28 +138,102 @@ describe("at-risk wording", () => {
   });
 });
 
-describe("earning wording", () => {
-  const bronze: RankView = {
-    key: "bronze",
-    name: "Bronze",
-    state: "in_progress",
-    earnDays: 14,
-    earningDays: 6,
-    progress: {
-      kind: "target",
-      current: "1200.00",
-      target: "1000.00",
-      percent: 100,
-    },
+describe("atRiskFix", () => {
+  const goldRisk = {
+    rank: "gold",
+    daysLeft: 9,
+    causeRank: "gold",
+    reason: "reconnect_account",
   };
-
-  it("countsTheDaysOfARankBeingEarned", () => {
-    expect(rankText.earning(bronze)).toBe("Day 6 of 14");
-    expect(rankText.earningTail(bronze)).toBe("earning Bronze · Day 6 of 14");
+  const acct = (id: string, name: string, institutionName?: string) => ({
+    id,
+    name,
+    institutionName,
   });
 
-  it("hasNoCountForARankThatIsNotBeingEarned", () => {
-    expect(rankText.earning(gold)).toBeNull();
-    expect(rankText.earningTail(gold)).toBeNull();
+  it("reconnectNamesEachInstitutionOnce", () => {
+    const fix = atRiskFix(
+      {
+        ...goldRisk,
+        accounts: [
+          acct("a1", "Checking", "Chase"),
+          acct("a2", "Savings", "Chase"),
+          acct("a3", "Card", "Amex"),
+        ],
+      },
+      ladder,
+    );
+    expect(fix.text).toBe(
+      "Reconnect Chase and Amex within 9 days to keep Gold.",
+    );
+    expect(fix.links).toEqual([
+      { href: "/accounts/a1", label: "Reconnect Chase" },
+      { href: "/accounts/a2", label: "Reconnect Chase" },
+      { href: "/accounts/a3", label: "Reconnect Amex" },
+    ]);
+  });
+
+  it("reconnectFallsBackToAccountName", () => {
+    const fix = atRiskFix(
+      { ...goldRisk, accounts: [acct("a1", "Joint checking")] },
+      ladder,
+    );
+    expect(fix.text).toBe(
+      "Reconnect Joint checking within 9 days to keep Gold.",
+    );
+    expect(fix.links).toEqual([
+      { href: "/accounts/a1", label: "Reconnect Joint checking" },
+    ]);
+  });
+
+  it("aprFix", () => {
+    const fix = atRiskFix({ ...goldRisk, reason: "enter_apr" }, ladder);
+    expect(fix.text).toBe(
+      "Enter the APR on your debt within 9 days to keep Gold.",
+    );
+    expect(fix.links).toEqual([]);
+  });
+
+  it("historyFix", () => {
+    for (const reason of [
+      "needs_spending_history",
+      "needs_investing_history",
+    ]) {
+      expect(atRiskFix({ ...goldRisk, reason }, ladder).text).toBe(
+        "Gold needs more history to check. You have 9 days before it drops.",
+      );
+    }
+  });
+
+  it("oneDayIsSingular", () => {
+    const fix = atRiskFix(
+      { ...goldRisk, daysLeft: 1, accounts: [acct("a1", "Checking", "Chase")] },
+      ladder,
+    );
+    expect(fix.text).toBe("Reconnect Chase within 1 day to keep Gold.");
+  });
+
+  it("amountCaseKeepsTheMoneySentence", () => {
+    const fix = atRiskFix(
+      {
+        rank: "diamond",
+        daysLeft: 11,
+        shortfall: { kind: "target", current: "99600.00", target: "100000.00" },
+      },
+      ladder,
+    );
+    expect(fix.text).toBe("$400 more keeps Diamond");
+    expect(fix.links).toEqual([]);
+  });
+
+  it("explainsTheNewInvestingHistoryReason", () => {
+    const platinum: RankView = {
+      key: "platinum",
+      name: "Platinum",
+      lockedReason: "needs_investing_history",
+    };
+    expect(rankText.requirement(platinum, "USD")).toBe(
+      "Needs a full month of transactions to measure investing",
+    );
   });
 });

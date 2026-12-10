@@ -2,77 +2,50 @@ import { describe, expect, it } from "vitest";
 import { text } from "@/features/ranks/text";
 import type { RankView } from "@/lib/ranks";
 
-const ladder = (days: [string, string, number, number][]): RankView[] =>
-  days.map(([key, name, earnDays, dropDays]) => ({
-    key,
-    name,
-    earnDays,
-    dropDays,
-  }));
+const ladder = (rows: [string, string, number][]): RankView[] =>
+  rows.map(([key, name, graceDays]) => ({ key, name, graceDays }));
 
-/** Silver with the days known high-interest debt takes to cost it. */
-const withHighInterestDays = (rules: RankView[], days: string): RankView[] =>
-  rules.map((r) =>
-    r.key === "silver" ? { ...r, params: { highInterestDropDays: days } } : r,
-  );
-
-// Every rank earns and drops in 14 days; high-interest debt costs Silver at once.
-const shipped = withHighInterestDays(
-  ladder([
-    ["iron", "Iron", 14, 14],
-    ["bronze", "Bronze", 14, 14],
-    ["silver", "Silver", 14, 14],
-    ["gold", "Gold", 14, 14],
-  ]),
-  "0",
-);
+// Every rank gives 14 days to get back, except Legend with 30.
+const shipped = ladder([
+  ["iron", "Iron", 14],
+  ["bronze", "Bronze", 14],
+  ["silver", "Silver", 14],
+  ["gold", "Gold", 14],
+  ["legend", "Legend", 30],
+]);
 
 describe("how ranks work", () => {
-  it("writesTheShippedNumbersAsThreeSentences", () => {
-    expect(text.how.sentences(shipped)).toEqual([
-      "Stay at or above a rank's line for 14 days to earn it.",
-      "Fall below it for 14 days straight and you drop.",
-      "New high-interest debt drops you below Silver right away.",
+  it("graceSentencesNameLegendsThirtyDays", () => {
+    expect(text.how.graceSentences(shipped)).toEqual([
+      "You reach a rank the day you meet it and every rank below it.",
+      "If you slip below one, you have 14 days to get back.",
+      "Legend allows 30 days.",
+      "If a bank needs reconnecting, its numbers can't be checked. Reconnect it or enter it by hand within the same days.",
     ]);
   });
 
-  // "Right away" comes from the high-interest rule the server sends, never from a rank's
-  // drop days: a rank that drops in 0 days for any reason is a different rule.
-  it("readsRightAwayFromTheHighInterestRule", () => {
-    const zeroDropDays = ladder([
-      ["iron", "Iron", 14, 14],
-      ["silver", "Silver", 14, 0],
-    ]);
-    expect(text.how.sentences(zeroDropDays).join(" ")).not.toMatch(
+  it("noRightAwaySentence", () => {
+    expect(text.how.graceSentences(shipped).join(" ")).not.toMatch(
       /right away/,
     );
   });
 
-  it("saysTheDaysWhenHighInterestDebtIsNotAtOnce", () => {
-    expect(
-      text.how.sentences(withHighInterestDays(shipped, "3")).slice(2),
-    ).toEqual(["New high-interest debt drops you below Silver after 3 days."]);
-  });
-
-  it("usesTheMostCommonDayCounts", () => {
+  it("usesTheMostCommonGrace", () => {
     const rules = ladder([
-      ["iron", "Iron", 7, 10],
-      ["bronze", "Bronze", 7, 10],
-      ["silver", "Silver", 30, 3],
+      ["iron", "Iron", 7],
+      ["bronze", "Bronze", 7],
+      ["silver", "Silver", 30],
     ]);
-    expect(text.how.sentences(rules)).toEqual([
-      "Stay at or above a rank's line for 7 days to earn it.",
-      "Fall below it for 10 days straight and you drop.",
-    ]);
-  });
-
-  it("leavesOutRightAwayWhenNoRankDropsAtOnce", () => {
-    const rules = ladder([["iron", "Iron", 14, 14]]);
-    expect(text.how.sentences(rules).join(" ")).not.toMatch(/right away/);
+    expect(text.how.graceSentences(rules)[1]).toBe(
+      "If you slip below one, you have 7 days to get back.",
+    );
   });
 
   it("saysNothingAboutDaysWhenTheServerSendsNone", () => {
-    expect(text.how.sentences([{ key: "iron", name: "Iron" }])).toEqual([]);
+    expect(text.how.graceSentences([{ key: "iron", name: "Iron" }])).toEqual([
+      "You reach a rank the day you meet it and every rank below it.",
+      "If a bank needs reconnecting, its numbers can't be checked. Reconnect it or enter it by hand within the same days.",
+    ]);
   });
 });
 
@@ -109,7 +82,7 @@ describe("tone", () => {
       ...Object.values(text.ladder.states),
       text.atRisk.headline("Diamond"),
       text.how.heading,
-      ...text.how.sentences(shipped),
+      ...text.how.graceSentences(shipped),
       text.how.closing,
       text.history.heading,
       text.history.empty,
