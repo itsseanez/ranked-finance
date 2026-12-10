@@ -24,15 +24,15 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Works out the rank each day. It stores what each owner-local day's numbers qualify for (one row
- * per day, and a missed day repeats the day before it), then runs the buffer over the newest days
- * to decide the rank held, and writes a history row when that changes. The rules themselves live in
- * the pure {@link RankEvaluator} and {@link RankBuffer}; this class only joins them to the
+ * Works out the rank each day. It stores every rank's outcome for each owner-local day (one row per
+ * day; a day the app missed is stored as skipped), then runs the buffer over the newest evaluated
+ * days to decide the rank held, and writes a history row when that changes. The rules themselves
+ * live in the pure {@link RankEvaluator} and {@link RankBuffer}; this class only joins them to the
  * database.
  *
  * <p>The first rank is instant, and stays so until the end of the owner-local day it started on:
- * each run that day sets the rank to what today's numbers qualify for. From the next day a change
- * goes through the buffer.
+ * each run that day sets the rank to what today's numbers meet. From the next day a change goes
+ * through the buffer: a promotion is still immediate, and a drop waits out the rule's grace.
  *
  * <p>Runs at startup, every 15 minutes (5 minutes after each snapshot fill), and right after an
  * account change (see {@code AccountsChangedListener}). A second run on the same day only updates
@@ -94,9 +94,9 @@ public class RankDaily {
 
     /**
      * Brings the user's rank up to today. Only today is worked out from the numbers. A day the app
-     * missed (it was down) repeats the last stored day: its transactions may not have synced yet,
-     * so judging it now could write a wrong drop dated in the past. The buffer then runs once per
-     * stored day in date order, as if the job had run each day.
+     * missed (it was down) is stored as skipped: its transactions may not have synced yet, so
+     * judging it now could write a wrong drop dated in the past, and a skipped day neither counts
+     * toward a grace period nor cancels one.
      */
     public void evaluate(UUID userId) {
         transaction.executeWithoutResult(
@@ -112,23 +112,17 @@ public class RankDaily {
                         // stored; evaluating an older "today" would put the days out of order.
                         return;
                     }
-                    // A LinkedHashMap keeps the days in the order they were added, oldest first.
-                    Map<LocalDate, Day> days = new LinkedHashMap<>();
                     if (latest.isPresent() && latest.get().isBefore(today)) {
-                        Day last = ranks.lastDays(userId, 1).getFirst();
                         // datesUntil leaves out its end: every day after the last one, up to
                         // yesterday.
-                        latest.get()
-                                .plusDays(1)
-                                .datesUntil(today)
-                                .forEach(date -> days.put(date, last));
+                        ranks.upsertSkipped(
+                                userId, latest.get().plusDays(1).datesUntil(today).toList());
                     }
                     // Today's row is written again on every run, so it follows today's numbers.
                     // Its balances need no snapshot row: an account without one today uses its
                     // latest balance.
                     RankFactsService.Context context = facts.context(userId, today, today, today);
-                    days.put(today, day(context, today));
-                    advance(userId, context.rules(), days);
+                    advance(userId, context.rules(), Map.of(today, day(context, today)));
                 });
     }
 
@@ -137,8 +131,9 @@ public class RankDaily {
      * worked out from that day's own balances, and each history row is dated on the day the change
      * happened. Throws when the user has a rank or a history, or a stored day outside the range.
      *
-     * <p>Stored days inside the range are allowed and written again. Without a rank they can only
-     * be days that qualified for nothing, which the daily job stores before the first account.
+     * <p>Every day is evaluated: none is skipped, and no account is stale on a past day. Stored
+     * days inside the range are allowed and written again. Without a rank they can only be days
+     * that met nothing (or were skipped), which the daily job stores before the first account.
      */
     public void replay(UUID userId, LocalDate from, LocalDate to) {
         transaction.executeWithoutResult(
@@ -161,23 +156,23 @@ public class RankDaily {
                 });
     }
 
-    /** What one day's numbers qualify for. */
+    /** Every rank's outcome on one day. */
     private Day day(RankFactsService.Context context, LocalDate date) {
-        RankResult result = RankEvaluator.evaluate(facts.factsFor(context, date), context.rules());
-        return new Day(result.qualifying(), result.fastDropRank());
+        return Day.of(RankEvaluator.evaluate(facts.factsFor(context, date), context.rules()));
     }
 
     /**
-     * Stores the new days, then applies the buffer once per day, oldest first. The days must be in
-     * date order and follow the newest stored day with no gap.
+     * Stores the new evaluated days, then applies the buffer once per day, oldest first. The days
+     * must be in date order and newer than every evaluated day already stored; skipped days are
+     * never passed here.
      */
     private void advance(UUID userId, RankRules rules, Map<LocalDate, Day> newDays) {
         ranks.upsertDays(userId, newDays);
         List<LocalDate> dates = List.copyOf(newDays.keySet());
 
-        // The buffer never reads more than its longest count, so the newest day needs that many
-        // rows and each older new day needs one more.
-        int longest = rules.longestBuffer();
+        // The buffer never reads more than the longest grace, so the newest day needs that many
+        // evaluated rows and each older new day needs one more.
+        int longest = rules.longestGrace();
         List<Day> stored = ranks.lastDays(userId, dates.size() + longest - 1);
         Optional<State> state = ranks.state(userId);
         boolean started = state.isPresent();
@@ -207,7 +202,7 @@ public class RankDaily {
             if (!started) {
                 if (next.isEmpty()) {
                     // Nothing linked yet: the day is stored, but there is no rank to start at.
-                    // The first day that qualifies becomes the "started" row, at once.
+                    // The first day that meets Iron becomes the "started" row, at once.
                     continue;
                 }
                 record(userId, date, next, Change.STARTED, false);

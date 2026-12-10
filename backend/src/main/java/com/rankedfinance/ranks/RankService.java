@@ -56,7 +56,7 @@ public class RankService {
         RankResult result = RankEvaluator.evaluate(facts.factsFor(context, today), rules);
         return response(
                 ranks.state(userId),
-                ranks.lastDays(userId, rules.longestBuffer()),
+                ranks.lastDays(userId, rules.longestGrace()),
                 ranks.history(userId, HISTORY_LIMIT),
                 result,
                 rules,
@@ -67,9 +67,9 @@ public class RankService {
      * The page from what was read. Pure, so every state can be tested without a database.
      *
      * @param state the stored rank; empty until the first real rank
-     * @param days the stored days, newest first, at most the rules' longest buffer
+     * @param days the evaluated days, newest first, at most the rules' longest grace
      * @param history the stored changes, newest first
-     * @param today what today's numbers qualify for, with each rank's progress
+     * @param today each rank's outcome and progress from today's numbers
      */
     static RanksResponse response(
             Optional<State> state,
@@ -93,9 +93,7 @@ public class RankService {
                             params(rank, status, rules),
                             progress(status.progress(), status.met()),
                             status.lockedReason(),
-                            rules.earnDays(rank),
-                            rules.dropDays(rank),
-                            earningDays(rank, state, days, today, rules)));
+                            rules.graceDays(rank)));
         }
 
         AtRiskView atRisk =
@@ -109,33 +107,6 @@ public class RankService {
                 atRisk,
                 ladder,
                 history.stream().map(RankService::historyEntry).toList());
-    }
-
-    /**
-     * How many days into earning a rank the user is: the newest run of stored days at or above it,
-     * never more than its earn days. Null unless the rank is above the held one and today's numbers
-     * qualify for it (every rank below included), and null while today isn't stored yet.
-     */
-    private static Integer earningDays(
-            Rank rank, Optional<State> state, List<Day> days, RankResult today, RankRules rules) {
-        if (state.isEmpty()) {
-            // Never ranked: the first rank is instant, so there is nothing to count toward.
-            return null;
-        }
-        Optional<Rank> held = state.get().rank();
-        boolean aboveHeld = held.isEmpty() || rank.compareTo(held.get()) > 0;
-        boolean metToday =
-                today.qualifying().isPresent() && today.qualifying().get().compareTo(rank) >= 0;
-        if (!aboveHeld || !metToday) {
-            return null;
-        }
-        int run = 0;
-        while (run < days.size()
-                && days.get(run).qualifying().isPresent()
-                && days.get(run).qualifying().get().compareTo(rank) >= 0) {
-            run++;
-        }
-        return run == 0 ? null : Math.min(run, rules.earnDays(rank));
     }
 
     /** {@code stepsAbove} is how far a rank sits above the held one; zero or less is held. */
@@ -165,23 +136,14 @@ public class RankService {
     }
 
     /**
-     * The warning. {@code causeRank} is the lowest rank at or below the one at risk that today's
-     * numbers don't meet (the rank at risk itself when they all are met). The amount shown is what
-     * keeps the rank at risk: the progress of the highest unmet rank on the cause's measure, since
-     * every rank from the cause up to it must be met. Where that rank's progress is unknown (no
-     * spending history yet), the cause's own is shown. The reason is always the cause's.
+     * The warning. The cause is the rule whose countdown runs out first (see {@link
+     * RankBuffer#atRisk}). The amount shown is what keeps the rank at risk: the progress of the
+     * highest unmet rank on the cause's measure, since every rank from the cause up to it must be
+     * met. Where that rank's progress is unknown (no spending history yet), the cause's own is
+     * shown. The reason is always the cause's.
      */
     private static AtRiskView atRisk(AtRisk risk, RankResult today) {
-        Rank cause = risk.rank();
-        for (Rank rank : Rank.values()) {
-            if (rank.compareTo(risk.rank()) > 0) {
-                break;
-            }
-            if (!today.statuses().get(rank).met()) {
-                cause = rank;
-                break;
-            }
-        }
+        Rank cause = risk.causeRank();
         Status causeStatus = today.statuses().get(cause);
         RiskMeasure measure = RiskMeasure.of(cause, causeStatus);
         Progress shown = measure.progressOf(causeStatus);

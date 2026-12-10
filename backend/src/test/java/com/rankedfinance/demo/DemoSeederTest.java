@@ -278,9 +278,9 @@ class DemoSeederTest {
         assertThat(history).hasSize(3);
         assertThat(history.get(0)).isEqualTo(TODAY.minusYears(10) + " started iron");
         assertThat(history.get(1)).endsWith(" earned bronze");
-        // The balance transfer clears the high-interest card; Silver takes 14 days in a row.
-        assertThat(history.get(2))
-                .isEqualTo(DemoPersona.BALANCE_TRANSFER.plusDays(13) + " earned silver");
+        // The balance transfer clears the high-interest card; promotion is immediate, so Silver
+        // is earned that day.
+        assertThat(history.get(2)).isEqualTo(DemoPersona.BALANCE_TRANSFER + " earned silver");
         expectSilverCloseToGold();
     }
 

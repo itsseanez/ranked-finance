@@ -67,16 +67,12 @@ public final class RankEvaluator {
             }
             qualifying = Optional.of(rank);
         }
-        Optional<Rank> fastDropRank =
-                hasKnownHighInterestDebt(facts, rules)
-                        ? Optional.of(Rank.SILVER)
-                        : Optional.empty();
-        return new RankResult(qualifying, fastDropRank, Collections.unmodifiableMap(statuses));
+        return new RankResult(qualifying, Collections.unmodifiableMap(statuses));
     }
 
     /**
-     * Whether a debt that counts is known to be over the APR limit. Only this costs Silver on its
-     * fast count; a debt with no APR is not known to be high-interest.
+     * Whether a debt that counts is known to be over the APR limit. That fails Silver outright; a
+     * debt with no APR is not known to be high-interest, so on its own it leaves Silver unverified.
      */
     private static boolean hasKnownHighInterestDebt(RankFacts facts, RankRules rules) {
         return owed(facts).stream()

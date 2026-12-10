@@ -15,4 +15,9 @@ public enum Outcome {
     public String key() {
         return name().toLowerCase(Locale.ROOT);
     }
+
+    /** The outcome for a stored key; throws on anything else. */
+    public static Outcome of(String key) {
+        return valueOf(key.toUpperCase(Locale.ROOT));
+    }
 }

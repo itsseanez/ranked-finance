@@ -2,8 +2,6 @@
   {
     "key": "iron",
     "name": "Iron",
-    "earnDays": 14,
-    "dropDays": 14,
     "graceDays": 14,
     "measure": "current",
     "params": {}
@@ -11,8 +9,6 @@
   {
     "key": "bronze",
     "name": "Bronze",
-    "earnDays": 14,
-    "dropDays": 14,
     "graceDays": 14,
     "measure": "current",
     "params": {
@@ -22,20 +18,15 @@
   {
     "key": "silver",
     "name": "Silver",
-    "earnDays": 14,
-    "dropDays": 14,
     "graceDays": 14,
     "measure": "current",
     "params": {
-      "maxApr": "8.000",
-      "highInterestDropDays": 0
+      "maxApr": "8.000"
     }
   },
   {
     "key": "gold",
     "name": "Gold",
-    "earnDays": 14,
-    "dropDays": 14,
     "graceDays": 14,
     "measure": "median_of_months",
     "params": {
@@ -47,8 +38,6 @@
   {
     "key": "platinum",
     "name": "Platinum",
-    "earnDays": 14,
-    "dropDays": 14,
     "graceDays": 14,
     "measure": "calendar_month",
     "params": {
@@ -59,8 +48,6 @@
   {
     "key": "diamond",
     "name": "Diamond",
-    "earnDays": 14,
-    "dropDays": 14,
     "graceDays": 14,
     "measure": "current",
     "params": {
@@ -70,8 +57,6 @@
   {
     "key": "master",
     "name": "Master",
-    "earnDays": 14,
-    "dropDays": 14,
     "graceDays": 14,
     "measure": "current",
     "params": {
@@ -81,8 +66,6 @@
   {
     "key": "grandmaster",
     "name": "Grandmaster",
-    "earnDays": 14,
-    "dropDays": 14,
     "graceDays": 14,
     "measure": "current",
     "params": {
@@ -92,8 +75,6 @@
   {
     "key": "legend",
     "name": "Legend",
-    "earnDays": 14,
-    "dropDays": 14,
     "graceDays": 30,
     "measure": "rolling_average",
     "windowDays": 30,

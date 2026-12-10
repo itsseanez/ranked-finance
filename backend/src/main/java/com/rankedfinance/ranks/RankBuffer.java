@@ -1,134 +1,149 @@
 package com.rankedfinance.ranks;
 
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
- * Turns the stored daily qualifying ranks into the rank you actually hold. Pure: the held rank, the
- * days, and the rules go in; a rank comes out. No clock, no database, and every day count comes
- * from {@link RankRules}.
+ * Turns the stored daily outcomes into the rank you actually hold. Pure: the held rank, the days,
+ * and the rules go in; a rank comes out. No clock, no database, and every day count comes from
+ * {@link RankRules}.
+ *
+ * <p>Promotion is immediate: a rank is held as soon as its rule and every rule below it are met
+ * today. A held rank is lost only when one of the rules up to it has gone {@code graceDays} days in
+ * a row without being met (failed or unverified), counted back to the newest day it was met. Days
+ * the app missed are never in the list, so they neither count nor cancel a countdown.
  */
 public final class RankBuffer {
 
-    /**
-     * One stored day: the rank its numbers qualified for (empty is below Iron), and the rank the
-     * day is marked for, if any: a rank it is below for a cause with its own, shorter count (see
-     * {@link RankResult#fastDropRank}).
-     */
-    public record Day(Optional<Rank> qualifying, Optional<Rank> fastDropRank) {
+    /** One evaluated day: each rank's own rule, met, failed, or unverified. */
+    public record Day(Map<Rank, Outcome> outcomes) {
 
-        /** A day with no mark. */
-        public static Day of(Optional<Rank> qualifying) {
-            return new Day(qualifying, Optional.empty());
+        public Day {
+            // An EnumMap copy keeps the ladder order; unmodifiableMap makes the record read-only.
+            // putAll rather than the copy constructor, which refuses an empty plain map.
+            Map<Rank, Outcome> copy = new EnumMap<>(Rank.class);
+            copy.putAll(outcomes);
+            outcomes = Collections.unmodifiableMap(copy);
         }
 
-        boolean below(Rank rank) {
-            return qualifying.isEmpty() || qualifying.get().compareTo(rank) < 0;
+        /** The day as the evaluator worked it out. */
+        public static Day of(RankResult result) {
+            Map<Rank, Outcome> outcomes = new EnumMap<>(Rank.class);
+            result.statuses().forEach((rank, status) -> outcomes.put(rank, status.outcome()));
+            return new Day(outcomes);
         }
 
-        /** Below this rank and marked for it. */
-        boolean onFastDrop(Rank rank) {
-            // Optional.filter keeps the value only when the test passes, like a one-item
-            // Array.filter.
-            return below(rank) && fastDropRank.filter(rank::equals).isPresent();
+        /** A rank missing from the day counts as not met. */
+        boolean met(Rank rank) {
+            return outcomes.get(rank) == Outcome.MET;
         }
     }
 
-    /** A held rank that is on its way to being lost, and how many days are left to recover. */
-    public record AtRisk(Rank rank, int daysBelow, int daysLeft) {}
+    /**
+     * A held rank on its way to being lost: {@code causeRank} is the rule at or below it whose
+     * countdown runs out first, with {@code daysLeft} days to meet it again.
+     */
+    public record AtRisk(Rank rank, Rank causeRank, int daysLeft) {}
 
     private RankBuffer() {}
 
     /**
-     * The rank held after reading {@code days}: the stored days, newest first, one per calendar day
-     * with no gaps. A day with no rank ({@code Optional.empty()}) is below Iron.
+     * The rank held after reading {@code days}: the evaluated days, newest first, never a skipped
+     * day. With no rank held yet, the rank is whatever today meets, at once.
      */
     public static Optional<Rank> next(Optional<Rank> held, List<Day> days, RankRules rules) {
         if (days.isEmpty()) {
             return held;
         }
+        Day today = days.getFirst();
         if (held.isEmpty()) {
-            // The very first rank is instant: whatever the newest day qualifies for.
-            return days.getFirst().qualifying();
+            return metPrefix(today, Optional.empty());
         }
-        // Ranks stack, so walk up from Iron and stop at the first rank that is neither kept nor
-        // earned. Rank.values() is the ladder in order, like Object.values() on a JS enum object.
-        Optional<Rank> result = Optional.empty();
+        // Ranks stack, so walk up from Iron and stop at the first held rank whose grace has run
+        // out. Rank.values() is the ladder in order, like Object.values() on a JS enum object.
+        Optional<Rank> kept = Optional.empty();
         for (Rank rank : Rank.values()) {
-            boolean alreadyHeld = rank.compareTo(held.get()) <= 0;
-            if (!(alreadyHeld ? kept(rank, days, rules) : earned(rank, days, rules))) {
+            if (rank.compareTo(held.get()) > 0 || countdown(rank, days) >= rules.graceDays(rank)) {
                 break;
             }
-            result = Optional.of(rank);
+            kept = Optional.of(rank);
         }
-        return result;
+        if (kept.equals(held) && allMetUpTo(today, held.get())) {
+            // Nothing up to the held rank is counting down, so climb while each next rule is met.
+            return metPrefix(today, held);
+        }
+        return kept;
     }
 
     /**
-     * The highest rank that has started to slip but can still be saved: its newest days are below
-     * it, with fewer of them than the run allows. A rank that is being lost today is not at risk,
-     * and neither is any rank stacked on it; the search starts at the highest held rank that is
-     * still kept along with every rank below it.
+     * How many of the newest days in a row this rank's rule wasn't met (failed or unverified),
+     * counting back to the newest day it was met.
+     */
+    public static int countdown(Rank rank, List<Day> days) {
+        int count = 0;
+        while (count < days.size() && !days.get(count).met(rank)) {
+            count++;
+        }
+        return count;
+    }
+
+    /**
+     * The held rank's warning, when any rule at or below it is counting down: the one with the
+     * fewest days left, the lowest rank on a tie.
      */
     public static Optional<AtRisk> atRisk(Optional<Rank> held, List<Day> days, RankRules rules) {
         if (held.isEmpty()) {
             return Optional.empty();
         }
-        Optional<Rank> stillHeld = Optional.empty();
+        Optional<AtRisk> soonest = Optional.empty();
         for (Rank rank : Rank.values()) {
-            if (rank.compareTo(held.get()) > 0 || !kept(rank, days, rules)) {
+            if (rank.compareTo(held.get()) > 0) {
                 break;
             }
-            stillHeld = Optional.of(rank);
-        }
-        for (Optional<Rank> rank = stillHeld; rank.isPresent(); rank = rank.get().below()) {
-            int daysBelow = newestDaysBelow(rank.get(), days);
-            if (daysBelow >= 1) {
-                int allowed = daysAllowed(rank.get(), days, daysBelow, rules);
-                return Optional.of(new AtRisk(rank.get(), daysBelow, allowed - daysBelow));
+            int countdown = countdown(rank, days);
+            if (countdown < 1) {
+                continue;
+            }
+            int daysLeft = rules.graceDays(rank) - countdown;
+            // Strictly fewer, so the lowest rank wins a tie.
+            if (soonest.isEmpty() || daysLeft < soonest.get().daysLeft()) {
+                soonest = Optional.of(new AtRisk(held.get(), rank, daysLeft));
             }
         }
-        return Optional.empty();
-    }
-
-    /** A held rank is lost only after a full run of days below it; 0 days allowed means at once. */
-    private static boolean kept(Rank rank, List<Day> days, RankRules rules) {
-        int daysBelow = newestDaysBelow(rank, days);
-        return daysBelow < Math.max(1, daysAllowed(rank, days, daysBelow, rules));
+        return soonest;
     }
 
     /**
-     * How long the newest run of days below a rank may get before the rank is lost: the smallest
-     * count any day of the run allows. A day marked for the rank allows its fast-drop days (none,
-     * for Silver with known high-interest debt); any other day allows its drop days. So one marked
-     * day anywhere in the run puts the whole run on the fast count.
+     * The highest rank met today along with every rank below it, starting the climb above {@code
+     * from} (which is taken as met); from empty, the climb starts at Iron.
      */
-    private static int daysAllowed(Rank rank, List<Day> days, int daysBelow, RankRules rules) {
-        return days.subList(0, daysBelow).stream()
-                .mapToInt(
-                        day ->
-                                day.onFastDrop(rank)
-                                        ? rules.fastDropDays(rank)
-                                        : rules.dropDays(rank))
-                .min()
-                .orElse(rules.dropDays(rank));
+    private static Optional<Rank> metPrefix(Day today, Optional<Rank> from) {
+        Optional<Rank> top = from;
+        for (Rank rank : Rank.values()) {
+            if (from.isPresent() && rank.compareTo(from.get()) <= 0) {
+                continue;
+            }
+            if (!today.met(rank)) {
+                break;
+            }
+            top = Optional.of(rank);
+        }
+        return top;
     }
 
-    /** A rank above yours is earned by a full run of days at or above it. */
-    private static boolean earned(Rank rank, List<Day> days, RankRules rules) {
-        int earnDays = rules.earnDays(rank);
-        if (days.size() < earnDays) {
-            return false;
+    /** Whether every rule up to and including this rank is met on the day. */
+    private static boolean allMetUpTo(Day day, Rank top) {
+        for (Rank rank : Rank.values()) {
+            if (rank.compareTo(top) > 0) {
+                break;
+            }
+            if (!day.met(rank)) {
+                return false;
+            }
         }
-        return days.subList(0, earnDays).stream().noneMatch(day -> day.below(rank));
-    }
-
-    /** How many days in a row, counting back from the newest, qualified for less than this rank. */
-    private static int newestDaysBelow(Rank rank, List<Day> days) {
-        int count = 0;
-        while (count < days.size() && days.get(count).below(rank)) {
-            count++;
-        }
-        return count;
+        return true;
     }
 }

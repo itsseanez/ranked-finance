@@ -292,9 +292,9 @@ class RankEvaluatorTest {
                 .isEqualTo(new Status(Outcome.UNVERIFIED, remaining(1, "4000.00"), "enter_apr"));
     }
 
-    // A known rate over the limit marks the day for Silver, so the buffer takes Silver away on
-    // the fast count (at once) rather than after the ordinary drop days.
-    private static Stream<Arguments> aKnownHighRateDebtMarksTheDayForSilver() {
+    // A known rate over the limit fails Silver outright, never just unverified, even beside a debt
+    // with no APR and whatever else the day misses.
+    private static Stream<Arguments> aKnownHighRateDebtFailsSilver() {
         return Stream.of(
                 Arguments.of("aCard", aGoldPerson().debt(CARD, "500.00", "24.000")),
                 Arguments.of(
@@ -314,29 +314,8 @@ class RankEvaluatorTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource
-    void aKnownHighRateDebtMarksTheDayForSilver(String name, RankFactsBuilder person) {
-        assertThat(evaluate(person).fastDropRank()).contains(Rank.SILVER);
-    }
-
-    // Every other way of being below a rank is an ordinary day below.
-    private static Stream<Arguments> noMarkWithoutAKnownHighRate() {
-        return Stream.of(
-                Arguments.of("silverIsMet", aSilverPerson()),
-                Arguments.of("aRateUnderTheLimit", aSilverPerson().debt(AUTO, "900.00", "4.000")),
-                Arguments.of("aRateOnTheLimit", aSilverPerson().debt(AUTO, "900.00", "8.000")),
-                Arguments.of("aDebtWithNoApr", aSilverPerson().debtWithNoApr(STUDENT, "4000.00")),
-                Arguments.of("theEmergencyFundIsShort", aGoldPerson().emergencyFund("999.99")),
-                Arguments.of("noAccounts", aPersonWithNothing()),
-                Arguments.of(
-                        "aHighRateWithNoBalance", aSilverPerson().debt(CARD, "0.00", "24.000")),
-                Arguments.of(
-                        "aPaidInFullCard", aSilverPerson().paidInFullCard("900.00", "24.000")));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource
-    void noMarkWithoutAKnownHighRate(String name, RankFactsBuilder person) {
-        assertThat(evaluate(person).fastDropRank()).isEmpty();
+    void aKnownHighRateDebtFailsSilver(String name, RankFactsBuilder person) {
+        assertThat(status(person, Rank.SILVER).outcome()).isEqualTo(Outcome.FAILED);
     }
 
     @Test

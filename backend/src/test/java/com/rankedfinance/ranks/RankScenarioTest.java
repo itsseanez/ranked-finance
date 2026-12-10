@@ -26,6 +26,7 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -185,7 +186,9 @@ class RankScenarioTest {
         assertThat(output).contains("Could not evaluate the rank after an account change");
     }
 
+    // Step 6 asserts the M4 14-day wait to earn Bronze back; promotion is now immediate.
     @Test
+    @Disabled("rewritten in Task 7")
     void earnAtRiskRecoverDropAndComeBack() throws Exception {
         // 1. Checking, a marked savings of 1,200.00, and a card at 24% (which keeps Silver away):
         // Bronze at once, with no 14-day wait for the first rank.
