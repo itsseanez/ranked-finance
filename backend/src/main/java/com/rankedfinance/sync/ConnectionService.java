@@ -151,6 +151,7 @@ public class ConnectionService {
                                 ? created.institutionId()
                                 : request.institutionId(),
                         created.institutionName(),
+                        created.institutionLogo(),
                         cipher.encrypt(created.credential().secret()));
         // Queued before the import, so even an unexpected failure there leaves the new connection
         // with a sync to run rather than an orphan a retried Link would duplicate.
@@ -242,6 +243,13 @@ public class ConnectionService {
                                         a.name(),
                                         a.mask()))
                 .toList();
+    }
+
+    /** The bank's logo as PNG bytes; not found when the connection has none. */
+    public byte[] logo(UUID userId, UUID connectionId) {
+        return connections
+                .logo(userId, connectionId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Logo not found."));
     }
 
     /** A removed connection is gone as far as the owner is concerned. */

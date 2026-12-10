@@ -6,6 +6,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -249,6 +251,42 @@ class ConnectionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("needs_reconnect"))
                 .andExpect(jsonPath("$.newAccountsAvailable").value(true));
+    }
+
+    @Test
+    void logoIsServedAsAPng() throws Exception {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 1, 2};
+        UUID id =
+                connections.insert(
+                        ownerId,
+                        "plaid",
+                        "item-logo",
+                        "ins_1",
+                        "Test Bank",
+                        png,
+                        cipher.encrypt(SECRET));
+
+        mvc.perform(get("/api/v1/connections/" + id + "/logo").with(owner))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png"))
+                .andExpect(header().string("Cache-Control", "max-age=86400, private"))
+                .andExpect(content().bytes(png));
+    }
+
+    @Test
+    void aConnectionWithNoLogoIsNotFound() throws Exception {
+        UUID id = connection("active");
+
+        mvc.perform(get("/api/v1/connections/" + id + "/logo").with(owner))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/connections/" + UUID.randomUUID() + "/logo").with(owner))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void logoNeedsASession() throws Exception {
+        mvc.perform(get("/api/v1/connections/" + UUID.randomUUID() + "/logo"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

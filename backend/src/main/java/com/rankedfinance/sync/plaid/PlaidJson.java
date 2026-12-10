@@ -58,9 +58,14 @@ final class PlaidJson {
 
     record ItemGetResponse(Item item, ItemStatus status, String requestId) {}
 
-    record InstitutionsGetByIdRequest(String institutionId, List<String> countryCodes) {}
+    record InstitutionsGetByIdRequest(
+            String institutionId, List<String> countryCodes, InstitutionOptions options) {}
 
-    record Institution(String institutionId, String name) {}
+    /** {@code includeOptionalMetadata} asks Plaid for the logo as well as the name. */
+    record InstitutionOptions(boolean includeOptionalMetadata) {}
+
+    /** {@code logo} is a base64 PNG, or null: Plaid has one for some institutions only. */
+    record Institution(String institutionId, String name, String logo) {}
 
     record InstitutionsGetByIdResponse(Institution institution, String requestId) {}
 

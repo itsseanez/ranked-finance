@@ -471,6 +471,46 @@ class PlaidDataProviderTest {
     }
 
     @Test
+    void completeConnectCarriesTheBanksLogo() {
+        var plaid = provider();
+        expect("/item/public_token/exchange").andRespond(ok("public-token-exchange"));
+        expect("/item/get").andRespond(ok("item-get"));
+        expect("/institutions/get_by_id")
+                .andExpect(jsonPath("$.options.include_optional_metadata").value(true))
+                .andRespond(ok("institutions-get-by-id-logo"));
+
+        var connection = plaid.completeConnect("public-sandbox-made-up");
+
+        // The PNG signature: 0x89 'P' 'N' 'G'.
+        assertThat(connection.institutionLogo())
+                .startsWith(new byte[] {(byte) 0x89, 'P', 'N', 'G'});
+        server.verify();
+    }
+
+    @Test
+    void aBankWithNoLogoHasNone() {
+        var plaid = provider();
+        expect("/item/public_token/exchange").andRespond(ok("public-token-exchange"));
+        expect("/item/get").andRespond(ok("item-get"));
+        expect("/institutions/get_by_id").andRespond(ok("institutions-get-by-id"));
+
+        assertThat(plaid.completeConnect("public-sandbox-made-up").institutionLogo()).isNull();
+    }
+
+    @Test
+    void aLogoThatIsNotAPngIsDropped() {
+        var plaid = provider();
+        expect("/item/public_token/exchange").andRespond(ok("public-token-exchange"));
+        expect("/item/get").andRespond(ok("item-get"));
+        expect("/institutions/get_by_id").andRespond(ok("institutions-get-by-id-bad-logo"));
+
+        var connection = plaid.completeConnect("public-sandbox-made-up");
+
+        assertThat(connection.institutionLogo()).isNull();
+        assertThat(connection.institutionName()).isEqualTo("First Platypus Bank");
+    }
+
+    @Test
     void endlessPaginationIsStopped() {
         var plaid = provider(null, 1);
         // Page 1 says has_more; a second page would exceed the cap of 1.

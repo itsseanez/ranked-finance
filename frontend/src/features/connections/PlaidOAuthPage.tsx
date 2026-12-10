@@ -74,7 +74,7 @@ export function PlaidOAuthPage() {
       {(!session || error) && (
         <Link
           to={SETTINGS}
-          className="mt-4 inline-block rounded-lg text-[15px] font-medium text-accent underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="mt-4 inline-block rounded-lg text-[15px] font-medium text-accent underline hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           {text.oauth.back}
         </Link>

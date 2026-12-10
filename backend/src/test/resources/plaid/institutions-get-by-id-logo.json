@@ -1,0 +1,9 @@
+{
+  "institution": {
+    "institution_id": "ins_109508",
+    "name": "First Platypus Bank",
+    "products": ["transactions", "liabilities"],
+    "logo": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+  },
+  "request_id": "req-ins-2"
+}

@@ -155,7 +155,7 @@ describe("earning wording", () => {
 
   it("countsTheDaysOfARankBeingEarned", () => {
     expect(rankText.earning(bronze)).toBe("Day 6 of 14");
-    expect(rankText.earningTail(bronze)).toBe("earning Bronze · day 6 of 14");
+    expect(rankText.earningTail(bronze)).toBe("earning Bronze · Day 6 of 14");
   });
 
   it("hasNoCountForARankThatIsNotBeingEarned", () => {

@@ -16,3 +16,7 @@ export const badge =
 /** A compact button for inline answers on a card or a dialog row (Yes, No, Reopen). */
 export const smallButton =
   "inline-flex h-8 items-center justify-center rounded-lg border border-line bg-card px-3 text-[13px] font-medium hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
+
+/** A text link in the accent color: pointer, and the words themselves darken on hover. */
+export const textLink =
+  "cursor-pointer rounded text-sm font-medium text-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";

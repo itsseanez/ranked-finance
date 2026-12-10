@@ -32,10 +32,12 @@ export const rankColors: Record<string, string> = {
   bronze: "#B45309",
   silver: "#7B8494",
   gold: "#B7791F",
-  platinum: "#0F766E",
-  diamond: "#2563EB",
-  master: "#7E22CE",
-  grandmaster: "#BE185D",
+  // Platinum is the app's own accent purple, as in the mockups; the three above it follow the
+  // mockups' teal, pink, and slate blue, darkened to keep 3:1 against a white card.
+  platinum: "#5B3FD6",
+  diamond: "#0E7490",
+  master: "#BE185D",
+  grandmaster: "#4F6BB5",
   legend: "#0A0A0A",
 };
 

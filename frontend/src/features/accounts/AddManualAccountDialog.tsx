@@ -26,10 +26,17 @@ type Errors = Record<string, string>;
  * Adds a hand-entered account. Before creating it, asks the server for look-alikes; if there is
  * one, asks "Is this the same as {name}?" so nothing is counted twice.
  */
-export function AddManualAccountDialog({ onClose }: { onClose: () => void }) {
+export function AddManualAccountDialog({
+  onClose,
+  initialKind = "cash",
+}: {
+  onClose: () => void;
+  /** The kind the form opens on, e.g. "debt" when it was opened from Home's Liabilities card. */
+  initialKind?: string;
+}) {
   const [name, setName] = useState("");
   const [institution, setInstitution] = useState("");
-  const [kind, setKind] = useState("cash");
+  const [kind, setKind] = useState(initialKind);
   const [balance, setBalance] = useState("");
   const [mask, setMask] = useState("");
   const [debtType, setDebtType] = useState("");

@@ -1,3 +1,4 @@
+import { InstitutionMark } from "@/components/InstitutionMark";
 import { ChevronLeft, Search, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
@@ -200,12 +201,11 @@ export function AccountDetailPage() {
       {back}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
-          <span
-            className="grid size-12 shrink-0 place-items-center rounded-xl bg-black/5 text-lg font-semibold"
-            aria-hidden
-          >
-            {(institution || name).charAt(0).toUpperCase()}
-          </span>
+          <InstitutionMark
+            connectionId={data.connectionId}
+            name={institution || name}
+            size="lg"
+          />
           <div className="min-w-0">
             <h1 className="text-[28px] leading-tight font-semibold">{title}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-2">

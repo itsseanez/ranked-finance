@@ -53,8 +53,9 @@ export function HomePage() {
           />
         ) : null}
       </section>
+      {/* Four across only when each card is wide enough for a name, a bank and a balance. */}
       {netWorth.data && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 md:grid-cols-2 min-[1700px]:grid-cols-4">
           {(netWorth.data.groups ?? []).map((group) => (
             <AccountGroupCard
               key={group.key}

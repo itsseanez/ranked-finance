@@ -3,8 +3,12 @@ package com.rankedfinance.sync;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.user.CurrentUser;
 import jakarta.validation.Valid;
+import java.time.Duration;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,6 +33,18 @@ class ConnectionController {
     @GetMapping
     ConnectionsResponse list(CurrentUser user) {
         return service.list(user.id());
+    }
+
+    /**
+     * The bank's logo, as an image the page can put in an img tag. The browser may keep it for a
+     * day; it is private to the signed-in owner.
+     */
+    @GetMapping("/{id}/logo")
+    ResponseEntity<byte[]> logo(CurrentUser user, @PathVariable UUID id) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate())
+                .body(service.logo(user.id(), id));
     }
 
     @PostMapping("/link-token")

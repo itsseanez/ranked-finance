@@ -1,7 +1,7 @@
 import { rankText } from "@/lib/rank-text";
 import { nextRank, percentTo, type RanksView } from "@/lib/ranks";
 
-/** What comes after the rank's name: "84% to Gold", "earning Gold · day 6 of 14", "next: Gold". */
+/** What comes after the rank's name: "84% to Gold", "earning Gold · Day 6 of 14", "next: Gold". */
 function tailFor(view: RanksView): string {
   const next = nextRank(view);
   const percent = percentTo(view);
@@ -112,8 +112,13 @@ export const text = {
     equity: (amount: string) => `Equity ${amount}`,
     emptyProperty:
       "Your car, home, or valuables. They count toward net worth and ranks.",
-    addAsset: "+ Add an asset",
-    addAnother: "+ Add an asset",
+    /** The link at the foot of each card, by group key. */
+    add: {
+      cash: "+ Add a cash account",
+      investments: "+ Add an investment",
+      liabilities: "+ Add a liability",
+      property: "+ Add an asset",
+    } as Record<string, string>,
     loadFailed: "Your accounts couldn't be loaded.",
   },
   asset: {

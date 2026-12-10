@@ -54,7 +54,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
         </p>
         <Link
           to="/ranks"
-          className={`inline-flex items-center text-sm font-semibold text-accent ${focus}`}
+          className={`inline-flex items-center text-sm font-semibold text-accent hover:text-accent-dark ${focus}`}
         >
           {text.ranks.allRanks}
           <ChevronRight className="size-4" aria-hidden />

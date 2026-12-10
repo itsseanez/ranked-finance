@@ -1,3 +1,4 @@
+import { InstitutionMark } from "@/components/InstitutionMark";
 import { useState, type ReactNode } from "react";
 import { FormError } from "@/components/Field";
 import { Menu } from "@/components/Menu";
@@ -169,12 +170,7 @@ export function ConnectionCard({
       className="rounded-2xl border border-line bg-card px-5 pt-5 pb-2"
     >
       <div className="flex flex-wrap items-start gap-3">
-        <span
-          className="grid size-9 shrink-0 place-items-center rounded-lg bg-black/5 text-sm font-semibold"
-          aria-hidden
-        >
-          {name.charAt(0).toUpperCase()}
-        </span>
+        <InstitutionMark connectionId={connection.id} name={name} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold">{name}</h2>
           {connection.lastSuccessfulUpdate && (

@@ -55,14 +55,34 @@ public class ConnectionRepository {
             String institutionId,
             String institutionName,
             byte[] encryptedCredential) {
+        return insert(
+                userId,
+                provider,
+                externalId,
+                institutionId,
+                institutionName,
+                null,
+                encryptedCredential);
+    }
+
+    /** {@code institutionLogo} is the bank's logo as PNG bytes, or null. */
+    public UUID insert(
+            UUID userId,
+            String provider,
+            String externalId,
+            String institutionId,
+            String institutionName,
+            byte[] institutionLogo,
+            byte[] encryptedCredential) {
         UUID id = UUID.randomUUID();
         jdbcClient
                 .sql(
                         """
                         insert into connections (id, user_id, provider, external_id, institution_id,
-                                                 institution_name, encrypted_credential)
+                                                 institution_name, institution_logo,
+                                                 encrypted_credential)
                         values (:id, :userId, :provider, :externalId, :institutionId,
-                                :institutionName, :credential)
+                                :institutionName, :logo, :credential)
                         """)
                 .param("id", id)
                 .param("userId", userId)
@@ -70,9 +90,26 @@ public class ConnectionRepository {
                 .param("externalId", externalId)
                 .param("institutionId", institutionId)
                 .param("institutionName", institutionName)
+                // A typed null: Postgres can't infer bytea from an untyped one.
+                .param("logo", institutionLogo, java.sql.Types.BINARY)
                 .param("credential", encryptedCredential)
                 .update();
         return id;
+    }
+
+    /** The bank's logo for a connection that isn't removed, when it has one. */
+    public Optional<byte[]> logo(UUID userId, UUID connectionId) {
+        return jdbcClient
+                .sql(
+                        """
+                        select institution_logo from connections
+                        where id = :id and user_id = :userId and status <> 'removed'
+                          and institution_logo is not null
+                        """)
+                .param("id", connectionId)
+                .param("userId", userId)
+                .query((rs, rowNum) -> rs.getBytes("institution_logo"))
+                .optional();
     }
 
     public List<Connection> findAll(UUID userId) {

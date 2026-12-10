@@ -138,12 +138,15 @@ class PlaidDataProvider implements DataProvider {
         // would be lost and the item could never be removed; the institution is a nice-to-have.
         String institutionId = null;
         String institutionName = null;
+        byte[] institutionLogo = null;
         try {
             var item = client.itemGet(exchange.accessToken()).item();
             institutionId = item == null ? null : item.institutionId();
             if (institutionId != null) {
                 var institution = client.institutionsGetById(institutionId).institution();
                 institutionName = institution == null ? null : institution.name();
+                institutionLogo =
+                        institution == null ? null : InstitutionLogo.decode(institution.logo());
             }
         } catch (PlaidApiException | PlaidUnavailableException e) {
             // Keep whatever was found; the connection works without the institution's name.
@@ -152,6 +155,7 @@ class PlaidDataProvider implements DataProvider {
                 exchange.itemId(),
                 institutionId,
                 institutionName,
+                institutionLogo,
                 new ProviderCredential(exchange.accessToken()));
     }
 

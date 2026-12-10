@@ -67,7 +67,8 @@ class PlaidClient {
     PlaidJson.InstitutionsGetByIdResponse institutionsGetById(String institutionId) {
         return post(
                 "/institutions/get_by_id",
-                new PlaidJson.InstitutionsGetByIdRequest(institutionId, List.of("US", "CA")),
+                new PlaidJson.InstitutionsGetByIdRequest(
+                        institutionId, List.of("US", "CA"), new PlaidJson.InstitutionOptions(true)),
                 PlaidJson.InstitutionsGetByIdResponse.class);
     }
 
