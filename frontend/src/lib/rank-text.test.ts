@@ -124,6 +124,13 @@ describe("at-risk wording", () => {
     );
   });
 
+  it("explainsAStaleRankInsteadOfLeavingItBlank", () => {
+    const stale: RankView = { ...gold, lockedReason: "reconnect_account" };
+    expect(rankText.requirement(stale, "USD")).toBe(
+      "Reconnect your bank so this can be checked",
+    );
+  });
+
   it("neverBlamesTheUser", () => {
     const risk = { rank: "diamond", daysLeft: 2 };
     const all = [

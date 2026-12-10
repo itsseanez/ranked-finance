@@ -23,6 +23,7 @@ const lockedReasons: Record<string, string> = {
   needs_investing_history:
     "Needs a full month of transactions to measure investing",
   needs_income: "Needs income last month to measure investing",
+  reconnect_account: "Reconnect your bank so this can be checked",
 };
 
 /** What a rank asks for, in words, from the numbers the server sent. */
