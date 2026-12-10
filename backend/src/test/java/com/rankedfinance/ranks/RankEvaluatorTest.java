@@ -843,7 +843,18 @@ class RankEvaluatorTest {
         Status silver = status(person, Rank.SILVER);
 
         assertThat(silver.outcome()).isEqualTo(Outcome.FAILED);
-        assertThat(silver.lockedReason()).isEqualTo("enter_apr");
+        assertThat(silver.lockedReason()).isNull();
+    }
+
+    @Test
+    void reconnectComesBeforeAHistoryCode() {
+        RankFactsBuilder person =
+                aSilverPerson().emergencyFund("50000.00").staleAccount(AccountKind.CASH, true);
+
+        Status gold = status(person, Rank.GOLD);
+
+        assertThat(gold.outcome()).isEqualTo(Outcome.UNVERIFIED);
+        assertThat(gold.lockedReason()).isEqualTo("reconnect_account");
     }
 
     @Test

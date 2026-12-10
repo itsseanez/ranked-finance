@@ -117,7 +117,7 @@ public final class RankEvaluator {
                 unverified,
                 inTheWay.isEmpty(),
                 remaining(inTheWay),
-                aprMissing ? ENTER_APR : null);
+                unverified ? ENTER_APR : null);
     }
 
     private static Status gold(RankFacts facts, RankRules rules) {
@@ -256,8 +256,9 @@ public final class RankEvaluator {
                 target(facts.monthlySpendingWithoutDebtPayments().get().multiply(yearsOfMonths));
         // Someone with no accounts and no spending has not reached independence.
         boolean somethingToCount = target.signum() > 0 || facts.hasCountedAccount();
-        // With a rolling average, the better of today and the average counts. The progress still
-        // shows today's number: Home keeps showing live values.
+        // The better of today and the average counts (when Legend isn't averaged, the facts carry
+        // today's value as the average). The progress always shows today's number: Home keeps
+        // showing live values.
         BigDecimal counted = facts.investedAssets().max(facts.investedAssetsAverage());
         return decided(
                 stale,
