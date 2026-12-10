@@ -57,16 +57,19 @@ function AccountRow({ account }: { account: NetWorthAccount }) {
           connectionId={account.connectionId}
           name={institution || account.name || ""}
         />
-        {/* Left: the account, with its bank under it. Right: the balance, with its status under it. */}
+        {/* Left: the account, with its bank under it; long names wrap to two lines rather than being
+            cut off. Right: the balance, with its status under it. */}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px]">{account.name}</span>
+          <span className="line-clamp-2 text-[15px] break-words">
+            {account.name}
+          </span>
           {institution && (
-            <span className="block truncate text-xs text-ink/70">
+            <span className="line-clamp-2 text-xs break-words text-ink/70">
               {institution}
             </span>
           )}
         </span>
-        <span className="flex max-w-[55%] shrink-0 flex-col items-end text-right">
+        <span className="flex max-w-[9.5rem] shrink-0 flex-col items-end text-right">
           <span className="text-[15px] font-semibold tabular-nums">
             {account.balance
               ? formatMoney(account.balance, currency, { debt: isDebt })
