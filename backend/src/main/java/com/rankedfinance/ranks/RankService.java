@@ -73,7 +73,11 @@ public class RankService {
         for (Account account : context.accounts()) {
             views.put(
                     account.id(),
-                    new AtRiskAccountView(account.id(), account.name(), account.institutionName()));
+                    new AtRiskAccountView(
+                            account.id(),
+                            account.name(),
+                            account.institutionName(),
+                            account.connectionId()));
         }
         return views;
     }

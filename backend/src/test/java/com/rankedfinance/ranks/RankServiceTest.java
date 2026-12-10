@@ -29,6 +29,7 @@ class RankServiceTest {
 
     private static final RankRules RULES = TestRankRules.shipped();
     private static final LocalDate SINCE = LocalDate.of(2026, 9, 1);
+    private static final UUID CONNECTION_ID = UUID.randomUUID();
 
     private static RanksResponse response(Rank held, RankFactsBuilder person) {
         return response(held, List.of(), List.of(), person);
@@ -470,8 +471,12 @@ class RankServiceTest {
         UUID otherId = UUID.randomUUID();
         Map<UUID, AtRiskAccountView> accounts =
                 Map.of(
-                        staleId, new AtRiskAccountView(staleId, "Everyday", "Test Credit Union"),
-                        otherId, new AtRiskAccountView(otherId, "Other", "Elsewhere"));
+                        staleId,
+                                new AtRiskAccountView(
+                                        staleId, "Everyday", "Test Credit Union", CONNECTION_ID),
+                        otherId,
+                                new AtRiskAccountView(
+                                        otherId, "Other", "Elsewhere", UUID.randomUUID()));
 
         RanksResponse response =
                 response(Rank.GOLD, days(5, Rank.IRON, 9, Rank.GOLD), List.of(), stale, accounts);
@@ -481,7 +486,9 @@ class RankServiceTest {
         assertThat(response.atRisk().reason()).isEqualTo("reconnect_account");
         assertThat(response.atRisk().daysLeft()).isEqualTo(9);
         assertThat(response.atRisk().accounts())
-                .containsExactly(new AtRiskAccountView(staleId, "Everyday", "Test Credit Union"));
+                .containsExactly(
+                        new AtRiskAccountView(
+                                staleId, "Everyday", "Test Credit Union", CONNECTION_ID));
     }
 
     @Test
@@ -494,7 +501,7 @@ class RankServiceTest {
                         days(3, Rank.BRONZE, 11, Rank.GOLD),
                         List.of(),
                         noApr,
-                        Map.of(UUID.randomUUID(), new AtRiskAccountView(null, "x", "y")));
+                        Map.of(UUID.randomUUID(), new AtRiskAccountView(null, "x", "y", null)));
 
         assertThat(response.atRisk().reason()).isEqualTo("enter_apr");
         assertThat(response.atRisk().accounts()).isEmpty();
@@ -538,7 +545,9 @@ class RankServiceTest {
                         days(2, Rank.IRON, 12, Rank.GOLD),
                         List.of(),
                         person,
-                        Map.of(staleId, new AtRiskAccountView(staleId, "Card", "Bank")));
+                        Map.of(
+                                staleId,
+                                new AtRiskAccountView(staleId, "Card", "Bank", UUID.randomUUID())));
 
         assertThat(response.atRisk().causeRank()).isEqualTo("bronze");
         assertThat(response.atRisk().reason()).isNull();

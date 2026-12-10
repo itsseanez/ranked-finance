@@ -142,7 +142,14 @@ describe("Ladder", () => {
         daysLeft: 9,
         causeRank: "silver",
         reason: "reconnect_account",
-        accounts: [{ id: "abc", name: "Checking", institutionName: "Chase" }],
+        accounts: [
+          {
+            id: "abc",
+            name: "Checking",
+            institutionName: "Chase",
+            connectionId: "c1",
+          },
+        ],
       },
     };
     const { container } = render(
@@ -155,7 +162,7 @@ describe("Ladder", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Reconnect Chase" }),
-    ).toHaveAttribute("href", "/accounts/abc");
+    ).toHaveAttribute("href", "/settings#connection-c1");
     expect(container.textContent).not.toMatch(/Day \d+ of \d+/);
   });
 });

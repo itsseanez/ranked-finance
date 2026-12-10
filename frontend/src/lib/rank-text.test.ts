@@ -156,6 +156,7 @@ describe("atRiskFix", () => {
     id,
     name,
     institutionName,
+    connectionId: `c-${institutionName ?? id}`,
   });
 
   it("reconnectNamesEachInstitutionOnce", () => {
@@ -175,16 +176,16 @@ describe("atRiskFix", () => {
     );
     expect(fix.links).toEqual([
       {
-        href: "/accounts/a1",
+        href: "/settings#connection-c-Chase",
         label: "Reconnect Chase",
         ariaLabel: "Reconnect Chase (Checking)",
       },
       {
-        href: "/accounts/a2",
+        href: "/settings#connection-c-Chase",
         label: "Reconnect Chase",
         ariaLabel: "Reconnect Chase (Savings)",
       },
-      { href: "/accounts/a3", label: "Reconnect Amex" },
+      { href: "/settings#connection-c-Amex", label: "Reconnect Amex" },
     ]);
   });
 
@@ -197,7 +198,10 @@ describe("atRiskFix", () => {
       "Reconnect Joint checking within 9 days to keep Gold.",
     );
     expect(fix.links).toEqual([
-      { href: "/accounts/a1", label: "Reconnect Joint checking" },
+      {
+        href: "/settings#connection-c-a1",
+        label: "Reconnect Joint checking",
+      },
     ]);
   });
 

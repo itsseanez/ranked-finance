@@ -1,3 +1,4 @@
+import { connectionHref } from "@/lib/connection-link";
 import { formatMoney } from "@/lib/money";
 import type { AtRiskView, ProgressView, RankView } from "@/lib/ranks";
 
@@ -135,7 +136,8 @@ export function fix(
 export const days = (n: number) => `${n} ${plural(n, "day", "days")}`;
 
 /**
- * The fix for an at-risk rank, in words, plus a link for each account to reconnect. The server
+ * The fix for an at-risk rank, in words, plus a link for each account to reconnect. Each link opens
+ * the account's bank connection on the Settings page, where Reconnect and Disconnect live. The server
  * says why the rank is at risk (`reason`); an amount shortfall has no reason and is worded by
  * `fix`. `hasDays` says the sentence already names the days left; when it is false the caller
  * adds "N days to recover" after it.
@@ -164,7 +166,7 @@ export function atRiskFix(
         text: `Reconnect ${names} within ${left} to keep ${name}.`,
         // Links that read the same get the account name in their accessible name.
         links: accounts.map((a) => ({
-          href: `/accounts/${a.id}`,
+          href: connectionHref(a.connectionId),
           label: `Reconnect ${label(a)}`,
           ...(accounts.filter((o) => label(o) === label(a)).length > 1 && {
             ariaLabel: `Reconnect ${label(a)} (${a.name})`,

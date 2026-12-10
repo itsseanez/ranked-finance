@@ -731,6 +731,8 @@ export interface components {
             id?: string;
             name?: string;
             institutionName?: string;
+            /** Format: uuid */
+            connectionId?: string;
         };
         AtRiskView: {
             rank?: string;
