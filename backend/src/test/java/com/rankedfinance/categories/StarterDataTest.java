@@ -169,6 +169,20 @@ class StarterDataTest {
     }
 
     @Test
+    void interestEarnedIsIncome() {
+        Categorizer categorizer =
+                new Categorizer(
+                        categories.findAll(), rules.starterRules(), ProviderCategoryMap.load());
+
+        // Plaid labels some interest deposits as a generic transfer in; the rule runs first.
+        assertThat(keyFor(categorizer, "INTRST PYMNT")).isEqualTo("income.interest");
+        assertThat(keyFor(categorizer, "INTEREST EARNED")).isEqualTo("income.interest");
+        // Interest you're charged is never income.
+        assertThat(keyFor(categorizer, "INTEREST CHARGE ON PURCHASES"))
+                .isNotEqualTo("income.interest");
+    }
+
+    @Test
     void rentIsHousing() {
         Categorizer categorizer =
                 new Categorizer(
