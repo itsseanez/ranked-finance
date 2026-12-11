@@ -40,13 +40,19 @@ public class RankService {
 
     private final RankRepository ranks;
     private final RankFactsService facts;
+    private final RankPaceService pace;
     private final UserRepository users;
     private final Clock clock;
 
     public RankService(
-            RankRepository ranks, RankFactsService facts, UserRepository users, Clock clock) {
+            RankRepository ranks,
+            RankFactsService facts,
+            RankPaceService pace,
+            UserRepository users,
+            Clock clock) {
         this.ranks = ranks;
         this.facts = facts;
+        this.pace = pace;
         this.users = users;
         this.clock = clock;
     }
@@ -56,12 +62,14 @@ public class RankService {
         LocalDate today = LocalDate.now(clock.withZone(users.timeZone(userId)));
         RankFactsService.Context context = facts.context(userId, today, today, today);
         RankRules rules = context.rules();
-        RankResult result = RankEvaluator.evaluate(facts.factsFor(context, today), rules);
+        RankFacts todayFacts = facts.factsFor(context, today);
+        RankResult result = RankEvaluator.evaluate(todayFacts, rules);
         return response(
                 ranks.state(userId),
                 ranks.lastDays(userId, rules.longestGrace()),
                 ranks.history(userId, HISTORY_LIMIT),
                 result,
+                pace.project(userId, todayFacts, result, today),
                 rules,
                 context.homeCurrency(),
                 accountViews(context));
@@ -89,6 +97,7 @@ public class RankService {
      * @param days the evaluated days, newest first, at most the rules' longest grace
      * @param history the stored changes, newest first
      * @param today each rank's outcome and progress from today's numbers
+     * @param projections each rank's estimated date, from {@link RankPaceService}
      * @param accounts the user's accounts by id, to name the stale ones in the warning
      */
     static RanksResponse response(
@@ -96,6 +105,7 @@ public class RankService {
             List<Day> days,
             List<HistoryEntry> history,
             RankResult today,
+            Map<Rank, Projection> projections,
             RankRules rules,
             String currency,
             Map<UUID, AtRiskAccountView> accounts) {
@@ -106,6 +116,7 @@ public class RankService {
         List<RankView> ladder = new ArrayList<>();
         for (Rank rank : Rank.values()) {
             Status status = today.statuses().get(rank);
+            Projection projection = projections.get(rank);
             ladder.add(
                     new RankView(
                             rank.key(),
@@ -116,7 +127,9 @@ public class RankService {
                             status.lockedReason(),
                             status.hint(),
                             status.hintAccountId(),
-                            rules.graceDays(rank)));
+                            rules.graceDays(rank),
+                            projection.outcome().name().toLowerCase(Locale.ROOT),
+                            projection.projectedOn()));
         }
 
         AtRiskView atRisk =

@@ -53,9 +53,18 @@ class RankServiceTest {
                 days,
                 history,
                 RankEvaluator.evaluate(person.build(), RULES),
+                unknownProjections(),
                 RULES,
                 "USD",
                 accounts);
+    }
+
+    private static Map<Rank, Projection> unknownProjections() {
+        Map<Rank, Projection> projections = new java.util.EnumMap<>(Rank.class);
+        for (Rank rank : Rank.values()) {
+            projections.put(rank, new Projection(ProjectionOutcome.UNKNOWN, null));
+        }
+        return projections;
     }
 
     private static RankView view(RanksResponse response, Rank rank) {
@@ -165,6 +174,7 @@ class RankServiceTest {
                         days(14, null, 0, null),
                         List.of(new HistoryEntry(SINCE, Optional.empty(), Change.DROPPED, false)),
                         RankEvaluator.evaluate(aPersonWithNothing().build(), RULES),
+                        unknownProjections(),
                         RULES,
                         "USD",
                         Map.of());

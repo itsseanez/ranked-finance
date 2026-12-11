@@ -172,6 +172,50 @@ class RankControllerTest {
                 .andExpect(jsonPath("$.ladder[5].params.target").value("24000.00"));
     }
 
+    // An emergency fund growing 500.00 a month toward Gold's 6,000.00 (three months of 2,000.00
+    // spending) gets a date; the ranks already met say "reached" and carry no date.
+    @Test
+    void ranksCarryTheirProjection() throws Exception {
+        UUID fund =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Fund",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+        jdbc.sql("update accounts set emergency_fund = true where id = :id")
+                .param("id", fund)
+                .update();
+        YearMonth thisMonth = YearMonth.now();
+        for (int i = 6; i >= 1; i--) {
+            BigDecimal balance = new BigDecimal(1000 + 500 * (6 - i) + ".00");
+            accounts.upsertSnapshot(
+                    ownerId, fund, thisMonth.minusMonths(i).atEndOfMonth(), balance);
+        }
+        Set<YearMonth> months = new HashSet<>();
+        for (int i = 1; i <= 3; i++) {
+            YearMonth month = thisMonth.minusMonths(i);
+            spend(fund, month.atDay(1), "-2000.00");
+            months.add(month);
+        }
+        monthlyTotals.recompute(ownerId, months);
+
+        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ladder[0].projection").value("reached"))
+                .andExpect(jsonPath("$.ladder[0].projectedOn").value((Object) null))
+                .andExpect(jsonPath("$.ladder[1].projection").value("reached"))
+                .andExpect(jsonPath("$.ladder[2].projection").value("reached"))
+                .andExpect(jsonPath("$.ladder[3].key").value("gold"))
+                .andExpect(jsonPath("$.ladder[3].projection").value("projected"))
+                .andExpect(jsonPath("$.ladder[3].projectedOn").isString());
+    }
+
     private void spend(UUID accountId, LocalDate date, String amount) {
         UUID id = UUID.randomUUID();
         jdbc.sql(
