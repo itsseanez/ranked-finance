@@ -404,6 +404,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/merchant-logos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["logo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -427,7 +443,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["logo"];
+        get: operations["logo_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -686,6 +702,9 @@ export interface components {
             /** @enum {string} */
             categorySource?: "USER" | "USER_RULE" | "STARTER_RULE" | "PROVIDER" | "AI" | "NONE";
             pending?: boolean;
+            /** Format: uuid */
+            merchantLogoId?: string;
+            merchantLogoColor?: string;
         };
         UpdateAccountRequest: {
             name?: string;
@@ -2038,6 +2057,46 @@ export interface operations {
             };
         };
     };
+    logo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -2076,7 +2135,7 @@ export interface operations {
             };
         };
     };
-    logo: {
+    logo_1: {
         parameters: {
             query?: never;
             header?: never;
