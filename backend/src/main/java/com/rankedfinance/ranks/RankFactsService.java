@@ -141,17 +141,33 @@ public class RankFactsService {
      * day; today keeps every counted account, with the latest balance standing in for a row not
      * written yet, so {@code balances} leaves out only a new account with no balance at all.
      */
-    private record CountedDay(List<Account> accounts, Map<UUID, BigDecimal> balances) {}
+    record CountedDay(List<Account> accounts, Map<UUID, BigDecimal> balances) {}
 
     private static CountedDay countedOn(Context context, LocalDate date) {
-        Map<UUID, BigDecimal> onTheDay = context.balancesByDay().getOrDefault(date, Map.of());
-        boolean isToday = date.equals(context.today());
+        return countedOn(
+                context.accounts(),
+                context.homeCurrency(),
+                context.balancesByDay().getOrDefault(date, Map.of()),
+                date,
+                date.equals(context.today()));
+    }
+
+    /**
+     * The same, from the user's accounts and that day's snapshot rows ({@code onTheDay}); {@code
+     * isToday} lets the latest balance stand in for a row not written yet. Pure.
+     */
+    static CountedDay countedOn(
+            List<Account> accounts,
+            String homeCurrency,
+            Map<UUID, BigDecimal> onTheDay,
+            LocalDate date,
+            boolean isToday) {
         List<Account> counted = new ArrayList<>();
         Map<UUID, BigDecimal> balances = new HashMap<>();
-        for (Account account : context.accounts()) {
+        for (Account account : accounts) {
             // The one "counted" rule, shared with Home: open that day, home currency, no open
             // duplicate question.
-            if (!NetWorthCounting.counted(account, context.homeCurrency(), date)) {
+            if (!NetWorthCounting.counted(account, homeCurrency, date)) {
                 continue;
             }
             BigDecimal balance = onTheDay.get(account.id());
@@ -180,43 +196,20 @@ public class RankFactsService {
                 LegendAssets.counting(context.residenceAnswered(), day.accounts());
 
         boolean hasEmergencyFundAccount = false;
-        BigDecimal emergencyFund = zero();
-        List<Debt> debts = new ArrayList<>();
         List<FactAccount> factAccounts = new ArrayList<>();
-
         for (Account account : day.accounts()) {
-            AccountKind kind = account.kind();
             factAccounts.add(
                     new FactAccount(
                             account.id(),
-                            kind,
+                            account.kind(),
                             account.emergencyFund(),
                             countsTowardLegend.contains(account.id()),
                             isToday && context.staleToday().contains(account.id())));
-            if (kind == AccountKind.CASH && account.emergencyFund()) {
+            if (account.kind() == AccountKind.CASH && account.emergencyFund()) {
                 hasEmergencyFundAccount = true;
             }
-            BigDecimal balance = day.balances().get(account.id());
-            if (balance == null) {
-                continue; // a new account with no balance yet adds nothing
-            }
-            switch (kind) {
-                case CASH -> {
-                    if (account.emergencyFund()) {
-                        emergencyFund = emergencyFund.add(balance);
-                    }
-                }
-                case DEBT -> debts.add(debt(account, balance));
-                case INVESTMENT,
-                        RETIREMENT,
-                        HSA,
-                        CRYPTO,
-                        PROPERTY,
-                        OTHER_ASSET -> {} // Diamond to Legend, through LegendAssets
-            }
         }
-        BigDecimal investedAssets =
-                LegendAssets.total(context.residenceAnswered(), day.accounts(), day.balances());
+        DayBalances balances = balances(day, context.residenceAnswered());
 
         List<YearMonth> months =
                 SpendingMonths.eligible(
@@ -227,18 +220,61 @@ public class RankFactsService {
         return new RankFacts(
                 !day.accounts().isEmpty(),
                 hasEmergencyFundAccount,
-                emergencyFund,
-                debts,
+                balances.emergencyFund(),
+                balances.debts(),
                 medianSpending(context, months, Set.of()),
                 medianSpending(context, months, SpendingMonths.DEBT_PAYMENT_KEYS),
                 factAccounts,
                 investing(context, date),
-                investedAssets,
-                investedAssetsAverage(context, date, investedAssets),
+                balances.investedAssets(),
+                investedAssetsAverage(context, date, balances.investedAssets()),
                 LegendAssets.unchosenProperty(context.residenceAnswered(), day.accounts())
                         .orElse(null),
                 LegendAssets.unlinkedRental(context.residenceAnswered(), day.accounts())
                         .orElse(null));
+    }
+
+    /**
+     * The balance-based numbers of one day.
+     *
+     * @param emergencyFund counted cash marked as the emergency fund
+     * @param debts every counted debt with a balance, with {@link CardDebt}'s answer
+     * @param investedAssets Legend's total, from {@link LegendAssets}
+     * @param growingAssets the part of it that is investment, retirement, HSA, and crypto balances:
+     *     the part a projection grows at the assumed rate
+     */
+    record DayBalances(
+            BigDecimal emergencyFund,
+            List<Debt> debts,
+            BigDecimal investedAssets,
+            BigDecimal growingAssets) {}
+
+    /** One counted day's balance-based numbers. Pure. */
+    static DayBalances balances(CountedDay day, boolean residenceAnswered) {
+        BigDecimal emergencyFund = zero();
+        BigDecimal growing = zero();
+        List<Debt> debts = new ArrayList<>();
+        for (Account account : day.accounts()) {
+            BigDecimal balance = day.balances().get(account.id());
+            if (balance == null) {
+                continue; // a new account with no balance yet adds nothing
+            }
+            switch (account.kind()) {
+                case CASH -> {
+                    if (account.emergencyFund()) {
+                        emergencyFund = emergencyFund.add(balance);
+                    }
+                }
+                case DEBT -> debts.add(debt(account, balance));
+                case INVESTMENT, RETIREMENT, HSA, CRYPTO -> growing = growing.add(balance);
+                case PROPERTY, OTHER_ASSET -> {} // Diamond to Legend, through LegendAssets
+            }
+        }
+        return new DayBalances(
+                emergencyFund,
+                List.copyOf(debts),
+                LegendAssets.total(residenceAnswered, day.accounts(), day.balances()),
+                growing);
     }
 
     /**

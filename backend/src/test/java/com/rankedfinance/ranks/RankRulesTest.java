@@ -62,4 +62,30 @@ class RankRulesTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("GOLD");
     }
+
+    @Test
+    void theShippedGrowthRateLoads() {
+        assertThat(TestRankRules.shipped().annualGrowth()).isEqualByComparingTo("0.05");
+    }
+
+    /** At -100% a year or below, the monthly rate (1 + g)^(1/12) - 1 has no real answer. */
+    @Test
+    void aGrowthRateOfMinusOneOrLessFailsToLoad() {
+        for (String rate : new String[] {"-1", "-1.5"}) {
+            assertThatThrownBy(() -> TestRankRules.withParam(Rank.LEGEND, "annualGrowth", rate))
+                    .as(rate)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("The rank definitions are incomplete.");
+        }
+        // Negative but above -1 is a real (if gloomy) assumption.
+        assertThat(TestRankRules.withParam(Rank.LEGEND, "annualGrowth", "-0.5").annualGrowth())
+                .isEqualByComparingTo("-0.5");
+    }
+
+    @Test
+    void aMissingGrowthRateFailsToLoad() {
+        assertThatThrownBy(() -> TestRankRules.withParam(Rank.LEGEND, "annualGrowth", null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
 }

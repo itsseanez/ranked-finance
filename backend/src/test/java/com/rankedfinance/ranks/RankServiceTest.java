@@ -238,8 +238,13 @@ class RankServiceTest {
                 response(Rank.GRANDMASTER, aLegendPerson().noSpendingWithoutDebtPayments());
 
         assertThat(view(known, Rank.LEGEND).params())
-                .isEqualTo(Map.of("spendingMultiple", "25", "target", "900000.00"));
-        assertThat(view(unknown, Rank.LEGEND).params()).isEqualTo(Map.of("spendingMultiple", "25"));
+                .isEqualTo(
+                        Map.of(
+                                "spendingMultiple", "25",
+                                "annualGrowth", "0.05",
+                                "target", "900000.00"));
+        assertThat(view(unknown, Rank.LEGEND).params())
+                .isEqualTo(Map.of("spendingMultiple", "25", "annualGrowth", "0.05"));
         assertThat(view(unknown, Rank.LEGEND).lockedReason()).isEqualTo("needs_spending_history");
     }
 

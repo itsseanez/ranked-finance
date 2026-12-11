@@ -30,6 +30,7 @@ public final class RankRules {
     private final int minMonths;
     private final BigDecimal coverBelowApr;
     private final BigDecimal investedShare;
+    private final BigDecimal annualGrowth;
     private final OptionalInt sharedWindowDays;
 
     /** The ranks that count invested assets against a multiple of yearly spending. */
@@ -57,6 +58,11 @@ public final class RankRules {
         this.minMonths = integer(Rank.GOLD, "minMonths");
         this.coverBelowApr = decimal(Rank.PLATINUM, "coverBelowApr");
         this.investedShare = decimal(Rank.PLATINUM, "investedShare");
+        this.annualGrowth = decimal(Rank.LEGEND, "annualGrowth");
+        // At -100% a year or below, the monthly rate (1 + g)^(1/12) - 1 has no real answer.
+        if (annualGrowth.compareTo(BigDecimal.ONE.negate()) <= 0) {
+            throw incomplete();
+        }
         Integer sharedWindow = null;
         int previousMultiple = 0;
         for (Rank rank : SCALED_TO_SPENDING) {
@@ -129,6 +135,14 @@ public final class RankRules {
 
     public BigDecimal investedShare() {
         return investedShare;
+    }
+
+    /**
+     * The yearly growth, after inflation, assumed for invested balances in Diamond to Legend's
+     * projected dates, such as 0.05. Always above -1.
+     */
+    public BigDecimal annualGrowth() {
+        return annualGrowth;
     }
 
     /**
