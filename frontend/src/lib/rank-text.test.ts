@@ -145,6 +145,49 @@ describe("at-risk wording", () => {
   });
 });
 
+describe("diamond to legend wording", () => {
+  const rank = (key: string, name: string, params: RankView["params"]) =>
+    ({ key, name, params }) as RankView;
+
+  it("diamondAsksForAYear", () => {
+    const r = rank("diamond", "Diamond", {
+      spendingMultiple: "1",
+      target: "24000.00",
+    });
+    expect(rankText.goal(r, "USD")).toBe(
+      "invest a year of your spending ($24,000)",
+    );
+  });
+
+  it("masterAsksForFiveYears", () => {
+    const r = rank("master", "Master", {
+      spendingMultiple: "5",
+      target: "120000.00",
+    });
+    expect(rankText.goal(r, "USD")).toBe(
+      "invest 5 years of your spending ($120,000)",
+    );
+  });
+
+  it("legendAsksForTwentyFiveYears", () => {
+    const r = rank("legend", "Legend", { spendingMultiple: "25" });
+    expect(rankText.goal(r, "USD")).toBe("invest 25 years of your spending");
+  });
+
+  it("diamondAtRiskIsInvested", () => {
+    const risk = {
+      rank: "master",
+      daysLeft: 5,
+      causeRank: "diamond",
+      shortfall: { kind: "target", current: "23600.00", target: "24000.00" },
+    };
+    const lad = [rank("diamond", "Diamond", {}), rank("master", "Master", {})];
+    const line = rankText.fix(risk, lad, "USD");
+    expect(line).toBe("$400 more invested keeps Master");
+    expect(line).not.toMatch(/net worth/);
+  });
+});
+
 describe("atRiskFix", () => {
   const goldRisk = {
     rank: "gold",

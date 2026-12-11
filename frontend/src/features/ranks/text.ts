@@ -17,10 +17,14 @@ function describe(rank: RankView, currency: string): string {
       return `Emergency fund of ${p.spendingMonths} months of your spending${p.target ? ` (${money(p.target)})` : ""}`;
     case "platinum":
       return `Non-mortgage debt paid off (or low-rate and covered) and ${percentOf(p.investedShare)}% of income invested`;
+    case "diamond":
+    case "master":
+    case "grandmaster":
+      return `Assets you could live off of ${p.spendingMultiple}× your yearly spending${p.target ? ` (about ${money(p.target)})` : ""}`;
     case "legend":
-      return `Financial independence: invested assets of ${p.spendingMultiple}× your yearly spending${p.target ? ` (about ${money(p.target)})` : ""}`;
+      return `Financial independence: assets you could live off of ${p.spendingMultiple}× your yearly spending${p.target ? ` (about ${money(p.target)})` : ""}`;
     default:
-      return `${money(p.netWorth)} net worth`;
+      return "";
   }
 }
 

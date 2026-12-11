@@ -106,7 +106,7 @@ export const text = {
     },
     equity: (amount: string) => `Equity ${amount}`,
     emptyProperty:
-      "Your car, home, or valuables. They count toward net worth and ranks.",
+      "Your car, home, or valuables. They count toward net worth; a rental or second home also counts toward your rank.",
     /** The link at the foot of each card, by group key. */
     add: {
       cash: "+ Add a cash account",
@@ -140,7 +140,7 @@ export const text = {
     value: "Value",
     valueRequired: "Enter a value, like 18000.",
     footer:
-      "Counts toward your net worth and ranks. You can override the estimate any time. Cars and other assets are entered by hand, and they count too.",
+      "Counts toward your net worth, and toward your rank if it's a rental or second home. You can override the estimate any time. Cars and other assets are entered by hand.",
     cancel: "Cancel",
     addHome: "Add home",
     addOther: "Add asset",

@@ -15,7 +15,7 @@ const locked = (key: string, name: string): RankView => ({
   key,
   name,
   state: "locked",
-  params: { netWorth: "100000.00" },
+  params: { spendingMultiple: "1", target: "24000.00" },
 });
 
 const gold: RankView = {

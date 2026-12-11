@@ -97,3 +97,27 @@ describe("tone", () => {
     expect(all).not.toMatch(/lost|failed|unrealistic/i);
   });
 });
+
+describe("what a rank asks for", () => {
+  it("diamondDescribesAssetsYouCouldLiveOff", () => {
+    const diamond: RankView = {
+      key: "diamond",
+      name: "Diamond",
+      params: { spendingMultiple: "1", target: "24000.00" },
+    };
+    expect(text.ladder.describe(diamond, "USD")).toBe(
+      "Assets you could live off of 1× your yearly spending (about $24,000)",
+    );
+  });
+
+  it("legendDescribesFinancialIndependence", () => {
+    const legend: RankView = {
+      key: "legend",
+      name: "Legend",
+      params: { spendingMultiple: "25" },
+    };
+    expect(text.ladder.describe(legend, "USD")).toBe(
+      "Financial independence: assets you could live off of 25× your yearly spending",
+    );
+  });
+});

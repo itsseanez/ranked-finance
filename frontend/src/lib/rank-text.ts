@@ -69,10 +69,13 @@ export function goal(rank: RankView, currency: string): string {
       return `build your emergency fund to ${p.spendingMonths} months of spending${p.target ? ` (${money(p.target)})` : ""}`;
     case "platinum":
       return `clear or cover your low-rate debt and invest ${percentOf(p.investedShare)}% of your income`;
+    case "diamond":
+    case "master":
+    case "grandmaster":
     case "legend":
-      return `invest ${p.spendingMultiple} times your yearly spending${p.target ? ` (${money(p.target)})` : ""}`;
+      return `invest ${p.spendingMultiple === "1" ? "a year" : `${p.spendingMultiple} years`} of your spending${p.target ? ` (${money(p.target)})` : ""}`;
     default:
-      return `reach a net worth of ${money(p.netWorth)}`;
+      return "";
   }
 }
 
@@ -80,9 +83,7 @@ export function goal(rank: RankView, currency: string): string {
 const where = (rank: RankView) =>
   rank.key === "bronze" || rank.key === "gold"
     ? "in your emergency fund"
-    : rank.key === "legend" || rank.key === "platinum"
-      ? "invested"
-      : "net worth";
+    : "invested";
 
 /** Where you stand on one measure: "$8,200 of $10,000 in your emergency fund". */
 export function status(
@@ -152,7 +153,7 @@ export function fix(
     const more = `${money(minus(s.target, s.current))} more`;
     const measured = where(cause ?? {});
     return cause && cause.key !== rank?.key
-      ? `${more} ${measured === "net worth" ? "in net worth" : measured} keeps ${name}`
+      ? `${more} ${measured} keeps ${name}`
       : `${more} keeps ${name}`;
   }
   if (s?.kind === "remaining" && s.amount)
