@@ -13,7 +13,8 @@ import java.util.UUID;
  * user to act on, or null. graceDays is how many days in a row the rank's rule may go unmet before
  * a held rank is lost, from the rank data, so the page can state it. projection is "reached",
  * "projected", "no_pace", or "unknown"; projectedOn is the estimated date, set only when it is
- * "projected".
+ * "projected". unlocksWith is the key of the lower rank this one comes with, for a rank whose own
+ * rule is already met but which you'll hold only once that rank is earned; null otherwise.
  */
 public record RankView(
         String key,
@@ -26,4 +27,5 @@ public record RankView(
         UUID hintAccountId,
         int graceDays,
         String projection,
-        LocalDate projectedOn) {}
+        LocalDate projectedOn,
+        String unlocksWith) {}

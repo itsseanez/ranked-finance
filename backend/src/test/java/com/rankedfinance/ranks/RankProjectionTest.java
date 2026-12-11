@@ -193,7 +193,9 @@ class RankProjectionTest {
                 .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(2)));
         // Platinum's own rule is met, but it isn't held until Gold is: Gold's date.
         assertThat(stacked.get(Rank.PLATINUM))
-                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(2)));
+                .isEqualTo(
+                        new Projection(
+                                ProjectionOutcome.PROJECTED, TODAY.plusMonths(2), Rank.GOLD));
     }
 
     @Test
@@ -221,9 +223,26 @@ class RankProjectionTest {
                 .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, silver));
         // Diamond's own rule is met today, but you'd hold it only once Silver is reached.
         assertThat(stacked.get(Rank.DIAMOND))
-                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, silver));
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, silver, Rank.SILVER));
         assertThat(stacked.get(Rank.LEGEND))
-                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, silver));
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, silver, Rank.SILVER));
+    }
+
+    @Test
+    void anOwnMetRankNamesTheRankThatUnlocksIt() {
+        Map<Rank, OwnProjection> own = allReached();
+        own.put(Rank.SILVER, OwnProjection.inMonths(2));
+        own.put(Rank.PLATINUM, OwnProjection.inMonths(4));
+
+        Map<Rank, Projection> stacked = RankProjection.stack(own, TODAY);
+
+        // Gold's own rule is met: it comes with Silver. Diamond and Master come with Platinum.
+        assertThat(stacked.get(Rank.GOLD).unlocksWith()).isEqualTo(Rank.SILVER);
+        assertThat(stacked.get(Rank.DIAMOND).unlocksWith()).isEqualTo(Rank.PLATINUM);
+        assertThat(stacked.get(Rank.MASTER).unlocksWith()).isEqualTo(Rank.PLATINUM);
+        // A rank still working on its own number, or one already held, names nothing.
+        assertThat(stacked.get(Rank.PLATINUM).unlocksWith()).isNull();
+        assertThat(stacked.get(Rank.BRONZE).unlocksWith()).isNull();
     }
 
     @Test
@@ -235,9 +254,9 @@ class RankProjectionTest {
         Map<Rank, Projection> stacked = RankProjection.stack(own, TODAY);
 
         assertThat(stacked.get(Rank.GOLD))
-                .isEqualTo(new Projection(ProjectionOutcome.NO_PACE, null));
+                .isEqualTo(new Projection(ProjectionOutcome.NO_PACE, null, Rank.SILVER));
         assertThat(stacked.get(Rank.LEGEND))
-                .isEqualTo(new Projection(ProjectionOutcome.NO_PACE, null));
+                .isEqualTo(new Projection(ProjectionOutcome.NO_PACE, null, Rank.SILVER));
     }
 
     @Test
@@ -248,7 +267,7 @@ class RankProjectionTest {
         Map<Rank, Projection> stacked = RankProjection.stack(own, TODAY);
 
         assertThat(stacked.get(Rank.PLATINUM))
-                .isEqualTo(new Projection(ProjectionOutcome.UNKNOWN, null));
+                .isEqualTo(new Projection(ProjectionOutcome.UNKNOWN, null, Rank.GOLD));
     }
 
     @Test

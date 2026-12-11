@@ -106,6 +106,9 @@ public final class RankProjection {
         boolean unknownBelow = false;
         LocalDate latestBelow = null;
         boolean heldBelow = true;
+        // The highest rank so far still working on its own number: the one an own-met rank above
+        // it waits for.
+        Rank lastUnmet = null;
         for (Rank rank : Rank.values()) {
             OwnProjection mine = own.getOrDefault(rank, OwnProjection.unknown());
             switch (mine.outcome()) {
@@ -115,6 +118,8 @@ public final class RankProjection {
                         continue;
                     }
                     // Met on its own, but not held: it waits for the ranks below.
+                    result.put(rank, stacked(noPaceBelow, unknownBelow, latestBelow, lastUnmet));
+                    continue;
                 }
                 case NO_PACE -> noPaceBelow = true;
                 case UNKNOWN -> unknownBelow = true;
@@ -126,14 +131,20 @@ public final class RankProjection {
                 }
             }
             heldBelow = false;
-            if (noPaceBelow) {
-                result.put(rank, new Projection(ProjectionOutcome.NO_PACE, null));
-            } else if (unknownBelow) {
-                result.put(rank, new Projection(ProjectionOutcome.UNKNOWN, null));
-            } else {
-                result.put(rank, new Projection(ProjectionOutcome.PROJECTED, latestBelow));
-            }
+            lastUnmet = rank;
+            result.put(rank, stacked(noPaceBelow, unknownBelow, latestBelow, null));
         }
         return result;
+    }
+
+    private static Projection stacked(
+            boolean noPaceBelow, boolean unknownBelow, LocalDate latestBelow, Rank unlocksWith) {
+        if (noPaceBelow) {
+            return new Projection(ProjectionOutcome.NO_PACE, null, unlocksWith);
+        }
+        if (unknownBelow) {
+            return new Projection(ProjectionOutcome.UNKNOWN, null, unlocksWith);
+        }
+        return new Projection(ProjectionOutcome.PROJECTED, latestBelow, unlocksWith);
     }
 }

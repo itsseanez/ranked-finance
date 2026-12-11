@@ -291,7 +291,10 @@ public class RankPaceService {
             if (rank.compareTo(Rank.PLATINUM) >= 0
                     && projection.outcome() == ProjectionOutcome.PROJECTED
                     && projection.projectedOn().isBefore(floor)) {
-                stacked.put(rank, new Projection(ProjectionOutcome.PROJECTED, floor));
+                stacked.put(
+                        rank,
+                        new Projection(
+                                ProjectionOutcome.PROJECTED, floor, projection.unlocksWith()));
             }
         }
     }

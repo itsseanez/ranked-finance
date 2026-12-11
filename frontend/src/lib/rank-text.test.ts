@@ -159,7 +159,7 @@ describe("diamond to legend wording", () => {
       spendingMultiple: "1",
       target: "24000.00",
     });
-    expect(rankText.goal(r, "USD")).toBe("save a year of spending ($24,000)");
+    expect(rankText.goal(r, "USD")).toBe("save a year of expenses ($24,000)");
   });
 
   it("masterAsksForFiveYears", () => {
@@ -167,12 +167,12 @@ describe("diamond to legend wording", () => {
       spendingMultiple: "5",
       target: "120000.00",
     });
-    expect(rankText.goal(r, "USD")).toBe("save 5 years of spending ($120,000)");
+    expect(rankText.goal(r, "USD")).toBe("save 5 years of expenses ($120,000)");
   });
 
   it("legendAsksForTwentyFiveYears", () => {
     const r = rank("legend", "Legend", { spendingMultiple: "25" });
-    expect(rankText.goal(r, "USD")).toBe("save 25 years of spending");
+    expect(rankText.goal(r, "USD")).toBe("save 25 years of expenses");
   });
 
   it("anUnknownRankGoalFallsBackToItsName", () => {
@@ -335,12 +335,14 @@ describe("projection wording", () => {
   it("nearDatesShowTheDay", () => {
     const rank = projected("gold", "2027-01-20");
     expect(projectionPhrase(rank, today, zone)).toBe("around Jan 20");
-    expect(projectionText(rank, today, zone)).toBe("Around Jan 20");
+    expect(projectionText(rank, today, zone)).toBe(
+      "Around Jan 20 on current pace",
+    );
   });
 
   it("farDatesShowTheMonth", () => {
     const rank = projected("gold", "2027-06-29");
-    expect(projectionPhrase(rank, today, zone)).toBe("around June 2027");
+    expect(projectionPhrase(rank, today, zone)).toBe("around June, 2027");
   });
 
   it("ninetyDaysIsStillTheDay", () => {
@@ -348,7 +350,7 @@ describe("projection wording", () => {
       "around Mar 11",
     );
     expect(projectionPhrase(projected("gold", "2027-03-12"), today, zone)).toBe(
-      "around March 2027",
+      "around March, 2027",
     );
   });
 
@@ -359,7 +361,7 @@ describe("projection wording", () => {
       "around Mar 10",
     );
     expect(projectionPhrase(projected("gold", "2027-03-12"), early, zone)).toBe(
-      "around March 2027",
+      "around March, 2027",
     );
   });
 
@@ -371,6 +373,20 @@ describe("projection wording", () => {
     };
     expect(projectionText(rank, today, zone)).toBe("Not at your current pace");
     expect(projectionPhrase(rank, today, zone)).toBeNull();
+  });
+
+  it("aRankThatComesWithALowerOneSaysSo", () => {
+    const diamond: RankView = {
+      key: "diamond",
+      name: "Diamond",
+      projection: "projected",
+      projectedOn: "2027-06-11",
+      unlocksWith: "platinum",
+    };
+    const ladder: RankView[] = [{ key: "platinum", name: "Platinum" }, diamond];
+    expect(projectionText(diamond, today, zone, ladder)).toBe(
+      "Unlocks with Platinum",
+    );
   });
 
   it("unknownShowsNothing", () => {
@@ -388,7 +404,7 @@ describe("projection wording", () => {
     };
     const rank = projected("diamond", "2027-06-29");
     expect(projectionText(rank, today, zone, [rank, legend])).toBe(
-      "Around June 2027 · assumes about 5% a year after inflation",
+      "Around June, 2027 on current pace · assumes about 5% a year after inflation",
     );
     expect(
       projectionText(projected("gold", "2027-06-29"), today, zone),

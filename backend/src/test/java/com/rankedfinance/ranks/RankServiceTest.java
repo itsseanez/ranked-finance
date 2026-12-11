@@ -67,6 +67,28 @@ class RankServiceTest {
         return projections;
     }
 
+    @Test
+    void aRankThatComesWithALowerOneNamesIt() {
+        Map<Rank, Projection> projections = unknownProjections();
+        projections.put(
+                Rank.DIAMOND,
+                new Projection(ProjectionOutcome.PROJECTED, SINCE.plusMonths(6), Rank.PLATINUM));
+        RanksResponse response =
+                RankService.response(
+                        Optional.empty(),
+                        List.of(),
+                        List.of(),
+                        RankEvaluator.evaluate(
+                                RankFactsBuilder.aPersonWithNothing().build(), RULES),
+                        projections,
+                        RULES,
+                        "USD",
+                        Map.of());
+
+        assertThat(view(response, Rank.DIAMOND).unlocksWith()).isEqualTo("platinum");
+        assertThat(view(response, Rank.GOLD).unlocksWith()).isNull();
+    }
+
     private static RankView view(RanksResponse response, Rank rank) {
         return response.ladder().get(rank.ordinal());
     }

@@ -106,7 +106,7 @@ describe("what a rank asks for", () => {
       params: { spendingMultiple: "1", target: "24000.00" },
     };
     expect(text.ladder.describe(diamond, "USD")).toBe(
-      "A year of spending saved ($24,000)",
+      "A year of expenses saved ($24,000)",
     );
   });
 
@@ -117,7 +117,7 @@ describe("what a rank asks for", () => {
       params: { spendingMultiple: "25" },
     };
     expect(text.ladder.describe(legend, "USD")).toBe(
-      "Financial independence: 25 years of spending saved",
+      "Financial independence: 25 years of expenses saved",
     );
   });
 
@@ -128,7 +128,7 @@ describe("what a rank asks for", () => {
       params: { spendingMultiple: "5", target: "120000.00" },
     };
     expect(text.ladder.describe(master, "USD")).toBe(
-      "5 years of spending saved ($120,000)",
+      "5 years of expenses saved ($120,000)",
     );
   });
 
@@ -140,7 +140,7 @@ describe("what a rank asks for", () => {
       params: { spendingMonths: "3", target: "9000.00" },
     };
     expect(text.ladder.describe(gold, "USD")).toBe(
-      "3 months of spending in your emergency fund ($9,000)",
+      "3 months of expenses in your emergency fund ($9,000)",
     );
   });
 
@@ -152,7 +152,7 @@ describe("what a rank asks for", () => {
       params: { spendingMonths: "3", target: "9000.00" },
     };
     expect(text.ladder.describe(gold, "USD")).toBe(
-      "3 months of spending in your emergency fund",
+      "3 months of expenses in your emergency fund",
     );
   });
 

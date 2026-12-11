@@ -821,6 +821,7 @@ export interface components {
             projection?: string;
             /** Format: date */
             projectedOn?: string;
+            unlocksWith?: string;
         };
         RanksResponse: {
             rank?: string;

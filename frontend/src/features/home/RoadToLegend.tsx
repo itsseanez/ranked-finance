@@ -26,7 +26,7 @@ function barPercent(rank: RankView): number | null {
 
 /**
  * When the target rank would be reached, to follow its requirement line. After a requirement it
- * reads "around Jan 20 at your pace"; with no requirement (Platinum shows its parts instead) it is
+ * reads "around Jan 20 on current pace"; with no requirement (Platinum shows its parts instead) it is
  * the Ladder's sentence, "Around Jan 20". Diamond and up name the growth they assume, as the Ladder
  * does, and no pace says "Not at your current pace".
  */
@@ -37,7 +37,7 @@ function paceLine(
   timeZone: string,
   ladder: RankView[],
 ): string {
-  if (target.projection === "no_pace" || !requirement) {
+  if (target.projection === "no_pace" || target.unlocksWith || !requirement) {
     const sentence = text.ranks.projection(target, today, timeZone, ladder);
     if (!sentence) return "";
     return requirement ? `· ${sentence}` : sentence;

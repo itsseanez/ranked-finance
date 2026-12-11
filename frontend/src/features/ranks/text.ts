@@ -20,15 +20,15 @@ function describe(rank: RankView, currency: string): string {
     case "silver":
       return `No debt over ${plain(p.maxApr)}% APR`;
     case "gold":
-      return `${p.spendingMonths} months of spending in your emergency fund${amount}`;
+      return `${p.spendingMonths} months of expenses in your emergency fund${amount}`;
     case "platinum":
       return `Only a mortgage left, and ${percentOf(p.investedShare)}% of income invested`;
     case "diamond":
     case "master":
     case "grandmaster":
-      return `${years(p.spendingMultiple)} of spending saved${amount}`;
+      return `${years(p.spendingMultiple)} of expenses saved${amount}`;
     case "legend":
-      return `Financial independence: ${years(p.spendingMultiple).toLowerCase()} of spending saved${amount}`;
+      return `Financial independence: ${years(p.spendingMultiple).toLowerCase()} of expenses saved${amount}`;
     default:
       return rank.name ?? "";
   }

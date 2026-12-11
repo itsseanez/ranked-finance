@@ -20,7 +20,7 @@ const lockedReasons: Record<string, string> = {
   choose_emergency_fund: "Choose your emergency fund account",
   enter_apr: "Enter the APR on your debt",
   needs_spending_history:
-    "Needs more spending history to work out your monthly spending",
+    "Needs more history to work out your monthly expenses",
   needs_investing_history:
     "Needs a full month of transactions to measure investing",
   needs_income: "Needs income last month to measure investing",
@@ -66,14 +66,14 @@ export function goal(rank: RankView, currency: string): string {
     case "silver":
       return `pay off debt over ${plain(p.maxApr)}% APR`;
     case "gold":
-      return `grow your emergency fund to ${p.spendingMonths} months of spending${p.target ? ` (${money(p.target)})` : ""}`;
+      return `grow your emergency fund to ${p.spendingMonths} months of expenses${p.target ? ` (${money(p.target)})` : ""}`;
     case "platinum":
       return `pay off debt besides your mortgage and invest ${percentOf(p.investedShare)}% of your income`;
     case "diamond":
     case "master":
     case "grandmaster":
     case "legend":
-      return `save ${p.spendingMultiple === "1" ? "a year" : `${p.spendingMultiple} years`} of spending${p.target ? ` (${money(p.target)})` : ""}`;
+      return `save ${p.spendingMultiple === "1" ? "a year" : `${p.spendingMultiple} years`} of expenses${p.target ? ` (${money(p.target)})` : ""}`;
     default:
       return rank.name ?? "";
   }
@@ -180,7 +180,7 @@ function calendarDay(instant: Date, timeZone: string): number {
 
 /**
  * When a rank is projected to be reached, as a phrase for the middle of a sentence: "around Jan 20"
- * within 90 days, "around June 2027" beyond that. Null unless the server projected a date. "Today"
+ * within 90 days, "around June, 2027" beyond that. Null unless the server projected a date. "Today"
  * is the date in the user's time zone, and the server's date is a plain calendar day, so neither
  * moves with the browser's zone.
  */
@@ -193,18 +193,30 @@ export function projectionPhrase(
   const [y, m, d] = rank.projectedOn.split("-").map(Number);
   const on = Date.UTC(y, m - 1, d);
   const near = (on - calendarDay(today, timeZone)) / DAY_MS <= NEAR_DAYS;
-  const format = new Intl.DateTimeFormat(
-    undefined,
-    near
-      ? { month: "short", day: "numeric", timeZone: "UTC" }
-      : { month: "long", year: "numeric", timeZone: "UTC" },
-  );
-  return `around ${format.format(on)}`;
+  if (near) {
+    const day = new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+    return `around ${day.format(on)}`;
+  }
+  // "May, 2027": the month and year from Intl, joined with a comma.
+  const parts = new Intl.DateTimeFormat(undefined, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).formatToParts(on);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value;
+  return `around ${part("month")}, ${part("year")}`;
 }
 
+/** Follows a projected date: "Around May, 2027 on current pace". */
+export const onCurrentPace = "on current pace";
+
 /**
- * The projection line for a rank, starting a sentence: "Around April 2027", "Not at your current
- * pace", or null (reached, or too little history to say). Diamond and up add the growth they assume;
+ * The projection line for a rank, starting a sentence: "Around April, 2027 on current pace",
+ * "Unlocks with Platinum", "Not at your current pace", or null (reached, or too little history to say). Diamond and up add the growth they assume;
  * `ladder` supplies Legend's `annualGrowth`, which the other ranks don't carry.
  */
 export function projectionText(
@@ -213,11 +225,16 @@ export function projectionText(
   timeZone: string,
   ladder: RankView[] = [],
 ): string | null {
+  // A rank whose own rule is already met comes with a lower rank: name that rank, not a date.
+  if (rank.unlocksWith) {
+    const lower = ladder.find((r) => r.key === rank.unlocksWith);
+    return `Unlocks with ${lower?.name ?? capital(rank.unlocksWith)}`;
+  }
   if (rank.projection === "no_pace") return "Not at your current pace";
   const phrase = projectionPhrase(rank, today, timeZone);
   if (!phrase) return null;
   const note = growthNote(rank, ladder);
-  const sentence = capital(phrase);
+  const sentence = `${capital(phrase)} ${onCurrentPace}`;
   return note ? `${sentence} · ${note}` : sentence;
 }
 

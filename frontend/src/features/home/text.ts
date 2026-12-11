@@ -64,7 +64,7 @@ export const text = {
     projection: rankText.projectionText,
     projectionPhrase: rankText.projectionPhrase,
     growthNote: rankText.growthNote,
-    atYourPace: (phrase: string) => `${phrase} at your pace`,
+    atYourPace: (phrase: string) => `${phrase} on current pace`,
   },
   page: { title: "Home" },
   netWorth: {

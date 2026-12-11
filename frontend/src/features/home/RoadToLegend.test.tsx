@@ -103,7 +103,7 @@ describe("RoadToLegend", () => {
       }),
     });
 
-    expect(screen.queryByText(/at your pace/i)).toBeNull();
+    expect(screen.queryByText(/on current pace/i)).toBeNull();
     expect(screen.queryByText(/around/i)).toBeNull();
   });
 
@@ -130,7 +130,9 @@ describe("RoadToLegend", () => {
       }),
     });
 
-    expect(screen.getByText("Around Jan 20")).toBeInTheDocument();
+    expect(
+      screen.getByText("Around Jan 20 on current pace"),
+    ).toBeInTheDocument();
   });
 
   it("diamondInProgressNamesTheGrowthItAssumes", () => {
@@ -151,9 +153,9 @@ describe("RoadToLegend", () => {
       }),
     });
 
-    expect(screen.getByText(/around June 2027 at your pace/)).toHaveTextContent(
-      "assumes about 5% a year after inflation",
-    );
+    expect(
+      screen.getByText(/around June, 2027 on current pace/),
+    ).toHaveTextContent("assumes about 5% a year after inflation");
   });
 
   it("noPaceSaysSo", () => {

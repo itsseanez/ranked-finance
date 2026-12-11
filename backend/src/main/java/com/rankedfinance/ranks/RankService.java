@@ -162,7 +162,10 @@ public class RankService {
                             status.hintAccountId(),
                             rules.graceDays(rank),
                             projection.outcome().name().toLowerCase(Locale.ROOT),
-                            projection.projectedOn()));
+                            projection.projectedOn(),
+                            projection.unlocksWith() == null
+                                    ? null
+                                    : projection.unlocksWith().key()));
         }
 
         AtRiskView atRisk =
