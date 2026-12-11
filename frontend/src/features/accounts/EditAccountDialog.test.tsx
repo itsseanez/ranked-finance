@@ -101,6 +101,16 @@ describe("EditAccountDialog (rank switches)", () => {
     expect(bodies[0].taxTreatment).toBe("pre_tax");
   });
 
+  it("anUntouchedRothCheckboxSendsNoTaxTreatment", async () => {
+    renderDialog(
+      manual({ taxTreatment: "pre_tax", monthlyContribution: "100" }),
+    );
+    await userEvent.type(screen.getByLabelText(/Monthly contribution/), "5");
+    await save();
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).not.toHaveProperty("taxTreatment");
+  });
+
   it("onlyARetirementAccountHasTheRothCheckbox", () => {
     renderDialog(manual({ kind: "cash" }));
     expect(screen.queryByLabelText("Roth (after-tax)")).toBeNull();

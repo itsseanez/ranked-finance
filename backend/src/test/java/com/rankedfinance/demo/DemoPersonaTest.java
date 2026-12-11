@@ -230,14 +230,21 @@ class DemoPersonaTest {
         assertThat(data.transactions()).noneMatch(t -> t.accountKey().equals("k401"));
     }
 
-    /** 3 × the average spending of the three full months before {@code date}: Gold's target. */
+    /**
+     * 3 × the average monthly spending over the latest twelve complete months before {@code date}
+     * (fewer when the history is shorter): Gold's target.
+     */
     private static BigDecimal goldTarget(LocalDate date) {
         List<BigDecimal> months = new ArrayList<>();
-        for (int i = 1; i <= 3; i++) {
-            months.add(spendingByMonth.get(YearMonth.from(date).minusMonths(i)));
+        for (int i = 1; i <= 12; i++) {
+            BigDecimal spent = spendingByMonth.get(YearMonth.from(date).minusMonths(i));
+            if (spent != null) {
+                months.add(spent);
+            }
         }
-        months.sort(null);
-        return months.get(1).multiply(BigDecimal.valueOf(3));
+        BigDecimal total = months.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.divide(BigDecimal.valueOf(months.size()), 10, RoundingMode.HALF_UP)
+                .multiply(BigDecimal.valueOf(3));
     }
 
     @Test
