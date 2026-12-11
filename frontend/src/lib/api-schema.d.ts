@@ -411,7 +411,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["logo"];
+        get: operations["merchantLogo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -443,7 +443,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["logo_1"];
+        get: operations["logo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2057,7 +2057,7 @@ export interface operations {
             };
         };
     };
-    logo: {
+    merchantLogo: {
         parameters: {
             query?: never;
             header?: never;
@@ -2135,7 +2135,7 @@ export interface operations {
             };
         };
     };
-    logo_1: {
+    logo: {
         parameters: {
             query?: never;
             header?: never;
