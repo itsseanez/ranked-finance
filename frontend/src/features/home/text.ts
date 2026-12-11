@@ -71,7 +71,7 @@ export const text = {
   chart: {
     label: "Net worth over time",
     rangeGroup: "Time range",
-    ranges: { "30d": "30D", "1y": "1Y", all: "All" },
+    ranges: { "30d": "30D", ytd: "YTD", "1y": "1Y", all: "All" },
     scrubHint:
       "Use the left and right arrow keys to move through the chart, Home and End to jump to the ends.",
     derivedNote: "worked out from transactions",

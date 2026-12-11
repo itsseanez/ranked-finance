@@ -22,7 +22,7 @@ import type { HistoryRange, NetWorthPoint } from "@/features/home/api";
 import { text } from "@/features/home/text";
 import { formatDate, formatMoney } from "@/lib/money";
 
-const RANGES: HistoryRange[] = ["30d", "1y", "all"];
+const RANGES: HistoryRange[] = ["30d", "ytd", "1y", "all"];
 /** The plot's margin inside the chart box, on every side; touch scrubbing measures from it. */
 const CHART_INSET = 8;
 /** Theme tokens, so the line and dot follow dark mode (the line lightens, the dot ring is the card). */

@@ -18,7 +18,7 @@ export type NetWorthAccount = components["schemas"]["NetWorthAccount"];
 export type NetWorthPoint = components["schemas"]["NetWorthPoint"];
 type NetWorthHistory = components["schemas"]["NetWorthHistoryResponse"];
 
-export type HistoryRange = "30d" | "1y" | "all";
+export type HistoryRange = "30d" | "ytd" | "1y" | "all";
 
 /** The live total, this week's change, and the account groups. */
 export function useNetWorth() {
