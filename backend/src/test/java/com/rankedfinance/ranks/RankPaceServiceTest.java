@@ -270,7 +270,7 @@ class RankPaceServiceTest {
     @Test
     void investedBalancesGrowAtTheStoredRate() {
         // 100,000.00 invested and 9,000.00 in cash, neither adding anything. Only the invested part
-        // grows, at 5% a year: Master (180,000.00) in 132 months, Legend (900,000.00) in 538.
+        // grows, at 7% a year: Master (180,000.00) in 96 months, Legend (900,000.00) in 388.
         emergencyFund("2026-10-31", "9000.00", "2026-11-30", "9000.00");
         UUID brokerage = account(AccountKind.INVESTMENT);
         snapshot(brokerage, "2026-10-31", "100000.00");
@@ -286,9 +286,9 @@ class RankPaceServiceTest {
 
         assertThat(result.get(Rank.DIAMOND).outcome()).isEqualTo(ProjectionOutcome.REACHED);
         assertThat(result.get(Rank.MASTER))
-                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(132)));
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(96)));
         assertThat(result.get(Rank.LEGEND))
-                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(538)));
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(388)));
     }
 
     @Test

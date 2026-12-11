@@ -65,7 +65,7 @@ class RankRulesTest {
 
     @Test
     void theShippedGrowthRateLoads() {
-        assertThat(TestRankRules.shipped().annualGrowth()).isEqualByComparingTo("0.05");
+        assertThat(TestRankRules.shipped().annualGrowth()).isEqualByComparingTo("0.07");
     }
 
     /** At -100% a year or below, the monthly rate (1 + g)^(1/12) - 1 has no real answer. */
