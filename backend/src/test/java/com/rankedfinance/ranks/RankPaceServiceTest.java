@@ -20,6 +20,7 @@ import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -111,8 +112,26 @@ class RankPaceServiceTest {
         }
     }
 
+    /** The guard on the 500 ms rule: the balance read starts at the first of the month-ends. */
     @Test
     void readsOnlyTheWindow() {
+        RankPaceService.Window window = RankPaceService.window(TODAY);
+
+        assertThat(window.monthEnds())
+                .containsExactly(
+                        LocalDate.of(2026, 6, 30),
+                        LocalDate.of(2026, 7, 31),
+                        LocalDate.of(2026, 8, 31),
+                        LocalDate.of(2026, 9, 30),
+                        LocalDate.of(2026, 10, 31),
+                        LocalDate.of(2026, 11, 30));
+        assertThat(window.from()).isAfterOrEqualTo(TODAY.minusMonths(7));
+        assertThat(window.from()).isEqualTo(LocalDate.of(2026, 6, 30));
+        assertThat(window.to()).isEqualTo(TODAY);
+    }
+
+    @Test
+    void oldSnapshotsDontChangeThePace() {
         emergencyFund("2026-08-31", "2000.00", "2026-09-30", "3000.00");
         UUID fund = lastEmergencyFund;
         snapshot(fund, "2026-10-31", "4000.00");
@@ -270,6 +289,29 @@ class RankPaceServiceTest {
                 .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(132)));
         assertThat(result.get(Rank.LEGEND))
                 .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(538)));
+    }
+
+    @Test
+    void aDateBeforePlatinumsInvestingFloorIsRaisedToIt() {
+        LocalDate floor = LocalDate.of(2026, 12, 31);
+        Map<Rank, Projection> stacked = new EnumMap<>(Rank.class);
+        for (Rank rank : Rank.values()) {
+            stacked.put(rank, new Projection(ProjectionOutcome.REACHED, null));
+        }
+        stacked.put(Rank.PLATINUM, new Projection(ProjectionOutcome.PROJECTED, TODAY));
+        stacked.put(Rank.DIAMOND, new Projection(ProjectionOutcome.PROJECTED, TODAY.plusDays(5)));
+        stacked.put(Rank.MASTER, new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(2)));
+        stacked.put(Rank.GRANDMASTER, new Projection(ProjectionOutcome.NO_PACE, null));
+
+        RankPaceService.raiseToFloor(stacked, floor);
+
+        assertThat(stacked.get(Rank.PLATINUM).projectedOn()).isEqualTo(floor);
+        assertThat(stacked.get(Rank.DIAMOND))
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, floor));
+        // Already later, or not projected: unchanged.
+        assertThat(stacked.get(Rank.MASTER).projectedOn()).isEqualTo(TODAY.plusMonths(2));
+        assertThat(stacked.get(Rank.GRANDMASTER).outcome()).isEqualTo(ProjectionOutcome.NO_PACE);
+        assertThat(stacked.get(Rank.GOLD).outcome()).isEqualTo(ProjectionOutcome.REACHED);
     }
 
     // --- helpers ---

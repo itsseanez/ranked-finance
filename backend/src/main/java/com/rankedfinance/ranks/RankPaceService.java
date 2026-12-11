@@ -89,25 +89,25 @@ public class RankPaceService {
     public Map<Rank, Projection> project(
             UUID userId, RankFacts facts, RankResult result, LocalDate today) {
         RankRules rules = definitions.rules();
-        YearMonth lastMonth = YearMonth.from(today).minusMonths(1);
-        YearMonth firstMonth = lastMonth.minusMonths(WINDOW_MONTHS - 1L);
+        Window window = window(today);
 
         List<Account> all = accounts.findAll(userId);
         String homeCurrency = users.homeCurrency(userId);
         boolean residenceAnswered = LegendAssets.residenceAnswered(users.ownsNoHome(userId), all);
         // From the first month-end through today: never further back.
         Map<LocalDate, Map<UUID, BigDecimal>> byDay =
-                repository.balancesByDay(userId, firstMonth.atEndOfMonth(), today);
+                repository.balancesByDay(userId, window.from(), window.to());
 
         List<MonthEnd> monthEnds = new ArrayList<>();
-        for (YearMonth month = firstMonth; !month.isAfter(lastMonth); month = month.plusMonths(1)) {
-            LocalDate end = month.atEndOfMonth();
+        for (LocalDate end : window.monthEnds()) {
             CountedDay day =
                     RankFactsService.countedOn(
                             all, homeCurrency, byDay.getOrDefault(end, Map.of()), end, false);
             if (!day.balances().isEmpty()) {
                 monthEnds.add(
-                        new MonthEnd(month, RankFactsService.balances(day, residenceAnswered)));
+                        new MonthEnd(
+                                YearMonth.from(end),
+                                RankFactsService.balances(day, residenceAnswered)));
             }
         }
         CountedDay now =
@@ -118,12 +118,33 @@ public class RankPaceService {
                 new History(
                         monthEnds,
                         repository.investedByDay(
-                                userId,
-                                firstMonth.plusMonths(1).atDay(1),
-                                lastMonth.atEndOfMonth()),
+                                userId, window.from().plusDays(1), window.lastMonthEnd()),
                         repository.monthlyContributions(userId),
                         RankFactsService.balances(now, residenceAnswered).growingAssets());
         return project(facts, result, history, rules, today);
+    }
+
+    /**
+     * The days the pace reads: the last day of each of the {@value #WINDOW_MONTHS} complete months
+     * before {@code today}'s month, oldest first, and the balance range {@code from} the first of
+     * them {@code to} today. Pure; this is what keeps a request off full history.
+     */
+    record Window(LocalDate from, LocalDate to, List<LocalDate> monthEnds) {
+
+        LocalDate lastMonthEnd() {
+            return monthEnds.getLast();
+        }
+    }
+
+    static Window window(LocalDate today) {
+        YearMonth lastMonth = YearMonth.from(today).minusMonths(1);
+        List<LocalDate> monthEnds = new ArrayList<>();
+        for (YearMonth month = lastMonth.minusMonths(WINDOW_MONTHS - 1L);
+                !month.isAfter(lastMonth);
+                month = month.plusMonths(1)) {
+            monthEnds.add(month.atEndOfMonth());
+        }
+        return new Window(monthEnds.getFirst(), today, List.copyOf(monthEnds));
     }
 
     /** The same from what was read. Pure: no database and no clock. */
@@ -215,18 +236,25 @@ public class RankPaceService {
         Map<Rank, Projection> stacked = RankProjection.stack(own, today);
         // Platinum's investing part is a date, not a month count: no PROJECTED date from Platinum
         // up can come before it. This is stacking, applied to the one part months can't express.
-        investingFloor.ifPresent(
-                floor -> {
-                    for (Rank rank : Rank.values()) {
-                        Projection projection = stacked.get(rank);
-                        if (rank.compareTo(Rank.PLATINUM) >= 0
-                                && projection.outcome() == ProjectionOutcome.PROJECTED
-                                && projection.projectedOn().isBefore(floor)) {
-                            stacked.put(rank, new Projection(ProjectionOutcome.PROJECTED, floor));
-                        }
-                    }
-                });
+        investingFloor.ifPresent(floor -> raiseToFloor(stacked, floor));
         return stacked;
+    }
+
+    /**
+     * Moves every PROJECTED date from Platinum up that falls before {@code floor} onto it. In
+     * practice only Platinum itself lands there (its debt part already met): any rank above it with
+     * a positive month count is at least a month out, past the end of this month. Changes {@code
+     * stacked} in place.
+     */
+    static void raiseToFloor(Map<Rank, Projection> stacked, LocalDate floor) {
+        for (Rank rank : Rank.values()) {
+            Projection projection = stacked.get(rank);
+            if (rank.compareTo(Rank.PLATINUM) >= 0
+                    && projection.outcome() == ProjectionOutcome.PROJECTED
+                    && projection.projectedOn().isBefore(floor)) {
+                stacked.put(rank, new Projection(ProjectionOutcome.PROJECTED, floor));
+            }
+        }
     }
 
     /**
