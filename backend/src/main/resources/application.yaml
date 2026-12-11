@@ -56,6 +56,8 @@ app:
   rentcast:
     # Homes can be valued by address when this is set; otherwise the owner types a value. US addresses only.
     api-key: ${RENTCAST_API_KEY:} # never logged; sent to RentCast in a header only
+  merchant-logos:
+    allowed-hosts: ${MERCHANT_LOGO_HOSTS:plaid-merchant-logos.plaid.com} # comma-separated; logos are fetched only from these https hosts
   sync:
     # Runs queued sync jobs and the hourly catch-up (ADR 0020). Tests set it to false and call the worker themselves.
     worker-enabled: true
