@@ -105,7 +105,7 @@
   - Frontend: a retirement account shows the Roth checkbox, and checking it sends `taxTreatment: "roth"`. A cash account doesn't show it.
 - [ ] **Step 2: Run** the focused backend and frontend tests. Expected: FAIL.
 - [ ] **Step 3: Implement.** Run `npm run gen:api` against the running backend.
-- [ ] **Step 4: Run** `cd backend && ./mvnw test` and `cd frontend && npx vitest run && npx tsc --noEmit -p . && npm run format && npm run lint`. Expected: PASS.
+- [ ] **Step 4: Run** `cd backend && ./mvnw test` and `cd frontend && npx vitest run && npx tsc -b && npm run format && npm run lint`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(ranks): count pre-tax retirement money at 85% toward financial independence`
 
 ### Task 3: Payroll contributions count toward Platinum
