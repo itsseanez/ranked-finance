@@ -25,8 +25,10 @@ import com.rankedfinance.ranks.RankResult.Status;
 import com.rankedfinance.ranks.RankResult.Target;
 import java.math.BigDecimal;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -644,14 +646,31 @@ class RankEvaluatorTest {
     }
 
     @Test
-    void legendHintsAtUnlinkedRentalLoan() {
-        RankResult result = evaluate(aLegendPerson().rentalLoanUnlinked(true));
+    void legendHintsCarryTheAccount() {
+        UUID property = UUID.randomUUID();
+        UUID rental = UUID.randomUUID();
 
-        assertThat(result.statuses().get(Rank.LEGEND).hint()).isEqualTo("link_rental_loan");
-        result.statuses().entrySet().stream()
-                .filter(entry -> entry.getKey() != Rank.LEGEND)
-                .forEach(entry -> assertThat(entry.getValue().hint()).isNull());
-        assertThat(status(aLegendPerson(), Rank.LEGEND).hint()).isNull();
+        RankResult choose = evaluate(aLegendPerson().unchosenProperty(property));
+        assertThat(choose.statuses().get(Rank.LEGEND).hint()).isEqualTo("choose_primary_residence");
+        assertThat(choose.statuses().get(Rank.LEGEND).hintAccountId()).isEqualTo(property);
+
+        RankResult link = evaluate(aLegendPerson().unlinkedRental(rental));
+        assertThat(link.statuses().get(Rank.LEGEND).hint()).isEqualTo("link_rental_loan");
+        assertThat(link.statuses().get(Rank.LEGEND).hintAccountId()).isEqualTo(rental);
+
+        Status none = status(aLegendPerson(), Rank.LEGEND);
+        assertThat(none.hint()).isNull();
+        assertThat(none.hintAccountId()).isNull();
+
+        for (RankResult result : List.of(choose, link)) {
+            result.statuses().entrySet().stream()
+                    .filter(entry -> entry.getKey() != Rank.LEGEND)
+                    .forEach(
+                            entry -> {
+                                assertThat(entry.getValue().hint()).isNull();
+                                assertThat(entry.getValue().hintAccountId()).isNull();
+                            });
+        }
     }
 
     @Test

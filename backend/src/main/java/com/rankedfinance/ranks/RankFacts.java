@@ -25,10 +25,14 @@ import java.util.UUID;
  *     residence
  * @param investedAssetsAverage the mean of the daily invested-assets totals over Legend's window
  *     (the same as {@code investedAssets} when Legend reads only today)
- * @param rentalLoanUnlinked the {@code link_rental_loan} condition from {@link LegendAssets}: a
- *     rental with no linked loan while a mortgage is linked to no property. It is computed from
- *     that day's counted accounts for every day, but only today's value is shown to the user (as
- *     the Ladder's hint); a past day's value is never read.
+ * @param unchosenPropertyId the {@code choose_primary_residence} condition from {@link
+ *     LegendAssets#unchosenProperty}: the first counted property while the residence is unanswered,
+ *     or null
+ * @param unlinkedRentalId the {@code link_rental_loan} condition from {@link
+ *     LegendAssets#unlinkedRental}: the first counted rental with no linked loan while a mortgage
+ *     is linked to no property, or null. Both are computed from that day's counted accounts for
+ *     every day, but only today's values are shown to the user (as the Ladder's hint); a past day's
+ *     value is never read.
  */
 public record RankFacts(
         boolean hasCountedAccount,
@@ -43,7 +47,8 @@ public record RankFacts(
         BigDecimal netWorth,
         BigDecimal investedAssets,
         BigDecimal investedAssetsAverage,
-        boolean rentalLoanUnlinked) {
+        UUID unchosenPropertyId,
+        UUID unlinkedRentalId) {
 
     // A compact constructor runs before the fields are set, like a constructor body in a JS class.
     // List.copyOf makes the list read-only, so facts can't change after they're built.

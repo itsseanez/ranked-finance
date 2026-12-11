@@ -48,19 +48,18 @@ public class RankFactsService {
 
     /**
      * Everything a run of days reads, loaded once so a replay over years asks the database a fixed
-     * number of times, not once per day: the accounts (and whether one is the flagged residence),
-     * the rules, the monthly totals every day in the range can need, each day's balances (reaching
-     * back one Legend window before the first day), each day's income and money invested (reaching
-     * back one Platinum window), and which linked accounts are stale today. {@code
-     * investedAssetsByDay} is a cache filled lazily, so each day's total is added up once however
-     * many windows read it.
+     * number of times, not once per day: the accounts (and whether the residence is answered), the
+     * rules, the monthly totals every day in the range can need, each day's balances (reaching back
+     * one Legend window before the first day), each day's income and money invested (reaching back
+     * one Platinum window), and which linked accounts are stale today. {@code investedAssetsByDay}
+     * is a cache filled lazily, so each day's total is added up once however many windows read it.
      */
     record Context(
             UUID userId,
             LocalDate today,
             String homeCurrency,
             List<Account> accounts,
-            boolean residenceFlagged,
+            boolean residenceAnswered,
             RankRules rules,
             Optional<LocalDate> earliestTransaction,
             Map<YearMonth, List<MonthTotal>> monthlyTotals,
@@ -122,9 +121,9 @@ public class RankFactsService {
                 today,
                 users.homeCurrency(userId),
                 all,
-                // From every account, not one day's counted list: a sold residence, or a day
-                // before its first row, still leaves the rentals counting.
-                LegendAssets.residenceFlagged(all),
+                // From the user's answer and every account, not one day's counted list: a sold
+                // residence, or a day before its first row, still leaves the rentals counting.
+                LegendAssets.residenceAnswered(users.ownsNoHome(userId), all),
                 rules,
                 repository.earliestTransaction(userId),
                 monthlyTotals.forMonths(userId, firstMonth, lastMonth),
@@ -177,7 +176,7 @@ public class RankFactsService {
         boolean isToday = date.equals(context.today());
         CountedDay day = countedOn(context, date);
         Set<UUID> countsTowardLegend =
-                LegendAssets.counting(context.residenceFlagged(), day.accounts());
+                LegendAssets.counting(context.residenceAnswered(), day.accounts());
 
         boolean hasEmergencyFundAccount = false;
         BigDecimal emergencyFund = zero();
@@ -217,7 +216,7 @@ public class RankFactsService {
             }
         }
         BigDecimal investedAssets =
-                LegendAssets.total(context.residenceFlagged(), day.accounts(), day.balances());
+                LegendAssets.total(context.residenceAnswered(), day.accounts(), day.balances());
 
         List<YearMonth> months =
                 SpendingMonths.eligible(
@@ -238,7 +237,10 @@ public class RankFactsService {
                 netWorth,
                 investedAssets,
                 investedAssetsAverage(context, date, investedAssets),
-                LegendAssets.rentalLoanUnlinked(context.residenceFlagged(), day.accounts()));
+                LegendAssets.unchosenProperty(context.residenceAnswered(), day.accounts())
+                        .orElse(null),
+                LegendAssets.unlinkedRental(context.residenceAnswered(), day.accounts())
+                        .orElse(null));
     }
 
     /**
@@ -321,7 +323,7 @@ public class RankFactsService {
                             }
                             return Optional.of(
                                     LegendAssets.total(
-                                            context.residenceFlagged(),
+                                            context.residenceAnswered(),
                                             day.accounts(),
                                             day.balances()));
                         });

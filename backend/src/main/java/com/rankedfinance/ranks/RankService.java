@@ -115,6 +115,7 @@ public class RankService {
                             progress(status.progress(), status.met()),
                             status.lockedReason(),
                             status.hint(),
+                            status.hintAccountId(),
                             rules.graceDays(rank)));
         }
 

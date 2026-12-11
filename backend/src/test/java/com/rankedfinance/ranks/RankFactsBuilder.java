@@ -34,7 +34,8 @@ final class RankFactsBuilder {
     private BigDecimal investedAssets = d("0.00");
     // Null means "the same as investedAssets", the way Legend reads it when it looks only at today.
     private BigDecimal investedAssetsAverage;
-    private boolean rentalLoanUnlinked;
+    private UUID unchosenPropertyId;
+    private UUID unlinkedRentalId;
 
     private RankFactsBuilder() {}
 
@@ -102,7 +103,8 @@ final class RankFactsBuilder {
                 facts.investedAssetsAverage().compareTo(facts.investedAssets()) == 0
                         ? null
                         : facts.investedAssetsAverage();
-        builder.rentalLoanUnlinked = facts.rentalLoanUnlinked();
+        builder.unchosenPropertyId = facts.unchosenPropertyId();
+        builder.unlinkedRentalId = facts.unlinkedRentalId();
         return builder;
     }
 
@@ -245,8 +247,13 @@ final class RankFactsBuilder {
         return this;
     }
 
-    RankFactsBuilder rentalLoanUnlinked(boolean unlinked) {
-        this.rentalLoanUnlinked = unlinked;
+    RankFactsBuilder unchosenProperty(UUID propertyId) {
+        this.unchosenPropertyId = propertyId;
+        return this;
+    }
+
+    RankFactsBuilder unlinkedRental(UUID rentalId) {
+        this.unlinkedRentalId = rentalId;
         return this;
     }
 
@@ -264,7 +271,8 @@ final class RankFactsBuilder {
                 netWorth,
                 investedAssets,
                 investedAssetsAverage == null ? investedAssets : investedAssetsAverage,
-                rentalLoanUnlinked);
+                unchosenPropertyId,
+                unlinkedRentalId);
     }
 
     private static BigDecimal d(String value) {

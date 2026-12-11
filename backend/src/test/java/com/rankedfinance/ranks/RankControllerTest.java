@@ -82,7 +82,21 @@ class RankControllerTest {
                 .andExpect(jsonPath("$.ladder[1].lockedReason").value("choose_emergency_fund"))
                 .andExpect(jsonPath("$.ladder[2].state").value("locked"))
                 .andExpect(jsonPath("$.ladder[8].key").value("legend"))
-                .andExpect(jsonPath("$.ladder[8].hint").value((Object) null));
+                .andExpect(jsonPath("$.ladder[8].hint").value((Object) null))
+                .andExpect(jsonPath("$.ladder[8].hintAccountId").value((Object) null));
+    }
+
+    // One property and no residence answer: Legend asks which property is home and names it.
+    @Test
+    void legendAsksWhichPropertyIsHome() throws Exception {
+        UUID home = property("Home");
+        accounts.upsertSnapshot(ownerId, home, LocalDate.now(), new BigDecimal("500000.00"));
+
+        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ladder[8].hint").value("choose_primary_residence"))
+                .andExpect(jsonPath("$.ladder[8].hintAccountId").value(home.toString()))
+                .andExpect(jsonPath("$.ladder[7].hintAccountId").value((Object) null));
     }
 
     // A flagged home, a rental with no loan, and a mortgage linked to nothing: Legend asks the
@@ -113,6 +127,7 @@ class RankControllerTest {
         mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ladder[8].hint").value("link_rental_loan"))
+                .andExpect(jsonPath("$.ladder[8].hintAccountId").value(rental.toString()))
                 .andExpect(jsonPath("$.ladder[7].hint").value((Object) null));
     }
 

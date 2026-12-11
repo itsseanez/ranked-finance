@@ -40,6 +40,7 @@ public final class RankEvaluator {
     static final String NEEDS_SPENDING_HISTORY = "needs_spending_history";
     static final String NEEDS_INCOME = "needs_income";
     static final String RECONNECT_ACCOUNT = "reconnect_account";
+    static final String CHOOSE_PRIMARY_RESIDENCE = "choose_primary_residence";
     static final String LINK_RENTAL_LOAN = "link_rental_loan";
     static final String NEEDS_INVESTING_HISTORY = "needs_investing_history";
 
@@ -248,7 +249,13 @@ public final class RankEvaluator {
 
     private static Status legend(RankFacts facts, RankRules rules) {
         Status status = legendStatus(facts, rules);
-        return facts.rentalLoanUnlinked() ? status.withHint(LINK_RENTAL_LOAN) : status;
+        if (facts.unchosenPropertyId() != null) {
+            return status.withHint(CHOOSE_PRIMARY_RESIDENCE, facts.unchosenPropertyId());
+        }
+        if (facts.unlinkedRentalId() != null) {
+            return status.withHint(LINK_RENTAL_LOAN, facts.unlinkedRentalId());
+        }
+        return status;
     }
 
     private static Status legendStatus(RankFacts facts, RankRules rules) {

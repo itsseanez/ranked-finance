@@ -489,9 +489,49 @@ class RankFactsServiceTest {
         RankFacts early = facts.factsFor(owner, TODAY.minusDays(20));
 
         assertThat(early.investedAssets()).isEqualByComparingTo("101000.00");
-        assertThat(early.rentalLoanUnlinked()).isFalse();
+        assertThat(early.unchosenPropertyId()).isNull();
+        assertThat(early.unlinkedRentalId()).isNull();
         assertThat(facts.factsFor(owner, TODAY).investedAssetsAverage())
                 .isEqualByComparingTo("101000.00");
+    }
+
+    // "I don't own my home" answers the residence question, so every property is a rental and its
+    // equity counts.
+    @Test
+    void ownsNoHomeMakesARentalCount() {
+        UUID rental = property("Rental");
+        UUID loan = debt(DebtType.MORTGAGE, "3.000", TODAY, "300000.00");
+        accounts.setLinkedLoan(owner, rental, loan);
+        snapshot(rental, TODAY, "400000.00");
+        account(AccountKind.INVESTMENT, TODAY, "1000.00");
+
+        RankFacts unanswered = facts.factsFor(owner, TODAY);
+        assertThat(unanswered.investedAssets()).isEqualByComparingTo("1000.00");
+        assertThat(unanswered.unchosenPropertyId()).isEqualTo(rental);
+
+        users.setOwnsNoHome(owner, true);
+        RankFacts today = facts.factsFor(owner, TODAY);
+
+        assertThat(today.investedAssets()).isEqualByComparingTo("101000.00");
+        assertThat(today.unchosenPropertyId()).isNull();
+        assertThat(today.unlinkedRentalId()).isNull();
+    }
+
+    // A flagged home, a rental with no loan, and a mortgage linked to nothing: the fact names the
+    // rental.
+    @Test
+    void unlinkedRentalNamesTheRental() {
+        UUID home = property("Home");
+        UUID rental = property("Rental");
+        debt(DebtType.MORTGAGE, "3.000", TODAY, "300000.00");
+        snapshot(home, TODAY, "500000.00");
+        snapshot(rental, TODAY, "400000.00");
+        accounts.setPrimaryResidence(owner, home, true);
+
+        RankFacts today = facts.factsFor(owner, TODAY);
+
+        assertThat(today.unchosenPropertyId()).isNull();
+        assertThat(today.unlinkedRentalId()).isEqualTo(rental);
     }
 
     private UUID property(String name) {
