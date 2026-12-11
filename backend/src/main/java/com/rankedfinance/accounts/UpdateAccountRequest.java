@@ -22,4 +22,5 @@ public record UpdateAccountRequest(
         String debtType,
         Boolean paysInFull,
         Boolean emergencyFund,
+        Boolean primaryResidence,
         String monthlyContribution) {}

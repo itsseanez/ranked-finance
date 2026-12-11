@@ -434,6 +434,21 @@ class AccountRepositoryTest {
         assertThat(debtTypeOf(id)).isNull();
     }
 
+    @Test
+    void kindChangeClearsPrimaryResidence() {
+        UUID home = accounts.insertManual(owner, manual("Home", AccountKind.PROPERTY));
+        accounts.setPrimaryResidence(owner, home, true);
+
+        accounts.setKindByOwner(owner, home, AccountKind.OTHER_ASSET);
+
+        assertThat(
+                        jdbc.sql("select primary_residence from accounts where id = :id")
+                                .param("id", home)
+                                .query(Boolean.class)
+                                .single())
+                .isFalse();
+    }
+
     // The V16 backfill runs against rows written before the "a debt has a type" check existed. The
     // real table has that check now (and the app's role can't drop it), so the test copies the
     // table's columns without its checks into a temporary table, writes such rows there, and runs

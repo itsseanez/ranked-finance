@@ -25,6 +25,7 @@ public final class AccountBuilder {
     private DebtType debtType = null;
     private boolean paysInFull = false;
     private boolean emergencyFund = false;
+    private boolean primaryResidence = false;
     private BigDecimal monthlyContribution = null;
     private BigDecimal lastStatementBalance = null;
     private BigDecimal lastPaymentAmount = null;
@@ -130,6 +131,11 @@ public final class AccountBuilder {
         return this;
     }
 
+    public AccountBuilder primaryResidence(boolean v) {
+        primaryResidence = v;
+        return this;
+    }
+
     public AccountBuilder monthlyContribution(String v) {
         monthlyContribution = new BigDecimal(v);
         return this;
@@ -177,6 +183,7 @@ public final class AccountBuilder {
                 kind == AccountKind.DEBT && debtType == null ? DebtType.OTHER : debtType,
                 paysInFull,
                 emergencyFund,
+                primaryResidence,
                 monthlyContribution,
                 lastStatementBalance,
                 lastPaymentAmount,

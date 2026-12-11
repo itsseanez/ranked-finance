@@ -216,6 +216,36 @@ class AccountControllerTest {
     }
 
     @Test
+    void settingPrimaryResidenceClearsTheOther() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        UUID b = create("House B", "property", "200000");
+
+        send(patch("/api/v1/accounts/" + a), "{\"primaryResidence\":true}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryResidence").value(true));
+        send(patch("/api/v1/accounts/" + b), "{\"primaryResidence\":true}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryResidence").value(true));
+
+        mvc.perform(get("/api/v1/accounts/" + a).with(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryResidence").value(false));
+    }
+
+    @Test
+    void primaryResidenceOnlyForProperty() throws Exception {
+        UUID cash = create("Savings", "cash", "100");
+
+        send(patch("/api/v1/accounts/" + cash), "{\"primaryResidence\":true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("primaryResidence"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("Only a property can be your primary residence."));
+    }
+
+    @Test
     void paysInFullOnlyOnCards() throws Exception {
         UUID card = createDebt("Card", "card");
         UUID mortgage = createDebt("Home loan", "mortgage");

@@ -309,6 +309,7 @@ public class AccountService {
         if (r.debtType() == null
                 && r.paysInFull() == null
                 && r.emergencyFund() == null
+                && r.primaryResidence() == null
                 && r.monthlyContribution() == null) {
             return;
         }
@@ -334,6 +335,10 @@ public class AccountService {
             throw ApiException.invalidField(
                     "emergencyFund", "Only a cash account can be your emergency fund.");
         }
+        if (Boolean.TRUE.equals(r.primaryResidence()) && a.kind() != AccountKind.PROPERTY) {
+            throw ApiException.invalidField(
+                    "primaryResidence", "Only a property can be your primary residence.");
+        }
         BigDecimal contribution = a.monthlyContribution();
         if (r.monthlyContribution() != null) {
             if (!INVESTING_KINDS.contains(a.kind())) {
@@ -348,6 +353,9 @@ public class AccountService {
             }
         }
         accounts.setFacts(userId, id, debtType, paysInFull, emergencyFund, contribution);
+        if (r.primaryResidence() != null) {
+            accounts.setPrimaryResidence(userId, id, r.primaryResidence());
+        }
     }
 
     /**
@@ -483,6 +491,7 @@ public class AccountService {
                 a.debtType() == null ? null : lower(a.debtType()),
                 a.paysInFull(),
                 a.emergencyFund(),
+                a.primaryResidence(),
                 money(a.monthlyContribution()));
     }
 

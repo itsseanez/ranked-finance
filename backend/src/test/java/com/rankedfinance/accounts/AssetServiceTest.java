@@ -385,7 +385,7 @@ class AssetServiceTest {
                         r.id(),
                         new UpdateAccountRequest(
                                 null, null, null, null, null, null, null, null, loan, null, null,
-                                null, null));
+                                null, null, null));
 
         assertThat(after.linkedLoanId()).isEqualTo(loan);
         assertValidationFailed(
@@ -395,7 +395,7 @@ class AssetServiceTest {
                                 loan,
                                 new UpdateAccountRequest(
                                         null, null, null, null, null, null, null, null, loan, null,
-                                        null, null, null)));
+                                        null, null, null, null)));
     }
 
     @Test
@@ -467,7 +467,7 @@ class AssetServiceTest {
                 r.id(),
                 new UpdateAccountRequest(
                         null, null, null, null, null, null, null, null, loan, null, null, null,
-                        null));
+                        null, null));
 
         assertThat(debtTypeOf(loan)).isEqualTo("mortgage");
     }

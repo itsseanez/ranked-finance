@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Every method takes the user id first and scopes its SQL to it. */
 @Repository
@@ -33,6 +34,7 @@ public class AccountRepository {
                    a.possible_duplicate_of, dup.name as possible_duplicate_name,
                    a.address, a.valuation_source, a.value_low, a.value_high, a.valued_on,
                    a.linked_loan_id, a.debt_type, a.pays_in_full, a.emergency_fund,
+                   a.primary_residence,
                    a.monthly_contribution, a.last_statement_balance, a.last_payment_amount,
                    a.last_statement_interest,
                    latest.balance,
@@ -101,6 +103,7 @@ public class AccountRepository {
                                 : fromDb(DebtType.class, rs.getString("debt_type")),
                         rs.getBoolean("pays_in_full"),
                         rs.getBoolean("emergency_fund"),
+                        rs.getBoolean("primary_residence"),
                         rs.getBigDecimal("monthly_contribution"),
                         rs.getBigDecimal("last_statement_balance"),
                         rs.getBigDecimal("last_payment_amount"),
@@ -129,6 +132,8 @@ public class AccountRepository {
                              then coalesce(debt_type, :mappedDebtType) end,
             pays_in_full = pays_in_full and coalesce(cast(:kind as text), kind) = 'debt',
             emergency_fund = emergency_fund and coalesce(cast(:kind as text), kind) = 'cash',
+            primary_residence = primary_residence
+                and coalesce(cast(:kind as text), kind) = 'property',
             monthly_contribution = case
                 when coalesce(cast(:kind as text), kind) in ('investment', 'retirement', 'hsa')
                 then monthly_contribution end
@@ -644,6 +649,36 @@ public class AccountRepository {
                 .param("paysInFull", paysInFull)
                 .param("emergencyFund", emergencyFund)
                 .param("monthlyContribution", monthlyContribution)
+                .update();
+    }
+
+    /**
+     * Makes this property the owner's primary residence (or, with false, clears it). The owner's
+     * other flags clear first, in the same transaction, so the one-per-owner unique index never
+     * trips. The service has already checked the account is a property.
+     */
+    @Transactional
+    public void setPrimaryResidence(UUID userId, UUID id, boolean value) {
+        if (value) {
+            jdbcClient
+                    .sql(
+                            """
+                            update accounts set primary_residence = false
+                            where user_id = :userId and primary_residence and id <> :id
+                            """)
+                    .param("id", id)
+                    .param("userId", userId)
+                    .update();
+        }
+        jdbcClient
+                .sql(
+                        """
+                        update accounts set primary_residence = :value
+                        where id = :id and user_id = :userId
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("value", value)
                 .update();
     }
 
