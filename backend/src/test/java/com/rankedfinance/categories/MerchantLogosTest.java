@@ -56,6 +56,7 @@ class MerchantLogosTest {
     static class FakeDownloader extends LogoDownloader {
         final List<String> fetched = new ArrayList<>();
         Optional<byte[]> response = Optional.empty();
+        String throwOn;
 
         FakeDownloader() {
             super(new MerchantLogoProperties(List.of()));
@@ -64,6 +65,9 @@ class MerchantLogosTest {
         @Override
         public Optional<byte[]> fetch(String url) {
             fetched.add(url);
+            if (url.equals(throwOn)) {
+                throw new IllegalStateException("boom");
+            }
             return response;
         }
     }
@@ -94,6 +98,7 @@ class MerchantLogosTest {
         TestDatabase.deleteAllRows(jdbc);
         owner = TestOwner.create(users);
         downloader.fetched.clear();
+        downloader.throwOn = null;
         downloader.response = Optional.of(png(4, 4));
     }
 
@@ -229,5 +234,18 @@ class MerchantLogosTest {
         Row row = row("KROGER");
         assertThat(row.hasImage()).isTrue();
         assertThat(row.color()).isEqualTo("#cc0000");
+    }
+
+    @Test
+    void oneFailingMerchantDoesNotStopTheRest() {
+        downloader.throwOn = "https://logo.test/a.png";
+
+        service.store(
+                owner,
+                List.of(
+                        offer("Kroger", "https://logo.test/a.png"),
+                        offer("Target", "https://logo.test/b.png")));
+
+        assertThat(row("TARGET").hasImage()).isTrue();
     }
 }
