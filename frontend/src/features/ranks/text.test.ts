@@ -99,14 +99,14 @@ describe("tone", () => {
 });
 
 describe("what a rank asks for", () => {
-  it("diamondDescribesAssetsYouCouldLiveOff", () => {
+  it("diamondDescribesAYearOfSpendingSaved", () => {
     const diamond: RankView = {
       key: "diamond",
       name: "Diamond",
       params: { spendingMultiple: "1", target: "24000.00" },
     };
     expect(text.ladder.describe(diamond, "USD")).toBe(
-      "Assets you could live off: a year of your spending (about $24,000)",
+      "A year of spending saved ($24,000)",
     );
   });
 
@@ -117,7 +117,7 @@ describe("what a rank asks for", () => {
       params: { spendingMultiple: "25" },
     };
     expect(text.ladder.describe(legend, "USD")).toBe(
-      "Financial independence: assets you could live off: 25 years of your spending",
+      "Financial independence: 25 years of spending saved",
     );
   });
 
@@ -128,7 +128,31 @@ describe("what a rank asks for", () => {
       params: { spendingMultiple: "5", target: "120000.00" },
     };
     expect(text.ladder.describe(master, "USD")).toBe(
-      "Assets you could live off: 5 years of your spending (about $120,000)",
+      "5 years of spending saved ($120,000)",
+    );
+  });
+
+  it("aRankWithoutLiveProgressShowsItsTarget", () => {
+    const gold: RankView = {
+      key: "gold",
+      name: "Gold",
+      state: "next",
+      params: { spendingMonths: "3", target: "9000.00" },
+    };
+    expect(text.ladder.describe(gold, "USD")).toBe(
+      "3 months of spending in your emergency fund ($9,000)",
+    );
+  });
+
+  it("theInProgressRankLeavesTheAmountToItsProgressLine", () => {
+    const gold: RankView = {
+      key: "gold",
+      name: "Gold",
+      state: "in_progress",
+      params: { spendingMonths: "3", target: "9000.00" },
+    };
+    expect(text.ladder.describe(gold, "USD")).toBe(
+      "3 months of spending in your emergency fund",
     );
   });
 

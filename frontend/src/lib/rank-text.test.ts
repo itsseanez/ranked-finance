@@ -154,9 +154,7 @@ describe("diamond to legend wording", () => {
       spendingMultiple: "1",
       target: "24000.00",
     });
-    expect(rankText.goal(r, "USD")).toBe(
-      "invest a year of your spending ($24,000)",
-    );
+    expect(rankText.goal(r, "USD")).toBe("save a year of spending ($24,000)");
   });
 
   it("masterAsksForFiveYears", () => {
@@ -164,14 +162,12 @@ describe("diamond to legend wording", () => {
       spendingMultiple: "5",
       target: "120000.00",
     });
-    expect(rankText.goal(r, "USD")).toBe(
-      "invest 5 years of your spending ($120,000)",
-    );
+    expect(rankText.goal(r, "USD")).toBe("save 5 years of spending ($120,000)");
   });
 
   it("legendAsksForTwentyFiveYears", () => {
     const r = rank("legend", "Legend", { spendingMultiple: "25" });
-    expect(rankText.goal(r, "USD")).toBe("invest 25 years of your spending");
+    expect(rankText.goal(r, "USD")).toBe("save 25 years of spending");
   });
 
   it("anUnknownRankGoalFallsBackToItsName", () => {

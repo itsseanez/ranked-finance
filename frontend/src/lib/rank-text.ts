@@ -62,18 +62,18 @@ export function goal(rank: RankView, currency: string): string {
     case "iron":
       return "add your first account";
     case "bronze":
-      return `put ${money(p.emergencyFund)} in your emergency fund`;
+      return `save ${money(p.emergencyFund)} in your emergency fund`;
     case "silver":
-      return `pay off debts over ${plain(p.maxApr)}%`;
+      return `pay off debt over ${plain(p.maxApr)}% APR`;
     case "gold":
-      return `build your emergency fund to ${p.spendingMonths} months of spending${p.target ? ` (${money(p.target)})` : ""}`;
+      return `grow your emergency fund to ${p.spendingMonths} months of spending${p.target ? ` (${money(p.target)})` : ""}`;
     case "platinum":
-      return `clear or cover your low-rate debt and invest ${percentOf(p.investedShare)}% of your income`;
+      return `pay off debt besides your mortgage and invest ${percentOf(p.investedShare)}% of your income`;
     case "diamond":
     case "master":
     case "grandmaster":
     case "legend":
-      return `invest ${p.spendingMultiple === "1" ? "a year" : `${p.spendingMultiple} years`} of your spending${p.target ? ` (${money(p.target)})` : ""}`;
+      return `save ${p.spendingMultiple === "1" ? "a year" : `${p.spendingMultiple} years`} of spending${p.target ? ` (${money(p.target)})` : ""}`;
     default:
       return rank.name ?? "";
   }
