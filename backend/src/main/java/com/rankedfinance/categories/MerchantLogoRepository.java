@@ -20,16 +20,19 @@ public class MerchantLogoRepository {
         this.jdbc = jdbc;
     }
 
-    /** When each of these merchants was last tried (a failed try counts), by merchant key. */
-    public Map<String, Instant> attempts(UUID userId, Collection<String> merchantKeys) {
-        Map<String, Instant> result = new HashMap<>();
+    /** A merchant's last try (a failed try counts) and whether an image is stored for it. */
+    public record Attempt(Instant attemptedAt, boolean hasImage) {}
+
+    /** The last try of each of these merchants that has a row, by merchant key. */
+    public Map<String, Attempt> attempts(UUID userId, Collection<String> merchantKeys) {
+        Map<String, Attempt> result = new HashMap<>();
         if (merchantKeys.isEmpty()) {
             return result;
         }
         // "= any(:keys)" is Postgres's way of binding a whole list as one parameter.
         jdbc.sql(
                         """
-                        select merchant_key, attempted_at
+                        select merchant_key, attempted_at, image is not null as has_image
                         from merchant_logos
                         where user_id = :userId and merchant_key = any(:keys)
                         """)
@@ -39,7 +42,9 @@ public class MerchantLogoRepository {
                         rs -> {
                             result.put(
                                     rs.getString("merchant_key"),
-                                    rs.getTimestamp("attempted_at").toInstant());
+                                    new Attempt(
+                                            rs.getTimestamp("attempted_at").toInstant(),
+                                            rs.getBoolean("has_image")));
                         });
         return result;
     }
@@ -57,8 +62,8 @@ public class MerchantLogoRepository {
                             (id, user_id, merchant_key, image, tile_color, attempted_at)
                         values (:id, :userId, :key, :image, :color, :at)
                         on conflict (user_id, merchant_key) do update
-                        set image = excluded.image,
-                            tile_color = excluded.tile_color,
+                        set image = coalesce(excluded.image, merchant_logos.image),
+                            tile_color = coalesce(excluded.tile_color, merchant_logos.tile_color),
                             attempted_at = excluded.attempted_at
                         """)
                 .param("id", UUID.randomUUID())

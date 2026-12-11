@@ -15,6 +15,7 @@ import java.util.UUID;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -70,13 +71,18 @@ public class MerchantLogos {
             return;
         }
         Instant now = clock.instant();
-        Map<String, Instant> attempts =
+        Map<String, MerchantLogoRepository.Attempt> attempts =
                 newTransaction.execute(status -> logos.attempts(userId, urlByKey.keySet()));
         int started = 0;
         for (Map.Entry<String, String> entry : urlByKey.entrySet()) {
-            Instant last = attempts.get(entry.getKey());
-            if (last != null && last.isAfter(now.minus(RETRY_AFTER))) {
+            MerchantLogoRepository.Attempt last = attempts.get(entry.getKey());
+            // A stored logo is fetched once and never again; only a failure is retried.
+            if (last != null
+                    && (last.hasImage() || last.attemptedAt().isAfter(now.minus(RETRY_AFTER)))) {
                 continue;
+            }
+            if (Thread.currentThread().isInterrupted()) {
+                return; // shutting down: leave the rest untried, not failed
             }
             if (started++ >= MAX_PER_EVENT) {
                 break;
@@ -92,6 +98,9 @@ public class MerchantLogos {
 
     private void saveOne(UUID userId, String key, String url, Instant now) {
         Optional<byte[]> bytes = downloader.fetch(url);
+        if (Thread.currentThread().isInterrupted()) {
+            return; // the fetch was cut short by shutdown, which says nothing about the merchant
+        }
         BufferedImage image = bytes.map(MerchantLogos::decode).orElse(null);
         String color = image == null ? null : LogoTileColor.of(image).orElse(null);
         byte[] stored = image == null ? null : bytes.get();
@@ -100,10 +109,11 @@ public class MerchantLogos {
 
     /** The decoded image, or null when it isn't a readable image or is too large to decode. */
     private static BufferedImage decode(byte[] bytes) {
+        // The memory-cache stream never writes a temp file, unlike ImageIO.createImageInputStream.
         try (ImageInputStream in =
-                ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+                new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
             var readers = ImageIO.getImageReadersByFormatName("png");
-            if (in == null || !readers.hasNext()) {
+            if (!readers.hasNext()) {
                 return null;
             }
             ImageReader reader = readers.next();

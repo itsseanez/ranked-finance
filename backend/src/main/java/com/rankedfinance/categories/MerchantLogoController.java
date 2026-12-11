@@ -28,7 +28,7 @@ class MerchantLogoController {
 
     /** The image for an img tag. The browser may keep it for a day; it is private to the owner. */
     @GetMapping("/{id}")
-    ResponseEntity<byte[]> logo(CurrentUser user, @PathVariable UUID id) {
+    ResponseEntity<byte[]> merchantLogo(CurrentUser user, @PathVariable UUID id) {
         byte[] image =
                 logos.image(user.id(), id)
                         .orElseThrow(

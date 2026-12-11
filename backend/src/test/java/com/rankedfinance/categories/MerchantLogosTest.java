@@ -57,6 +57,7 @@ class MerchantLogosTest {
         final List<String> fetched = new ArrayList<>();
         Optional<byte[]> response = Optional.empty();
         String throwOn;
+        String interruptOn;
 
         FakeDownloader() {
             super(new MerchantLogoProperties(List.of()));
@@ -67,6 +68,11 @@ class MerchantLogosTest {
             fetched.add(url);
             if (url.equals(throwOn)) {
                 throw new IllegalStateException("boom");
+            }
+            if (url.equals(interruptOn)) {
+                // What LogoDownloader does when shutdownNow() interrupts the worker.
+                Thread.currentThread().interrupt();
+                return Optional.empty();
             }
             return response;
         }
@@ -99,6 +105,7 @@ class MerchantLogosTest {
         owner = TestOwner.create(users);
         downloader.fetched.clear();
         downloader.throwOn = null;
+        downloader.interruptOn = null;
         downloader.response = Optional.of(png(4, 4));
     }
 
@@ -192,6 +199,36 @@ class MerchantLogosTest {
         service.store(owner, List.of(offer("Kroger", "https://logo.test/a.png")));
 
         assertThat(downloader.fetched).hasSize(1);
+    }
+
+    @Test
+    void storedLogoIsNotFetchedAgainAfterThirtyDays() {
+        logos.save(owner, "KROGER", png(4, 4), "#cc0000", NOW.minus(Duration.ofDays(31)));
+
+        service.store(owner, List.of(offer("Kroger", "https://logo.test/a.png")));
+
+        assertThat(downloader.fetched).isEmpty();
+        assertThat(row("KROGER").hasImage()).isTrue();
+    }
+
+    @Test
+    void shutdownMidBatchSavesNothingForTheInterruptedAndLaterMerchants() {
+        downloader.interruptOn = "https://logo.test/b.png";
+        try {
+            service.store(
+                    owner,
+                    List.of(
+                            offer("Kroger", "https://logo.test/a.png"),
+                            offer("Target", "https://logo.test/b.png"),
+                            offer("Costco", "https://logo.test/c.png")));
+        } finally {
+            Thread.interrupted(); // clear the flag so it doesn't leak into other tests
+        }
+
+        assertThat(row("KROGER").hasImage()).isTrue();
+        assertThat(downloader.fetched).doesNotContain("https://logo.test/c.png");
+        assertThat(jdbc.sql("select count(*) from merchant_logos").query(Long.class).single())
+                .isEqualTo(1L);
     }
 
     @Test

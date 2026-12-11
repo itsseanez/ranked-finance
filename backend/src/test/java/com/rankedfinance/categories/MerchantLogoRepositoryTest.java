@@ -48,7 +48,8 @@ class MerchantLogoRepositoryTest {
         logos.save(owner, "KROGER", new byte[] {1, 2, 3}, "#cc0000", T1);
 
         assertThat(logos.image(owner, idOf(owner, "KROGER"))).contains(new byte[] {1, 2, 3});
-        assertThat(logos.attempts(owner, List.of("KROGER"))).containsEntry("KROGER", T1);
+        assertThat(logos.attempts(owner, List.of("KROGER")))
+                .containsEntry("KROGER", new MerchantLogoRepository.Attempt(T1, true));
     }
 
     @Test
@@ -60,7 +61,8 @@ class MerchantLogoRepositoryTest {
 
         assertThat(idOf(owner, "KROGER")).isEqualTo(id);
         assertThat(logos.image(owner, id)).contains(new byte[] {9});
-        assertThat(logos.attempts(owner, List.of("KROGER"))).containsEntry("KROGER", T2);
+        assertThat(logos.attempts(owner, List.of("KROGER")))
+                .containsEntry("KROGER", new MerchantLogoRepository.Attempt(T2, true));
         assertThat(jdbc.sql("select count(*) from merchant_logos").query(Long.class).single())
                 .isEqualTo(1L);
     }
@@ -79,7 +81,8 @@ class MerchantLogoRepositoryTest {
         logos.save(owner, "KROGER", null, null, T1);
 
         assertThat(logos.image(owner, idOf(owner, "KROGER"))).isEmpty();
-        assertThat(logos.attempts(owner, List.of("KROGER"))).containsEntry("KROGER", T1);
+        assertThat(logos.attempts(owner, List.of("KROGER")))
+                .containsEntry("KROGER", new MerchantLogoRepository.Attempt(T1, false));
     }
 
     @Test
@@ -89,5 +92,22 @@ class MerchantLogoRepositoryTest {
 
         assertThat(logos.attempts(other, List.of("KROGER"))).isEmpty();
         assertThat(logos.attempts(owner, List.of("KROGER", "TARGET"))).containsOnlyKeys("KROGER");
+    }
+
+    @Test
+    void savingAFailureKeepsAStoredImage() {
+        logos.save(owner, "KROGER", new byte[] {1, 2}, "#cc0000", T1);
+
+        logos.save(owner, "KROGER", null, null, T2);
+
+        assertThat(logos.image(owner, idOf(owner, "KROGER"))).contains(new byte[] {1, 2});
+        assertThat(
+                        jdbc.sql("select tile_color from merchant_logos where user_id = :u")
+                                .param("u", owner)
+                                .query(String.class)
+                                .single())
+                .isEqualTo("#cc0000");
+        assertThat(logos.attempts(owner, List.of("KROGER")))
+                .containsEntry("KROGER", new MerchantLogoRepository.Attempt(T2, true));
     }
 }
