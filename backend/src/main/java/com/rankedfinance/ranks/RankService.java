@@ -114,6 +114,7 @@ public class RankService {
                             params(rank, status, rules),
                             progress(status.progress(), status.met()),
                             status.lockedReason(),
+                            status.hint(),
                             rules.graceDays(rank)));
         }
 

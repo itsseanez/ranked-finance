@@ -52,6 +52,34 @@ const heldSilver: RanksView = {
 };
 
 describe("Ladder", () => {
+  it("showsTheRentalLoanHint", () => {
+    const view: RanksView = {
+      ...heldSilver,
+      ladder: (heldSilver.ladder ?? []).map((rank) =>
+        rank.key === "legend" ? { ...rank, hint: "link_rental_loan" } : rank,
+      ),
+    };
+    render(
+      <MemoryRouter>
+        <Ladder view={view} />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByText(
+        "If your rental has a mortgage, link it to the property so Legend counts only your equity.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("showsNoHintWithoutOne", () => {
+    render(
+      <MemoryRouter>
+        <Ladder view={heldSilver} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/link it to the property/)).toBeNull();
+  });
+
   it("atRiskKeepsTheDeadlineForAReasonWithoutDays", () => {
     const view: RanksView = {
       ...heldSilver,

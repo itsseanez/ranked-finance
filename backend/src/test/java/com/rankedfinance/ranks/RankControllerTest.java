@@ -9,7 +9,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.DebtType;
+import com.rankedfinance.accounts.NewAsset;
+import com.rankedfinance.accounts.NewManualAccount;
+import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.accounts.ValuationSource;
 import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
@@ -35,6 +43,7 @@ class RankControllerTest {
     @Autowired JdbcClient jdbc;
     @Autowired UserRepository users;
     @Autowired RankRepository ranks;
+    @Autowired AccountRepository accounts;
 
     UUID ownerId;
 
@@ -72,7 +81,55 @@ class RankControllerTest {
                 .andExpect(jsonPath("$.ladder[1].progress.percent").value(0))
                 .andExpect(jsonPath("$.ladder[1].lockedReason").value("choose_emergency_fund"))
                 .andExpect(jsonPath("$.ladder[2].state").value("locked"))
-                .andExpect(jsonPath("$.ladder[8].key").value("legend"));
+                .andExpect(jsonPath("$.ladder[8].key").value("legend"))
+                .andExpect(jsonPath("$.ladder[8].hint").value((Object) null));
+    }
+
+    // A flagged home, a rental with no loan, and a mortgage linked to nothing: Legend asks the
+    // user to link the rental's loan.
+    @Test
+    void legendCarriesTheLinkRentalLoanHint() throws Exception {
+        LocalDate today = LocalDate.now();
+        UUID home = property("Home");
+        UUID rental = property("Rental");
+        UUID mortgage =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Mortgage",
+                                null,
+                                null,
+                                AccountKind.DEBT,
+                                "USD",
+                                new BigDecimal("3.000"),
+                                null,
+                                UpdateReminder.MONTHLY,
+                                DebtType.MORTGAGE));
+        accounts.upsertSnapshot(ownerId, home, today, new BigDecimal("500000.00"));
+        accounts.upsertSnapshot(ownerId, rental, today, new BigDecimal("400000.00"));
+        accounts.upsertSnapshot(ownerId, mortgage, today, new BigDecimal("300000.00"));
+        accounts.setPrimaryResidence(ownerId, home, true);
+
+        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ladder[8].hint").value("link_rental_loan"))
+                .andExpect(jsonPath("$.ladder[7].hint").value((Object) null));
+    }
+
+    private UUID property(String name) {
+        return accounts.insertAsset(
+                ownerId,
+                new NewAsset(
+                        name,
+                        AccountKind.PROPERTY,
+                        "USD",
+                        UpdateReminder.QUARTERLY,
+                        null,
+                        ValuationSource.MANUAL,
+                        null,
+                        null,
+                        LocalDate.now().minusDays(40),
+                        null));
     }
 
     // An at-risk warning carries its accounts list; the removed earningDays never comes back.

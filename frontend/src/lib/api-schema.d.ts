@@ -604,6 +604,7 @@ export interface components {
             debtType?: string;
             paysInFull?: boolean;
             emergencyFund?: boolean;
+            primaryResidence?: boolean;
             monthlyContribution?: string;
         };
         SetupRequest: {
@@ -720,6 +721,7 @@ export interface components {
             debtType?: string;
             paysInFull?: boolean;
             emergencyFund?: boolean;
+            primaryResidence?: boolean;
             monthlyContribution?: string;
         };
         TransactionPage: {
@@ -790,6 +792,7 @@ export interface components {
             };
             progress?: components["schemas"]["ProgressView"];
             lockedReason?: string;
+            hint?: string;
             /** Format: int32 */
             graceDays?: number;
         };

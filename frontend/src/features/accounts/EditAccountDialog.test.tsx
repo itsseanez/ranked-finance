@@ -77,6 +77,19 @@ describe("EditAccountDialog (rank switches)", () => {
     expect(bodies[0].emergencyFund).toBe(false);
   });
 
+  it("propertyCanBePrimaryResidence", async () => {
+    renderDialog(manual({ kind: "property" }));
+    await userEvent.click(screen.getByLabelText("Primary residence"));
+    await save();
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].primaryResidence).toBe(true);
+  });
+
+  it("onlyPropertyHasThePrimaryResidenceCheckbox", () => {
+    renderDialog(manual({ kind: "cash" }));
+    expect(screen.queryByLabelText("Primary residence")).toBeNull();
+  });
+
   it("linkedCardHintIsAlwaysThereAndDescribesTheCheckbox", () => {
     renderDialog(
       manual({

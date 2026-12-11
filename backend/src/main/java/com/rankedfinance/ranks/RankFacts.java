@@ -26,7 +26,8 @@ import java.util.UUID;
  * @param investedAssetsAverage the mean of the daily invested-assets totals over Legend's window
  *     (the same as {@code investedAssets} when Legend reads only today)
  * @param rentalLoanUnlinked the {@code link_rental_loan} condition from {@link LegendAssets}: a
- *     rental with no linked loan while a mortgage is linked to no property
+ *     rental with no linked loan while a mortgage is linked to no property. It is computed from
+ *     that day's counted accounts.
  */
 public record RankFacts(
         boolean hasCountedAccount,

@@ -644,6 +644,17 @@ class RankEvaluatorTest {
     }
 
     @Test
+    void legendHintsAtUnlinkedRentalLoan() {
+        RankResult result = evaluate(aLegendPerson().rentalLoanUnlinked(true));
+
+        assertThat(result.statuses().get(Rank.LEGEND).hint()).isEqualTo("link_rental_loan");
+        result.statuses().entrySet().stream()
+                .filter(entry -> entry.getKey() != Rank.LEGEND)
+                .forEach(entry -> assertThat(entry.getValue().hint()).isNull());
+        assertThat(status(aLegendPerson(), Rank.LEGEND).hint()).isNull();
+    }
+
+    @Test
     void legendIsNotMetWhileThatSpendingIsUnknown() {
         RankFactsBuilder person = aLegendPerson().noSpendingWithoutDebtPayments();
 

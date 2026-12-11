@@ -6,7 +6,8 @@ import java.util.Map;
  * One rank on the ladder. state is "reached", "in_progress", "next", or "locked". params are the
  * rank's definition numbers as strings, so the frontend writes the sentence; Gold and Legend also
  * carry "target", the computed amount, once it is known. lockedReason is a stable code for what the
- * user must do before the rank can be worked out, or null. graceDays is how many days in a row the
+ * user must do before the rank can be worked out, or null. hint is a stable code for something the
+ * user can do to make the number more accurate, or null. graceDays is how many days in a row the
  * rank's rule may go unmet before a held rank is lost, from the rank data, so the page can state
  * it.
  */
@@ -17,4 +18,5 @@ public record RankView(
         Map<String, String> params,
         ProgressView progress,
         String lockedReason,
+        String hint,
         int graceDays) {}

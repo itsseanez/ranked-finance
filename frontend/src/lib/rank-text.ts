@@ -27,6 +27,16 @@ const lockedReasons: Record<string, string> = {
   reconnect_account: "Reconnect your bank so this can be checked",
 };
 
+/** Things a user can do to make a rank's number more accurate, by the server's hint code. */
+const hints: Record<string, string> = {
+  link_rental_loan:
+    "If your rental has a mortgage, link it to the property so Legend counts only your equity.",
+};
+
+/** The hint for a rank, or "" when the server sent none. */
+export const rankHint = (rank: RankView): string =>
+  (rank.hint && hints[rank.hint]) || "";
+
 /** What a rank asks for, in words, from the numbers the server sent. */
 export function goal(rank: RankView, currency: string): string {
   const p = rank.params ?? {};
@@ -214,6 +224,7 @@ export const rankText = {
   goal,
   parts,
   requirement,
+  rankHint,
   fix,
   atRiskFix,
 };

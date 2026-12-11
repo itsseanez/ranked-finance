@@ -40,6 +40,7 @@ public final class RankEvaluator {
     static final String NEEDS_SPENDING_HISTORY = "needs_spending_history";
     static final String NEEDS_INCOME = "needs_income";
     static final String RECONNECT_ACCOUNT = "reconnect_account";
+    static final String LINK_RENTAL_LOAN = "link_rental_loan";
     static final String NEEDS_INVESTING_HISTORY = "needs_investing_history";
 
     private static final int MONTHS_IN_A_YEAR = 12;
@@ -246,6 +247,11 @@ public final class RankEvaluator {
     }
 
     private static Status legend(RankFacts facts, RankRules rules) {
+        Status status = legendStatus(facts, rules);
+        return facts.rentalLoanUnlinked() ? status.withHint(LINK_RENTAL_LOAN) : status;
+    }
+
+    private static Status legendStatus(RankFacts facts, RankRules rules) {
         // Legend reads the liquid kinds, rentals, and rentals' linked loans.
         List<UUID> stale = stale(facts, FactAccount::countsTowardLegend);
         if (facts.monthlySpendingWithoutDebtPayments().isEmpty()) {

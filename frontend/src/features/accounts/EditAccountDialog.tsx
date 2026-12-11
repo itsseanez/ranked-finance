@@ -56,6 +56,7 @@ export function EditAccountDialog({
   const isDebt = (linked ? kind : account.kind) === "debt";
   const effectiveKind = linked ? kind : account.kind;
   const isCash = effectiveKind === "cash";
+  const isProperty = effectiveKind === "property";
   const isInvesting = ["investment", "retirement", "hsa"].includes(
     effectiveKind ?? "",
   );
@@ -63,6 +64,9 @@ export function EditAccountDialog({
   const [paysInFull, setPaysInFull] = useState(account.paysInFull ?? false);
   const [emergencyFund, setEmergencyFund] = useState(
     account.emergencyFund ?? false,
+  );
+  const [primaryResidence, setPrimaryResidence] = useState(
+    account.primaryResidence ?? false,
   );
   const [contribution, setContribution] = useState(
     plainAmount(account.monthlyContribution),
@@ -92,6 +96,12 @@ export function EditAccountDialog({
     }
     if (isCash && emergencyFund !== (account.emergencyFund ?? false)) {
       changes.emergencyFund = emergencyFund;
+    }
+    if (
+      isProperty &&
+      primaryResidence !== (account.primaryResidence ?? false)
+    ) {
+      changes.primaryResidence = primaryResidence;
     }
     if (isInvesting) {
       const amount = contributionOf(contribution);
@@ -248,6 +258,15 @@ export function EditAccountDialog({
           error={errors.emergencyFund}
           checked={emergencyFund}
           onChange={setEmergencyFund}
+        />
+      )}
+      {isProperty && (
+        <CheckboxField
+          label={text.form.primaryResidence}
+          hints={[text.form.primaryResidenceHint]}
+          error={errors.primaryResidence}
+          checked={primaryResidence}
+          onChange={setPrimaryResidence}
         />
       )}
       {isInvesting && (

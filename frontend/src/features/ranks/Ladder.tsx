@@ -127,6 +127,9 @@ export function Ladder({ view }: { view: RanksView }) {
                     {text.requirement(rank, currency)}
                   </p>
                 )}
+                {text.hint(rank) && (
+                  <p className="mt-1 text-sm text-warn">{text.hint(rank)}</p>
+                )}
               </div>
               <State rank={rank} />
             </li>

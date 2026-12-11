@@ -135,4 +135,5 @@ export const text = {
   goal: rankText.goal,
   parts: rankText.parts,
   requirement: rankText.requirement,
+  hint: rankText.rankHint,
 };
