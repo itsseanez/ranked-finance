@@ -44,6 +44,27 @@ Decided Dec 10, 2026. Status: awaiting approval. Size: a project (about four tas
 6. **Docs.** `docs/design.md` records the split (decided Dec 10, 2026): the page list, navigation
    (five sidebar items), "Settings & accounts" passages pointing at Accounts, and the pop-up.
 
+## Settled details (from the builder check; controller's calls)
+- **`/accounts?add=<kind>`** opens the add-account pop-up on that kind (same as a Home card link),
+  then removes `add` from the URL so a refresh doesn't reopen it. `/settings?add=<kind>` redirects
+  there.
+- **Item limit.** When the server sets a limit and `itemsUsed >= itemLimit` (both already in the
+  connections response), the Plaid option is shown disabled with the limit text from
+  `features/connections/text.ts` ("Bank connections: N of N used"); Add manually still works. The
+  server's own refusal stays handled as an error in the pop-up.
+- **Lifetime.** The pop-up's host is mounted once at the app level (an app context exposing
+  `openAddAccount(kind?)`), not inside Home, so the Plaid flow outlives the pop-up: choosing Link
+  with Plaid closes the pop-up and Plaid Link opens; the exchange and the review dialog then run in
+  the host and show over whatever page you're on. Closing Plaid Link ends the flow (existing exit
+  handling). Home refreshes: the exchange also invalidates the net-worth query (Home's cards and
+  total), not only connections, accounts, and ranks.
+- **Entry points.** Only Home's three card links and the Accounts page's Connect button open the
+  pop-up. Every other link that meant the accounts page (Account detail, the rank warning's
+  reconnect link, the Plaid OAuth return) just goes to `/accounts`.
+- **Mockups.** The Accounts page keeps the existing Settings & accounts layout (mockups 05 and 23,
+  minus the old title). There's no mockup for the pop-up or the Settings page; they use the existing
+  `Modal`, card, and type styles (follow the frontend-design guidance only where those don't cover it).
+
 ## Non-goals
 - Light/Dark/Match-system theme, About you, time zone or AI settings (later).
 - SimpleFIN or file import as pop-up options (not built yet; the pop-up should make room for more
