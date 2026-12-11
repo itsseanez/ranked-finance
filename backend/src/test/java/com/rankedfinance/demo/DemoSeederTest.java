@@ -212,6 +212,17 @@ class DemoSeederTest {
     }
 
     @Test
+    void theSeededPropertyIsThePrimaryResidence() {
+        seeder.seed(1);
+
+        assertThat(
+                        count(
+                                "select count(*) from accounts where user_id = :userId"
+                                        + " and kind = 'property' and primary_residence"))
+                .isEqualTo(1);
+    }
+
+    @Test
     void cardAIsPaidInFullAndRainyDayIsTheEmergencyFund() {
         seeder.seed(1);
 

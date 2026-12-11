@@ -682,6 +682,16 @@ public class AccountRepository {
                 .update();
     }
 
+    /** Clears the owner's primary residence flag, whichever property has it. */
+    public void clearPrimaryResidence(UUID userId) {
+        jdbcClient
+                .sql(
+                        "update accounts set primary_residence = false"
+                                + " where user_id = :userId and primary_residence")
+                .param("userId", userId)
+                .update();
+    }
+
     /** Snapshots go with it (on delete cascade). */
     public void delete(UUID userId, UUID id) {
         jdbcClient

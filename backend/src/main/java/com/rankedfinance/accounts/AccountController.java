@@ -53,6 +53,12 @@ class AccountController {
         return service.createManual(user.id(), r);
     }
 
+    @PutMapping("/residence")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void setResidence(CurrentUser user, @RequestBody ResidenceRequest r) {
+        service.setResidence(user.id(), r);
+    }
+
     @PutMapping("/{id}/balance")
     AccountResponse setBalance(
             CurrentUser user, @PathVariable UUID id, @Valid @RequestBody BalanceRequest r) {

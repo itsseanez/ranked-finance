@@ -355,7 +355,32 @@ public class AccountService {
         accounts.setFacts(userId, id, debtType, paysInFull, emergencyFund, contribution);
         if (r.primaryResidence() != null) {
             accounts.setPrimaryResidence(userId, id, r.primaryResidence());
+            if (r.primaryResidence()) {
+                users.setOwnsNoHome(userId, false);
+            }
         }
+    }
+
+    /**
+     * Answers "which property do you live in?". An open property of the owner's becomes the primary
+     * residence; null means "I don't own my home", which clears the flag. Each answer clears the
+     * other.
+     */
+    @Transactional
+    public void setResidence(UUID userId, ResidenceRequest request) {
+        startWrite(userId);
+        UUID id = request.accountId();
+        if (id == null) {
+            accounts.clearPrimaryResidence(userId);
+            users.setOwnsNoHome(userId, true);
+            return;
+        }
+        Account a = accounts.findById(userId, id).orElse(null);
+        if (a == null || a.kind() != AccountKind.PROPERTY || a.closedOn() != null) {
+            throw ApiException.invalidField("accountId", "Choose one of your open properties.");
+        }
+        accounts.setPrimaryResidence(userId, id, true);
+        users.setOwnsNoHome(userId, false);
     }
 
     /**

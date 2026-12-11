@@ -115,6 +115,23 @@ public class UserRepository {
                 .update();
     }
 
+    /** True when the owner said they don't own the home they live in. */
+    public boolean ownsNoHome(UUID userId) {
+        return jdbcClient
+                .sql("select owns_no_home from users where id = :id")
+                .param("id", userId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    public void setOwnsNoHome(UUID userId, boolean value) {
+        jdbcClient
+                .sql("update users set owns_no_home = :value where id = :id")
+                .param("value", value)
+                .param("id", userId)
+                .update();
+    }
+
     public String homeCurrency(UUID userId) {
         return jdbcClient
                 .sql("select home_currency from users where id = :id")
