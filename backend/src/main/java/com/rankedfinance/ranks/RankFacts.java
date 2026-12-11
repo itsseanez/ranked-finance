@@ -20,9 +20,13 @@ import java.util.UUID;
  * @param accounts every counted account that day, with or without a balance
  * @param investing income and money invested over Platinum's window; empty when the history doesn't
  *     reach back to the window's first day
- * @param investedAssets counted cash, investment, retirement, HSA, and crypto balances
+ * @param investedAssets what Legend counts, from {@link LegendAssets}: counted cash, investment,
+ *     retirement, HSA, and crypto balances, plus the equity in property other than the primary
+ *     residence
  * @param investedAssetsAverage the mean of the daily invested-assets totals over Legend's window
  *     (the same as {@code investedAssets} when Legend reads only today)
+ * @param rentalLoanUnlinked the {@code link_rental_loan} condition from {@link LegendAssets}: a
+ *     rental with no linked loan while a mortgage is linked to no property
  */
 public record RankFacts(
         boolean hasCountedAccount,
@@ -36,7 +40,8 @@ public record RankFacts(
         Optional<HabitWindow> investing,
         BigDecimal netWorth,
         BigDecimal investedAssets,
-        BigDecimal investedAssetsAverage) {
+        BigDecimal investedAssetsAverage,
+        boolean rentalLoanUnlinked) {
 
     // A compact constructor runs before the fields are set, like a constructor body in a JS class.
     // List.copyOf makes the list read-only, so facts can't change after they're built.
@@ -57,10 +62,17 @@ public record RankFacts(
     /**
      * A counted account and whether its link is out of date.
      *
+     * @param countsTowardLegend true when its balance feeds Legend's total (see {@link
+     *     LegendAssets#counting}), so its staleness matters to Legend
      * @param stale true when a linked account hasn't synced lately; only ever true in today's
      *     facts, because the app keeps no history of sync health
      */
-    public record FactAccount(UUID id, AccountKind kind, boolean emergencyFund, boolean stale) {
+    public record FactAccount(
+            UUID id,
+            AccountKind kind,
+            boolean emergencyFund,
+            boolean countsTowardLegend,
+            boolean stale) {
 
         /** Cash the user marked as the emergency fund. */
         boolean isEmergencyFundCash() {

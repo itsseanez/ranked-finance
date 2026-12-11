@@ -34,6 +34,7 @@ final class RankFactsBuilder {
     private BigDecimal investedAssets = d("0.00");
     // Null means "the same as investedAssets", the way Legend reads it when it looks only at today.
     private BigDecimal investedAssetsAverage;
+    private boolean rentalLoanUnlinked;
 
     private RankFactsBuilder() {}
 
@@ -101,6 +102,7 @@ final class RankFactsBuilder {
                 facts.investedAssetsAverage().compareTo(facts.investedAssets()) == 0
                         ? null
                         : facts.investedAssetsAverage();
+        builder.rentalLoanUnlinked = facts.rentalLoanUnlinked();
         return builder;
     }
 
@@ -205,10 +207,24 @@ final class RankFactsBuilder {
     }
 
     /**
-     * A counted account with a random id; {@code stale} is a linked account that stopped syncing.
+     * A stale counted account with a random id: a linked account that stopped syncing. Legend reads
+     * it when it is one of the kinds Legend always counts.
      */
     RankFactsBuilder staleAccount(AccountKind kind, boolean emergencyFund) {
-        return account(new RankFacts.FactAccount(UUID.randomUUID(), kind, emergencyFund, true));
+        boolean countsTowardLegend =
+                switch (kind) {
+                    case CASH, INVESTMENT, RETIREMENT, HSA, CRYPTO -> true;
+                    case DEBT, PROPERTY, OTHER_ASSET -> false;
+                };
+        return staleAccount(kind, emergencyFund, countsTowardLegend);
+    }
+
+    /** A stale counted account, saying whether Legend reads it (a rental or its linked loan). */
+    RankFactsBuilder staleAccount(
+            AccountKind kind, boolean emergencyFund, boolean countsTowardLegend) {
+        return account(
+                new RankFacts.FactAccount(
+                        UUID.randomUUID(), kind, emergencyFund, countsTowardLegend, true));
     }
 
     /** A debt that counts, whose own account is stale. */
@@ -216,7 +232,7 @@ final class RankFactsBuilder {
         debt(type, balance, apr);
         return account(
                 new RankFacts.FactAccount(
-                        debts.get(debts.size() - 1).id(), AccountKind.DEBT, false, true));
+                        debts.get(debts.size() - 1).id(), AccountKind.DEBT, false, false, true));
     }
 
     RankFactsBuilder netWorth(String amount) {
@@ -234,6 +250,11 @@ final class RankFactsBuilder {
         return this;
     }
 
+    RankFactsBuilder rentalLoanUnlinked(boolean unlinked) {
+        this.rentalLoanUnlinked = unlinked;
+        return this;
+    }
+
     RankFacts build() {
         return new RankFacts(
                 hasCountedAccount,
@@ -247,7 +268,8 @@ final class RankFactsBuilder {
                 investing,
                 netWorth,
                 investedAssets,
-                investedAssetsAverage == null ? investedAssets : investedAssetsAverage);
+                investedAssetsAverage == null ? investedAssets : investedAssetsAverage,
+                rentalLoanUnlinked);
     }
 
     private static BigDecimal d(String value) {

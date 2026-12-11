@@ -246,14 +246,8 @@ public final class RankEvaluator {
     }
 
     private static Status legend(RankFacts facts, RankRules rules) {
-        List<UUID> stale =
-                stale(
-                        facts,
-                        account ->
-                                switch (account.kind()) {
-                                    case CASH, INVESTMENT, RETIREMENT, HSA, CRYPTO -> true;
-                                    default -> false;
-                                });
+        // Legend reads the liquid kinds, rentals, and rentals' linked loans.
+        List<UUID> stale = stale(facts, FactAccount::countsTowardLegend);
         if (facts.monthlySpendingWithoutDebtPayments().isEmpty()) {
             return decided(stale, true, false, new None(), NEEDS_SPENDING_HISTORY);
         }

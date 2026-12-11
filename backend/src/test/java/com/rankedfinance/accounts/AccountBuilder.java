@@ -26,6 +26,7 @@ public final class AccountBuilder {
     private boolean paysInFull = false;
     private boolean emergencyFund = false;
     private boolean primaryResidence = false;
+    private UUID linkedLoanId = null;
     private BigDecimal monthlyContribution = null;
     private BigDecimal lastStatementBalance = null;
     private BigDecimal lastPaymentAmount = null;
@@ -136,6 +137,12 @@ public final class AccountBuilder {
         return this;
     }
 
+    /** The loan linked to this property. */
+    public AccountBuilder linkedLoan(UUID v) {
+        linkedLoanId = v;
+        return this;
+    }
+
     public AccountBuilder monthlyContribution(String v) {
         monthlyContribution = new BigDecimal(v);
         return this;
@@ -179,7 +186,7 @@ public final class AccountBuilder {
                 null,
                 null,
                 null,
-                null,
+                linkedLoanId,
                 kind == AccountKind.DEBT && debtType == null ? DebtType.OTHER : debtType,
                 paysInFull,
                 emergencyFund,

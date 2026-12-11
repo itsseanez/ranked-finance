@@ -845,6 +845,23 @@ class RankEvaluatorTest {
                 .containsExactly(facts.accounts().get(0).id(), facts.accounts().get(2).id());
     }
 
+    // A rental's linked mortgage comes off the rental's value, so Legend reads it; the
+    // residence's mortgage comes off nothing Legend counts, so it doesn't.
+    @Test
+    void staleRentalLoanMakesLegendUnverified() {
+        RankFactsBuilder rentalLoan = aLegendPerson().staleAccount(AccountKind.DEBT, false, true);
+        RankFactsBuilder residenceLoan =
+                aLegendPerson().staleAccount(AccountKind.DEBT, false, false);
+
+        Status rental = status(rentalLoan, Rank.LEGEND);
+        assertThat(rental.outcome()).isEqualTo(Outcome.UNVERIFIED);
+        assertThat(rental.lockedReason()).isEqualTo("reconnect_account");
+        assertThat(rental.staleAccountIds()).hasSize(1);
+
+        assertThat(status(residenceLoan, Rank.LEGEND))
+                .isEqualTo(new Status(Outcome.MET, target("900000.00", "900000.00"), null));
+    }
+
     @Test
     void reconnectComesBeforeEnterApr() {
         RankFactsBuilder person =

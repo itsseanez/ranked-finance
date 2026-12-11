@@ -435,6 +435,53 @@ class RankFactsServiceTest {
                 .isEqualByComparingTo("100.00");
     }
 
+    // The flag is read as it is now for every day in Legend's window, like the emergency fund
+    // mark: the app keeps no history of account settings.
+    @Test
+    void averageUsesTodaysFlag() {
+        UUID home = property("Home");
+        UUID rental = property("Rental");
+        UUID loan = debt(DebtType.MORTGAGE, "3.000", TODAY, "300000.00");
+        accounts.setLinkedLoan(owner, rental, loan);
+        UUID brokerage = account(AccountKind.INVESTMENT, "USD");
+        for (int i = 0; i < 30; i++) {
+            snapshot(home, TODAY.minusDays(i), "500000.00");
+            snapshot(rental, TODAY.minusDays(i), "400000.00");
+            snapshot(loan, TODAY.minusDays(i), "300000.00");
+            snapshot(brokerage, TODAY.minusDays(i), "1000.00");
+        }
+        // Flagged today, after every snapshot in the window was written.
+        accounts.setPrimaryResidence(owner, home, true);
+
+        RankFacts today = facts.factsFor(owner, TODAY);
+
+        // The rental's 100,000.00 of equity plus the brokerage, on every day of the window.
+        assertThat(today.investedAssets()).isEqualByComparingTo("101000.00");
+        assertThat(today.investedAssetsAverage()).isEqualByComparingTo("101000.00");
+        assertThat(facts.factsFor(owner, TODAY.minusDays(29)).investedAssets())
+                .isEqualByComparingTo("101000.00");
+        assertThat(today.accounts())
+                .filteredOn(RankFacts.FactAccount::countsTowardLegend)
+                .extracting(RankFacts.FactAccount::id)
+                .containsExactlyInAnyOrder(rental, loan, brokerage);
+    }
+
+    private UUID property(String name) {
+        return accounts.insertAsset(
+                owner,
+                new NewAsset(
+                        name,
+                        AccountKind.PROPERTY,
+                        "USD",
+                        UpdateReminder.QUARTERLY,
+                        null,
+                        com.rankedfinance.accounts.ValuationSource.MANUAL,
+                        null,
+                        null,
+                        TODAY.minusDays(40),
+                        null));
+    }
+
     @Test
     void staleOnlyToday() {
         UUID connection = UUID.randomUUID();
@@ -461,9 +508,11 @@ class RankFactsServiceTest {
         RankFactsService.Context range = facts.context(owner, TODAY, TODAY.minusDays(1), TODAY);
 
         assertThat(facts.factsFor(range, TODAY).accounts())
-                .containsExactly(new RankFacts.FactAccount(linked, AccountKind.CASH, false, true));
+                .containsExactly(
+                        new RankFacts.FactAccount(linked, AccountKind.CASH, false, true, true));
         assertThat(facts.factsFor(range, TODAY.minusDays(1)).accounts())
-                .containsExactly(new RankFacts.FactAccount(linked, AccountKind.CASH, false, false));
+                .containsExactly(
+                        new RankFacts.FactAccount(linked, AccountKind.CASH, false, true, false));
     }
 
     // A replay loads its whole range at once; each day must still read only its own numbers.

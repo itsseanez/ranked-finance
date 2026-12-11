@@ -112,7 +112,8 @@ class RankEvaluatorInvariantsTest {
             staler.staleAccount(kinds[random.nextInt(kinds.length)], random.nextBoolean());
             if (!facts.debts().isEmpty() && random.nextBoolean()) {
                 RankFacts.Debt debt = facts.debts().get(random.nextInt(facts.debts().size()));
-                staler.account(new RankFacts.FactAccount(debt.id(), AccountKind.DEBT, false, true));
+                staler.account(
+                        new RankFacts.FactAccount(debt.id(), AccountKind.DEBT, false, false, true));
             }
             RankFacts stale = staler.build();
 
