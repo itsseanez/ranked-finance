@@ -329,7 +329,8 @@ public class AccountService {
                 && r.paysInFull() == null
                 && r.emergencyFund() == null
                 && r.primaryResidence() == null
-                && r.monthlyContribution() == null) {
+                && r.monthlyContribution() == null
+                && r.taxTreatment() == null) {
             return;
         }
         Account a = find(userId, id);
@@ -371,7 +372,20 @@ public class AccountService {
                 contribution = null;
             }
         }
+        if (r.taxTreatment() != null) {
+            if (a.kind() != AccountKind.RETIREMENT) {
+                throw ApiException.invalidField(
+                        "taxTreatment", "Only a retirement account has a tax treatment.");
+            }
+            if (!Set.of(TaxTreatment.PRE_TAX, TaxTreatment.ROTH).contains(r.taxTreatment())) {
+                throw ApiException.invalidField(
+                        "taxTreatment", "Tax treatment is pre_tax or roth.");
+            }
+        }
         accounts.setFacts(userId, id, debtType, paysInFull, emergencyFund, contribution);
+        if (r.taxTreatment() != null) {
+            accounts.setTaxTreatment(userId, id, r.taxTreatment());
+        }
         if (r.primaryResidence() != null) {
             accounts.setPrimaryResidence(userId, id, r.primaryResidence());
             if (r.primaryResidence()) {
@@ -541,7 +555,8 @@ public class AccountService {
                 a.paysInFull(),
                 a.emergencyFund(),
                 a.primaryResidence(),
-                money(a.monthlyContribution()));
+                money(a.monthlyContribution()),
+                a.effectiveTaxTreatment());
     }
 
     static String lower(Enum<?> value) {

@@ -8,7 +8,8 @@ import java.util.UUID;
  * An account with its latest snapshot. balance and balanceAsOf are null until one exists.
  * snapshotCount is capped at 2 (0, 1, or "2 or more"), which is all delete needs to know. debtType
  * is set on debts only, emergencyFund on cash only, primaryResidence on property only,
- * monthlyContribution on investment kinds only.
+ * monthlyContribution on investment kinds only, taxTreatment on retirement accounts only (null
+ * means the default; see {@link #effectiveTaxTreatment}).
  */
 public record Account(
         UUID id,
@@ -47,7 +48,13 @@ public record Account(
         BigDecimal monthlyContribution,
         BigDecimal lastStatementBalance,
         BigDecimal lastPaymentAmount,
-        BigDecimal lastStatementInterest) {
+        BigDecimal lastStatementInterest,
+        String taxTreatment) {
+
+    /** What the account is treated as for tax: the stored value or the kind's default. */
+    public String effectiveTaxTreatment() {
+        return TaxTreatment.effective(kind, taxTreatment);
+    }
 
     /** The account without any asset fields, which is what every non-property account has. */
     public Account(
@@ -108,6 +115,7 @@ public record Account(
                 false,
                 false,
                 false,
+                null,
                 null,
                 null,
                 null,

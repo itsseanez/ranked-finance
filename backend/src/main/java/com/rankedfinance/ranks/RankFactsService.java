@@ -209,7 +209,7 @@ public class RankFactsService {
                 hasEmergencyFundAccount = true;
             }
         }
-        DayBalances balances = balances(day, context.residenceAnswered());
+        DayBalances balances = balances(day, context.residenceAnswered(), rules.preTaxDiscount());
 
         List<YearMonth> months =
                 SpendingMonths.eligible(
@@ -250,7 +250,8 @@ public class RankFactsService {
             BigDecimal growingAssets) {}
 
     /** One counted day's balance-based numbers. Pure. */
-    static DayBalances balances(CountedDay day, boolean residenceAnswered) {
+    static DayBalances balances(
+            CountedDay day, boolean residenceAnswered, BigDecimal preTaxDiscount) {
         BigDecimal emergencyFund = zero();
         BigDecimal growing = zero();
         List<Debt> debts = new ArrayList<>();
@@ -266,14 +267,17 @@ public class RankFactsService {
                     }
                 }
                 case DEBT -> debts.add(debt(account, balance));
-                case INVESTMENT, RETIREMENT, HSA, CRYPTO -> growing = growing.add(balance);
+                case INVESTMENT, RETIREMENT, HSA, CRYPTO ->
+                        growing =
+                                growing.add(LegendAssets.counts(account, balance, preTaxDiscount));
                 case PROPERTY, OTHER_ASSET -> {} // Diamond to Legend, through LegendAssets
             }
         }
         return new DayBalances(
                 emergencyFund,
                 List.copyOf(debts),
-                LegendAssets.total(residenceAnswered, day.accounts(), day.balances()),
+                LegendAssets.total(
+                        residenceAnswered, day.accounts(), day.balances(), preTaxDiscount),
                 growing);
     }
 
@@ -360,7 +364,8 @@ public class RankFactsService {
                                     LegendAssets.total(
                                             context.residenceAnswered(),
                                             day.accounts(),
-                                            day.balances()));
+                                            day.balances(),
+                                            context.rules().preTaxDiscount()));
                         });
     }
 

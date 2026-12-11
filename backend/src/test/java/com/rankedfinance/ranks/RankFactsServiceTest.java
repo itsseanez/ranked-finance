@@ -38,6 +38,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     TestcontainersConfiguration.class,
     RankFactsServiceTest.Config.class,
     RankFactsService.class,
+    com.rankedfinance.networth.NetWorthService.class,
+    com.rankedfinance.networth.NetWorthRepository.class,
     RankFactsRepository.class,
     RankDefinitions.class,
     MonthlyTotalsRepository.class,
@@ -63,6 +65,7 @@ class RankFactsServiceTest {
     }
 
     @Autowired RankFactsService facts;
+    @Autowired com.rankedfinance.networth.NetWorthService netWorth;
     @Autowired RankDefinitions definitions;
     @Autowired StarterData starterData;
     @Autowired CategoryRepository categories;
@@ -183,6 +186,46 @@ class RankFactsServiceTest {
     }
 
     @Test
+    void preTaxDiscountLeavesNetWorthAlone() {
+        UUID savings = account(AccountKind.CASH, TODAY, "10000.00");
+        set(savings, "emergency_fund", true);
+        account(AccountKind.RETIREMENT, TODAY, "100000.00");
+        UUID roth = account(AccountKind.RETIREMENT, TODAY, "40000.00");
+        set(roth, "tax_treatment", "roth");
+
+        RankFacts today = facts.factsFor(owner, TODAY);
+
+        // 10,000 cash + 100,000 x 85% + 40,000 Roth in full.
+        assertThat(today.investedAssets()).isEqualByComparingTo("135000.00");
+        assertThat(today.emergencyFund()).isEqualByComparingTo("10000.00");
+        assertThat(netWorth.netWorth(owner).total()).isEqualTo("150000.00");
+    }
+
+    @Test
+    void theGrowingPartCountsPreTaxMoneyAtTheDiscountToo() {
+        var k401 =
+                com.rankedfinance.accounts.AccountBuilder.account()
+                        .kind(AccountKind.RETIREMENT)
+                        .build();
+        var roth =
+                com.rankedfinance.accounts.AccountBuilder.account()
+                        .kind(AccountKind.RETIREMENT)
+                        .taxTreatment("roth")
+                        .build();
+        var day =
+                new RankFactsService.CountedDay(
+                        java.util.List.of(k401, roth),
+                        java.util.Map.of(
+                                k401.id(), new BigDecimal("100000.00"),
+                                roth.id(), new BigDecimal("40000.00")));
+
+        var balances = RankFactsService.balances(day, true, new BigDecimal("0.15"));
+
+        assertThat(balances.growingAssets()).isEqualByComparingTo("125000.00");
+        assertThat(balances.investedAssets()).isEqualByComparingTo("125000.00");
+    }
+
+    @Test
     void todayIsTheOwnersDateNotTheServers() {
         users.updateTimeZone(owner, "America/Los_Angeles");
         account(AccountKind.CASH, TODAY.minusDays(5), "5000.00"); // no row today
@@ -212,7 +255,8 @@ class RankFactsServiceTest {
 
         assertThat(today.hasEmergencyFundAccount()).isTrue();
         assertThat(today.emergencyFund()).isEqualByComparingTo("1500.00");
-        assertThat(today.investedAssets()).isEqualByComparingTo("60200.00");
+        // 1,500 + 700 cash, 50,000 invested, and the 8,000 retirement account at 85%.
+        assertThat(today.investedAssets()).isEqualByComparingTo("59000.00");
     }
 
     @Test

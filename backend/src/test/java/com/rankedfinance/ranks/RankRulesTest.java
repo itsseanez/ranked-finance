@@ -88,4 +88,29 @@ class RankRulesTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The rank definitions are incomplete.");
     }
+
+    @Test
+    void theShippedPreTaxDiscountLoads() {
+        assertThat(TestRankRules.shipped().preTaxDiscount()).isEqualByComparingTo("0.15");
+    }
+
+    @Test
+    void aPreTaxDiscountOutsideZeroToOneFailsToLoad() {
+        for (String discount : new String[] {"1.0", "1", "-0.1", "abc"}) {
+            assertThatThrownBy(
+                            () -> TestRankRules.withParam(Rank.LEGEND, "preTaxDiscount", discount))
+                    .as(discount)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("The rank definitions are incomplete.");
+        }
+        assertThat(TestRankRules.withParam(Rank.LEGEND, "preTaxDiscount", "0").preTaxDiscount())
+                .isEqualByComparingTo("0");
+    }
+
+    @Test
+    void aMissingPreTaxDiscountFailsToLoad() {
+        assertThatThrownBy(() -> TestRankRules.withParam(Rank.LEGEND, "preTaxDiscount", null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
 }

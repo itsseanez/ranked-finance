@@ -7,7 +7,8 @@ import java.util.UUID;
  * only name, kind, apr, and hidden (its other fields come from the bank); kind is for linked
  * accounts only. linkedLoanId is for a property only; null leaves it unchanged. debtType and
  * paysInFull are for debts (paysInFull for cards), emergencyFund for cash, monthlyContribution for
- * investment, retirement, and HSA accounts; a linked account can set them too.
+ * investment, retirement, and HSA accounts, taxTreatment ("pre_tax" or "roth") for retirement
+ * accounts; a linked account can set them too.
  */
 public record UpdateAccountRequest(
         String name,
@@ -23,4 +24,5 @@ public record UpdateAccountRequest(
         Boolean paysInFull,
         Boolean emergencyFund,
         Boolean primaryResidence,
-        String monthlyContribution) {}
+        String monthlyContribution,
+        String taxTreatment) {}

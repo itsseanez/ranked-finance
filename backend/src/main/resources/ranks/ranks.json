@@ -83,7 +83,8 @@
     "windowDays": 30,
     "params": {
       "spendingMultiple": 25,
-      "annualGrowth": "0.07"
+      "annualGrowth": "0.07",
+      "preTaxDiscount": "0.15"
     }
   }
 ]

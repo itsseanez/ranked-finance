@@ -71,6 +71,32 @@ describe("EditAccountDialog (rank switches)", () => {
     expect(bodies[0]).not.toHaveProperty("monthlyContribution");
   });
 
+  it("aRetirementAccountShowsTheRothCheckboxAndSendsRoth", async () => {
+    renderDialog(manual({ taxTreatment: "pre_tax" }));
+    const box = screen.getByLabelText("Roth (after-tax)");
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(/counts at 85%/);
+    await userEvent.click(box);
+    await save();
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].taxTreatment).toBe("roth");
+  });
+
+  it("aRothAccountIsCheckedAndUntickingSendsPreTax", async () => {
+    renderDialog(manual({ taxTreatment: "roth" }));
+    const box = screen.getByLabelText("Roth (after-tax)");
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    await save();
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].taxTreatment).toBe("pre_tax");
+  });
+
+  it("onlyARetirementAccountHasTheRothCheckbox", () => {
+    renderDialog(manual({ kind: "cash" }));
+    expect(screen.queryByLabelText("Roth (after-tax)")).toBeNull();
+  });
+
   it("unticksTheEmergencyFund", async () => {
     renderDialog(manual({ kind: "cash", emergencyFund: true }));
     await userEvent.click(screen.getByLabelText("This is my emergency fund"));

@@ -274,9 +274,14 @@ class RankServiceTest {
                         Map.of(
                                 "spendingMultiple", "25",
                                 "annualGrowth", "0.07",
+                                "preTaxDiscount", "0.15",
                                 "target", "900000.00"));
         assertThat(view(unknown, Rank.LEGEND).params())
-                .isEqualTo(Map.of("spendingMultiple", "25", "annualGrowth", "0.07"));
+                .isEqualTo(
+                        Map.of(
+                                "spendingMultiple", "25",
+                                "annualGrowth", "0.07",
+                                "preTaxDiscount", "0.15"));
         assertThat(view(unknown, Rank.LEGEND).lockedReason()).isEqualTo("needs_spending_history");
     }
 

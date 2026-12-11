@@ -99,6 +99,9 @@ export const text = {
     monthlyContribution: "Monthly contribution (optional)",
     monthlyContributionHint:
       "For money taken from your paycheck, such as a 401(k).",
+    roth: "Roth (after-tax)",
+    rothHint:
+      "Roth money is already taxed, so it counts in full toward your rank; other retirement money counts at 85% for the tax due when you take it out.",
   },
   add: {
     title: "Add an account by hand",

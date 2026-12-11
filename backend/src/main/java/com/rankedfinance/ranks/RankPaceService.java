@@ -124,7 +124,9 @@ public class RankPaceService {
                                     new MonthEnd(
                                             YearMonth.from(end),
                                             RankFactsService.balances(
-                                                    only(day, spanning), residenceAnswered))));
+                                                    only(day, spanning),
+                                                    residenceAnswered,
+                                                    rules.preTaxDiscount()))));
         }
         CountedDay now =
                 RankFactsService.countedOn(
@@ -136,7 +138,8 @@ public class RankPaceService {
                         repository.investedByDay(
                                 userId, window.from().plusDays(1), window.lastMonthEnd()),
                         repository.monthlyContributions(userId),
-                        RankFactsService.balances(now, residenceAnswered).growingAssets());
+                        RankFactsService.balances(now, residenceAnswered, rules.preTaxDiscount())
+                                .growingAssets());
         return project(facts, result, history, rules, today);
     }
 

@@ -16,6 +16,9 @@ import org.junit.jupiter.api.Test;
 
 class LegendAssetsTest {
 
+    private static final BigDecimal NO_DISCOUNT = BigDecimal.ZERO;
+    private static final BigDecimal DISCOUNT = new BigDecimal("0.15");
+
     private final Map<UUID, BigDecimal> balances = new HashMap<>();
 
     /** An account of {@code kind} holding {@code balance} on the day. */
@@ -55,7 +58,51 @@ class LegendAssetsTest {
      * The day's total with the residence answered (a flagged property or "I don't own my home").
      */
     private BigDecimal total(Account... counted) {
-        return LegendAssets.total(true, List.of(counted), balances);
+        return LegendAssets.total(true, List.of(counted), balances, NO_DISCOUNT);
+    }
+
+    @Test
+    void preTaxRetirementCountsAt85Percent() {
+        Account k401 = withBalance(account().kind(AccountKind.RETIREMENT).build(), "100000.00");
+        Account cash = holding(AccountKind.CASH, "10000.00");
+
+        assertThat(LegendAssets.total(true, List.of(k401, cash), balances, DISCOUNT))
+                .isEqualByComparingTo("95000.00");
+        assertThat(LegendAssets.total(true, List.of(k401, cash), balances, NO_DISCOUNT))
+                .isEqualByComparingTo("110000.00");
+    }
+
+    @Test
+    void rothSubtypesCountInFull() {
+        Account roth =
+                withBalance(
+                        account().kind(AccountKind.RETIREMENT).taxTreatment("roth").build(),
+                        "100000.00");
+
+        assertThat(LegendAssets.total(true, List.of(roth), balances, DISCOUNT))
+                .isEqualByComparingTo("100000.00");
+    }
+
+    @Test
+    void anExplicitPreTaxAccountAndTheKindDefaultCountTheSame() {
+        Account marked =
+                withBalance(
+                        account().kind(AccountKind.RETIREMENT).taxTreatment("pre_tax").build(),
+                        "1000.00");
+
+        assertThat(LegendAssets.total(true, List.of(marked), balances, DISCOUNT))
+                .isEqualByComparingTo("850.00");
+    }
+
+    @Test
+    void onlyRetirementIgnoresATaxTreatmentOnOtherKinds() {
+        Account stray =
+                withBalance(
+                        account().kind(AccountKind.INVESTMENT).taxTreatment("pre_tax").build(),
+                        "1000.00");
+
+        assertThat(LegendAssets.total(true, List.of(stray), balances, DISCOUNT))
+                .isEqualByComparingTo("1000.00");
     }
 
     @Test
@@ -76,7 +123,7 @@ class LegendAssetsTest {
         Account property = holding(AccountKind.PROPERTY, "300000.00");
 
         assertThat(LegendAssets.residenceAnswered(false, List.of(cash, property))).isFalse();
-        assertThat(LegendAssets.total(false, List.of(cash, property), balances))
+        assertThat(LegendAssets.total(false, List.of(cash, property), balances, NO_DISCOUNT))
                 .isEqualByComparingTo("1000.00");
         assertThat(LegendAssets.counting(false, List.of(cash, property)))
                 .containsExactly(cash.id());
@@ -194,7 +241,7 @@ class LegendAssetsTest {
 
         boolean answered = LegendAssets.residenceAnswered(true, counted);
 
-        assertThat(LegendAssets.total(answered, counted, balances))
+        assertThat(LegendAssets.total(answered, counted, balances, NO_DISCOUNT))
                 .isEqualByComparingTo("101000.00");
         assertThat(LegendAssets.counting(answered, counted))
                 .containsExactlyInAnyOrder(property.id(), loan.id(), cash.id());
@@ -229,7 +276,8 @@ class LegendAssetsTest {
         Account cash = holding(AccountKind.CASH, "1000.00");
         List<Account> counted = List.of(rental, loan, cash);
 
-        assertThat(LegendAssets.total(true, counted, balances)).isEqualByComparingTo("101000.00");
+        assertThat(LegendAssets.total(true, counted, balances, NO_DISCOUNT))
+                .isEqualByComparingTo("101000.00");
         assertThat(LegendAssets.counting(true, counted))
                 .containsExactlyInAnyOrder(rental.id(), loan.id(), cash.id());
 

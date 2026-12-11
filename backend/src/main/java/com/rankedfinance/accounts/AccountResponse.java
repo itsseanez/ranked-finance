@@ -11,7 +11,8 @@ import java.util.UUID;
  * against it); they are null on other accounts. group is the Home card; inNetWorth says whether it
  * counts today, and notCountedReason why an open account doesn't ("currency" or "duplicate"; null
  * otherwise), by the same rule as Home. debtType is set on debts only, emergencyFund is true only
- * on a cash account, and monthlyContribution is set on investment kinds only.
+ * on a cash account, and monthlyContribution is set on investment kinds only. taxTreatment is the
+ * effective value ("pre_tax" or "roth") on a retirement account and null on every other kind.
  */
 public record AccountResponse(
         UUID id,
@@ -49,4 +50,5 @@ public record AccountResponse(
         boolean paysInFull,
         boolean emergencyFund,
         boolean primaryResidence,
-        String monthlyContribution) {}
+        String monthlyContribution,
+        String taxTreatment) {}

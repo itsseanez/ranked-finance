@@ -3,7 +3,9 @@ package com.rankedfinance.ranks;
 import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.DebtType;
+import com.rankedfinance.accounts.TaxTreatment;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +20,7 @@ import java.util.UUID;
  * balance that day, which may be negative). The residence, other assets, and every other debt are
  * left out. Until the residence is answered (a property flagged as the residence, or "I don't own
  * my home"), every property is treated as one, so no property counts. See "Which property is your
- * residence" in docs/design.md.
+ * residence" in docs/design.md. Pre-tax retirement balances count at a discount.
  *
  * <p>Pure. Whether the residence is answered is decided once from the user's answer and all the
  * user's accounts, in any state ({@link #residenceAnswered}), and passed in: a residence that is
@@ -42,9 +44,15 @@ final class LegendAssets {
                         .anyMatch(a -> a.kind() == AccountKind.PROPERTY && a.primaryResidence());
     }
 
-    /** Legend's total for one day: counted accounts only, balances raw (debts positive). */
+    /**
+     * Legend's total for one day: counted accounts only, balances raw (debts positive), with
+     * pre-tax retirement balances cut by {@code preTaxDiscount} (see {@link #counts}).
+     */
     static BigDecimal total(
-            boolean residenceAnswered, List<Account> counted, Map<UUID, BigDecimal> balances) {
+            boolean residenceAnswered,
+            List<Account> counted,
+            Map<UUID, BigDecimal> balances,
+            BigDecimal preTaxDiscount) {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Account account : counted) {
             BigDecimal balance = balances.get(account.id());
@@ -52,7 +60,7 @@ final class LegendAssets {
                 continue;
             }
             if (isLiquid(account.kind())) {
-                total = total.add(balance);
+                total = total.add(counts(account, balance, preTaxDiscount));
             } else if (residenceAnswered && isNotResidence(account)) {
                 total = total.add(balance);
                 BigDecimal loan =
@@ -63,6 +71,19 @@ final class LegendAssets {
             }
         }
         return total;
+    }
+
+    /**
+     * What the balance counts for toward Diamond through Legend: a pre-tax retirement balance
+     * counts at {@code 1 - preTaxDiscount} (the income tax owed when it comes out), rounded to the
+     * cent; every other balance counts in full. Net worth and the other ranks never call this.
+     */
+    static BigDecimal counts(Account account, BigDecimal balance, BigDecimal preTaxDiscount) {
+        if (!TaxTreatment.PRE_TAX.equals(account.effectiveTaxTreatment())) {
+            return balance;
+        }
+        return balance.multiply(BigDecimal.ONE.subtract(preTaxDiscount))
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     /** Ids whose balance feeds the total: counted kinds, rentals, and rentals' linked loans. */

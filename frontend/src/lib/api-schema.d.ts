@@ -622,6 +622,7 @@ export interface components {
             emergencyFund?: boolean;
             primaryResidence?: boolean;
             monthlyContribution?: string;
+            taxTreatment?: string;
         };
         ResidenceRequest: {
             /** Format: uuid */
@@ -744,6 +745,7 @@ export interface components {
             emergencyFund?: boolean;
             primaryResidence?: boolean;
             monthlyContribution?: string;
+            taxTreatment?: string;
         };
         TransactionPage: {
             items?: components["schemas"]["TransactionRow"][];

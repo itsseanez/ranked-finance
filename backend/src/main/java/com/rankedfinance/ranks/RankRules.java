@@ -31,6 +31,7 @@ public final class RankRules {
     private final BigDecimal coverBelowApr;
     private final BigDecimal investedShare;
     private final BigDecimal annualGrowth;
+    private final BigDecimal preTaxDiscount;
     private final OptionalInt sharedWindowDays;
 
     /** The ranks that count invested assets against a multiple of yearly spending. */
@@ -61,6 +62,11 @@ public final class RankRules {
         this.annualGrowth = decimal(Rank.LEGEND, "annualGrowth");
         // At -100% a year or below, the monthly rate (1 + g)^(1/12) - 1 has no real answer.
         if (annualGrowth.compareTo(BigDecimal.ONE.negate()) <= 0) {
+            throw incomplete();
+        }
+        this.preTaxDiscount = decimal(Rank.LEGEND, "preTaxDiscount");
+        // A share of the balance: nothing off is 0, and all of it off (1) would count nothing.
+        if (preTaxDiscount.signum() < 0 || preTaxDiscount.compareTo(BigDecimal.ONE) >= 0) {
             throw incomplete();
         }
         Integer sharedWindow = null;
@@ -143,6 +149,14 @@ public final class RankRules {
      */
     public BigDecimal annualGrowth() {
         return annualGrowth;
+    }
+
+    /**
+     * The share taken off pre-tax retirement balances in Diamond to Legend's total, for the income
+     * tax owed when it is withdrawn, such as 0.15. At least 0 and below 1.
+     */
+    public BigDecimal preTaxDiscount() {
+        return preTaxDiscount;
     }
 
     /**

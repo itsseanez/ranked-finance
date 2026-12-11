@@ -36,7 +36,7 @@ public class AccountRepository {
                    a.linked_loan_id, a.debt_type, a.pays_in_full, a.emergency_fund,
                    a.primary_residence,
                    a.monthly_contribution, a.last_statement_balance, a.last_payment_amount,
-                   a.last_statement_interest,
+                   a.last_statement_interest, a.tax_treatment,
                    latest.balance,
                    (select max(s.date) from balance_snapshots s
                     where s.account_id = a.id and s.user_id = :userId
@@ -107,7 +107,8 @@ public class AccountRepository {
                         rs.getBigDecimal("monthly_contribution"),
                         rs.getBigDecimal("last_statement_balance"),
                         rs.getBigDecimal("last_payment_amount"),
-                        rs.getBigDecimal("last_statement_interest"));
+                        rs.getBigDecimal("last_statement_interest"),
+                        rs.getString("tax_treatment"));
             };
 
     private static final String UPSERT_SNAPSHOT =
@@ -136,7 +137,9 @@ public class AccountRepository {
                 and coalesce(cast(:kind as text), kind) = 'property',
             monthly_contribution = case
                 when coalesce(cast(:kind as text), kind) in ('investment', 'retirement', 'hsa')
-                then monthly_contribution end
+                then monthly_contribution end,
+            tax_treatment = case when coalesce(cast(:kind as text), kind) = 'retirement'
+                                 then tax_treatment end
             """;
 
     private final JdbcClient jdbcClient;
@@ -468,12 +471,13 @@ public class AccountRepository {
                                               provider_account_id, raw_type, raw_subtype,
                                               possible_duplicate_of, last_statement_balance,
                                               last_payment_amount, last_statement_interest,
-                                              debt_type)
+                                              debt_type, tax_treatment)
                         values (:id, :userId, :connectionId, 'provider', :name, :institutionName,
                                 :mask, :kind, :kindConfirmed, :currency, :apr, :minimumPayment,
                                 :providerAccountId, :rawType, :rawSubtype,
                                 :possibleDuplicateOf, :lastStatementBalance,
-                                :lastPaymentAmount, :lastStatementInterest, :debtType)
+                                :lastPaymentAmount, :lastStatementInterest, :debtType,
+                                :taxTreatment)
                         """)
                 .param("id", id)
                 .param("userId", userId)
@@ -499,6 +503,11 @@ public class AccountRepository {
                                 ? toDb(
                                         DebtType.fromProvider(
                                                 account.rawType(), account.rawSubtype()))
+                                : null)
+                .param(
+                        "taxTreatment",
+                        account.kind() == AccountKind.RETIREMENT
+                                ? TaxTreatment.fromSubtype(account.rawSubtype())
                                 : null)
                 .update();
         return id;
@@ -669,6 +678,16 @@ public class AccountRepository {
                 .param("paysInFull", paysInFull)
                 .param("emergencyFund", emergencyFund)
                 .param("monthlyContribution", monthlyContribution)
+                .update();
+    }
+
+    /** The owner's choice for a retirement account. The service has checked the kind. */
+    public void setTaxTreatment(UUID userId, UUID id, String taxTreatment) {
+        jdbcClient
+                .sql("update accounts set tax_treatment = :t where id = :id and user_id = :userId")
+                .param("id", id)
+                .param("userId", userId)
+                .param("t", taxTreatment)
                 .update();
     }
 

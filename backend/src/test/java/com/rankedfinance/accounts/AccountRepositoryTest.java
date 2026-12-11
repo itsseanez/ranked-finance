@@ -355,6 +355,59 @@ class AccountRepositoryTest {
         assertThat(accounts.connectionFlags(owner)).isEmpty();
     }
 
+    @Test
+    void aLinkedRetirementAccountTakesItsTaxTreatmentFromTheSubtype() {
+        assertThat(taxTreatmentOf(linkedWith("investment", "roth 401k", AccountKind.RETIREMENT)))
+                .isEqualTo("roth");
+        assertThat(taxTreatmentOf(linkedWith("investment", "401k", AccountKind.RETIREMENT)))
+                .isEqualTo("pre_tax");
+        assertThat(taxTreatmentOf(linkedWith("investment", "brokerage", AccountKind.INVESTMENT)))
+                .isNull();
+        assertThat(taxTreatmentOf(linkedWith("investment", "retirement", AccountKind.RETIREMENT)))
+                .isNull();
+    }
+
+    @Test
+    void aSyncDoesNotOverwriteTheUsersChoice() {
+        UUID id = linkedWith("investment", "401k", AccountKind.RETIREMENT);
+        accounts.setTaxTreatment(owner, id, "roth");
+
+        accounts.updateLinked(
+                owner,
+                id,
+                new LinkedAccountUpdate(
+                        "1234",
+                        "investment",
+                        "401k",
+                        AccountKind.RETIREMENT,
+                        true,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
+
+        assertThat(taxTreatmentOf(id)).isEqualTo("roth");
+        assertThat(accounts.findById(owner, id).orElseThrow().taxTreatment()).isEqualTo("roth");
+    }
+
+    @Test
+    void leavingRetirementClearsTheTaxTreatment() {
+        UUID id = linkedWith("investment", "roth", AccountKind.RETIREMENT);
+
+        accounts.setKindByOwner(owner, id, AccountKind.INVESTMENT);
+
+        assertThat(taxTreatmentOf(id)).isNull();
+    }
+
+    private String taxTreatmentOf(UUID id) {
+        return jdbc.sql("select tax_treatment from accounts where id = :id")
+                .param("id", id)
+                .query(String.class)
+                .optional()
+                .orElse(null);
+    }
+
     private String debtTypeOf(UUID id) {
         return jdbc.sql("select debt_type from accounts where id = :id")
                 .param("id", id)
