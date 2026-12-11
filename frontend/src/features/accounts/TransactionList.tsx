@@ -1,6 +1,7 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CategorySelect } from "@/components/CategorySelect";
+import { TransactionMark } from "@/components/TransactionMark";
 import { badge } from "@/components/styles";
 import {
   useAccountTransactions,
@@ -80,6 +81,7 @@ function Row({
       <span className="w-14 shrink-0 text-sm text-ink/70 tabular-nums">
         {row.date && formatShortDate(row.date)}
       </span>
+      <TransactionMark categoryKey={row.categoryKey} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="truncate text-[15px]">{name}</span>
