@@ -1,10 +1,9 @@
 import { debtTypeLabels, kindLabels } from "@/lib/account-kinds";
 
-/** Every piece of UI text for the accounts feature and the Settings & accounts screen. */
+/** Every piece of UI text for the accounts feature and the Accounts page. */
 export const text = {
   page: {
-    title: "Settings & accounts",
-    phoneTitle: "Accounts",
+    title: "Accounts",
     subtitle:
       "Connections, hand-entered balances, and which goal each account funds.",
     connect: "Connect an account",

@@ -152,7 +152,7 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
           )
         ) : (
           <Link
-            to={`/settings?add=${addKinds[key] ?? "cash"}`}
+            to={`/accounts?add=${addKinds[key] ?? "cash"}`}
             className={textLink}
           >
             {text.card.add[key]}

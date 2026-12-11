@@ -137,7 +137,7 @@ export const days = (n: number) => `${n} ${plural(n, "day", "days")}`;
 
 /**
  * The fix for an at-risk rank, in words, plus a link for each account to reconnect. Each link opens
- * the account's bank connection on the Settings page, where Reconnect and Disconnect live. The server
+ * the account's bank connection on the Accounts page, where Reconnect and Disconnect live. The server
  * says why the rank is at risk (`reason`); an amount shortfall has no reason and is worded by
  * `fix`. `hasDays` says the sentence already names the days left; when it is false the caller
  * adds "N days to recover" after it.

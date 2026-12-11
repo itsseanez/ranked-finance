@@ -67,7 +67,7 @@ export const text = {
   oauth: {
     finishing: "Finishing your bank connection…",
     expired:
-      "This bank connection can't be resumed. Start again from Settings & accounts.",
-    back: "Back to Settings & accounts",
+      "This bank connection can't be resumed. Start again from the Accounts page.",
+    back: "Back to Accounts",
   },
 };

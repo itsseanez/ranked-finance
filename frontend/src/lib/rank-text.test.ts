@@ -176,16 +176,16 @@ describe("atRiskFix", () => {
     );
     expect(fix.links).toEqual([
       {
-        href: "/settings#connection-c-Chase",
+        href: "/accounts#connection-c-Chase",
         label: "Reconnect Chase",
         ariaLabel: "Reconnect Chase (Checking)",
       },
       {
-        href: "/settings#connection-c-Chase",
+        href: "/accounts#connection-c-Chase",
         label: "Reconnect Chase",
         ariaLabel: "Reconnect Chase (Savings)",
       },
-      { href: "/settings#connection-c-Amex", label: "Reconnect Amex" },
+      { href: "/accounts#connection-c-Amex", label: "Reconnect Amex" },
     ]);
   });
 
@@ -199,7 +199,7 @@ describe("atRiskFix", () => {
     );
     expect(fix.links).toEqual([
       {
-        href: "/settings#connection-c-a1",
+        href: "/accounts#connection-c-a1",
         label: "Reconnect Joint checking",
       },
     ]);

@@ -12,11 +12,11 @@ import { ItemLimitCard } from "@/features/connections/ItemLimitCard";
 import { text as connectionText } from "@/features/connections/text";
 
 /**
- * Settings & accounts. It composes two features: connections (the Connect button, a card per bank
+ * Accounts. It composes two features: connections (the Connect button, a card per bank
  * login, the connection limit) and accounts (the rows, hand-entered cards, and their dialogs). The
  * remaining right-hand sections (appearance, about you, income, notifications) arrive in M7.
  */
-export function SettingsAccountsPage() {
+export function AccountsPage() {
   const [adding, setAdding] = useState(false);
   // Home's cards link here with ?add=cash|investment|debt, which opens the form on that kind.
   const [params, setParams] = useSearchParams();
@@ -64,8 +64,7 @@ export function SettingsAccountsPage() {
       <header className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-[28px] leading-tight font-bold min-[900px]:font-semibold">
-            <span className="min-[900px]:hidden">{text.page.phoneTitle}</span>
-            <span className="max-[899px]:hidden">{text.page.title}</span>
+            {text.page.title}
           </h1>
           <p className="mt-1 text-[15px] text-ink/70 max-[899px]:hidden">
             {text.page.subtitle}
