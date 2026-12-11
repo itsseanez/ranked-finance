@@ -179,7 +179,8 @@ class ConnectionSyncerTest {
                 replaces,
                 "Coffee",
                 "Cafe",
-                "FOOD_AND_DRINK/COFFEE");
+                "FOOD_AND_DRINK/COFFEE",
+                null);
     }
 
     static ProviderTransaction tx(String id, LocalDate date, boolean pending, String replaces) {
@@ -195,7 +196,8 @@ class ConnectionSyncerTest {
                 t.replacesPendingId(),
                 t.description(),
                 t.merchant(),
-                t.providerCategory());
+                t.providerCategory(),
+                null);
     }
 
     static TransactionBatch added(String cursor, ProviderTransaction... added) {
@@ -431,6 +433,7 @@ class ConnectionSyncerTest {
                                 null,
                                 "Move",
                                 null,
+                                null,
                                 null),
                         new ProviderTransaction(
                                 "t-in",
@@ -442,6 +445,7 @@ class ConnectionSyncerTest {
                                 false,
                                 null,
                                 "Move",
+                                null,
                                 null,
                                 null));
 
@@ -490,7 +494,8 @@ class ConnectionSyncerTest {
                                 t.replacesPendingId(),
                                 t.description(),
                                 t.merchant(),
-                                t.providerCategory()));
+                                t.providerCategory(),
+                                null));
 
         assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
 
@@ -646,6 +651,61 @@ class ConnectionSyncerTest {
         assertThat(after.name()).isEqualTo("My Brokerage");
         assertThat(after.kind()).isEqualTo(AccountKind.RETIREMENT);
         assertThat(after.kindConfirmed()).isTrue();
+    }
+
+    private static ProviderTransaction withLogo(ProviderTransaction t, String url) {
+        return new ProviderTransaction(
+                t.providerTransactionId(),
+                t.providerAccountId(),
+                t.date(),
+                t.authorizedDate(),
+                t.amount(),
+                t.currency(),
+                t.pending(),
+                t.replacesPendingId(),
+                t.description(),
+                t.merchant(),
+                t.providerCategory(),
+                url);
+    }
+
+    @Test
+    void offersLogosForSavedRows() {
+        fake.accounts =
+                List.of(
+                        checking("110.00"),
+                        account("acc-cad", "Loonie", AccountKind.CASH, true, "CAD", "50.00"));
+        fake.batch =
+                added(
+                        "c1",
+                        withLogo(tx("t-1", "acc-1", false, null), "https://logo.example/cafe.png"),
+                        withLogo(tx("t-2", "acc-cad", false, null), "https://logo.example/x.png"),
+                        tx("t-3", "acc-1", false, null));
+
+        syncer.sync(owner, connection);
+
+        assertThat(events.stream(MerchantLogosOffered.class))
+                .singleElement()
+                .satisfies(
+                        e -> {
+                            assertThat(e.userId()).isEqualTo(owner);
+                            assertThat(e.logos())
+                                    .containsExactly(
+                                            new MerchantLogosOffered.OfferedLogo(
+                                                    "Cafe",
+                                                    "Coffee",
+                                                    "https://logo.example/cafe.png"));
+                        });
+    }
+
+    @Test
+    void noLogosNoEvent() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+
+        syncer.sync(owner, connection);
+
+        assertThat(events.stream(MerchantLogosOffered.class)).isEmpty();
     }
 
     @Test

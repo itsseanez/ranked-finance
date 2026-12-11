@@ -94,7 +94,8 @@ class CategoryBackfillTest {
                             null,
                             "Cafe",
                             "Cafe",
-                            "FOOD_AND_DRINK/COFFEE"));
+                            "FOOD_AND_DRINK/COFFEE",
+                            null));
         }
 
         backfill.run();
@@ -176,6 +177,7 @@ class CategoryBackfillTest {
                 false,
                 null,
                 "ONLINE XFER",
+                null,
                 null,
                 null);
     }

@@ -5,11 +5,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rankedfinance.sync.ProviderTransaction;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class PlaidTransactionsTest {
 
     private static PlaidJson.Transaction plaid(String amount, String pendingId, String primary) {
+        return plaid(amount, pendingId, primary, null, null);
+    }
+
+    private static PlaidJson.Transaction plaid(
+            String amount,
+            String pendingId,
+            String primary,
+            String logoUrl,
+            List<PlaidJson.Counterparty> counterparties) {
         return new PlaidJson.Transaction(
                 "tx1",
                 "acct1",
@@ -24,7 +34,9 @@ class PlaidTransactionsTest {
                 "Uber",
                 primary == null
                         ? null
-                        : new PlaidJson.PersonalFinanceCategory(primary, primary + "_TAXIS"));
+                        : new PlaidJson.PersonalFinanceCategory(primary, primary + "_TAXIS"),
+                logoUrl,
+                counterparties);
     }
 
     @Test
@@ -84,7 +96,36 @@ class PlaidTransactionsTest {
                         null,
                         t.name(),
                         null,
+                        null,
+                        null,
                         null);
         assertThat(PlaidTransactions.toProvider(crypto).currency()).isEqualTo("BTC");
+    }
+
+    @Test
+    void usesTheTransactionLogo() {
+        var t = plaid("5", null, null, "https://logo.example/t.png", null);
+        assertThat(PlaidTransactions.toProvider(t).merchantLogoUrl())
+                .isEqualTo("https://logo.example/t.png");
+    }
+
+    @Test
+    void fallsBackToTheFirstCounterpartyLogo() {
+        var t =
+                plaid(
+                        "5",
+                        null,
+                        null,
+                        null,
+                        List.of(
+                                new PlaidJson.Counterparty("a", null),
+                                new PlaidJson.Counterparty("b", "https://logo.example/b.png")));
+        assertThat(PlaidTransactions.toProvider(t).merchantLogoUrl())
+                .isEqualTo("https://logo.example/b.png");
+    }
+
+    @Test
+    void noLogoIsNull() {
+        assertThat(PlaidTransactions.toProvider(plaid("5", null, null)).merchantLogoUrl()).isNull();
     }
 }

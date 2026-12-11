@@ -116,7 +116,8 @@ class CategorizationServiceTest {
                 null,
                 merchant,
                 merchant,
-                providerCategory);
+                providerCategory,
+                null);
     }
 
     private UUID save(UUID accountId, ProviderTransaction t) {

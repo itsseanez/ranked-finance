@@ -69,6 +69,7 @@ class MerchantKeyBackfillTest {
                                 null,
                                 merchant,
                                 merchant,
+                                null,
                                 null))
                 .id();
     }

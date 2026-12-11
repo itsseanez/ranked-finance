@@ -77,7 +77,8 @@ class TransactionRepositoryTest {
                 null,
                 "Coffee",
                 "Cafe",
-                "FOOD");
+                "FOOD",
+                null);
     }
 
     @Test

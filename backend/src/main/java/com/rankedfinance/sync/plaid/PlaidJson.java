@@ -150,7 +150,11 @@ final class PlaidJson {
             String pendingTransactionId,
             String name,
             String merchantName,
-            PersonalFinanceCategory personalFinanceCategory) {}
+            PersonalFinanceCategory personalFinanceCategory,
+            String logoUrl,
+            List<Counterparty> counterparties) {}
+
+    record Counterparty(String name, String logoUrl) {}
 
     record RemovedTransaction(String transactionId, String accountId) {}
 
