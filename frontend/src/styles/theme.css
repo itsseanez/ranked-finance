@@ -61,6 +61,14 @@
       opacity: 0;
     }
   }
+  /* One even pulse of the accent tint: in and back out at the same speed, from whatever
+     background the element already has. */
+  --animate-row-flash: row-flash 600ms ease-in-out;
+  @keyframes row-flash {
+    50% {
+      background-color: var(--color-accent-tint);
+    }
+  }
 }
 
 body {

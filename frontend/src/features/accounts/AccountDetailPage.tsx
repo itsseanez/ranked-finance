@@ -1,7 +1,7 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
 import { ChevronLeft, Search, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { FormError } from "@/components/Field";
 import { badge, card, inputClass, secondaryButton } from "@/components/styles";
 import {
@@ -164,10 +164,19 @@ export function AccountDetailPage() {
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim());
   const t = text.detail;
+  const navigate = useNavigate();
+  // "default" is the key of the first page this tab opened in the app: nothing to go back to, so
+  // the link's own target (Home) is used instead.
+  const canGoBack = useLocation().key !== "default";
 
   const back = (
     <Link
       to="/"
+      onClick={(event) => {
+        if (!canGoBack) return;
+        event.preventDefault();
+        navigate(-1);
+      }}
       className="inline-flex items-center gap-2 rounded-lg text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       <ChevronLeft className="size-4" aria-hidden />
@@ -227,7 +236,7 @@ export function AccountDetailPage() {
             </div>
           </div>
         </div>
-        <Link to="/accounts" className={secondaryButton}>
+        <Link to={`/accounts?account=${id}`} className={secondaryButton}>
           <Settings className="mr-2 size-4" aria-hidden />
           {t.settings}
         </Link>

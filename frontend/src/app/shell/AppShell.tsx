@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Outlet } from "react-router";
+import { Outlet, ScrollRestoration } from "react-router";
 import { AddAccountProvider } from "@/app/add-account/AddAccountProvider";
 import { PhoneBar } from "@/app/shell/PhoneBar";
 import { Sidebar } from "@/app/shell/Sidebar";
@@ -57,6 +57,9 @@ export function AppShell() {
           </aside>
         )}
       </div>
+      {/* Back (the browser's or Account detail's) returns to where you were on the page; a new page
+          starts at the top. */}
+      <ScrollRestoration />
     </AddAccountProvider>
   );
 }
