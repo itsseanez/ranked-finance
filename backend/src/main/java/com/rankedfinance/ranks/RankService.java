@@ -1,5 +1,6 @@
 package com.rankedfinance.ranks;
 
+import com.rankedfinance.accounts.Account;
 import com.rankedfinance.ranks.RankBuffer.AtRisk;
 import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
@@ -16,10 +17,12 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -56,20 +59,37 @@ public class RankService {
         RankResult result = RankEvaluator.evaluate(facts.factsFor(context, today), rules);
         return response(
                 ranks.state(userId),
-                ranks.lastDays(userId, rules.longestBuffer()),
+                ranks.lastDays(userId, rules.longestGrace()),
                 ranks.history(userId, HISTORY_LIMIT),
                 result,
                 rules,
-                context.homeCurrency());
+                context.homeCurrency(),
+                accountViews(context));
+    }
+
+    /** The user's accounts by id, for naming the ones the warning says to reconnect. */
+    private static Map<UUID, AtRiskAccountView> accountViews(RankFactsService.Context context) {
+        Map<UUID, AtRiskAccountView> views = new HashMap<>();
+        for (Account account : context.accounts()) {
+            views.put(
+                    account.id(),
+                    new AtRiskAccountView(
+                            account.id(),
+                            account.name(),
+                            account.institutionName(),
+                            account.connectionId()));
+        }
+        return views;
     }
 
     /**
      * The page from what was read. Pure, so every state can be tested without a database.
      *
      * @param state the stored rank; empty until the first real rank
-     * @param days the stored days, newest first, at most the rules' longest buffer
+     * @param days the evaluated days, newest first, at most the rules' longest grace
      * @param history the stored changes, newest first
-     * @param today what today's numbers qualify for, with each rank's progress
+     * @param today each rank's outcome and progress from today's numbers
+     * @param accounts the user's accounts by id, to name the stale ones in the warning
      */
     static RanksResponse response(
             Optional<State> state,
@@ -77,7 +97,8 @@ public class RankService {
             List<HistoryEntry> history,
             RankResult today,
             RankRules rules,
-            String currency) {
+            String currency,
+            Map<UUID, AtRiskAccountView> accounts) {
         Optional<Rank> held = state.flatMap(State::rank);
         // -1 while unranked, so Iron is the rank in progress.
         int heldAt = held.map(Rank::ordinal).orElse(-1);
@@ -93,13 +114,13 @@ public class RankService {
                             params(rank, status, rules),
                             progress(status.progress(), status.met()),
                             status.lockedReason(),
-                            rules.earnDays(rank),
-                            rules.dropDays(rank),
-                            earningDays(rank, state, days, today, rules)));
+                            rules.graceDays(rank)));
         }
 
         AtRiskView atRisk =
-                RankBuffer.atRisk(held, days, rules).map(risk -> atRisk(risk, today)).orElse(null);
+                RankBuffer.atRisk(held, days, rules)
+                        .map(risk -> atRisk(risk, today, accounts))
+                        .orElse(null);
 
         return new RanksResponse(
                 held.map(Rank::key).orElse(null),
@@ -109,33 +130,6 @@ public class RankService {
                 atRisk,
                 ladder,
                 history.stream().map(RankService::historyEntry).toList());
-    }
-
-    /**
-     * How many days into earning a rank the user is: the newest run of stored days at or above it,
-     * never more than its earn days. Null unless the rank is above the held one and today's numbers
-     * qualify for it (every rank below included), and null while today isn't stored yet.
-     */
-    private static Integer earningDays(
-            Rank rank, Optional<State> state, List<Day> days, RankResult today, RankRules rules) {
-        if (state.isEmpty()) {
-            // Never ranked: the first rank is instant, so there is nothing to count toward.
-            return null;
-        }
-        Optional<Rank> held = state.get().rank();
-        boolean aboveHeld = held.isEmpty() || rank.compareTo(held.get()) > 0;
-        boolean metToday =
-                today.qualifying().isPresent() && today.qualifying().get().compareTo(rank) >= 0;
-        if (!aboveHeld || !metToday) {
-            return null;
-        }
-        int run = 0;
-        while (run < days.size()
-                && days.get(run).qualifying().isPresent()
-                && days.get(run).qualifying().get().compareTo(rank) >= 0) {
-            run++;
-        }
-        return run == 0 ? null : Math.min(run, rules.earnDays(rank));
     }
 
     /** {@code stepsAbove} is how far a rank sits above the held one; zero or less is held. */
@@ -165,23 +159,15 @@ public class RankService {
     }
 
     /**
-     * The warning. {@code causeRank} is the lowest rank at or below the one at risk that today's
-     * numbers don't meet (the rank at risk itself when they all are met). The amount shown is what
-     * keeps the rank at risk: the progress of the highest unmet rank on the cause's measure, since
-     * every rank from the cause up to it must be met. Where that rank's progress is unknown (no
-     * spending history yet), the cause's own is shown. The reason is always the cause's.
+     * The warning. The cause is the rule whose countdown runs out first (see {@link
+     * RankBuffer#atRisk}). The amount shown is what keeps the rank at risk: the progress of the
+     * highest unmet rank on the cause's measure, since every rank from the cause up to it must be
+     * met. Where that rank's progress is unknown (no spending history yet), the cause's own is
+     * shown. The reason is always the cause's.
      */
-    private static AtRiskView atRisk(AtRisk risk, RankResult today) {
-        Rank cause = risk.rank();
-        for (Rank rank : Rank.values()) {
-            if (rank.compareTo(risk.rank()) > 0) {
-                break;
-            }
-            if (!today.statuses().get(rank).met()) {
-                cause = rank;
-                break;
-            }
-        }
+    private static AtRiskView atRisk(
+            AtRisk risk, RankResult today, Map<UUID, AtRiskAccountView> accounts) {
+        Rank cause = risk.causeRank();
         Status causeStatus = today.statuses().get(cause);
         RiskMeasure measure = RiskMeasure.of(cause, causeStatus);
         Progress shown = measure.progressOf(causeStatus);
@@ -203,7 +189,20 @@ public class RankService {
                 risk.daysLeft(),
                 cause.key(),
                 progress(shown, shownMet),
-                causeStatus.lockedReason());
+                causeStatus.lockedReason(),
+                accountsToReconnect(causeStatus, accounts));
+    }
+
+    /** The stale accounts, only when reconnecting them is the fix; otherwise none. */
+    private static List<AtRiskAccountView> accountsToReconnect(
+            Status causeStatus, Map<UUID, AtRiskAccountView> accounts) {
+        if (!RankEvaluator.RECONNECT_ACCOUNT.equals(causeStatus.lockedReason())) {
+            return List.of();
+        }
+        return causeStatus.staleAccountIds().stream()
+                .map(accounts::get)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     private static RankHistoryEntry historyEntry(HistoryEntry entry) {

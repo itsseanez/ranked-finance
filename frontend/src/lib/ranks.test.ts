@@ -43,21 +43,4 @@ describe("percentTo", () => {
     });
     expect(percentTo(view)).toBeNull();
   });
-
-  // A rank that is met and being earned shows its day count, never "100% to Gold".
-  it("noPercentForARankBeingEarned", () => {
-    const met = ladder({
-      kind: "target",
-      current: "12000.00",
-      target: "10000.00",
-      percent: 100,
-    });
-    const view: RanksView = {
-      ...met,
-      ladder: met.ladder.map((r) =>
-        r.key === "gold" ? { ...r, earnDays: 14, earningDays: 6 } : r,
-      ),
-    };
-    expect(percentTo(view)).toBeNull();
-  });
 });

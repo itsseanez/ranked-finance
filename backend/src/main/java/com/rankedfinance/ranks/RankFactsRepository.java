@@ -2,11 +2,14 @@ package com.rankedfinance.ranks;
 
 import java.math.BigDecimal;
 import java.sql.Date;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -112,6 +115,34 @@ public class RankFactsRepository {
                 userId,
                 from,
                 to);
+    }
+
+    /**
+     * The counted, open, linked accounts whose connection needs attention or hasn't synced since
+     * {@code cutoff}. A connection that has never synced counts from when it was created. Manual
+     * and imported accounts have no connection, so they are never stale, and neither is anything on
+     * a removed connection.
+     */
+    public Set<UUID> staleAccountIds(UUID userId, Instant cutoff) {
+        return Set.copyOf(
+                jdbcClient
+                        .sql(
+                                """
+                                select a.id
+                                from counted_accounts a
+                                join connections c on c.id = a.connection_id
+                                where a.user_id = :userId
+                                  and a.closed_on is null
+                                  and a.source = 'provider'
+                                  and (c.status in ('needs_reconnect', 'revoked')
+                                       or (c.status = 'active'
+                                           and coalesce(c.last_successful_update, c.created_at)
+                                               < :cutoff))
+                                """)
+                        .param("userId", userId)
+                        .param("cutoff", Timestamp.from(cutoff))
+                        .query(UUID.class)
+                        .list());
     }
 
     /** The entered monthly contributions of counted, open investment accounts, added up. */

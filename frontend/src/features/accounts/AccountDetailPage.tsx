@@ -25,7 +25,12 @@ type Status = keyof typeof text.detail.status;
 
 function status(account: Account): Status {
   if (account.closedOn != null) return "closed";
-  if (account.connectionStatus === "needs_reconnect") return "needsReconnect";
+  // A revoked login is fixed the same way, with Reconnect on its Settings card.
+  if (
+    account.connectionStatus === "needs_reconnect" ||
+    account.connectionStatus === "revoked"
+  )
+    return "needsReconnect";
   if (account.source === "manual") return "manual";
   return "connected";
 }

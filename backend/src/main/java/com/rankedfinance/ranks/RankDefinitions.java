@@ -19,8 +19,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Loads {@code ranks/ranks.json} into {@code rank_definitions} on every startup, so editing the
- * file (not code) changes the rules. Rows are upserted by key and never deleted, because stored
- * rank days point at them.
+ * file (not code) changes the rules. Rows are upserted by key and never deleted, because the stored
+ * rank and history rows point at them.
  */
 @Component
 public class RankDefinitions {
@@ -68,7 +68,8 @@ public class RankDefinitions {
         Map<Rank, RankRules.Definition> rows = new EnumMap<>(Rank.class);
         jdbcClient
                 .sql(
-                        "select key, name, earn_days, drop_days, params::text as params"
+                        "select key, name, grace_days, measure, window_days,"
+                                + " params::text as params"
                                 + " from rank_definitions")
                 .query(
                         (rs, rowNum) -> {
@@ -77,8 +78,10 @@ public class RankDefinitions {
                                     rank,
                                     new RankRules.Definition(
                                             rs.getString("name"),
-                                            rs.getInt("earn_days"),
-                                            rs.getInt("drop_days"),
+                                            rs.getInt("grace_days"),
+                                            Measure.of(rs.getString("measure")),
+                                            // getObject keeps a null window null; getInt gives 0.
+                                            rs.getObject("window_days", Integer.class),
                                             params(rs.getString("params"))));
                             return rank;
                         })
@@ -96,18 +99,22 @@ public class RankDefinitions {
         jdbcClient
                 .sql(
                         """
-                        insert into rank_definitions (key, position, name, earn_days, drop_days, params)
-                        values (:key, :position, :name, :earnDays, :dropDays, cast(:params as jsonb))
+                        insert into rank_definitions (key, position, name, grace_days, measure,
+                                                  window_days, params)
+                        values (:key, :position, :name, :graceDays, :measure, :windowDays,
+                                cast(:params as jsonb))
                         on conflict (key) do update
                           set position = excluded.position, name = excluded.name,
-                              earn_days = excluded.earn_days, drop_days = excluded.drop_days,
+                              grace_days = excluded.grace_days, measure = excluded.measure,
+                              window_days = excluded.window_days,
                               params = excluded.params
                         """)
                 .param("key", rank.get("key").asString())
                 .param("position", position)
                 .param("name", rank.get("name").asString())
-                .param("earnDays", rank.get("earnDays").asInt())
-                .param("dropDays", rank.get("dropDays").asInt())
+                .param("graceDays", rank.get("graceDays").asInt())
+                .param("measure", rank.get("measure").asString())
+                .param("windowDays", rank.has("windowDays") ? rank.get("windowDays").asInt() : null)
                 .param("params", rank.get("params").toString())
                 .update();
     }

@@ -2,15 +2,15 @@
   {
     "key": "iron",
     "name": "Iron",
-    "earnDays": 14,
-    "dropDays": 14,
+    "graceDays": 14,
+    "measure": "current",
     "params": {}
   },
   {
     "key": "bronze",
     "name": "Bronze",
-    "earnDays": 14,
-    "dropDays": 14,
+    "graceDays": 14,
+    "measure": "current",
     "params": {
       "emergencyFund": "1000.00"
     }
@@ -18,18 +18,17 @@
   {
     "key": "silver",
     "name": "Silver",
-    "earnDays": 14,
-    "dropDays": 14,
+    "graceDays": 14,
+    "measure": "current",
     "params": {
-      "maxApr": "8.000",
-      "highInterestDropDays": 0
+      "maxApr": "8.000"
     }
   },
   {
     "key": "gold",
     "name": "Gold",
-    "earnDays": 14,
-    "dropDays": 14,
+    "graceDays": 14,
+    "measure": "median_of_months",
     "params": {
       "spendingMonths": 3,
       "medianMonths": 6,
@@ -39,19 +38,18 @@
   {
     "key": "platinum",
     "name": "Platinum",
-    "earnDays": 14,
-    "dropDays": 14,
+    "graceDays": 14,
+    "measure": "calendar_month",
     "params": {
       "coverBelowApr": "5.000",
-      "investedShare": "0.15",
-      "windowDays": 90
+      "investedShare": "0.15"
     }
   },
   {
     "key": "diamond",
     "name": "Diamond",
-    "earnDays": 14,
-    "dropDays": 14,
+    "graceDays": 14,
+    "measure": "current",
     "params": {
       "netWorth": "100000.00"
     }
@@ -59,8 +57,8 @@
   {
     "key": "master",
     "name": "Master",
-    "earnDays": 14,
-    "dropDays": 14,
+    "graceDays": 14,
+    "measure": "current",
     "params": {
       "netWorth": "250000.00"
     }
@@ -68,8 +66,8 @@
   {
     "key": "grandmaster",
     "name": "Grandmaster",
-    "earnDays": 14,
-    "dropDays": 14,
+    "graceDays": 14,
+    "measure": "current",
     "params": {
       "netWorth": "500000.00"
     }
@@ -77,8 +75,9 @@
   {
     "key": "legend",
     "name": "Legend",
-    "earnDays": 14,
-    "dropDays": 14,
+    "graceDays": 30,
+    "measure": "rolling_average",
+    "windowDays": 30,
     "params": {
       "spendingMultiple": 25
     }

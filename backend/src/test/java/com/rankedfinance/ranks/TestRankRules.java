@@ -14,45 +14,56 @@ final class TestRankRules {
     private TestRankRules() {}
 
     static RankRules shipped() {
-        return build(
-                node -> node.get("earnDays").asInt(), node -> node.get("dropDays").asInt(), null);
+        return build(null, null, null, null, false, null);
     }
 
     /**
-     * The shipped rules with other day counts, for buffer tests that must not lean on 14. A
-     * ToIntFunction is a function that returns an int, like {@code (rank) => number} in JS.
+     * The shipped rules with every rank's grace days replaced, for buffer tests that must not lean
+     * on 14. A ToIntFunction is a function that returns an int, like {@code (rank) => number} in
+     * JS.
      */
-    static RankRules withDays(ToIntFunction<Rank> earnDays, ToIntFunction<Rank> dropDays) {
-        return withDays(earnDays, dropDays, null);
+    static RankRules withGraceDays(ToIntFunction<Rank> graceDays) {
+        return build(graceDays, null, null, null, false, null);
     }
 
-    /** The same, also replacing the days known high-interest debt takes to cost Silver. */
-    static RankRules withDays(
-            ToIntFunction<Rank> earnDays, ToIntFunction<Rank> dropDays, Integer highInterestDays) {
-        return build(
-                node -> earnDays.applyAsInt(Rank.of(node.get("key").asString())),
-                node -> dropDays.applyAsInt(Rank.of(node.get("key").asString())),
-                highInterestDays);
+    /** The shipped rules with one rank's grace days replaced. */
+    static RankRules withGrace(Rank rank, int graceDays) {
+        return build(null, rank, graceDays, null, false, null);
+    }
+
+    /** The shipped rules with one rank's measure and window replaced. */
+    static RankRules withMeasure(Rank rank, Measure measure, Integer windowDays) {
+        return build(null, rank, null, measure, true, windowDays);
     }
 
     private static RankRules build(
-            ToIntFunction<JsonNode> earnDays,
-            ToIntFunction<JsonNode> dropDays,
-            Integer highInterestDays) {
+            ToIntFunction<Rank> allGrace,
+            Rank changed,
+            Integer graceOverride,
+            Measure measureOverride,
+            boolean replaceMeasure,
+            Integer windowOverride) {
         Map<Rank, RankRules.Definition> rows = new EnumMap<>(Rank.class);
         for (JsonNode rank : read()) {
             Map<String, String> params = new LinkedHashMap<>();
             rank.get("params").forEachEntry((key, value) -> params.put(key, value.asString()));
-            if (highInterestDays != null && params.containsKey("highInterestDropDays")) {
-                params.put("highInterestDropDays", highInterestDays.toString());
+            Rank key = Rank.of(rank.get("key").asString());
+            int grace = allGrace == null ? rank.get("graceDays").asInt() : allGrace.applyAsInt(key);
+            Measure measure = Measure.of(rank.get("measure").asString());
+            Integer window = rank.has("windowDays") ? rank.get("windowDays").asInt() : null;
+            if (key == changed) {
+                if (graceOverride != null) {
+                    grace = graceOverride;
+                }
+                if (replaceMeasure) {
+                    measure = measureOverride;
+                    window = windowOverride;
+                }
             }
             rows.put(
-                    Rank.of(rank.get("key").asString()),
+                    key,
                     new RankRules.Definition(
-                            rank.get("name").asString(),
-                            earnDays.applyAsInt(rank),
-                            dropDays.applyAsInt(rank),
-                            params));
+                            rank.get("name").asString(), grace, measure, window, params));
         }
         return new RankRules(rows);
     }

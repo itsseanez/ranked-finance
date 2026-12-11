@@ -97,6 +97,15 @@ class DemoSeederFullSizeTest {
               and category_source is distinct from 'user'
             """;
 
+    // Same SQL as RankRepository.lastDays.
+    private static final String RANK_LAST_DAYS =
+            """
+            select statuses::text as statuses from rank_days
+            where user_id = :userId and not skipped
+            order by date desc
+            limit :limit
+            """;
+
     // Same SQL as RankFactsRepository.balancesByDay.
     private static final String RANK_BALANCES =
             """
@@ -322,6 +331,7 @@ class DemoSeederFullSizeTest {
                         100,
                         () -> rankService.ranks(owner),
                         explain(RANK_BALANCES, Map.of("userId", owner, "from", today, "to", today)),
+                        explain(RANK_LAST_DAYS, Map.of("userId", owner, "limit", 30)),
                         explain(
                                 RANK_INCOME,
                                 Map.of(
@@ -427,14 +437,14 @@ class DemoSeederFullSizeTest {
         for (Timing t : timings) {
             soft.assertThat(t.medianMillis()).as(t.name()).isLessThan(t.budgetMillis());
         }
-        // The demo person's story: Iron from the first day, Bronze, then Silver once the balance
-        // transfer has cleared the old card for 14 days, and nothing higher, ever.
+        // The demo person's story: Iron from the first day, Bronze, then Silver on the day the
+        // balance transfer clears the old card (promotion is immediate), and nothing higher, ever.
         soft.assertThat(rankHistory).as("rank history").hasSize(3);
         if (rankHistory.size() == 3) {
             soft.assertThat(rankHistory.get(0)).isEqualTo(firstDay + " started iron");
             soft.assertThat(rankHistory.get(1)).endsWith(" earned bronze");
             soft.assertThat(rankHistory.get(2))
-                    .isEqualTo(DemoPersona.BALANCE_TRANSFER.plusDays(13) + " earned silver");
+                    .isEqualTo(DemoPersona.BALANCE_TRANSFER + " earned silver");
         }
         soft.assertThat(ranksPage.rank()).as("rank held").isEqualTo("silver");
         soft.assertThat(gold.key()).isEqualTo("gold");

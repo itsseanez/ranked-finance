@@ -28,4 +28,5 @@ To add one, copy [template.md](template.md) to the next number. Don't rewrite an
 | [0020](0020-sync-jobs.md) | Sync jobs in Postgres, queued by webhooks and an hourly catch-up | Accepted |
 | [0021](0021-categorize-in-the-sync-transaction.md) | Categorize transactions inside the sync's transaction | Accepted |
 | [0022](0022-charts-with-recharts.md) | Charts with Recharts, with a data table and keyboard scrubbing | Accepted |
-| [0023](0023-store-each-days-qualifying-rank.md) | Store each day's qualifying rank and derive the held rank from it | Accepted |
+| [0023](0023-store-each-days-qualifying-rank.md) | Store each day's qualifying rank and derive the held rank from it | Superseded by [0024](0024-store-each-days-rank-statuses.md) |
+| [0024](0024-store-each-days-rank-statuses.md) | Store each day's rank statuses in one map | Accepted |

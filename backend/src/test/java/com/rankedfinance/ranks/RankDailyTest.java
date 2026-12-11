@@ -14,20 +14,20 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.ranks.RankBuffer.AtRisk;
 import com.rankedfinance.ranks.RankRepository.Change;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,8 +39,12 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The job commits through its own TransactionTemplate, so the test runs outside a transaction. */
 @JdbcTest
@@ -62,6 +66,7 @@ import org.springframework.transaction.annotation.Transactional;
 class RankDailyTest {
 
     static final LocalDate START = LocalDate.of(2026, 9, 1);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @TestConfiguration
     static class Config {
@@ -73,11 +78,12 @@ class RankDailyTest {
 
     @Autowired RankDaily daily;
     @Autowired RankRepository ranks;
-    @Autowired MonthlyTotalsRepository monthlyTotals;
     @Autowired AccountRepository accounts;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
     @Autowired MovableClock clock;
+    @Autowired RankDefinitions definitions;
+    @Autowired PlatformTransactionManager transactionManager;
 
     UUID owner;
 
@@ -162,38 +168,6 @@ class RankDailyTest {
                         DebtType.AUTO));
     }
 
-    /** The rank each stored day is marked for, oldest first, leaving out days with no mark. */
-    private List<String> fastDropDays() {
-        return jdbc.sql(
-                        "select fast_drop_rank from rank_days"
-                                + " where user_id = :u and fast_drop_rank is not null order by date")
-                .param("u", owner)
-                .query(String.class)
-                .list();
-    }
-
-    /** 500.00 of groceries in each of the two full months before the test's first day. */
-    private void spendingHistory(UUID accountId) {
-        for (LocalDate date : List.of(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 8, 10))) {
-            UUID id = UUID.randomUUID();
-            jdbc.sql(
-                            """
-                            insert into transactions (id, user_id, account_id,
-                              provider_transaction_id, date, amount, currency, pending,
-                              description, category_id)
-                            values (:id, :u, :a, :p, :date, -500.00, 'USD', false, 'x',
-                              (select id from categories where key = 'food.groceries'))
-                            """)
-                    .param("id", id)
-                    .param("u", owner)
-                    .param("a", accountId)
-                    .param("p", id.toString())
-                    .param("date", date)
-                    .update();
-        }
-        monthlyTotals.recompute(owner, Set.of(YearMonth.of(2026, 7), YearMonth.of(2026, 8)));
-    }
-
     private void balance(UUID accountId, int day, String amount) {
         accounts.upsertSnapshot(owner, accountId, day(day), new BigDecimal(amount));
     }
@@ -205,24 +179,52 @@ class RankDailyTest {
         }
     }
 
-    /** The stored days, oldest first; "none" for a day that qualified for nothing. */
+    /**
+     * The stored days, oldest first: each one's met prefix (the highest rank met along with every
+     * rank below it), "none" for a day that met nothing, and "skipped" for a day the app missed.
+     */
     private Map<LocalDate, String> days() {
         Map<LocalDate, String> out = new LinkedHashMap<>();
         jdbc.sql(
-                        "select date, coalesce(qualifying_rank, 'none') as rank from rank_days"
+                        "select date, skipped, statuses::text as statuses from rank_days"
                                 + " where user_id = :u order by date")
                 .param("u", owner)
                 .query(
                         (rs, i) -> {
-                            out.put(rs.getDate("date").toLocalDate(), rs.getString("rank"));
+                            out.put(
+                                    rs.getDate("date").toLocalDate(),
+                                    rs.getBoolean("skipped")
+                                            ? "skipped"
+                                            : metPrefix(rs.getString("statuses")));
                             return null;
                         })
                 .list();
         return out;
     }
 
+    private static String metPrefix(String statuses) {
+        JsonNode json = JSON.readTree(statuses);
+        String prefix = "none";
+        for (Rank rank : Rank.values()) {
+            if (!"met".equals(json.get(rank.key()).asString())) {
+                break;
+            }
+            prefix = rank.key();
+        }
+        return prefix;
+    }
+
     private Optional<Rank> held() {
         return ranks.state(owner).orElseThrow().rank();
+    }
+
+    /** The warning the Ranks page would show now, from the stored days. */
+    private Optional<AtRisk> atRisk() {
+        RankRules rules = definitions.rules();
+        return RankBuffer.atRisk(
+                ranks.state(owner).flatMap(State::rank),
+                ranks.lastDays(owner, rules.longestGrace()),
+                rules);
     }
 
     private List<HistoryEntry> history() {
@@ -233,6 +235,16 @@ class RankDailyTest {
         for (String table : List.of("rank_history", "rank_state", "rank_days")) {
             jdbc.sql("delete from " + table + " where user_id = :u").param("u", owner).update();
         }
+    }
+
+    /** Bronze from the setup day: a marked fund of 1,500.00 and a card at 24% keep Silver away. */
+    private UUID aBronzeHolder() {
+        UUID fund = savings(true);
+        balance(fund, 0, "1500.00");
+        balance(card(), 0, "300.00");
+        evaluateOn(0);
+        assertThat(held()).contains(Rank.BRONZE);
+        return fund;
     }
 
     @Test
@@ -265,7 +277,6 @@ class RankDailyTest {
         balance(savings(true), 2, "1500.00");
         evaluateOn(2);
 
-        // No 14-day wait, and no "started with nothing" row before it.
         assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(2)));
         assertThat(history())
                 .containsExactly(
@@ -293,7 +304,7 @@ class RankDailyTest {
     }
 
     // Setting up takes more than one step (link, mark the emergency fund, enter an APR), so for
-    // the whole first day the rank is whatever today's numbers qualify for, with no 14-day wait.
+    // the whole first day the rank is whatever today's numbers meet.
     @Test
     void theFirstRankFollowsTodaysNumbersAllDay() {
         balance(savings(false), 0, "500.00"); // checking
@@ -314,6 +325,34 @@ class RankDailyTest {
     }
 
     @Test
+    void setupDayStillFollowsTodaysNumbers() {
+        UUID fund = savings(true);
+        balance(fund, 0, "500.00");
+        evaluateOn(0);
+        assertThat(held()).contains(Rank.IRON);
+
+        balance(fund, 0, "1200.00"); // later the same day: Bronze
+        balance(card(), 0, "300.00");
+        evaluateOn(0);
+        assertThat(held()).contains(Rank.BRONZE);
+
+        balance(fund, 0, "900.00"); // and moved out again: not a countdown, just setup
+        evaluateOn(0);
+
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.IRON), day(0)));
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
+        assertThat(atRisk()).isEmpty();
+
+        // The next day the same numbers are still Iron, with nothing counting down.
+        evaluateOn(1);
+        assertThat(held()).contains(Rank.IRON);
+        assertThat(atRisk()).isEmpty();
+        assertThat(history()).hasSize(1);
+    }
+
+    @Test
     void theFirstRankCanGoDownOnItsFirstDayToo() {
         balance(savings(true), 0, "1500.00");
         evaluateOn(0);
@@ -330,38 +369,33 @@ class RankDailyTest {
     }
 
     @Test
-    void fromTheSecondDayAnImprovementTakesFourteenDays() {
+    void fromTheSecondDayAnImprovementIsEarnedAtOnce() {
         balance(savings(false), 0, "500.00");
         evaluateOn(0);
 
-        UUID fund = savings(true);
-        for (int d = 1; d <= 13; d++) {
-            balance(fund, d, "25000.00");
-            evaluateOn(d);
-            assertThat(held()).as("day %d", d).contains(Rank.IRON);
-        }
-        balance(fund, 14, "25000.00");
-        evaluateOn(14);
+        balance(savings(true), 1, "25000.00");
+        evaluateOn(1);
 
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(14)));
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(1)));
         assertThat(history())
                 .containsExactly(
-                        new HistoryEntry(day(14), Optional.of(Rank.SILVER), Change.EARNED, false),
+                        new HistoryEntry(day(1), Optional.of(Rank.SILVER), Change.EARNED, false),
                         new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
     }
 
+    // The first day ends at the owner's midnight; from then a rule that isn't met counts down.
     @Test
-    void theFirstDayEndsAtTheOwnersMidnight() {
+    void secondDayDropStartsTheGrace() {
         balance(savings(true), 0, "1500.00");
         evaluateOn(0);
 
         balance(card(), 1, "800.00");
         evaluateOn(1);
 
-        // The next day the usual rules apply: a real drop, with its own row.
+        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(0)));
+        assertThat(atRisk()).contains(new AtRisk(Rank.SILVER, Rank.SILVER, 13));
         assertThat(history())
                 .containsExactly(
-                        new HistoryEntry(day(1), Optional.of(Rank.BRONZE), Change.DROPPED, false),
                         new HistoryEntry(day(0), Optional.of(Rank.SILVER), Change.STARTED, false));
     }
 
@@ -386,41 +420,88 @@ class RankDailyTest {
                         new HistoryEntry(day(1), Optional.of(Rank.SILVER), Change.STARTED, false));
     }
 
-    // A rank earned and then lost on one date (not the first day) keeps both rows, in order.
+    // A rank lost and earned back on one date (not the first day) keeps both rows, in order.
     @Test
-    void aRankEarnedAndLostOnOneDayReadsInOrder() {
-        UUID savings = savings(false);
-        balance(savings, 0, "1500.00");
-        evaluateOn(0); // started at Iron
-        markEmergencyFund(savings);
+    void aRankLostAndEarnedBackOnOneDayReadsInOrder() {
+        balance(savings(true), 0, "1500.00");
+        evaluateOn(0); // started at Silver
+        UUID card = card();
+        balance(card, 1, "800.00");
         for (int d = 1; d <= 14; d++) {
             evaluateOn(d);
         }
-        assertThat(held()).contains(Rank.SILVER);
+        assertThat(held()).contains(Rank.BRONZE);
 
-        balance(card(), 14, "800.00"); // later the same day
+        balance(card, 14, "0.00"); // paid off later the same day
         evaluateOn(14);
 
         assertThat(history())
                 .containsExactly(
+                        new HistoryEntry(day(14), Optional.of(Rank.SILVER), Change.EARNED, true),
                         new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.DROPPED, false),
-                        new HistoryEntry(day(14), Optional.of(Rank.SILVER), Change.EARNED, false),
-                        new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
+                        new HistoryEntry(day(0), Optional.of(Rank.SILVER), Change.STARTED, false));
     }
 
     @Test
-    void aGapWithNoSnapshotRowsStillStoresEveryDay() {
+    void aGapWithNoSnapshotRowsSkipsTheMissedDays() {
         balance(savings(true), 1, "1500.00");
         evaluateOn(1);
         assertThat(held()).contains(Rank.SILVER);
 
         // Down for days 2 to 6, and the snapshot fill never ran for them or for today either:
-        // the missed days repeat day 1, and today reads the latest balance.
+        // the missed days are skipped, and today reads the latest balance.
         evaluateOn(7);
 
-        assertThat(days().values()).hasSize(7).containsOnly("silver");
+        Map<LocalDate, String> expected = new LinkedHashMap<>();
+        expected.put(day(1), "silver");
+        for (int d = 2; d <= 6; d++) {
+            expected.put(day(d), "skipped");
+        }
+        expected.put(day(7), "silver");
+        assertThat(days()).isEqualTo(expected);
         assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(1)));
         assertThat(history()).hasSize(1);
+    }
+
+    // Review Focus 1: the days the app was down neither count toward a grace nor cancel it.
+    @Test
+    void outageDaysAreSkipped() {
+        UUID fund = aBronzeHolder();
+        balances(fund, 1, 45, "400.00"); // under Bronze's line from day 1 on
+        for (int d = 1; d <= 4; d++) {
+            evaluateOn(d);
+        }
+        assertThat(atRisk()).contains(new AtRisk(Rank.BRONZE, Rank.BRONZE, 10));
+
+        // Down for 40 days (5 to 44), then back on day 45.
+        evaluateOn(45);
+
+        assertThat(days().values()).filteredOn("skipped"::equals).hasSize(40);
+        assertThat(held()).contains(Rank.BRONZE);
+        // Day 5 of 14: not lost, not reset.
+        assertThat(atRisk()).contains(new AtRisk(Rank.BRONZE, Rank.BRONZE, 9));
+        assertThat(history()).hasSize(1);
+    }
+
+    @Test
+    void skippedDaysAreNotReturnedByLastDays() {
+        aBronzeHolder();
+        evaluateOn(3);
+
+        assertThat(ranks.lastDays(owner, 10))
+                .extracting(TestDays::metPrefix)
+                .containsExactly(Optional.of(Rank.BRONZE), Optional.of(Rank.BRONZE));
+        assertThat(ranks.latestDay(owner)).contains(day(3));
+        assertThat(days())
+                .containsExactly(
+                        Map.entry(day(0), "bronze"),
+                        Map.entry(day(1), "skipped"),
+                        Map.entry(day(2), "skipped"),
+                        Map.entry(day(3), "bronze"));
+
+        // A skipped day written again stays skipped; an evaluated one is never overwritten.
+        ranks.upsertSkipped(owner, List.of(day(2), day(3)));
+        assertThat(days()).containsEntry(day(2), "skipped").containsEntry(day(3), "bronze");
     }
 
     @Test
@@ -436,8 +517,8 @@ class RankDailyTest {
         assertThat(history()).hasSize(1);
     }
 
-    // Before the first account, the daily job stores days that qualify for nothing. They are not
-    // a rank, so a replay over those days writes them again (the demo seed relies on this).
+    // Before the first account, the daily job stores days that meet nothing. They are not a rank,
+    // so a replay over those days writes them again (the demo seed relies on this).
     @Test
     void replayRewritesUnrankedDaysInsideItsRange() {
         evaluateOn(0);
@@ -465,42 +546,40 @@ class RankDailyTest {
     }
 
     @Test
-    void fourteenDaysEarnsTheNextRank() {
-        UUID savings = savings(false);
-        balance(savings, 0, "1500.00");
-        balance(card(), 0, "300.00");
-        evaluateOn(0);
-        assertThat(held()).contains(Rank.IRON);
+    void replayStoresEveryDayEvaluated() {
+        UUID fund = savings(true);
+        balances(fund, 0, 1, "500.00");
+        balances(fund, 2, 3, "1500.00");
 
-        markEmergencyFund(savings); // from day 1 on, the day's numbers are Bronze
-        for (int d = 1; d <= 13; d++) {
-            evaluateOn(d);
-            assertThat(held()).as("day %d", d).contains(Rank.IRON);
-        }
-        evaluateOn(14);
+        daily.replay(owner, day(0), day(3));
 
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(14)));
+        assertThat(days())
+                .containsExactly(
+                        Map.entry(day(0), "iron"),
+                        Map.entry(day(1), "iron"),
+                        Map.entry(day(2), "silver"),
+                        Map.entry(day(3), "silver"));
         assertThat(history())
                 .containsExactly(
-                        new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.EARNED, false),
+                        new HistoryEntry(day(2), Optional.of(Rank.SILVER), Change.EARNED, false),
                         new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
     }
 
     @Test
-    void runningTwiceInADayCountsOneDay() {
-        UUID savings = savings(false);
-        balance(savings, 0, "1500.00");
-        balance(card(), 0, "300.00");
-        evaluateOn(0);
-        markEmergencyFund(savings);
+    void runningTwiceADayChangesNothing() {
+        UUID fund = aBronzeHolder();
+        balances(fund, 1, 14, "400.00");
         for (int d = 1; d <= 13; d++) {
             evaluateOn(d);
             evaluateOn(d);
+            assertThat(atRisk())
+                    .as("day %d", d)
+                    .contains(new AtRisk(Rank.BRONZE, Rank.BRONZE, 14 - d));
         }
 
-        // 26 runs, 13 days: one short of Bronze.
+        // 26 runs, 13 days: one short of the grace.
         assertThat(days()).hasSize(14);
-        assertThat(held()).contains(Rank.IRON);
+        assertThat(held()).contains(Rank.BRONZE);
         assertThat(history()).hasSize(1);
 
         evaluateOn(14);
@@ -508,9 +587,9 @@ class RankDailyTest {
         List<HistoryEntry> historyAfterOne = history();
         evaluateOn(14);
 
-        assertThat(afterOne.rank()).contains(Rank.BRONZE);
+        assertThat(afterOne.rank()).contains(Rank.IRON);
         assertThat(ranks.state(owner)).contains(afterOne);
-        assertThat(history()).isEqualTo(historyAfterOne);
+        assertThat(history()).isEqualTo(historyAfterOne).hasSize(2);
         assertThat(days()).hasSize(15);
     }
 
@@ -541,92 +620,7 @@ class RankDailyTest {
         assertThat(ranks.latestDay(owner)).contains(LocalDate.of(2026, 12, 6));
     }
 
-    // After downtime the transactions for the missed days may not have synced yet, so those days
-    // can't be judged. They repeat the last stored day; only today is worked out from the numbers.
-    @Test
-    void missedDaysRepeatTheLastStoredDay() {
-        UUID savings = savings(true);
-        spendingHistory(savings); // 500.00 a month, so Gold asks for 1,500.00
-        balance(savings, 1, "1500.00");
-        evaluateOn(1);
-        assertThat(held()).contains(Rank.GOLD);
-
-        // Down for days 2 to 20. The balances written for those days would be Iron's.
-        balances(savings, 2, 21, "400.00");
-        evaluateOn(21);
-
-        Map<LocalDate, String> expected = new LinkedHashMap<>();
-        for (int d = 1; d <= 20; d++) {
-            expected.put(day(d), "gold");
-        }
-        expected.put(day(21), "iron"); // today is evaluated for real
-        assertThat(days()).isEqualTo(expected);
-        // Nothing is dated in the gap: Gold is kept, and today is its first day below.
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.GOLD), day(1)));
-        assertThat(history())
-                .containsExactly(
-                        new HistoryEntry(day(1), Optional.of(Rank.GOLD), Change.STARTED, false));
-    }
-
-    @Test
-    void missedDaysNeverEarnARank() {
-        UUID savings = savings(true);
-        UUID card = card();
-        balances(card, 0, 33, "300.00");
-        balance(savings, 0, "500.00");
-        evaluateOn(0);
-
-        // Down for days 1 to 19, with Bronze's balance on every one of them.
-        balances(savings, 1, 33, "1500.00");
-        evaluateOn(20);
-
-        assertThat(days().values()).startsWith("iron").endsWith("iron", "bronze").hasSize(21);
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.IRON), day(0)));
-        assertThat(history()).hasSize(1);
-
-        // Day 20 was the first day that counted, so Bronze arrives on day 33.
-        for (int d = 21; d <= 32; d++) {
-            evaluateOn(d);
-        }
-        assertThat(held()).contains(Rank.IRON);
-        evaluateOn(33);
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(33)));
-    }
-
-    @Test
-    void aStreakStoredBeforeAGapCarriesThroughIt() {
-        UUID savings = savings(true);
-        UUID card = card();
-        balances(card, 0, 20, "300.00");
-        balance(savings, 0, "500.00");
-        evaluateOn(0);
-        balances(savings, 1, 20, "1500.00");
-        evaluateOn(1); // the last stored day is Bronze's first
-
-        evaluateOn(20);
-
-        // Days 2 to 19 repeat day 1, so the fourteenth Bronze day is day 14, and it is dated there.
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(14)));
-        assertThat(history().getFirst())
-                .isEqualTo(
-                        new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.EARNED, false));
-        assertThat(history()).hasSize(2);
-    }
-
-    @Test
-    void aMarkedDayIsRepeatedWithItsMark() {
-        balance(savings(true), 0, "1500.00");
-        evaluateOn(0);
-        balance(card(), 1, "800.00");
-        evaluateOn(1);
-
-        evaluateOn(5);
-
-        assertThat(fastDropDays()).hasSize(5).containsOnly("silver");
-        assertThat(held()).contains(Rank.BRONZE);
-    }
-
-    // The emergency fund under Bronze's line is not high-interest debt: nothing is lost that day.
+    // The emergency fund under Bronze's line is not lost that day: the grace starts.
     @Test
     void aShortEmergencyFundForADayKeepsTheRank() {
         UUID savings = savings(true);
@@ -643,21 +637,6 @@ class RankDailyTest {
     }
 
     @Test
-    void aNewHighInterestCardDropsSilverTheSameDay() {
-        balance(savings(true), 0, "1500.00");
-        evaluateOn(0);
-        assertThat(held()).contains(Rank.SILVER);
-
-        balance(card(), 1, "800.00");
-        evaluateOn(1);
-
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(1)));
-        assertThat(history().getFirst())
-                .isEqualTo(
-                        new HistoryEntry(day(1), Optional.of(Rank.BRONZE), Change.DROPPED, false));
-    }
-
-    @Test
     void aDebtWithNoAprKeepsSilverForFourteenDays() {
         balance(savings(true), 0, "1500.00");
         evaluateOn(0);
@@ -669,10 +648,10 @@ class RankDailyTest {
             evaluateOn(d);
             assertThat(held()).as("day %d", d).contains(Rank.SILVER);
         }
-        // Not known to be high-interest, so no day is marked.
-        assertThat(fastDropDays()).isEmpty();
-        assertThat(ranks.lastDays(owner, 1))
-                .containsExactly(RankBuffer.Day.of(Optional.of(Rank.BRONZE)));
+        // Stored as unverified, not failed.
+        assertThat(ranks.lastDays(owner, 1).getFirst().outcomes())
+                .containsEntry(Rank.BRONZE, Outcome.MET)
+                .containsEntry(Rank.SILVER, Outcome.UNVERIFIED);
 
         balance(loan, 14, "9000.00");
         evaluateOn(14);
@@ -684,7 +663,7 @@ class RankDailyTest {
     }
 
     @Test
-    void enteringAHighAprDropsSilverThatDay() {
+    void enteringAHighAprKeepsTheCountdownGoing() {
         balance(savings(true), 0, "1500.00");
         evaluateOn(0);
         UUID loan = loanWithNoApr();
@@ -696,11 +675,10 @@ class RankDailyTest {
         balance(loan, 2, "9000.00");
         evaluateOn(2);
 
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(2)));
-        // Known high-interest debt: the day is stored marked for Silver.
-        assertThat(ranks.lastDays(owner, 1))
-                .containsExactly(
-                        new RankBuffer.Day(Optional.of(Rank.BRONZE), Optional.of(Rank.SILVER)));
+        assertThat(held()).contains(Rank.SILVER);
+        assertThat(ranks.lastDays(owner, 1).getFirst().outcomes())
+                .containsEntry(Rank.SILVER, Outcome.FAILED);
+        assertThat(atRisk()).contains(new AtRisk(Rank.SILVER, Rank.SILVER, 12));
     }
 
     @Test
@@ -709,13 +687,14 @@ class RankDailyTest {
         evaluateOn(0); // started at Silver
         UUID card = card();
         balance(card, 1, "800.00");
-        evaluateOn(1); // dropped to Bronze
-
-        balance(card, 2, "0.00"); // paid off
-        for (int d = 2; d <= 14; d++) {
+        for (int d = 1; d <= 14; d++) {
             evaluateOn(d);
-            assertThat(held()).as("day %d", d).contains(Rank.BRONZE);
         }
+        assertThat(history().getFirst())
+                .isEqualTo(
+                        new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.DROPPED, false));
+
+        balance(card, 15, "0.00"); // paid off
         evaluateOn(15);
 
         assertThat(history().getFirst())
@@ -729,12 +708,9 @@ class RankDailyTest {
         UUID card = card();
         balances(card, 0, 40, "300.00");
         balance(savings, 0, "500.00");
-        balances(savings, 1, 20, "1500.00"); // Bronze from day 14
+        balances(savings, 1, 20, "1500.00"); // Bronze from day 1
         balances(savings, 21, 40, "400.00"); // 14 days below: Iron again on day 34
         for (int d = 0; d <= 40; d++) {
-            if (d >= 5 && d <= 9 || d == 33 || d == 34) {
-                continue; // the app was down; the balances didn't change, so repeating is right
-            }
             evaluateOn(d);
         }
         Map<LocalDate, String> dailyDays = days();
@@ -743,7 +719,7 @@ class RankDailyTest {
         assertThat(dailyHistory)
                 .containsExactly(
                         new HistoryEntry(day(34), Optional.of(Rank.IRON), Change.DROPPED, false),
-                        new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.EARNED, false),
+                        new HistoryEntry(day(1), Optional.of(Rank.BRONZE), Change.EARNED, false),
                         new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
 
         deleteRankRows();
@@ -782,7 +758,8 @@ class RankDailyTest {
         assertThat(ranks.history(other, 50)).isEmpty();
         assertThat(ranks.heldBefore(other, Rank.IRON)).isFalse();
         assertThat(ranks.lastDays(owner, 14))
-                .containsExactly(RankBuffer.Day.of(Optional.of(Rank.IRON)));
+                .extracting(TestDays::metPrefix)
+                .containsExactly(Optional.of(Rank.IRON));
         assertThat(ranks.heldBefore(owner, Rank.IRON)).isTrue();
         assertThat(ranks.heldBefore(owner, Rank.BRONZE)).isFalse();
     }
@@ -805,5 +782,95 @@ class RankDailyTest {
         assertThatCode(daily::run).doesNotThrowAnyException();
 
         assertThat(days()).isEmpty();
+    }
+
+    // Review Focus 4: an install that ran M4 gets each old row as statuses. The statements between
+    // the migration's backfill markers run against a temporary copy of the old table. The app's
+    // database user can't create real tables (ADR 0015), and a temporary table lives on one
+    // connection, so everything runs in one transaction and the table goes with it.
+    @Test
+    void theMigrationTurnsEachQualifyingRankIntoStatuses() throws Exception {
+        String migration =
+                new String(
+                        getClass()
+                                .getResourceAsStream("/db/migration/V23__rank_day_statuses.sql")
+                                .readAllBytes(),
+                        StandardCharsets.UTF_8);
+        String backfill =
+                migration.substring(
+                        migration.indexOf("-- backfill:start"),
+                        migration.indexOf("-- backfill:end"));
+
+        Map<LocalDate, List<String>> statuses =
+                new TransactionTemplate(transactionManager)
+                        .execute(
+                                status -> {
+                                    jdbc.sql(
+                                                    """
+                                                    create temporary table legacy_rank_days (
+                                                        user_id uuid not null,
+                                                        date date not null,
+                                                        qualifying_rank text,
+                                                        fast_drop_rank text,
+                                                        statuses jsonb,
+                                                        skipped boolean not null default false
+                                                    ) on commit drop
+                                                    """)
+                                            .update();
+                                    legacyRow(day(0), "silver");
+                                    legacyRow(day(1), null);
+                                    legacyRow(day(2), "legend");
+                                    for (String statement : backfill.split(";")) {
+                                        String sql =
+                                                statement
+                                                        .replaceAll("(?m)^--.*$", "")
+                                                        .replaceAll(
+                                                                "\\brank_days\\b",
+                                                                "legacy_rank_days")
+                                                        .strip();
+                                        if (!sql.isEmpty()) {
+                                            jdbc.sql(sql).update();
+                                        }
+                                    }
+                                    Map<LocalDate, List<String>> out = new LinkedHashMap<>();
+                                    for (int d = 0; d <= 2; d++) {
+                                        out.put(day(d), legacyStatuses(day(d)));
+                                    }
+                                    return out;
+                                });
+
+        assertThat(statuses.get(day(0)))
+                .containsExactly(
+                        "met", "met", "met", "failed", "failed", "failed", "failed", "failed",
+                        "failed");
+        assertThat(statuses.get(day(1))).hasSize(9).containsOnly("failed");
+        assertThat(statuses.get(day(2))).hasSize(9).containsOnly("met");
+    }
+
+    private void legacyRow(LocalDate date, String qualifyingRank) {
+        jdbc.sql(
+                        "insert into legacy_rank_days (user_id, date, qualifying_rank)"
+                                + " values (:u, :date, :rank)")
+                .param("u", owner)
+                .param("date", date)
+                .param("rank", qualifyingRank)
+                .update();
+    }
+
+    /** One legacy row's statuses in ladder order. */
+    private List<String> legacyStatuses(LocalDate date) {
+        String text =
+                jdbc.sql(
+                                "select statuses::text from legacy_rank_days"
+                                        + " where user_id = :u and date = :date")
+                        .param("u", owner)
+                        .param("date", date)
+                        .query(String.class)
+                        .single();
+        JsonNode json = JSON.readTree(text);
+        assertThat(json.size()).isEqualTo(Rank.values().length);
+        return java.util.Arrays.stream(Rank.values())
+                .map(rank -> json.get(rank.key()).asString())
+                .toList();
     }
 }

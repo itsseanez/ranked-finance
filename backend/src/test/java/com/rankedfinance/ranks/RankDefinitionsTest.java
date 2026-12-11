@@ -8,6 +8,8 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -43,6 +45,46 @@ class RankDefinitionsTest {
     }
 
     @Test
+    void loadsEachRanksPolicy() {
+        RankRules rules = definitions.rules();
+        assertThat(rules.graceDays(Rank.LEGEND)).isEqualTo(30);
+        assertThat(rules.graceDays(Rank.SILVER)).isEqualTo(14);
+        assertThat(rules.longestGrace()).isEqualTo(30);
+        assertThat(rules.measure(Rank.PLATINUM)).isEqualTo(Measure.CALENDAR_MONTH);
+        assertThat(rules.measure(Rank.LEGEND)).isEqualTo(Measure.ROLLING_AVERAGE);
+        assertThat(rules.windowDays(Rank.LEGEND)).isEqualTo(30);
+        assertThat(rules.measure(Rank.GOLD)).isEqualTo(Measure.MEDIAN_OF_MONTHS);
+        assertThat(rules.measure(Rank.DIAMOND)).isEqualTo(Measure.CURRENT);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DIAMOND,ROLLING_AVERAGE", "PLATINUM,MEDIAN_OF_MONTHS", "GOLD,CURRENT"})
+    void rejectsAMeasureTheRuleDoesNotSupport(Rank rank, Measure measure) {
+        assertThatThrownBy(() -> TestRankRules.withMeasure(rank, measure, 30))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
+    void rejectsAWindowedMeasureWithoutAWindow() {
+        assertThatThrownBy(
+                        () -> TestRankRules.withMeasure(Rank.LEGEND, Measure.ROLLING_AVERAGE, null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+        assertThatThrownBy(
+                        () -> TestRankRules.withMeasure(Rank.PLATINUM, Measure.ROLLING_RATIO, null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
+    void rejectsZeroGraceDays() {
+        assertThatThrownBy(() -> TestRankRules.withGrace(Rank.GOLD, 0))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
     void aMissingParameterFailsWithAFixedMessage() {
         jdbcClient
                 .sql("update rank_definitions set params = '{}'::jsonb where key = 'bronze'")
@@ -50,26 +92,6 @@ class RankDefinitionsTest {
         assertThatThrownBy(definitions::rules)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The rank definitions are incomplete.");
-    }
-
-    @Test
-    void aRankEarnedInNoDaysFailsWithAFixedMessage() {
-        // Zero earn days would hand out a rank on no evidence. Zero drop days is legal (Silver).
-        jdbcClient.sql("update rank_definitions set earn_days = 0 where key = 'gold'").update();
-        assertThatThrownBy(definitions::rules)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("The rank definitions are incomplete.");
-    }
-
-    @Test
-    void testRulesCannotBeBuiltWithNoEarnDaysEither() {
-        assertThatThrownBy(
-                        () ->
-                                TestRankRules.withDays(
-                                        rank -> rank == Rank.GOLD ? 0 : 14, rank -> 14))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("The rank definitions are incomplete.");
-        assertThat(TestRankRules.withDays(rank -> 1, rank -> 0).earnDays(Rank.GOLD)).isEqualTo(1);
     }
 
     @Test
@@ -124,11 +146,9 @@ class RankDefinitionsTest {
         RankRules rules = definitions.rules();
         assertThat(rules.emergencyFund()).isEqualByComparingTo(new BigDecimal("1000.00"));
         assertThat(rules.maxApr()).isEqualByComparingTo(new BigDecimal("8.000"));
-        assertThat(rules.dropDays(Rank.SILVER)).isEqualTo(14);
-        assertThat(rules.fastDropDays(Rank.SILVER)).isZero();
-        assertThat(rules.fastDropDays(Rank.GOLD)).isEqualTo(14);
-        assertThat(rules.longestBuffer()).isEqualTo(14);
-        assertThat(rules.earnDays(Rank.GOLD)).isEqualTo(14);
+        assertThat(rules.graceDays(Rank.SILVER)).isEqualTo(14);
+        assertThat(rules.longestGrace()).isEqualTo(30);
+        assertThat(rules.params(Rank.SILVER)).containsOnlyKeys("maxApr");
         assertThat(rules.netWorth(Rank.MASTER)).isEqualByComparingTo(new BigDecimal("250000.00"));
         assertThat(rules.spendingMultiple()).isEqualTo(25);
         assertThat(rules.spendingMonths()).isEqualTo(3);
@@ -136,7 +156,7 @@ class RankDefinitionsTest {
         assertThat(rules.minMonths()).isEqualTo(2);
         assertThat(rules.coverBelowApr()).isEqualByComparingTo(new BigDecimal("5.000"));
         assertThat(rules.investedShare()).isEqualByComparingTo(new BigDecimal("0.15"));
-        assertThat(rules.windowDays()).isEqualTo(90);
+        assertThat(rules.params(Rank.PLATINUM)).doesNotContainKey("windowDays");
         assertThat(rules.name(Rank.GRANDMASTER)).isEqualTo("Grandmaster");
     }
 
@@ -162,8 +182,9 @@ class RankDefinitionsTest {
     private String snapshot() {
         return jdbcClient
                 .sql(
-                        "select string_agg(key || name || position || earn_days || drop_days ||"
-                                + " params::text, ',' order by position) from rank_definitions")
+                        "select string_agg(key || name || position || grace_days || measure ||"
+                                + " coalesce(window_days::text, '') || params::text, ','"
+                                + " order by position) from rank_definitions")
                 .query(String.class)
                 .single();
     }

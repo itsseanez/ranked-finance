@@ -50,7 +50,6 @@ describe("headline", () => {
       key: "platinum",
       name: "Platinum",
       state: "in_progress",
-      params: { windowDays: "90" },
       lockedReason: "needs_income",
       progress: {
         kind: "target",
@@ -64,32 +63,8 @@ describe("headline", () => {
       ladder: [{ key: "gold", name: "Gold", state: "reached" }, platinum],
     });
     expect(text.ranks.headlineFor(v)).toBe("Gold · next: Platinum");
-    expect(text.ranks.requirement(platinum, "USD")).toMatch(/Needs income/);
-  });
-
-  it("countsTheDaysWhileEarningTheNextRank", () => {
-    const v = view({
-      rank: "iron",
-      ladder: [
-        { key: "iron", name: "Iron", state: "reached" },
-        {
-          key: "bronze",
-          name: "Bronze",
-          state: "in_progress",
-          earnDays: 14,
-          earningDays: 6,
-          progress: {
-            kind: "target",
-            current: "1200.00",
-            target: "1000.00",
-            percent: 100,
-          },
-        },
-      ],
-    });
-    expect(text.ranks.headlineFor(v)).toBe(
-      "Iron · earning Bronze · Day 6 of 14",
+    expect(text.ranks.requirement(platinum, "USD")).toBe(
+      "Needs income last month to measure investing",
     );
-    expect(text.ranks.headlineFor(v)).not.toMatch(/100%/);
   });
 });

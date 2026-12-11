@@ -1,16 +1,13 @@
 import { rankText } from "@/lib/rank-text";
 import { nextRank, percentTo, type RanksView } from "@/lib/ranks";
 
-/** What comes after the rank's name: "84% to Gold", "earning Gold · Day 6 of 14", "next: Gold". */
+/** What comes after the rank's name: "84% to Gold" or "next: Gold". */
 function tailFor(view: RanksView): string {
   const next = nextRank(view);
   const percent = percentTo(view);
-  return (
-    rankText.earningTail(next) ??
-    (percent != null
-      ? text.ranks.percentTo(percent, next?.name ?? "")
-      : text.ranks.nextIs(next?.name ?? ""))
-  );
+  return percent != null
+    ? text.ranks.percentTo(percent, next?.name ?? "")
+    : text.ranks.nextIs(next?.name ?? "");
 }
 
 /** "Silver · 84% to Gold", "Unranked · next: Iron", or just the rank at the top. */
@@ -60,12 +57,10 @@ export const text = {
     headlineFor,
     tailFor,
     youLine,
-    earning: rankText.earning,
-    earningLabel: (rank: string) => `Days toward ${rank}`,
     goal: rankText.goal,
     parts: rankText.parts,
     requirement: rankText.requirement,
-    fix: rankText.fix,
+    fix: rankText.atRiskFix,
   },
   page: { title: "Home" },
   netWorth: {

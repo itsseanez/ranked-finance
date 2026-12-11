@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { Ladder } from "@/features/ranks/Ladder";
 import type { RankView, RanksView } from "@/lib/ranks";
@@ -51,6 +52,24 @@ const heldSilver: RanksView = {
 };
 
 describe("Ladder", () => {
+  it("atRiskKeepsTheDeadlineForAReasonWithoutDays", () => {
+    const view: RanksView = {
+      ...heldSilver,
+      atRisk: {
+        rank: "silver",
+        daysLeft: 9,
+        causeRank: "bronze",
+        reason: "choose_emergency_fund",
+      },
+    };
+    render(
+      <MemoryRouter>
+        <Ladder view={view} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/9 days to recover/)).toBeInTheDocument();
+  });
+
   it("showsEachStateInWords", () => {
     render(<Ladder view={heldSilver} />);
     expect(screen.getAllByText("Reached")).toHaveLength(3);
@@ -115,27 +134,35 @@ describe("Ladder", () => {
     ).toBeInTheDocument();
   });
 
-  it("showsTheDayCountForARankBeingEarned", () => {
+  it("atRiskShowsTheReconnectFixWithALink", () => {
     const view: RanksView = {
       ...heldSilver,
-      ladder: (heldSilver.ladder ?? []).map((r) =>
-        r.key === "gold"
-          ? {
-              ...r,
-              earnDays: 14,
-              earningDays: 6,
-              progress: {
-                kind: "target",
-                current: "12000.00",
-                target: "10000.00",
-                percent: 100,
-              },
-            }
-          : r,
-      ),
+      atRisk: {
+        rank: "silver",
+        daysLeft: 9,
+        causeRank: "silver",
+        reason: "reconnect_account",
+        accounts: [
+          {
+            id: "abc",
+            name: "Checking",
+            institutionName: "Chase",
+            connectionId: "c1",
+          },
+        ],
+      },
     };
-    render(<Ladder view={view} />);
-    expect(screen.getByText("Day 6 of 14")).toBeInTheDocument();
-    expect(screen.queryByText("100%")).not.toBeInTheDocument();
+    const { container } = render(
+      <MemoryRouter>
+        <Ladder view={view} />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByText("Reconnect Chase within 9 days to keep Silver."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Reconnect Chase" }),
+    ).toHaveAttribute("href", "/settings#connection-c1");
+    expect(container.textContent).not.toMatch(/Day \d+ of \d+/);
   });
 });

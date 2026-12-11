@@ -1,7 +1,9 @@
 package com.rankedfinance.ranks;
 
+import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.DebtType;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -20,10 +22,18 @@ final class RankFactsBuilder {
     private final List<RankFacts.Debt> debts = new ArrayList<>();
     private Optional<BigDecimal> monthlySpending = Optional.empty();
     private Optional<BigDecimal> monthlySpendingWithoutDebtPayments = Optional.empty();
-    private BigDecimal income = d("0.00");
-    private BigDecimal invested = d("0.00");
+    private final List<RankFacts.FactAccount> accounts = new ArrayList<>();
+    private Optional<RankFacts.HabitWindow> investing =
+            Optional.of(
+                    new RankFacts.HabitWindow(
+                            LocalDate.of(2026, 11, 1),
+                            LocalDate.of(2026, 11, 30),
+                            d("0.00"),
+                            d("0.00")));
     private BigDecimal netWorth = d("0.00");
     private BigDecimal investedAssets = d("0.00");
+    // Null means "the same as investedAssets", the way Legend reads it when it looks only at today.
+    private BigDecimal investedAssetsAverage;
 
     private RankFactsBuilder() {}
 
@@ -83,10 +93,14 @@ final class RankFactsBuilder {
         builder.debts.addAll(facts.debts());
         builder.monthlySpending = facts.monthlySpending();
         builder.monthlySpendingWithoutDebtPayments = facts.monthlySpendingWithoutDebtPayments();
-        builder.income = facts.income();
-        builder.invested = facts.invested();
+        builder.accounts.addAll(facts.accounts());
+        builder.investing = facts.investing();
         builder.netWorth = facts.netWorth();
         builder.investedAssets = facts.investedAssets();
+        builder.investedAssetsAverage =
+                facts.investedAssetsAverage().compareTo(facts.investedAssets()) == 0
+                        ? null
+                        : facts.investedAssetsAverage();
         return builder;
     }
 
@@ -158,14 +172,51 @@ final class RankFactsBuilder {
         return this;
     }
 
+    /** Sets Platinum's window income, keeping what was invested. */
     RankFactsBuilder income(String amount) {
-        this.income = d(amount);
+        return investing(amount, investing.map(w -> w.invested().toPlainString()).orElse("0.00"));
+    }
+
+    /** Sets what was invested in Platinum's window, keeping the income. */
+    RankFactsBuilder invested(String amount) {
+        return investing(investing.map(w -> w.income().toPlainString()).orElse("0.00"), amount);
+    }
+
+    RankFactsBuilder investing(String income, String invested) {
+        this.investing =
+                Optional.of(
+                        new RankFacts.HabitWindow(
+                                LocalDate.of(2026, 11, 1),
+                                LocalDate.of(2026, 11, 30),
+                                d(income),
+                                d(invested)));
         return this;
     }
 
-    RankFactsBuilder invested(String amount) {
-        this.invested = d(amount);
+    /** Not enough history to fill Platinum's window. */
+    RankFactsBuilder noInvestingHistory() {
+        this.investing = Optional.empty();
         return this;
+    }
+
+    RankFactsBuilder account(RankFacts.FactAccount account) {
+        accounts.add(account);
+        return this;
+    }
+
+    /**
+     * A counted account with a random id; {@code stale} is a linked account that stopped syncing.
+     */
+    RankFactsBuilder staleAccount(AccountKind kind, boolean emergencyFund) {
+        return account(new RankFacts.FactAccount(UUID.randomUUID(), kind, emergencyFund, true));
+    }
+
+    /** A debt that counts, whose own account is stale. */
+    RankFactsBuilder staleDebt(DebtType type, String balance, String apr) {
+        debt(type, balance, apr);
+        return account(
+                new RankFacts.FactAccount(
+                        debts.get(debts.size() - 1).id(), AccountKind.DEBT, false, true));
     }
 
     RankFactsBuilder netWorth(String amount) {
@@ -178,6 +229,11 @@ final class RankFactsBuilder {
         return this;
     }
 
+    RankFactsBuilder investedAssetsAverage(String amount) {
+        this.investedAssetsAverage = d(amount);
+        return this;
+    }
+
     RankFacts build() {
         return new RankFacts(
                 hasCountedAccount,
@@ -187,10 +243,11 @@ final class RankFactsBuilder {
                 debts,
                 monthlySpending,
                 monthlySpendingWithoutDebtPayments,
-                income,
-                invested,
+                accounts,
+                investing,
                 netWorth,
-                investedAssets);
+                investedAssets,
+                investedAssetsAverage == null ? investedAssets : investedAssetsAverage);
     }
 
     private static BigDecimal d(String value) {

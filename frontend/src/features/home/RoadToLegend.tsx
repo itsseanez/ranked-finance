@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
+import { FixLinks } from "@/components/FixLinks";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/home/text";
 import {
@@ -16,8 +17,6 @@ const focus =
 /** The bar's percent for a rank's progress, or null when it has none (or a reason instead). */
 function barPercent(rank: RankView): number | null {
   if (rank.lockedReason) return null;
-  // A rank being earned shows its day count, not "100%".
-  if (rank.earningDays != null) return null;
   const p: ProgressView | undefined = rank.progress;
   if (p?.kind === "target") return p.percent ?? null;
   return null;
@@ -40,8 +39,11 @@ export function RoadToLegend({ view }: { view: RanksView }) {
       : text.ranks.headlineFor(view);
   const bar = target ? barPercent(target) : null;
   const detail = target ? text.ranks.requirement(target, currency) : "";
+  const fix =
+    risk && riskRank
+      ? text.ranks.fix(risk, ladder, currency)
+      : { text: "", links: [], hasDays: true };
   const parts = target ? text.ranks.parts(target, currency) : null;
-  const earning = risk ? null : text.ranks.earning(target);
 
   return (
     <section
@@ -136,11 +138,13 @@ export function RoadToLegend({ view }: { view: RanksView }) {
               <p className="text-[15px]">
                 {risk && riskRank ? (
                   <>
-                    <span className="font-semibold">
-                      {text.ranks.fix(risk, ladder, currency)}
-                    </span>
-                    {" · "}
-                    {text.ranks.daysToRecover(risk.daysLeft ?? 0)}
+                    <span className="font-semibold">{fix.text}</span>
+                    {!fix.hasDays && (
+                      <>
+                        {" · "}
+                        {text.ranks.daysToRecover(risk.daysLeft ?? 0)}
+                      </>
+                    )}
                   </>
                 ) : (
                   <>
@@ -151,6 +155,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                   </>
                 )}
               </p>
+              <FixLinks links={fix.links} />
               {bar != null && (
                 <progress
                   className="rank-bar mt-2 h-2 w-full"
@@ -158,19 +163,6 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                   value={bar}
                   aria-label={text.ranks.progressLabel(target.name ?? "")}
                 />
-              )}
-              {earning && (
-                <>
-                  <p className="mt-2 text-sm font-semibold text-accent">
-                    {earning}
-                  </p>
-                  <progress
-                    className="rank-bar mt-1 h-2 w-full"
-                    max={target.earnDays ?? 1}
-                    value={target.earningDays ?? 0}
-                    aria-label={text.ranks.earningLabel(target.name ?? "")}
-                  />
-                </>
               )}
               {parts && (
                 <div className="mt-2 space-y-2 text-sm">

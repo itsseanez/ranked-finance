@@ -2,7 +2,10 @@ package com.rankedfinance.ranks;
 
 import static com.rankedfinance.TestOwner.asOwner;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,12 +15,17 @@ import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.AccountService;
+import com.rankedfinance.accounts.AccountsChanged;
 import com.rankedfinance.accounts.BalanceRequest;
 import com.rankedfinance.accounts.CreateManualAccountRequest;
 import com.rankedfinance.accounts.DebtType;
+import com.rankedfinance.accounts.NewLinkedAccount;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateAccountRequest;
 import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.sync.ConnectionRepository;
+import com.rankedfinance.sync.FakeDataProvider;
+import com.rankedfinance.sync.TokenCipher;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -34,19 +42,23 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The one scenario test: the whole app, real Postgres, and a clock the test moves. It walks one
  * user through earning a rank, nearly losing it, recovering, losing it, and coming back, running
  * the daily job once per day and reading the API the way the Ranks page does.
  */
-@SpringBootTest
+@SpringBootTest(properties = "app.encryption.key=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, RankScenarioTest.Config.class})
 class RankScenarioTest {
@@ -61,6 +73,12 @@ class RankScenarioTest {
         MovableClock movableClock() {
             return new MovableClock(Instant.parse("2026-09-01T17:00:00Z"));
         }
+
+        // The disconnect call in step 6 ends the connection at the provider; this one answers.
+        @Bean
+        FakeDataProvider fakeDataProvider() {
+            return new FakeDataProvider();
+        }
     }
 
     @Autowired MockMvc mvc;
@@ -71,8 +89,14 @@ class RankScenarioTest {
     @Autowired RankDaily daily;
     @Autowired MovableClock clock;
 
+    @Autowired ConnectionRepository connections;
+    @Autowired TokenCipher cipher;
+    @Autowired ApplicationEventPublisher events;
+    @Autowired PlatformTransactionManager transactionManager;
+
     UUID owner;
     UUID savings;
+    UUID linkedConnection;
     int today;
 
     @BeforeEach
@@ -185,125 +209,205 @@ class RankScenarioTest {
         assertThat(output).contains("Could not evaluate the rank after an account change");
     }
 
+    private String silverStatus(int dayIndex) {
+        return jdbc.sql("select statuses ->> 'silver' from rank_days where date = :d")
+                .param("d", START.plusDays(dayIndex))
+                .query(String.class)
+                .single();
+    }
+
+    private UUID linkedCash(String name, String balance) {
+        UUID connection =
+                connections.insert(
+                        owner,
+                        "plaid",
+                        "item-" + UUID.randomUUID(),
+                        "ins_1",
+                        "Test Bank",
+                        cipher.encrypt("access-sandbox-test-secret"));
+        // Synced today: the connection is active and not stale. No provider is called.
+        connections.saveSyncResult(owner, connection, "cursor", clock.instant());
+        UUID id =
+                accounts.insertLinked(
+                        owner,
+                        new NewLinkedAccount(
+                                connection,
+                                "acc-" + UUID.randomUUID(),
+                                name,
+                                "Test Bank",
+                                "0000",
+                                "depository",
+                                "checking",
+                                AccountKind.CASH,
+                                true,
+                                "USD",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null));
+        balance(id, balance);
+        linkedConnection = connection;
+        return id;
+    }
+
+    private void markEmergencyFund(UUID id, boolean on) {
+        accountService.update(
+                owner,
+                id,
+                new UpdateAccountRequest(
+                        null, null, null, null, null, null, null, null, null, null, null, on,
+                        null));
+    }
+
+    private ResultActions send(
+            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+            String json)
+            throws Exception {
+        return mvc.perform(
+                request.with(asOwner(owner, TestOwner.EMAIL))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json));
+    }
+
     @Test
     void earnAtRiskRecoverDropAndComeBack() throws Exception {
-        // 1. Checking, a marked savings of 1,200.00, and a card at 24% (which keeps Silver away):
-        // Bronze at once, with no 14-day wait for the first rank.
+        // 1. Day 1 is setup: hand-entered accounts and one linked cash account. Marking the
+        // emergency fund and unmarking it again leaves the one "Started" row, at Iron.
         balance(account("Checking", AccountKind.CASH, null, null), "500.00");
         savings = account("Savings", AccountKind.CASH, null, null);
-        jdbc.sql("update accounts set emergency_fund = true where id = :id")
-                .param("id", savings)
-                .update();
-        balance(savings, "1200.00");
-        balance(account("Card", AccountKind.DEBT, "24.000", DebtType.CARD), "300.00");
-
-        endOfDay()
-                .andExpect(jsonPath("$.rank").value("bronze"))
-                .andExpect(jsonPath("$.since").value(day(0)))
-                .andExpect(jsonPath("$.atRisk").value((Object) null))
-                .andExpect(jsonPath("$.ladder[0].state").value("reached"))
-                .andExpect(jsonPath("$.ladder[1].state").value("reached"))
-                .andExpect(jsonPath("$.ladder[1].progress.current").value("1200.00"))
-                .andExpect(jsonPath("$.ladder[1].progress.percent").value(100))
-                .andExpect(jsonPath("$.ladder[2].state").value("in_progress"))
-                .andExpect(jsonPath("$.ladder[2].progress.kind").value("remaining"))
-                .andExpect(jsonPath("$.ladder[2].progress.count").value(1))
-                .andExpect(jsonPath("$.ladder[2].progress.amount").value("300.00"))
-                .andExpect(jsonPath("$.ladder[3].state").value("next"))
-                .andExpect(jsonPath("$.ladder[4].state").value("locked"))
-                .andExpect(jsonPath("$.history.length()").value(1))
-                .andExpect(jsonPath("$.history[0].date").value(day(0)))
-                .andExpect(jsonPath("$.history[0].rank").value("bronze"))
-                .andExpect(jsonPath("$.history[0].kind").value("started"))
-                .andExpect(jsonPath("$.history[0].comeback").value(false));
-
-        // 2. Twenty quiet days: still Bronze.
-        for (int i = 0; i < 20; i++) {
-            nextDay();
-            endOfDay()
-                    .andExpect(jsonPath("$.rank").value("bronze"))
-                    .andExpect(jsonPath("$.since").value(day(0)))
-                    .andExpect(jsonPath("$.atRisk").value((Object) null))
-                    .andExpect(jsonPath("$.history.length()").value(1));
-        }
-
-        // 3. The savings drops to 800.00: Bronze is kept but at risk, one day fewer each day.
-        nextDayWithSavingsAt("800.00");
-        endOfDay()
-                .andExpect(jsonPath("$.rank").value("bronze"))
-                .andExpect(jsonPath("$.ladder[1].state").value("reached"))
-                .andExpect(jsonPath("$.atRisk.rank").value("bronze"))
-                .andExpect(jsonPath("$.atRisk.daysLeft").value(13))
-                .andExpect(jsonPath("$.atRisk.causeRank").value("bronze"))
-                .andExpect(jsonPath("$.atRisk.shortfall.kind").value("target"))
-                .andExpect(jsonPath("$.atRisk.shortfall.current").value("800.00"))
-                .andExpect(jsonPath("$.atRisk.shortfall.target").value("1000.00"))
-                .andExpect(jsonPath("$.atRisk.shortfall.percent").value(80));
-        for (int daysLeft = 12; daysLeft >= 10; daysLeft--) {
-            nextDay();
-            endOfDay()
-                    .andExpect(jsonPath("$.rank").value("bronze"))
-                    .andExpect(jsonPath("$.atRisk.daysLeft").value(daysLeft));
-        }
-
-        // 4. Refilled on the fifth day: the risk is gone and nothing was lost.
-        nextDayWithSavingsAt("1200.00");
-        endOfDay()
-                .andExpect(jsonPath("$.rank").value("bronze"))
-                .andExpect(jsonPath("$.since").value(day(0)))
-                .andExpect(jsonPath("$.atRisk").value((Object) null))
-                .andExpect(jsonPath("$.history.length()").value(1));
-
-        // 5. It drops again and stays down. Thirteen days at risk, counting down from 13 again
-        // (the earlier four days don't carry over), and on the fourteenth Bronze is lost.
-        nextDayWithSavingsAt("800.00");
-        for (int daysLeft = 13; daysLeft >= 1; daysLeft--) {
-            endOfDay()
-                    .andExpect(jsonPath("$.rank").value("bronze"))
-                    .andExpect(jsonPath("$.atRisk.rank").value("bronze"))
-                    .andExpect(jsonPath("$.atRisk.daysLeft").value(daysLeft));
-            nextDay();
-        }
-        String dropped = day(today);
+        balance(savings, "1000.00");
+        UUID linked = linkedCash("Bank cash", "300.00");
+        // The card is entered on day 1 so that day 2 earns Bronze alone: with no debt, the same
+        // numbers would also meet Silver and the rank would be Silver at once.
+        UUID card = account("Card", AccountKind.DEBT, "24.000", DebtType.CARD);
+        balance(card, "300.00");
+        markEmergencyFund(savings, true);
+        markEmergencyFund(savings, false);
         endOfDay()
                 .andExpect(jsonPath("$.rank").value("iron"))
-                .andExpect(jsonPath("$.since").value(dropped))
                 .andExpect(jsonPath("$.atRisk").value((Object) null))
-                .andExpect(jsonPath("$.ladder[0].state").value("reached"))
-                .andExpect(jsonPath("$.ladder[1].state").value("in_progress"))
-                .andExpect(jsonPath("$.ladder[1].progress.percent").value(80))
-                .andExpect(jsonPath("$.ladder[2].state").value("next"))
-                .andExpect(jsonPath("$.ladder[3].state").value("locked"))
-                .andExpect(jsonPath("$.history.length()").value(2))
-                .andExpect(jsonPath("$.history[0].date").value(dropped))
-                .andExpect(jsonPath("$.history[0].rank").value("iron"))
-                .andExpect(jsonPath("$.history[0].kind").value("dropped"))
-                .andExpect(jsonPath("$.history[0].comeback").value(false))
-                .andExpect(jsonPath("$.history[1].kind").value("started"));
+                .andExpect(jsonPath("$.history.length()").value(1))
+                .andExpect(jsonPath("$.history[0].kind").value("started"));
 
-        // 6. Refilled and kept there. Thirteen days are not enough; the fourteenth earns Bronze
-        // back, marked as a comeback.
-        nextDayWithSavingsAt("1200.00");
-        for (int i = 1; i <= 13; i++) {
-            endOfDay()
-                    .andExpect(jsonPath("$.rank").value("iron"))
-                    .andExpect(jsonPath("$.ladder[1].state").value("in_progress"))
-                    .andExpect(jsonPath("$.ladder[1].progress.percent").value(100))
-                    .andExpect(jsonPath("$.history.length()").value(2));
-            nextDay();
-        }
-        String earned = day(today);
+        // 2. Day 2: the emergency fund is $1,000.00, so Bronze is earned at once.
+        nextDay();
+        markEmergencyFund(savings, true);
         endOfDay()
                 .andExpect(jsonPath("$.rank").value("bronze"))
-                .andExpect(jsonPath("$.since").value(earned))
+                .andExpect(jsonPath("$.since").value(day(1)))
                 .andExpect(jsonPath("$.atRisk").value((Object) null))
-                .andExpect(jsonPath("$.ladder[1].state").value("reached"))
-                .andExpect(jsonPath("$.history.length()").value(3))
-                .andExpect(jsonPath("$.history[0].date").value(earned))
+                .andExpect(jsonPath("$.history.length()").value(2))
                 .andExpect(jsonPath("$.history[0].rank").value("bronze"))
                 .andExpect(jsonPath("$.history[0].kind").value("earned"))
+                .andExpect(jsonPath("$.history[0].comeback").value(false));
+
+        // 3. The card at 24% still has a balance: still Bronze, and Silver is failed, not earned.
+        // Paid to zero, Silver is earned at once.
+        nextDay();
+        endOfDay()
+                .andExpect(jsonPath("$.rank").value("bronze"))
+                .andExpect(jsonPath("$.atRisk").value((Object) null))
+                .andExpect(jsonPath("$.history.length()").value(2));
+        assertThat(silverStatus(today)).isEqualTo("failed");
+        balance(card, "0.00");
+        endOfDay()
+                .andExpect(jsonPath("$.rank").value("silver"))
+                .andExpect(jsonPath("$.since").value(day(today)))
+                .andExpect(jsonPath("$.history.length()").value(3))
+                .andExpect(jsonPath("$.history[0].rank").value("silver"))
+                .andExpect(jsonPath("$.history[0].kind").value("earned"));
+
+        // 4. The card carries a balance again: Silver is at risk with 13 days left on day one (the
+        // grace is 14 and
+        // today is day 1 of the count).
+        nextDay();
+        balance(card, "300.00");
+        endOfDay()
+                .andExpect(jsonPath("$.rank").value("silver"))
+                .andExpect(jsonPath("$.atRisk.rank").value("silver"))
+                .andExpect(jsonPath("$.atRisk.causeRank").value("silver"))
+                .andExpect(jsonPath("$.atRisk.daysLeft").value(13));
+
+        // 5. Paid on day 5: the warning is gone and nothing was lost.
+        nextDay();
+        balance(card, "0.00");
+        endOfDay()
+                .andExpect(jsonPath("$.rank").value("silver"))
+                .andExpect(jsonPath("$.atRisk").value((Object) null))
+                .andExpect(jsonPath("$.history.length()").value(3));
+
+        // 6. The linked account becomes the emergency fund, then its connection needs
+        // reconnecting: its balance can't be trusted, so the rank is at risk and the account is
+        // named. Converting it to hand-entered and typing its balance clears the warning that day.
+        nextDay();
+        markEmergencyFund(linked, true);
+        endOfDay().andExpect(jsonPath("$.atRisk").value((Object) null));
+        connections.setStatus(owner, linkedConnection, "needs_reconnect");
+        // The event is held until the transaction commits, so it is published inside one.
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(s -> events.publishEvent(new AccountsChanged(owner)));
+        ranksPage()
+                .andExpect(jsonPath("$.atRisk.reason").value("reconnect_account"))
+                .andExpect(jsonPath("$.atRisk.accounts.length()").value(1))
+                .andExpect(jsonPath("$.atRisk.accounts[0].id").value(linked.toString()))
+                .andExpect(jsonPath("$.atRisk.accounts[0].name").value("Bank cash"));
+        send(delete("/api/v1/connections/" + linkedConnection), "")
+                .andExpect(status().isNoContent());
+        send(put("/api/v1/accounts/" + linked + "/balance"), "{\"balance\":\"300.00\"}")
+                .andExpect(status().isOk());
+        ranksPage()
+                .andExpect(jsonPath("$.rank").value("silver"))
+                .andExpect(jsonPath("$.atRisk").value((Object) null));
+
+        // 7. The card fails again and the countdown starts. The app then stops for 10 days: they
+        // are stored as skipped and the countdown neither moves nor resets.
+        nextDay();
+        balance(card, "300.00");
+        endOfDay().andExpect(jsonPath("$.atRisk.daysLeft").value(13));
+        int lastEvaluated = today;
+        // Ten days pass without a run; the eleventh is the day it runs again.
+        for (int i = 0; i < 11; i++) {
+            nextDay();
+        }
+        endOfDay()
+                .andExpect(jsonPath("$.rank").value("silver"))
+                .andExpect(jsonPath("$.atRisk.daysLeft").value(12));
+        assertThat(
+                        jdbc.sql("select count(*) from rank_days where skipped")
+                                .query(Integer.class)
+                                .single())
+                .isEqualTo(10);
+        assertThat(today - lastEvaluated).isEqualTo(11);
+
+        // 8. Failing Silver on 14 evaluated days in total drops it to Bronze.
+        for (int daysLeft = 11; daysLeft >= 1; daysLeft--) {
+            nextDay();
+            endOfDay()
+                    .andExpect(jsonPath("$.rank").value("silver"))
+                    .andExpect(jsonPath("$.atRisk.daysLeft").value(daysLeft));
+        }
+        nextDay();
+        String dropped = day(today);
+        endOfDay()
+                .andExpect(jsonPath("$.rank").value("bronze"))
+                .andExpect(jsonPath("$.since").value(dropped))
+                .andExpect(jsonPath("$.atRisk").value((Object) null))
+                .andExpect(jsonPath("$.history[0].rank").value("bronze"))
+                .andExpect(jsonPath("$.history[0].kind").value("dropped"))
+                .andExpect(jsonPath("$.history[0].comeback").value(false));
+
+        // 9. Paid off: Silver is earned at once, marked as a comeback.
+        balance(card, "0.00");
+        endOfDay()
+                .andExpect(jsonPath("$.rank").value("silver"))
+                .andExpect(jsonPath("$.since").value(day(today)))
+                .andExpect(jsonPath("$.atRisk").value((Object) null))
+                .andExpect(jsonPath("$.history[0].rank").value("silver"))
+                .andExpect(jsonPath("$.history[0].kind").value("earned"))
                 .andExpect(jsonPath("$.history[0].comeback").value(true))
-                .andExpect(jsonPath("$.history[1].kind").value("dropped"))
-                .andExpect(jsonPath("$.history[2].kind").value("started"));
+                .andExpect(jsonPath("$.history[1].kind").value("dropped"));
     }
 }

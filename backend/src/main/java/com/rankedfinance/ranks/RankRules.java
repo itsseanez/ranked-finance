@@ -3,7 +3,9 @@ package com.rankedfinance.ranks;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * An immutable, typed view of the {@code rank_definitions} table. Nothing here is a constant in
@@ -12,46 +14,66 @@ import java.util.Map;
 public final class RankRules {
 
     /** One table row: the per-rank numbers plus its rank-specific parameters. */
-    record Definition(String name, int earnDays, int dropDays, Map<String, String> params) {}
+    record Definition(
+            String name,
+            int graceDays,
+            Measure measure,
+            Integer windowDays,
+            Map<String, String> params) {}
 
     private final Map<Rank, Definition> definitions;
     private final BigDecimal emergencyFund;
     private final BigDecimal maxApr;
-    private final int highInterestDropDays;
     private final int spendingMonths;
     private final int medianMonths;
     private final int minMonths;
     private final BigDecimal coverBelowApr;
     private final BigDecimal investedShare;
-    private final int windowDays;
     private final int spendingMultiple;
 
     /**
-     * Fails loudly, with a fixed message, when a rank or a parameter is missing, or a rank has no
-     * earn days.
+     * Fails loudly, with a fixed message, when a rank or a parameter is missing, or a rank's timing
+     * policy is unusable (such as no grace days).
      */
     RankRules(Map<Rank, Definition> rows) {
         for (Rank rank : Rank.values()) {
-            // Zero earn days would hand out a rank on no evidence. Zero drop days is legal: that
-            // rank is lost on its first day below.
-            if (!rows.containsKey(rank) || rows.get(rank).earnDays() < 1) {
+            if (!rows.containsKey(rank)) {
                 throw incomplete();
             }
+            checkPolicy(rank, rows.get(rank));
         }
         this.definitions = new EnumMap<>(rows);
         this.emergencyFund = decimal(Rank.BRONZE, "emergencyFund");
         this.maxApr = decimal(Rank.SILVER, "maxApr");
-        this.highInterestDropDays = integer(Rank.SILVER, "highInterestDropDays");
         this.spendingMonths = integer(Rank.GOLD, "spendingMonths");
         this.medianMonths = integer(Rank.GOLD, "medianMonths");
         this.minMonths = integer(Rank.GOLD, "minMonths");
         this.coverBelowApr = decimal(Rank.PLATINUM, "coverBelowApr");
         this.investedShare = decimal(Rank.PLATINUM, "investedShare");
-        this.windowDays = integer(Rank.PLATINUM, "windowDays");
         this.spendingMultiple = integer(Rank.LEGEND, "spendingMultiple");
         netWorth(Rank.DIAMOND);
         netWorth(Rank.MASTER);
         netWorth(Rank.GRANDMASTER);
+    }
+
+    /** The measures each rank's rule can read; every rank not listed reads only CURRENT. */
+    private static void checkPolicy(Rank rank, Definition row) {
+        Measure measure = row.measure();
+        Set<Measure> supported =
+                switch (rank) {
+                    case PLATINUM -> EnumSet.of(Measure.CALENDAR_MONTH, Measure.ROLLING_RATIO);
+                    case LEGEND -> EnumSet.of(Measure.CURRENT, Measure.ROLLING_AVERAGE);
+                    case GOLD -> EnumSet.of(Measure.MEDIAN_OF_MONTHS);
+                    default -> EnumSet.of(Measure.CURRENT);
+                };
+        boolean windowed = measure == Measure.ROLLING_RATIO || measure == Measure.ROLLING_AVERAGE;
+        if (row.graceDays() < 1
+                || measure == null
+                || !supported.contains(measure)
+                || (row.windowDays() != null && row.windowDays() < 1)
+                || (windowed && row.windowDays() == null)) {
+            throw incomplete();
+        }
     }
 
     public BigDecimal emergencyFund() {
@@ -85,10 +107,6 @@ public final class RankRules {
         return investedShare;
     }
 
-    public int windowDays() {
-        return windowDays;
-    }
-
     public int spendingMultiple() {
         return spendingMultiple;
     }
@@ -98,32 +116,35 @@ public final class RankRules {
         return decimal(rank, "netWorth");
     }
 
-    public int earnDays(Rank rank) {
-        return definitions.get(rank).earnDays();
+    /**
+     * How many days in a row a held rank's rule may go unmet (failed or unverified) before the rank
+     * is lost. Always at least 1.
+     */
+    public int graceDays(Rank rank) {
+        return definitions.get(rank).graceDays();
     }
 
-    public int dropDays(Rank rank) {
-        return definitions.get(rank).dropDays();
+    public Measure measure(Rank rank) {
+        return definitions.get(rank).measure();
+    }
+
+    /** The rank's own window in days; throws when the rank has none. */
+    public int windowDays(Rank rank) {
+        Integer days = definitions.get(rank).windowDays();
+        if (days == null) {
+            throw incomplete();
+        }
+        return days;
     }
 
     /**
-     * How many days in a row below it a held rank survives when a day is marked for it (see {@link
-     * RankResult#fastDropRank}). Silver's is its own number, the days known high-interest debt
-     * takes to cost it (0 as shipped: at once); a rank with no such rule uses its drop days.
+     * The largest grace of any rank. Reading this many of the newest evaluated days is enough to
+     * decide every rank.
      */
-    public int fastDropDays(Rank rank) {
-        return rank == Rank.SILVER ? highInterestDropDays : dropDays(rank);
-    }
-
-    /**
-     * The most days the buffer ever reads: the largest earn, drop, or fast-drop count of any rank.
-     * Reading this many of the newest stored days is enough to decide every rank.
-     */
-    public int longestBuffer() {
+    public int longestGrace() {
         int longest = 0;
         for (Rank rank : Rank.values()) {
-            longest = Math.max(longest, Math.max(earnDays(rank), dropDays(rank)));
-            longest = Math.max(longest, fastDropDays(rank));
+            longest = Math.max(longest, graceDays(rank));
         }
         return longest;
     }

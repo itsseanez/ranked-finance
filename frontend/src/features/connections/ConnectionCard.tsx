@@ -1,5 +1,6 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "react-router";
 import { FormError } from "@/components/Field";
 import { Menu } from "@/components/Menu";
 import { badge, primaryButton, secondaryButton } from "@/components/styles";
@@ -16,6 +17,7 @@ import {
 } from "@/features/connections/link-session";
 import { PlaidLinkOpener } from "@/features/connections/PlaidLinkOpener";
 import { text } from "@/features/connections/text";
+import { connectionAnchor } from "@/lib/connection-link";
 import { errorMessages, messageFor } from "@/lib/errors";
 
 /** "just now", "5 minutes ago", "yesterday", "3 days ago", in the user's locale. */
@@ -40,7 +42,26 @@ const formatDate = (iso: string) =>
     new Date(iso),
   );
 
-type Action = "reconnect" | "add" | "linkAgain" | "disconnect";
+/**
+ * A linked account that hasn't synced for this long stops counting toward ranks until it syncs
+ * again ("Rank timing policies" in docs/design.md; the server's copy is STALE_AFTER in
+ * RankFactsService). The card only says so; it never decides anything about a rank.
+ */
+const STALE_AFTER_MS = 7 * 86_400_000;
+
+/** An active connection whose last successful update is older than {@link STALE_AFTER_MS}. */
+function notUpdatedSince(
+  connection: Connection,
+  now: Date = new Date(),
+): string | null {
+  const last = connection.lastSuccessfulUpdate;
+  if (connection.status !== "active" || !last) return null;
+  return now.getTime() - new Date(last).getTime() > STALE_AFTER_MS
+    ? formatDate(last)
+    : null;
+}
+
+type Action = "reconnect" | "add" | "disconnect";
 type Tone = "good" | "warn" | "bad" | "info";
 
 /** The one thing to show about a connection, most urgent first, and what the owner can do. */
@@ -53,7 +74,7 @@ function attention(connection: Connection): {
     return {
       label: text.status.revoked,
       tone: "bad",
-      actions: ["linkAgain", "disconnect"],
+      actions: ["reconnect", "disconnect"],
     };
   }
   if (connection.status === "needs_reconnect") {
@@ -87,7 +108,6 @@ const toneClass: Record<Tone, string> = {
 /** The link mode each update-mode action opens Link in. */
 const modeFor: Partial<Record<Action, LinkMode>> = {
   reconnect: "reconnect",
-  linkAgain: "reconnect",
   add: "add_accounts",
 };
 
@@ -109,6 +129,18 @@ export function ConnectionCard({
   const reconnected = useReconnected();
   const name = connection.institutionName ?? "";
   const state = attention(connection);
+  const staleSince = notUpdatedSince(connection);
+  const anchor = connectionAnchor(connection.id);
+
+  // The rank warning links to /settings#connection-<id>: bring this card into view and focus it,
+  // so a keyboard or screen-reader user lands on the Reconnect button's card.
+  const { hash } = useLocation();
+  const sectionRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (hash !== `#${anchor}` || !sectionRef.current) return;
+    sectionRef.current.scrollIntoView({ block: "start" });
+    sectionRef.current.focus({ preventScroll: true });
+  }, [hash, anchor]);
   const busy = linkToken.isPending || reconnected.isPending || token != null;
 
   const startLink = (mode: LinkMode) => {
@@ -166,16 +198,25 @@ export function ConnectionCard({
 
   return (
     <section
+      ref={sectionRef}
+      id={anchor}
+      tabIndex={-1}
       aria-label={name}
-      className="rounded-2xl border border-line bg-card px-5 pt-5 pb-2"
+      className="scroll-mt-4 rounded-2xl border border-line bg-card px-5 pt-5 pb-2 focus:outline-2 focus:outline-offset-2 focus:outline-accent"
     >
       <div className="flex flex-wrap items-start gap-3">
         <InstitutionMark connectionId={connection.id} name={name} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold">{name}</h2>
-          {connection.lastSuccessfulUpdate && (
+          {/* Past the stale limit the date replaces "Updated N days ago", so it reads as a hint. */}
+          {connection.lastSuccessfulUpdate && !staleSince && (
             <p className="text-[13px] text-ink/70">
               {text.card.updated(relativeTime(connection.lastSuccessfulUpdate))}
+            </p>
+          )}
+          {staleSince && (
+            <p className="text-[13px] text-warn">
+              {text.card.notUpdatedSince(staleSince)}
             </p>
           )}
         </div>

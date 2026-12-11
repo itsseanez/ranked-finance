@@ -12,9 +12,12 @@ import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.StarterData;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -360,5 +363,126 @@ class RankFactsRepositoryTest {
                 .param("d", date)
                 .param("b", new BigDecimal(balance))
                 .update();
+    }
+
+    // --- stale linked accounts ---
+
+    static final Instant NOW = Instant.parse("2026-12-06T20:00:00Z");
+    static final Instant CUTOFF = NOW.minus(Duration.ofDays(7));
+
+    /** A linked account on a new connection; returns the account id. */
+    private UUID linked(
+            UUID userId, String status, Instant lastSuccess, Instant createdAt, String source) {
+        UUID connection = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        insert into connections (id, user_id, provider, encrypted_credential, status,
+                          last_successful_update, created_at)
+                        values (:id, :u, 'plaid', :cred, :status, :last, :created)
+                        """)
+                .param("id", connection)
+                .param("u", userId)
+                .param("cred", new byte[] {1})
+                .param("status", status)
+                .param("last", lastSuccess == null ? null : java.sql.Timestamp.from(lastSuccess))
+                .param("created", java.sql.Timestamp.from(createdAt))
+                .update();
+        UUID account = account(AccountKind.CASH, "USD");
+        jdbc.sql(
+                        """
+                        update accounts set source = :source, connection_id = :c,
+                          provider_account_id = :p where id = :id
+                        """)
+                .param("source", source)
+                .param("c", connection)
+                .param("p", account.toString())
+                .param("id", account)
+                .update();
+        return account;
+    }
+
+    private UUID linked(String status, Instant lastSuccess, Instant createdAt) {
+        return linked(owner, status, lastSuccess, createdAt, "provider");
+    }
+
+    private static Instant daysAgo(int days) {
+        return NOW.minus(Duration.ofDays(days));
+    }
+
+    @Test
+    void needsReconnectIsStale() {
+        UUID account = linked("needs_reconnect", daysAgo(1), daysAgo(30));
+
+        assertThat(facts.staleAccountIds(owner, CUTOFF)).containsExactly(account);
+    }
+
+    @Test
+    void revokedIsStale() {
+        UUID account = linked("revoked", daysAgo(1), daysAgo(30));
+
+        assertThat(facts.staleAccountIds(owner, CUTOFF)).containsExactly(account);
+    }
+
+    @Test
+    void syncedEightDaysAgoIsStale() {
+        UUID account = linked("active", daysAgo(8), daysAgo(30));
+
+        assertThat(facts.staleAccountIds(owner, CUTOFF)).containsExactly(account);
+    }
+
+    @Test
+    void syncedSixDaysAgoIsFresh() {
+        linked("active", daysAgo(6), daysAgo(30));
+
+        assertThat(facts.staleAccountIds(owner, CUTOFF)).isEmpty();
+    }
+
+    @Test
+    void newConnectionIsFreshForSevenDays() {
+        UUID fresh = linked("active", null, daysAgo(6));
+        UUID old = linked("active", null, daysAgo(8));
+
+        assertThat(facts.staleAccountIds(owner, CUTOFF)).containsExactly(old).doesNotContain(fresh);
+    }
+
+    @Test
+    void manualAccountIsNeverStale() {
+        // checking is manual and has no connection; an imported one is not linked either.
+        linked(owner, "active", daysAgo(30), daysAgo(30), "import");
+
+        assertThat(facts.staleAccountIds(owner, CUTOFF)).isEmpty();
+    }
+
+    @Test
+    void closedAccountIsNotStale() {
+        UUID account = linked("needs_reconnect", daysAgo(1), daysAgo(30));
+        jdbc.sql("update accounts set closed_on = :d where id = :id")
+                .param("d", LocalDate.of(2026, 11, 1))
+                .param("id", account)
+                .update();
+
+        assertThat(facts.staleAccountIds(owner, CUTOFF)).isEmpty();
+    }
+
+    @Test
+    void possibleDuplicateIsNotStale() {
+        UUID account = linked("needs_reconnect", daysAgo(1), daysAgo(30));
+        markDuplicate(account);
+
+        assertThat(facts.staleAccountIds(owner, CUTOFF)).isEmpty();
+    }
+
+    @Test
+    void removedConnectionIsNotStale() {
+        linked("removed", daysAgo(30), daysAgo(60));
+
+        assertThat(facts.staleAccountIds(owner, CUTOFF)).isEmpty();
+    }
+
+    @Test
+    void otherUsersConnectionsAreIgnored() {
+        linked("needs_reconnect", daysAgo(1), daysAgo(30));
+
+        assertThat(facts.staleAccountIds(UUID.randomUUID(), CUTOFF)).isEqualTo(Set.of());
     }
 }

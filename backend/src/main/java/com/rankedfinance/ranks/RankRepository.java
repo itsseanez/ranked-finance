@@ -3,6 +3,8 @@ package com.rankedfinance.ranks;
 import com.rankedfinance.ranks.RankBuffer.Day;
 import java.sql.Date;
 import java.time.LocalDate;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,11 +15,12 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The stored rank rows: one qualifying rank per day ({@code rank_days}), the rank held now ({@code
- * rank_state}), and each change ({@code rank_history}). Every method scopes to the user. An empty
- * rank means "below Iron" and is stored as null.
+ * The stored rank rows: every rank's outcome per day, or a skipped day ({@code rank_days}), the
+ * rank held now ({@code rank_state}), and each change ({@code rank_history}). Every method scopes
+ * to the user. An empty rank means "below Iron" and is stored as null.
  */
 @Repository
 public class RankRepository {
@@ -39,6 +42,7 @@ public class RankRepository {
 
     private final JdbcClient jdbcClient;
     private final NamedParameterJdbcTemplate batchJdbc;
+    private final JsonMapper json = JsonMapper.builder().build();
 
     public RankRepository(JdbcClient jdbcClient, NamedParameterJdbcTemplate batchJdbc) {
         this.jdbcClient = jdbcClient;
@@ -46,8 +50,10 @@ public class RankRepository {
     }
 
     /**
-     * One row per user per day: a second write on the same day replaces the rank. The days go to
-     * the database in batches, so a replay over years is a few round trips, not one per day.
+     * One row per user per evaluated day: a second write on the same day replaces its statuses. The
+     * statuses are a JSON object from rank key to outcome, such as {@code {"iron": "met", "bronze":
+     * "failed", ...}}. The days go to the database in batches, so a replay over years is a few
+     * round trips, not one per day.
      */
     public void upsertDays(UUID userId, Map<LocalDate, Day> days) {
         List<SqlParameterSource> rows =
@@ -59,46 +65,68 @@ public class RankRepository {
                                                         .addValue("userId", userId)
                                                         .addValue("date", e.getKey())
                                                         .addValue(
-                                                                "rank",
-                                                                key(e.getValue().qualifying()))
-                                                        .addValue(
-                                                                "fastDrop",
-                                                                key(e.getValue().fastDropRank())))
+                                                                "statuses",
+                                                                statusesJson(e.getValue())))
                         .toList();
+        batch(
+                """
+                insert into rank_days (user_id, date, statuses, skipped)
+                values (:userId, :date, cast(:statuses as jsonb), false)
+                on conflict (user_id, date) do update
+                  set statuses = excluded.statuses, skipped = false
+                """,
+                rows);
+    }
+
+    /**
+     * Stores days the app missed. They hold no statuses, and a day already stored is left as it is
+     * (the daily job only skips days after the newest stored one).
+     */
+    public void upsertSkipped(UUID userId, List<LocalDate> dates) {
+        List<SqlParameterSource> rows =
+                dates.stream()
+                        .map(
+                                date ->
+                                        (SqlParameterSource)
+                                                new MapSqlParameterSource()
+                                                        .addValue("userId", userId)
+                                                        .addValue("date", date))
+                        .toList();
+        batch(
+                """
+                insert into rank_days (user_id, date, statuses, skipped)
+                values (:userId, :date, null, true)
+                on conflict (user_id, date) do nothing
+                """,
+                rows);
+    }
+
+    private void batch(String sql, List<SqlParameterSource> rows) {
         for (int from = 0; from < rows.size(); from += BATCH_SIZE) {
             batchJdbc.batchUpdate(
-                    """
-                    insert into rank_days (user_id, date, qualifying_rank, fast_drop_rank)
-                    values (:userId, :date, :rank, :fastDrop)
-                    on conflict (user_id, date) do update
-                      set qualifying_rank = excluded.qualifying_rank,
-                          fast_drop_rank = excluded.fast_drop_rank
-                    """,
+                    sql,
                     rows.subList(from, Math.min(rows.size(), from + BATCH_SIZE))
                             .toArray(SqlParameterSource[]::new));
         }
     }
 
-    /** The newest stored days, newest first. */
+    /** The newest evaluated days, newest first. Skipped days are left out. */
     public List<Day> lastDays(UUID userId, int limit) {
         return jdbcClient
                 .sql(
                         """
-                        select qualifying_rank, fast_drop_rank from rank_days
-                        where user_id = :userId
+                        select statuses::text as statuses from rank_days
+                        where user_id = :userId and not skipped
                         order by date desc
                         limit :limit
                         """)
                 .param("userId", userId)
                 .param("limit", limit)
-                .query(
-                        (rs, rowNum) ->
-                                new Day(
-                                        rank(rs.getString("qualifying_rank")),
-                                        rank(rs.getString("fast_drop_rank"))))
+                .query((rs, rowNum) -> day(rs.getString("statuses")))
                 .list();
     }
 
+    /** The newest stored day, skipped or not, so the next run knows which days are already in. */
     public Optional<LocalDate> latestDay(UUID userId) {
         return jdbcClient
                 .sql("select max(date) from rank_days where user_id = :userId")
@@ -245,6 +273,21 @@ public class RankRepository {
                 .param("rank", rank.key())
                 .query(Boolean.class)
                 .single();
+    }
+
+    private String statusesJson(Day day) {
+        // A plain map of strings, written by Jackson, like JSON.stringify on a JS object.
+        Map<String, String> statuses = new LinkedHashMap<>();
+        day.outcomes().forEach((rank, outcome) -> statuses.put(rank.key(), outcome.key()));
+        return json.writeValueAsString(statuses);
+    }
+
+    private Day day(String statuses) {
+        Map<Rank, Outcome> outcomes = new EnumMap<>(Rank.class);
+        json.readTree(statuses)
+                .forEachEntry(
+                        (key, value) -> outcomes.put(Rank.of(key), Outcome.of(value.asString())));
+        return new Day(outcomes);
     }
 
     private static String key(Optional<Rank> rank) {

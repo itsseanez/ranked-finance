@@ -726,6 +726,14 @@ export interface components {
             /** Format: int32 */
             transfers?: number;
         };
+        AtRiskAccountView: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            institutionName?: string;
+            /** Format: uuid */
+            connectionId?: string;
+        };
         AtRiskView: {
             rank?: string;
             /** Format: int32 */
@@ -733,6 +741,7 @@ export interface components {
             causeRank?: string;
             shortfall?: components["schemas"]["ProgressView"];
             reason?: string;
+            accounts?: components["schemas"]["AtRiskAccountView"][];
         };
         ProgressView: {
             kind?: string;
@@ -763,11 +772,7 @@ export interface components {
             progress?: components["schemas"]["ProgressView"];
             lockedReason?: string;
             /** Format: int32 */
-            earnDays?: number;
-            /** Format: int32 */
-            dropDays?: number;
-            /** Format: int32 */
-            earningDays?: number;
+            graceDays?: number;
         };
         RanksResponse: {
             rank?: string;

@@ -13,13 +13,13 @@ export const text = {
     newAccounts: "New accounts available",
     revoked: "Access was turned off at the bank",
     revokedHint:
-      "If Link again doesn't work, disconnect this bank and connect it as new.",
+      "If Reconnect doesn't work, disconnect this bank and connect it as new.",
   },
   card: {
     updated: (relative: string) => `Updated ${relative}`,
+    notUpdatedSince: (date: string) => `Not updated since ${date}`,
     reconnect: "Reconnect",
     add: "Add",
-    linkAgain: "Link again",
     disconnect: "Disconnect",
     menu: (name: string) => `More actions for ${name}`,
     noAccounts: "No accounts in your home currency yet",

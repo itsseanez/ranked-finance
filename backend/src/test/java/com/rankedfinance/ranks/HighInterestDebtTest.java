@@ -14,17 +14,17 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
- * What costs a rank at once and what doesn't, day by day through both pure classes: each day's
- * facts go through {@link RankEvaluator}, and the days so far through {@link RankBuffer}, the way
- * the daily job does it. Only a debt known to be over the APR limit costs Silver (and everything
- * above it) today. Every other way of falling below a rank, such as the emergency fund dipping or a
- * debt with no APR yet, takes that rank's ordinary drop days (14 as shipped).
+ * Debts and the emergency fund, day by day through both pure classes: each day's facts go through
+ * {@link RankEvaluator}, and the days so far through {@link RankBuffer}, the way the daily job does
+ * it. Nothing costs a rank at once any more: a debt known to be over the APR limit fails Silver, a
+ * debt with no APR leaves it unverified, and either way the rank gets its full grace days (14 as
+ * shipped) with an at-risk warning from the first day.
  */
 class HighInterestDebtTest {
 
     private static final RankRules RULES = TestRankRules.shipped();
 
-    /** One person's days: the rank held, and the stored days newest first. */
+    /** One person's days: the rank held, and the evaluated days newest first. */
     private static final class Days {
         private final List<Day> stored = new ArrayList<>();
         private Optional<Rank> held = Optional.empty();
@@ -32,8 +32,7 @@ class HighInterestDebtTest {
         /** {@code count} more days with these facts; the first one ever sets the rank at once. */
         Days live(int count, RankFactsBuilder person) {
             for (int i = 0; i < count; i++) {
-                RankResult result = RankEvaluator.evaluate(person.build(), RULES);
-                stored.addFirst(new Day(result.qualifying(), result.fastDropRank()));
+                stored.addFirst(Day.of(RankEvaluator.evaluate(person.build(), RULES)));
                 held = RankBuffer.next(held, stored, RULES);
             }
             return this;
@@ -68,14 +67,14 @@ class HighInterestDebtTest {
         return aSilverPerson().debtWithNoApr(AUTO, "9000.00");
     }
 
-    // ---- A lower rank slipping: the ordinary 14 days ----------------------------------------
+    // ---- A lower rank slipping --------------------------------------------------------------
 
     @Test
     void theEmergencyFundUnderBronzesLineForOneDayKeepsGold() {
         Days days = aGoldHolder().live(1, aGoldPerson().emergencyFund("900.00"));
 
         assertThat(days.held()).contains(Rank.GOLD);
-        assertThat(days.atRisk()).contains(new AtRisk(Rank.GOLD, 1, 13));
+        assertThat(days.atRisk()).contains(new AtRisk(Rank.GOLD, Rank.BRONZE, 13));
     }
 
     @Test
@@ -87,16 +86,15 @@ class HighInterestDebtTest {
             assertThat(days.held()).as("day %d", day).contains(Rank.GOLD);
             assertThat(days.atRisk())
                     .as("day %d", day)
-                    .contains(new AtRisk(Rank.GOLD, day, 14 - day));
+                    .contains(new AtRisk(Rank.GOLD, Rank.BRONZE, 14 - day));
         }
         days.live(1, aGoldPerson().emergencyFund("900.00"));
 
-        // Every day of the window qualified for Iron, so that is where it lands.
         assertThat(days.held()).contains(Rank.IRON);
     }
 
     @Test
-    void aRefillInsideTheWindowClearsTheRisk() {
+    void aRefillInsideTheGraceClearsTheRisk() {
         Days days = aGoldHolder().live(5, aGoldPerson().emergencyFund("900.00"));
 
         days.live(1, aGoldPerson());
@@ -105,49 +103,57 @@ class HighInterestDebtTest {
         assertThat(days.atRisk()).isEmpty();
     }
 
-    // ---- Known high-interest debt: at once --------------------------------------------------
+    // ---- Known high-interest debt: the full grace -------------------------------------------
 
     @Test
-    void aKnownHighRateCardDropsAGoldHolderToBronzeToday() {
+    void aKnownHighRateCardPutsGoldAtRiskOnSilver() {
         Days days = aGoldHolder().live(1, aGoldPerson().debt(CARD, "500.00", "24.000"));
 
+        assertThat(days.held()).contains(Rank.GOLD);
+        assertThat(days.atRisk()).contains(new AtRisk(Rank.GOLD, Rank.SILVER, 13));
+    }
+
+    @Test
+    void aKnownHighRateCardDropsSilverAfterFourteenDays() {
+        Days days = aSilverHolder();
+
+        for (int day = 1; day <= 13; day++) {
+            days.live(1, aSilverPerson().debt(CARD, "500.00", "24.000"));
+            assertThat(days.held()).as("day %d", day).contains(Rank.SILVER);
+            assertThat(days.atRisk())
+                    .as("day %d", day)
+                    .contains(new AtRisk(Rank.SILVER, Rank.SILVER, 14 - day));
+        }
+        days.live(1, aSilverPerson().debt(CARD, "500.00", "24.000"));
+
         assertThat(days.held()).contains(Rank.BRONZE);
         assertThat(days.atRisk()).isEmpty();
     }
 
     @Test
-    void aKnownHighRateCardDropsSilverToday() {
-        Days days = aSilverHolder().live(1, aSilverPerson().debt(CARD, "500.00", "24.000"));
-
-        assertThat(days.held()).contains(Rank.BRONZE);
-        assertThat(days.atRisk()).isEmpty();
-    }
-
-    @Test
-    void highInterestDebtCostsSilverTodayEvenWhenALowerRankSlipsToo() {
-        // The card and a short emergency fund on the same day: Silver goes now; Bronze, which
-        // the short fund misses, has its 14 days.
+    void theSoonerCountdownIsTheOneShown() {
+        // The fund dipped first; the card came three days later. Bronze runs out first.
+        Days days = aGoldHolder().live(3, aGoldPerson().emergencyFund("900.00"));
         RankFactsBuilder both =
                 aGoldPerson().emergencyFund("900.00").debt(CARD, "500.00", "24.000");
-        Days days = aGoldHolder().live(1, both);
+        days.live(1, both);
 
-        assertThat(days.held()).contains(Rank.BRONZE);
-        assertThat(days.atRisk()).contains(new AtRisk(Rank.BRONZE, 1, 13));
+        assertThat(days.held()).contains(Rank.GOLD);
+        assertThat(days.atRisk()).contains(new AtRisk(Rank.GOLD, Rank.BRONZE, 10));
     }
 
     @Test
-    void silverIsEarnedBackAfterFourteenCleanDays() {
-        Days days = aSilverHolder().live(3, aSilverPerson().debt(CARD, "500.00", "24.000"));
+    void silverIsEarnedBackTheDayTheCardIsPaidOff() {
+        Days days = aSilverHolder().live(20, aSilverPerson().debt(CARD, "500.00", "24.000"));
         assertThat(days.held()).contains(Rank.BRONZE);
 
-        days.live(13, aSilverPerson()); // paid off
-        assertThat(days.held()).contains(Rank.BRONZE);
-        days.live(1, aSilverPerson());
+        days.live(1, aSilverPerson()); // paid off
 
         assertThat(days.held()).contains(Rank.SILVER);
+        assertThat(days.atRisk()).isEmpty();
     }
 
-    // ---- A debt with no APR: not known to be high-interest, so the ordinary 14 days ---------
+    // ---- A debt with no APR: unverified, which counts the same --------------------------------
 
     @Test
     void aLoanWithNoAprKeepsSilverForThirteenDaysAndLosesItOnTheFourteenth() {
@@ -158,7 +164,7 @@ class HighInterestDebtTest {
             assertThat(days.held()).as("day %d", day).contains(Rank.SILVER);
             assertThat(days.atRisk())
                     .as("day %d", day)
-                    .contains(new AtRisk(Rank.SILVER, day, 14 - day));
+                    .contains(new AtRisk(Rank.SILVER, Rank.SILVER, 14 - day));
         }
         days.live(1, withALoanWithNoApr());
 
@@ -167,44 +173,31 @@ class HighInterestDebtTest {
     }
 
     @Test
-    void aGoldHolderWithALoanWithNoAprIsKeptForThirteenDaysAndDropsOnTheFourteenth() {
-        Days days = aGoldHolder();
-
-        days.live(13, aGoldPerson().debtWithNoApr(AUTO, "9000.00"));
-        assertThat(days.held()).contains(Rank.GOLD);
-        assertThat(days.atRisk()).contains(new AtRisk(Rank.GOLD, 13, 1));
-
-        days.live(1, aGoldPerson().debtWithNoApr(AUTO, "9000.00"));
-        assertThat(days.held()).contains(Rank.BRONZE);
-    }
-
-    @Test
     void anAprEnteredUnderTheLimitKeepsSilverWithNoRisk() {
         Days days = aSilverHolder().live(4, withALoanWithNoApr());
-        assertThat(days.atRisk()).contains(new AtRisk(Rank.SILVER, 4, 10));
+        assertThat(days.atRisk()).contains(new AtRisk(Rank.SILVER, Rank.SILVER, 10));
 
         days.live(1, withALoanAt("4.000")); // entered on day 5
 
         assertThat(days.held()).contains(Rank.SILVER);
         assertThat(days.atRisk()).isEmpty();
-        // And it stays kept: the four days without a rate are behind it.
         assertThat(days.live(30, withALoanAt("4.000")).held()).contains(Rank.SILVER);
     }
 
     @Test
-    void anAprEnteredOverTheLimitDropsSilverThatDay() {
+    void anAprEnteredOverTheLimitKeepsCountingFromTheFirstDay() {
         Days days = aSilverHolder().live(4, withALoanWithNoApr());
+
+        days.live(1, withALoanAt("12.000")); // entered on day 5: failed instead of unverified
+
         assertThat(days.held()).contains(Rank.SILVER);
-
-        days.live(1, withALoanAt("12.000")); // entered on day 5
-
-        assertThat(days.held()).contains(Rank.BRONZE);
-        assertThat(days.atRisk()).isEmpty();
+        assertThat(days.atRisk()).contains(new AtRisk(Rank.SILVER, Rank.SILVER, 9));
+        assertThat(days.live(9, withALoanAt("12.000")).held()).contains(Rank.BRONZE);
     }
 
     @Test
     void silverIsNotEarnedWhileAnAprIsMissing() {
-        // The first rank is whatever the day qualifies for, and a missing APR isn't Silver.
+        // The first rank is whatever the day meets, and an unverified Silver isn't met.
         Days days = new Days().live(1, withALoanWithNoApr());
         assertThat(days.held()).contains(Rank.BRONZE);
 
@@ -212,19 +205,7 @@ class HighInterestDebtTest {
         assertThat(days.held()).contains(Rank.BRONZE);
         assertThat(days.atRisk()).isEmpty();
 
-        // Once the rate is in, Silver takes its 14 days like any rank.
-        days.live(13, withALoanAt("4.000"));
-        assertThat(days.held()).contains(Rank.BRONZE);
+        // Once the rate is in, Silver is earned that day.
         assertThat(days.live(1, withALoanAt("4.000")).held()).contains(Rank.SILVER);
-    }
-
-    @Test
-    void aSecondDebtWithAKnownHighRateDropsSilverThatDay() {
-        Days days = aSilverHolder().live(3, withALoanWithNoApr());
-        assertThat(days.held()).contains(Rank.SILVER);
-
-        days.live(1, withALoanWithNoApr().debt(CARD, "500.00", "24.000"));
-
-        assertThat(days.held()).contains(Rank.BRONZE);
     }
 }

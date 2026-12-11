@@ -1,5 +1,5 @@
 import { formatMoney } from "@/lib/money";
-import { percentOf, plain, rankText } from "@/lib/rank-text";
+import { days, percentOf, plain, rankText } from "@/lib/rank-text";
 import type { RankHistoryEntry, RankView } from "@/lib/ranks";
 
 /** What a rank asks for, as a sentence about the rank itself, from the numbers the server sent. */
@@ -53,57 +53,30 @@ function mostCommon(values: number[]): number | undefined {
   )[0]?.[0];
 }
 
-const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
-
-/** The general earn and drop sentences, from the most common day counts. */
-function generalSentences(ladder: RankView[]): string[] {
-  const earn = mostCommon(
-    ladder.flatMap((r) => (r.earnDays ? [r.earnDays] : [])),
+/** The general rule sentences, then one for each rank whose grace differs from the usual. */
+export function graceSentences(ladder: RankView[]): string[] {
+  const usual = mostCommon(
+    ladder.flatMap((r) => (r.graceDays ? [r.graceDays] : [])),
   );
-  const drop = mostCommon(
-    ladder.flatMap((r) => (r.dropDays ? [r.dropDays] : [])),
+  const different = ladder.filter(
+    (r) => r.graceDays && usual != null && r.graceDays !== usual,
   );
   return [
-    earn != null
-      ? `Stay at or above a rank's line for ${days(earn)} to earn it.`
-      : null,
-    drop != null
-      ? `Fall below it for ${days(drop)} straight and you drop.`
-      : null,
-  ].filter((line): line is string => line !== null);
+    text.how.reach,
+    ...(usual != null ? [text.how.slip(days(usual))] : []),
+    ...different.map((r) => `${r.name} allows ${days(r.graceDays ?? 0)}.`),
+    text.how.reconnect,
+  ];
 }
 
-/**
- * One line for each rank that known high-interest debt costs on its own count, by name. The count
- * is the rank's `highInterestDropDays` from the server (0 is "right away"), never its drop days.
- */
-function rightAwaySentences(ladder: RankView[]): string[] {
-  return ladder.flatMap((r) => {
-    const sent = r.params?.highInterestDropDays;
-    if (sent == null) return [];
-    const count = Number(sent);
-    return [
-      count === 0
-        ? `New high-interest debt drops you below ${r.name} right away.`
-        : `New high-interest debt drops you below ${r.name} after ${days(count)}.`,
-    ];
-  });
-}
-
-/** All the day-count sentences, in order: earn, drop, then each right-away line. */
-const sentences = (ladder: RankView[]) => [
-  ...generalSentences(ladder),
-  ...rightAwaySentences(ladder),
-];
-
-/** "How ranks work" as paragraphs: the lead with the general rule, right-away lines, the close. */
+/** "How ranks work" as paragraphs: the rules, the bank note, the close. */
 function paragraphs(ladder: RankView[]): string[] {
-  const right = rightAwaySentences(ladder);
+  const lines = graceSentences(ladder);
   return [
-    [text.how.lead, ...generalSentences(ladder)].join(" "),
-    right.length > 0 ? right.join(" ") : "",
+    [text.how.lead, ...lines.slice(0, -1)].join(" "),
+    lines[lines.length - 1],
     text.how.closing,
-  ].filter(Boolean);
+  ];
 }
 
 /** Every piece of UI text for the Ranks page. */
@@ -133,19 +106,22 @@ export const text = {
     percent: (n: number) => `${n}%`,
     progressLabel: (rank: string) => `Progress toward ${rank}`,
     investedLabel: "Invested toward the share of your income",
-    earning: rankText.earning,
-    earningLabel: (rank: string) => `Days toward ${rank}`,
     describe,
   },
   atRisk: {
     headline: (rank: string) => `${rank} at risk`,
-    fix: rankText.fix,
+    fix: rankText.atRiskFix,
     daysToRecover: rankText.daysToRecover,
   },
   how: {
     heading: "How ranks work",
     lead: "Your rank is where you are now.",
-    sentences,
+    reach: "You reach a rank the day you meet it and every rank below it.",
+    slip: (days: string) =>
+      `If you slip below one, you have ${days} to get back.`,
+    reconnect:
+      "If a bank needs reconnecting, its numbers can't be checked. Reconnect it or enter it by hand within the same days.",
+    graceSentences,
     paragraphs,
     closing:
       "Ranks use only your real balances, never estimates. If a rank is at risk, the banner above the ladder shows what keeps it. Your plan's steps are your route up.",
