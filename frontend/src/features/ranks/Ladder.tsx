@@ -1,4 +1,4 @@
-import { Lock } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { accentButton, card } from "@/components/styles";
 import { Link } from "react-router";
 import { FixLinks } from "@/components/FixLinks";
@@ -95,7 +95,7 @@ function State({ rank }: { rank: RankView }) {
     // A lock icon, with the word kept for screen readers.
     return (
       <span className="text-ink/50">
-        <Lock className="size-4" aria-hidden />
+        <LockKeyhole className="size-4" aria-hidden />
         <span className="sr-only">{text.ladder.states.locked}</span>
       </span>
     );
