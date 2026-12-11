@@ -169,6 +169,10 @@ describe("Ladder", () => {
     expect(screen.getByText("82%")).toBeInTheDocument();
     expect(screen.getAllByText("Next")).toHaveLength(1);
     expect(screen.getAllByText("Locked")).toHaveLength(4);
+    // Locked shows as a lock icon; the word stays for screen readers.
+    for (const word of screen.getAllByText("Locked")) {
+      expect(word).toHaveClass("sr-only");
+    }
     expect(screen.getByText("You are here")).toBeInTheDocument();
   });
 

@@ -1,3 +1,4 @@
+import { Lock } from "lucide-react";
 import { accentButton, card } from "@/components/styles";
 import { Link } from "react-router";
 import { FixLinks } from "@/components/FixLinks";
@@ -90,6 +91,15 @@ function Hint({ rank }: { rank: RankView }) {
 /** What stands on the right of a row: a state word, or a percent and a bar. */
 function State({ rank }: { rank: RankView }) {
   const state = rank.state ?? "";
+  if (state === "locked") {
+    // A lock icon, with the word kept for screen readers.
+    return (
+      <span className="text-ink/50">
+        <Lock className="size-4" aria-hidden />
+        <span className="sr-only">{text.ladder.states.locked}</span>
+      </span>
+    );
+  }
   if (state !== "in_progress") {
     return (
       <span
