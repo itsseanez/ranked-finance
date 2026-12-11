@@ -117,7 +117,9 @@ describe("Ladder", () => {
   });
 
   it("iDontOwnMyHomeSendsTheAnswer", async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    const fetchMock = vi.fn<typeof fetch>(
+      async () => new Response(null, { status: 204 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     renderLadder(withLegendHint("choose_primary_residence", "p1"));
     await userEvent.click(
