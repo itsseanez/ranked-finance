@@ -63,6 +63,7 @@ export const text = {
     fix: rankText.atRiskFix,
     projection: rankText.projectionText,
     projectionPhrase: rankText.projectionPhrase,
+    growthNote: rankText.growthNote,
     atYourPace: (phrase: string) => `${phrase} at your pace`,
   },
   page: { title: "Home" },

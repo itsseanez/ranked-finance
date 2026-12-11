@@ -24,6 +24,30 @@ function barPercent(rank: RankView): number | null {
   return null;
 }
 
+/**
+ * When the target rank would be reached, to follow its requirement line. After a requirement it
+ * reads "around Jan 20 at your pace"; with no requirement (Platinum shows its parts instead) it is
+ * the Ladder's sentence, "Around Jan 20". Diamond and up name the growth they assume, as the Ladder
+ * does, and no pace says "Not at your current pace".
+ */
+function paceLine(
+  target: RankView,
+  requirement: string,
+  today: Date,
+  timeZone: string,
+  ladder: RankView[],
+): string {
+  if (target.projection === "no_pace" || !requirement) {
+    const sentence = text.ranks.projection(target, today, timeZone, ladder);
+    if (!sentence) return "";
+    return requirement ? `· ${sentence}` : sentence;
+  }
+  const phrase = text.ranks.projectionPhrase(target, today, timeZone);
+  if (!phrase) return "";
+  const note = text.ranks.growthNote(target, ladder);
+  return [text.ranks.atYourPace(phrase), note].filter(Boolean).join(" · ");
+}
+
 /** The full-width band: where you are on the nine ranks and what the next one asks for. */
 export function RoadToLegend({ view }: { view: RanksView }) {
   const ladder = view.ladder ?? [];
@@ -42,12 +66,12 @@ export function RoadToLegend({ view }: { view: RanksView }) {
       : text.ranks.headlineFor(view);
   const bar = target ? barPercent(target) : null;
   const requirement = target ? text.ranks.requirement(target, currency) : "";
-  const phrase = target
-    ? text.ranks.projectionPhrase(target, today, timeZone)
-    : null;
-  const detail = [requirement, phrase && text.ranks.atYourPace(phrase)]
-    .filter(Boolean)
-    .join(" ");
+  // An at-risk band leads with the fix to keep the rank, so it shows no date to reach it.
+  const pace =
+    target && !riskRank
+      ? paceLine(target, requirement, today, timeZone, ladder)
+      : "";
+  const detail = [requirement, pace].filter(Boolean).join(" ");
   const fix =
     risk && riskRank
       ? text.ranks.fix(risk, ladder, currency)

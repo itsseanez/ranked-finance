@@ -216,13 +216,25 @@ export function projectionText(
   if (rank.projection === "no_pace") return "Not at your current pace";
   const phrase = projectionPhrase(rank, today, timeZone);
   if (!phrase) return null;
+  const note = growthNote(rank, ladder);
   const sentence = capital(phrase);
+  return note ? `${sentence} · ${note}` : sentence;
+}
+
+/**
+ * The growth a Diamond-to-Legend date assumes, "assumes about 5% a year after inflation", or null
+ * for the other ranks. `ladder` supplies Legend's `annualGrowth`, which the other ranks don't carry.
+ */
+export function growthNote(
+  rank: RankView,
+  ladder: RankView[] = [],
+): string | null {
   const growth =
     rank.params?.annualGrowth ??
     ladder.find((r) => r.key === "legend")?.params?.annualGrowth;
   return growthRanks.has(rank.key ?? "") && growth
-    ? `${sentence} · assumes about ${percentOf(growth)}% a year after inflation`
-    : sentence;
+    ? `assumes about ${percentOf(growth)}% a year after inflation`
+    : null;
 }
 
 export const days = (n: number) => `${n} ${plural(n, "day", "days")}`;
@@ -312,4 +324,5 @@ export const rankText = {
   atRiskFix,
   projectionText,
   projectionPhrase,
+  growthNote,
 };
