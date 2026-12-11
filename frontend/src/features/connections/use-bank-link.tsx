@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { PlaidLinkOnSuccessMetadata } from "react-plaid-link";
 import {
   useCreateLinkToken,
@@ -37,10 +37,13 @@ export function useBankLink(): {
   const [token, setToken] = useState<string | null>(null);
   const [linked, setLinked] = useState<LinkedConnection | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Set synchronously so two calls in one render can't both pass the busy check.
+  const inFlight = useRef(false);
   const busy = linkToken.isPending || exchange.isPending || token != null;
 
   const start = () => {
-    if (busy) return; // Link is already on its way.
+    if (busy || inFlight.current) return; // Link is already on its way.
+    inFlight.current = true;
     setError(null);
     linkToken.mutate(
       {},
@@ -49,7 +52,10 @@ export function useBankLink(): {
           saveLinkSession({ linkToken: newToken });
           setToken(newToken);
         },
-        onError: (e) => setError(messageFor(e)),
+        onError: (e) => {
+          inFlight.current = false;
+          setError(messageFor(e));
+        },
       },
     );
   };
@@ -65,12 +71,19 @@ export function useBankLink(): {
   ) => {
     finishLink();
     exchange.mutate(toExchangeRequest(publicToken, metadata), {
-      onSuccess: setLinked,
-      onError: (e) => setError(messageFor(e)),
+      onSuccess: (result) => {
+        inFlight.current = false;
+        setLinked(result);
+      },
+      onError: (e) => {
+        inFlight.current = false;
+        setError(messageFor(e));
+      },
     });
   };
 
   const onExit = (failed: boolean) => {
+    inFlight.current = false;
     finishLink();
     if (failed) setError(errorMessages.link_failed);
   };
