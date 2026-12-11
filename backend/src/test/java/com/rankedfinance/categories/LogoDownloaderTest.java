@@ -72,6 +72,7 @@ class LogoDownloaderTest {
         assertThat(downloader.allowed("https://plaid-merchant-logos.plaid.com/walmart_1100.png"))
                 .isTrue();
         assertThat(downloader.allowed("https://PLAID-merchant-logos.plaid.com/a.png")).isTrue();
+        assertThat(downloader.allowed("HTTPS://plaid-merchant-logos.plaid.com/a.png")).isTrue();
     }
 
     @ParameterizedTest
@@ -83,7 +84,11 @@ class LogoDownloaderTest {
                 "https://plaid-merchant-logos.plaid.com.evil.example/a.png",
                 "https://user@plaid-merchant-logos.plaid.com/a.png",
                 "https://plaid-merchant-logos.plaid.com:8443/a.png",
-                "not a url"
+                "not a url",
+                "https://plaid-merchant-logos.plaid.com:443/a.png",
+                "https://plaid-merchant-logos.plaid.com./a.png",
+                "https://evil.example\\@plaid-merchant-logos.plaid.com/",
+                "https://127.0.0.1/a.png"
             })
     void refusesEverythingElse(String url) {
         assertThat(downloader.allowed(url)).isFalse();
@@ -166,5 +171,31 @@ class LogoDownloaderTest {
                         new MerchantLogoProperties(List.of("plaid-merchant-logos.plaid.com")),
                         Duration.ofMillis(200));
         assertThat(fast.download(uri)).isEmpty();
+    }
+
+    @Test
+    void stallAfterHeadersTimesOut() throws Exception {
+        // Headers and the PNG signature arrive at once, then the server goes quiet.
+        URI uri =
+                serve(
+                        "/stall.png",
+                        ex -> {
+                            try {
+                                ex.sendResponseHeaders(200, 0);
+                                ex.getResponseBody().write(PNG_SIGNATURE);
+                                ex.getResponseBody().flush();
+                                Thread.sleep(2000);
+                            } catch (IOException | InterruptedException ignored) {
+                                // the client gave up
+                            }
+                            ex.close();
+                        });
+        var fast =
+                new LogoDownloader(
+                        new MerchantLogoProperties(List.of("plaid-merchant-logos.plaid.com")),
+                        Duration.ofMillis(300));
+        long start = System.nanoTime();
+        assertThat(fast.download(uri)).isEmpty();
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(1500));
     }
 }

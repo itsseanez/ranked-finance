@@ -11,6 +11,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +34,16 @@ public class LogoDownloader {
     private static final byte[] PNG_SIGNATURE = {
         (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A
     };
+
+    // One shared daemon thread that closes stalled downloads at their deadline (never blocks JVM
+    // exit).
+    private static final ScheduledExecutorService WATCHDOG =
+            Executors.newSingleThreadScheduledExecutor(
+                    r -> {
+                        Thread t = new Thread(r, "logo-download-watchdog");
+                        t.setDaemon(true);
+                        return t;
+                    });
 
     private final List<String> allowedHosts;
     private final Duration timeout;
@@ -83,20 +97,39 @@ public class LogoDownloader {
 
     /** No allowlist check here, so a test can point it at a local server. Never throws. */
     Optional<byte[]> download(URI uri) {
+        long deadline = System.nanoTime() + timeout.toNanos();
         try {
             HttpRequest request = HttpRequest.newBuilder(uri).timeout(timeout).GET().build();
             HttpResponse<InputStream> response =
                     client.send(request, HttpResponse.BodyHandlers.ofInputStream());
             // try-with-resources closes the stream, like a finally block that always runs.
             try (InputStream body = response.body()) {
-                if (response.statusCode() != 200) {
-                    return Optional.empty();
+                // request.timeout() only covers the headers, so one deadline covers the body read:
+                // closing the stream at the deadline cancels the request and unblocks the read.
+                long remaining = Math.max(0, deadline - System.nanoTime());
+                ScheduledFuture<?> guard =
+                        WATCHDOG.schedule(
+                                () -> {
+                                    try {
+                                        body.close();
+                                    } catch (IOException ignored) {
+                                        // nothing more to do
+                                    }
+                                },
+                                remaining,
+                                TimeUnit.NANOSECONDS);
+                try {
+                    if (response.statusCode() != 200) {
+                        return Optional.empty();
+                    }
+                    byte[] bytes = body.readNBytes(MAX_BYTES + 1);
+                    if (bytes.length > MAX_BYTES || !startsWithPngSignature(bytes)) {
+                        return Optional.empty();
+                    }
+                    return Optional.of(bytes);
+                } finally {
+                    guard.cancel(false);
                 }
-                byte[] bytes = body.readNBytes(MAX_BYTES + 1);
-                if (bytes.length > MAX_BYTES || !startsWithPngSignature(bytes)) {
-                    return Optional.empty();
-                }
-                return Optional.of(bytes);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
