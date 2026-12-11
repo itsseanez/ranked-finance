@@ -136,4 +136,5 @@ export const text = {
   parts: rankText.parts,
   requirement: rankText.requirement,
   hint: rankText.rankHint,
+  noHomeLabel: rankText.noHomeLabel,
 };

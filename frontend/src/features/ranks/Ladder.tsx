@@ -1,7 +1,9 @@
+import { Link } from "react-router";
 import { FixLinks } from "@/components/FixLinks";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
-import { type RankView, type RanksView } from "@/lib/ranks";
+import { messageFor } from "@/lib/errors";
+import { type RankView, type RanksView, useAnswerNoHome } from "@/lib/ranks";
 
 /** The percent for a rank with a single target, or null (debts left, two parts, or a reason). */
 function percentOf(rank: RankView): number | null {
@@ -32,6 +34,53 @@ function AtRiskBanner({ view }: { view: RanksView }) {
       </p>
       <FixLinks links={fix.links} />
     </output>
+  );
+}
+
+const actionClass =
+  "rounded text-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+/** The button that tells Legend the user owns no home. Shows why it failed, if it does. */
+function NoHomeButton() {
+  const answer = useAnswerNoHome();
+  return (
+    <>
+      <button
+        type="button"
+        className={actionClass}
+        disabled={answer.isPending}
+        onClick={() => answer.mutate()}
+      >
+        {text.noHomeLabel}
+      </button>
+      {answer.isError && (
+        <p role="alert" className="basis-full text-sm text-debt">
+          {messageFor(answer.error)}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** A rank's hint, with a link to the account to fix and, for the home question, the "no home" button. */
+function Hint({ rank }: { rank: RankView }) {
+  const hint = text.hint(rank);
+  if (!hint) return null;
+  return (
+    <div className="mt-1 text-sm">
+      <p className="text-warn">{hint.text}</p>
+      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+        {rank.hintAccountId && (
+          <Link
+            to={`/accounts?account=${rank.hintAccountId}`}
+            className={actionClass}
+          >
+            {hint.linkLabel}
+          </Link>
+        )}
+        {hint.offersNoHome && <NoHomeButton />}
+      </div>
+    </div>
   );
 }
 
@@ -86,7 +135,6 @@ export function Ladder({ view }: { view: RanksView }) {
         {rows.map((rank) => {
           const parts = text.parts(rank, currency);
           const inProgress = rank.state === "in_progress";
-          const hint = text.hint(rank);
           return (
             <li
               key={rank.key}
@@ -128,7 +176,7 @@ export function Ladder({ view }: { view: RanksView }) {
                     {text.requirement(rank, currency)}
                   </p>
                 )}
-                {hint && <p className="mt-1 text-sm text-warn">{hint}</p>}
+                <Hint rank={rank} />
               </div>
               <State rank={rank} />
             </li>

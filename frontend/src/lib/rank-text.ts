@@ -27,15 +27,32 @@ const lockedReasons: Record<string, string> = {
   reconnect_account: "Reconnect your bank so this can be checked",
 };
 
-/** Things a user can do to make a rank's number more accurate, by the server's hint code. */
-const hints: Record<string, string> = {
-  link_rental_loan:
-    "If your rental has a mortgage, link it to the property so Legend counts only your equity.",
+/** A hint's wording and the actions beside it. The link goes to the account the hint is about. */
+export type HintText = {
+  text: string;
+  linkLabel: string;
+  /** Adds the "I don't own my home" button, which answers the residence question. */
+  offersNoHome?: boolean;
 };
 
-/** The hint for a rank, or "" when the server sent none. */
-export const rankHint = (rank: RankView): string =>
-  (rank.hint && hints[rank.hint]) || "";
+/** Things a user can do to make a rank's number more accurate, by the server's hint code. */
+const hints: Record<string, HintText> = {
+  choose_primary_residence: {
+    text: "Which property do you live in? Legend leaves your home out and counts the equity in your other property.",
+    linkLabel: "Choose your home",
+    offersNoHome: true,
+  },
+  link_rental_loan: {
+    text: "A mortgage isn't linked to a property. Link each mortgage to its property so Legend counts only your equity.",
+    linkLabel: "Link a loan",
+  },
+};
+
+export const noHomeLabel = "I don't own my home";
+
+/** The hint for a rank, or null when the server sent none (or a code this build doesn't know). */
+export const rankHint = (rank: RankView): HintText | null =>
+  (rank.hint && hints[rank.hint]) || null;
 
 /** What a rank asks for, in words, from the numbers the server sent. */
 export function goal(rank: RankView, currency: string): string {
@@ -225,6 +242,7 @@ export const rankText = {
   parts,
   requirement,
   rankHint,
+  noHomeLabel,
   fix,
   atRiskFix,
 };

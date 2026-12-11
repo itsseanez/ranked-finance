@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Ladder } from "@/features/ranks/Ladder";
 import type { RankView, RanksView } from "@/lib/ranks";
 
@@ -51,24 +53,80 @@ const heldSilver: RanksView = {
   history: [],
 };
 
-describe("Ladder", () => {
-  it("showsTheRentalLoanHint", () => {
-    const view: RanksView = {
-      ...heldSilver,
-      ladder: (heldSilver.ladder ?? []).map((rank) =>
-        rank.key === "legend" ? { ...rank, hint: "link_rental_loan" } : rank,
-      ),
-    };
-    render(
+const withLegendHint = (hint: string, hintAccountId: string): RanksView => ({
+  ...heldSilver,
+  ladder: (heldSilver.ladder ?? []).map((rank) =>
+    rank.key === "legend" ? { ...rank, hint, hintAccountId } : rank,
+  ),
+});
+
+const renderLadder = (view: RanksView) =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
         <Ladder view={view} />
-      </MemoryRouter>,
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+const chooseText =
+  "Which property do you live in? Legend leaves your home out and counts the equity in your other property.";
+const loanText =
+  "A mortgage isn't linked to a property. Link each mortgage to its property so Legend counts only your equity.";
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Ladder", () => {
+  it("showsTheRentalLoanHint", () => {
+    renderLadder(withLegendHint("link_rental_loan", "r1"));
+    expect(screen.getByText(loanText)).toBeInTheDocument();
+  });
+
+  it("rentalLoanHintLinksToTheRental", () => {
+    renderLadder(withLegendHint("link_rental_loan", "r1"));
+    expect(screen.getByRole("link", { name: "Link a loan" })).toHaveAttribute(
+      "href",
+      "/accounts?account=r1",
     );
     expect(
-      screen.getByText(
-        "If your rental has a mortgage, link it to the property so Legend counts only your equity.",
-      ),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "I don't own my home" }),
+    ).toBeNull();
+  });
+
+  it("chooseResidenceHintLinksToTheProperty", () => {
+    renderLadder(withLegendHint("choose_primary_residence", "p1"));
+    expect(screen.getByText(chooseText)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Choose your home" }),
+    ).toHaveAttribute("href", "/accounts?account=p1");
+  });
+
+  it("iDontOwnMyHomeSendsTheAnswer", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderLadder(withLegendHint("choose_primary_residence", "p1"));
+    await userEvent.click(
+      screen.getByRole("button", { name: "I don't own my home" }),
+    );
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(
+        ([, init]) => (init as RequestInit | undefined)?.method === "PUT",
+      );
+      expect(put?.[0]).toBe("/api/v1/accounts/residence");
+      expect(put?.[1]).toMatchObject({ body: '{"ownsNoHome":true}' });
+    });
+  });
+
+  it("iDontOwnMyHomeShowsAFailure", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 500 })),
+    );
+    renderLadder(withLegendHint("choose_primary_residence", "p1"));
+    await userEvent.click(
+      screen.getByRole("button", { name: "I don't own my home" }),
+    );
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 
   it("showsNoHintWithoutOne", () => {
@@ -77,7 +135,7 @@ describe("Ladder", () => {
         <Ladder view={heldSilver} />
       </MemoryRouter>,
     );
-    expect(screen.queryByText(/link it to the property/)).toBeNull();
+    expect(screen.queryByText(/link each mortgage/i)).toBeNull();
   });
 
   it("atRiskKeepsTheDeadlineForAReasonWithoutDays", () => {

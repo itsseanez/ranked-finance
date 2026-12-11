@@ -1,7 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
-import { ranksQueryKey } from "@/lib/query-keys";
+import {
+  accountsQueryKey,
+  netWorthQueryKey,
+  ranksQueryKey,
+} from "@/lib/query-keys";
 
 export type RanksView = components["schemas"]["RanksResponse"];
 export type RankView = components["schemas"]["RankView"];
@@ -45,6 +49,24 @@ export function useRanks() {
   return useQuery({
     queryKey: ranksQueryKey,
     queryFn: () => apiFetch<RanksView>("/api/v1/ranks"),
+  });
+}
+
+/** "I don't own my home": Legend then counts every property's equity. */
+export function useAnswerNoHome() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiFetch<void>("/api/v1/accounts/residence", {
+        method: "PUT",
+        body: JSON.stringify({ ownsNoHome: true }),
+      }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ranksQueryKey }),
+        client.invalidateQueries({ queryKey: accountsQueryKey }),
+        client.invalidateQueries({ queryKey: netWorthQueryKey }),
+      ]),
   });
 }
 
