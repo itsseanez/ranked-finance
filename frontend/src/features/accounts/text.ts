@@ -96,9 +96,9 @@ export const text = {
       "A card you pay in full isn't debt. Turn this off if you carry a balance.",
     paysInFullLinkedHint:
       "Used only when your bank doesn't report your statements.",
-    monthlyContribution: "Monthly contribution (optional)",
+    monthlyContribution: "Monthly contribution from your paycheck or employer",
     monthlyContributionHint:
-      "For money taken from your paycheck, such as a 401(k).",
+      "Payroll deductions and employer match that don't pass through your bank. Leave transfers from your bank out; they're counted already.",
     roth: "Roth (after-tax)",
     rothHint:
       "Roth money is already taxed, so it counts in full toward your rank; other retirement money counts at 85% for the tax due when you take it out.",

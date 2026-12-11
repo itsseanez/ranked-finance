@@ -303,12 +303,14 @@ public class RankFactsService {
         if (earliest.isEmpty() || earliest.get().isAfter(from)) {
             return Optional.empty();
         }
-        // Seen transfers in the window, plus the entered contributions for the window's length.
+        // Seen transfers plus the entered contributions are invested. Payroll deductions and the
+        // employer match never reach a bank deposit, so the entered amount joins income as well
+        // (an approximation of contributions over gross pay).
         return Optional.of(
                 new HabitWindow(
                         from,
                         to,
-                        total(context.incomeByDay(), from, to),
+                        total(context.incomeByDay(), from, to).add(entered),
                         total(context.investedByDay(), from, to).add(entered)));
     }
 

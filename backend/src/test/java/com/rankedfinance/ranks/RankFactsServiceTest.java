@@ -402,9 +402,42 @@ class RankFactsServiceTest {
 
         assertThat(window.from()).isEqualTo(LocalDate.of(2026, 11, 1));
         assertThat(window.to()).isEqualTo(LocalDate.of(2026, 11, 30));
-        assertThat(window.income()).isEqualByComparingTo("5000.00");
-        // 700 seen, plus the entered 600 a month exactly once.
+        assertThat(window.income()).isEqualByComparingTo("5600.00");
+        // Income is 5,000 of deposits plus the entered 600. 700 seen, plus the entered 600 a month
+        // exactly once.
         assertThat(window.invested()).isEqualByComparingTo("1300.00");
+    }
+
+    @Test
+    void payrollContributionsCountTowardPlatinum() {
+        clock.set(Instant.parse("2026-12-09T20:00:00Z"));
+        UUID checking = account(AccountKind.CASH, DEC_9, "100.00");
+        UUID k401 = account(AccountKind.RETIREMENT, DEC_9, "5000.00");
+        set(k401, "monthly_contribution", new BigDecimal("900.00"));
+        spend(checking, LocalDate.of(2026, 11, 1), "5000.00", "income.paycheck");
+
+        RankFacts today = facts.factsFor(owner, DEC_9);
+        RankFacts.HabitWindow window = today.investing().orElseThrow();
+
+        assertThat(window.invested()).isEqualByComparingTo("900.00");
+        assertThat(window.income()).isEqualByComparingTo("5900.00");
+        // 900 / 5,900 is about 15.25%, over Platinum's 15%.
+        assertThat(window.invested().divide(window.income(), 4, java.math.RoundingMode.HALF_UP))
+                .isGreaterThan(new BigDecimal("0.15"));
+    }
+
+    @Test
+    void bankTransfersCountOnce() {
+        clock.set(Instant.parse("2026-12-09T20:00:00Z"));
+        UUID checking = account(AccountKind.CASH, DEC_9, "100.00");
+        account(AccountKind.INVESTMENT, DEC_9, "5000.00");
+        spend(checking, LocalDate.of(2026, 11, 1), "5000.00", "income.paycheck");
+        spend(checking, LocalDate.of(2026, 11, 20), "-500.00", "transfer.investment");
+
+        RankFacts.HabitWindow window = facts.factsFor(owner, DEC_9).investing().orElseThrow();
+
+        assertThat(window.invested()).isEqualByComparingTo("500.00");
+        assertThat(window.income()).isEqualByComparingTo("5000.00");
     }
 
     @Test
@@ -439,8 +472,8 @@ class RankFactsServiceTest {
 
         assertThat(window.from()).isEqualTo(first);
         assertThat(window.to()).isEqualTo(TODAY);
-        assertThat(window.income()).isEqualByComparingTo("5000.00");
-        // 600 seen plus 300 a month for 60 days (two months).
+        assertThat(window.income()).isEqualByComparingTo("5600.00");
+        // 600 seen plus 300 a month for 60 days (two months); income gets the entered 600 too.
         assertThat(window.invested())
                 .isEqualByComparingTo("1200.00")
                 .isEqualByComparingTo(
@@ -701,9 +734,9 @@ class RankFactsServiceTest {
         assertThat(facts.factsFor(range, TODAY).monthlySpending().orElseThrow())
                 .isEqualByComparingTo("750.00");
         assertThat(facts.factsFor(range, from).investing().orElseThrow().income())
-                .isEqualByComparingTo("1000.00");
+                .isEqualByComparingTo("1600.00");
         assertThat(facts.factsFor(range, TODAY).investing().orElseThrow().income())
-                .isEqualByComparingTo("2000.00");
+                .isEqualByComparingTo("2600.00");
         // 400 seen plus the entered 600 a month.
         assertThat(facts.factsFor(range, TODAY).investing().orElseThrow().invested())
                 .isEqualByComparingTo("1000.00");

@@ -477,6 +477,15 @@ class AccountControllerTest {
     }
 
     @Test
+    void aLinkedRetirementAccountTakesAContribution() throws Exception {
+        UUID retirement = linked(AccountKind.RETIREMENT, null);
+
+        send(patch("/api/v1/accounts/" + retirement), "{\"monthlyContribution\":\"200\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.monthlyContribution").value("200.00"));
+    }
+
+    @Test
     void monthlyContributionOnlyOnInvestmentKinds() throws Exception {
         UUID cash = create("Savings", "cash", "100");
         UUID retirement = create("401k", "retirement", "100");

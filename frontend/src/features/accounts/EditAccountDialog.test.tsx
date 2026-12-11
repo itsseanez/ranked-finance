@@ -53,6 +53,15 @@ const save = () =>
   userEvent.click(screen.getByRole("button", { name: "Save" }));
 
 describe("EditAccountDialog (rank switches)", () => {
+  it("aLinkedRetirementAccountShowsTheContributionField", () => {
+    renderDialog(manual({ source: "provider" }));
+    expect(
+      screen.getByLabelText(
+        /Monthly contribution from your paycheck or employer/,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("zeroContributionClearsIt", async () => {
     renderDialog(manual({ monthlyContribution: "250.00" }));
     const field = screen.getByLabelText(/Monthly contribution/);
