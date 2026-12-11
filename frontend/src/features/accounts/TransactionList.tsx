@@ -1,12 +1,12 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CategorySelect } from "@/components/CategorySelect";
 import { TransactionMark } from "@/components/TransactionMark";
 import { badge } from "@/components/styles";
 import {
   useAccountTransactions,
   type MonthFlow,
 } from "@/features/accounts/api";
+import { TransactionCategory } from "@/features/accounts/TransactionCategory";
 import { text } from "@/features/accounts/text";
 import {
   transactionItems,
@@ -14,7 +14,6 @@ import {
 } from "@/features/accounts/transaction-items";
 import {
   useCategories,
-  useSetCategory,
   type CategoryGroup,
   type TransactionRow,
 } from "@/lib/categories";
@@ -63,12 +62,17 @@ function Row({
   row,
   categories,
   lastInMonth,
+  prompted,
+  onChanged,
+  onDismiss,
 }: {
   row: TransactionRow;
   categories: CategoryGroup[] | undefined;
   lastInMonth: boolean;
+  prompted: boolean;
+  onChanged: () => void;
+  onDismiss: () => void;
 }) {
-  const setCategory = useSetCategory();
   const name = row.merchant?.trim() || row.description?.trim() || "";
   const amount = row.amount ?? "0";
   const moneyIn = Number(amount) > 0;
@@ -96,27 +100,13 @@ function Row({
           )}
         </div>
         {categories && row.id && (
-          <CategorySelect
-            aria-label={text.transactions.categoryFor(name)}
-            className="-ml-1 max-w-full rounded-md bg-transparent px-1 py-0.5 [--select-inset:0.25rem] text-[13px] text-ink/70 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
+          <TransactionCategory
+            row={row}
             categories={categories}
-            value={row.categoryKey ?? ""}
-            placeholder={text.transactions.uncategorized}
-            disabled={setCategory.isPending}
-            onChange={(categoryKey) => {
-              if (!categoryKey || !row.id) return;
-              setCategory.mutate({
-                id: row.id,
-                categoryKey,
-                alwaysForMerchant: false,
-              });
-            }}
+            prompted={prompted}
+            onChanged={onChanged}
+            onDismiss={onDismiss}
           />
-        )}
-        {setCategory.isError && (
-          <p role="alert" className="text-[13px] text-debt">
-            {messageFor(setCategory.error)}
-          </p>
         )}
       </div>
       <span
@@ -158,6 +148,8 @@ export function TransactionList({
   const items: TransactionItem[] = query.data
     ? transactionItems(query.data.pages)
     : [];
+  // The last row whose category changed; only it offers "Always do this".
+  const [promptedId, setPromptedId] = useState<string | null>(null);
   // This build has no React Compiler, so there's no memoization for the virtualizer to defeat.
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useWindowVirtualizer({
@@ -235,6 +227,9 @@ export function TransactionList({
                   row={item.row}
                   categories={categories.data}
                   lastInMonth={item.lastInMonth}
+                  prompted={item.row.id != null && promptedId === item.row.id}
+                  onChanged={() => setPromptedId(item.row.id ?? null)}
+                  onDismiss={() => setPromptedId(null)}
                 />
               )}
             </div>
