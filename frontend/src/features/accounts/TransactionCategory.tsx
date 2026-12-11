@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CategorySelect } from "@/components/CategorySelect";
 import { text } from "@/features/accounts/text";
 import {
@@ -19,7 +19,8 @@ type TransactionCategoryProps = {
   onDismiss: () => void;
 };
 
-type Picked = { key: string; name: string };
+/** The category just saved, and the transaction it was saved on. */
+type Picked = { rowId: string; key: string; name: string };
 
 const linkButton =
   "rounded px-1 font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60";
@@ -38,6 +39,11 @@ export function TransactionCategory({
   const setCategory = useSetCategory();
   const [picked, setPicked] = useState<Picked | null>(null);
   const [done, setDone] = useState(false);
+  const picker = useRef<HTMLButtonElement>(null);
+  // The focused button disappears when Always succeeds, so focus goes back to the picker.
+  useEffect(() => {
+    if (done) picker.current?.focus();
+  }, [done]);
   const name = row.merchant?.trim() || row.description?.trim() || "";
   const canAlways = Boolean(row.merchantKey?.trim());
 
@@ -52,27 +58,41 @@ export function TransactionCategory({
       { id: row.id, categoryKey, alwaysForMerchant: false },
       {
         onSuccess: () => {
-          setPicked({ key: categoryKey, name: nameOf(categoryKey) });
+          setPicked({
+            rowId: row.id ?? "",
+            key: categoryKey,
+            name: nameOf(categoryKey),
+          });
           setDone(false);
           if (canAlways) onChanged();
         },
+        // Never offer "Always" for a category the user just tried to move away from.
+        onError: () => setPicked(null),
       },
     );
   };
 
   const always = () => {
-    if (!picked || !row.id || setCategory.isPending) return;
+    if (!picked || picked.rowId !== row.id || setCategory.isPending) return;
     setCategory.mutate(
       { id: row.id, categoryKey: picked.key, alwaysForMerchant: true },
       { onSuccess: () => setDone(true) },
     );
   };
 
-  const showPrompt = prompted && canAlways && picked !== null;
+  // The list reuses this component by position, so the pick must belong to this transaction.
+  const showPrompt =
+    prompted && canAlways && picked !== null && picked.rowId === row.id;
+
+  const dismiss = () => {
+    onDismiss();
+    picker.current?.focus();
+  };
 
   return (
     <>
       <CategorySelect
+        ref={picker}
         aria-label={text.transactions.categoryFor(name)}
         className="-ml-1 max-w-full rounded-md bg-transparent px-1 py-0.5 text-[13px] text-ink/70 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
         categories={categories}
@@ -101,7 +121,7 @@ export function TransactionCategory({
                 type="button"
                 aria-label={text.transactions.dismiss}
                 className="grid size-6 place-items-center rounded text-ink/60 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-accent"
-                onClick={onDismiss}
+                onClick={dismiss}
               >
                 <X aria-hidden className="size-3.5" />
               </button>

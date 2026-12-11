@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type Ref,
 } from "react";
 import { createPortal } from "react-dom";
 import { categoryLook } from "@/components/category-icons";
@@ -27,6 +28,8 @@ type CategorySelectProps = {
   "aria-label"?: string;
   className?: string;
   disabled?: boolean;
+  /** The trigger button, so a caller can move focus back to it. */
+  ref?: Ref<HTMLButtonElement>;
 };
 
 type View = { kind: "groups" } | { kind: "group"; key: string };
@@ -50,6 +53,7 @@ export function CategorySelect({
   "aria-label": ariaLabel,
   className,
   disabled,
+  ref,
 }: CategorySelectProps) {
   const menuId = useId();
   const [open, setOpen] = useState(false);
@@ -228,7 +232,11 @@ export function CategorySelect({
   return (
     <>
       <button
-        ref={trigger}
+        ref={(element) => {
+          trigger.current = element;
+          if (typeof ref === "function") ref(element);
+          else if (ref) ref.current = element;
+        }}
         type="button"
         // The name carries the value too ("Category for Kroger, Coffee"): an aria-label replaces
         // the visible text, and screen readers and voice control need the current category.

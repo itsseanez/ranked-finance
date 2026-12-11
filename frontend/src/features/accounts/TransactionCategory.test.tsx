@@ -10,7 +10,7 @@ type Call = { method: string; path: string; body: unknown };
 let calls: Call[] = [];
 
 /** Answers each PATCH with the next status in `statuses` (200 when they run out). */
-function stubFetch(statuses: number[] = []) {
+function stubFetch(statuses: (number | Promise<number>)[] = []) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -21,7 +21,7 @@ function stubFetch(statuses: number[] = []) {
       calls.push({ method, path, body });
       if (method !== "PATCH")
         throw new Error(`Unexpected fetch: ${method} ${path}`);
-      const status = statuses.shift() ?? 200;
+      const status = await (statuses.shift() ?? 200);
       if (status !== 200) {
         return new Response(JSON.stringify({ status, error: "conflict" }), {
           status,
@@ -163,18 +163,25 @@ describe("TransactionCategory", () => {
   });
 
   it("sends one request on a double click", async () => {
-    stubFetch();
+    // Hold the Always request open so the second click lands while it's in flight.
+    let release!: (status: number) => void;
+    const held = new Promise<number>((resolve) => (release = resolve));
+    stubFetch([200, held]);
     const user = setup();
     await pickCardPayment(user);
-    await user.dblClick(
-      await screen.findByRole("button", { name: "Always do this" }),
-    );
-    await screen.findByText(/^Done: every/);
-    expect(
+    const always = await screen.findByRole("button", {
+      name: "Always do this",
+    });
+    await user.dblClick(always);
+    expect(always).toBeDisabled();
+    const alwaysCalls = () =>
       patches().filter(
         (c) => (c.body as { alwaysForMerchant: boolean }).alwaysForMerchant,
-      ),
-    ).toHaveLength(1);
+      );
+    expect(alwaysCalls()).toHaveLength(1);
+    release(200);
+    await screen.findByText(/^Done: every/);
+    expect(alwaysCalls()).toHaveLength(1);
   });
 
   it("hides the prompt on dismiss without a request", async () => {
@@ -235,6 +242,104 @@ describe("TransactionCategory", () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByText(/Do this for every “AUTOMATIC PAYMENT - THANK”/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("never offers one row's pick for another row in the same slot", async () => {
+    stubFetch();
+    const client = new QueryClient();
+    const props = {
+      categories,
+      prompted: true,
+      onChanged: () => {},
+      onDismiss: () => {},
+    };
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <TransactionCategory
+          row={row("t1", "AUTOMATIC PAYMENT - THANK")}
+          {...props}
+        />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await pickCardPayment(user);
+    await screen.findByText(/Do this for every/);
+    // The virtualized list reuses this instance for another transaction (keyed by position).
+    rerender(
+      <QueryClientProvider client={client}>
+        <TransactionCategory row={row("t2", "KFC")} {...props} />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByText(/Do this for every/)).not.toBeInTheDocument();
+  });
+
+  it("returns focus to the picker after dismiss", async () => {
+    stubFetch();
+    const user = setup();
+    await pickCardPayment(user);
+    await user.click(await screen.findByRole("button", { name: "Dismiss" }));
+    expect(
+      screen.getByRole("button", { name: /^Category for AUTOMATIC PAYMENT/ }),
+    ).toHaveFocus();
+  });
+
+  it("returns focus to the picker after always succeeds", async () => {
+    stubFetch();
+    const user = setup();
+    await pickCardPayment(user);
+    await user.click(
+      await screen.findByRole("button", { name: "Always do this" }),
+    );
+    await screen.findByText(/^Done: every/);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^Category for AUTOMATIC PAYMENT/ }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("offers always again, not done, after a second change", async () => {
+    stubFetch();
+    const user = setup();
+    await pickCardPayment(user);
+    await user.click(
+      await screen.findByRole("button", { name: "Always do this" }),
+    );
+    await screen.findByText(/^Done: every/);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^Category for AUTOMATIC PAYMENT/ }),
+      ).toBeEnabled(),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /^Category for AUTOMATIC PAYMENT/ }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Transfers" }));
+    await user.click(
+      screen.getByRole("menuitem", { name: "Between your accounts" }),
+    );
+    expect(
+      await screen.findByText("Do this for every “AUTOMATIC PAYMENT - THANK”?"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Done: every/)).not.toBeInTheDocument();
+  });
+
+  it("drops the old offer when a second change fails", async () => {
+    stubFetch([200, 409]);
+    const user = setup();
+    await pickCardPayment(user);
+    await screen.findByText(/Do this for every/);
+    await user.click(
+      screen.getByRole("button", { name: /^Category for AUTOMATIC PAYMENT/ }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Transfers" }));
+    await user.click(
+      screen.getByRole("menuitem", { name: "Between your accounts" }),
+    );
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Always do this" }),
     ).not.toBeInTheDocument();
   });
 });
