@@ -18,10 +18,13 @@ class ReviewRepository {
     static final String SELECT =
             """
             select t.id, t.account_id, a.name as account_name, t.date, t.amount, t.currency, t.description,
-                   t.merchant, t.merchant_key, t.pending, c.key as category_key, t.category_source
+                   t.merchant, t.merchant_key, t.pending, c.key as category_key, t.category_source,
+                   ml.id as merchant_logo_id, ml.tile_color as merchant_logo_color
             from transactions t
             join accounts a on a.id = t.account_id
             left join categories c on c.id = t.category_id
+            left join merchant_logos ml on ml.user_id = t.user_id
+                and ml.merchant_key = t.merchant_key and ml.image is not null
             """;
 
     static final RowMapper<TransactionRow> ROW_MAPPER =
@@ -43,7 +46,9 @@ class ReviewRepository {
                         storedKey != null ? storedKey : MerchantKey.of(merchant, description),
                         rs.getString("category_key"),
                         source == null ? null : CategorySource.fromDb(source),
-                        rs.getBoolean("pending"));
+                        rs.getBoolean("pending"),
+                        rs.getObject("merchant_logo_id", UUID.class),
+                        rs.getString("merchant_logo_color"));
             };
 
     private final JdbcClient jdbcClient;
