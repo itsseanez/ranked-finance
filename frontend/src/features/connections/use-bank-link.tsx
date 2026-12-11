@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import type { PlaidLinkOnSuccessMetadata } from "react-plaid-link";
 import {
   useCreateLinkToken,
@@ -40,6 +40,8 @@ export function useBankLink(): {
   // Set synchronously so two calls in one render can't both pass the busy check.
   const inFlight = useRef(false);
   const busy = linkToken.isPending || exchange.isPending || token != null;
+
+  const clearError = useCallback(() => setError(null), []);
 
   const start = () => {
     if (busy || inFlight.current) return; // Link is already on its way.
@@ -107,7 +109,7 @@ export function useBankLink(): {
     busy,
     linkOpen: token != null,
     error,
-    clearError: () => setError(null),
+    clearError,
     element,
   };
 }

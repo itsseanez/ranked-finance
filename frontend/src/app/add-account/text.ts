@@ -20,5 +20,4 @@ export const text = {
     description:
       "Enter the account and its balance yourself. You update it when it changes.",
   },
-  cancel: "Cancel",
 };

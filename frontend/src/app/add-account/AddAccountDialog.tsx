@@ -1,5 +1,5 @@
 import { ChevronRight, Landmark, PencilLine } from "lucide-react";
-import type { ComponentType } from "react";
+import { useId, type ComponentType } from "react";
 import { FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
 import { text } from "@/app/add-account/text";
@@ -24,23 +24,31 @@ function Option({
   disabled?: boolean;
   onClick: () => void;
 }) {
+  const noteId = useId();
   return (
-    <button
-      type="button"
-      className={optionClass}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
-        <Icon className="size-5" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{label}</span>
-        <span className="block text-sm text-muted">{description}</span>
-        {note && <span className="block text-sm text-warn">{note}</span>}
-      </span>
-      <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
-    </button>
+    <div>
+      <button
+        type="button"
+        className={optionClass}
+        disabled={disabled}
+        aria-describedby={note ? noteId : undefined}
+        onClick={onClick}
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
+          <Icon className="size-5" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{label}</span>
+          <span className="block text-sm text-muted">{description}</span>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+      </button>
+      {note && (
+        <p id={noteId} className="mt-1 px-3 text-sm text-warn">
+          {note}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -48,6 +56,7 @@ function Option({
 export function AddAccountDialog({
   kind,
   plaidDisabled,
+  manualDisabled,
   limit,
   error,
   onPlaid,
@@ -56,6 +65,8 @@ export function AddAccountDialog({
 }: {
   kind?: AddAccountKind;
   plaidDisabled: boolean;
+  /** True while a Plaid link is on its way, so the manual form can't be swapped out from under it. */
+  manualDisabled: boolean;
   /** Set when every bank connection slot is used. */
   limit: { used: number; limit: number } | null;
   error: string | null;
@@ -82,6 +93,7 @@ export function AddAccountDialog({
           icon={PencilLine}
           label={text.manual.label}
           description={text.manual.description}
+          disabled={manualDisabled}
           onClick={onManual}
         />
         <FormError message={error} />

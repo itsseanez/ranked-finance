@@ -141,7 +141,7 @@ export const text = {
       currency: "Not in net worth until currency support",
       duplicate:
         "Not in net worth until you answer whether it's the same as another account.",
-      answer: "Answer in settings",
+      answer: "Answer on the Accounts page",
     },
     range: (low: string, high: string) => `Range ${low} to ${high}`,
     valued: (date: string) => `valued ${date}`,

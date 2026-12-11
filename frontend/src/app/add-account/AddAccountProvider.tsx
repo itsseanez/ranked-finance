@@ -65,6 +65,7 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
         <AddAccountDialog
           kind={state.kind}
           plaidDisabled={plaidConfigured !== true || atLimit || bankLink.busy}
+          manualDisabled={bankLink.busy}
           limit={
             atLimit && itemLimit != null && itemsUsed != null
               ? { used: itemsUsed, limit: itemLimit }

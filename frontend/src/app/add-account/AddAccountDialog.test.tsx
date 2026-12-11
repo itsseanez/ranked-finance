@@ -163,6 +163,19 @@ describe("AddAccountProvider", () => {
     expect(linkTokenPosts).toBe(1);
   });
 
+  it("manualDisabledWhileLinking", async () => {
+    stubFetch({ linkToken: () => new Promise<Response>(() => {}) });
+    await renderAndOpen();
+
+    await userEvent.click(await plaidButton());
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /Add manually/ }),
+      ).toBeDisabled(),
+    );
+  });
+
   it("plaidDisabledAtTheItemLimit", async () => {
     stubFetch({ itemLimit: 10, itemsUsed: 10 });
     await renderAndOpen();
