@@ -51,7 +51,9 @@ export function Sidebar() {
       <div className="sticky top-0 flex h-screen flex-col overflow-hidden">
         {/* The toggle sits top-left, lined up with the nav icons, so it stays put while the width
             animates; the name beside it fades out rather than leaving, so nothing below moves. */}
-        <div className="flex items-center gap-1 px-4 pt-4 pb-3">
+        {/* gap-px: the 40px button plus 1px puts the name at 57px, where the page names start
+            (16px row padding + 11px link padding + 18px icon + 12px gap). */}
+        <div className="flex items-center gap-px px-4 pt-4 pb-3">
           <button
             type="button"
             onClick={toggle}

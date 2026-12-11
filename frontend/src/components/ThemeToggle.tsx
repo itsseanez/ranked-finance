@@ -1,5 +1,5 @@
 import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
-import { useId } from "react";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { useThemeChoice, type ThemeChoice } from "@/lib/theme";
 
 const text = {
@@ -28,7 +28,6 @@ const cycle: Record<ThemeChoice, ThemeChoice> = {
  */
 export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const [choice, choose] = useThemeChoice();
-  const name = useId();
 
   if (compact) {
     const current = options.find((option) => option.value === choice)!;
@@ -46,36 +45,18 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
     );
   }
 
-  const selected = options.findIndex((option) => option.value === choice);
   return (
-    <fieldset className="relative flex rounded-[10px] bg-ink/5 p-1">
-      <legend className="sr-only">{text.legend}</legend>
-      {/* One pill behind the three options, sliding to the chosen one (a third of the width each). */}
-      <span
-        aria-hidden
-        className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-lg bg-card shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none"
-        style={{ transform: `translateX(${selected * 100}%)` }}
-      />
-      {options.map(({ value, icon: Icon }) => (
-        <label
-          key={value}
-          title={text.options[value]}
-          className="flex-1 cursor-pointer"
-        >
-          <input
-            type="radio"
-            name={name}
-            value={value}
-            checked={choice === value}
-            onChange={() => choose(value)}
-            aria-label={text.options[value]}
-            className="peer sr-only"
-          />
-          <span className="relative flex h-8 items-center justify-center rounded-lg text-ink/70 peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent hover:text-ink">
-            <Icon className="size-4" aria-hidden />
-          </span>
-        </label>
-      ))}
-    </fieldset>
+    <SegmentedControl
+      legend={text.legend}
+      iconOnly
+      className="w-full"
+      value={choice}
+      onChange={choose}
+      options={options.map(({ value, icon }) => ({
+        value,
+        icon,
+        label: text.options[value],
+      }))}
+    />
   );
 }

@@ -3,37 +3,27 @@ import { Ladder } from "@/features/ranks/Ladder";
 import { RankHistory } from "@/features/ranks/RankHistory";
 import { text } from "@/features/ranks/text";
 import { nextRank, percentTo, useRanks, type RanksView } from "@/lib/ranks";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { card } from "@/components/styles";
-
-const focus =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /** Two views: Ladder is on, and "How you compare" waits for a later version. */
 function Tabs() {
   return (
-    <fieldset
-      aria-label={text.tabs.label}
-      className="m-0 inline-flex w-fit min-w-0 gap-1 rounded-full border-0 bg-ink/5 p-1"
-    >
-      <button
-        type="button"
-        aria-pressed
-        className={`rounded-full bg-card px-4 py-2 text-sm font-semibold text-accent ${focus}`}
-      >
-        {text.tabs.ladder}
-      </button>
-      <button
-        type="button"
-        disabled
-        aria-pressed={false}
-        className="rounded-full px-4 py-2 text-sm font-semibold text-ink/70"
-      >
-        {text.tabs.compare}
-        <span className="ml-2 text-xs font-medium">
-          {text.tabs.comingLater}
-        </span>
-      </button>
-    </fieldset>
+    <SegmentedControl
+      legend={text.tabs.label}
+      className="w-fit"
+      value="ladder"
+      onChange={() => {}}
+      options={[
+        { value: "ladder", label: text.tabs.ladder },
+        {
+          value: "compare",
+          label: text.tabs.compare,
+          note: text.tabs.comingLater,
+          disabled: true,
+        },
+      ]}
+    />
   );
 }
 
