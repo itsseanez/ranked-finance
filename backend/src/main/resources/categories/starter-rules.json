@@ -24,6 +24,18 @@
     "category": "income.paycheck"
   },
   {
+    "pattern": "APARTMENTS",
+    "category": "housing.rent"
+  },
+  {
+    "pattern": "APTS",
+    "category": "housing.rent"
+  },
+  {
+    "pattern": "RENT PAYMENT",
+    "category": "housing.rent"
+  },
+  {
     "pattern": "ROCKET MORTGAGE",
     "category": "housing.mortgage"
   },
@@ -200,6 +212,21 @@
   {
     "pattern": "CARD PAYMENT",
     "category": "transfer.card_payment",
+    "priority": -10
+  },
+  {
+    "pattern": "TRANSFER TO",
+    "category": "transfer.between_accounts",
+    "priority": -10
+  },
+  {
+    "pattern": "TRANSFER FROM",
+    "category": "transfer.between_accounts",
+    "priority": -10
+  },
+  {
+    "pattern": "ONLINE TRANSFER",
+    "category": "transfer.between_accounts",
     "priority": -10
   },
   {

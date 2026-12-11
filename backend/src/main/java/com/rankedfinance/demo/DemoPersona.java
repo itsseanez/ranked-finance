@@ -41,8 +41,9 @@ import java.util.TreeMap;
  * put in.
  *
  * <p>Merchant names are chosen to hit the starter rules. Transfers between the person's own
- * accounts (savings, the high-yield sweep, the balance transfer) and rent have no rule, so they
- * land in Uncategorized, about 1% of rows.
+ * accounts (savings, the high-yield sweep, the balance transfer) land in Transfers by the generic
+ * transfer rules and wait in Review as possible transfers; only the closing-funds wire has no rule,
+ * so it lands in Uncategorized.
  */
 public final class DemoPersona {
 

@@ -146,15 +146,49 @@ class StarterDataTest {
                 .isEqualTo(CategoryKind.SPENDING);
     }
 
+    @Test
+    void transfersBetweenYourOwnAccountsAreTransfers() {
+        Categorizer categorizer =
+                new Categorizer(
+                        categories.findAll(), rules.starterRules(), ProviderCategoryMap.load());
+
+        // Unconfirmed transfers from sources with no provider category (hand entry, SimpleFIN,
+        // files) land in Transfers, so they never count as spending while they wait for a match.
+        assertThat(keyFor(categorizer, "TRANSFER TO SAVINGS"))
+                .isEqualTo("transfer.between_accounts");
+        assertThat(keyFor(categorizer, "TRANSFER FROM CHECKING"))
+                .isEqualTo("transfer.between_accounts");
+        assertThat(keyFor(categorizer, "ONLINE TRANSFER TO HIGH YIELD"))
+                .isEqualTo("transfer.between_accounts");
+        assertThat(keyFor(categorizer, "ONLINE TRANSFER FROM CHECKING 4821"))
+                .isEqualTo("transfer.between_accounts");
+        assertThat(keyFor(categorizer, "BALANCE TRANSFER TO HARBOR"))
+                .isEqualTo("transfer.between_accounts");
+        // A merchant named in the same description still wins over the generic transfer rule.
+        assertThat(keyFor(categorizer, "ZELLE TRANSFER TO JORDAN LEE")).isEqualTo("cash.people");
+    }
+
+    @Test
+    void rentIsHousing() {
+        Categorizer categorizer =
+                new Categorizer(
+                        categories.findAll(), rules.starterRules(), ProviderCategoryMap.load());
+
+        assertThat(keyFor(categorizer, "MAPLE STREET APARTMENTS RENT")).isEqualTo("housing.rent");
+        assertThat(keyFor(categorizer, "OAK PARK APTS")).isEqualTo("housing.rent");
+        assertThat(keyFor(categorizer, "RENT PAYMENT")).isEqualTo("housing.rent");
+        // "RENT" alone is too broad: a car rental is not rent.
+        assertThat(keyFor(categorizer, "ENTERPRISE RENT-A-CAR")).isNotEqualTo("housing.rent");
+    }
+
     /**
      * Every merchant the demo person spends with or earns from lands in a real category, so the
      * full-size demo's Review list holds only the rows the persona leaves uncategorized on purpose.
      */
     @Test
     void everyDemoMerchantGetsACategory() {
-        // Rent and the closing-funds wire have no starter rule on purpose (DemoPersona's doc).
-        Set<String> deliberatelyUncategorized =
-                Set.of("MAPLE STREET APARTMENTS RENT", "WIRE OUT CLOSING FUNDS");
+        // The closing-funds wire has no starter rule on purpose (DemoPersona's doc).
+        Set<String> deliberatelyUncategorized = Set.of("WIRE OUT CLOSING FUNDS");
         Categorizer categorizer =
                 new Categorizer(
                         categories.findAll(), rules.starterRules(), ProviderCategoryMap.load());
@@ -165,9 +199,6 @@ class StarterDataTest {
 
         Set<String> fallThrough = new TreeSet<>();
         for (DemoData.Transaction t : demo.transactions()) {
-            if (t.flow() == DemoData.Flow.TRANSFER) {
-                continue;
-            }
             var facts =
                     new Categorizer.TransactionFacts(
                             t.merchant(),
