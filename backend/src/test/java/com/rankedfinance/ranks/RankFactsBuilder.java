@@ -18,7 +18,6 @@ final class RankFactsBuilder {
     private boolean hasCountedAccount;
     private boolean hasEmergencyFundAccount;
     private BigDecimal emergencyFund = d("0.00");
-    private BigDecimal brokerage = d("0.00");
     private final List<RankFacts.Debt> debts = new ArrayList<>();
     private Optional<BigDecimal> monthlySpending = Optional.empty();
     private Optional<BigDecimal> monthlySpendingWithoutDebtPayments = Optional.empty();
@@ -30,10 +29,11 @@ final class RankFactsBuilder {
                             LocalDate.of(2026, 11, 30),
                             d("0.00"),
                             d("0.00")));
-    private BigDecimal netWorth = d("0.00");
     private BigDecimal investedAssets = d("0.00");
-    // Null means "the same as investedAssets", the way Legend reads it when it looks only at today.
+    // Null means "the same as investedAssets", the way the facts carry it when no rank averages.
     private BigDecimal investedAssetsAverage;
+    private UUID unchosenPropertyId;
+    private UUID unlinkedRentalId;
 
     private RankFactsBuilder() {}
 
@@ -63,24 +63,26 @@ final class RankFactsBuilder {
         return aGoldPerson().income("20000.00").invested("3000.00");
     }
 
+    /**
+     * Spends 3,000.00 a month without debt payments, so a year of spending is 36,000.00: Diamond (1
+     * year) asks for 36,000.00 invested, Master (5) 180,000.00, Grandmaster (15) 540,000.00, and
+     * Legend (25) 900,000.00.
+     */
     static RankFactsBuilder aDiamondPerson() {
-        return aPlatinumPerson().netWorth("100000.00");
+        return aPlatinumPerson().spendingWithoutDebtPayments("3000.00").investedAssets("36000.00");
     }
 
     static RankFactsBuilder aMasterPerson() {
-        return aDiamondPerson().netWorth("250000.00");
+        return aDiamondPerson().investedAssets("180000.00");
     }
 
     static RankFactsBuilder aGrandmasterPerson() {
-        return aMasterPerson().netWorth("500000.00");
+        return aMasterPerson().investedAssets("540000.00");
     }
 
-    /** Spends 3,000.00 a month without debt payments, so the independence number is 900,000.00. */
+    /** The independence number is 900,000.00. */
     static RankFactsBuilder aLegendPerson() {
-        return aGrandmasterPerson()
-                .spendingWithoutDebtPayments("3000.00")
-                .investedAssets("900000.00")
-                .netWorth("1000000.00");
+        return aGrandmasterPerson().investedAssets("900000.00");
     }
 
     /** A builder holding the same values as {@code facts}, to change one thing. */
@@ -89,18 +91,18 @@ final class RankFactsBuilder {
         builder.hasCountedAccount = facts.hasCountedAccount();
         builder.hasEmergencyFundAccount = facts.hasEmergencyFundAccount();
         builder.emergencyFund = facts.emergencyFund();
-        builder.brokerage = facts.brokerage();
         builder.debts.addAll(facts.debts());
         builder.monthlySpending = facts.monthlySpending();
         builder.monthlySpendingWithoutDebtPayments = facts.monthlySpendingWithoutDebtPayments();
         builder.accounts.addAll(facts.accounts());
         builder.investing = facts.investing();
-        builder.netWorth = facts.netWorth();
         builder.investedAssets = facts.investedAssets();
         builder.investedAssetsAverage =
                 facts.investedAssetsAverage().compareTo(facts.investedAssets()) == 0
                         ? null
                         : facts.investedAssetsAverage();
+        builder.unchosenPropertyId = facts.unchosenPropertyId();
+        builder.unlinkedRentalId = facts.unlinkedRentalId();
         return builder;
     }
 
@@ -121,11 +123,6 @@ final class RankFactsBuilder {
         return this;
     }
 
-    RankFactsBuilder brokerage(String amount) {
-        this.brokerage = d(amount);
-        return this;
-    }
-
     RankFactsBuilder noDebts() {
         debts.clear();
         return this;
@@ -134,6 +131,12 @@ final class RankFactsBuilder {
     /** A debt that counts as debt. */
     RankFactsBuilder debt(DebtType type, String balance, String apr) {
         return debt(type, balance, apr, true);
+    }
+
+    /** A debt with a known id, for tests that match today's debts to stored accounts. */
+    RankFactsBuilder debt(UUID id, DebtType type, String balance, String apr) {
+        debts.add(new RankFacts.Debt(id, type, d(balance), d(apr), true));
+        return this;
     }
 
     RankFactsBuilder debtWithNoApr(DebtType type, String balance) {
@@ -205,10 +208,19 @@ final class RankFactsBuilder {
     }
 
     /**
-     * A counted account with a random id; {@code stale} is a linked account that stopped syncing.
+     * A stale counted account with a random id: a linked account that stopped syncing. Legend reads
+     * it when it is one of the kinds Legend always counts.
      */
     RankFactsBuilder staleAccount(AccountKind kind, boolean emergencyFund) {
-        return account(new RankFacts.FactAccount(UUID.randomUUID(), kind, emergencyFund, true));
+        return staleAccount(kind, emergencyFund, LegendAssets.isLiquid(kind));
+    }
+
+    /** A stale counted account, saying whether Legend reads it (a rental or its linked loan). */
+    RankFactsBuilder staleAccount(
+            AccountKind kind, boolean emergencyFund, boolean countsTowardLegend) {
+        return account(
+                new RankFacts.FactAccount(
+                        UUID.randomUUID(), kind, emergencyFund, countsTowardLegend, true));
     }
 
     /** A debt that counts, whose own account is stale. */
@@ -216,12 +228,7 @@ final class RankFactsBuilder {
         debt(type, balance, apr);
         return account(
                 new RankFacts.FactAccount(
-                        debts.get(debts.size() - 1).id(), AccountKind.DEBT, false, true));
-    }
-
-    RankFactsBuilder netWorth(String amount) {
-        this.netWorth = d(amount);
-        return this;
+                        debts.get(debts.size() - 1).id(), AccountKind.DEBT, false, false, true));
     }
 
     RankFactsBuilder investedAssets(String amount) {
@@ -234,20 +241,30 @@ final class RankFactsBuilder {
         return this;
     }
 
+    RankFactsBuilder unchosenProperty(UUID propertyId) {
+        this.unchosenPropertyId = propertyId;
+        return this;
+    }
+
+    RankFactsBuilder unlinkedRental(UUID rentalId) {
+        this.unlinkedRentalId = rentalId;
+        return this;
+    }
+
     RankFacts build() {
         return new RankFacts(
                 hasCountedAccount,
                 hasEmergencyFundAccount,
                 emergencyFund,
-                brokerage,
                 debts,
                 monthlySpending,
                 monthlySpendingWithoutDebtPayments,
                 accounts,
                 investing,
-                netWorth,
                 investedAssets,
-                investedAssetsAverage == null ? investedAssets : investedAssetsAverage);
+                investedAssetsAverage == null ? investedAssets : investedAssetsAverage,
+                unchosenPropertyId,
+                unlinkedRentalId);
     }
 
     private static BigDecimal d(String value) {

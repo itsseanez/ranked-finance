@@ -14,8 +14,6 @@ import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.StarterData;
 import com.rankedfinance.common.UserWriteLock;
-import com.rankedfinance.networth.NetWorthRepository;
-import com.rankedfinance.networth.NetWorthService;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -46,8 +44,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     CategoryRepository.class,
     StarterData.class,
     AccountRepository.class,
-    NetWorthService.class,
-    NetWorthRepository.class,
     UserRepository.class,
     UserWriteLock.class
 })
@@ -72,7 +68,6 @@ class RankFactsServiceTest {
     @Autowired CategoryRepository categories;
     @Autowired MonthlyTotalsRepository monthlyTotals;
     @Autowired AccountRepository accounts;
-    @Autowired NetWorthService netWorth;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
     @Autowired MovableClock clock;
@@ -149,8 +144,11 @@ class RankFactsServiceTest {
                 .update();
     }
 
+    // Uses Home's counted rule (NetWorthCounting): the other currency, an open duplicate question,
+    // and an account closed today are left out. The unflagged home and the auto loan are counted
+    // accounts that Diamond to Legend don't add up.
     @Test
-    void netWorthMatchesHome() {
+    void countsWhatHomeCounts() {
         account(AccountKind.CASH, TODAY.minusDays(5), "5000.00"); // no row today: latest balance
         account(AccountKind.INVESTMENT, TODAY, "20000.00");
         debt(DebtType.AUTO, "6.500", TODAY, "3250.50");
@@ -180,9 +178,7 @@ class RankFactsServiceTest {
 
         RankFacts today = facts.factsFor(owner, TODAY);
 
-        assertThat(today.netWorth()).isEqualByComparingTo("321749.50");
-        assertThat(today.netWorth())
-                .isEqualByComparingTo(new BigDecimal(netWorth.netWorth(owner).total()));
+        assertThat(today.investedAssets()).isEqualByComparingTo("25000.00");
         assertThat(today.hasCountedAccount()).isTrue();
     }
 
@@ -197,7 +193,7 @@ class RankFactsServiceTest {
         RankFacts today = facts.factsFor(owner, TODAY);
 
         assertThat(today.hasCountedAccount()).isTrue();
-        assertThat(today.netWorth()).isEqualByComparingTo("5000.00");
+        assertThat(today.investedAssets()).isEqualByComparingTo("5000.00");
     }
 
     @Test
@@ -216,7 +212,6 @@ class RankFactsServiceTest {
 
         assertThat(today.hasEmergencyFundAccount()).isTrue();
         assertThat(today.emergencyFund()).isEqualByComparingTo("1500.00");
-        assertThat(today.brokerage()).isEqualByComparingTo("50000.00");
         assertThat(today.investedAssets()).isEqualByComparingTo("60200.00");
     }
 
@@ -241,10 +236,10 @@ class RankFactsServiceTest {
         snapshot(closed, past, "50.00");
         accounts.setClosedOn(owner, closed, past);
 
-        assertThat(facts.factsFor(owner, past).netWorth()).isEqualByComparingTo("100.00");
-        assertThat(facts.factsFor(owner, past.minusDays(1)).netWorth())
+        assertThat(facts.factsFor(owner, past).investedAssets()).isEqualByComparingTo("100.00");
+        assertThat(facts.factsFor(owner, past.minusDays(1)).investedAssets())
                 .isEqualByComparingTo("50.00");
-        assertThat(facts.factsFor(owner, TODAY).netWorth()).isEqualByComparingTo("4900.00");
+        assertThat(facts.factsFor(owner, TODAY).investedAssets()).isEqualByComparingTo("4900.00");
     }
 
     @Test
@@ -254,7 +249,7 @@ class RankFactsServiceTest {
         RankFacts before = facts.factsFor(owner, TODAY.minusDays(1));
 
         assertThat(before.hasCountedAccount()).isFalse();
-        assertThat(before.netWorth()).isEqualByComparingTo("0.00");
+        assertThat(before.investedAssets()).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -280,7 +275,6 @@ class RankFactsServiceTest {
                         org.assertj.core.groups.Tuple.tuple(DebtType.CARD, "0.00", false),
                         org.assertj.core.groups.Tuple.tuple(DebtType.CARD, "450.00", false),
                         org.assertj.core.groups.Tuple.tuple(DebtType.STUDENT, "12000.00", true));
-        assertThat(facts.factsFor(owner, TODAY).netWorth()).isEqualByComparingTo("-12450.00");
     }
 
     @Test
@@ -425,6 +419,40 @@ class RankFactsServiceTest {
         assertThat(early.investedAssetsAverage()).isEqualByComparingTo("100.00");
     }
 
+    // The average is for every rank from Diamond to Legend, not only Legend: with Legend on
+    // today's value it is still computed for Diamond's window.
+    @Test
+    void averageIsComputedWhenOnlyALowerRankAverages() {
+        jdbc.sql(
+                        "update rank_definitions set measure = 'current', window_days = null"
+                                + " where key = 'legend'")
+                .update();
+        UUID brokerage = account(AccountKind.INVESTMENT, "USD");
+        for (int i = 0; i < 30; i++) {
+            snapshot(brokerage, TODAY.minusDays(i), i < 10 ? "200.00" : "100.00");
+        }
+
+        RankFacts today = facts.factsFor(owner, TODAY);
+
+        assertThat(today.investedAssets()).isEqualByComparingTo("200.00");
+        assertThat(today.investedAssetsAverage()).isEqualByComparingTo("133.33");
+    }
+
+    @Test
+    void noAverageWhenNoRankAverages() {
+        jdbc.sql(
+                        "update rank_definitions set measure = 'current', window_days = null"
+                                + " where key in ('diamond', 'master', 'grandmaster', 'legend')")
+                .update();
+        UUID brokerage = account(AccountKind.INVESTMENT, "USD");
+        for (int i = 0; i < 30; i++) {
+            snapshot(brokerage, TODAY.minusDays(i), i < 10 ? "200.00" : "100.00");
+        }
+
+        assertThat(facts.factsFor(owner, TODAY).investedAssetsAverage())
+                .isEqualByComparingTo("200.00");
+    }
+
     @Test
     void investedAssetsAverageUsesLiveBalancesForTodayWithNoRow() {
         UUID brokerage = account(AccountKind.INVESTMENT, TODAY.minusDays(1), "100.00");
@@ -433,6 +461,121 @@ class RankFactsServiceTest {
         // No row today: the account's latest balance (100.00) stands in.
         assertThat(facts.factsFor(owner, TODAY).investedAssetsAverage())
                 .isEqualByComparingTo("100.00");
+    }
+
+    // The residence is flagged only after every snapshot in the window was written, yet the
+    // rental's equity counts on every day of the window: the flag is read as it is now, like the
+    // emergency fund mark, because the app keeps no history of account settings.
+    @Test
+    void averageUsesTodaysFlag() {
+        UUID home = property("Home");
+        UUID rental = property("Rental");
+        UUID loan = debt(DebtType.MORTGAGE, "3.000", TODAY, "300000.00");
+        accounts.setLinkedLoan(owner, rental, loan);
+        UUID brokerage = account(AccountKind.INVESTMENT, "USD");
+        for (int i = 0; i < 30; i++) {
+            snapshot(home, TODAY.minusDays(i), "500000.00");
+            snapshot(rental, TODAY.minusDays(i), "400000.00");
+            snapshot(loan, TODAY.minusDays(i), "300000.00");
+            snapshot(brokerage, TODAY.minusDays(i), "1000.00");
+        }
+        // Flagged today, after every snapshot in the window was written.
+        accounts.setPrimaryResidence(owner, home, true);
+
+        RankFacts today = facts.factsFor(owner, TODAY);
+
+        // The rental's 100,000.00 of equity plus the brokerage, on every day of the window.
+        assertThat(today.investedAssets()).isEqualByComparingTo("101000.00");
+        assertThat(today.investedAssetsAverage()).isEqualByComparingTo("101000.00");
+        assertThat(facts.factsFor(owner, TODAY.minusDays(29)).investedAssets())
+                .isEqualByComparingTo("101000.00");
+        assertThat(today.accounts())
+                .filteredOn(RankFacts.FactAccount::countsTowardLegend)
+                .extracting(RankFacts.FactAccount::id)
+                .containsExactlyInAnyOrder(rental, loan, brokerage);
+    }
+
+    // A flagged residence decides "a residence is flagged" on every day, even a day before its
+    // own first snapshot, so the rental's equity doesn't drop out on those days.
+    @Test
+    void rentalCountsBeforeTheResidencesFirstSnapshot() {
+        UUID home = property("Home");
+        UUID rental = property("Rental");
+        UUID loan = debt(DebtType.MORTGAGE, "3.000", TODAY, "300000.00");
+        accounts.setLinkedLoan(owner, rental, loan);
+        accounts.setPrimaryResidence(owner, home, true);
+        UUID brokerage = account(AccountKind.INVESTMENT, "USD");
+        for (int i = 0; i < 30; i++) {
+            if (i < 10) {
+                snapshot(home, TODAY.minusDays(i), "500000.00"); // the newest 10 days only
+            }
+            snapshot(rental, TODAY.minusDays(i), "400000.00");
+            snapshot(loan, TODAY.minusDays(i), "300000.00");
+            snapshot(brokerage, TODAY.minusDays(i), "1000.00");
+        }
+
+        RankFacts early = facts.factsFor(owner, TODAY.minusDays(20));
+
+        assertThat(early.investedAssets()).isEqualByComparingTo("101000.00");
+        assertThat(early.unchosenPropertyId()).isNull();
+        assertThat(early.unlinkedRentalId()).isNull();
+        assertThat(facts.factsFor(owner, TODAY).investedAssetsAverage())
+                .isEqualByComparingTo("101000.00");
+    }
+
+    // "I don't own my home" answers the residence question, so every property is a rental and its
+    // equity counts.
+    @Test
+    void ownsNoHomeMakesARentalCount() {
+        UUID rental = property("Rental");
+        UUID loan = debt(DebtType.MORTGAGE, "3.000", TODAY, "300000.00");
+        accounts.setLinkedLoan(owner, rental, loan);
+        snapshot(rental, TODAY, "400000.00");
+        account(AccountKind.INVESTMENT, TODAY, "1000.00");
+
+        RankFacts unanswered = facts.factsFor(owner, TODAY);
+        assertThat(unanswered.investedAssets()).isEqualByComparingTo("1000.00");
+        assertThat(unanswered.unchosenPropertyId()).isEqualTo(rental);
+
+        users.setOwnsNoHome(owner, true);
+        RankFacts today = facts.factsFor(owner, TODAY);
+
+        assertThat(today.investedAssets()).isEqualByComparingTo("101000.00");
+        assertThat(today.unchosenPropertyId()).isNull();
+        assertThat(today.unlinkedRentalId()).isNull();
+    }
+
+    // A flagged home, a rental with no loan, and a mortgage linked to nothing: the fact names the
+    // rental.
+    @Test
+    void unlinkedRentalNamesTheRental() {
+        UUID home = property("Home");
+        UUID rental = property("Rental");
+        debt(DebtType.MORTGAGE, "3.000", TODAY, "300000.00");
+        snapshot(home, TODAY, "500000.00");
+        snapshot(rental, TODAY, "400000.00");
+        accounts.setPrimaryResidence(owner, home, true);
+
+        RankFacts today = facts.factsFor(owner, TODAY);
+
+        assertThat(today.unchosenPropertyId()).isNull();
+        assertThat(today.unlinkedRentalId()).isEqualTo(rental);
+    }
+
+    private UUID property(String name) {
+        return accounts.insertAsset(
+                owner,
+                new NewAsset(
+                        name,
+                        AccountKind.PROPERTY,
+                        "USD",
+                        UpdateReminder.QUARTERLY,
+                        null,
+                        com.rankedfinance.accounts.ValuationSource.MANUAL,
+                        null,
+                        null,
+                        TODAY.minusDays(40),
+                        null));
     }
 
     @Test
@@ -461,9 +604,11 @@ class RankFactsServiceTest {
         RankFactsService.Context range = facts.context(owner, TODAY, TODAY.minusDays(1), TODAY);
 
         assertThat(facts.factsFor(range, TODAY).accounts())
-                .containsExactly(new RankFacts.FactAccount(linked, AccountKind.CASH, false, true));
+                .containsExactly(
+                        new RankFacts.FactAccount(linked, AccountKind.CASH, false, true, true));
         assertThat(facts.factsFor(range, TODAY.minusDays(1)).accounts())
-                .containsExactly(new RankFacts.FactAccount(linked, AccountKind.CASH, false, false));
+                .containsExactly(
+                        new RankFacts.FactAccount(linked, AccountKind.CASH, false, true, false));
     }
 
     // A replay loads its whole range at once; each day must still read only its own numbers.

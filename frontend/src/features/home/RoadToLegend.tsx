@@ -9,7 +9,9 @@ import {
   type ProgressView,
   type RankView,
   type RanksView,
+  useProjectionClock,
 } from "@/lib/ranks";
+import { card } from "@/components/styles";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -22,9 +24,34 @@ function barPercent(rank: RankView): number | null {
   return null;
 }
 
+/**
+ * When the target rank would be reached, to follow its requirement line. After a requirement it
+ * reads "around Jan 20 on current pace"; with no requirement (Platinum shows its parts instead) it is
+ * the Ladder's sentence, "Around Jan 20". Diamond and up name the growth they assume, as the Ladder
+ * does, and no pace says "Not at your current pace".
+ */
+function paceLine(
+  target: RankView,
+  requirement: string,
+  today: Date,
+  timeZone: string,
+  ladder: RankView[],
+): string {
+  if (target.projection === "no_pace" || target.unlocksWith || !requirement) {
+    const sentence = text.ranks.projection(target, today, timeZone, ladder);
+    if (!sentence) return "";
+    return requirement ? `· ${sentence}` : sentence;
+  }
+  const phrase = text.ranks.projectionPhrase(target, today, timeZone);
+  if (!phrase) return "";
+  const note = text.ranks.growthNote(target, ladder);
+  return [text.ranks.atYourPace(phrase), note].filter(Boolean).join(" · ");
+}
+
 /** The full-width band: where you are on the nine ranks and what the next one asks for. */
 export function RoadToLegend({ view }: { view: RanksView }) {
   const ladder = view.ladder ?? [];
+  const { today, timeZone } = useProjectionClock();
   const currency = view.currency ?? "USD";
   const risk = view.atRisk;
   const riskRank = risk ? ladder.find((r) => r.key === risk.rank) : undefined;
@@ -38,18 +65,24 @@ export function RoadToLegend({ view }: { view: RanksView }) {
       ? text.ranks.atRiskHeadline(riskRank.name ?? "", risk.daysLeft ?? 0)
       : text.ranks.headlineFor(view);
   const bar = target ? barPercent(target) : null;
-  const detail = target ? text.ranks.requirement(target, currency) : "";
+  const requirement = target ? text.ranks.requirement(target, currency) : "";
+  // An at-risk band leads with the fix to keep the rank, so it shows no date to reach it.
+  const pace =
+    target && !riskRank
+      ? paceLine(target, requirement, today, timeZone, ladder)
+      : "";
+  const detail = [requirement, pace].filter(Boolean).join(" ");
   const fix =
     risk && riskRank
       ? text.ranks.fix(risk, ladder, currency)
       : { text: "", links: [], hasDays: true };
+  const afterLine = after
+    ? text.ranks.projection(after, today, timeZone, ladder)
+    : null;
   const parts = target ? text.ranks.parts(target, currency) : null;
 
   return (
-    <section
-      aria-labelledby="road-to-legend"
-      className="rounded-2xl border border-line bg-card p-6"
-    >
+    <section aria-labelledby="road-to-legend" className={`${card} p-6`}>
       <div className="flex items-start justify-between gap-4">
         <p className="text-xs font-semibold tracking-wider text-accent">
           {text.ranks.eyebrow}
@@ -194,6 +227,9 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 .goal(after, currency)
                 .replace(/^./, (c) => c.toUpperCase())}
             </p>
+            {afterLine && (
+              <p className="mt-1 text-sm text-ink/70">{afterLine}</p>
+            )}
           </div>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { NetWorthChart } from "@/features/home/NetWorthChart";
@@ -62,5 +62,30 @@ describe("NetWorthChart", () => {
     const live = screen.getByRole("status");
     expect(live).toHaveTextContent(formatMoney("17000.00", "USD"));
     expect(live).toHaveTextContent("worked out from transactions");
+  });
+
+  it("aScrollThatStartsOnTheChartLeavesTheReadoutAlone", () => {
+    renderChart();
+    const live = screen.getByRole("status");
+    const before = live.textContent;
+    const slider = screen.getByRole("slider");
+
+    // A finger lands on the chart, then the browser takes the gesture as a vertical scroll.
+    fireEvent.pointerDown(slider, { pointerType: "touch", clientX: 0 });
+    fireEvent.pointerCancel(slider, { pointerType: "touch" });
+
+    expect(live.textContent).toBe(before);
+  });
+
+  it("aHorizontalFingerDragScrubs", () => {
+    renderChart();
+    const slider = screen.getByRole("slider");
+    fireEvent.pointerDown(slider, { pointerType: "touch", clientX: 0 });
+    fireEvent.pointerMove(slider, { pointerType: "touch", clientX: 0 });
+
+    // jsdom has no layout (width 0), so any x clamps to the first point.
+    expect(screen.getByRole("status")).toHaveTextContent(
+      formatMoney("17000.00", "USD"),
+    );
   });
 });

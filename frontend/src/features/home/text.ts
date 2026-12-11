@@ -61,6 +61,10 @@ export const text = {
     parts: rankText.parts,
     requirement: rankText.requirement,
     fix: rankText.atRiskFix,
+    projection: rankText.projectionText,
+    projectionPhrase: rankText.projectionPhrase,
+    growthNote: rankText.growthNote,
+    atYourPace: (phrase: string) => `${phrase} on current pace`,
   },
   page: { title: "Home" },
   netWorth: {
@@ -71,7 +75,7 @@ export const text = {
   chart: {
     label: "Net worth over time",
     rangeGroup: "Time range",
-    ranges: { "30d": "30D", "1y": "1Y", all: "All" },
+    ranges: { "30d": "30D", ytd: "YTD", "1y": "1Y", all: "All" },
     scrubHint:
       "Use the left and right arrow keys to move through the chart, Home and End to jump to the ends.",
     derivedNote: "worked out from transactions",
@@ -106,13 +110,15 @@ export const text = {
     },
     equity: (amount: string) => `Equity ${amount}`,
     emptyProperty:
-      "Your car, home, or valuables. They count toward net worth and ranks.",
+      "Your car, home, or valuables. They count toward net worth; a rental or second home also counts toward your rank.",
     /** The link at the foot of each card, by group key. */
+    /** The add button beside each card's name: a short label, and the full one for screen readers. */
+    addShort: "Add",
     add: {
-      cash: "+ Add a cash account",
-      investments: "+ Add an investment",
-      liabilities: "+ Add a liability",
-      property: "+ Add an asset",
+      cash: "Add a cash account",
+      investments: "Add an investment",
+      liabilities: "Add a liability",
+      property: "Add an asset",
     } as Record<string, string>,
     loadFailed: "Your accounts couldn't be loaded.",
   },
@@ -140,7 +146,7 @@ export const text = {
     value: "Value",
     valueRequired: "Enter a value, like 18000.",
     footer:
-      "Counts toward your net worth and ranks. You can override the estimate any time. Cars and other assets are entered by hand, and they count too.",
+      "Counts toward your net worth, and toward your rank if it's a rental or second home. You can override the estimate any time. Cars and other assets are entered by hand.",
     cancel: "Cancel",
     addHome: "Add home",
     addOther: "Add asset",

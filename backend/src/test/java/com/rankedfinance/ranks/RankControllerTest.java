@@ -6,13 +6,28 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.DebtType;
+import com.rankedfinance.accounts.NewAsset;
+import com.rankedfinance.accounts.NewManualAccount;
+import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.accounts.ValuationSource;
+import com.rankedfinance.categories.CategoryRepository;
+import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,19 +43,31 @@ import org.springframework.test.web.servlet.MockMvc;
 // what makes the 401 and the owner's id real.
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, FixedClock.class})
 class RankControllerTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
     @Autowired UserRepository users;
     @Autowired RankRepository ranks;
+    @Autowired AccountRepository accounts;
+    @Autowired CategoryRepository categories;
+    @Autowired MonthlyTotalsRepository monthlyTotals;
+    @Autowired Clock clock;
 
     UUID ownerId;
 
     @BeforeEach
     void setUp() {
         ownerId = TestOwner.create(users);
+    }
+
+    /**
+     * The owner's date from the app's clock (frozen by {@link FixedClock}), the same "today" the
+     * service uses, never the machine's date in the system zone.
+     */
+    private LocalDate today() {
+        return LocalDate.now(clock.withZone(users.timeZone(ownerId)));
     }
 
     @AfterEach
@@ -72,14 +99,173 @@ class RankControllerTest {
                 .andExpect(jsonPath("$.ladder[1].progress.percent").value(0))
                 .andExpect(jsonPath("$.ladder[1].lockedReason").value("choose_emergency_fund"))
                 .andExpect(jsonPath("$.ladder[2].state").value("locked"))
-                .andExpect(jsonPath("$.ladder[8].key").value("legend"));
+                .andExpect(jsonPath("$.ladder[8].key").value("legend"))
+                .andExpect(jsonPath("$.ladder[8].hint").value((Object) null))
+                .andExpect(jsonPath("$.ladder[8].hintAccountId").value((Object) null));
+    }
+
+    // One property and no residence answer: the lowest rank from Diamond up that isn't met asks
+    // which property is home and names it. With no spending history that is Diamond (unverified).
+    @Test
+    void theLowestUnmetRankAsksWhichPropertyIsHome() throws Exception {
+        UUID home = property("Home");
+        accounts.upsertSnapshot(ownerId, home, today(), new BigDecimal("500000.00"));
+
+        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ladder[5].hint").value("choose_primary_residence"))
+                .andExpect(jsonPath("$.ladder[5].hintAccountId").value(home.toString()))
+                .andExpect(jsonPath("$.ladder[8].hintAccountId").value((Object) null));
+    }
+
+    // A flagged home, a rental with no loan, and a mortgage linked to nothing: the lowest unmet
+    // rank from Diamond up (Diamond, with no spending history) asks the user to link the loan.
+    @Test
+    void theLowestUnmetRankCarriesTheLinkRentalLoanHint() throws Exception {
+        LocalDate today = today();
+        UUID home = property("Home");
+        UUID rental = property("Rental");
+        UUID mortgage =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Mortgage",
+                                null,
+                                null,
+                                AccountKind.DEBT,
+                                "USD",
+                                new BigDecimal("3.000"),
+                                null,
+                                UpdateReminder.MONTHLY,
+                                DebtType.MORTGAGE));
+        accounts.upsertSnapshot(ownerId, home, today, new BigDecimal("500000.00"));
+        accounts.upsertSnapshot(ownerId, rental, today, new BigDecimal("400000.00"));
+        accounts.upsertSnapshot(ownerId, mortgage, today, new BigDecimal("300000.00"));
+        accounts.setPrimaryResidence(ownerId, home, true);
+
+        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ladder[5].hint").value("link_rental_loan"))
+                .andExpect(jsonPath("$.ladder[5].hintAccountId").value(rental.toString()))
+                .andExpect(jsonPath("$.ladder[8].hint").value((Object) null));
+    }
+
+    // Diamond asks for a year of spending: 2,000.00 a month in each of the last three complete
+    // months makes the target 24,000.00, shown next to the multiple.
+    @Test
+    void diamondParamsCarryTheMultipleAndTarget() throws Exception {
+        UUID checking =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Checking",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+        accounts.upsertSnapshot(ownerId, checking, today(), new BigDecimal("100.00"));
+        YearMonth thisMonth = YearMonth.from(today());
+        Set<YearMonth> months = new HashSet<>();
+        for (int i = 1; i <= 3; i++) {
+            YearMonth month = thisMonth.minusMonths(i);
+            spend(checking, month.atDay(1), "-2000.00");
+            months.add(month);
+        }
+        monthlyTotals.recompute(ownerId, months);
+
+        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ladder[5].key").value("diamond"))
+                .andExpect(jsonPath("$.ladder[5].params.spendingMultiple").value("1"))
+                .andExpect(jsonPath("$.ladder[5].params.target").value("24000.00"));
+    }
+
+    // An emergency fund growing 500.00 a month toward Gold's 6,000.00 (three months of 2,000.00
+    // spending) gets a date; the ranks already met say "reached" and carry no date.
+    @Test
+    void ranksCarryTheirProjection() throws Exception {
+        UUID fund =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Fund",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+        jdbc.sql("update accounts set emergency_fund = true where id = :id")
+                .param("id", fund)
+                .update();
+        YearMonth thisMonth = YearMonth.from(today());
+        for (int i = 6; i >= 1; i--) {
+            BigDecimal balance = new BigDecimal(1000 + 500 * (6 - i) + ".00");
+            accounts.upsertSnapshot(
+                    ownerId, fund, thisMonth.minusMonths(i).atEndOfMonth(), balance);
+        }
+        Set<YearMonth> months = new HashSet<>();
+        for (int i = 1; i <= 3; i++) {
+            YearMonth month = thisMonth.minusMonths(i);
+            spend(fund, month.atDay(1), "-2000.00");
+            months.add(month);
+        }
+        monthlyTotals.recompute(ownerId, months);
+
+        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ladder[0].projection").value("reached"))
+                .andExpect(jsonPath("$.ladder[0].projectedOn").value((Object) null))
+                .andExpect(jsonPath("$.ladder[1].projection").value("reached"))
+                .andExpect(jsonPath("$.ladder[2].projection").value("reached"))
+                .andExpect(jsonPath("$.ladder[3].key").value("gold"))
+                .andExpect(jsonPath("$.ladder[3].projection").value("projected"))
+                .andExpect(jsonPath("$.ladder[3].projectedOn").isString());
+    }
+
+    private void spend(UUID accountId, LocalDate date, String amount) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                          date, amount, currency, pending, description, category_id)
+                        values (:id, :u, :a, :p, :date, :amount, 'USD', false, 'x', :c)
+                        """)
+                .param("id", id)
+                .param("u", ownerId)
+                .param("a", accountId)
+                .param("p", id.toString())
+                .param("date", date)
+                .param("amount", new BigDecimal(amount))
+                .param("c", categories.findByKey("food.groceries").orElseThrow().id())
+                .update();
+    }
+
+    private UUID property(String name) {
+        return accounts.insertAsset(
+                ownerId,
+                new NewAsset(
+                        name,
+                        AccountKind.PROPERTY,
+                        "USD",
+                        UpdateReminder.QUARTERLY,
+                        null,
+                        ValuationSource.MANUAL,
+                        null,
+                        null,
+                        today().minusDays(40),
+                        null));
     }
 
     // An at-risk warning carries its accounts list; the removed earningDays never comes back.
     @Test
     void theAtRiskWarningCarriesAccountsAndNoEarningDays() throws Exception {
         // Held Bronze, with the last two days showing Bronze unmet.
-        LocalDate today = LocalDate.now();
+        LocalDate today = today();
         ranks.saveState(ownerId, Optional.of(Rank.BRONZE), today.minusDays(30));
         ranks.upsertDays(
                 ownerId,

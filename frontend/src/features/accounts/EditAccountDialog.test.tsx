@@ -6,6 +6,7 @@ import { EditAccountDialog } from "@/features/accounts/EditAccountDialog";
 import type { Account } from "@/features/accounts/api";
 
 let bodies: Record<string, unknown>[] = [];
+let listed: Account[] = [];
 
 const manual = (extra: Partial<Account>): Account => ({
   id: "a1",
@@ -32,12 +33,13 @@ function renderDialog(account: Account) {
 
 beforeEach(() => {
   bodies = [];
+  listed = [];
   document.cookie = "XSRF-TOKEN=test-token";
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_input: RequestInfo | URL, init: RequestInit = {}) => {
       if (init.method === "PATCH") bodies.push(JSON.parse(String(init.body)));
-      return Response.json({});
+      return Response.json(init.method === "PATCH" ? {} : listed);
     }),
   );
 });
@@ -77,6 +79,27 @@ describe("EditAccountDialog (rank switches)", () => {
     expect(bodies[0].emergencyFund).toBe(false);
   });
 
+  it("propertyCanBePrimaryResidence", async () => {
+    renderDialog(manual({ kind: "property" }));
+    await userEvent.click(screen.getByLabelText("Primary residence"));
+    await save();
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].primaryResidence).toBe(true);
+  });
+
+  it("unticksThePrimaryResidence", async () => {
+    renderDialog(manual({ kind: "property", primaryResidence: true }));
+    await userEvent.click(screen.getByLabelText("Primary residence"));
+    await save();
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].primaryResidence).toBe(false);
+  });
+
+  it("onlyPropertyHasThePrimaryResidenceCheckbox", () => {
+    renderDialog(manual({ kind: "cash" }));
+    expect(screen.queryByLabelText("Primary residence")).toBeNull();
+  });
+
   it("linkedCardHintIsAlwaysThereAndDescribesTheCheckbox", () => {
     renderDialog(
       manual({
@@ -90,5 +113,83 @@ describe("EditAccountDialog (rank switches)", () => {
     expect(box).toHaveAccessibleDescription(
       /Used only when your bank doesn't report your statements\./,
     );
+  });
+
+  it("propertyCanLinkALoan", async () => {
+    listed = [
+      manual({ id: "free", name: "Free loan", kind: "debt" }),
+      manual({ id: "taken", name: "Taken loan", kind: "debt" }),
+      manual({
+        id: "other",
+        name: "Other home",
+        kind: "property",
+        linkedLoanId: "taken",
+      }),
+      manual({
+        id: "closed",
+        name: "Closed loan",
+        kind: "debt",
+        closedOn: "2026-01-01",
+      }),
+    ];
+    renderDialog(manual({ id: "home", kind: "property" }));
+    const select = await screen.findByLabelText("Mortgage");
+    await screen.findByRole("option", { name: "Free loan" });
+    expect(screen.queryByRole("option", { name: "Taken loan" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Closed loan" })).toBeNull();
+    expect(screen.getByRole("option", { name: "Choose a loan" })).toBeTruthy();
+
+    await userEvent.selectOptions(select, "free");
+    await save();
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].linkedLoanId).toBe("free");
+  });
+
+  it("aLoanLinkedOnlyByAClosedPropertyIsOffered", async () => {
+    listed = [
+      manual({ id: "loan", name: "Old loan", kind: "debt" }),
+      manual({
+        id: "sold",
+        kind: "property",
+        linkedLoanId: "loan",
+        closedOn: "2026-01-01",
+      }),
+    ];
+    renderDialog(manual({ id: "home", kind: "property" }));
+    expect(
+      await screen.findByRole("option", { name: "Old loan" }),
+    ).toBeTruthy();
+  });
+
+  it("aCardIsNotOfferedAsAMortgage", async () => {
+    listed = [
+      manual({ id: "card", name: "Visa", kind: "debt", debtType: "card" }),
+      manual({
+        id: "loan",
+        name: "Bank loan",
+        kind: "debt",
+        debtType: "mortgage",
+      }),
+    ];
+    renderDialog(manual({ id: "home", kind: "property" }));
+    await screen.findByRole("option", { name: "Bank loan" });
+    expect(screen.queryByRole("option", { name: "Visa" })).toBeNull();
+  });
+
+  it("aPropertyWithALoanKeepsItAndSendsNothingUnlessChanged", async () => {
+    listed = [manual({ id: "mine", name: "My loan", kind: "debt" })];
+    renderDialog(
+      manual({ id: "home", kind: "property", linkedLoanId: "mine" }),
+    );
+    await screen.findByRole("option", { name: "My loan" });
+    expect(screen.queryByRole("option", { name: "Choose a loan" })).toBeNull();
+    await save();
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).not.toHaveProperty("linkedLoanId");
+  });
+
+  it("aCashAccountHasNoMortgageSelect", () => {
+    renderDialog(manual({ kind: "cash" }));
+    expect(screen.queryByLabelText("Mortgage")).toBeNull();
   });
 });

@@ -148,7 +148,7 @@ export function AddAssetDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={text.asset.title} onClose={onClose}>
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <fieldset className="flex w-fit gap-1 rounded-full bg-black/5 p-1">
+        <fieldset className="flex w-fit gap-1 rounded-full bg-ink/5 p-1">
           <legend className="sr-only">{text.asset.tabs}</legend>
           {(["home", "other"] as const).map((id) => (
             <button

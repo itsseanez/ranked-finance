@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CategorySelect } from "@/components/CategorySelect";
 import type { CategoryGroup } from "@/lib/categories";
 
@@ -179,6 +179,25 @@ describe("CategorySelect", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
+  it("heightOnlyResizeKeepsTheMenuOpen", async () => {
+    // iOS resizes the window when its address bar hides or the keyboard opens.
+    const { trigger, user } = setup();
+    await user.click(trigger);
+    window.innerHeight = window.innerHeight - 80;
+    fireEvent(window, new Event("resize"));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("widthResizeClosesTheMenu", async () => {
+    const { trigger, user } = setup();
+    await user.click(trigger);
+    const width = window.innerWidth;
+    window.innerWidth = width - 200;
+    fireEvent(window, new Event("resize"));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    window.innerWidth = width;
+  });
+
   it("names the current category to screen readers and voice control", () => {
     const { trigger } = setup({ value: "food.coffee" });
     expect(trigger).toHaveAccessibleName("Category for Kroger, Coffee");
@@ -205,5 +224,29 @@ describe("CategorySelect", () => {
     expect(within(group).getByText("Coffee")).toBeInTheDocument();
     const other = screen.getByRole("menuitem", { name: /Transportation/ });
     expect(within(other).queryByText("Gas")).not.toBeInTheDocument();
+  });
+
+  describe("as a phone's bottom sheet", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("aBackdropTapClosesWithoutAChangeAndRefocusesTheTrigger", async () => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query === "(max-width: 639px)",
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      const { onChange, trigger, user } = setup();
+      await user.click(trigger);
+
+      const backdrop = document.querySelector("[data-sheet-backdrop]");
+      expect(backdrop).not.toBeNull();
+      await user.click(backdrop as Element);
+
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalled();
+      expect(trigger).toHaveFocus();
+    });
   });
 });

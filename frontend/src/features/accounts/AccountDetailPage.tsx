@@ -3,7 +3,7 @@ import { ChevronLeft, Search, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { FormError } from "@/components/Field";
-import { badge, inputClass, secondaryButton } from "@/components/styles";
+import { badge, card, inputClass, secondaryButton } from "@/components/styles";
 import {
   useAccount,
   useNetWorthSummary,
@@ -72,10 +72,7 @@ function BalanceCard({
     account.closedOn == null;
 
   return (
-    <section
-      aria-labelledby="balance-heading"
-      className="rounded-2xl border border-line bg-card p-5"
-    >
+    <section aria-labelledby="balance-heading" className={`${card} p-5`}>
       <h2
         id="balance-heading"
         className="text-xs font-semibold tracking-wide text-ink/70 uppercase"

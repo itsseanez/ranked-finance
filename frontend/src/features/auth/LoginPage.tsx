@@ -12,6 +12,7 @@ import { safeNext } from "@/features/auth/session";
 import { meQueryKey, useMe } from "@/features/auth/use-me";
 import { ApiError, apiFetch, UnauthorizedError } from "@/lib/api-client";
 import { messageFor } from "@/lib/errors";
+import { Wordmark } from "@/components/Wordmark";
 
 const UNSUPPORTED =
   "This browser doesn't support passkeys. Try the latest Chrome, Safari, or Edge.";
@@ -42,7 +43,7 @@ function RankLadder() {
           key={i}
           className={
             i === 8
-              ? "w-2 rounded-sm bg-accent"
+              ? "w-2 rounded-sm bg-accent-fill"
               : "w-2 rounded-sm bg-accent-tint"
           }
           style={{ height: `${(i + 1) * 11}%` }}
@@ -53,7 +54,7 @@ function RankLadder() {
 }
 
 const button =
-  "w-full rounded-lg bg-accent px-4 py-3 font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
+  "w-full rounded-lg bg-accent-fill px-4 py-3 font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
 const linkButton =
   "text-sm font-medium text-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
@@ -147,13 +148,13 @@ export function LoginPage() {
     <main className="flex min-h-screen items-center justify-center px-6">
       <div className="w-full max-w-sm">
         <RankLadder />
-        <h1 className="mt-6 text-3xl font-semibold tracking-tight">
-          Ranked Finance
+        <h1 className="mt-6 text-3xl">
+          <Wordmark />
         </h1>
 
         {mode === "sign-in" ? (
           <>
-            <p className="mt-2 text-neutral-600">
+            <p className="mt-2 text-ink/70">
               Sign in to pick up where you left off.
             </p>
             <button
@@ -167,7 +168,7 @@ export function LoginPage() {
           </>
         ) : mode === "passkey" ? (
           <>
-            <p className="mt-2 text-neutral-600">
+            <p className="mt-2 text-ink/70">
               Your setup code was accepted. Create a passkey on this device to
               finish.
             </p>
@@ -182,10 +183,10 @@ export function LoginPage() {
           </>
         ) : (
           <form onSubmit={setUp} className="mt-2">
-            <p className="text-neutral-600">
+            <p className="text-ink/70">
               Enter the setup code, then create a passkey on this device.
             </p>
-            <p className="mt-3 text-sm text-neutral-600">
+            <p className="mt-3 text-sm text-ink/70">
               The server prints the code in its log when it starts, between two
               rows of asterisks. Running it in Docker? Run{" "}
               <code className="font-mono">docker logs</code> with the

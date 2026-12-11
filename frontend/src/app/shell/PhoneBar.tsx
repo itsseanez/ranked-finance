@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import { NavLink } from "react-router";
 import { HeaderIcons } from "@/app/shell/HeaderIcons";
 import { navItems } from "@/app/shell/nav";
-import { HealthLine } from "@/features/accounts/HealthLine";
-import { ReviewCount } from "@/features/money/ReviewCount";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { Wordmark } from "@/components/Wordmark";
+import { useScrollLock } from "@/lib/use-scroll-lock";
 
 type PhoneBarProps = { unreadCount: number; onAsk: () => void };
 
@@ -12,6 +13,7 @@ type PhoneBarProps = { unreadCount: number; onAsk: () => void };
 export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const close = () => setMenuOpen(false);
+  useScrollLock(menuOpen);
 
   // Escape closes the menu, as it does for any menu or dialog.
   useEffect(() => {
@@ -25,24 +27,32 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
 
   return (
     <div className="sticky top-0 z-10 bg-card">
-      <header className="grid h-14 grid-cols-[auto_1fr_auto] items-center border-b border-line px-2">
+      <header className="grid h-14 grid-cols-[auto_1fr_auto] items-center border-b border-line pr-[max(0.5rem,env(safe-area-inset-right))] pl-[max(0.5rem,env(safe-area-inset-left))]">
         <button
           type="button"
           aria-label={menuOpen ? "Close menu" : "Menu"}
           aria-expanded={menuOpen}
           aria-controls="phone-menu"
           onClick={() => setMenuOpen((open) => !open)}
-          className="grid size-10 place-items-center rounded-full hover:bg-black/5"
+          className="grid size-10 place-items-center rounded-full hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          {menuOpen ? (
-            <X className="size-5" aria-hidden />
-          ) : (
-            <Menu className="size-5" aria-hidden />
-          )}
+          {/* Both icons stay in place, stacked, and cross-fade with a quarter turn. */}
+          <span className="grid size-5 [&>*]:col-start-1 [&>*]:row-start-1">
+            <Menu
+              aria-hidden
+              className={`size-5 transition-[opacity,transform] duration-200 motion-reduce:transition-none ${
+                menuOpen ? "rotate-90 opacity-0" : ""
+              }`}
+            />
+            <X
+              aria-hidden
+              className={`size-5 transition-[opacity,transform] duration-200 motion-reduce:transition-none ${
+                menuOpen ? "" : "-rotate-90 opacity-0"
+              }`}
+            />
+          </span>
         </button>
-        <span className="text-center text-[17px] font-semibold">
-          Ranked Finance
-        </span>
+        <Wordmark className="text-center text-[17px]" />
         <div className="flex items-center">
           <HeaderIcons unreadCount={unreadCount} />
         </div>
@@ -56,12 +66,12 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
             aria-label="Close menu"
             tabIndex={-1}
             onClick={close}
-            className="absolute inset-0 hidden bg-black/30 sm:block"
+            className="absolute inset-0 hidden animate-fade-in bg-black/30 motion-reduce:animate-none sm:block"
           />
           <nav
             id="phone-menu"
             aria-label="Main"
-            className="relative h-full overflow-y-auto bg-card px-4 pt-4 sm:w-80 sm:border-r sm:border-line sm:shadow-xl"
+            className="relative h-full overflow-y-auto overscroll-contain bg-card pt-4 pr-4 pl-[max(1rem,env(safe-area-inset-left))] motion-safe:animate-menu-down sm:w-80 sm:motion-safe:animate-drawer-in sm:border-r sm:border-line sm:shadow-xl"
           >
             {navItems.map(({ to, label, icon: Icon }) => (
               <NavLink
@@ -88,8 +98,9 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
               <MessageCircle className="size-5" aria-hidden />
               Ask
             </button>
-            <HealthLine className="mt-3 flex items-center gap-2 border-t border-line px-4 pt-4 text-sm text-ink/70" />
-            <ReviewCount className="mx-4 mt-2 inline-block rounded text-sm font-medium text-accent underline hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
+            <div className="mt-3 border-t border-line px-4 pt-4 pb-6">
+              <ThemeToggle />
+            </div>
           </nav>
         </div>
       )}

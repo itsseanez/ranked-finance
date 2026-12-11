@@ -3,11 +3,20 @@
 /* Design tokens (see CLAUDE.md). Tailwind turns each one into utilities: bg-accent, text-debt, border-line... */
 @theme {
   --color-accent: #5b3fd6;
+  /* Only behind white text (buttons, the active chip). The same purple in light mode; in dark mode
+     it stays saturated while --color-accent lightens for text, borders, focus rings, and bars and
+     lines, which need 3:1 against the card and carry no text. */
+  --color-accent-fill: #5b3fd6;
   --color-accent-tint: #f1eefc;
+  --color-accent-track: #e4defa;
+  /* Iron's medal, and the ring of the empty unranked medal. */
+  --color-medal-iron: #57534e;
   /* A text link in the accent color darkens to this on hover. */
   --color-accent-dark: #3f2aa3;
   --color-gain: #15803d;
   --color-debt: #b91c1c;
+  /* Behind white text (Delete, the unread badge); stays saturated in dark mode like accent-fill. */
+  --color-debt-fill: #b91c1c;
   --color-warn: #a16207;
   --color-ink: #0a0a0a;
   --color-page: #fafafa;
@@ -16,6 +25,42 @@
 
   --font-sans: Inter, system-ui, sans-serif;
 
+  /* Menus open with a fade, an 8px slide, and a small scale-up from the side they open on; their contents
+     cross-fade when the menu changes step. Reduced motion turns these off where they're used. */
+  --animate-menu-down: menu-down 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-menu-up: menu-up 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-fade-in: fade-in 160ms ease-out;
+  /* The tablet menu drawer slides in from the left edge. */
+  --animate-drawer-in: drawer-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  @keyframes drawer-in {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+  /* A phone's bottom sheet rises from the screen's edge. */
+  --animate-sheet-up: sheet-up 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  @keyframes sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes menu-down {
+    from {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.95);
+    }
+  }
+  @keyframes menu-up {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.95);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
   /* One even pulse of the accent tint: in and back out at the same speed, from whatever
      background the element already has. */
   --animate-row-flash: row-flash 600ms ease-in-out;
@@ -28,6 +73,92 @@
 
 body {
   @apply bg-page font-sans text-ink antialiased;
+}
+
+/*
+ * Dark mode (the dark Home mockup). public/theme.js and lib/theme.ts set data-theme on <html>
+ * before anything paints. Text colors lighten so each still meets WCAG AA on the card; the fill
+ * tokens keep the saturated colors that sit behind white text.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-page: #0b0b0e;
+  --color-card: #16161b;
+  --color-line: #2a2a31;
+  --color-ink: #f4f4f5;
+  --color-accent: #a797ff;
+  --color-accent-dark: #c9bfff;
+  --color-accent-tint: #241d45;
+  --color-accent-track: #2e2754;
+  --color-medal-iron: #8a857f;
+  --color-gain: #4ade80;
+  --color-debt: #f87171;
+  --color-warn: #facc15;
+}
+
+/*
+ * Touch screens. Taps dim briefly in place of the hover a finger can't do,
+ * easing through the same 150ms transition, and the grey tap flash is turned off.
+ */
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    /* Room for the scrollbar is always kept, so locking scroll under a dialog never shifts the page. */
+    scrollbar-gutter: stable;
+  }
+  @media (hover: none) {
+    a:active,
+    button:active:not(:disabled),
+    [role="menuitem"]:active,
+    label:active {
+      opacity: 0.7;
+    }
+  }
+}
+
+/*
+ * iOS zooms the page when an input under 16px gets focus. Deliberately outside any @layer: an
+ * unlayered rule beats the utilities layer, where inputs set text-[15px]; desktop keeps 15px.
+ */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/*
+ * One hover feel everywhere: every link, button, and menu item eases its colors and opacity over
+ * the same 150ms, so a hover never snaps. It sits in the base layer, so an element's own
+ * transition-* class (the sidebar's width, a turning chevron, a menu opening at 200ms) still wins.
+ * Reduced motion makes hovers instant again.
+ */
+@layer base {
+  a,
+  button,
+  summary,
+  select,
+  [role="menuitem"],
+  [role="option"],
+  [role="tab"] {
+    transition-property:
+      color, background-color, border-color, text-decoration-color, fill,
+      stroke, opacity;
+    transition-duration: 150ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    a,
+    button,
+    summary,
+    select,
+    [role="menuitem"],
+    [role="option"],
+    [role="tab"] {
+      transition-duration: 0s;
+    }
+  }
 }
 
 /*
@@ -46,17 +177,51 @@ select:not([multiple]) {
   background-size: 1rem;
   padding-right: calc(var(--select-inset, 0.75rem) + 1rem);
 }
+:root[data-theme="dark"] select:not([multiple]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f4f4f5' stroke-opacity='0.7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/*
+ * Rank medals (components/RankMedal.tsx). Light mode: a solid disc with a white star. Dark mode:
+ * tonal, so saturated discs don't glare on the near-black page: a dark tint of the rank's color,
+ * a ring in that color, and a lightened star. A rank not reached yet is a plain grey outline in
+ * dark mode, since a faded tonal medal would look too much like a reached one. Unlayered, so the
+ * dark rules beat the opacity utility.
+ */
+.rank-medal {
+  background-color: var(--medal);
+}
+.rank-medal-star {
+  color: var(--medal-star);
+}
+:root[data-theme="dark"] .rank-medal {
+  background-color: color-mix(in oklab, var(--medal) 22%, var(--color-card));
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in oklab, var(--medal) 75%, var(--color-card));
+}
+:root[data-theme="dark"] .rank-medal-star {
+  color: color-mix(in oklab, var(--medal) 55%, white);
+}
+:root[data-theme="dark"] .rank-medal-faint {
+  opacity: 1;
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in oklab, var(--color-ink) 25%, var(--color-card));
+}
+:root[data-theme="dark"] .rank-medal-faint .rank-medal-star {
+  color: color-mix(in oklab, var(--color-ink) 40%, var(--color-card));
+}
 
 /* A native <progress> drawn as a rounded accent bar (the bar and track need separate selectors). */
 progress.rank-bar {
   appearance: none;
   border: 0;
   border-radius: 9999px;
-  background: #e4defa;
+  background: var(--color-accent-track);
   overflow: hidden;
 }
 progress.rank-bar::-webkit-progress-bar {
-  background: #e4defa;
+  background: var(--color-accent-track);
 }
 progress.rank-bar::-webkit-progress-value {
   background: var(--color-accent);

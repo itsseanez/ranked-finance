@@ -112,7 +112,8 @@ class RankEvaluatorInvariantsTest {
             staler.staleAccount(kinds[random.nextInt(kinds.length)], random.nextBoolean());
             if (!facts.debts().isEmpty() && random.nextBoolean()) {
                 RankFacts.Debt debt = facts.debts().get(random.nextInt(facts.debts().size()));
-                staler.account(new RankFacts.FactAccount(debt.id(), AccountKind.DEBT, false, true));
+                staler.account(
+                        new RankFacts.FactAccount(debt.id(), AccountKind.DEBT, false, false, true));
             }
             RankFacts stale = staler.build();
 
@@ -167,13 +168,17 @@ class RankEvaluatorInvariantsTest {
         }
     }
 
+    /** Diamond to Legend count the better of today and the average, so a higher average helps. */
     @Test
-    void addingNetWorthNeverLowersTheRank() {
+    void raisingTheAverageNeverLowersTheRank() {
         Random random = new Random(SEED + 2);
         for (RankFacts facts : people) {
-            BigDecimal more = facts.netWorth().add(extra(random));
+            BigDecimal more = facts.investedAssetsAverage().add(extra(random));
             assertNeverLower(
-                    facts, RankFactsBuilder.from(facts).netWorth(more.toPlainString()).build());
+                    facts,
+                    RankFactsBuilder.from(facts)
+                            .investedAssetsAverage(more.toPlainString())
+                            .build());
         }
     }
 
@@ -182,15 +187,12 @@ class RankEvaluatorInvariantsTest {
         Random random = new Random(SEED + 3);
         for (RankFacts facts : people) {
             RankFactsBuilder richer = RankFactsBuilder.from(facts);
-            // Any mix of: a bigger brokerage, more invested assets, more invested in the window.
-            int mix = 1 + random.nextInt(7);
+            // Any mix of: more invested assets, more invested in the window.
+            int mix = 1 + random.nextInt(3);
             if ((mix & 1) != 0) {
-                richer.brokerage(facts.brokerage().add(extra(random)).toPlainString());
-            }
-            if ((mix & 2) != 0) {
                 richer.investedAssets(facts.investedAssets().add(extra(random)).toPlainString());
             }
-            if ((mix & 4) != 0) {
+            if ((mix & 2) != 0) {
                 richer.invested(
                         facts.investing()
                                 .orElseThrow()
@@ -290,11 +292,6 @@ class RankEvaluatorInvariantsTest {
         if (chance(random, 10)) {
             person.countedAccount(random.nextBoolean());
         }
-        if (chance(random, 40)) {
-            BigDecimal beyondGold =
-                    person.build().emergencyFund().subtract(goldLine).max(BigDecimal.ZERO);
-            person.brokerage(money(random, 6_000_000, owed, owed.subtract(beyondGold)));
-        }
         if (chance(random, 30)) {
             BigDecimal line =
                     RULES.investedShare()
@@ -302,29 +299,29 @@ class RankEvaluatorInvariantsTest {
                             .setScale(2, RoundingMode.CEILING);
             person.invested(money(random, 1_000_000, line));
         }
-        if (chance(random, 30)) {
-            person.netWorth(
-                    money(
-                            random,
-                            100_000_000,
-                            RULES.netWorth(Rank.DIAMOND),
-                            RULES.netWorth(Rank.MASTER),
-                            RULES.netWorth(Rank.GRANDMASTER),
-                            new BigDecimal("-5000.00")));
+        // Invested assets on or around any of Diamond to Legend's lines, or below zero (a rental
+        // under water); the average on its own lines, so it sometimes carries a rank today misses.
+        BigDecimal[] lines = scaledLines(person.build());
+        if (chance(random, 40)) {
+            person.investedAssets(money(random, 200_000_000, lines));
         }
-        if (chance(random, 30)) {
-            BigDecimal line =
-                    person.build()
-                            .monthlySpendingWithoutDebtPayments()
-                            .map(
-                                    s ->
-                                            s.multiply(
-                                                    BigDecimal.valueOf(
-                                                            RULES.spendingMultiple() * 12L)))
-                            .orElse(BigDecimal.ZERO);
-            person.investedAssets(money(random, 200_000_000, line));
+        if (chance(random, 20)) {
+            person.investedAssetsAverage(money(random, 200_000_000, lines));
         }
         return person.build();
+    }
+
+    /** Each of Diamond to Legend's targets for this person's spending, plus a negative total. */
+    private static BigDecimal[] scaledLines(RankFacts facts) {
+        BigDecimal spending = facts.monthlySpendingWithoutDebtPayments().orElse(BigDecimal.ZERO);
+        List<BigDecimal> lines = new ArrayList<>();
+        for (Rank rank : RankRules.SCALED_TO_SPENDING) {
+            lines.add(
+                    spending.multiply(BigDecimal.valueOf(RULES.spendingMultiple(rank) * 12L))
+                            .setScale(2, RoundingMode.HALF_UP));
+        }
+        lines.add(new BigDecimal("-5000.00"));
+        return lines.toArray(BigDecimal[]::new);
     }
 
     /** Half the time a line or one cent either side of it; otherwise any amount up to the limit. */

@@ -1,7 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
-import { ranksQueryKey } from "@/lib/query-keys";
+import {
+  accountsQueryKey,
+  netWorthQueryKey,
+  ranksQueryKey,
+} from "@/lib/query-keys";
 
 export type RanksView = components["schemas"]["RanksResponse"];
 export type RankView = components["schemas"]["RankView"];
@@ -25,10 +30,12 @@ export const rankOrder = [
 /**
  * One medal color per rank. Each is at least 3:1 against the white card (WCAG non-text contrast),
  * so the ring and the white star both stay visible. The name is always shown beside the medal.
- * Silver and Gold are a shade darker than the usual grey and yellow for that reason.
+ * Silver and Gold are a shade darker than the usual grey and yellow for that reason. Iron and
+ * Legend come from theme tokens (styles/theme.css): Iron lightens in dark mode, and Legend is the
+ * page's ink, so it flips from black to near-white with its star flipping the other way.
  */
 export const rankColors: Record<string, string> = {
-  iron: "#57534E",
+  iron: "var(--color-medal-iron)",
   bronze: "#B45309",
   silver: "#7B8494",
   gold: "#B7791F",
@@ -38,13 +45,49 @@ export const rankColors: Record<string, string> = {
   diamond: "#0E7490",
   master: "#BE185D",
   grandmaster: "#4F6BB5",
-  legend: "#0A0A0A",
+  legend: "var(--color-ink)",
 };
 
 export function useRanks() {
   return useQuery({
     queryKey: ranksQueryKey,
     queryFn: () => apiFetch<RanksView>("/api/v1/ranks"),
+  });
+}
+
+/**
+ * What the projection text needs: now, and the user's stored time zone (the same signed-in user the
+ * auth feature loads, so this shares its cache entry). Falls back to the browser's zone until it loads.
+ */
+export function useProjectionClock() {
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => apiFetch<components["schemas"]["MeResponse"]>("/api/v1/me"),
+  });
+  // Fixed when the page mounts; a projection doesn't need to tick.
+  const [today] = useState(() => new Date());
+  return {
+    today,
+    timeZone:
+      me.data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+}
+
+/** "I don't own my home": Legend then counts every property's equity. */
+export function useAnswerNoHome() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiFetch<void>("/api/v1/accounts/residence", {
+        method: "PUT",
+        body: JSON.stringify({ ownsNoHome: true }),
+      }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ranksQueryKey }),
+        client.invalidateQueries({ queryKey: accountsQueryKey }),
+        client.invalidateQueries({ queryKey: netWorthQueryKey }),
+      ]),
   });
 }
 

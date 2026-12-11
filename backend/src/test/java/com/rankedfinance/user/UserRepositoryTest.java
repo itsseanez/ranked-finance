@@ -96,4 +96,16 @@ class UserRepositoryTest {
                 .param("name", "Owner")
                 .update();
     }
+
+    @Test
+    void ownsNoHomeDefaultsToFalseAndCanBeSet() {
+        UUID owner = users.createOwner("owner@example.com", "Owner").id();
+        assertThat(users.ownsNoHome(owner)).isFalse();
+
+        users.setOwnsNoHome(owner, true);
+        assertThat(users.ownsNoHome(owner)).isTrue();
+
+        users.setOwnsNoHome(owner, false);
+        assertThat(users.ownsNoHome(owner)).isFalse();
+    }
 }

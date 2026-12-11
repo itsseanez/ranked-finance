@@ -17,6 +17,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,6 +26,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -35,18 +38,25 @@ import org.springframework.stereotype.Service;
 @Service
 public class RankService {
 
+    private static final Logger log = LoggerFactory.getLogger(RankService.class);
     private static final int HISTORY_LIMIT = 50;
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final RankRepository ranks;
     private final RankFactsService facts;
+    private final RankPaceService pace;
     private final UserRepository users;
     private final Clock clock;
 
     public RankService(
-            RankRepository ranks, RankFactsService facts, UserRepository users, Clock clock) {
+            RankRepository ranks,
+            RankFactsService facts,
+            RankPaceService pace,
+            UserRepository users,
+            Clock clock) {
         this.ranks = ranks;
         this.facts = facts;
+        this.pace = pace;
         this.users = users;
         this.clock = clock;
     }
@@ -56,15 +66,46 @@ public class RankService {
         LocalDate today = LocalDate.now(clock.withZone(users.timeZone(userId)));
         RankFactsService.Context context = facts.context(userId, today, today, today);
         RankRules rules = context.rules();
-        RankResult result = RankEvaluator.evaluate(facts.factsFor(context, today), rules);
+        RankFacts todayFacts = facts.factsFor(context, today);
+        RankResult result = RankEvaluator.evaluate(todayFacts, rules);
         return response(
                 ranks.state(userId),
                 ranks.lastDays(userId, rules.longestGrace()),
                 ranks.history(userId, HISTORY_LIMIT),
                 result,
+                projections(userId, todayFacts, result, today),
                 rules,
                 context.homeCurrency(),
                 accountViews(context));
+    }
+
+    /**
+     * Each rank's estimated date. The dates are for display only, so a failure here must never take
+     * the Ranks page down: it is logged and every rank shows "reached" if it is held today, else
+     * "unknown" (no date).
+     */
+    Map<Rank, Projection> projections(
+            UUID userId, RankFacts todayFacts, RankResult result, LocalDate today) {
+        try {
+            return pace.project(userId, todayFacts, result, today);
+        } catch (RuntimeException e) {
+            // Only the exception type and where it was thrown: a message could carry an amount.
+            StackTraceElement[] trace = e.getStackTrace();
+            log.warn(
+                    "Could not estimate rank dates ({} at {}); showing none",
+                    e.getClass().getSimpleName(),
+                    trace.length > 0 ? trace[0] : "unknown");
+            Map<Rank, OwnProjection> own = new EnumMap<>(Rank.class);
+            for (Rank rank : Rank.values()) {
+                own.put(
+                        rank,
+                        result.statuses().get(rank).met()
+                                ? OwnProjection.reached()
+                                : OwnProjection.unknown());
+            }
+            // Stacking keeps "reached" for held ranks only; the rest become unknown.
+            return RankProjection.stack(own, today);
+        }
     }
 
     /** The user's accounts by id, for naming the ones the warning says to reconnect. */
@@ -89,6 +130,7 @@ public class RankService {
      * @param days the evaluated days, newest first, at most the rules' longest grace
      * @param history the stored changes, newest first
      * @param today each rank's outcome and progress from today's numbers
+     * @param projections each rank's estimated date, from {@link RankPaceService}
      * @param accounts the user's accounts by id, to name the stale ones in the warning
      */
     static RanksResponse response(
@@ -96,6 +138,7 @@ public class RankService {
             List<Day> days,
             List<HistoryEntry> history,
             RankResult today,
+            Map<Rank, Projection> projections,
             RankRules rules,
             String currency,
             Map<UUID, AtRiskAccountView> accounts) {
@@ -106,6 +149,7 @@ public class RankService {
         List<RankView> ladder = new ArrayList<>();
         for (Rank rank : Rank.values()) {
             Status status = today.statuses().get(rank);
+            Projection projection = projections.get(rank);
             ladder.add(
                     new RankView(
                             rank.key(),
@@ -114,7 +158,14 @@ public class RankService {
                             params(rank, status, rules),
                             progress(status.progress(), status.met()),
                             status.lockedReason(),
-                            rules.graceDays(rank)));
+                            status.hint(),
+                            status.hintAccountId(),
+                            rules.graceDays(rank),
+                            projection.outcome().name().toLowerCase(Locale.ROOT),
+                            projection.projectedOn(),
+                            projection.unlocksWith() == null
+                                    ? null
+                                    : projection.unlocksWith().key()));
         }
 
         AtRiskView atRisk =
@@ -145,13 +196,13 @@ public class RankService {
     }
 
     /**
-     * The definition's numbers, plus the computed target for the two ranks whose target depends on
-     * the user's spending (Gold and Legend), once that spending is known.
+     * The definition's numbers, plus the computed target for the ranks whose target depends on the
+     * user's spending (Gold, and Diamond to Legend), once that spending is known.
      */
     private static Map<String, String> params(Rank rank, Status status, RankRules rules) {
         // A LinkedHashMap keeps insertion order, like a plain JS object does.
         Map<String, String> params = new LinkedHashMap<>(rules.params(rank));
-        if ((rank == Rank.GOLD || rank == Rank.LEGEND)
+        if ((rank == Rank.GOLD || RankRules.SCALED_TO_SPENDING.contains(rank))
                 && status.progress() instanceof Target target) {
             params.put("target", money(target.target()));
         }

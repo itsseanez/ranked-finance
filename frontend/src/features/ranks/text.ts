@@ -6,21 +6,31 @@ import type { RankHistoryEntry, RankView } from "@/lib/ranks";
 function describe(rank: RankView, currency: string): string {
   const p = rank.params ?? {};
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
+  // Short and parallel: what the rank is. The rank in progress shows its live "$x of $y" line, so
+  // only the other rows add their dollar target here.
+  const years = (n: string | undefined) =>
+    n === "1" ? "A year" : `${n} years`;
+  const amount =
+    rank.state !== "in_progress" && p.target ? ` (${money(p.target)})` : "";
   switch (rank.key) {
     case "iron":
-      return "Connect your accounts and track your net worth";
+      return "Accounts connected";
     case "bronze":
-      return `${money(p.emergencyFund)} starter emergency fund`;
+      return `${money(p.emergencyFund)} emergency fund`;
     case "silver":
-      return `No high-interest debt (anything over ${plain(p.maxApr)}% APR)`;
+      return `No debt over ${plain(p.maxApr)}% APR`;
     case "gold":
-      return `Emergency fund of ${p.spendingMonths} months of your spending${p.target ? ` (${money(p.target)})` : ""}`;
+      return `${p.spendingMonths} months of expenses in your emergency fund${amount}`;
     case "platinum":
-      return `Non-mortgage debt paid off (or low-rate and covered) and ${percentOf(p.investedShare)}% of income invested`;
+      return `Only a mortgage left, and ${percentOf(p.investedShare)}% of income invested`;
+    case "diamond":
+    case "master":
+    case "grandmaster":
+      return `${years(p.spendingMultiple)} of expenses saved${amount}`;
     case "legend":
-      return `Financial independence: invested assets of ${p.spendingMultiple}× your yearly spending${p.target ? ` (about ${money(p.target)})` : ""}`;
+      return `Financial independence: ${years(p.spendingMultiple).toLowerCase()} of expenses saved${amount}`;
     default:
-      return `${money(p.netWorth)} net worth`;
+      return rank.name ?? "";
   }
 }
 
@@ -107,6 +117,7 @@ export const text = {
     progressLabel: (rank: string) => `Progress toward ${rank}`,
     investedLabel: "Invested toward the share of your income",
     describe,
+    projection: rankText.projectionText,
   },
   atRisk: {
     headline: (rank: string) => `${rank} at risk`,
@@ -135,4 +146,6 @@ export const text = {
   goal: rankText.goal,
   parts: rankText.parts,
   requirement: rankText.requirement,
+  hint: rankText.rankHint,
+  noHomeLabel: rankText.noHomeLabel,
 };

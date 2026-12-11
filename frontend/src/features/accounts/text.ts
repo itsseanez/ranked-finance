@@ -9,14 +9,6 @@ export const text = {
     connect: "Connect an account",
     phoneConnect: "Connect",
   },
-  health: {
-    none: "No accounts yet",
-    upToDate: (n: number) => `${n} up to date`,
-    // "1 needs attention", "2 need attention" (English plural rules, like the rest of this file).
-    needAttention: (m: number) =>
-      `${m} ${new Intl.PluralRules("en-US").select(m) === "one" ? "needs" : "need"} attention`,
-    separator: " · ",
-  },
   list: {
     loading: "Loading accounts…",
     empty:
@@ -94,6 +86,11 @@ export const text = {
     debtTypeRequired: "Choose the type of debt.",
     emergencyFund: "This is my emergency fund",
     emergencyFundHint: "Bronze and Gold count only the accounts you mark.",
+    linkedLoan: "Mortgage",
+    chooseLoan: "Choose a loan",
+    primaryResidence: "Primary residence",
+    primaryResidenceHint:
+      "Where you live. Ranks leave it out and count the equity in your other property.",
     paysInFull: "I pay this card in full every month",
     paysInFullHint:
       "A card you pay in full isn't debt. Turn this off if you carry a balance.",

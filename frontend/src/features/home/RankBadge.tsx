@@ -11,7 +11,7 @@ export function RankBadge({ view }: { view: RanksView }) {
   return (
     <Link
       to="/ranks"
-      className="inline-flex items-center gap-2 rounded-full border border-line bg-card py-1 pr-4 pl-1.5 text-sm hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="inline-flex items-center gap-2 rounded-full border border-line bg-card py-1 pr-4 pl-1.5 text-sm hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       <RankMedal rank={view.rank ?? null} size="sm" />
       <span className="font-semibold">

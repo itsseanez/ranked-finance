@@ -48,4 +48,5 @@ public record AccountResponse(
         String debtType,
         boolean paysInFull,
         boolean emergencyFund,
+        boolean primaryResidence,
         String monthlyContribution) {}

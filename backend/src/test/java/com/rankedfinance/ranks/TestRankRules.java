@@ -14,7 +14,7 @@ final class TestRankRules {
     private TestRankRules() {}
 
     static RankRules shipped() {
-        return build(null, null, null, null, false, null);
+        return build(null, null, null, null, false, null, null, null, null);
     }
 
     /**
@@ -23,17 +23,27 @@ final class TestRankRules {
      * JS.
      */
     static RankRules withGraceDays(ToIntFunction<Rank> graceDays) {
-        return build(graceDays, null, null, null, false, null);
+        return build(graceDays, null, null, null, false, null, null, null, null);
     }
 
     /** The shipped rules with one rank's grace days replaced. */
     static RankRules withGrace(Rank rank, int graceDays) {
-        return build(null, rank, graceDays, null, false, null);
+        return build(null, rank, graceDays, null, false, null, null, null, null);
     }
 
     /** The shipped rules with one rank's measure and window replaced. */
     static RankRules withMeasure(Rank rank, Measure measure, Integer windowDays) {
-        return build(null, rank, null, measure, true, windowDays);
+        return build(null, rank, null, measure, true, windowDays, null, null, null);
+    }
+
+    /** The shipped rules with one rank's spending multiple replaced. */
+    static RankRules withSpendingMultiple(Rank rank, int multiple) {
+        return build(null, rank, null, null, false, null, multiple, null, null);
+    }
+
+    /** The shipped rules with one of a rank's params set to {@code value}, or removed when null. */
+    static RankRules withParam(Rank rank, String param, String value) {
+        return build(null, rank, null, null, false, null, null, param, value);
     }
 
     private static RankRules build(
@@ -42,7 +52,10 @@ final class TestRankRules {
             Integer graceOverride,
             Measure measureOverride,
             boolean replaceMeasure,
-            Integer windowOverride) {
+            Integer windowOverride,
+            Integer multipleOverride,
+            String paramName,
+            String paramValue) {
         Map<Rank, RankRules.Definition> rows = new EnumMap<>(Rank.class);
         for (JsonNode rank : read()) {
             Map<String, String> params = new LinkedHashMap<>();
@@ -54,6 +67,16 @@ final class TestRankRules {
             if (key == changed) {
                 if (graceOverride != null) {
                     grace = graceOverride;
+                }
+                if (multipleOverride != null) {
+                    params.put("spendingMultiple", String.valueOf(multipleOverride));
+                }
+                if (paramName != null) {
+                    if (paramValue == null) {
+                        params.remove(paramName);
+                    } else {
+                        params.put(paramName, paramValue);
+                    }
                 }
                 if (replaceMeasure) {
                     measure = measureOverride;

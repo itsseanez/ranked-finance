@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import {
   fieldErrors,
+  useAccounts,
   useUpdateAccount,
   type Account,
   type UpdateAccount,
@@ -56,6 +57,7 @@ export function EditAccountDialog({
   const isDebt = (linked ? kind : account.kind) === "debt";
   const effectiveKind = linked ? kind : account.kind;
   const isCash = effectiveKind === "cash";
+  const isProperty = effectiveKind === "property";
   const isInvesting = ["investment", "retirement", "hsa"].includes(
     effectiveKind ?? "",
   );
@@ -64,6 +66,10 @@ export function EditAccountDialog({
   const [emergencyFund, setEmergencyFund] = useState(
     account.emergencyFund ?? false,
   );
+  const [primaryResidence, setPrimaryResidence] = useState(
+    account.primaryResidence ?? false,
+  );
+  const [linkedLoanId, setLinkedLoanId] = useState(account.linkedLoanId ?? "");
   const [contribution, setContribution] = useState(
     plainAmount(account.monthlyContribution),
   );
@@ -79,6 +85,22 @@ export function EditAccountDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [requestError, setRequestError] = useState<string | null>(null);
   const update = useUpdateAccount();
+  const showLoanChoice = isProperty && account.closedOn == null;
+  const { data: allAccounts } = useAccounts();
+  // Open non-card debts no open property links, plus this property's own loan.
+  const loanOptions = (Array.isArray(allAccounts) ? allAccounts : []).filter(
+    (a) =>
+      a.id === account.linkedLoanId ||
+      (a.kind === "debt" &&
+        a.debtType !== "card" &&
+        a.closedOn == null &&
+        !allAccounts?.some(
+          (other) =>
+            other.id !== account.id &&
+            other.closedOn == null &&
+            other.linkedLoanId === a.id,
+        )),
+  );
 
   /**
    * Adds the rank switches that changed to the request. Returns false after showing an error.
@@ -92,6 +114,19 @@ export function EditAccountDialog({
     }
     if (isCash && emergencyFund !== (account.emergencyFund ?? false)) {
       changes.emergencyFund = emergencyFund;
+    }
+    if (
+      isProperty &&
+      primaryResidence !== (account.primaryResidence ?? false)
+    ) {
+      changes.primaryResidence = primaryResidence;
+    }
+    if (
+      showLoanChoice &&
+      linkedLoanId &&
+      linkedLoanId !== account.linkedLoanId
+    ) {
+      changes.linkedLoanId = linkedLoanId;
     }
     if (isInvesting) {
       const amount = contributionOf(contribution);
@@ -249,6 +284,36 @@ export function EditAccountDialog({
           checked={emergencyFund}
           onChange={setEmergencyFund}
         />
+      )}
+      {isProperty && (
+        <CheckboxField
+          label={text.form.primaryResidence}
+          hints={[text.form.primaryResidenceHint]}
+          error={errors.primaryResidence}
+          checked={primaryResidence}
+          onChange={setPrimaryResidence}
+        />
+      )}
+      {showLoanChoice && (
+        <Field label={text.form.linkedLoan} error={errors.linkedLoanId}>
+          {(props) => (
+            <select
+              {...props}
+              className={inputClass}
+              value={linkedLoanId}
+              onChange={(e) => setLinkedLoanId(e.target.value)}
+            >
+              {!account.linkedLoanId && (
+                <option value="">{text.form.chooseLoan}</option>
+              )}
+              {loanOptions.map((loan) => (
+                <option key={loan.id} value={loan.id}>
+                  {loan.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
       )}
       {isInvesting && (
         <Field

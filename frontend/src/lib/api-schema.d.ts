@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/residence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setResidence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transfers/{suggestionId}/dismiss": {
         parameters: {
             query?: never;
@@ -604,7 +620,13 @@ export interface components {
             debtType?: string;
             paysInFull?: boolean;
             emergencyFund?: boolean;
+            primaryResidence?: boolean;
             monthlyContribution?: string;
+        };
+        ResidenceRequest: {
+            /** Format: uuid */
+            accountId?: string;
+            ownsNoHome?: boolean;
         };
         SetupRequest: {
             code?: string;
@@ -720,6 +742,7 @@ export interface components {
             debtType?: string;
             paysInFull?: boolean;
             emergencyFund?: boolean;
+            primaryResidence?: boolean;
             monthlyContribution?: string;
         };
         TransactionPage: {
@@ -790,8 +813,15 @@ export interface components {
             };
             progress?: components["schemas"]["ProgressView"];
             lockedReason?: string;
+            hint?: string;
+            /** Format: uuid */
+            hintAccountId?: string;
             /** Format: int32 */
             graceDays?: number;
+            projection?: string;
+            /** Format: date */
+            projectedOn?: string;
+            unlocksWith?: string;
         };
         RanksResponse: {
             rank?: string;
@@ -980,6 +1010,46 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["AccountResponse"];
                 };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    setResidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Client error */
             "4XX": {

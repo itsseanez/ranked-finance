@@ -21,17 +21,38 @@ public record RankResult(Optional<Rank> qualifying, Map<Rank, Status> statuses) 
      * @param lockedReason a stable code (never display text) for what the user must do before this
      *     rank can be worked out, or null
      * @param staleAccountIds the stale accounts this rank reads, in the order of the day's accounts
+     * @param hint a stable code for something the user can do to make the number more accurate,
+     *     which doesn't change the outcome, or null
+     * @param hintAccountId the account the hint asks the user to act on, or null
      */
     public record Status(
-            Outcome outcome, Progress progress, String lockedReason, List<UUID> staleAccountIds) {
+            Outcome outcome,
+            Progress progress,
+            String lockedReason,
+            List<UUID> staleAccountIds,
+            String hint,
+            UUID hintAccountId) {
 
         public Status {
             staleAccountIds = List.copyOf(staleAccountIds);
         }
 
-        /** A status with no stale accounts. */
+        /** A status with no hint. */
+        public Status(
+                Outcome outcome,
+                Progress progress,
+                String lockedReason,
+                List<UUID> staleAccountIds) {
+            this(outcome, progress, lockedReason, staleAccountIds, null, null);
+        }
+
+        /** A status with no stale accounts and no hint. */
         public Status(Outcome outcome, Progress progress, String lockedReason) {
-            this(outcome, progress, lockedReason, List.of());
+            this(outcome, progress, lockedReason, List.of(), null, null);
+        }
+
+        Status withHint(String hint, UUID accountId) {
+            return new Status(outcome, progress, lockedReason, staleAccountIds, hint, accountId);
         }
 
         public boolean met() {

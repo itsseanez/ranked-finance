@@ -216,6 +216,239 @@ class AccountControllerTest {
     }
 
     @Test
+    void settingPrimaryResidenceClearsTheOther() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        UUID b = create("House B", "property", "200000");
+
+        send(patch("/api/v1/accounts/" + a), "{\"primaryResidence\":true}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryResidence").value(true));
+        send(patch("/api/v1/accounts/" + b), "{\"primaryResidence\":true}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryResidence").value(true));
+
+        mvc.perform(get("/api/v1/accounts/" + a).with(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryResidence").value(false));
+    }
+
+    private UUID createLoan(String name) throws Exception {
+        String body =
+                send(
+                                post("/api/v1/accounts/manual"),
+                                createJson(name, "debt", "1000", "5")
+                                        .replace("}", ",\"debtType\":\"mortgage\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        return UUID.fromString(com.jayway.jsonpath.JsonPath.<String>read(body, "$.id"));
+    }
+
+    @Test
+    void secondPropertyCantLinkTheSameLoan() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        UUID b = create("House B", "property", "200000");
+        UUID loan = createLoan("Mortgage");
+        send(patch("/api/v1/accounts/" + a), "{\"linkedLoanId\":\"" + loan + "\"}")
+                .andExpect(status().isOk());
+
+        send(patch("/api/v1/accounts/" + b), "{\"linkedLoanId\":\"" + loan + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("linkedLoanId"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("This loan is already linked to House A."));
+
+        mvc.perform(get("/api/v1/accounts/" + b).with(owner))
+                .andExpect(jsonPath("$.linkedLoanId").doesNotExist());
+    }
+
+    @Test
+    void relinkingItsOwnLoanIsAllowed() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        UUID loan = createLoan("Mortgage");
+        send(patch("/api/v1/accounts/" + a), "{\"linkedLoanId\":\"" + loan + "\"}")
+                .andExpect(status().isOk());
+
+        send(patch("/api/v1/accounts/" + a), "{\"linkedLoanId\":\"" + loan + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkedLoanId").value(loan.toString()));
+    }
+
+    private void link(UUID property, UUID loan) throws Exception {
+        send(patch("/api/v1/accounts/" + property), "{\"linkedLoanId\":\"" + loan + "\"}")
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void legacySharedLoanStillResavesAndStillBlocksAThirdProperty() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        UUID b = create("House B", "property", "200000");
+        UUID c = create("House C", "property", "100000");
+        UUID loan = createLoan("Mortgage");
+        link(a, loan);
+        accounts.setLinkedLoan(ownerId, b, loan); // old data, bypasses the check
+
+        link(a, loan);
+        send(patch("/api/v1/accounts/" + c), "{\"linkedLoanId\":\"" + loan + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("linkedLoanId"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("This loan is already linked to House A."));
+    }
+
+    @Test
+    void aClosedPropertysLinkDoesNotBlockTheLoan() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        UUID b = create("House B", "property", "200000");
+        UUID loan = createLoan("Mortgage");
+        link(a, loan);
+        accounts.setClosedOn(ownerId, a, LocalDate.of(2026, 11, 1));
+
+        link(b, loan);
+    }
+
+    @Test
+    void switchingToADifferentFreeLoanIsAllowed() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        UUID l1 = createLoan("Mortgage 1");
+        UUID l2 = createLoan("Mortgage 2");
+        link(a, l1);
+
+        link(a, l2);
+
+        mvc.perform(get("/api/v1/accounts/" + a).with(owner))
+                .andExpect(jsonPath("$.linkedLoanId").value(l2.toString()));
+    }
+
+    private boolean flagged(UUID id) {
+        return jdbcClient
+                .sql("select primary_residence from accounts where id = :id")
+                .param("id", id)
+                .query(Boolean.class)
+                .single();
+    }
+
+    @Test
+    void ownsNoHomeClearsTheFlag() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        send(patch("/api/v1/accounts/" + a), "{\"primaryResidence\":true}")
+                .andExpect(status().isOk());
+
+        send(put("/api/v1/accounts/residence"), "{\"ownsNoHome\":true}")
+                .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/v1/accounts/" + a).with(owner))
+                .andExpect(jsonPath("$.primaryResidence").value(false));
+        assertThat(users.ownsNoHome(ownerId)).isTrue();
+    }
+
+    @Test
+    void emptyBodyIsRejected() throws Exception {
+        UUID home = create("Home", "property", "300000");
+        send(put("/api/v1/accounts/residence"), "{\"ownsNoHome\":true}")
+                .andExpect(status().isNoContent());
+
+        for (String body :
+                new String[] {
+                    "{}",
+                    "{\"account_id\":\"" + home + "\"}",
+                    "{\"ownsNoHome\":false}",
+                    "{\"accountId\":\"" + home + "\",\"ownsNoHome\":true}"
+                }) {
+            send(put("/api/v1/accounts/residence"), body)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("accountId"))
+                    .andExpect(
+                            jsonPath("$.errors[0].message")
+                                    .value("Choose a property or say you don't own your home."));
+        }
+
+        assertThat(users.ownsNoHome(ownerId)).isTrue();
+        assertThat(flagged(home)).isFalse();
+    }
+
+    @Test
+    void flaggingAPropertyClearsOwnsNoHome() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        send(put("/api/v1/accounts/residence"), "{\"ownsNoHome\":true}")
+                .andExpect(status().isNoContent());
+
+        send(put("/api/v1/accounts/residence"), "{\"accountId\":\"" + a + "\"}")
+                .andExpect(status().isNoContent());
+
+        assertThat(flagged(a)).isTrue();
+        assertThat(users.ownsNoHome(ownerId)).isFalse();
+    }
+
+    @Test
+    void patchPrimaryResidenceClearsOwnsNoHome() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        send(put("/api/v1/accounts/residence"), "{\"ownsNoHome\":true}")
+                .andExpect(status().isNoContent());
+
+        send(patch("/api/v1/accounts/" + a), "{\"primaryResidence\":true}")
+                .andExpect(status().isOk());
+
+        assertThat(users.ownsNoHome(ownerId)).isFalse();
+    }
+
+    @Test
+    void residenceMustBeAnOpenProperty() throws Exception {
+        UUID home = create("Home", "property", "300000");
+        send(patch("/api/v1/accounts/" + home), "{\"primaryResidence\":true}")
+                .andExpect(status().isOk());
+        UUID cash = create("Savings", "cash", "100");
+        UUID closed = create("Old house", "property", "100000");
+        send(post("/api/v1/accounts/" + closed + "/close"), "{\"closedOn\":\"2026-11-27\"}")
+                .andExpect(status().isOk());
+
+        for (UUID bad : new UUID[] {cash, closed, UUID.randomUUID()}) {
+            send(put("/api/v1/accounts/residence"), "{\"accountId\":\"" + bad + "\"}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("accountId"))
+                    .andExpect(
+                            jsonPath("$.errors[0].message")
+                                    .value("Choose one of your open properties."));
+        }
+
+        assertThat(users.ownsNoHome(ownerId)).isFalse();
+        assertThat(flagged(home)).isTrue();
+        assertThat(flagged(cash)).isFalse();
+        assertThat(flagged(closed)).isFalse();
+    }
+
+    @Test
+    void untickingTheResidenceClearsIt() throws Exception {
+        UUID home = create("Home", "property", "300000");
+        send(patch("/api/v1/accounts/" + home), "{\"primaryResidence\":true}")
+                .andExpect(status().isOk());
+
+        send(patch("/api/v1/accounts/" + home), "{\"primaryResidence\":false}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryResidence").value(false));
+
+        mvc.perform(get("/api/v1/accounts/" + home).with(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryResidence").value(false));
+    }
+
+    @Test
+    void primaryResidenceOnlyForProperty() throws Exception {
+        UUID cash = create("Savings", "cash", "100");
+
+        send(patch("/api/v1/accounts/" + cash), "{\"primaryResidence\":true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("primaryResidence"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("Only a property can be your primary residence."));
+    }
+
+    @Test
     void paysInFullOnlyOnCards() throws Exception {
         UUID card = createDebt("Card", "card");
         UUID mortgage = createDebt("Home loan", "mortgage");

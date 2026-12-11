@@ -25,10 +25,10 @@ describe("AccountGroupCard", () => {
     const user = userEvent.setup();
 
     const debtOpen = renderCard("liabilities");
-    await user.click(screen.getByRole("button", { name: "+ Add a liability" }));
+    await user.click(screen.getByRole("button", { name: "Add a liability" }));
     expect(debtOpen).toHaveBeenCalledWith("debt");
     expect(
-      screen.queryByRole("link", { name: "+ Add a liability" }),
+      screen.queryByRole("link", { name: "Add a liability" }),
     ).not.toBeInTheDocument();
   });
 
@@ -37,11 +37,11 @@ describe("AccountGroupCard", () => {
 
     const open = renderCard("cash");
     await user.click(
-      screen.getByRole("button", { name: "+ Add a cash account" }),
+      screen.getByRole("button", { name: "Add a cash account" }),
     );
     expect(open).toHaveBeenCalledWith("cash");
     expect(
-      screen.queryByRole("link", { name: "+ Add a cash account" }),
+      screen.queryByRole("link", { name: "Add a cash account" }),
     ).not.toBeInTheDocument();
   });
 });

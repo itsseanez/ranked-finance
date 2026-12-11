@@ -1,0 +1,91 @@
+package com.rankedfinance.ranks;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.junit.jupiter.api.Test;
+
+/** The rules as data: what loads and what fails to. Plain JUnit, no database. */
+class RankRulesTest {
+
+    /** Diamond to Legend share one averaging window, so their averages read the same days. */
+    @Test
+    void rollingWindowsMustMatch() {
+        // Shipped: Diamond averages over 30 days. Legend over 60 doesn't match.
+        assertThatThrownBy(
+                        () -> TestRankRules.withMeasure(Rank.LEGEND, Measure.ROLLING_AVERAGE, 60))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+
+        // Shipped: all of them on 30.
+        RankRules shipped = TestRankRules.shipped();
+        for (Rank rank : new Rank[] {Rank.DIAMOND, Rank.MASTER, Rank.GRANDMASTER, Rank.LEGEND}) {
+            assertThat(shipped.measure(rank)).as("%s", rank).isEqualTo(Measure.ROLLING_AVERAGE);
+            assertThat(shipped.windowDays(rank)).as("%s", rank).isEqualTo(30);
+        }
+
+        // A rank on today's value has no window to match.
+        RankRules diamondCurrent = TestRankRules.withMeasure(Rank.DIAMOND, Measure.CURRENT, null);
+        assertThat(diamondCurrent.measure(Rank.DIAMOND)).isEqualTo(Measure.CURRENT);
+    }
+
+    @Test
+    void aSpendingMultipleBelowOneFailsToLoad() {
+        assertThatThrownBy(() -> TestRankRules.withSpendingMultiple(Rank.DIAMOND, 0))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
+    void multiplesMustRiseFromDiamondToLegend() {
+        // Shipped: 1, 5, 15, 25. Master at 1 equals Diamond; Master at 20 passes Grandmaster.
+        assertThatThrownBy(() -> TestRankRules.withSpendingMultiple(Rank.MASTER, 1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+        assertThatThrownBy(() -> TestRankRules.withSpendingMultiple(Rank.MASTER, 20))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
+    void theShippedMultiplesLoad() {
+        RankRules shipped = TestRankRules.shipped();
+        assertThat(shipped.spendingMultiple(Rank.DIAMOND)).isEqualTo(1);
+        assertThat(shipped.spendingMultiple(Rank.MASTER)).isEqualTo(5);
+        assertThat(shipped.spendingMultiple(Rank.GRANDMASTER)).isEqualTo(15);
+        assertThat(shipped.spendingMultiple(Rank.LEGEND)).isEqualTo(25);
+    }
+
+    @Test
+    void aRankNotScaledToSpendingHasNoMultiple() {
+        assertThatThrownBy(() -> TestRankRules.shipped().spendingMultiple(Rank.GOLD))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("GOLD");
+    }
+
+    @Test
+    void theShippedGrowthRateLoads() {
+        assertThat(TestRankRules.shipped().annualGrowth()).isEqualByComparingTo("0.07");
+    }
+
+    /** At -100% a year or below, the monthly rate (1 + g)^(1/12) - 1 has no real answer. */
+    @Test
+    void aGrowthRateOfMinusOneOrLessFailsToLoad() {
+        for (String rate : new String[] {"-1", "-1.5"}) {
+            assertThatThrownBy(() -> TestRankRules.withParam(Rank.LEGEND, "annualGrowth", rate))
+                    .as(rate)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("The rank definitions are incomplete.");
+        }
+        // Negative but above -1 is a real (if gloomy) assumption.
+        assertThat(TestRankRules.withParam(Rank.LEGEND, "annualGrowth", "-0.5").annualGrowth())
+                .isEqualByComparingTo("-0.5");
+    }
+
+    @Test
+    void aMissingGrowthRateFailsToLoad() {
+        assertThatThrownBy(() -> TestRankRules.withParam(Rank.LEGEND, "annualGrowth", null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+}

@@ -7,7 +7,8 @@ import java.util.UUID;
 /**
  * An account with its latest snapshot. balance and balanceAsOf are null until one exists.
  * snapshotCount is capped at 2 (0, 1, or "2 or more"), which is all delete needs to know. debtType
- * is set on debts only, emergencyFund on cash only, monthlyContribution on investment kinds only.
+ * is set on debts only, emergencyFund on cash only, primaryResidence on property only,
+ * monthlyContribution on investment kinds only.
  */
 public record Account(
         UUID id,
@@ -42,6 +43,7 @@ public record Account(
         DebtType debtType,
         boolean paysInFull,
         boolean emergencyFund,
+        boolean primaryResidence,
         BigDecimal monthlyContribution,
         BigDecimal lastStatementBalance,
         BigDecimal lastPaymentAmount,
@@ -103,6 +105,7 @@ public record Account(
                 null,
                 null,
                 null,
+                false,
                 false,
                 false,
                 null,

@@ -143,7 +143,7 @@ export function Menu<K extends string>({
                 close();
                 onSelect(item.id);
               }}
-              className={`block w-full px-4 py-2.5 text-left text-[15px] whitespace-nowrap hover:bg-black/5 focus:bg-accent-tint focus:outline-2 focus:-outline-offset-2 focus:outline-accent ${
+              className={`block w-full px-4 py-2.5 text-left text-[15px] whitespace-nowrap hover:bg-ink/5 focus:bg-accent-tint focus:outline-2 focus:-outline-offset-2 focus:outline-accent ${
                 item.danger ? "text-debt" : ""
               }`}
             >

@@ -94,7 +94,7 @@ export function TransactionCategory({
       <CategorySelect
         ref={picker}
         aria-label={text.transactions.categoryFor(name)}
-        className="-ml-1 max-w-full rounded-md bg-transparent px-1 py-0.5 text-[13px] text-ink/70 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
+        className="-ml-1 max-w-full rounded-md bg-transparent px-1 py-0.5 text-[13px] text-ink/70 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
         categories={categories}
         value={row.categoryKey ?? ""}
         placeholder={text.transactions.uncategorized}
@@ -120,7 +120,7 @@ export function TransactionCategory({
               <button
                 type="button"
                 aria-label={text.transactions.dismiss}
-                className="grid size-6 place-items-center rounded text-ink/60 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-accent"
+                className="grid size-6 place-items-center rounded text-ink/60 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-accent"
                 onClick={dismiss}
               >
                 <X aria-hidden className="size-3.5" />

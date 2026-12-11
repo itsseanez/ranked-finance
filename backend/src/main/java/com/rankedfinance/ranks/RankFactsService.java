@@ -6,7 +6,6 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NetWorthCounting;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository.MonthTotal;
-import com.rankedfinance.networth.NetWorthMath;
 import com.rankedfinance.ranks.RankFacts.Debt;
 import com.rankedfinance.ranks.RankFacts.FactAccount;
 import com.rankedfinance.ranks.RankFacts.HabitWindow;
@@ -20,10 +19,10 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -48,17 +47,19 @@ public class RankFactsService {
 
     /**
      * Everything a run of days reads, loaded once so a replay over years asks the database a fixed
-     * number of times, not once per day: the accounts, the rules, the monthly totals every day in
-     * the range can need, each day's balances (reaching back one Legend window before the first
-     * day), each day's income and money invested (reaching back one Platinum window), and which
-     * linked accounts are stale today. {@code investedAssetsByDay} is a cache filled lazily, so
-     * each day's total is added up once however many windows read it.
+     * number of times, not once per day: the accounts (and whether the residence is answered), the
+     * rules, the monthly totals every day in the range can need, each day's balances (reaching back
+     * one averaging window of Diamond to Legend before the first day), each day's income and money
+     * invested (reaching back one Platinum window), and which linked accounts are stale today.
+     * {@code investedAssetsByDay} is a cache filled lazily, so each day's total is added up once
+     * however many windows read it.
      */
     record Context(
             UUID userId,
             LocalDate today,
             String homeCurrency,
             List<Account> accounts,
+            boolean residenceAnswered,
             RankRules rules,
             Optional<LocalDate> earliestTransaction,
             Map<YearMonth, List<MonthTotal>> monthlyTotals,
@@ -109,16 +110,21 @@ public class RankFactsService {
         YearMonth lastMonth = YearMonth.from(to).minusMonths(1);
         // The oldest day's income window starts this far back.
         LocalDate firstWindowDay = investingStart(from, rules);
-        // So does Legend's average of daily balances.
+        // So does the average of daily balances that Diamond to Legend share.
         LocalDate firstBalanceDay = from;
-        if (rules.measure(Rank.LEGEND) == Measure.ROLLING_AVERAGE) {
-            firstBalanceDay = from.minusDays(rules.windowDays(Rank.LEGEND) - 1L);
+        OptionalInt window = rules.sharedWindowDays();
+        if (window.isPresent()) {
+            firstBalanceDay = from.minusDays(window.getAsInt() - 1L);
         }
+        List<Account> all = accounts.findAll(userId);
         return new Context(
                 userId,
                 today,
                 users.homeCurrency(userId),
-                accounts.findAll(userId),
+                all,
+                // From the user's answer and every account, not one day's counted list: a sold
+                // residence, or a day before its first row, still leaves the rentals counting.
+                LegendAssets.residenceAnswered(users.ownsNoHome(userId), all),
                 rules,
                 repository.earliestTransaction(userId),
                 monthlyTotals.forMonths(userId, firstMonth, lastMonth),
@@ -130,25 +136,38 @@ public class RankFactsService {
                 new HashMap<>());
     }
 
-    /** One day's facts; {@code date} must be inside the range the context was loaded for. */
-    RankFacts factsFor(Context context, LocalDate date) {
-        RankRules rules = context.rules();
-        Map<UUID, BigDecimal> onTheDay = context.balancesByDay().getOrDefault(date, Map.of());
-        boolean isToday = date.equals(context.today());
+    /**
+     * One day's counted accounts and their balances. A past day keeps only accounts with a row that
+     * day; today keeps every counted account, with the latest balance standing in for a row not
+     * written yet, so {@code balances} leaves out only a new account with no balance at all.
+     */
+    record CountedDay(List<Account> accounts, Map<UUID, BigDecimal> balances) {}
 
-        boolean hasCountedAccount = false;
-        boolean hasEmergencyFundAccount = false;
-        BigDecimal emergencyFund = zero();
-        BigDecimal brokerage = zero();
-        BigDecimal netWorth = zero();
-        BigDecimal investedAssets = zero();
-        List<Debt> debts = new ArrayList<>();
-        List<FactAccount> factAccounts = new ArrayList<>();
+    private static CountedDay countedOn(Context context, LocalDate date) {
+        return countedOn(
+                context.accounts(),
+                context.homeCurrency(),
+                context.balancesByDay().getOrDefault(date, Map.of()),
+                date,
+                date.equals(context.today()));
+    }
 
-        for (Account account : context.accounts()) {
+    /**
+     * The same, from the user's accounts and that day's snapshot rows ({@code onTheDay}); {@code
+     * isToday} lets the latest balance stand in for a row not written yet. Pure.
+     */
+    static CountedDay countedOn(
+            List<Account> accounts,
+            String homeCurrency,
+            Map<UUID, BigDecimal> onTheDay,
+            LocalDate date,
+            boolean isToday) {
+        List<Account> counted = new ArrayList<>();
+        Map<UUID, BigDecimal> balances = new HashMap<>();
+        for (Account account : accounts) {
             // The one "counted" rule, shared with Home: open that day, home currency, no open
             // duplicate question.
-            if (!NetWorthCounting.counted(account, context.homeCurrency(), date)) {
+            if (!NetWorthCounting.counted(account, homeCurrency, date)) {
                 continue;
             }
             BigDecimal balance = onTheDay.get(account.id());
@@ -160,39 +179,37 @@ public class RankFactsService {
                 // No row on a past day: as far as the data shows, the account wasn't there yet.
                 continue;
             }
-            hasCountedAccount = true;
-            AccountKind kind = account.kind();
+            counted.add(account);
+            if (balance != null) {
+                balances.put(account.id(), balance);
+            }
+        }
+        return new CountedDay(counted, balances);
+    }
+
+    /** One day's facts; {@code date} must be inside the range the context was loaded for. */
+    RankFacts factsFor(Context context, LocalDate date) {
+        RankRules rules = context.rules();
+        boolean isToday = date.equals(context.today());
+        CountedDay day = countedOn(context, date);
+        Set<UUID> countsTowardLegend =
+                LegendAssets.counting(context.residenceAnswered(), day.accounts());
+
+        boolean hasEmergencyFundAccount = false;
+        List<FactAccount> factAccounts = new ArrayList<>();
+        for (Account account : day.accounts()) {
             factAccounts.add(
                     new FactAccount(
                             account.id(),
-                            kind,
+                            account.kind(),
                             account.emergencyFund(),
+                            countsTowardLegend.contains(account.id()),
                             isToday && context.staleToday().contains(account.id())));
-            if (kind == AccountKind.CASH && account.emergencyFund()) {
+            if (account.kind() == AccountKind.CASH && account.emergencyFund()) {
                 hasEmergencyFundAccount = true;
             }
-            if (balance == null) {
-                continue; // a new account with no balance yet adds nothing
-            }
-            netWorth =
-                    netWorth.add(
-                            NetWorthMath.signed(kind.name().toLowerCase(Locale.ROOT), balance));
-            switch (kind) {
-                case CASH -> {
-                    investedAssets = investedAssets.add(balance);
-                    if (account.emergencyFund()) {
-                        emergencyFund = emergencyFund.add(balance);
-                    }
-                }
-                case INVESTMENT -> {
-                    investedAssets = investedAssets.add(balance);
-                    brokerage = brokerage.add(balance);
-                }
-                case RETIREMENT, HSA, CRYPTO -> investedAssets = investedAssets.add(balance);
-                case DEBT -> debts.add(debt(account, balance));
-                case PROPERTY, OTHER_ASSET -> {} // net worth only
-            }
         }
+        DayBalances balances = balances(day, context.residenceAnswered());
 
         List<YearMonth> months =
                 SpendingMonths.eligible(
@@ -201,18 +218,63 @@ public class RankFactsService {
                         rules.medianMonths());
 
         return new RankFacts(
-                hasCountedAccount,
+                !day.accounts().isEmpty(),
                 hasEmergencyFundAccount,
-                emergencyFund,
-                brokerage,
-                debts,
+                balances.emergencyFund(),
+                balances.debts(),
                 medianSpending(context, months, Set.of()),
                 medianSpending(context, months, SpendingMonths.DEBT_PAYMENT_KEYS),
                 factAccounts,
                 investing(context, date),
-                netWorth,
-                investedAssets,
-                investedAssetsAverage(context, date, investedAssets));
+                balances.investedAssets(),
+                investedAssetsAverage(context, date, balances.investedAssets()),
+                LegendAssets.unchosenProperty(context.residenceAnswered(), day.accounts())
+                        .orElse(null),
+                LegendAssets.unlinkedRental(context.residenceAnswered(), day.accounts())
+                        .orElse(null));
+    }
+
+    /**
+     * The balance-based numbers of one day.
+     *
+     * @param emergencyFund counted cash marked as the emergency fund
+     * @param debts every counted debt with a balance, with {@link CardDebt}'s answer
+     * @param investedAssets Legend's total, from {@link LegendAssets}
+     * @param growingAssets the part of it that is investment, retirement, HSA, and crypto balances:
+     *     the part a projection grows at the assumed rate
+     */
+    record DayBalances(
+            BigDecimal emergencyFund,
+            List<Debt> debts,
+            BigDecimal investedAssets,
+            BigDecimal growingAssets) {}
+
+    /** One counted day's balance-based numbers. Pure. */
+    static DayBalances balances(CountedDay day, boolean residenceAnswered) {
+        BigDecimal emergencyFund = zero();
+        BigDecimal growing = zero();
+        List<Debt> debts = new ArrayList<>();
+        for (Account account : day.accounts()) {
+            BigDecimal balance = day.balances().get(account.id());
+            if (balance == null) {
+                continue; // a new account with no balance yet adds nothing
+            }
+            switch (account.kind()) {
+                case CASH -> {
+                    if (account.emergencyFund()) {
+                        emergencyFund = emergencyFund.add(balance);
+                    }
+                }
+                case DEBT -> debts.add(debt(account, balance));
+                case INVESTMENT, RETIREMENT, HSA, CRYPTO -> growing = growing.add(balance);
+                case PROPERTY, OTHER_ASSET -> {} // Diamond to Legend, through LegendAssets
+            }
+        }
+        return new DayBalances(
+                emergencyFund,
+                List.copyOf(debts),
+                LegendAssets.total(residenceAnswered, day.accounts(), day.balances()),
+                growing);
     }
 
     /**
@@ -256,18 +318,19 @@ public class RankFactsService {
     }
 
     /**
-     * Legend's measure of invested assets: the mean of each day's total over its window. Days with
-     * no balances at all (before the first snapshot) are left out of the mean.
+     * The average of invested assets that Diamond to Legend read: the mean of each day's total over
+     * their shared window. Days with no balances at all (before the first snapshot) are left out of
+     * the mean. When none of them averages, today's total.
      */
     private static BigDecimal investedAssetsAverage(
             Context context, LocalDate date, BigDecimal investedAssetsToday) {
-        RankRules rules = context.rules();
-        if (rules.measure(Rank.LEGEND) != Measure.ROLLING_AVERAGE) {
+        OptionalInt window = context.rules().sharedWindowDays();
+        if (window.isEmpty()) {
             return investedAssetsToday;
         }
         BigDecimal sum = BigDecimal.ZERO;
         int days = 0;
-        for (int i = 0; i < rules.windowDays(Rank.LEGEND); i++) {
+        for (int i = 0; i < window.getAsInt(); i++) {
             Optional<BigDecimal> day = investedAssetsOn(context, date.minusDays(i));
             if (day.isPresent()) {
                 sum = sum.add(day.get());
@@ -289,36 +352,16 @@ public class RankFactsService {
                 .computeIfAbsent(
                         date,
                         d -> {
-                            Map<UUID, BigDecimal> onTheDay =
-                                    context.balancesByDay().getOrDefault(d, Map.of());
-                            boolean isToday = d.equals(context.today());
-                            boolean anyBalance = false;
-                            BigDecimal total = zero();
-                            for (Account account : context.accounts()) {
-                                if (!NetWorthCounting.counted(account, context.homeCurrency(), d)) {
-                                    continue;
-                                }
-                                BigDecimal balance = onTheDay.get(account.id());
-                                if (balance == null && isToday) {
-                                    balance = account.balance();
-                                }
-                                if (balance == null) {
-                                    continue;
-                                }
-                                anyBalance = true;
-                                if (countsAsInvestedAsset(account.kind())) {
-                                    total = total.add(balance);
-                                }
+                            CountedDay day = countedOn(context, d);
+                            if (day.balances().isEmpty()) {
+                                return Optional.empty();
                             }
-                            return anyBalance ? Optional.of(total) : Optional.<BigDecimal>empty();
+                            return Optional.of(
+                                    LegendAssets.total(
+                                            context.residenceAnswered(),
+                                            day.accounts(),
+                                            day.balances()));
                         });
-    }
-
-    private static boolean countsAsInvestedAsset(AccountKind kind) {
-        return switch (kind) {
-            case CASH, INVESTMENT, RETIREMENT, HSA, CRYPTO -> true;
-            case DEBT, PROPERTY, OTHER_ASSET -> false;
-        };
     }
 
     /** The sum of the days from {@code from} through {@code to}; zero when there are none. */

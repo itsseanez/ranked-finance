@@ -156,6 +156,9 @@ class DemoSeeder implements ApplicationRunner {
                 accounts.insertSnapshots(owner, id, a.balances());
                 snapshots += a.balances().size();
                 ids.put(a.key(), id);
+                if (a.kind() == AccountKind.PROPERTY) {
+                    accounts.setPrimaryResidence(owner, id, true);
+                }
                 continue;
             }
             UUID id =

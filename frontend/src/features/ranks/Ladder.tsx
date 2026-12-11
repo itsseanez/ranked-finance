@@ -1,7 +1,16 @@
+import { LockKeyhole } from "lucide-react";
+import { accentButton, card } from "@/components/styles";
+import { Link } from "react-router";
 import { FixLinks } from "@/components/FixLinks";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
-import { type RankView, type RanksView } from "@/lib/ranks";
+import { messageFor } from "@/lib/errors";
+import {
+  type RankView,
+  type RanksView,
+  useAnswerNoHome,
+  useProjectionClock,
+} from "@/lib/ranks";
 
 /** The percent for a rank with a single target, or null (debts left, two parts, or a reason). */
 function percentOf(rank: RankView): number | null {
@@ -35,9 +44,62 @@ function AtRiskBanner({ view }: { view: RanksView }) {
   );
 }
 
+/** The button that tells Legend the user owns no home. Shows why it failed, if it does. */
+function NoHomeButton() {
+  const answer = useAnswerNoHome();
+  return (
+    <>
+      <button
+        type="button"
+        className={accentButton}
+        disabled={answer.isPending}
+        onClick={() => answer.mutate()}
+      >
+        {text.noHomeLabel}
+      </button>
+      {answer.isError && (
+        <p role="alert" className="basis-full text-sm text-debt">
+          {messageFor(answer.error)}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** A rank's hint, with a link to the account to fix and, for the home question, the "no home" button. */
+function Hint({ rank }: { rank: RankView }) {
+  const hint = text.hint(rank);
+  if (!hint) return null;
+  return (
+    <div className="mt-1 text-sm">
+      <p className="text-warn">{hint.text}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {rank.hintAccountId && (
+          <Link
+            to={`/accounts?account=${rank.hintAccountId}`}
+            className={accentButton}
+          >
+            {hint.linkLabel}
+          </Link>
+        )}
+        {hint.offersNoHome && <NoHomeButton />}
+      </div>
+    </div>
+  );
+}
+
 /** What stands on the right of a row: a state word, or a percent and a bar. */
 function State({ rank }: { rank: RankView }) {
   const state = rank.state ?? "";
+  if (state === "locked") {
+    // A lock icon, with the word kept for screen readers.
+    return (
+      <span className="text-ink/50">
+        <LockKeyhole className="size-4" aria-hidden />
+        <span className="sr-only">{text.ladder.states.locked}</span>
+      </span>
+    );
+  }
   if (state !== "in_progress") {
     return (
       <span
@@ -69,14 +131,22 @@ function State({ rank }: { rank: RankView }) {
   );
 }
 
+/** When this rank would be reached at the current pace; nothing when the server can't say. */
+function Projection({ rank, ladder }: { rank: RankView; ladder: RankView[] }) {
+  const { today, timeZone } = useProjectionClock();
+  const line = text.ladder.projection(rank, today, timeZone, ladder);
+  return line ? <p className="text-sm text-ink/70">{line}</p> : null;
+}
+
 /** The nine ranks, Legend at the top, each with its state in words. */
 export function Ladder({ view }: { view: RanksView }) {
   const currency = view.currency ?? "USD";
-  const rows = [...(view.ladder ?? [])].reverse();
+  const ladder = view.ladder ?? [];
+  const rows = [...ladder].reverse();
   return (
     <section
       aria-labelledby="rank-ladder"
-      className="overflow-hidden rounded-2xl border border-line bg-card"
+      className={`${card} overflow-hidden`}
     >
       <h2 id="rank-ladder" className="sr-only">
         {text.ladder.heading}
@@ -100,7 +170,7 @@ export function Ladder({ view }: { view: RanksView }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-semibold">{rank.name}</h3>
                   {rank.key === view.rank && (
-                    <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-white">
+                    <span className="rounded-full bg-accent-fill px-2 py-0.5 text-xs font-semibold text-white">
                       {text.ladder.youAreHere}
                     </span>
                   )}
@@ -108,6 +178,9 @@ export function Ladder({ view }: { view: RanksView }) {
                 <p className="text-sm text-ink/70">
                   {text.ladder.describe(rank, currency)}
                 </p>
+                {rank.state !== "reached" && (
+                  <Projection rank={rank} ladder={ladder} />
+                )}
                 {inProgress && parts && (
                   <div className="mt-2 space-y-2 text-sm">
                     <p>{parts.debt}</p>
@@ -127,6 +200,7 @@ export function Ladder({ view }: { view: RanksView }) {
                     {text.requirement(rank, currency)}
                   </p>
                 )}
+                <Hint rank={rank} />
               </div>
               <State rank={rank} />
             </li>

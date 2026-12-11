@@ -103,7 +103,7 @@ public class AssetService {
             }
         }
         if (request.linkedLoanId() != null) {
-            accountService.requireOpenDebt(userId, request.linkedLoanId());
+            accountService.requireLinkableLoan(userId, request.linkedLoanId(), null);
         }
         PropertyEstimate estimate = null;
         if (kind == AccountKind.PROPERTY && typed == null) {
@@ -140,6 +140,10 @@ public class AssetService {
                                                     source == null ? null : today,
                                                     request.linkedLoanId()));
                             accounts.upsertSnapshot(userId, created, today, balance);
+                            // A new home ends "I don't own my home", so Legend asks again.
+                            if (kind == AccountKind.PROPERTY) {
+                                users.setOwnsNoHome(userId, false);
+                            }
                             return created;
                         });
         return accountService.get(userId, id);

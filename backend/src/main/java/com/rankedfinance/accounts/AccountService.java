@@ -196,13 +196,32 @@ public class AccountService {
         return respond(userId, id);
     }
 
-    /** A loan against a home must be one of the owner's open debt accounts. */
-    void requireOpenDebt(UUID userId, UUID loanId) {
+    /**
+     * A loan against a home must be one of the owner's open debt accounts, and no other property
+     * may already link it. {@code propertyId} is the property being edited (null when creating), so
+     * linking its own loan again is fine.
+     */
+    void requireLinkableLoan(UUID userId, UUID loanId, UUID propertyId) {
         Account loan = accounts.findById(userId, loanId).orElse(null);
         if (loan == null || loan.kind() != AccountKind.DEBT || loan.closedOn() != null) {
             throw ApiException.invalidField(
                     "linkedLoanId", "Choose one of your open debt accounts.");
         }
+        // Re-saving a property with the loan it already has is never a conflict, even in old data
+        // where another property shares it.
+        if (propertyId != null
+                && accounts.findById(userId, propertyId)
+                        .map(p -> loanId.equals(p.linkedLoanId()))
+                        .orElse(false)) {
+            return;
+        }
+        accounts.findPropertyLinkedTo(userId, loanId, propertyId)
+                .ifPresent(
+                        other -> {
+                            String name = other.name() == null ? "another property" : other.name();
+                            throw ApiException.invalidField(
+                                    "linkedLoanId", "This loan is already linked to " + name + ".");
+                        });
     }
 
     @Transactional
@@ -224,7 +243,7 @@ public class AccountService {
                 throw ApiException.invalidField(
                         "linkedLoanId", "Only a property can have a linked loan.");
             }
-            requireOpenDebt(userId, request.linkedLoanId());
+            requireLinkableLoan(userId, request.linkedLoanId(), id);
             accounts.setLinkedLoan(userId, id, request.linkedLoanId());
         }
         String name = account.name();
@@ -309,6 +328,7 @@ public class AccountService {
         if (r.debtType() == null
                 && r.paysInFull() == null
                 && r.emergencyFund() == null
+                && r.primaryResidence() == null
                 && r.monthlyContribution() == null) {
             return;
         }
@@ -334,6 +354,10 @@ public class AccountService {
             throw ApiException.invalidField(
                     "emergencyFund", "Only a cash account can be your emergency fund.");
         }
+        if (Boolean.TRUE.equals(r.primaryResidence()) && a.kind() != AccountKind.PROPERTY) {
+            throw ApiException.invalidField(
+                    "primaryResidence", "Only a property can be your primary residence.");
+        }
         BigDecimal contribution = a.monthlyContribution();
         if (r.monthlyContribution() != null) {
             if (!INVESTING_KINDS.contains(a.kind())) {
@@ -348,6 +372,39 @@ public class AccountService {
             }
         }
         accounts.setFacts(userId, id, debtType, paysInFull, emergencyFund, contribution);
+        if (r.primaryResidence() != null) {
+            accounts.setPrimaryResidence(userId, id, r.primaryResidence());
+            if (r.primaryResidence()) {
+                users.setOwnsNoHome(userId, false);
+            }
+        }
+    }
+
+    /**
+     * Answers "which property do you live in?". An open property of the owner's becomes the primary
+     * residence; ownsNoHome true means "I don't own my home", which clears the flag. Exactly one of
+     * the two must be given. Each answer clears the other.
+     */
+    @Transactional
+    public void setResidence(UUID userId, ResidenceRequest request) {
+        UUID id = request.accountId();
+        boolean noHome = Boolean.TRUE.equals(request.ownsNoHome());
+        if ((id != null) == noHome) {
+            throw ApiException.invalidField(
+                    "accountId", "Choose a property or say you don't own your home.");
+        }
+        startWrite(userId);
+        if (id == null) {
+            accounts.clearPrimaryResidence(userId);
+            users.setOwnsNoHome(userId, true);
+            return;
+        }
+        Account a = accounts.findById(userId, id).orElse(null);
+        if (a == null || a.kind() != AccountKind.PROPERTY || a.closedOn() != null) {
+            throw ApiException.invalidField("accountId", "Choose one of your open properties.");
+        }
+        accounts.setPrimaryResidence(userId, id, true);
+        users.setOwnsNoHome(userId, false);
     }
 
     /**
@@ -483,6 +540,7 @@ public class AccountService {
                 a.debtType() == null ? null : lower(a.debtType()),
                 a.paysInFull(),
                 a.emergencyFund(),
+                a.primaryResidence(),
                 money(a.monthlyContribution()));
     }
 

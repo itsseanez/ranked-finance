@@ -18,7 +18,7 @@ export type NetWorthAccount = components["schemas"]["NetWorthAccount"];
 export type NetWorthPoint = components["schemas"]["NetWorthPoint"];
 type NetWorthHistory = components["schemas"]["NetWorthHistoryResponse"];
 
-export type HistoryRange = "30d" | "1y" | "all";
+export type HistoryRange = "30d" | "ytd" | "1y" | "all";
 
 /** The live total, this week's change, and the account groups. */
 export function useNetWorth() {
@@ -71,8 +71,18 @@ export function useOpenLoans() {
   return useQuery({
     queryKey: accountsQueryKey,
     queryFn: () => apiFetch<AccountSummary[]>("/api/v1/accounts"),
+    // A loan can back only one open property, so loans an open account links are left out. A card
+    // can't be a mortgage.
     select: (accounts) =>
-      accounts.filter((a) => a.kind === "debt" && a.closedOn == null),
+      accounts.filter(
+        (a) =>
+          a.kind === "debt" &&
+          a.debtType !== "card" &&
+          a.closedOn == null &&
+          !accounts.some(
+            (other) => other.closedOn == null && other.linkedLoanId === a.id,
+          ),
+      ),
   });
 }
 

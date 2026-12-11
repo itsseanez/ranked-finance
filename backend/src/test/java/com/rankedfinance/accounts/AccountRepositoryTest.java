@@ -434,6 +434,21 @@ class AccountRepositoryTest {
         assertThat(debtTypeOf(id)).isNull();
     }
 
+    @Test
+    void kindChangeClearsPrimaryResidence() {
+        UUID home = accounts.insertManual(owner, manual("Home", AccountKind.PROPERTY));
+        accounts.setPrimaryResidence(owner, home, true);
+
+        accounts.setKindByOwner(owner, home, AccountKind.OTHER_ASSET);
+
+        assertThat(
+                        jdbc.sql("select primary_residence from accounts where id = :id")
+                                .param("id", home)
+                                .query(Boolean.class)
+                                .single())
+                .isFalse();
+    }
+
     // The V16 backfill runs against rows written before the "a debt has a type" check existed. The
     // real table has that check now (and the app's role can't drop it), so the test copies the
     // table's columns without its checks into a temporary table, writes such rows there, and runs
@@ -553,5 +568,49 @@ class AccountRepositoryTest {
 
         assertThat(debtTypeOf(card)).isEqualTo("mortgage");
         assertThat(accounts.findById(owner, card).orElseThrow().paysInFull()).isFalse();
+    }
+
+    @Test
+    void findPropertyLinkedToReturnsOnlyTheUsersProperty() {
+        UUID home = accounts.insertManual(owner, manual("Home", AccountKind.PROPERTY));
+        UUID loan = debtAccount(owner, "Loan");
+        UUID other = debtAccount(owner, "Other loan");
+        accounts.setLinkedLoan(owner, home, loan);
+
+        assertThat(accounts.findPropertyLinkedTo(owner, loan, null).orElseThrow().id())
+                .isEqualTo(home);
+        assertThat(accounts.findPropertyLinkedTo(owner, loan, home)).isEmpty();
+        assertThat(accounts.findPropertyLinkedTo(owner, other, null)).isEmpty();
+        assertThat(accounts.findPropertyLinkedTo(UUID.randomUUID(), loan, null)).isEmpty();
+    }
+
+    @Test
+    void findPropertyLinkedToToleratesSeveralAndSkipsClosed() {
+        UUID a = accounts.insertManual(owner, manual("A", AccountKind.PROPERTY));
+        UUID b = accounts.insertManual(owner, manual("B", AccountKind.PROPERTY));
+        UUID loan = debtAccount(owner, "Loan");
+        accounts.setLinkedLoan(owner, a, loan);
+        accounts.setLinkedLoan(owner, b, loan);
+
+        assertThat(accounts.findPropertyLinkedTo(owner, loan, null)).isPresent();
+        assertThat(accounts.findPropertyLinkedTo(owner, loan, a).orElseThrow().id()).isEqualTo(b);
+
+        accounts.setClosedOn(owner, b, java.time.LocalDate.of(2026, 1, 1));
+        assertThat(accounts.findPropertyLinkedTo(owner, loan, a)).isEmpty();
+    }
+
+    private UUID debtAccount(UUID userId, String name) {
+        return accounts.insertManual(
+                userId,
+                new NewManualAccount(
+                        name,
+                        null,
+                        null,
+                        AccountKind.DEBT,
+                        "USD",
+                        new BigDecimal("5.000"),
+                        null,
+                        UpdateReminder.MONTHLY,
+                        DebtType.MORTGAGE));
     }
 }
