@@ -32,7 +32,14 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
   };
 
   // Plaid Link took over: the pop-up's job is done.
-  if (state.open && bankLink.linkOpen) setState(CLOSED);
+  if (state.open && bankLink.linkOpen) {
+    setState({ open: false, kind: state.kind, manual: false });
+  }
+  // A failure after Link opened (Link error, failed exchange): bring the pop-up back to show it.
+  // Closing clears the error, so this can't loop.
+  if (!state.open && bankLink.error) {
+    setState({ open: true, kind: state.kind, manual: false });
+  }
 
   const plaidConfigured = connections.data?.plaidConfigured;
   const { itemLimit, itemsUsed } = connections.data ?? {};

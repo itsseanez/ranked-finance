@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,9 +6,14 @@ import { AddAccountProvider } from "@/app/add-account/AddAccountProvider";
 import { text as connectionsText } from "@/features/connections/text";
 import { useAddAccount } from "@/lib/add-account";
 
-// Link itself isn't under test: it never becomes ready, so it never opens.
+// Link itself isn't under test: it is ready only when a test says so, and never really opens.
+let linkOptions: { onExit: (error: unknown) => void } | null = null;
+let linkReady = false;
 vi.mock("react-plaid-link", () => ({
-  usePlaidLink: () => ({ open: vi.fn(), ready: false, error: null }),
+  usePlaidLink: (options: { onExit: (error: unknown) => void }) => {
+    linkOptions = options;
+    return { open: vi.fn(), ready: linkReady, error: null };
+  },
 }));
 
 const CONNECTIONS = "/api/v1/connections";
@@ -27,7 +32,7 @@ function stubFetch({
   plaidConfigured = true,
   itemLimit = 10,
   itemsUsed = 0,
-  linkToken = () => new Response(JSON.stringify({ linkToken: "t" })),
+  linkToken = () => Response.json({ linkToken: "t" }),
 }: Setup = {}) {
   vi.stubGlobal(
     "fetch",
@@ -80,6 +85,8 @@ async function renderAndOpen() {
 
 beforeEach(() => {
   linkTokenPosts = 0;
+  linkReady = false;
+  linkOptions = null;
   document.cookie = "XSRF-TOKEN=test-token";
 });
 
@@ -163,6 +170,25 @@ describe("AddAccountProvider", () => {
     await waitFor(async () => expect(await plaidButton()).toBeDisabled());
     expect(screen.getByText(connectionsText.limit.used(10, 10))).toBeVisible();
     expect(screen.getByRole("button", { name: /Add manually/ })).toBeEnabled();
+  });
+
+  it("linkErrorBringsThePopUpBack", async () => {
+    linkReady = true;
+    stubFetch();
+    await renderAndOpen();
+
+    await userEvent.click(await plaidButton());
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+
+    act(() => linkOptions?.onExit({ error_code: "INTERNAL_SERVER_ERROR" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      screen.getByRole("heading", { name: "Add a liability" }),
+    ).toBeInTheDocument();
+    expect(dialog).toContainElement(screen.getByRole("alert"));
   });
 
   it("escapeCloses", async () => {
