@@ -4,7 +4,7 @@
 - **Date:** 2026-11-22 (proposed 2026-11-19)
 
 ## Context
-The backend needs one way to read and write PostgreSQL. The data is shallow (a user, their accounts, and each account's transactions and daily snapshots), and the hard queries are reads over date ranges: net worth history, the 14-day rank buffer, median monthly spending, and projections. Writes are mostly simple inserts and updates.
+The backend needs one way to read and write PostgreSQL. The data is shallow (a user, their accounts, and each account's transactions and daily snapshots), and the hard queries are reads over date ranges: net worth history, the 14-day rank buffer, average monthly spending, and projections. Writes are mostly simple inserts and updates.
 
 Options considered:
 1. **Spring's `JdbcClient`:** hand-written SQL mapped to Java records.
