@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "@/app/App";
@@ -50,8 +50,11 @@ describe("accounts and settings routes", () => {
 
     await screen.findByRole("heading", { name: /Accounts/ });
     expect(router.state.location.pathname).toBe("/accounts");
-    // The Accounts page opens the pop-up on that kind, then removes the param.
-    expect(router.state.location.search).toBe("");
+    // The kind survived the redirect: the pop-up opened on Liabilities, then the param was removed.
+    expect(
+      await screen.findByRole("dialog", { name: "Add a liability" }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).toBe(""));
   });
 
   it("settingsHashRedirects", async () => {
