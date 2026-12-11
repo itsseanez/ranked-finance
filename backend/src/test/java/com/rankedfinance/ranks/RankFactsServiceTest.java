@@ -424,6 +424,32 @@ class RankFactsServiceTest {
         // 900 / 5,900 is about 15.25%, over Platinum's 15%.
         assertThat(window.invested().divide(window.income(), 4, java.math.RoundingMode.HALF_UP))
                 .isGreaterThan(new BigDecimal("0.15"));
+        assertThat(
+                        RankEvaluator.investedEnough(
+                                window.income(), window.invested(), definitions.rules()))
+                .isTrue();
+        RankResult.Status platinum =
+                RankEvaluator.evaluate(today, definitions.rules()).statuses().get(Rank.PLATINUM);
+        assertThat(platinum.outcome()).isEqualTo(Outcome.MET);
+    }
+
+    @Test
+    void anEnteredContributionWithoutDepositIncomeStaysAtNeedsIncome() {
+        clock.set(Instant.parse("2026-12-09T20:00:00Z"));
+        UUID checking = account(AccountKind.CASH, DEC_9, "100.00");
+        UUID k401 = account(AccountKind.RETIREMENT, DEC_9, "5000.00");
+        set(k401, "monthly_contribution", new BigDecimal("900.00"));
+        spend(checking, LocalDate.of(2026, 11, 1), "-20.00", "food.groceries");
+
+        RankFacts today = facts.factsFor(owner, DEC_9);
+        RankFacts.HabitWindow window = today.investing().orElseThrow();
+
+        assertThat(window.income()).isEqualByComparingTo("0.00");
+        assertThat(window.invested()).isEqualByComparingTo("900.00");
+        RankResult.Status platinum =
+                RankEvaluator.evaluate(today, definitions.rules()).statuses().get(Rank.PLATINUM);
+        assertThat(platinum.outcome()).isNotEqualTo(Outcome.MET);
+        assertThat(platinum.lockedReason()).isEqualTo(RankEvaluator.NEEDS_INCOME);
     }
 
     @Test

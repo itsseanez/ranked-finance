@@ -305,13 +305,13 @@ public class RankFactsService {
         }
         // Seen transfers plus the entered contributions are invested. Payroll deductions and the
         // employer match never reach a bank deposit, so the entered amount joins income as well
-        // (an approximation of contributions over gross pay).
+        // (an approximation of contributions over gross pay), but only when paychecks were seen:
+        // with none, income stays zero and Platinum reads "needs income".
+        BigDecimal deposits = total(context.incomeByDay(), from, to);
+        BigDecimal income = deposits.signum() > 0 ? deposits.add(entered) : deposits;
         return Optional.of(
                 new HabitWindow(
-                        from,
-                        to,
-                        total(context.incomeByDay(), from, to).add(entered),
-                        total(context.investedByDay(), from, to).add(entered)));
+                        from, to, income, total(context.investedByDay(), from, to).add(entered)));
     }
 
     /** The first day of Platinum's window for {@code date}. */
