@@ -8,7 +8,6 @@ export const text = {
       "Connections, hand-entered balances, and which goal each account funds.",
     connect: "Connect an account",
     phoneConnect: "Connect",
-    back: "Home",
   },
   health: {
     none: "No accounts yet",
@@ -115,7 +114,7 @@ export const text = {
     no: "No, add it",
   },
   detail: {
-    back: "Home",
+    back: "Back",
     loading: "Loading…",
     titleSeparator: " · ",
     status: {

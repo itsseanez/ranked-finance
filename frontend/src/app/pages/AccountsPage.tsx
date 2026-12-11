@@ -1,6 +1,6 @@
-import { ChevronLeft, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { AccountList } from "@/features/accounts/AccountList";
 import { useAccounts } from "@/features/accounts/api";
 import { text } from "@/features/accounts/text";
@@ -63,14 +63,6 @@ export function AccountsPage() {
 
   return (
     <div className="mx-auto max-w-[1160px]">
-      {/* A way back home above the title at every width, the same link as on Account detail. */}
-      <Link
-        to="/"
-        className="mb-4 inline-flex items-center gap-2 rounded-lg text-[17px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent min-[900px]:mb-6 min-[900px]:text-[15px] min-[900px]:font-medium"
-      >
-        <ChevronLeft className="size-5 min-[900px]:size-4" aria-hidden />
-        {text.page.back}
-      </Link>
       <header className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-[28px] leading-tight font-bold min-[900px]:font-semibold">
