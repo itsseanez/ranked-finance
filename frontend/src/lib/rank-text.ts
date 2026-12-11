@@ -38,12 +38,12 @@ export type HintText = {
 /** Things a user can do to make a rank's number more accurate, by the server's hint code. */
 const hints: Record<string, HintText> = {
   choose_primary_residence: {
-    text: "Which property do you live in? Legend leaves your home out and counts the equity in your other property.",
+    text: "Which property do you live in? Your rank leaves your home out and counts the equity in your other property.",
     linkLabel: "Choose your home",
     offersNoHome: true,
   },
   link_rental_loan: {
-    text: "A mortgage isn't linked to a property. Link each mortgage to its property so Legend counts only your equity.",
+    text: "A mortgage isn't linked to a property. Link each mortgage to its property so your rank counts only your equity.",
     linkLabel: "Link a loan",
   },
 };
@@ -75,7 +75,7 @@ export function goal(rank: RankView, currency: string): string {
     case "legend":
       return `invest ${p.spendingMultiple === "1" ? "a year" : `${p.spendingMultiple} years`} of your spending${p.target ? ` (${money(p.target)})` : ""}`;
     default:
-      return "";
+      return rank.name ?? "";
   }
 }
 

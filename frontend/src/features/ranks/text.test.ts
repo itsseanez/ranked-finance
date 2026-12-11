@@ -106,7 +106,7 @@ describe("what a rank asks for", () => {
       params: { spendingMultiple: "1", target: "24000.00" },
     };
     expect(text.ladder.describe(diamond, "USD")).toBe(
-      "Assets you could live off of 1× your yearly spending (about $24,000)",
+      "Assets you could live off: a year of your spending (about $24,000)",
     );
   });
 
@@ -117,7 +117,24 @@ describe("what a rank asks for", () => {
       params: { spendingMultiple: "25" },
     };
     expect(text.ladder.describe(legend, "USD")).toBe(
-      "Financial independence: assets you could live off of 25× your yearly spending",
+      "Financial independence: assets you could live off: 25 years of your spending",
+    );
+  });
+
+  it("masterDescribesYearsOfSpending", () => {
+    const master: RankView = {
+      key: "master",
+      name: "Master",
+      params: { spendingMultiple: "5", target: "120000.00" },
+    };
+    expect(text.ladder.describe(master, "USD")).toBe(
+      "Assets you could live off: 5 years of your spending (about $120,000)",
+    );
+  });
+
+  it("anUnknownRankFallsBackToItsName", () => {
+    expect(text.ladder.describe({ key: "mythic", name: "Mythic" }, "USD")).toBe(
+      "Mythic",
     );
   });
 });

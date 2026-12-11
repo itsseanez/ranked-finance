@@ -1187,6 +1187,24 @@ class RankEvaluatorTest {
     }
 
     @Test
+    void legendMetWithGrandmasterOnTodayStopsBelowGrandmaster() {
+        // Grandmaster reads only today: 300,000.00 is under 15x (360,000.00). Legend reads the
+        // average: 610,000.00 is over 25x (600,000.00).
+        RankRules rules = TestRankRules.withMeasure(Rank.GRANDMASTER, Measure.CURRENT, null);
+        RankFactsBuilder person =
+                aLegendPerson()
+                        .spendingWithoutDebtPayments("2000.00")
+                        .investedAssets("300000.00")
+                        .investedAssetsAverage("610000.00");
+
+        RankResult result = RankEvaluator.evaluate(person.build(), rules);
+
+        assertThat(result.statuses().get(Rank.LEGEND).outcome()).isEqualTo(Outcome.MET);
+        assertThat(result.statuses().get(Rank.GRANDMASTER).outcome()).isEqualTo(Outcome.FAILED);
+        assertThat(result.qualifying()).contains(Rank.MASTER);
+    }
+
+    @Test
     void legendFailsWhenBothAreBelow() {
         RankFactsBuilder person =
                 aLegendPerson().investedAssets("864000.00").investedAssetsAverage("880000.00");

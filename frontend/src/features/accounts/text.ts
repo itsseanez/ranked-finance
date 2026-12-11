@@ -99,7 +99,7 @@ export const text = {
     chooseLoan: "Choose a loan",
     primaryResidence: "Primary residence",
     primaryResidenceHint:
-      "Where you live. Legend leaves it out, and counts the equity in your other property.",
+      "Where you live. Ranks leave it out and count the equity in your other property.",
     paysInFull: "I pay this card in full every month",
     paysInFullHint:
       "A card you pay in full isn't debt. Turn this off if you carry a balance.",

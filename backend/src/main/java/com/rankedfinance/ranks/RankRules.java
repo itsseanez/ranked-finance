@@ -30,10 +30,12 @@ public final class RankRules {
     private final int minMonths;
     private final BigDecimal coverBelowApr;
     private final BigDecimal investedShare;
+    private final OptionalInt sharedWindowDays;
 
     /** The ranks that count invested assets against a multiple of yearly spending. */
     static final Set<Rank> SCALED_TO_SPENDING =
-            EnumSet.of(Rank.DIAMOND, Rank.MASTER, Rank.GRANDMASTER, Rank.LEGEND);
+            Collections.unmodifiableSet(
+                    EnumSet.of(Rank.DIAMOND, Rank.MASTER, Rank.GRANDMASTER, Rank.LEGEND));
 
     /**
      * Fails loudly, with a fixed message, when a rank or a parameter is missing, a rank's timing
@@ -56,8 +58,14 @@ public final class RankRules {
         this.coverBelowApr = decimal(Rank.PLATINUM, "coverBelowApr");
         this.investedShare = decimal(Rank.PLATINUM, "investedShare");
         Integer sharedWindow = null;
+        int previousMultiple = 0;
         for (Rank rank : SCALED_TO_SPENDING) {
-            spendingMultiple(rank);
+            // At least one year of spending, and each rank asks for more than the one below it.
+            int multiple = spendingMultiple(rank);
+            if (multiple < 1 || multiple <= previousMultiple) {
+                throw incomplete();
+            }
+            previousMultiple = multiple;
             if (measure(rank) == Measure.ROLLING_AVERAGE) {
                 // One window for all of them, so their averages read the same days.
                 int window = windowDays(rank);
@@ -67,6 +75,8 @@ public final class RankRules {
                 sharedWindow = window;
             }
         }
+        this.sharedWindowDays =
+                sharedWindow == null ? OptionalInt.empty() : OptionalInt.of(sharedWindow);
     }
 
     /** The measures each rank's rule can read; every rank not listed reads only CURRENT. */
@@ -127,7 +137,7 @@ public final class RankRules {
      */
     public int spendingMultiple(Rank rank) {
         if (!SCALED_TO_SPENDING.contains(rank)) {
-            throw incomplete();
+            throw new IllegalArgumentException(rank + " is not scaled to spending.");
         }
         return integer(rank, "spendingMultiple");
     }
@@ -137,12 +147,7 @@ public final class RankRules {
      * (each reads only today).
      */
     public OptionalInt sharedWindowDays() {
-        for (Rank rank : SCALED_TO_SPENDING) {
-            if (measure(rank) == Measure.ROLLING_AVERAGE) {
-                return OptionalInt.of(windowDays(rank));
-            }
-        }
-        return OptionalInt.empty();
+        return sharedWindowDays;
     }
 
     /**

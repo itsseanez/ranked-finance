@@ -174,6 +174,10 @@ describe("diamond to legend wording", () => {
     expect(rankText.goal(r, "USD")).toBe("invest 25 years of your spending");
   });
 
+  it("anUnknownRankGoalFallsBackToItsName", () => {
+    expect(rankText.goal(rank("mythic", "Mythic", {}), "USD")).toBe("Mythic");
+  });
+
   it("diamondAtRiskIsInvested", () => {
     const risk = {
       rank: "master",

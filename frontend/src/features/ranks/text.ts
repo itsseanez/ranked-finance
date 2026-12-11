@@ -20,11 +20,17 @@ function describe(rank: RankView, currency: string): string {
     case "diamond":
     case "master":
     case "grandmaster":
-      return `Assets you could live off of ${p.spendingMultiple}× your yearly spending${p.target ? ` (about ${money(p.target)})` : ""}`;
-    case "legend":
-      return `Financial independence: assets you could live off of ${p.spendingMultiple}× your yearly spending${p.target ? ` (about ${money(p.target)})` : ""}`;
+    case "legend": {
+      const n = p.spendingMultiple;
+      const years = n === "1" ? "a year" : `${n} years`;
+      const lead =
+        rank.key === "legend"
+          ? "Financial independence: assets you could live off"
+          : "Assets you could live off";
+      return `${lead}: ${years} of your spending${p.target ? ` (about ${money(p.target)})` : ""}`;
+    }
     default:
-      return "";
+      return rank.name ?? "";
   }
 }
 

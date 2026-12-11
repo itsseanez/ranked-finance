@@ -70,9 +70,9 @@ const renderLadder = (view: RanksView) =>
   );
 
 const chooseText =
-  "Which property do you live in? Legend leaves your home out and counts the equity in your other property.";
+  "Which property do you live in? Your rank leaves your home out and counts the equity in your other property.";
 const loanText =
-  "A mortgage isn't linked to a property. Link each mortgage to its property so Legend counts only your equity.";
+  "A mortgage isn't linked to a property. Link each mortgage to its property so your rank counts only your equity.";
 
 afterEach(() => vi.unstubAllGlobals());
 

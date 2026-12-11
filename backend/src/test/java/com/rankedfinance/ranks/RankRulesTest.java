@@ -28,4 +28,38 @@ class RankRulesTest {
         RankRules diamondCurrent = TestRankRules.withMeasure(Rank.DIAMOND, Measure.CURRENT, null);
         assertThat(diamondCurrent.measure(Rank.DIAMOND)).isEqualTo(Measure.CURRENT);
     }
+
+    @Test
+    void aSpendingMultipleBelowOneFailsToLoad() {
+        assertThatThrownBy(() -> TestRankRules.withSpendingMultiple(Rank.DIAMOND, 0))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
+    void multiplesMustRiseFromDiamondToLegend() {
+        // Shipped: 1, 5, 15, 25. Master at 1 equals Diamond; Master at 20 passes Grandmaster.
+        assertThatThrownBy(() -> TestRankRules.withSpendingMultiple(Rank.MASTER, 1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+        assertThatThrownBy(() -> TestRankRules.withSpendingMultiple(Rank.MASTER, 20))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+    }
+
+    @Test
+    void theShippedMultiplesLoad() {
+        RankRules shipped = TestRankRules.shipped();
+        assertThat(shipped.spendingMultiple(Rank.DIAMOND)).isEqualTo(1);
+        assertThat(shipped.spendingMultiple(Rank.MASTER)).isEqualTo(5);
+        assertThat(shipped.spendingMultiple(Rank.GRANDMASTER)).isEqualTo(15);
+        assertThat(shipped.spendingMultiple(Rank.LEGEND)).isEqualTo(25);
+    }
+
+    @Test
+    void aRankNotScaledToSpendingHasNoMultiple() {
+        assertThatThrownBy(() -> TestRankRules.shipped().spendingMultiple(Rank.GOLD))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("GOLD");
+    }
 }
