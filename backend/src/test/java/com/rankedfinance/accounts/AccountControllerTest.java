@@ -232,6 +232,50 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.primaryResidence").value(false));
     }
 
+    private UUID createLoan(String name) throws Exception {
+        String body =
+                send(
+                                post("/api/v1/accounts/manual"),
+                                createJson(name, "debt", "1000", "5")
+                                        .replace("}", ",\"debtType\":\"mortgage\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        return UUID.fromString(com.jayway.jsonpath.JsonPath.<String>read(body, "$.id"));
+    }
+
+    @Test
+    void secondPropertyCantLinkTheSameLoan() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        UUID b = create("House B", "property", "200000");
+        UUID loan = createLoan("Mortgage");
+        send(patch("/api/v1/accounts/" + a), "{\"linkedLoanId\":\"" + loan + "\"}")
+                .andExpect(status().isOk());
+
+        send(patch("/api/v1/accounts/" + b), "{\"linkedLoanId\":\"" + loan + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("linkedLoanId"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("This loan is already linked to House A."));
+
+        mvc.perform(get("/api/v1/accounts/" + b).with(owner))
+                .andExpect(jsonPath("$.linkedLoanId").doesNotExist());
+    }
+
+    @Test
+    void relinkingItsOwnLoanIsAllowed() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        UUID loan = createLoan("Mortgage");
+        send(patch("/api/v1/accounts/" + a), "{\"linkedLoanId\":\"" + loan + "\"}")
+                .andExpect(status().isOk());
+
+        send(patch("/api/v1/accounts/" + a), "{\"linkedLoanId\":\"" + loan + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkedLoanId").value(loan.toString()));
+    }
+
     private boolean flagged(UUID id) {
         return jdbcClient
                 .sql("select primary_residence from accounts where id = :id")

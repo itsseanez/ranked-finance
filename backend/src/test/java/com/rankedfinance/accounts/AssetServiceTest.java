@@ -375,6 +375,21 @@ class AssetServiceTest {
     }
 
     @Test
+    void newHomeCantLinkALinkedLoan() {
+        UUID loan = debt("250000");
+        home("1 Main St, Austin, TX 78701", "400000", loan);
+
+        assertThatThrownBy(() -> home("2 Oak St, Austin, TX 78701", "300000", loan))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        e -> {
+                            assertThat(e.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+                            assertThat(e.fieldErrors().get(0).message())
+                                    .isEqualTo("This loan is already linked to Home.");
+                        });
+    }
+
+    @Test
     void aLoanCanBeLinkedLaterAndOnlyToAProperty() {
         UUID loan = debt("250000");
         AccountResponse r = home("1 Main St, Austin, TX 78701", null, null);

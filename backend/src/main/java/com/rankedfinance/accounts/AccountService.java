@@ -196,13 +196,25 @@ public class AccountService {
         return respond(userId, id);
     }
 
-    /** A loan against a home must be one of the owner's open debt accounts. */
-    void requireOpenDebt(UUID userId, UUID loanId) {
+    /**
+     * A loan against a home must be one of the owner's open debt accounts, and no other property
+     * may already link it. {@code propertyId} is the property being edited (null when creating), so
+     * linking its own loan again is fine.
+     */
+    void requireLinkableLoan(UUID userId, UUID loanId, UUID propertyId) {
         Account loan = accounts.findById(userId, loanId).orElse(null);
         if (loan == null || loan.kind() != AccountKind.DEBT || loan.closedOn() != null) {
             throw ApiException.invalidField(
                     "linkedLoanId", "Choose one of your open debt accounts.");
         }
+        accounts.findPropertyLinkedTo(userId, loanId)
+                .filter(other -> !other.id().equals(propertyId))
+                .ifPresent(
+                        other -> {
+                            String name = other.name() == null ? "another property" : other.name();
+                            throw ApiException.invalidField(
+                                    "linkedLoanId", "This loan is already linked to " + name + ".");
+                        });
     }
 
     @Transactional
@@ -224,7 +236,7 @@ public class AccountService {
                 throw ApiException.invalidField(
                         "linkedLoanId", "Only a property can have a linked loan.");
             }
-            requireOpenDebt(userId, request.linkedLoanId());
+            requireLinkableLoan(userId, request.linkedLoanId(), id);
             accounts.setLinkedLoan(userId, id, request.linkedLoanId());
         }
         String name = account.name();

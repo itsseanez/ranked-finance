@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import {
   fieldErrors,
+  useAccounts,
   useUpdateAccount,
   type Account,
   type UpdateAccount,
@@ -68,6 +69,7 @@ export function EditAccountDialog({
   const [primaryResidence, setPrimaryResidence] = useState(
     account.primaryResidence ?? false,
   );
+  const [linkedLoanId, setLinkedLoanId] = useState(account.linkedLoanId ?? "");
   const [contribution, setContribution] = useState(
     plainAmount(account.monthlyContribution),
   );
@@ -83,6 +85,18 @@ export function EditAccountDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [requestError, setRequestError] = useState<string | null>(null);
   const update = useUpdateAccount();
+  const showLoanChoice = isProperty && account.closedOn == null;
+  const { data: allAccounts } = useAccounts();
+  // Open debts no other property links, plus this property's own loan.
+  const loanOptions = (Array.isArray(allAccounts) ? allAccounts : []).filter(
+    (a) =>
+      a.id === account.linkedLoanId ||
+      (a.kind === "debt" &&
+        a.closedOn == null &&
+        !allAccounts?.some(
+          (other) => other.id !== account.id && other.linkedLoanId === a.id,
+        )),
+  );
 
   /**
    * Adds the rank switches that changed to the request. Returns false after showing an error.
@@ -102,6 +116,13 @@ export function EditAccountDialog({
       primaryResidence !== (account.primaryResidence ?? false)
     ) {
       changes.primaryResidence = primaryResidence;
+    }
+    if (
+      showLoanChoice &&
+      linkedLoanId &&
+      linkedLoanId !== account.linkedLoanId
+    ) {
+      changes.linkedLoanId = linkedLoanId;
     }
     if (isInvesting) {
       const amount = contributionOf(contribution);
@@ -268,6 +289,27 @@ export function EditAccountDialog({
           checked={primaryResidence}
           onChange={setPrimaryResidence}
         />
+      )}
+      {showLoanChoice && (
+        <Field label={text.form.linkedLoan} error={errors.linkedLoanId}>
+          {(props) => (
+            <select
+              {...props}
+              className={inputClass}
+              value={linkedLoanId}
+              onChange={(e) => setLinkedLoanId(e.target.value)}
+            >
+              {!account.linkedLoanId && (
+                <option value="">{text.form.chooseLoan}</option>
+              )}
+              {loanOptions.map((loan) => (
+                <option key={loan.id} value={loan.id}>
+                  {loan.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
       )}
       {isInvesting && (
         <Field

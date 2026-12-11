@@ -71,8 +71,14 @@ export function useOpenLoans() {
   return useQuery({
     queryKey: accountsQueryKey,
     queryFn: () => apiFetch<AccountSummary[]>("/api/v1/accounts"),
+    // A loan can back only one property, so loans some account already links are left out.
     select: (accounts) =>
-      accounts.filter((a) => a.kind === "debt" && a.closedOn == null),
+      accounts.filter(
+        (a) =>
+          a.kind === "debt" &&
+          a.closedOn == null &&
+          !accounts.some((other) => other.linkedLoanId === a.id),
+      ),
   });
 }
 

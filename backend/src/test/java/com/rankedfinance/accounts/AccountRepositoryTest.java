@@ -569,4 +569,31 @@ class AccountRepositoryTest {
         assertThat(debtTypeOf(card)).isEqualTo("mortgage");
         assertThat(accounts.findById(owner, card).orElseThrow().paysInFull()).isFalse();
     }
+
+    @Test
+    void findPropertyLinkedToReturnsOnlyTheUsersProperty() {
+        UUID home = accounts.insertManual(owner, manual("Home", AccountKind.PROPERTY));
+        UUID loan = debtAccount(owner, "Loan");
+        UUID other = debtAccount(owner, "Other loan");
+        accounts.setLinkedLoan(owner, home, loan);
+
+        assertThat(accounts.findPropertyLinkedTo(owner, loan).orElseThrow().id()).isEqualTo(home);
+        assertThat(accounts.findPropertyLinkedTo(owner, other)).isEmpty();
+        assertThat(accounts.findPropertyLinkedTo(UUID.randomUUID(), loan)).isEmpty();
+    }
+
+    private UUID debtAccount(UUID userId, String name) {
+        return accounts.insertManual(
+                userId,
+                new NewManualAccount(
+                        name,
+                        null,
+                        null,
+                        AccountKind.DEBT,
+                        "USD",
+                        new BigDecimal("5.000"),
+                        null,
+                        UpdateReminder.MONTHLY,
+                        DebtType.MORTGAGE));
+    }
 }

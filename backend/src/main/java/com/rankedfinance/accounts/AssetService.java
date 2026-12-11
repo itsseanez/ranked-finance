@@ -103,7 +103,7 @@ public class AssetService {
             }
         }
         if (request.linkedLoanId() != null) {
-            accountService.requireOpenDebt(userId, request.linkedLoanId());
+            accountService.requireLinkableLoan(userId, request.linkedLoanId(), null);
         }
         PropertyEstimate estimate = null;
         if (kind == AccountKind.PROPERTY && typed == null) {

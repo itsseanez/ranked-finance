@@ -175,6 +175,16 @@ public class AccountRepository {
                 .optional();
     }
 
+    /** The property that links this loan, if any. */
+    public Optional<Account> findPropertyLinkedTo(UUID userId, UUID loanId) {
+        return jdbcClient
+                .sql(SELECT + " and a.linked_loan_id = :loanId")
+                .param("userId", userId)
+                .param("loanId", loanId)
+                .query(ROW_MAPPER)
+                .optional();
+    }
+
     public UUID insertManual(UUID userId, NewManualAccount account) {
         UUID id = UUID.randomUUID();
         jdbcClient
