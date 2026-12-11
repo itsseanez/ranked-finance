@@ -9,6 +9,7 @@ import {
   type ProgressView,
   type RankView,
   type RanksView,
+  useProjectionClock,
 } from "@/lib/ranks";
 import { card } from "@/components/styles";
 
@@ -26,6 +27,7 @@ function barPercent(rank: RankView): number | null {
 /** The full-width band: where you are on the nine ranks and what the next one asks for. */
 export function RoadToLegend({ view }: { view: RanksView }) {
   const ladder = view.ladder ?? [];
+  const { today, timeZone } = useProjectionClock();
   const currency = view.currency ?? "USD";
   const risk = view.atRisk;
   const riskRank = risk ? ladder.find((r) => r.key === risk.rank) : undefined;
@@ -39,11 +41,20 @@ export function RoadToLegend({ view }: { view: RanksView }) {
       ? text.ranks.atRiskHeadline(riskRank.name ?? "", risk.daysLeft ?? 0)
       : text.ranks.headlineFor(view);
   const bar = target ? barPercent(target) : null;
-  const detail = target ? text.ranks.requirement(target, currency) : "";
+  const requirement = target ? text.ranks.requirement(target, currency) : "";
+  const phrase = target
+    ? text.ranks.projectionPhrase(target, today, timeZone)
+    : null;
+  const detail = [requirement, phrase && text.ranks.atYourPace(phrase)]
+    .filter(Boolean)
+    .join(" ");
   const fix =
     risk && riskRank
       ? text.ranks.fix(risk, ladder, currency)
       : { text: "", links: [], hasDays: true };
+  const afterLine = after
+    ? text.ranks.projection(after, today, timeZone, ladder)
+    : null;
   const parts = target ? text.ranks.parts(target, currency) : null;
 
   return (
@@ -192,6 +203,9 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 .goal(after, currency)
                 .replace(/^./, (c) => c.toUpperCase())}
             </p>
+            {afterLine && (
+              <p className="mt-1 text-sm text-ink/70">{afterLine}</p>
+            )}
           </div>
         )}
       </div>

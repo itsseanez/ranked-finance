@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
@@ -52,6 +53,24 @@ export function useRanks() {
     queryKey: ranksQueryKey,
     queryFn: () => apiFetch<RanksView>("/api/v1/ranks"),
   });
+}
+
+/**
+ * What the projection text needs: now, and the user's stored time zone (the same signed-in user the
+ * auth feature loads, so this shares its cache entry). Falls back to the browser's zone until it loads.
+ */
+export function useProjectionClock() {
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => apiFetch<components["schemas"]["MeResponse"]>("/api/v1/me"),
+  });
+  // Fixed when the page mounts; a projection doesn't need to tick.
+  const [today] = useState(() => new Date());
+  return {
+    today,
+    timeZone:
+      me.data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
 }
 
 /** "I don't own my home": Legend then counts every property's equity. */

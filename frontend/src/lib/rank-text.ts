@@ -161,6 +161,70 @@ export function fix(
   return cause ? capital(`${goal(cause, currency)} to keep ${name}`) : "";
 }
 
+const DAY_MS = 86_400_000;
+const NEAR_DAYS = 90;
+const growthRanks = new Set(["diamond", "master", "grandmaster", "legend"]);
+
+/** The calendar date (year, month, day) of an instant in a time zone, as a UTC midnight. */
+function calendarDay(instant: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(instant);
+  const n = (type: string) =>
+    Number(parts.find((part) => part.type === type)?.value);
+  return Date.UTC(n("year"), n("month") - 1, n("day"));
+}
+
+/**
+ * When a rank is projected to be reached, as a phrase for the middle of a sentence: "around Jan 20"
+ * within 90 days, "around June 2027" beyond that. Null unless the server projected a date. "Today"
+ * is the date in the user's time zone, and the server's date is a plain calendar day, so neither
+ * moves with the browser's zone.
+ */
+export function projectionPhrase(
+  rank: RankView,
+  today: Date,
+  timeZone: string,
+): string | null {
+  if (rank.projection !== "projected" || !rank.projectedOn) return null;
+  const [y, m, d] = rank.projectedOn.split("-").map(Number);
+  const on = Date.UTC(y, m - 1, d);
+  const near = (on - calendarDay(today, timeZone)) / DAY_MS <= NEAR_DAYS;
+  const format = new Intl.DateTimeFormat(
+    undefined,
+    near
+      ? { month: "short", day: "numeric", timeZone: "UTC" }
+      : { month: "long", year: "numeric", timeZone: "UTC" },
+  );
+  return `around ${format.format(on)}`;
+}
+
+/**
+ * The projection line for a rank, starting a sentence: "Around April 2027", "Not at your current
+ * pace", or null (reached, or too little history to say). Diamond and up add the growth they assume;
+ * `ladder` supplies Legend's `annualGrowth`, which the other ranks don't carry.
+ */
+export function projectionText(
+  rank: RankView,
+  today: Date,
+  timeZone: string,
+  ladder: RankView[] = [],
+): string | null {
+  if (rank.projection === "no_pace") return "Not at your current pace";
+  const phrase = projectionPhrase(rank, today, timeZone);
+  if (!phrase) return null;
+  const sentence = capital(phrase);
+  const growth =
+    rank.params?.annualGrowth ??
+    ladder.find((r) => r.key === "legend")?.params?.annualGrowth;
+  return growthRanks.has(rank.key ?? "") && growth
+    ? `${sentence} · assumes about ${percentOf(growth)}% a year after inflation`
+    : sentence;
+}
+
 export const days = (n: number) => `${n} ${plural(n, "day", "days")}`;
 
 /**
@@ -246,4 +310,6 @@ export const rankText = {
   noHomeLabel,
   fix,
   atRiskFix,
+  projectionText,
+  projectionPhrase,
 };

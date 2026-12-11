@@ -818,6 +818,9 @@ export interface components {
             hintAccountId?: string;
             /** Format: int32 */
             graceDays?: number;
+            projection?: string;
+            /** Format: date */
+            projectedOn?: string;
         };
         RanksResponse: {
             rank?: string;

@@ -61,6 +61,9 @@ export const text = {
     parts: rankText.parts,
     requirement: rankText.requirement,
     fix: rankText.atRiskFix,
+    projection: rankText.projectionText,
+    projectionPhrase: rankText.projectionPhrase,
+    atYourPace: (phrase: string) => `${phrase} at your pace`,
   },
   page: { title: "Home" },
   netWorth: {

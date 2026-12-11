@@ -4,7 +4,12 @@ import { FixLinks } from "@/components/FixLinks";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
 import { messageFor } from "@/lib/errors";
-import { type RankView, type RanksView, useAnswerNoHome } from "@/lib/ranks";
+import {
+  type RankView,
+  type RanksView,
+  useAnswerNoHome,
+  useProjectionClock,
+} from "@/lib/ranks";
 
 /** The percent for a rank with a single target, or null (debts left, two parts, or a reason). */
 function percentOf(rank: RankView): number | null {
@@ -116,10 +121,18 @@ function State({ rank }: { rank: RankView }) {
   );
 }
 
+/** When this rank would be reached at the current pace; nothing when the server can't say. */
+function Projection({ rank, ladder }: { rank: RankView; ladder: RankView[] }) {
+  const { today, timeZone } = useProjectionClock();
+  const line = text.ladder.projection(rank, today, timeZone, ladder);
+  return line ? <p className="text-sm text-ink/70">{line}</p> : null;
+}
+
 /** The nine ranks, Legend at the top, each with its state in words. */
 export function Ladder({ view }: { view: RanksView }) {
   const currency = view.currency ?? "USD";
-  const rows = [...(view.ladder ?? [])].reverse();
+  const ladder = view.ladder ?? [];
+  const rows = [...ladder].reverse();
   return (
     <section
       aria-labelledby="rank-ladder"
@@ -155,6 +168,9 @@ export function Ladder({ view }: { view: RanksView }) {
                 <p className="text-sm text-ink/70">
                   {text.ladder.describe(rank, currency)}
                 </p>
+                {rank.state !== "reached" && (
+                  <Projection rank={rank} ladder={ladder} />
+                )}
                 {inProgress && parts && (
                   <div className="mt-2 space-y-2 text-sm">
                     <p>{parts.debt}</p>

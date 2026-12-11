@@ -117,6 +117,7 @@ export const text = {
     progressLabel: (rank: string) => `Progress toward ${rank}`,
     investedLabel: "Invested toward the share of your income",
     describe,
+    projection: rankText.projectionText,
   },
   atRisk: {
     headline: (rank: string) => `${rank} at risk`,

@@ -77,6 +77,21 @@ const loanText =
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Ladder", () => {
+  it("showsAProjectionOnlyForUnreachedRanks", () => {
+    const view: RanksView = {
+      ...heldSilver,
+      ladder: (heldSilver.ladder ?? []).map((rank) =>
+        rank.key === "silver"
+          ? { ...rank, projection: "reached" }
+          : rank.key === "gold"
+            ? { ...rank, projection: "no_pace" }
+            : rank,
+      ),
+    };
+    renderLadder(view);
+    expect(screen.getAllByText("Not at your current pace")).toHaveLength(1);
+  });
+
   it("showsTheRentalLoanHint", () => {
     renderLadder(withLegendHint("link_rental_loan", "r1"));
     expect(screen.getByText(loanText)).toBeInTheDocument();
@@ -130,11 +145,7 @@ describe("Ladder", () => {
   });
 
   it("showsNoHintWithoutOne", () => {
-    render(
-      <MemoryRouter>
-        <Ladder view={heldSilver} />
-      </MemoryRouter>,
-    );
+    renderLadder(heldSilver);
     expect(screen.queryByText(/link each mortgage/i)).toBeNull();
   });
 
@@ -148,16 +159,12 @@ describe("Ladder", () => {
         reason: "choose_emergency_fund",
       },
     };
-    render(
-      <MemoryRouter>
-        <Ladder view={view} />
-      </MemoryRouter>,
-    );
+    renderLadder(view);
     expect(screen.getByText(/9 days to recover/)).toBeInTheDocument();
   });
 
   it("showsEachStateInWords", () => {
-    render(<Ladder view={heldSilver} />);
+    renderLadder(heldSilver);
     expect(screen.getAllByText("Reached")).toHaveLength(3);
     expect(screen.getByText("82%")).toBeInTheDocument();
     expect(screen.getAllByText("Next")).toHaveLength(1);
@@ -166,7 +173,7 @@ describe("Ladder", () => {
   });
 
   it("listsLegendFirst", () => {
-    render(<Ladder view={heldSilver} />);
+    renderLadder(heldSilver);
     const names = screen.getAllByRole("heading", { level: 3 });
     expect(names[0]).toHaveTextContent("Legend");
     expect(names[8]).toHaveTextContent("Iron");
@@ -193,7 +200,7 @@ describe("Ladder", () => {
         ...(heldSilver.ladder ?? []).slice(6),
       ],
     };
-    const { container } = render(<Ladder view={view} />);
+    const { container } = renderLadder(view);
     expect(screen.getByText(/\$400 more keeps Diamond/)).toBeInTheDocument();
     expect(screen.getByText(/11 days to recover/)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/lost|failed|unrealistic/i);
@@ -214,7 +221,7 @@ describe("Ladder", () => {
         },
       },
     };
-    render(<Ladder view={view} />);
+    renderLadder(view);
     expect(
       screen.getByText(/\$400 more in your emergency fund keeps Silver/),
     ).toBeInTheDocument();
@@ -238,11 +245,7 @@ describe("Ladder", () => {
         ],
       },
     };
-    const { container } = render(
-      <MemoryRouter>
-        <Ladder view={view} />
-      </MemoryRouter>,
-    );
+    const { container } = renderLadder(view);
     expect(
       screen.getByText("Reconnect Chase within 9 days to keep Silver."),
     ).toBeInTheDocument();
