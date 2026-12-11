@@ -17,6 +17,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,6 +26,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -35,6 +38,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class RankService {
 
+    private static final Logger log = LoggerFactory.getLogger(RankService.class);
     private static final int HISTORY_LIMIT = 50;
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
@@ -69,10 +73,39 @@ public class RankService {
                 ranks.lastDays(userId, rules.longestGrace()),
                 ranks.history(userId, HISTORY_LIMIT),
                 result,
-                pace.project(userId, todayFacts, result, today),
+                projections(userId, todayFacts, result, today),
                 rules,
                 context.homeCurrency(),
                 accountViews(context));
+    }
+
+    /**
+     * Each rank's estimated date. The dates are for display only, so a failure here must never take
+     * the Ranks page down: it is logged and every rank shows "reached" if it is held today, else
+     * "unknown" (no date).
+     */
+    Map<Rank, Projection> projections(
+            UUID userId, RankFacts todayFacts, RankResult result, LocalDate today) {
+        try {
+            return pace.project(userId, todayFacts, result, today);
+        } catch (RuntimeException e) {
+            // Only the exception type and where it was thrown: a message could carry an amount.
+            StackTraceElement[] trace = e.getStackTrace();
+            log.warn(
+                    "Could not estimate rank dates ({} at {}); showing none",
+                    e.getClass().getSimpleName(),
+                    trace.length > 0 ? trace[0] : "unknown");
+            Map<Rank, OwnProjection> own = new EnumMap<>(Rank.class);
+            for (Rank rank : Rank.values()) {
+                own.put(
+                        rank,
+                        result.statuses().get(rank).met()
+                                ? OwnProjection.reached()
+                                : OwnProjection.unknown());
+            }
+            // Stacking keeps "reached" for held ranks only; the rest become unknown.
+            return RankProjection.stack(own, today);
+        }
     }
 
     /** The user's accounts by id, for naming the ones the warning says to reconnect. */

@@ -12,12 +12,17 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.stereotype.Service;
@@ -29,7 +34,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>A month's value is the balance on its last day. The pace of a measure is (last month-end minus
  * first month-end) over the months between them, from the month-ends in the window that have any
- * snapshot row; with fewer than two of those, every unreached rank is {@code unknown}.
+ * snapshot row; with fewer than two of those, every unreached rank is {@code unknown}. Only the
+ * accounts with a balance at both of those month-ends are paced (see {@link #spanning}).
  */
 @Service
 public class RankPaceService {
@@ -98,17 +104,25 @@ public class RankPaceService {
         Map<LocalDate, Map<UUID, BigDecimal>> byDay =
                 repository.balancesByDay(userId, window.from(), window.to());
 
-        List<MonthEnd> monthEnds = new ArrayList<>();
+        Map<LocalDate, CountedDay> counted = new LinkedHashMap<>();
         for (LocalDate end : window.monthEnds()) {
             CountedDay day =
                     RankFactsService.countedOn(
                             all, homeCurrency, byDay.getOrDefault(end, Map.of()), end, false);
             if (!day.balances().isEmpty()) {
-                monthEnds.add(
-                        new MonthEnd(
-                                YearMonth.from(end),
-                                RankFactsService.balances(day, residenceAnswered)));
+                counted.put(end, day);
             }
+        }
+        Set<UUID> spanning = spanning(counted.values());
+        List<MonthEnd> monthEnds = new ArrayList<>();
+        if (!spanning.isEmpty()) {
+            counted.forEach(
+                    (end, day) ->
+                            monthEnds.add(
+                                    new MonthEnd(
+                                            YearMonth.from(end),
+                                            RankFactsService.balances(
+                                                    only(day, spanning), residenceAnswered))));
         }
         CountedDay now =
                 RankFactsService.countedOn(
@@ -122,6 +136,30 @@ public class RankPaceService {
                         repository.monthlyContributions(userId),
                         RankFactsService.balances(now, residenceAnswered).growingAssets());
         return project(facts, result, history, rules, today);
+    }
+
+    /**
+     * The accounts with a balance at both the first and the last month-end. Only these are paced:
+     * an account first seen partway through the window (a loan entered by hand last month, a new
+     * savings account) would otherwise read as growth from 0. Today's numbers still count it. Empty
+     * with fewer than two month-ends, or when no account spans them, which leaves no pace at all.
+     */
+    static Set<UUID> spanning(Collection<CountedDay> monthEnds) {
+        if (monthEnds.size() < MIN_MONTH_ENDS) {
+            return Set.of();
+        }
+        List<CountedDay> days = List.copyOf(monthEnds);
+        Set<UUID> ids = new HashSet<>(days.getFirst().balances().keySet());
+        ids.retainAll(days.getLast().balances().keySet());
+        return ids;
+    }
+
+    /** The same day, keeping only the given accounts. */
+    private static CountedDay only(CountedDay day, Set<UUID> ids) {
+        Map<UUID, BigDecimal> balances = new HashMap<>(day.balances());
+        balances.keySet().retainAll(ids);
+        return new CountedDay(
+                day.accounts().stream().filter(a -> ids.contains(a.id())).toList(), balances);
     }
 
     /**
@@ -242,9 +280,10 @@ public class RankPaceService {
 
     /**
      * Moves every PROJECTED date from Platinum up that falls before {@code floor} onto it. In
-     * practice only Platinum itself lands there (its debt part already met): any rank above it with
-     * a positive month count is at least a month out, past the end of this month. Changes {@code
-     * stacked} in place.
+     * practice only Platinum lands there (its debt part already met), along with any rank above it
+     * whose own rule is already met and so takes Platinum's date: any rank above it with a positive
+     * month count is at least a month out, past the end of this month. Changes {@code stacked} in
+     * place.
      */
     static void raiseToFloor(Map<Rank, Projection> stacked, LocalDate floor) {
         for (Rank rank : Rank.values()) {
@@ -271,6 +310,11 @@ public class RankPaceService {
         if (met(result, Rank.PLATINUM)) {
             return OwnProjection.reached();
         }
+        // The debts in the way are judged afresh at each month-end, as the rank judges them. So
+        // a low-rate loan enters the total at a month-end where savings beyond Gold's target don't
+        // cover it, and leaves it where they do: a fund growing past the loan reads as paydown
+        // (an earlier date), and a fund falling below it reads as new debt (possibly no pace).
+        // Kept on purpose, pinned by aLowRateLoanLeavesPlatinumsDebtWhenSavingsCoverIt.
         BigDecimal drop =
                 pace.of(
                                 b ->

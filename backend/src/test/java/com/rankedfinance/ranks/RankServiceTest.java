@@ -644,4 +644,46 @@ class RankServiceTest {
                     .isEqualTo(rank == Rank.LEGEND ? 30 : 14);
         }
     }
+
+    /** A pace service whose estimate always fails, standing in for a bug in it. */
+    private static final class FailingPace extends RankPaceService {
+        FailingPace() {
+            super(null, null, null, null);
+        }
+
+        @Override
+        public Map<Rank, Projection> project(
+                UUID userId, RankFacts facts, RankResult result, LocalDate today) {
+            throw new IllegalStateException("estimate failed");
+        }
+    }
+
+    @Test
+    void aFailingProjectionStillBuildsThePage() {
+        RankService service = new RankService(null, null, new FailingPace(), null, null);
+        // Iron, Bronze, and Gold's own rule are met, but a 24% card keeps Silver (and so Gold) from
+        // being held.
+        RankFacts facts = aGoldPerson().debt(DebtType.CARD, "500.00", "24.000").build();
+        RankResult result = RankEvaluator.evaluate(facts, RULES);
+
+        Map<Rank, Projection> projections =
+                service.projections(UUID.randomUUID(), facts, result, LocalDate.of(2026, 12, 11));
+        RanksResponse response =
+                RankService.response(
+                        Optional.of(new State(Optional.of(Rank.BRONZE), SINCE)),
+                        List.of(),
+                        List.of(),
+                        result,
+                        projections,
+                        RULES,
+                        "USD",
+                        Map.of());
+
+        assertThat(response.ladder())
+                .extracting(RankView::projection)
+                .containsExactly(
+                        "reached", "reached", "unknown", "unknown", "unknown", "unknown", "unknown",
+                        "unknown", "unknown");
+        assertThat(response.ladder()).extracting(RankView::projectedOn).containsOnlyNulls();
+    }
 }

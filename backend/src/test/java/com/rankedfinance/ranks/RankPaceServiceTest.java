@@ -292,6 +292,104 @@ class RankPaceServiceTest {
     }
 
     @Test
+    void aDebtAddedLastMonthDoesntReadAsGrowth() {
+        emergencyFund("2026-09-30", "9000.00", "2026-11-30", "9000.00");
+        // An older 24% loan paid down 1,000.00 a month, 2,000.00 left.
+        UUID older = debt(DebtType.OTHER, "24.000", "2026-09-30", "4000.00");
+        snapshot(older, "2026-10-31", "3000.00");
+        snapshot(older, "2026-11-30", "2000.00");
+        // A 24% loan entered by hand last month. Read from 0 at the first month-end, it would make
+        // the debts look like they grew 1,500.00 a month.
+        debt(DebtType.OTHER, "24.000", "2026-11-30", "5000.00");
+
+        // 7,000.00 in the way of Silver and Platinum, falling 1,000.00 a month: seven months.
+        Map<Rank, Projection> result =
+                project(
+                        aGoldPerson()
+                                .income("20000.00")
+                                .invested("3000.00")
+                                .debt(DebtType.OTHER, "2000.00", "24.000")
+                                .debt(DebtType.OTHER, "5000.00", "24.000"),
+                        "9000.00");
+
+        assertThat(result.get(Rank.SILVER))
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(7)));
+        assertThat(result.get(Rank.PLATINUM))
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(7)));
+    }
+
+    @Test
+    void aSavingsAccountAddedLastMonthDoesntMakeGoldEarlier() {
+        // The older fund grows 1,000.00 a month.
+        emergencyFund("2026-08-31", "2000.00", "2026-09-30", "3000.00");
+        UUID fund = lastEmergencyFund;
+        snapshot(fund, "2026-10-31", "4000.00");
+        snapshot(fund, "2026-11-30", "5000.00");
+        // A savings account marked as emergency fund, first seen at the last month-end.
+        UUID savings = account(AccountKind.CASH);
+        jdbc.sql("update accounts set emergency_fund = true where id = :id")
+                .param("id", savings)
+                .update();
+        snapshot(savings, "2026-11-30", "3000.00");
+        snapshot(savings, TODAY.toString(), "3000.00");
+
+        // Gold asks for 3 x 5,000.00 = 15,000.00; 7,000.00 to go at 1,000.00 a month. Counting
+        // the new account as growth would make it 2,000.00 a month and four months.
+        Map<Rank, Projection> result =
+                project(aSilverPerson().spending("5000.00").emergencyFund("8000.00"), "5000.00");
+
+        assertThat(result.get(Rank.GOLD))
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(7)));
+    }
+
+    /**
+     * Pins the kept behaviour: Platinum's debt total is judged afresh at each month-end, so a
+     * low-rate loan leaves it at the month-end where savings beyond Gold's target first cover it.
+     * Its leaving reads as paydown.
+     */
+    @Test
+    void aLowRateLoanLeavesPlatinumsDebtWhenSavingsCoverIt() {
+        // Gold asks for 9,000.00. At Oct 31 the fund covers nothing beyond that; at Nov 30 it has
+        // 2,000.00 spare, enough to cover the 3% loan.
+        emergencyFund("2026-10-31", "9000.00", "2026-11-30", "11000.00");
+        UUID lowRate = debt(DebtType.AUTO, "3.000", "2026-10-31", "2000.00");
+        snapshot(lowRate, "2026-11-30", "2000.00");
+        // A 6% loan (over the 5% cover rate) falling 1,000.00 a month, 3,000.00 left.
+        UUID loan = debt(DebtType.AUTO, "6.000", "2026-10-31", "4000.00");
+        snapshot(loan, "2026-11-30", "3000.00");
+
+        Map<Rank, Projection> result =
+                project(
+                        aPlatinumPerson()
+                                .emergencyFund("11000.00")
+                                .debt(DebtType.AUTO, "2000.00", "3.000")
+                                .debt(DebtType.AUTO, "3000.00", "6.000"),
+                        "11000.00");
+
+        // In the way: 6,000.00 at Oct 31, 3,000.00 at Nov 30, so a 3,000.00 monthly drop and one
+        // month for today's 3,000.00. Paced on the 6% loan alone it would be three.
+        assertThat(result.get(Rank.PLATINUM))
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(1)));
+    }
+
+    @Test
+    void noAccountAtBothEndsOfTheWindowIsUnknown() {
+        // One fund seen only at Oct 31, another only at Nov 30: nothing to pace.
+        emergencyFund("2026-10-31", "500.00", "2026-10-31", "500.00");
+        UUID later = account(AccountKind.CASH);
+        jdbc.sql("update accounts set emergency_fund = true where id = :id")
+                .param("id", later)
+                .update();
+        snapshot(later, "2026-11-30", "600.00");
+
+        Map<Rank, Projection> result =
+                project(anIronPerson().emergencyFund("600.00").spending("3000.00"), "0.00");
+
+        assertThat(result.get(Rank.BRONZE))
+                .isEqualTo(new Projection(ProjectionOutcome.UNKNOWN, null));
+    }
+
+    @Test
     void aDateBeforePlatinumsInvestingFloorIsRaisedToIt() {
         LocalDate floor = LocalDate.of(2026, 12, 31);
         Map<Rank, Projection> stacked = new EnumMap<>(Rank.class);

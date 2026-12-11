@@ -181,30 +181,74 @@ class RankProjectionTest {
 
     @Test
     void reachedRanksDoNotHoldAnythingBack() {
+        // Iron to Silver are held (each met with every rank below met), so they add no date.
         Map<Rank, OwnProjection> own = allReached();
-        own.put(Rank.IRON, OwnProjection.reached());
-        own.put(Rank.BRONZE, OwnProjection.inMonths(9));
-        own.put(Rank.SILVER, OwnProjection.reached());
         own.put(Rank.GOLD, OwnProjection.inMonths(2));
 
         Map<Rank, Projection> stacked = RankProjection.stack(own, TODAY);
 
-        // A reached rank stays reached even when a lower one is not.
         assertThat(stacked.get(Rank.SILVER))
                 .isEqualTo(new Projection(ProjectionOutcome.REACHED, null));
-        // Gold still waits for Bronze (unreached and lower), but not for reached Silver.
-        assertThat(stacked.get(Rank.GOLD).projectedOn()).isEqualTo(TODAY.plusMonths(9));
+        assertThat(stacked.get(Rank.GOLD))
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(2)));
+        // Platinum's own rule is met, but it isn't held until Gold is: Gold's date.
+        assertThat(stacked.get(Rank.PLATINUM))
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(2)));
     }
 
     @Test
-    void aReachedRankStaysReachedAboveANoPaceOne() {
+    void aReachedRankStaysReachedBelowANoPaceOne() {
+        // Only ranks above a no-pace rank lose their "reached": Bronze, below it, is still held.
         Map<Rank, OwnProjection> own = allReached();
         own.put(Rank.SILVER, OwnProjection.noPace());
 
         Map<Rank, Projection> stacked = RankProjection.stack(own, TODAY);
 
-        assertThat(stacked.get(Rank.GOLD).outcome()).isEqualTo(ProjectionOutcome.REACHED);
-        assertThat(stacked.get(Rank.LEGEND).outcome()).isEqualTo(ProjectionOutcome.REACHED);
+        assertThat(stacked.get(Rank.IRON).outcome()).isEqualTo(ProjectionOutcome.REACHED);
+        assertThat(stacked.get(Rank.BRONZE).outcome()).isEqualTo(ProjectionOutcome.REACHED);
+        assertThat(stacked.get(Rank.SILVER).outcome()).isEqualTo(ProjectionOutcome.NO_PACE);
+    }
+
+    @Test
+    void anOwnMetRankAboveAnUnreachedOneIsDatedByIt() {
+        Map<Rank, OwnProjection> own = allReached();
+        own.put(Rank.SILVER, OwnProjection.inMonths(4));
+
+        Map<Rank, Projection> stacked = RankProjection.stack(own, TODAY);
+
+        LocalDate silver = TODAY.plusMonths(4);
+        assertThat(stacked.get(Rank.SILVER))
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, silver));
+        // Diamond's own rule is met today, but you'd hold it only once Silver is reached.
+        assertThat(stacked.get(Rank.DIAMOND))
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, silver));
+        assertThat(stacked.get(Rank.LEGEND))
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, silver));
+    }
+
+    @Test
+    void anOwnMetRankAboveANoPaceOneIsNoPace() {
+        Map<Rank, OwnProjection> own = allReached();
+        own.put(Rank.BRONZE, OwnProjection.unknown());
+        own.put(Rank.SILVER, OwnProjection.noPace());
+
+        Map<Rank, Projection> stacked = RankProjection.stack(own, TODAY);
+
+        assertThat(stacked.get(Rank.GOLD))
+                .isEqualTo(new Projection(ProjectionOutcome.NO_PACE, null));
+        assertThat(stacked.get(Rank.LEGEND))
+                .isEqualTo(new Projection(ProjectionOutcome.NO_PACE, null));
+    }
+
+    @Test
+    void anOwnMetRankAboveAnUnknownOneIsUnknown() {
+        Map<Rank, OwnProjection> own = allReached();
+        own.put(Rank.GOLD, OwnProjection.unknown());
+
+        Map<Rank, Projection> stacked = RankProjection.stack(own, TODAY);
+
+        assertThat(stacked.get(Rank.PLATINUM))
+                .isEqualTo(new Projection(ProjectionOutcome.UNKNOWN, null));
     }
 
     @Test

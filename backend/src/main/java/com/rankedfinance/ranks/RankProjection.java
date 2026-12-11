@@ -85,10 +85,13 @@ public final class RankProjection {
      * Applies stacking up the ladder and turns months into dates from {@code today}.
      *
      * <ul>
-     *   <li>A rank whose own estimate is REACHED stays REACHED and holds nothing back.
-     *   <li>For an unreached rank, look at it and every unreached rank below it: any NO_PACE gives
+     *   <li>A rank is REACHED only when it is held: its own estimate is REACHED and so is every
+     *       rank below it. A held rank holds nothing back.
+     *   <li>Any other rank looks at itself and every unreached rank below it: any NO_PACE gives
      *       NO_PACE; otherwise any UNKNOWN gives UNKNOWN; otherwise PROJECTED on the latest of
-     *       their dates.
+     *       their dates. A rank whose own rule is already met but sits above an unreached one adds
+     *       zero months of its own, so it takes the outcome below it: the date means when you'd
+     *       hold it.
      *   <li>A date is {@code today.plusMonths(n)}: the same day of the month, or the month's last
      *       day when it is shorter.
      *   <li>A rank missing from {@code own} counts as UNKNOWN.
@@ -102,12 +105,16 @@ public final class RankProjection {
         boolean noPaceBelow = false;
         boolean unknownBelow = false;
         LocalDate latestBelow = null;
+        boolean heldBelow = true;
         for (Rank rank : Rank.values()) {
             OwnProjection mine = own.getOrDefault(rank, OwnProjection.unknown());
             switch (mine.outcome()) {
                 case REACHED -> {
-                    result.put(rank, new Projection(ProjectionOutcome.REACHED, null));
-                    continue;
+                    if (heldBelow) {
+                        result.put(rank, new Projection(ProjectionOutcome.REACHED, null));
+                        continue;
+                    }
+                    // Met on its own, but not held: it waits for the ranks below.
                 }
                 case NO_PACE -> noPaceBelow = true;
                 case UNKNOWN -> unknownBelow = true;
@@ -118,6 +125,7 @@ public final class RankProjection {
                     }
                 }
             }
+            heldBelow = false;
             if (noPaceBelow) {
                 result.put(rank, new Projection(ProjectionOutcome.NO_PACE, null));
             } else if (unknownBelow) {

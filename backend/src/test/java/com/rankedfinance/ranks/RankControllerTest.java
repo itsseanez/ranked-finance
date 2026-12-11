@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
@@ -20,6 +21,7 @@ import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.HashSet;
@@ -41,7 +43,7 @@ import org.springframework.test.web.servlet.MockMvc;
 // what makes the 401 and the owner's id real.
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, FixedClock.class})
 class RankControllerTest {
 
     @Autowired MockMvc mvc;
@@ -51,12 +53,21 @@ class RankControllerTest {
     @Autowired AccountRepository accounts;
     @Autowired CategoryRepository categories;
     @Autowired MonthlyTotalsRepository monthlyTotals;
+    @Autowired Clock clock;
 
     UUID ownerId;
 
     @BeforeEach
     void setUp() {
         ownerId = TestOwner.create(users);
+    }
+
+    /**
+     * The owner's date from the app's clock (frozen by {@link FixedClock}), the same "today" the
+     * service uses, never the machine's date in the system zone.
+     */
+    private LocalDate today() {
+        return LocalDate.now(clock.withZone(users.timeZone(ownerId)));
     }
 
     @AfterEach
@@ -98,7 +109,7 @@ class RankControllerTest {
     @Test
     void theLowestUnmetRankAsksWhichPropertyIsHome() throws Exception {
         UUID home = property("Home");
-        accounts.upsertSnapshot(ownerId, home, LocalDate.now(), new BigDecimal("500000.00"));
+        accounts.upsertSnapshot(ownerId, home, today(), new BigDecimal("500000.00"));
 
         mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
@@ -111,7 +122,7 @@ class RankControllerTest {
     // rank from Diamond up (Diamond, with no spending history) asks the user to link the loan.
     @Test
     void theLowestUnmetRankCarriesTheLinkRentalLoanHint() throws Exception {
-        LocalDate today = LocalDate.now();
+        LocalDate today = today();
         UUID home = property("Home");
         UUID rental = property("Rental");
         UUID mortgage =
@@ -155,8 +166,8 @@ class RankControllerTest {
                                 null,
                                 null,
                                 UpdateReminder.MONTHLY));
-        accounts.upsertSnapshot(ownerId, checking, LocalDate.now(), new BigDecimal("100.00"));
-        YearMonth thisMonth = YearMonth.now();
+        accounts.upsertSnapshot(ownerId, checking, today(), new BigDecimal("100.00"));
+        YearMonth thisMonth = YearMonth.from(today());
         Set<YearMonth> months = new HashSet<>();
         for (int i = 1; i <= 3; i++) {
             YearMonth month = thisMonth.minusMonths(i);
@@ -191,7 +202,7 @@ class RankControllerTest {
         jdbc.sql("update accounts set emergency_fund = true where id = :id")
                 .param("id", fund)
                 .update();
-        YearMonth thisMonth = YearMonth.now();
+        YearMonth thisMonth = YearMonth.from(today());
         for (int i = 6; i >= 1; i--) {
             BigDecimal balance = new BigDecimal(1000 + 500 * (6 - i) + ".00");
             accounts.upsertSnapshot(
@@ -246,7 +257,7 @@ class RankControllerTest {
                         ValuationSource.MANUAL,
                         null,
                         null,
-                        LocalDate.now().minusDays(40),
+                        today().minusDays(40),
                         null));
     }
 
@@ -254,7 +265,7 @@ class RankControllerTest {
     @Test
     void theAtRiskWarningCarriesAccountsAndNoEarningDays() throws Exception {
         // Held Bronze, with the last two days showing Bronze unmet.
-        LocalDate today = LocalDate.now();
+        LocalDate today = today();
         ranks.saveState(ownerId, Optional.of(Rank.BRONZE), today.minusDays(30));
         ranks.upsertDays(
                 ownerId,
