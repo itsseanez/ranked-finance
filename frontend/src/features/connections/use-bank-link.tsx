@@ -1,0 +1,100 @@
+import { useState, type ReactNode } from "react";
+import type { PlaidLinkOnSuccessMetadata } from "react-plaid-link";
+import {
+  useCreateLinkToken,
+  useExchange,
+  type LinkedConnection,
+} from "@/features/connections/api";
+import {
+  clearLinkSession,
+  saveLinkSession,
+  toExchangeRequest,
+} from "@/features/connections/link-session";
+import { PlaidLinkOpener } from "@/features/connections/PlaidLinkOpener";
+import { ReviewLinkedAccountsDialog } from "@/features/connections/ReviewLinkedAccountsDialog";
+import { errorMessages, messageFor } from "@/lib/errors";
+
+/**
+ * The Plaid flow for a new bank: ask for a link token, open Plaid Link, trade its public token for
+ * a connection, then show the review dialog.
+ *
+ * - `start` does nothing while `busy`.
+ * - `busy` is true from the token request until the exchange finishes.
+ * - `linkOpen` is true while Plaid Link is open (a token has arrived and Link is mounted), so a
+ *   caller can close its own pop-up at that moment.
+ * - `element` holds Link and the review dialog; render it exactly once.
+ */
+export function useBankLink(): {
+  start: () => void;
+  busy: boolean;
+  linkOpen: boolean;
+  error: string | null;
+  clearError: () => void;
+  element: ReactNode;
+} {
+  const linkToken = useCreateLinkToken();
+  const exchange = useExchange();
+  const [token, setToken] = useState<string | null>(null);
+  const [linked, setLinked] = useState<LinkedConnection | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const busy = linkToken.isPending || exchange.isPending || token != null;
+
+  const start = () => {
+    if (busy) return; // Link is already on its way.
+    setError(null);
+    linkToken.mutate(
+      {},
+      {
+        onSuccess: (newToken) => {
+          saveLinkSession({ linkToken: newToken });
+          setToken(newToken);
+        },
+        onError: (e) => setError(messageFor(e)),
+      },
+    );
+  };
+
+  const finishLink = () => {
+    setToken(null);
+    clearLinkSession();
+  };
+
+  const onSuccess = (
+    publicToken: string,
+    metadata: PlaidLinkOnSuccessMetadata,
+  ) => {
+    finishLink();
+    exchange.mutate(toExchangeRequest(publicToken, metadata), {
+      onSuccess: setLinked,
+      onError: (e) => setError(messageFor(e)),
+    });
+  };
+
+  const onExit = (failed: boolean) => {
+    finishLink();
+    if (failed) setError(errorMessages.link_failed);
+  };
+
+  const element = (
+    <>
+      {token && (
+        <PlaidLinkOpener token={token} onSuccess={onSuccess} onExit={onExit} />
+      )}
+      {linked && (
+        <ReviewLinkedAccountsDialog
+          linked={linked}
+          onClose={() => setLinked(null)}
+        />
+      )}
+    </>
+  );
+
+  return {
+    start,
+    busy,
+    linkOpen: token != null,
+    error,
+    clearError: () => setError(null),
+    element,
+  };
+}

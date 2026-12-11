@@ -9,6 +9,7 @@ import type { components } from "@/lib/api-schema";
 import {
   accountsQueryKey,
   connectionsQueryKey,
+  netWorthQueryKey,
   ranksQueryKey,
 } from "@/lib/query-keys";
 
@@ -42,6 +43,7 @@ function invalidateAll(client: QueryClient) {
     client.invalidateQueries({ queryKey: connectionsQueryKey }),
     client.invalidateQueries({ queryKey: accountsQueryKey }),
     client.invalidateQueries({ queryKey: ranksQueryKey }),
+    client.invalidateQueries({ queryKey: netWorthQueryKey }),
   ]);
 }
 
