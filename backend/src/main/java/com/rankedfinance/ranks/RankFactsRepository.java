@@ -81,9 +81,9 @@ public class RankFactsRepository {
     /**
      * Money seen moving into investments for each day in [from, to] that has any: outflows
      * categorized as an investment transfer, from an account that isn't itself an investment,
-     * retirement, or HSA account (a move between those isn't new investing). Left out are those
-     * paired into an account whose entered monthly contribution counts instead: the same accounts
-     * {@link #monthlyContributions} adds up.
+     * retirement, or HSA account (a move between those isn't new investing). Entered monthly
+     * contributions ({@link #monthlyContributions}) are money outside your bank and are added on
+     * top of these, never in place of them.
      */
     public NavigableMap<LocalDate, BigDecimal> investedByDay(
             UUID userId, LocalDate from, LocalDate to) {
@@ -99,17 +99,6 @@ public class RankFactsRepository {
                           and t.category_id = (
                               select id from categories
                               where key = 'transfer.investment')
-                          and not exists (
-                              select 1
-                              from transactions p
-                              join counted_accounts pa
-                                on pa.id = p.account_id and pa.user_id = p.user_id
-                              where p.id = t.transfer_pair_id
-                                and p.user_id = t.user_id
-                                and pa.currency = u.home_currency
-                                and pa.closed_on is null
-                                and pa.kind in ('investment', 'retirement', 'hsa')
-                                and pa.monthly_contribution is not null)
                         group by t.date
                         """,
                 userId,
