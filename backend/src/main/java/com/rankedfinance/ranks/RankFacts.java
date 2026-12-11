@@ -13,7 +13,6 @@ import java.util.UUID;
  * comes from counted accounts only; nothing here is an estimate.
  *
  * @param emergencyFund counted cash accounts marked as the emergency fund
- * @param brokerage counted taxable investment balances
  * @param monthlySpending the median month from {@code SpendingMonths}; empty when there is not
  *     enough history
  * @param monthlySpendingWithoutDebtPayments the same, leaving out non-mortgage debt payments
@@ -38,7 +37,6 @@ public record RankFacts(
         boolean hasCountedAccount,
         boolean hasEmergencyFundAccount,
         BigDecimal emergencyFund,
-        BigDecimal brokerage,
         List<Debt> debts,
         Optional<BigDecimal> monthlySpending,
         Optional<BigDecimal> monthlySpendingWithoutDebtPayments,

@@ -34,7 +34,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 class RankEvaluatorTest {
 
@@ -140,15 +139,15 @@ class RankEvaluatorTest {
                 // Platinum: a covered loan must be under 5.000%.
                 row(
                         "loanJustUnderFiveCovered",
-                        aPlatinumPerson().brokerage("5000.00").debt(AUTO, "5000.00", "4.999"),
+                        aPlatinumPerson().emergencyFund("14000.00").debt(AUTO, "5000.00", "4.999"),
                         Rank.PLATINUM),
                 row(
                         "loanExactlyFive",
-                        aPlatinumPerson().brokerage("5000.00").debt(AUTO, "5000.00", "5.000"),
+                        aPlatinumPerson().emergencyFund("14000.00").debt(AUTO, "5000.00", "5.000"),
                         Rank.GOLD),
                 row(
                         "loanJustOverFive",
-                        aPlatinumPerson().brokerage("5000.00").debt(AUTO, "5000.00", "5.001"),
+                        aPlatinumPerson().emergencyFund("14000.00").debt(AUTO, "5000.00", "5.001"),
                         Rank.GOLD),
                 // Platinum: 15% of 20,000.00 invested.
                 row("investedOneCentShort", aPlatinumPerson().invested("2999.99"), Rank.GOLD),
@@ -217,7 +216,7 @@ class RankEvaluatorTest {
 
     @Test
     void progressIsReportedAboveTheQualifyingRank() {
-        RankFactsBuilder person = anIronPerson().netWorth("120000.00").brokerage("120000.00");
+        RankFactsBuilder person = anIronPerson().netWorth("120000.00");
 
         RankResult result = evaluate(person);
 
@@ -241,8 +240,8 @@ class RankEvaluatorTest {
     // ---- Bronze -----------------------------------------------------------------------------
 
     @Test
-    void brokerageNeverCountsAsEmergencyFund() {
-        RankFactsBuilder person = anIronPerson().brokerage("50000.00").netWorth("50000.00");
+    void investmentsNeverCountAsEmergencyFund() {
+        RankFactsBuilder person = anIronPerson().netWorth("50000.00");
 
         RankResult result = evaluate(person);
 
@@ -402,18 +401,12 @@ class RankEvaluatorTest {
     // ---- Platinum: debt ---------------------------------------------------------------------
 
     @Test
-    void platinumCoverUsesEmergencyFundBeyondGoldPlusBrokerage() {
-        // Beyond Gold: 13,000 - 3 x 3,000 = 4,000. With the brokerage: 12,000.
+    void platinumCoverIsTheEmergencyFundBeyondGold() {
+        // Beyond Gold: 21,000 - 3 x 3,000 = 12,000.
         RankFactsBuilder covered =
-                aPlatinumPerson()
-                        .emergencyFund("13000.00")
-                        .brokerage("8000.00")
-                        .debt(AUTO, "12000.00", "3.900");
+                aPlatinumPerson().emergencyFund("21000.00").debt(AUTO, "12000.00", "3.900");
         RankFactsBuilder oneCentShort =
-                aPlatinumPerson()
-                        .emergencyFund("13000.00")
-                        .brokerage("7999.99")
-                        .debt(AUTO, "12000.00", "3.900");
+                aPlatinumPerson().emergencyFund("20999.99").debt(AUTO, "12000.00", "3.900");
 
         assertThat(evaluate(covered).qualifying()).contains(Rank.PLATINUM);
         assertThat(status(covered, Rank.PLATINUM))
@@ -432,43 +425,81 @@ class RankEvaluatorTest {
     }
 
     @Test
-    void theCoverMustReachEveryLowRateLoanTogether() {
-        RankFactsBuilder twoLoans =
-                aPlatinumPerson()
-                        .brokerage("9999.99")
-                        .debt(AUTO, "6000.00", "3.900")
-                        .debt(STUDENT, "4000.00", "4.500");
-
-        assertThat(status(twoLoans, Rank.PLATINUM).progress())
-                .isEqualTo(new Parts(remaining(2, "10000.00"), target("3000.00", "3000.00")));
-        assertThat(status(twoLoans.brokerage("10000.00"), Rank.PLATINUM).met()).isTrue();
-    }
-
-    /** An emergency fund short of Gold adds nothing to the cover, and takes nothing away. */
-    @Test
-    void anEmergencyFundBelowGoldNeverShrinksTheCover() {
+    void brokerageNoLongerCovers() {
+        // Gold's target is 3 x 2,000 = 6,000, so 8,000 leaves 2,000 beyond it. A brokerage
+        // isn't part of the facts at all, so nothing makes up the rest of the 5,000 loan.
         RankFactsBuilder person =
                 aPlatinumPerson()
-                        .emergencyFund("1000.00")
-                        .brokerage("12000.00")
-                        .debt(AUTO, "12000.00", "3.900");
+                        .spending("2000.00")
+                        .emergencyFund("8000.00")
+                        .debt(AUTO, "5000.00", "3.000");
 
+        assertThat(status(person, Rank.PLATINUM).met()).isFalse();
+        assertThat(((Parts) status(person, Rank.PLATINUM).progress()).debt())
+                .isEqualTo(remaining(1, "5000.00"));
+    }
+
+    @Test
+    void emergencyFundBeyondGoldCovers() {
+        RankFactsBuilder person =
+                aPlatinumPerson()
+                        .spending("2000.00")
+                        .emergencyFund("11000.00")
+                        .debt(AUTO, "5000.00", "3.000");
+
+        assertThat(status(person, Rank.PLATINUM).met()).isTrue();
         assertThat(((Parts) status(person, Rank.PLATINUM).progress()).debt())
                 .isEqualTo(remaining(0, "0.00"));
     }
 
     @Test
-    void withoutSpendingHistoryTheCoverIsTheBrokerageOnly() {
+    void staleBrokerageDoesNotAffectPlatinum() {
+        RankFactsBuilder person =
+                aPlatinumPerson()
+                        .spending("2000.00")
+                        .emergencyFund("11000.00")
+                        .debt(AUTO, "5000.00", "3.000")
+                        .staleAccount(AccountKind.INVESTMENT, false);
+
+        Status platinum = status(person, Rank.PLATINUM);
+
+        assertThat(platinum.outcome()).isEqualTo(Outcome.MET);
+        assertThat(platinum.staleAccountIds()).isEmpty();
+    }
+
+    @Test
+    void theCoverMustReachEveryLowRateLoanTogether() {
+        RankFactsBuilder twoLoans =
+                aPlatinumPerson()
+                        .emergencyFund("18999.99")
+                        .debt(AUTO, "6000.00", "3.900")
+                        .debt(STUDENT, "4000.00", "4.500");
+
+        assertThat(status(twoLoans, Rank.PLATINUM).progress())
+                .isEqualTo(new Parts(remaining(2, "10000.00"), target("3000.00", "3000.00")));
+        assertThat(status(twoLoans.emergencyFund("19000.00"), Rank.PLATINUM).met()).isTrue();
+    }
+
+    /** An emergency fund short of Gold covers nothing. */
+    @Test
+    void anEmergencyFundBelowGoldCoversNothing() {
+        RankFactsBuilder person =
+                aPlatinumPerson().emergencyFund("1000.00").debt(AUTO, "12000.00", "3.900");
+
+        assertThat(((Parts) status(person, Rank.PLATINUM).progress()).debt())
+                .isEqualTo(remaining(1, "12000.00"));
+    }
+
+    @Test
+    void withoutSpendingHistoryThereIsNoCover() {
         RankFactsBuilder person =
                 aPlatinumPerson()
                         .noSpendingHistory()
                         .emergencyFund("50000.00")
                         .debt(AUTO, "5000.00", "3.900");
 
-        assertThat(((Parts) status(person.brokerage("4999.99"), Rank.PLATINUM).progress()).debt())
+        assertThat(((Parts) status(person, Rank.PLATINUM).progress()).debt())
                 .isEqualTo(remaining(1, "5000.00"));
-        assertThat(((Parts) status(person.brokerage("5000.00"), Rank.PLATINUM).progress()).debt())
-                .isEqualTo(remaining(0, "0.00"));
     }
 
     @Test
@@ -493,7 +524,7 @@ class RankEvaluatorTest {
     void fivePercentToEightBlocksPlatinumButNotSilver() {
         // Plenty of cover: the rate alone is what blocks.
         RankFactsBuilder person =
-                aPlatinumPerson().brokerage("50000.00").debt(STUDENT, "2000.00", "6.000");
+                aPlatinumPerson().emergencyFund("60000.00").debt(STUDENT, "2000.00", "6.000");
 
         RankResult result = evaluate(person);
 
@@ -512,7 +543,7 @@ class RankEvaluatorTest {
     void onlyTheDebtsInTheWayAreCounted() {
         RankFactsBuilder person =
                 aPlatinumPerson()
-                        .brokerage("50000.00")
+                        .emergencyFund("60000.00")
                         .debt(AUTO, "12000.00", "3.900")
                         .debt(STUDENT, "2000.00", "6.000");
 
@@ -523,7 +554,7 @@ class RankEvaluatorTest {
     @Test
     void aDebtWithNoAprBlocksPlatinum() {
         RankFactsBuilder person =
-                aPlatinumPerson().brokerage("50000.00").debtWithNoApr(AUTO, "2000.00");
+                aPlatinumPerson().emergencyFund("60000.00").debtWithNoApr(AUTO, "2000.00");
 
         assertThat(status(person, Rank.PLATINUM))
                 .isEqualTo(
@@ -753,8 +784,8 @@ class RankEvaluatorTest {
         }
     }
 
-    // The emergency fund and the brokerage feed Platinum only through its cover, so with no
-    // low-rate debt to cover a stale one leaves Platinum to its numbers.
+    // The emergency fund feeds Platinum only through its cover, so with no low-rate debt to cover
+    // a stale one leaves Platinum to its numbers. A brokerage never feeds it.
     @Test
     void staleBrokerageWithNoDebtLeavesPlatinumToItsNumbers() {
         RankFactsBuilder person = aPlatinumPerson().staleAccount(AccountKind.INVESTMENT, false);
@@ -773,15 +804,13 @@ class RankEvaluatorTest {
         assertThat(status(person, Rank.PLATINUM).outcome()).isEqualTo(Outcome.FAILED);
     }
 
-    @ParameterizedTest(name = "emergencyFund={0}")
-    @ValueSource(booleans = {true, false})
-    void staleCoverAccountUnverifiesPlatinumWhenALoanNeedsCover(boolean emergencyFund) {
-        AccountKind kind = emergencyFund ? AccountKind.CASH : AccountKind.INVESTMENT;
+    @Test
+    void staleEmergencyFundUnverifiesPlatinumWhenALoanNeedsCover() {
         RankFactsBuilder person =
                 aPlatinumPerson()
-                        .brokerage("10000.00")
+                        .emergencyFund("19000.00")
                         .debt(AUTO, "8000.00", "3.000")
-                        .staleAccount(kind, emergencyFund);
+                        .staleAccount(AccountKind.CASH, true);
 
         Status platinum = status(person, Rank.PLATINUM);
 

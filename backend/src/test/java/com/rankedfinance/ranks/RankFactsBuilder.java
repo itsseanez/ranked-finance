@@ -18,7 +18,6 @@ final class RankFactsBuilder {
     private boolean hasCountedAccount;
     private boolean hasEmergencyFundAccount;
     private BigDecimal emergencyFund = d("0.00");
-    private BigDecimal brokerage = d("0.00");
     private final List<RankFacts.Debt> debts = new ArrayList<>();
     private Optional<BigDecimal> monthlySpending = Optional.empty();
     private Optional<BigDecimal> monthlySpendingWithoutDebtPayments = Optional.empty();
@@ -91,7 +90,6 @@ final class RankFactsBuilder {
         builder.hasCountedAccount = facts.hasCountedAccount();
         builder.hasEmergencyFundAccount = facts.hasEmergencyFundAccount();
         builder.emergencyFund = facts.emergencyFund();
-        builder.brokerage = facts.brokerage();
         builder.debts.addAll(facts.debts());
         builder.monthlySpending = facts.monthlySpending();
         builder.monthlySpendingWithoutDebtPayments = facts.monthlySpendingWithoutDebtPayments();
@@ -122,11 +120,6 @@ final class RankFactsBuilder {
 
     RankFactsBuilder emergencyFundAccount(boolean marked) {
         this.hasEmergencyFundAccount = marked;
-        return this;
-    }
-
-    RankFactsBuilder brokerage(String amount) {
-        this.brokerage = d(amount);
         return this;
     }
 
@@ -262,7 +255,6 @@ final class RankFactsBuilder {
                 hasCountedAccount,
                 hasEmergencyFundAccount,
                 emergencyFund,
-                brokerage,
                 debts,
                 monthlySpending,
                 monthlySpendingWithoutDebtPayments,

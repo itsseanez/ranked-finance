@@ -216,7 +216,6 @@ class RankFactsServiceTest {
 
         assertThat(today.hasEmergencyFundAccount()).isTrue();
         assertThat(today.emergencyFund()).isEqualByComparingTo("1500.00");
-        assertThat(today.brokerage()).isEqualByComparingTo("50000.00");
         assertThat(today.investedAssets()).isEqualByComparingTo("60200.00");
     }
 

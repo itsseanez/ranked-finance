@@ -180,7 +180,6 @@ public class RankFactsService {
 
         boolean hasEmergencyFundAccount = false;
         BigDecimal emergencyFund = zero();
-        BigDecimal brokerage = zero();
         BigDecimal netWorth = zero();
         List<Debt> debts = new ArrayList<>();
         List<FactAccount> factAccounts = new ArrayList<>();
@@ -210,9 +209,13 @@ public class RankFactsService {
                         emergencyFund = emergencyFund.add(balance);
                     }
                 }
-                case INVESTMENT -> brokerage = brokerage.add(balance);
                 case DEBT -> debts.add(debt(account, balance));
-                case RETIREMENT, HSA, CRYPTO, PROPERTY, OTHER_ASSET -> {} // Legend and net worth
+                case INVESTMENT,
+                        RETIREMENT,
+                        HSA,
+                        CRYPTO,
+                        PROPERTY,
+                        OTHER_ASSET -> {} // Legend, net worth
             }
         }
         BigDecimal investedAssets =
@@ -228,7 +231,6 @@ public class RankFactsService {
                 !day.accounts().isEmpty(),
                 hasEmergencyFundAccount,
                 emergencyFund,
-                brokerage,
                 debts,
                 medianSpending(context, months, Set.of()),
                 medianSpending(context, months, SpendingMonths.DEBT_PAYMENT_KEYS),

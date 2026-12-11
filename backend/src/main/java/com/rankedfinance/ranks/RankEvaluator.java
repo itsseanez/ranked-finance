@@ -154,9 +154,9 @@ public final class RankEvaluator {
 
         Progress progress = new Parts(debt, invested);
 
-        // Mortgages don't count here, so a stale mortgage doesn't either. The emergency fund and
-        // the brokerage feed Platinum only as cover, so they count only when a low-rate debt
-        // needs covering.
+        // Mortgages don't count here, so a stale mortgage doesn't either. The emergency fund
+        // feeds Platinum only as cover, so it counts only when a low-rate debt needs covering.
+        // The brokerage never feeds Platinum, so a stale one doesn't matter here.
         Set<UUID> mortgages =
                 facts.debts().stream()
                         .filter(d -> d.type() == DebtType.MORTGAGE)
@@ -169,10 +169,7 @@ public final class RankEvaluator {
                         account ->
                                 (account.kind() == AccountKind.DEBT
                                                 && !mortgages.contains(account.id()))
-                                        || (coverNeeded
-                                                && (account.isEmergencyFundCash()
-                                                        || account.kind()
-                                                                == AccountKind.INVESTMENT)));
+                                        || (coverNeeded && account.isEmergencyFundCash()));
         if (!stale.isEmpty()) {
             return new Status(Outcome.UNVERIFIED, progress, RECONNECT_ACCOUNT, stale);
         }
@@ -226,15 +223,13 @@ public final class RankEvaluator {
     }
 
     /**
-     * What could pay off low-rate debt today: the emergency fund beyond Gold's target, plus the
-     * brokerage. With no spending history there is no "beyond Gold" yet, so only the brokerage.
+     * What could pay off low-rate debt today: the emergency fund beyond Gold's target. With no
+     * spending history there is no "beyond Gold" yet, so nothing.
      */
     private static BigDecimal coverPool(RankFacts facts, RankRules rules) {
-        BigDecimal beyondGold =
-                goldTarget(facts, rules)
-                        .map(target -> facts.emergencyFund().subtract(target).max(BigDecimal.ZERO))
-                        .orElse(BigDecimal.ZERO);
-        return beyondGold.add(facts.brokerage());
+        return goldTarget(facts, rules)
+                .map(target -> facts.emergencyFund().subtract(target).max(BigDecimal.ZERO))
+                .orElse(BigDecimal.ZERO);
     }
 
     private static Status netWorth(Rank rank, RankFacts facts, RankRules rules) {

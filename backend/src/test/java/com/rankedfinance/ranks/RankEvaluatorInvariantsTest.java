@@ -183,15 +183,12 @@ class RankEvaluatorInvariantsTest {
         Random random = new Random(SEED + 3);
         for (RankFacts facts : people) {
             RankFactsBuilder richer = RankFactsBuilder.from(facts);
-            // Any mix of: a bigger brokerage, more invested assets, more invested in the window.
-            int mix = 1 + random.nextInt(7);
+            // Any mix of: more invested assets, more invested in the window.
+            int mix = 1 + random.nextInt(3);
             if ((mix & 1) != 0) {
-                richer.brokerage(facts.brokerage().add(extra(random)).toPlainString());
-            }
-            if ((mix & 2) != 0) {
                 richer.investedAssets(facts.investedAssets().add(extra(random)).toPlainString());
             }
-            if ((mix & 4) != 0) {
+            if ((mix & 2) != 0) {
                 richer.invested(
                         facts.investing()
                                 .orElseThrow()
@@ -290,11 +287,6 @@ class RankEvaluatorInvariantsTest {
         }
         if (chance(random, 10)) {
             person.countedAccount(random.nextBoolean());
-        }
-        if (chance(random, 40)) {
-            BigDecimal beyondGold =
-                    person.build().emergencyFund().subtract(goldLine).max(BigDecimal.ZERO);
-            person.brokerage(money(random, 6_000_000, owed, owed.subtract(beyondGold)));
         }
         if (chance(random, 30)) {
             BigDecimal line =
