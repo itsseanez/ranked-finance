@@ -231,7 +231,7 @@ class RankPaceServiceTest {
                         aGoldPerson()
                                 .income("20000.00")
                                 .invested("1000.00")
-                                .debt(DebtType.AUTO, "3000.00", "6.000"),
+                                .debt(loan, DebtType.AUTO, "3000.00", "6.000"),
                         "9000.00");
 
         assertThat(result.get(Rank.PLATINUM))
@@ -300,7 +300,7 @@ class RankPaceServiceTest {
         snapshot(older, "2026-11-30", "2000.00");
         // A 24% loan entered by hand last month. Read from 0 at the first month-end, it would make
         // the debts look like they grew 1,500.00 a month.
-        debt(DebtType.OTHER, "24.000", "2026-11-30", "5000.00");
+        UUID newer = debt(DebtType.OTHER, "24.000", "2026-11-30", "5000.00");
 
         // 7,000.00 in the way of Silver and Platinum, falling 1,000.00 a month: seven months.
         Map<Rank, Projection> result =
@@ -308,8 +308,8 @@ class RankPaceServiceTest {
                         aGoldPerson()
                                 .income("20000.00")
                                 .invested("3000.00")
-                                .debt(DebtType.OTHER, "2000.00", "24.000")
-                                .debt(DebtType.OTHER, "5000.00", "24.000"),
+                                .debt(older, DebtType.OTHER, "2000.00", "24.000")
+                                .debt(newer, DebtType.OTHER, "5000.00", "24.000"),
                         "9000.00");
 
         assertThat(result.get(Rank.SILVER))
@@ -348,7 +348,7 @@ class RankPaceServiceTest {
      * Its leaving reads as paydown.
      */
     @Test
-    void aLowRateLoanLeavesPlatinumsDebtWhenSavingsCoverIt() {
+    void platinumIsPacedOnTheDebtsInItsWayToday() {
         // Gold asks for 9,000.00. At Oct 31 the fund covers nothing beyond that; at Nov 30 it has
         // 2,000.00 spare, enough to cover the 3% loan.
         emergencyFund("2026-10-31", "9000.00", "2026-11-30", "11000.00");
@@ -362,14 +362,15 @@ class RankPaceServiceTest {
                 project(
                         aPlatinumPerson()
                                 .emergencyFund("11000.00")
-                                .debt(DebtType.AUTO, "2000.00", "3.000")
-                                .debt(DebtType.AUTO, "3000.00", "6.000"),
+                                .debt(lowRate, DebtType.AUTO, "2000.00", "3.000")
+                                .debt(loan, DebtType.AUTO, "3000.00", "6.000"),
                         "11000.00");
 
-        // In the way: 6,000.00 at Oct 31, 3,000.00 at Nov 30, so a 3,000.00 monthly drop and one
-        // month for today's 3,000.00. Paced on the 6% loan alone it would be three.
+        // Today the 3% loan is covered, so only the 6% loan is in the way. Its pace is 1,000.00 a
+        // month, so today's 3,000.00 takes three months. (Judging each month-end afresh would let
+        // the loan's covering read as a 3,000.00 drop and say one month.)
         assertThat(result.get(Rank.PLATINUM))
-                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(1)));
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(3)));
     }
 
     @Test

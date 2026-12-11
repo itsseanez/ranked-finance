@@ -404,7 +404,7 @@ describe("projection wording", () => {
     };
     const rank = projected("diamond", "2027-06-29");
     expect(projectionText(rank, today, zone, [rank, legend])).toBe(
-      "Around June, 2027 on current pace · assumes about 5% a year after inflation",
+      "Around June, 2027 on current pace · assumes 5% a year investment return, after inflation",
     );
     expect(
       projectionText(projected("gold", "2027-06-29"), today, zone),

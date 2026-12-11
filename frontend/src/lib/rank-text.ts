@@ -239,7 +239,8 @@ export function projectionText(
 }
 
 /**
- * The growth a Diamond-to-Legend date assumes, "assumes about 5% a year after inflation", or null
+ * The growth a Diamond-to-Legend date assumes, "assumes 5% a year investment return, after
+ * inflation", or null
  * for the other ranks. `ladder` supplies Legend's `annualGrowth`, which the other ranks don't carry.
  */
 export function growthNote(
@@ -250,7 +251,7 @@ export function growthNote(
     rank.params?.annualGrowth ??
     ladder.find((r) => r.key === "legend")?.params?.annualGrowth;
   return growthRanks.has(rank.key ?? "") && growth
-    ? `assumes about ${percentOf(growth)}% a year after inflation`
+    ? `assumes ${percentOf(growth)}% a year investment return, after inflation`
     : null;
 }
 

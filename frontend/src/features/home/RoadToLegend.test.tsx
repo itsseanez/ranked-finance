@@ -155,7 +155,7 @@ describe("RoadToLegend", () => {
 
     expect(
       screen.getByText(/around June, 2027 on current pace/),
-    ).toHaveTextContent("assumes about 5% a year after inflation");
+    ).toHaveTextContent("assumes 5% a year investment return, after inflation");
   });
 
   it("noPaceSaysSo", () => {

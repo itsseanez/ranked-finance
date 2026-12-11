@@ -133,6 +133,12 @@ final class RankFactsBuilder {
         return debt(type, balance, apr, true);
     }
 
+    /** A debt with a known id, for tests that match today's debts to stored accounts. */
+    RankFactsBuilder debt(UUID id, DebtType type, String balance, String apr) {
+        debts.add(new RankFacts.Debt(id, type, d(balance), d(apr), true));
+        return this;
+    }
+
     RankFactsBuilder debtWithNoApr(DebtType type, String balance) {
         return debt(type, balance, null, true);
     }

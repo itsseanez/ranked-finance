@@ -2,6 +2,7 @@ package com.rankedfinance.ranks;
 
 import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.ranks.RankFacts.Debt;
 import com.rankedfinance.ranks.RankFacts.HabitWindow;
 import com.rankedfinance.ranks.RankFactsService.CountedDay;
 import com.rankedfinance.ranks.RankFactsService.DayBalances;
@@ -25,6 +26,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /**
@@ -313,28 +315,24 @@ public class RankPaceService {
         if (met(result, Rank.PLATINUM)) {
             return OwnProjection.reached();
         }
-        // The debts in the way are judged afresh at each month-end, as the rank judges them. So
-        // a low-rate loan enters the total at a month-end where savings beyond Gold's target don't
-        // cover it, and leaves it where they do: a fund growing past the loan reads as paydown
-        // (an earlier date), and a fund falling below it reads as new debt (possibly no pace).
-        // Kept on purpose, pinned by aLowRateLoanLeavesPlatinumsDebtWhenSavingsCoverIt.
+        // Paced on the debts in Platinum's way today, followed back through the window as a fixed
+        // set. Judging each month-end afresh would let a low-rate loan drop out of the total when
+        // savings grow to cover it (reading as paydown, too early a date) or jump back in when they
+        // dip (reading as new debt). Pinned by platinumIsPacedOnTheDebtsInItsWayToday.
+        List<Debt> inTheWayToday =
+                RankEvaluator.platinumDebt(
+                        facts.debts(), facts.emergencyFund(), facts.monthlySpending(), rules);
+        // A Set of ids, like new Set(ids) in JS, for fast "is this one of them" checks.
+        Set<UUID> ids = inTheWayToday.stream().map(Debt::id).collect(Collectors.toSet());
         BigDecimal drop =
                 pace.of(
                                 b ->
                                         RankEvaluator.total(
-                                                RankEvaluator.platinumDebt(
-                                                        b.debts(),
-                                                        b.emergencyFund(),
-                                                        facts.monthlySpending(),
-                                                        rules)))
+                                                b.debts().stream()
+                                                        .filter(d -> ids.contains(d.id()))
+                                                        .toList()))
                         .negate();
-        BigDecimal debt =
-                RankEvaluator.total(
-                        RankEvaluator.platinumDebt(
-                                facts.debts(),
-                                facts.emergencyFund(),
-                                facts.monthlySpending(),
-                                rules));
+        BigDecimal debt = RankEvaluator.total(inTheWayToday);
         OptionalInt debtMonths = RankProjection.monthsAtPace(debt.negate(), BigDecimal.ZERO, drop);
         if (debtMonths.isEmpty()) {
             return OwnProjection.noPace(); // no pace wins over unknown
