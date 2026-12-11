@@ -3,8 +3,6 @@ export const text = {
   connect: {
     button: "Connect an account",
     phoneButton: "Connect",
-    bank: "Bank (Plaid)",
-    manual: "Manual",
   },
   status: {
     connected: "Connected",
@@ -67,7 +65,7 @@ export const text = {
   oauth: {
     finishing: "Finishing your bank connection…",
     expired:
-      "This bank connection can't be resumed. Start again from Settings & accounts.",
-    back: "Back to Settings & accounts",
+      "This bank connection can't be resumed. Start again from the Accounts page.",
+    back: "Back to Accounts",
   },
 };

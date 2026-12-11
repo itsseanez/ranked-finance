@@ -132,7 +132,7 @@ export function ConnectionCard({
   const staleSince = notUpdatedSince(connection);
   const anchor = connectionAnchor(connection.id);
 
-  // The rank warning links to /settings#connection-<id>: bring this card into view and focus it,
+  // The rank warning links to /accounts#connection-<id>: bring this card into view and focus it,
   // so a keyboard or screen-reader user lands on the Reconnect button's card.
   const { hash } = useLocation();
   const sectionRef = useRef<HTMLElement>(null);

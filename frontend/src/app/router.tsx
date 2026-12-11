@@ -1,5 +1,6 @@
 import { createBrowserRouter, type RouteObject } from "react-router";
-import { SettingsAccountsPage } from "@/app/pages/SettingsAccountsPage";
+import { AccountsPage } from "@/app/pages/AccountsPage";
+import { SettingsRoute } from "@/app/pages/SettingsRoute";
 import { AppShell } from "@/app/shell/AppShell";
 import { AccountDetailPage } from "@/features/accounts/AccountDetailPage";
 import { LoginPage } from "@/features/auth/LoginPage";
@@ -25,7 +26,8 @@ export const routes: RouteObject[] = [
       { path: "plan", element: <PlanPage /> },
       { path: "money", element: <MoneyPage /> },
       { path: "ranks", element: <RanksPage /> },
-      { path: "settings", element: <SettingsAccountsPage /> },
+      { path: "accounts", element: <AccountsPage /> },
+      { path: "settings", element: <SettingsRoute /> },
       { path: "notifications", element: <NotificationsPage /> },
       // An OAuth bank returns here (PLAID_REDIRECT_URI) to finish linking.
       { path: "plaid/oauth", element: <PlaidOAuthPage /> },

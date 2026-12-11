@@ -1,34 +1,44 @@
-import { ChevronLeft } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ChevronLeft, Plus } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { AccountList } from "@/features/accounts/AccountList";
-import { AddManualAccountDialog } from "@/features/accounts/AddManualAccountDialog";
 import { useAccounts } from "@/features/accounts/api";
 import { text } from "@/features/accounts/text";
 import { useConnections } from "@/features/connections/api";
-import { ConnectBankButton } from "@/features/connections/ConnectBankButton";
 import { ConnectionCard } from "@/features/connections/ConnectionCard";
 import { ItemLimitCard } from "@/features/connections/ItemLimitCard";
 import { text as connectionText } from "@/features/connections/text";
+import { useAddAccount, type AddAccountKind } from "@/lib/add-account";
+
+const kinds: AddAccountKind[] = ["cash", "investment", "debt"];
+
+const connectButtonClass =
+  "inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-accent px-5 text-[15px] font-semibold text-white hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /**
- * Settings & accounts. It composes two features: connections (the Connect button, a card per bank
+ * Accounts. It composes two features: connections (a card per bank
  * login, the connection limit) and accounts (the rows, hand-entered cards, and their dialogs). The
  * remaining right-hand sections (appearance, about you, income, notifications) arrive in M7.
  */
-export function SettingsAccountsPage() {
-  const [adding, setAdding] = useState(false);
-  // Home's cards link here with ?add=cash|investment|debt, which opens the form on that kind.
+export function AccountsPage() {
+  const openAddAccount = useAddAccount();
+  // Old links (Home's cards used to point here) say ?add=cash|investment|debt. Open the pop-up on
+  // that kind once, then drop the param so a refresh doesn't reopen it. The ref keeps React
+  // StrictMode's second effect run from opening it twice.
   const [params, setParams] = useSearchParams();
   const requested = params.get("add");
-  const addKind =
-    requested === "cash" || requested === "investment" || requested === "debt"
-      ? requested
-      : null;
-  const closeAdd = () => {
-    setAdding(false);
-    if (requested) setParams({}, { replace: true });
-  };
+  const handled = useRef(false);
+  useEffect(() => {
+    if (requested === null) {
+      handled.current = false;
+      return;
+    }
+    if (handled.current) return;
+    handled.current = true;
+    if (kinds.includes(requested as AddAccountKind))
+      openAddAccount(requested as AddAccountKind);
+    setParams({}, { replace: true });
+  }, [requested, openAddAccount, setParams]);
   const connections = useConnections();
   const byId = new Map(
     (connections.data?.connections ?? []).map((c) => [c.id, c]),
@@ -64,14 +74,26 @@ export function SettingsAccountsPage() {
       <header className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-[28px] leading-tight font-bold min-[900px]:font-semibold">
-            <span className="min-[900px]:hidden">{text.page.phoneTitle}</span>
-            <span className="max-[899px]:hidden">{text.page.title}</span>
+            {text.page.title}
           </h1>
           <p className="mt-1 text-[15px] text-ink/70 max-[899px]:hidden">
             {text.page.subtitle}
           </p>
         </div>
-        <ConnectBankButton onManual={() => setAdding(true)} />
+        <button
+          type="button"
+          onClick={() => openAddAccount()}
+          aria-label={connectionText.connect.button}
+          className={connectButtonClass}
+        >
+          <Plus className="size-4" aria-hidden />
+          <span className="min-[900px]:hidden" aria-hidden>
+            {connectionText.connect.phoneButton}
+          </span>
+          <span className="max-[899px]:hidden" aria-hidden>
+            {connectionText.connect.button}
+          </span>
+        </button>
       </header>
       {/* Two columns only when there's a right-hand card; an empty 436px column squeezed the cards. */}
       <div
@@ -98,12 +120,6 @@ export function SettingsAccountsPage() {
           />
         )}
       </div>
-      {(adding || addKind) && (
-        <AddManualAccountDialog
-          onClose={closeAdd}
-          initialKind={addKind ?? undefined}
-        />
-      )}
     </div>
   );
 }

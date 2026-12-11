@@ -17,11 +17,11 @@ import { ReviewLinkedAccountsDialog } from "@/features/connections/ReviewLinkedA
 import { text } from "@/features/connections/text";
 import { errorMessages, messageFor } from "@/lib/errors";
 
-const SETTINGS = "/settings";
+const SETTINGS = "/accounts";
 
 /**
  * Where an OAuth bank sends the browser back (PLAID_REDIRECT_URI). It resumes the Link session
- * saved before Link opened, then finishes the same way as on the settings page.
+ * saved before Link opened, then finishes the same way as on the Accounts page.
  */
 export function PlaidOAuthPage() {
   const navigate = useNavigate();

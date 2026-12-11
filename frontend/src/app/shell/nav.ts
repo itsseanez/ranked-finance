@@ -3,6 +3,7 @@ import {
   House,
   List,
   Trophy,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -13,5 +14,6 @@ export const navItems: NavItem[] = [
   { to: "/", label: "Home", icon: House },
   { to: "/plan", label: "Plan", icon: List },
   { to: "/money", label: "Money", icon: ChartColumn },
+  { to: "/accounts", label: "Accounts", icon: Wallet },
   { to: "/ranks", label: "Ranks", icon: Trophy },
 ];
