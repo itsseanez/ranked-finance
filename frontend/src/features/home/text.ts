@@ -108,11 +108,13 @@ export const text = {
     emptyProperty:
       "Your car, home, or valuables. They count toward net worth; a rental or second home also counts toward your rank.",
     /** The link at the foot of each card, by group key. */
+    /** The add button beside each card's name: a short label, and the full one for screen readers. */
+    addShort: "Add",
     add: {
-      cash: "+ Add a cash account",
-      investments: "+ Add an investment",
-      liabilities: "+ Add a liability",
-      property: "+ Add an asset",
+      cash: "Add a cash account",
+      investments: "Add an investment",
+      liabilities: "Add a liability",
+      property: "Add an asset",
     } as Record<string, string>,
     loadFailed: "Your accounts couldn't be loaded.",
   },

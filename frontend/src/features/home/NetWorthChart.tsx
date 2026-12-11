@@ -1,5 +1,14 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- a slider and a button group that hold a chart, which <input> and <fieldset> can't */
-import { memo, useId, useMemo, useState, type KeyboardEvent } from "react";
+import {
+  memo,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
+import { pointIndexAt } from "@/features/home/chart-index";
 import {
   Line,
   LineChart,
@@ -14,7 +23,11 @@ import { text } from "@/features/home/text";
 import { formatDate, formatMoney } from "@/lib/money";
 
 const RANGES: HistoryRange[] = ["30d", "1y", "all"];
-const ACCENT = "#5B3FD6";
+/** The plot's margin inside the chart box, on every side; touch scrubbing measures from it. */
+const CHART_INSET = 8;
+/** Theme tokens, so the line and dot follow dark mode (the line lightens, the dot ring is the card). */
+const ACCENT = "var(--color-accent)";
+const CARD = "var(--color-card)";
 
 /** Every point as a table row. Memoized: scrubbing re-renders the chart, not hundreds of rows. */
 const PointsTable = memo(function PointsTable({
@@ -101,6 +114,30 @@ export function NetWorthChart({
     setPicked(Math.max(0, Math.min(last, next)));
   }
 
+  // A finger drag scrubs like the mouse does; mouse movement is handled by the chart itself.
+  // touch-pan-y leaves vertical drags to the page. A touch picks nothing until the finger moves
+  // sideways, and if the browser takes the gesture as a scroll (pointercancel) the readout goes
+  // back to what it showed before, so scrolling past the chart never leaves a stray date.
+  const beforeTouch = useRef<number | null>(null);
+  const onTouchStart = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch") beforeTouch.current = picked;
+  };
+  const onTouchCancel = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch") setPicked(beforeTouch.current);
+  };
+  const onTouchPoint = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch") return;
+    const box = event.currentTarget.getBoundingClientRect();
+    setPicked(
+      pointIndexAt(
+        event.clientX - box.left,
+        box.width,
+        points.length,
+        CHART_INSET,
+      ),
+    );
+  };
+
   return (
     <div>
       <div className="flex items-start justify-between gap-4">
@@ -131,8 +168,8 @@ export function NetWorthChart({
               }}
               className={`h-10 min-w-12 rounded-full border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 r === range
-                  ? "border-accent bg-accent text-white"
-                  : "border-line bg-card hover:bg-black/5"
+                  ? "border-accent bg-accent-fill text-white"
+                  : "border-line bg-card hover:bg-ink/5"
               }`}
             >
               {text.chart.ranges[r]}
@@ -159,12 +196,20 @@ export function NetWorthChart({
             aria-valuetext={`${formatMoney(active.value ?? "0", currency)}, ${formatDate(active.date ?? "")}`}
             onKeyDown={onKeyDown}
             onBlur={() => setPicked(null)}
-            className="mt-2 h-64 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            onPointerDown={onTouchStart}
+            onPointerMove={onTouchPoint}
+            onPointerCancel={onTouchCancel}
+            className="mt-2 h-64 touch-pan-y touch-pinch-zoom rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={chartData}
-                margin={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                margin={{
+                  top: CHART_INSET,
+                  right: CHART_INSET,
+                  bottom: CHART_INSET,
+                  left: CHART_INSET,
+                }}
                 accessibilityLayer={false}
                 onMouseMove={(state) => {
                   const i = Number(state.activeTooltipIndex);
@@ -196,7 +241,7 @@ export function NetWorthChart({
                       y={Number(active.value)}
                       r={5}
                       fill={ACCENT}
-                      stroke="#FFFFFF"
+                      stroke={CARD}
                       strokeWidth={2}
                       ifOverflow="visible"
                     />

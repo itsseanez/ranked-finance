@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { secondaryButton } from "@/components/styles";
+import { card, secondaryButton } from "@/components/styles";
 import {
   useReviewCount,
   useTransferSuggestions,
@@ -31,7 +31,7 @@ function ReviewCard({
   return (
     <section
       aria-labelledby={id}
-      className="flex h-[34rem] flex-col overflow-hidden rounded-2xl border border-line bg-card"
+      className={`${card} flex h-[34rem] flex-col overflow-hidden`}
     >
       <h3
         id={id}

@@ -1,3 +1,4 @@
+import { accentButton, card } from "@/components/styles";
 import { Link } from "react-router";
 import { FixLinks } from "@/components/FixLinks";
 import { RankMedal } from "@/components/RankMedal";
@@ -37,9 +38,6 @@ function AtRiskBanner({ view }: { view: RanksView }) {
   );
 }
 
-const actionClass =
-  "rounded text-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
-
 /** The button that tells Legend the user owns no home. Shows why it failed, if it does. */
 function NoHomeButton() {
   const answer = useAnswerNoHome();
@@ -47,7 +45,7 @@ function NoHomeButton() {
     <>
       <button
         type="button"
-        className={`${actionClass} disabled:cursor-default disabled:opacity-50`}
+        className={accentButton}
         disabled={answer.isPending}
         onClick={() => answer.mutate()}
       >
@@ -69,11 +67,11 @@ function Hint({ rank }: { rank: RankView }) {
   return (
     <div className="mt-1 text-sm">
       <p className="text-warn">{hint.text}</p>
-      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         {rank.hintAccountId && (
           <Link
             to={`/accounts?account=${rank.hintAccountId}`}
-            className={actionClass}
+            className={accentButton}
           >
             {hint.linkLabel}
           </Link>
@@ -125,7 +123,7 @@ export function Ladder({ view }: { view: RanksView }) {
   return (
     <section
       aria-labelledby="rank-ladder"
-      className="overflow-hidden rounded-2xl border border-line bg-card"
+      className={`${card} overflow-hidden`}
     >
       <h2 id="rank-ladder" className="sr-only">
         {text.ladder.heading}
@@ -149,7 +147,7 @@ export function Ladder({ view }: { view: RanksView }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-semibold">{rank.name}</h3>
                   {rank.key === view.rank && (
-                    <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-white">
+                    <span className="rounded-full bg-accent-fill px-2 py-0.5 text-xs font-semibold text-white">
                       {text.ladder.youAreHere}
                     </span>
                   )}

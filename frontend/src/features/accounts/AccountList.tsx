@@ -4,6 +4,7 @@ import { AccountCard, AccountRows } from "@/features/accounts/AccountCard";
 import { groupAccounts, useAccounts } from "@/features/accounts/api";
 import { text } from "@/features/accounts/text";
 import { messageFor } from "@/lib/errors";
+import { card } from "@/components/styles";
 
 type AccountListProps = {
   /**
@@ -25,9 +26,7 @@ export function AccountList({ connectionCard }: AccountListProps) {
   }
   if (accounts.data.length === 0) {
     return (
-      <p className="rounded-2xl border border-line bg-card p-5 text-[15px] text-ink/70">
-        {text.list.empty}
-      </p>
+      <p className={`${card} p-5 text-[15px] text-ink/70`}>{text.list.empty}</p>
     );
   }
   return (

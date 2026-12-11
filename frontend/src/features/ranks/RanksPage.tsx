@@ -3,6 +3,7 @@ import { Ladder } from "@/features/ranks/Ladder";
 import { RankHistory } from "@/features/ranks/RankHistory";
 import { text } from "@/features/ranks/text";
 import { nextRank, percentTo, useRanks, type RanksView } from "@/lib/ranks";
+import { card } from "@/components/styles";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -12,7 +13,7 @@ function Tabs() {
   return (
     <fieldset
       aria-label={text.tabs.label}
-      className="m-0 inline-flex w-fit min-w-0 gap-1 rounded-full border-0 bg-black/5 p-1"
+      className="m-0 inline-flex w-fit min-w-0 gap-1 rounded-full border-0 bg-ink/5 p-1"
     >
       <button
         type="button"
@@ -47,7 +48,7 @@ function YourRank({ view }: { view: RanksView }) {
   return (
     <section
       aria-label={text.banner.yourRank}
-      className="flex flex-wrap items-center gap-6 rounded-2xl bg-accent p-6 text-white"
+      className="flex flex-wrap items-center gap-6 rounded-2xl bg-accent-fill p-6 text-white"
     >
       <div className="flex items-center gap-4">
         <RankMedal rank={view.rank ?? null} size="lg" />
@@ -118,7 +119,7 @@ export function RanksPage() {
             <div className="flex flex-col gap-6">
               <section
                 aria-labelledby="how-ranks-work"
-                className="rounded-2xl border border-line bg-card p-6"
+                className={`${card} p-6`}
               >
                 <h2
                   id="how-ranks-work"

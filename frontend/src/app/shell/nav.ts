@@ -17,3 +17,9 @@ export const navItems: NavItem[] = [
   { to: "/accounts", label: "Accounts", icon: Wallet },
   { to: "/ranks", label: "Ranks", icon: Trophy },
 ];
+
+/** The desktop sidebar's own words. */
+export const sidebarText = {
+  collapse: "Collapse sidebar",
+  expand: "Expand sidebar",
+};

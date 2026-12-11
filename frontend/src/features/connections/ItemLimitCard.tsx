@@ -16,7 +16,7 @@ export function ItemLimitCard({
   return (
     <section
       aria-label={text.limit.usedSentence(used, limit)}
-      className="rounded-2xl bg-black/[0.04] p-5 min-[900px]:border min-[900px]:border-line min-[900px]:bg-card"
+      className="rounded-2xl bg-ink/[0.04] p-5 min-[900px]:border min-[900px]:border-line min-[900px]:bg-card"
     >
       <div className="flex items-baseline justify-between gap-4 min-[900px]:flex-col min-[900px]:items-start min-[900px]:gap-1">
         <h2 className="text-[17px] font-semibold min-[900px]:text-[13px] min-[900px]:font-medium min-[900px]:tracking-wide min-[900px]:text-ink/70 min-[900px]:uppercase">

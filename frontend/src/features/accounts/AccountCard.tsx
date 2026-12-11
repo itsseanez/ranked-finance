@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { Link } from "react-router";
 import { FormError } from "@/components/Field";
 import { KindSelect } from "@/components/KindSelect";
-import { badge, smallButton } from "@/components/styles";
+import { badge, cardFrame, smallButton } from "@/components/styles";
 import { AccountMenu, type MenuAction } from "@/features/accounts/AccountMenu";
 import {
   useReopenAccount,
@@ -145,7 +145,7 @@ function AccountRow({
               type="button"
               aria-label={text.card.enterAprFor(name)}
               onClick={() => setDialog("apr")}
-              className={`${badge} border-warn bg-card text-warn hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
+              className={`${badge} border-warn bg-card text-warn hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
             >
               <TriangleAlert className="size-3" aria-hidden />
               {text.card.enterApr}
@@ -224,7 +224,7 @@ function AccountRow({
             type="button"
             aria-label={text.card.unhideAccount(name)}
             onClick={() => setHidden(false)}
-            className="grid size-11 place-items-center rounded-xl border border-line bg-card text-ink/70 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="grid size-11 place-items-center rounded-xl border border-line bg-card text-ink/70 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <Eye className="size-4" aria-hidden />
           </button>
@@ -300,7 +300,7 @@ export function AccountCard({ group }: { group: AccountGroup }) {
   return (
     <section
       aria-label={group.title}
-      className={`rounded-2xl border border-line px-5 pt-5 pb-2 ${
+      className={`${cardFrame} px-5 pt-5 pb-2 ${
         group.accounts.every(isDimmed) ? "bg-page" : "bg-card"
       }`}
     >

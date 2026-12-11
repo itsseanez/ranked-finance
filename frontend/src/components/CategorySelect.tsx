@@ -12,6 +12,8 @@ import {
 import { createPortal } from "react-dom";
 import { categoryLook } from "@/components/category-icons";
 import type { CategoryGroup } from "@/lib/categories";
+import { useMediaQuery } from "@/lib/use-media-query";
+import { useScrollLock } from "@/lib/use-scroll-lock";
 
 const text = {
   back: "Back",
@@ -37,7 +39,7 @@ type View = { kind: "groups" } | { kind: "group"; key: string };
 const MENU_WIDTH = "min(18rem, calc(100vw - 2rem))";
 const GAP = 4;
 const item =
-  "flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-black/5 focus-visible:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
+  "flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-ink/5 focus-visible:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 
 /**
  * A category picker in two steps: the menu lists the main categories, and choosing one lists only
@@ -63,6 +65,17 @@ export function CategorySelect({
   const [position, setPosition] = useState<CSSProperties>({});
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  // Above or below the trigger, decided once per opening: switching between the main list and a
+  // shorter subcategory list must not flip the menu to the other side.
+  const opensUp = useRef<boolean | null>(null);
+  // The window width when the menu opened: only a width change (rotating, resizing a desktop
+  // window) closes it. iOS changes the height alone when its address bar or keyboard moves.
+  const openWidth = useRef(0);
+  // Phones get a bottom sheet instead of a floating menu, and the page behind it can't scroll.
+  const sheet = useMediaQuery("(max-width: 639px)");
+  useScrollLock(open && sheet);
+  const row = sheet ? `${item} min-h-12 text-base` : item;
 
   const currentGroup = categories.find((group) =>
     group.categories?.some((category) => category.key === value),
@@ -83,6 +96,8 @@ export function CategorySelect({
   };
 
   const openMenu = () => {
+    opensUp.current = null;
+    openWidth.current = window.innerWidth;
     setView({ kind: "groups" });
     setFocusKey(null);
     setOpen(true);
@@ -90,12 +105,13 @@ export function CategorySelect({
 
   // Place the menu under the trigger, or above it when there isn't room below.
   useLayoutEffect(() => {
-    if (!open || !trigger.current || !menu.current) return;
+    if (!open || sheet || !trigger.current || !menu.current) return;
     const box = trigger.current.getBoundingClientRect();
     const below = window.innerHeight - box.bottom - GAP * 2;
     const above = box.top - GAP * 2;
     const height = menu.current.scrollHeight;
-    const up = height > below && above > below;
+    const up = opensUp.current ?? (height > below && above > below);
+    opensUp.current = up;
     setPosition({
       left: Math.max(
         GAP * 4,
@@ -109,7 +125,7 @@ export function CategorySelect({
         ? { bottom: window.innerHeight - box.top + GAP }
         : { top: box.bottom + GAP }),
     });
-  }, [open, view]);
+  }, [open, view, sheet]);
 
   // Move focus into the menu whenever it opens or its view changes.
   useEffect(() => {
@@ -127,17 +143,24 @@ export function CategorySelect({
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
+      // The phone backdrop handles its own tap (below): closing on pointerdown would unmount it
+      // before the click, and iOS would deliver that click to whatever sits underneath.
+      if (backdrop.current?.contains(target)) return;
       if (!menu.current?.contains(target) && !trigger.current?.contains(target))
         setOpen(false);
     };
     const onScroll = (event: Event) => {
       // Scrolling inside the menu's own list keeps it open; the page scrolling (target: the
-      // document or window, which aren't elements in the menu) closes it.
+      // document or window, which aren't elements in the menu) closes it. A phone's sheet locks
+      // the page, so a stray scroll there (iOS's bounce) never closes it.
+      if (sheet) return;
       const target = event.target;
       if (target instanceof Node && menu.current?.contains(target)) return;
       setOpen(false);
     };
-    const onResize = () => setOpen(false);
+    const onResize = () => {
+      if (window.innerWidth !== openWidth.current) setOpen(false);
+    };
     document.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", onResize);
@@ -146,7 +169,7 @@ export function CategorySelect({
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onResize);
     };
-  }, [open]);
+  }, [open, sheet]);
 
   const choose = (categoryKey: string) => {
     close(true);
@@ -254,104 +277,149 @@ export function CategorySelect({
         onKeyDown={onTriggerKeyDown}
       >
         <span className="truncate">{current?.name ?? placeholder}</span>
-        <ChevronDown aria-hidden className="size-3.5 shrink-0 opacity-60" />
+        <ChevronDown
+          aria-hidden
+          className={`size-3.5 shrink-0 opacity-60 transition-transform duration-200 motion-reduce:transition-none ${
+            open ? "rotate-180" : ""
+          }`}
+        />
       </button>
       {open &&
         createPortal(
-          <div
-            ref={menu}
-            id={menuId}
-            role="menu"
-            tabIndex={-1}
-            aria-label={ariaLabel}
-            onKeyDown={onMenuKeyDown}
-            className="fixed z-50 overflow-y-auto rounded-xl border border-line bg-card py-1 text-ink shadow-lg"
-            style={{ width: MENU_WIDTH, ...position }}
-          >
-            {shownGroup ? (
-              <>
-                <button
-                  type="button"
-                  role="menuitem"
-                  tabIndex={-1}
-                  data-key="back"
-                  className={`${item} font-medium text-accent`}
-                  onClick={backToGroups}
-                >
-                  <ChevronLeft aria-hidden className="size-4" />
-                  {text.back}
-                </button>
+          <>
+            {/* On phones a dimmed backdrop; a tap closes without a change and refocuses the trigger. */}
+            {sheet && (
+              <div
+                ref={backdrop}
+                aria-hidden
+                data-sheet-backdrop
+                onClick={() => close(true)}
+                className="fixed inset-0 z-50 animate-fade-in bg-black/40 motion-reduce:animate-none"
+              />
+            )}
+            <div
+              ref={menu}
+              id={menuId}
+              role="menu"
+              tabIndex={-1}
+              aria-label={ariaLabel}
+              onKeyDown={onMenuKeyDown}
+              className={
+                sheet
+                  ? "fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] animate-sheet-up overflow-y-auto overscroll-contain rounded-t-2xl border-t border-line bg-card pt-2 text-ink shadow-xl motion-reduce:animate-none"
+                  : `fixed z-50 overflow-y-auto rounded-xl border border-line bg-card py-1 text-ink shadow-lg motion-reduce:animate-none ${
+                      "bottom" in position
+                        ? "origin-bottom animate-menu-up"
+                        : "origin-top animate-menu-down"
+                    }`
+              }
+              style={
+                sheet
+                  ? {
+                      paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))",
+                    }
+                  : { width: MENU_WIDTH, ...position }
+              }
+            >
+              {sheet && (
                 <div
                   aria-hidden
-                  className="px-3 pt-1 pb-1 text-xs font-semibold text-ink/60 uppercase"
-                >
-                  {shownGroup.name}
-                </div>
-                {shownGroup.categories?.map((category) => {
-                  const isCurrent = category.key === value;
-                  return (
+                  className="mx-auto mb-2 h-1 w-9 rounded-full bg-ink/20"
+                />
+              )}
+              {/* Keyed by the step, so the list cross-fades when you open a group or go back. */}
+              <div
+                key={view.kind === "group" ? view.key : "groups"}
+                className="animate-fade-in motion-reduce:animate-none"
+              >
+                {shownGroup ? (
+                  <>
                     <button
-                      key={category.key}
                       type="button"
                       role="menuitem"
                       tabIndex={-1}
-                      data-key={category.key}
-                      aria-current={isCurrent ? "true" : undefined}
-                      className={item}
-                      onClick={() => category.key && choose(category.key)}
+                      data-key="back"
+                      className={`${row} font-medium text-accent`}
+                      onClick={backToGroups}
                     >
-                      <span className="flex-1">{category.name}</span>
-                      {isCurrent && (
-                        <Check aria-hidden className="size-4 text-accent" />
-                      )}
+                      <ChevronLeft aria-hidden className="size-4" />
+                      {text.back}
                     </button>
-                  );
-                })}
-              </>
-            ) : (
-              categories.map((group) => {
-                const isCurrent = group.key === currentGroup?.key;
-                const many = (group.categories?.length ?? 0) > 1;
-                return (
-                  <button
-                    key={group.key}
-                    type="button"
-                    role="menuitem"
-                    tabIndex={-1}
-                    data-key={group.key}
-                    data-group={group.key}
-                    aria-current={isCurrent ? "true" : undefined}
-                    aria-haspopup={many ? "menu" : undefined}
-                    className={item}
-                    onClick={() => openGroup(group)}
-                  >
-                    {tile(group.key)}
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className={isCurrent ? "font-semibold" : undefined}>
-                        {group.name}
-                      </span>
-                      {/* The current subcategory, so the current group isn't marked by color
+                    <div
+                      aria-hidden
+                      className="px-3 pt-1 pb-1 text-xs font-semibold text-ink/60 uppercase"
+                    >
+                      {shownGroup.name}
+                    </div>
+                    {shownGroup.categories?.map((category) => {
+                      const isCurrent = category.key === value;
+                      return (
+                        <button
+                          key={category.key}
+                          type="button"
+                          role="menuitem"
+                          tabIndex={-1}
+                          data-key={category.key}
+                          aria-current={isCurrent ? "true" : undefined}
+                          className={row}
+                          onClick={() => category.key && choose(category.key)}
+                        >
+                          <span className="flex-1">{category.name}</span>
+                          {isCurrent && (
+                            <Check aria-hidden className="size-4 text-accent" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </>
+                ) : (
+                  categories.map((group) => {
+                    const isCurrent = group.key === currentGroup?.key;
+                    const many = (group.categories?.length ?? 0) > 1;
+                    return (
+                      <button
+                        key={group.key}
+                        type="button"
+                        role="menuitem"
+                        tabIndex={-1}
+                        data-key={group.key}
+                        data-group={group.key}
+                        aria-current={isCurrent ? "true" : undefined}
+                        aria-haspopup={many ? "menu" : undefined}
+                        className={row}
+                        onClick={() => openGroup(group)}
+                      >
+                        {tile(group.key)}
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span
+                            className={isCurrent ? "font-semibold" : undefined}
+                          >
+                            {group.name}
+                          </span>
+                          {/* The current subcategory, so the current group isn't marked by color
                           alone; aria-current already tells screen readers. */}
-                      {isCurrent && many && current?.name && (
-                        <span aria-hidden className="text-xs text-ink/70">
-                          {current.name}
+                          {isCurrent && many && current?.name && (
+                            <span aria-hidden className="text-xs text-ink/70">
+                              {current.name}
+                            </span>
+                          )}
                         </span>
-                      )}
-                    </span>
-                    {isCurrent && !many && (
-                      <Check aria-hidden className="size-4 text-accent" />
-                    )}
-                    {many && (
-                      <ChevronRight
-                        aria-hidden
-                        className={`size-4 ${isCurrent ? "text-accent" : "opacity-50"}`}
-                      />
-                    )}
-                  </button>
-                );
-              })
-            )}
-          </div>,
+                        {isCurrent && !many && (
+                          <Check aria-hidden className="size-4 text-accent" />
+                        )}
+                        {many && (
+                          <ChevronRight
+                            aria-hidden
+                            className={`size-4 ${isCurrent ? "text-accent" : "opacity-50"}`}
+                          />
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </>,
           document.body,
         )}
     </>

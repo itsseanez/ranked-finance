@@ -28,7 +28,13 @@ export function AppShell() {
               onAskToggle={() => setAskOpen((open) => !open)}
             />
           )}
-          <main className={isDesktop ? "px-8 pb-8" : "p-4"}>
+          <main
+            className={
+              isDesktop
+                ? "px-8 pb-8"
+                : "py-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]"
+            }
+          >
             <Outlet />
           </main>
         </div>

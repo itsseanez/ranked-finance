@@ -10,6 +10,7 @@ import {
   type RankView,
   type RanksView,
 } from "@/lib/ranks";
+import { card } from "@/components/styles";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -46,10 +47,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
   const parts = target ? text.ranks.parts(target, currency) : null;
 
   return (
-    <section
-      aria-labelledby="road-to-legend"
-      className="rounded-2xl border border-line bg-card p-6"
-    >
+    <section aria-labelledby="road-to-legend" className={`${card} p-6`}>
       <div className="flex items-start justify-between gap-4">
         <p className="text-xs font-semibold tracking-wider text-accent">
           {text.ranks.eyebrow}

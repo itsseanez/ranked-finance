@@ -1,8 +1,8 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { Link } from "react-router";
 import { useAddAccount, type AddAccountKind } from "@/lib/add-account";
-import { textLink } from "@/components/styles";
+import { accentButton, card, cardDashed } from "@/components/styles";
 import { type NetWorthAccount, type NetWorthGroup } from "@/features/home/api";
 import { text } from "@/features/home/text";
 import { formatMoney } from "@/lib/money";
@@ -52,7 +52,7 @@ function AccountRow({ account }: { account: NetWorthAccount }) {
     <li className="border-t border-line first:border-t-0">
       <Link
         to={`/accounts/${account.id}`}
-        className="flex items-center gap-3 px-4 py-3 hover:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        className="flex items-center gap-3 px-4 py-3 hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
         <InstitutionMark
           connectionId={account.connectionId}
@@ -106,24 +106,39 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
   const isProperty = key === "property";
   const name = text.groups[key] ?? key;
   const total = group.total ?? "0";
+  const onAdd = isProperty
+    ? onAddAsset
+    : () => openAddAccount(addKinds[key] ?? "cash");
+  const addButton = onAdd && (
+    <button
+      type="button"
+      onClick={onAdd}
+      aria-label={text.card.add[key]}
+      className={accentButton}
+    >
+      <Plus className="size-3.5" aria-hidden />
+      {text.card.addShort}
+    </button>
+  );
 
   return (
     <section
       aria-label={name}
-      className={`flex h-72 flex-col overflow-hidden rounded-2xl bg-card ${
-        empty && isProperty
-          ? "border border-dashed border-ink/40"
-          : "border border-line"
+      className={`flex h-72 flex-col overflow-hidden ${
+        empty && isProperty ? cardDashed : card
       }`}
     >
       <div className="flex items-start justify-between gap-2 border-b border-line px-4 py-3">
-        {/* The count always sits on its own line under the name, whatever the card's width. */}
-        <h2 className="text-sm font-semibold">
-          {name}
-          <span className="block text-xs font-normal text-ink/70">
-            {text.card.count(group.accountCount ?? accounts.length, key)}
-          </span>
-        </h2>
+        {/* The add button sits to the right of the name and count, centered on the two lines. */}
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold">{name}</h2>
+            <p className="text-xs text-ink/70">
+              {text.card.count(group.accountCount ?? accounts.length, key)}
+            </p>
+          </div>
+          {addButton}
+        </div>
         <span
           className={`text-lg font-semibold tabular-nums ${
             empty ? "text-ink/70" : ""
@@ -144,24 +159,6 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
           ))}
         </ul>
       )}
-      {/* Every card ends with its own way to add to it: a text link that darkens on hover. */}
-      <div className="shrink-0 border-t border-line px-4 py-3">
-        {isProperty ? (
-          onAddAsset && (
-            <button type="button" onClick={onAddAsset} className={textLink}>
-              {text.card.add[key]}
-            </button>
-          )
-        ) : (
-          <button
-            type="button"
-            onClick={() => openAddAccount(addKinds[key] ?? "cash")}
-            className={textLink}
-          >
-            {text.card.add[key]}
-          </button>
-        )}
-      </div>
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useScrollLock } from "@/lib/use-scroll-lock";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -16,6 +17,7 @@ type ModalProps = {
  * focus goes back to whatever opened it.
  */
 export function Modal({ title, onClose, children, wide = false }: ModalProps) {
+  useScrollLock(true);
   const titleId = useId();
   const panel = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
@@ -60,9 +62,11 @@ export function Modal({ title, onClose, children, wide = false }: ModalProps) {
   }, []);
 
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center p-4">
+    // Phones (below 640px): a bottom sheet that rises from the screen's edge, with its own scroll
+    // and room above the home indicator. Wider screens: a centered dialog that fades and scales in.
+    <div className="fixed inset-0 z-30 grid items-end sm:place-items-center sm:p-4">
       <div
-        className="absolute inset-0 bg-black/40"
+        className="absolute inset-0 animate-fade-in bg-black/40 motion-reduce:animate-none"
         aria-hidden
         onClick={onClose}
       />
@@ -72,8 +76,12 @@ export function Modal({ title, onClose, children, wide = false }: ModalProps) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative max-h-full w-full ${wide ? "max-w-[600px]" : "max-w-[440px]"} overflow-y-auto rounded-2xl border border-line bg-card p-6 text-ink shadow-xl focus:outline-none`}
+        className={`relative max-h-[85dvh] w-full overflow-y-auto overscroll-contain motion-safe:animate-sheet-up rounded-t-2xl border-t border-line bg-card px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink shadow-xl focus:outline-none sm:max-h-full sm:origin-center sm:motion-safe:animate-menu-down sm:rounded-2xl sm:border sm:pt-6 sm:pb-6 ${wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]"}`}
       >
+        <div
+          aria-hidden
+          className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink/20 sm:hidden"
+        />
         <h2 id={titleId} className="text-lg font-semibold">
           {title}
         </h2>

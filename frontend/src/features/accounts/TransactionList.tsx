@@ -1,7 +1,7 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TransactionMark } from "@/components/TransactionMark";
-import { badge } from "@/components/styles";
+import { badge, card } from "@/components/styles";
 import {
   useAccountTransactions,
   type MonthFlow,
@@ -38,7 +38,7 @@ function MonthHeading({
   const t = text.transactions.monthFlow;
   return (
     <div className={first ? "" : "pt-5"}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-t-2xl border border-line bg-black/[0.03] px-5 py-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-t-2xl border border-line bg-ink/[0.03] px-5 py-4">
         <h2 className="text-base font-semibold">{formatMonth(month)}</h2>
         {flow && (
           <p className="text-sm text-ink/70">
@@ -190,7 +190,7 @@ export function TransactionList({
   }
   if (items.length === 0) {
     return (
-      <p className="rounded-2xl border border-line bg-card px-5 py-4 text-[15px] text-ink/70">
+      <p className={`${card} px-5 py-4 text-[15px] text-ink/70`}>
         {q ? text.transactions.noMatches(q) : text.transactions.empty}
       </p>
     );

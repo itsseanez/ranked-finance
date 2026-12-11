@@ -29,10 +29,12 @@ export const rankOrder = [
 /**
  * One medal color per rank. Each is at least 3:1 against the white card (WCAG non-text contrast),
  * so the ring and the white star both stay visible. The name is always shown beside the medal.
- * Silver and Gold are a shade darker than the usual grey and yellow for that reason.
+ * Silver and Gold are a shade darker than the usual grey and yellow for that reason. Iron and
+ * Legend come from theme tokens (styles/theme.css): Iron lightens in dark mode, and Legend is the
+ * page's ink, so it flips from black to near-white with its star flipping the other way.
  */
 export const rankColors: Record<string, string> = {
-  iron: "#57534E",
+  iron: "var(--color-medal-iron)",
   bronze: "#B45309",
   silver: "#7B8494",
   gold: "#B7791F",
@@ -42,7 +44,7 @@ export const rankColors: Record<string, string> = {
   diamond: "#0E7490",
   master: "#BE185D",
   grandmaster: "#4F6BB5",
-  legend: "#0A0A0A",
+  legend: "var(--color-ink)",
 };
 
 export function useRanks() {

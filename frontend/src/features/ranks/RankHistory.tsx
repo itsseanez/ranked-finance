@@ -2,16 +2,14 @@ import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
 import { formatDate } from "@/lib/money";
 import type { RanksView } from "@/lib/ranks";
+import { card } from "@/components/styles";
 
 /** Every rank change, newest first. A drop is written plainly, beside the rise it follows. */
 export function RankHistory({ view }: { view: RanksView }) {
   const ladder = view.ladder ?? [];
   const entries = view.history ?? [];
   return (
-    <section
-      aria-labelledby="rank-history"
-      className="rounded-2xl border border-line bg-card p-6"
-    >
+    <section aria-labelledby="rank-history" className={`${card} p-6`}>
       <h2
         id="rank-history"
         className="text-xs font-semibold tracking-wider text-ink/70 uppercase"

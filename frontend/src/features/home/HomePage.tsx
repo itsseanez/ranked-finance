@@ -14,6 +14,7 @@ import { NetWorthHeader } from "@/features/home/NetWorthHeader";
 import { text } from "@/features/home/text";
 import { messageFor } from "@/lib/errors";
 import { useRanks } from "@/lib/ranks";
+import { card } from "@/components/styles";
 
 export function HomePage() {
   const [addingAsset, setAddingAsset] = useState(false);
@@ -25,7 +26,7 @@ export function HomePage() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="sr-only">{text.page.title}</h1>
-      <section className="rounded-2xl border border-line bg-card p-6">
+      <section className={`${card} p-6`}>
         {netWorth.isPending ? (
           <p className="text-sm text-ink/70">{text.netWorth.loading}</p>
         ) : netWorth.isError ? (
@@ -53,17 +54,21 @@ export function HomePage() {
           />
         ) : null}
       </section>
-      {/* Four across only when each card is wide enough for a name, a bank and a balance. */}
+      {/* Four across only when each card gets about 342px, enough for a name, a bank and a
+          balance. A container query measures the space the cards actually have, so collapsing
+          the sidebar can bring all four onto one row. */}
       {netWorth.data && (
-        <div className="grid gap-4 md:grid-cols-2 min-[1700px]:grid-cols-4">
-          {(netWorth.data.groups ?? []).map((group) => (
-            <AccountGroupCard
-              key={group.key}
-              group={group}
-              currency={netWorth.data.currency ?? "USD"}
-              onAddAsset={() => setAddingAsset(true)}
-            />
-          ))}
+        <div className="@container">
+          <div className="grid gap-4 @min-[700px]:grid-cols-2 @min-[1416px]:grid-cols-4">
+            {(netWorth.data.groups ?? []).map((group) => (
+              <AccountGroupCard
+                key={group.key}
+                group={group}
+                currency={netWorth.data.currency ?? "USD"}
+                onAddAsset={() => setAddingAsset(true)}
+              />
+            ))}
+          </div>
         </div>
       )}
       {ranks.isError ? (

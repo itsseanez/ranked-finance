@@ -10,14 +10,6 @@ export const text = {
     phoneConnect: "Connect",
     back: "Home",
   },
-  health: {
-    none: "No accounts yet",
-    upToDate: (n: number) => `${n} up to date`,
-    // "1 needs attention", "2 need attention" (English plural rules, like the rest of this file).
-    needAttention: (m: number) =>
-      `${m} ${new Intl.PluralRules("en-US").select(m) === "one" ? "needs" : "need"} attention`,
-    separator: " · ",
-  },
   list: {
     loading: "Loading accounts…",
     empty:

@@ -3,7 +3,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { FormError } from "@/components/Field";
 import { Menu } from "@/components/Menu";
-import { badge, primaryButton, secondaryButton } from "@/components/styles";
+import {
+  badge,
+  card,
+  primaryButton,
+  secondaryButton,
+} from "@/components/styles";
 import {
   useCreateLinkToken,
   useReconnected,
@@ -202,7 +207,7 @@ export function ConnectionCard({
       id={anchor}
       tabIndex={-1}
       aria-label={name}
-      className="scroll-mt-4 rounded-2xl border border-line bg-card px-5 pt-5 pb-2 focus:outline-2 focus:outline-offset-2 focus:outline-accent"
+      className={`${card} scroll-mt-4 px-5 pt-5 pb-2 focus:outline-2 focus:outline-offset-2 focus:outline-accent`}
     >
       <div className="flex flex-wrap items-start gap-3">
         <InstitutionMark connectionId={connection.id} name={name} />

@@ -1,19 +1,80 @@
+import { ChevronsLeft } from "lucide-react";
+import { useState } from "react";
 import { NavLink } from "react-router";
-import { navItems } from "@/app/shell/nav";
-import { HealthLine } from "@/features/accounts/HealthLine";
-import { ReviewCount } from "@/features/money/ReviewCount";
+import { navItems, sidebarText } from "@/app/shell/nav";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { Wordmark } from "@/components/Wordmark";
+
+/** Remembered per browser; a convenience, so a blocked or empty storage just means "expanded". */
+const STORAGE_KEY = "sidebar-collapsed";
+
+function readCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveCollapsed(value: boolean) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, String(value));
+  } catch {
+    // Storage can be blocked (private windows); the sidebar still works for this visit.
+  }
+}
 
 /**
- * Desktop navigation (≥900px), 220px wide. The column runs the full height of the page, so its
- * background and border never end partway down a long page; its contents stay pinned to the
- * window as the page scrolls.
+ * Desktop navigation (≥900px): 220px wide, or 72px of icons when collapsed. The column runs the
+ * full height of the page, so its background and border never end partway down a long page; its
+ * contents stay pinned to the window as the page scrolls. Collapsed, the labels stay in the page
+ * for screen readers and show as tooltips.
  */
 export function Sidebar() {
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const toggle = () => {
+    setCollapsed((was) => {
+      saveCollapsed(!was);
+      return !was;
+    });
+  };
+  const hidden = collapsed ? "sr-only" : "";
+
   return (
-    <aside className="w-[220px] shrink-0 border-r border-line bg-card">
-      <div className="sticky top-0 flex h-screen flex-col">
-        <div className="px-7 pt-6 pb-5 text-[15px] font-semibold">
-          Ranked Finance
+    <aside
+      className={`shrink-0 border-r border-line bg-card transition-[width] duration-200 ease-out motion-reduce:transition-none ${
+        collapsed ? "w-[72px]" : "w-[220px]"
+      }`}
+    >
+      {/* Clipping lives here, not on the aside: overflow on an ancestor would make that ancestor
+          the scroll container and stop this column sticking to the window. */}
+      <div className="sticky top-0 flex h-screen flex-col overflow-hidden">
+        {/* The toggle sits top-left, lined up with the nav icons, so it stays put while the width
+            animates; the name beside it fades out rather than leaving, so nothing below moves. */}
+        <div className="flex items-center gap-1 px-4 pt-4 pb-3">
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label={collapsed ? sidebarText.expand : sidebarText.collapse}
+            aria-expanded={!collapsed}
+            title={collapsed ? sidebarText.expand : sidebarText.collapse}
+            className="flex h-11 shrink-0 items-center rounded-[10px] px-[11px] text-ink/70 hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <ChevronsLeft
+              aria-hidden
+              className={`size-[18px] transition-transform duration-200 motion-reduce:transition-none ${
+                collapsed ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+          <span
+            aria-hidden={collapsed}
+            className={`transition-opacity duration-200 motion-reduce:transition-none ${
+              collapsed ? "opacity-0" : ""
+            }`}
+          >
+            <Wordmark className="text-[17px]" />
+          </span>
         </div>
         <nav aria-label="Main" className="flex flex-col gap-1 px-4">
           {navItems.map(({ to, label, icon: Icon }) => (
@@ -21,22 +82,23 @@ export function Sidebar() {
               key={to}
               to={to}
               end={to === "/"}
+              title={collapsed ? label : undefined}
               className={({ isActive }) =>
-                `flex h-11 items-center gap-3 rounded-[10px] px-3 text-[15px] ${
+                `flex h-11 items-center gap-3 rounded-[10px] px-[11px] text-[15px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   isActive
                     ? "bg-accent-tint font-semibold text-accent"
-                    : "hover:bg-black/5"
+                    : "hover:bg-ink/5"
                 }`
               }
             >
-              <Icon className="size-[18px]" aria-hidden />
-              {label}
+              <Icon className="size-[18px] shrink-0" aria-hidden />
+              <span className={hidden}>{label}</span>
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto flex flex-col gap-1 px-7 pb-6 text-xs text-ink/70">
-          <HealthLine className="flex items-start gap-2" dotClassName="mt-1" />
-          <ReviewCount className="ml-4 rounded font-medium text-accent underline hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
+        {/* Light / Dark / Match system at the foot; collapsed, one button lined up with the icons. */}
+        <div className="mt-auto px-4 pb-6">
+          <ThemeToggle compact={collapsed} />
         </div>
       </div>
     </aside>

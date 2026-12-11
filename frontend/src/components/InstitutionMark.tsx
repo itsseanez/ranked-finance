@@ -40,7 +40,7 @@ export function InstitutionMark({
     );
   }
   return (
-    <span className={`${box} bg-black/5 font-semibold`} aria-hidden>
+    <span className={`${box} bg-ink/5 font-semibold`} aria-hidden>
       {name.trim().charAt(0).toUpperCase()}
     </span>
   );

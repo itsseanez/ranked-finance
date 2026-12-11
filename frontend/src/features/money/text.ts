@@ -1,4 +1,4 @@
-/** Every piece of UI text for the Money page and the review count. */
+/** Every piece of UI text for the Money page. */
 export const text = {
   page: { title: "Money" },
   review: {
@@ -6,7 +6,6 @@ export const text = {
     loading: "Loading…",
     categoriesFailed: "The categories couldn't be loaded. Reload the page.",
     empty: "Nothing to review",
-    count: (n: number) => `${n} to review`,
   },
   uncategorized: {
     title: "Uncategorized",
