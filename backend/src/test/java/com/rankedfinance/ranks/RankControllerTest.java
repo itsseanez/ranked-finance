@@ -16,11 +16,16 @@ import com.rankedfinance.accounts.NewAsset;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.accounts.ValuationSource;
+import com.rankedfinance.categories.CategoryRepository;
+import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +49,8 @@ class RankControllerTest {
     @Autowired UserRepository users;
     @Autowired RankRepository ranks;
     @Autowired AccountRepository accounts;
+    @Autowired CategoryRepository categories;
+    @Autowired MonthlyTotalsRepository monthlyTotals;
 
     UUID ownerId;
 
@@ -86,23 +93,24 @@ class RankControllerTest {
                 .andExpect(jsonPath("$.ladder[8].hintAccountId").value((Object) null));
     }
 
-    // One property and no residence answer: Legend asks which property is home and names it.
+    // One property and no residence answer: the lowest rank from Diamond up that isn't met asks
+    // which property is home and names it. With no spending history that is Diamond (unverified).
     @Test
-    void legendAsksWhichPropertyIsHome() throws Exception {
+    void theLowestUnmetRankAsksWhichPropertyIsHome() throws Exception {
         UUID home = property("Home");
         accounts.upsertSnapshot(ownerId, home, LocalDate.now(), new BigDecimal("500000.00"));
 
         mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.ladder[8].hint").value("choose_primary_residence"))
-                .andExpect(jsonPath("$.ladder[8].hintAccountId").value(home.toString()))
-                .andExpect(jsonPath("$.ladder[7].hintAccountId").value((Object) null));
+                .andExpect(jsonPath("$.ladder[5].hint").value("choose_primary_residence"))
+                .andExpect(jsonPath("$.ladder[5].hintAccountId").value(home.toString()))
+                .andExpect(jsonPath("$.ladder[8].hintAccountId").value((Object) null));
     }
 
-    // A flagged home, a rental with no loan, and a mortgage linked to nothing: Legend asks the
-    // user to link the rental's loan.
+    // A flagged home, a rental with no loan, and a mortgage linked to nothing: the lowest unmet
+    // rank from Diamond up (Diamond, with no spending history) asks the user to link the loan.
     @Test
-    void legendCarriesTheLinkRentalLoanHint() throws Exception {
+    void theLowestUnmetRankCarriesTheLinkRentalLoanHint() throws Exception {
         LocalDate today = LocalDate.now();
         UUID home = property("Home");
         UUID rental = property("Rental");
@@ -126,9 +134,60 @@ class RankControllerTest {
 
         mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.ladder[8].hint").value("link_rental_loan"))
-                .andExpect(jsonPath("$.ladder[8].hintAccountId").value(rental.toString()))
-                .andExpect(jsonPath("$.ladder[7].hint").value((Object) null));
+                .andExpect(jsonPath("$.ladder[5].hint").value("link_rental_loan"))
+                .andExpect(jsonPath("$.ladder[5].hintAccountId").value(rental.toString()))
+                .andExpect(jsonPath("$.ladder[8].hint").value((Object) null));
+    }
+
+    // Diamond asks for a year of spending: 2,000.00 a month in each of the last three complete
+    // months makes the target 24,000.00, shown next to the multiple.
+    @Test
+    void diamondParamsCarryTheMultipleAndTarget() throws Exception {
+        UUID checking =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Checking",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+        accounts.upsertSnapshot(ownerId, checking, LocalDate.now(), new BigDecimal("100.00"));
+        YearMonth thisMonth = YearMonth.now();
+        Set<YearMonth> months = new HashSet<>();
+        for (int i = 1; i <= 3; i++) {
+            YearMonth month = thisMonth.minusMonths(i);
+            spend(checking, month.atDay(1), "-2000.00");
+            months.add(month);
+        }
+        monthlyTotals.recompute(ownerId, months);
+
+        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ladder[5].key").value("diamond"))
+                .andExpect(jsonPath("$.ladder[5].params.spendingMultiple").value("1"))
+                .andExpect(jsonPath("$.ladder[5].params.target").value("24000.00"));
+    }
+
+    private void spend(UUID accountId, LocalDate date, String amount) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                          date, amount, currency, pending, description, category_id)
+                        values (:id, :u, :a, :p, :date, :amount, 'USD', false, 'x', :c)
+                        """)
+                .param("id", id)
+                .param("u", ownerId)
+                .param("a", accountId)
+                .param("p", id.toString())
+                .param("date", date)
+                .param("amount", new BigDecimal(amount))
+                .param("c", categories.findByKey("food.groceries").orElseThrow().id())
+                .update();
     }
 
     private UUID property(String name) {

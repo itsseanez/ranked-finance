@@ -147,13 +147,13 @@ public class RankService {
     }
 
     /**
-     * The definition's numbers, plus the computed target for the two ranks whose target depends on
-     * the user's spending (Gold and Legend), once that spending is known.
+     * The definition's numbers, plus the computed target for the ranks whose target depends on the
+     * user's spending (Gold, and Diamond to Legend), once that spending is known.
      */
     private static Map<String, String> params(Rank rank, Status status, RankRules rules) {
         // A LinkedHashMap keeps insertion order, like a plain JS object does.
         Map<String, String> params = new LinkedHashMap<>(rules.params(rank));
-        if ((rank == Rank.GOLD || rank == Rank.LEGEND)
+        if ((rank == Rank.GOLD || RankRules.SCALED_TO_SPENDING.contains(rank))
                 && status.progress() instanceof Target target) {
             params.put("target", money(target.target()));
         }

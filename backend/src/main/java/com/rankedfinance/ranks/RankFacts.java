@@ -19,11 +19,11 @@ import java.util.UUID;
  * @param accounts every counted account that day, with or without a balance
  * @param investing income and money invested over Platinum's window; empty when the history doesn't
  *     reach back to the window's first day
- * @param investedAssets what Legend counts, from {@link LegendAssets}: counted cash, investment,
- *     retirement, HSA, and crypto balances, plus the equity in property other than the primary
- *     residence
- * @param investedAssetsAverage the mean of the daily invested-assets totals over Legend's window
- *     (the same as {@code investedAssets} when Legend reads only today)
+ * @param investedAssets what Diamond to Legend count, from {@link LegendAssets}: counted cash,
+ *     investment, retirement, HSA, and crypto balances, plus the equity in property other than the
+ *     primary residence
+ * @param investedAssetsAverage the mean of the daily invested-assets totals over the window Diamond
+ *     to Legend share (the same as {@code investedAssets} when none of them averages)
  * @param unchosenPropertyId the {@code choose_primary_residence} condition from {@link
  *     LegendAssets#unchosenProperty}: the first counted property while the residence is unanswered,
  *     or null
@@ -42,7 +42,6 @@ public record RankFacts(
         Optional<BigDecimal> monthlySpendingWithoutDebtPayments,
         List<FactAccount> accounts,
         Optional<HabitWindow> investing,
-        BigDecimal netWorth,
         BigDecimal investedAssets,
         BigDecimal investedAssetsAverage,
         UUID unchosenPropertyId,

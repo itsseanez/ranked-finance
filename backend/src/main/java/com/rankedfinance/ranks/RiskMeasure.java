@@ -13,7 +13,6 @@ enum RiskMeasure {
     EMERGENCY_FUND,
     DEBT,
     INVESTING,
-    NET_WORTH,
     INVESTED_ASSETS;
 
     /** Platinum has two parts, and the debt part is the one that comes first when both slip. */
@@ -27,8 +26,7 @@ enum RiskMeasure {
                     status.progress() instanceof Parts parts && parts.debt().count() == 0
                             ? INVESTING
                             : DEBT;
-            case DIAMOND, MASTER, GRANDMASTER -> NET_WORTH;
-            case LEGEND -> INVESTED_ASSETS;
+            case DIAMOND, MASTER, GRANDMASTER, LEGEND -> INVESTED_ASSETS;
         };
     }
 

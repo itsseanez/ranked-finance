@@ -29,9 +29,8 @@ final class RankFactsBuilder {
                             LocalDate.of(2026, 11, 30),
                             d("0.00"),
                             d("0.00")));
-    private BigDecimal netWorth = d("0.00");
     private BigDecimal investedAssets = d("0.00");
-    // Null means "the same as investedAssets", the way Legend reads it when it looks only at today.
+    // Null means "the same as investedAssets", the way the facts carry it when no rank averages.
     private BigDecimal investedAssetsAverage;
     private UUID unchosenPropertyId;
     private UUID unlinkedRentalId;
@@ -64,24 +63,26 @@ final class RankFactsBuilder {
         return aGoldPerson().income("20000.00").invested("3000.00");
     }
 
+    /**
+     * Spends 3,000.00 a month without debt payments, so a year of spending is 36,000.00: Diamond (1
+     * year) asks for 36,000.00 invested, Master (5) 180,000.00, Grandmaster (15) 540,000.00, and
+     * Legend (25) 900,000.00.
+     */
     static RankFactsBuilder aDiamondPerson() {
-        return aPlatinumPerson().netWorth("100000.00");
+        return aPlatinumPerson().spendingWithoutDebtPayments("3000.00").investedAssets("36000.00");
     }
 
     static RankFactsBuilder aMasterPerson() {
-        return aDiamondPerson().netWorth("250000.00");
+        return aDiamondPerson().investedAssets("180000.00");
     }
 
     static RankFactsBuilder aGrandmasterPerson() {
-        return aMasterPerson().netWorth("500000.00");
+        return aMasterPerson().investedAssets("540000.00");
     }
 
-    /** Spends 3,000.00 a month without debt payments, so the independence number is 900,000.00. */
+    /** The independence number is 900,000.00. */
     static RankFactsBuilder aLegendPerson() {
-        return aGrandmasterPerson()
-                .spendingWithoutDebtPayments("3000.00")
-                .investedAssets("900000.00")
-                .netWorth("1000000.00");
+        return aGrandmasterPerson().investedAssets("900000.00");
     }
 
     /** A builder holding the same values as {@code facts}, to change one thing. */
@@ -95,7 +96,6 @@ final class RankFactsBuilder {
         builder.monthlySpendingWithoutDebtPayments = facts.monthlySpendingWithoutDebtPayments();
         builder.accounts.addAll(facts.accounts());
         builder.investing = facts.investing();
-        builder.netWorth = facts.netWorth();
         builder.investedAssets = facts.investedAssets();
         builder.investedAssetsAverage =
                 facts.investedAssetsAverage().compareTo(facts.investedAssets()) == 0
@@ -225,11 +225,6 @@ final class RankFactsBuilder {
                         debts.get(debts.size() - 1).id(), AccountKind.DEBT, false, false, true));
     }
 
-    RankFactsBuilder netWorth(String amount) {
-        this.netWorth = d(amount);
-        return this;
-    }
-
     RankFactsBuilder investedAssets(String amount) {
         this.investedAssets = d(amount);
         return this;
@@ -260,7 +255,6 @@ final class RankFactsBuilder {
                 monthlySpendingWithoutDebtPayments,
                 accounts,
                 investing,
-                netWorth,
                 investedAssets,
                 investedAssetsAverage == null ? investedAssets : investedAssetsAverage,
                 unchosenPropertyId,

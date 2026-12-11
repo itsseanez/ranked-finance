@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 
 /**
@@ -29,11 +30,15 @@ public final class RankRules {
     private final int minMonths;
     private final BigDecimal coverBelowApr;
     private final BigDecimal investedShare;
-    private final int spendingMultiple;
+
+    /** The ranks that count invested assets against a multiple of yearly spending. */
+    static final Set<Rank> SCALED_TO_SPENDING =
+            EnumSet.of(Rank.DIAMOND, Rank.MASTER, Rank.GRANDMASTER, Rank.LEGEND);
 
     /**
-     * Fails loudly, with a fixed message, when a rank or a parameter is missing, or a rank's timing
-     * policy is unusable (such as no grace days).
+     * Fails loudly, with a fixed message, when a rank or a parameter is missing, a rank's timing
+     * policy is unusable (such as no grace days), or the ranks scaled to spending average over
+     * different windows.
      */
     RankRules(Map<Rank, Definition> rows) {
         for (Rank rank : Rank.values()) {
@@ -50,10 +55,18 @@ public final class RankRules {
         this.minMonths = integer(Rank.GOLD, "minMonths");
         this.coverBelowApr = decimal(Rank.PLATINUM, "coverBelowApr");
         this.investedShare = decimal(Rank.PLATINUM, "investedShare");
-        this.spendingMultiple = integer(Rank.LEGEND, "spendingMultiple");
-        netWorth(Rank.DIAMOND);
-        netWorth(Rank.MASTER);
-        netWorth(Rank.GRANDMASTER);
+        Integer sharedWindow = null;
+        for (Rank rank : SCALED_TO_SPENDING) {
+            spendingMultiple(rank);
+            if (measure(rank) == Measure.ROLLING_AVERAGE) {
+                // One window for all of them, so their averages read the same days.
+                int window = windowDays(rank);
+                if (sharedWindow != null && sharedWindow != window) {
+                    throw incomplete();
+                }
+                sharedWindow = window;
+            }
+        }
     }
 
     /** The measures each rank's rule can read; every rank not listed reads only CURRENT. */
@@ -62,7 +75,8 @@ public final class RankRules {
         Set<Measure> supported =
                 switch (rank) {
                     case PLATINUM -> EnumSet.of(Measure.CALENDAR_MONTH, Measure.ROLLING_RATIO);
-                    case LEGEND -> EnumSet.of(Measure.CURRENT, Measure.ROLLING_AVERAGE);
+                    case DIAMOND, MASTER, GRANDMASTER, LEGEND ->
+                            EnumSet.of(Measure.CURRENT, Measure.ROLLING_AVERAGE);
                     case GOLD -> EnumSet.of(Measure.MEDIAN_OF_MONTHS);
                     default -> EnumSet.of(Measure.CURRENT);
                 };
@@ -107,13 +121,28 @@ public final class RankRules {
         return investedShare;
     }
 
-    public int spendingMultiple() {
-        return spendingMultiple;
+    /**
+     * How many years of spending (without debt payments) a rank from Diamond to Legend asks the
+     * user to have invested. Throws for any other rank.
+     */
+    public int spendingMultiple(Rank rank) {
+        if (!SCALED_TO_SPENDING.contains(rank)) {
+            throw incomplete();
+        }
+        return integer(rank, "spendingMultiple");
     }
 
-    /** The net worth a Diamond, Master, or Grandmaster rank asks for. */
-    public BigDecimal netWorth(Rank rank) {
-        return decimal(rank, "netWorth");
+    /**
+     * The averaging window the ranks from Diamond to Legend share; empty when none of them averages
+     * (each reads only today).
+     */
+    public OptionalInt sharedWindowDays() {
+        for (Rank rank : SCALED_TO_SPENDING) {
+            if (measure(rank) == Measure.ROLLING_AVERAGE) {
+                return OptionalInt.of(windowDays(rank));
+            }
+        }
+        return OptionalInt.empty();
     }
 
     /**

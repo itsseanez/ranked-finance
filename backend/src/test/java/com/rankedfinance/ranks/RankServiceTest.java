@@ -190,8 +190,22 @@ class RankServiceTest {
                         Map.of(
                                 "coverBelowApr", "5.000",
                                 "investedShare", "0.15"));
+        // No spending history yet, so no computed target.
         assertThat(view(response, Rank.DIAMOND).params())
-                .isEqualTo(Map.of("netWorth", "100000.00"));
+                .isEqualTo(Map.of("spendingMultiple", "1"));
+    }
+
+    @Test
+    void diamondToGrandmasterCarryTheirComputedTargets() {
+        // 3,000.00 a month without debt payments: 1, 5, and 15 years of it.
+        RanksResponse response = response(Rank.PLATINUM, aDiamondPerson().investedAssets("0.00"));
+
+        assertThat(view(response, Rank.DIAMOND).params())
+                .isEqualTo(Map.of("spendingMultiple", "1", "target", "36000.00"));
+        assertThat(view(response, Rank.MASTER).params())
+                .isEqualTo(Map.of("spendingMultiple", "5", "target", "180000.00"));
+        assertThat(view(response, Rank.GRANDMASTER).params())
+                .isEqualTo(Map.of("spendingMultiple", "15", "target", "540000.00"));
     }
 
     @Test
@@ -260,18 +274,23 @@ class RankServiceTest {
                                 response(Rank.IRON, anIronPerson().emergencyFund("2500.00")),
                                 Rank.BRONZE))
                 .isEqualTo(target("2500.00", "1000.00", 100));
-        // 1 / 3 and 2 / 3 of 100,000.00 round down.
-        assertThat(progress(response(Rank.IRON, anIronPerson().netWorth("33333.33")), Rank.DIAMOND))
-                .isEqualTo(target("33333.33", "100000.00", 33));
-        assertThat(progress(response(Rank.IRON, anIronPerson().netWorth("66666.67")), Rank.DIAMOND))
-                .isEqualTo(target("66666.67", "100000.00", 66));
+        // 1 / 3 and 2 / 3 of Diamond's 36,000.00 (a year of 3,000.00 a month) round down.
+        assertThat(progress(response(Rank.IRON, spendsThreeThousand("12000.00")), Rank.DIAMOND))
+                .isEqualTo(target("12000.00", "36000.00", 33));
+        assertThat(progress(response(Rank.IRON, spendsThreeThousand("24000.00")), Rank.DIAMOND))
+                .isEqualTo(target("24000.00", "36000.00", 66));
     }
 
     @Test
     void percentIsNeverBelowZero() {
-        RanksResponse response = response(Rank.IRON, anIronPerson().netWorth("-5000.00"));
+        // A rental under water can make the invested total negative.
+        RanksResponse response = response(Rank.IRON, spendsThreeThousand("-5000.00"));
 
-        assertThat(progress(response, Rank.DIAMOND)).isEqualTo(target("-5000.00", "100000.00", 0));
+        assertThat(progress(response, Rank.DIAMOND)).isEqualTo(target("-5000.00", "36000.00", 0));
+    }
+
+    private static RankFactsBuilder spendsThreeThousand(String investedAssets) {
+        return anIronPerson().spendingWithoutDebtPayments("3000.00").investedAssets(investedAssets);
     }
 
     @Test
@@ -345,8 +364,9 @@ class RankServiceTest {
     // Ranks stack, so a rank is usually at risk because a lower one slipped: the fix is there.
     @Test
     void atRiskShowsTheLowerRankThatSlipped() {
-        // Net worth is well past Diamond's line, but the emergency fund dipped under Gold's.
-        RankFactsBuilder dipped = aDiamondPerson().netWorth("150000.00").emergencyFund("8600.00");
+        // Invested assets are well past Diamond's line, but the emergency fund dipped under Gold's.
+        RankFactsBuilder dipped =
+                aDiamondPerson().investedAssets("150000.00").emergencyFund("8600.00");
 
         RanksResponse response =
                 response(Rank.DIAMOND, days(2, Rank.SILVER, 12, Rank.DIAMOND), List.of(), dipped);
@@ -366,7 +386,8 @@ class RankServiceTest {
     void atRiskNamesTheLowestRankThatSlipped() {
         // Both Bronze's and Gold's lines are missed. Bronze is where it starts (causeRank), but
         // keeping Diamond takes the fund to Gold's line, so that is the progress shown.
-        RankFactsBuilder dipped = aDiamondPerson().netWorth("150000.00").emergencyFund("400.00");
+        RankFactsBuilder dipped =
+                aDiamondPerson().investedAssets("150000.00").emergencyFund("400.00");
 
         RanksResponse response =
                 response(Rank.DIAMOND, days(1, Rank.IRON, 13, Rank.DIAMOND), List.of(), dipped);
@@ -516,7 +537,8 @@ class RankServiceTest {
                         TestDays.run(TestDays.day("MFMMMF"), 10),
                         TestDays.run(TestDays.day("MFMMMM"), 2),
                         TestDays.run(Rank.DIAMOND, 5));
-        RankFactsBuilder person = aDiamondPerson().netWorth("150000.00").emergencyFund("5000.00");
+        RankFactsBuilder person =
+                aDiamondPerson().investedAssets("150000.00").emergencyFund("5000.00");
 
         RanksResponse response = response(Rank.DIAMOND, stored, List.of(), person);
 

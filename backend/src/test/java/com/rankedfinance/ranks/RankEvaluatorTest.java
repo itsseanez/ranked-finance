@@ -153,10 +153,19 @@ class RankEvaluatorTest {
                 row("investedOneCentShort", aPlatinumPerson().invested("2999.99"), Rank.GOLD),
                 row("investedOnTheLine", aPlatinumPerson().invested("3000.00"), Rank.PLATINUM),
                 row("investedOneCentOver", aPlatinumPerson().invested("3000.01"), Rank.PLATINUM),
-                // Diamond: 100,000.00 net worth.
-                row("netWorthOneCentShort", aPlatinumPerson().netWorth("99999.99"), Rank.PLATINUM),
-                row("netWorthOnTheLine", aPlatinumPerson().netWorth("100000.00"), Rank.DIAMOND),
-                row("netWorthOneCentOver", aPlatinumPerson().netWorth("100000.01"), Rank.DIAMOND),
+                // Diamond: 1 x 12 x 3,000.00 = 36,000.00 invested.
+                row(
+                        "yearOfSpendingOneCentShort",
+                        aDiamondPerson().investedAssets("35999.99"),
+                        Rank.PLATINUM),
+                row(
+                        "yearOfSpendingOnTheLine",
+                        aDiamondPerson().investedAssets("36000.00"),
+                        Rank.DIAMOND),
+                row(
+                        "yearOfSpendingOneCentOver",
+                        aDiamondPerson().investedAssets("36000.01"),
+                        Rank.DIAMOND),
                 // Legend: 25 x 12 x 3,000.00 = 900,000.00 invested.
                 row(
                         "independenceOneCentShort",
@@ -185,8 +194,8 @@ class RankEvaluatorTest {
     void wealthWithoutTheLowerRanksIsIron() {
         RankFactsBuilder person =
                 anIronPerson()
+                        .spendingWithoutDebtPayments("3000.00")
                         .investedAssets("150000.00")
-                        .netWorth("145000.00")
                         .debt(CARD, "5000.00", "24.000");
 
         RankResult result = evaluate(person);
@@ -197,26 +206,27 @@ class RankEvaluatorTest {
         assertThat(result.statuses().get(Rank.DIAMOND).met()).isTrue();
     }
 
+    // Grandmaster and Legend now read the same measure, so Legend met means Grandmaster met; the
+    // rank in the way is Platinum (no income, nothing invested).
     @Test
-    void legendWaitsForGrandmaster() {
+    void legendWaitsForTheRanksBelow() {
         // Independence number: 25 x 12 x 1,000.00 = 300,000.00.
         RankFactsBuilder person =
-                aPlatinumPerson()
-                        .spendingWithoutDebtPayments("1000.00")
-                        .investedAssets("350000.00")
-                        .netWorth("400000.00");
+                aGoldPerson().spendingWithoutDebtPayments("1000.00").investedAssets("350000.00");
 
         RankResult result = evaluate(person);
 
-        assertThat(result.qualifying()).contains(Rank.MASTER);
-        assertThat(result.statuses().get(Rank.GRANDMASTER).met()).isFalse();
+        assertThat(result.qualifying()).contains(Rank.GOLD);
+        assertThat(result.statuses().get(Rank.PLATINUM).met()).isFalse();
+        assertThat(result.statuses().get(Rank.GRANDMASTER).met()).isTrue();
         assertThat(result.statuses().get(Rank.LEGEND))
                 .isEqualTo(new Status(Outcome.MET, target("350000.00", "300000.00"), null));
     }
 
     @Test
     void progressIsReportedAboveTheQualifyingRank() {
-        RankFactsBuilder person = anIronPerson().netWorth("120000.00");
+        RankFactsBuilder person =
+                anIronPerson().spendingWithoutDebtPayments("3000.00").investedAssets("120000.00");
 
         RankResult result = evaluate(person);
 
@@ -230,18 +240,18 @@ class RankEvaluatorTest {
         assertThat(result.statuses().get(Rank.SILVER))
                 .isEqualTo(new Status(Outcome.MET, remaining(0, "0.00"), null));
         assertThat(result.statuses().get(Rank.DIAMOND))
-                .isEqualTo(new Status(Outcome.MET, target("120000.00", "100000.00"), null));
+                .isEqualTo(new Status(Outcome.MET, target("120000.00", "36000.00"), null));
         assertThat(result.statuses().get(Rank.MASTER))
-                .isEqualTo(new Status(Outcome.FAILED, target("120000.00", "250000.00"), null));
+                .isEqualTo(new Status(Outcome.FAILED, target("120000.00", "180000.00"), null));
         assertThat(result.statuses().get(Rank.GRANDMASTER))
-                .isEqualTo(new Status(Outcome.FAILED, target("120000.00", "500000.00"), null));
+                .isEqualTo(new Status(Outcome.FAILED, target("120000.00", "540000.00"), null));
     }
 
     // ---- Bronze -----------------------------------------------------------------------------
 
     @Test
     void investmentsNeverCountAsEmergencyFund() {
-        RankFactsBuilder person = anIronPerson().netWorth("50000.00");
+        RankFactsBuilder person = anIronPerson().investedAssets("50000.00");
 
         RankResult result = evaluate(person);
 
@@ -633,27 +643,180 @@ class RankEvaluatorTest {
 
     // ---- Diamond, Master, Grandmaster -------------------------------------------------------
 
-    private static Stream<Arguments> netWorthTiers() {
+    /** 3,000.00 a month: 36,000.00, 180,000.00, and 540,000.00 invested. */
+    private static Stream<Arguments> spendingMultipleTiers() {
         return Stream.of(
-                row("belowDiamond", aPlatinumPerson().netWorth("99999.99"), Rank.PLATINUM),
-                row("diamond", aPlatinumPerson().netWorth("100000.00"), Rank.DIAMOND),
-                row("justOverDiamond", aPlatinumPerson().netWorth("100000.01"), Rank.DIAMOND),
-                row("belowMaster", aPlatinumPerson().netWorth("249999.99"), Rank.DIAMOND),
-                row("master", aPlatinumPerson().netWorth("250000.00"), Rank.MASTER),
-                row("justOverMaster", aPlatinumPerson().netWorth("250000.01"), Rank.MASTER),
-                row("belowGrandmaster", aPlatinumPerson().netWorth("499999.99"), Rank.MASTER),
-                row("grandmaster", aPlatinumPerson().netWorth("500000.00"), Rank.GRANDMASTER),
+                row("belowDiamond", aDiamondPerson().investedAssets("35999.99"), Rank.PLATINUM),
+                row("diamond", aDiamondPerson().investedAssets("36000.00"), Rank.DIAMOND),
+                row("justOverDiamond", aDiamondPerson().investedAssets("36000.01"), Rank.DIAMOND),
+                row("belowMaster", aDiamondPerson().investedAssets("179999.99"), Rank.DIAMOND),
+                row("master", aDiamondPerson().investedAssets("180000.00"), Rank.MASTER),
+                row("justOverMaster", aDiamondPerson().investedAssets("180000.01"), Rank.MASTER),
+                row("belowGrandmaster", aDiamondPerson().investedAssets("539999.99"), Rank.MASTER),
+                row("grandmaster", aDiamondPerson().investedAssets("540000.00"), Rank.GRANDMASTER),
                 row(
                         "justOverGrandmaster",
-                        aPlatinumPerson().netWorth("500000.01"),
+                        aDiamondPerson().investedAssets("540000.01"),
                         Rank.GRANDMASTER),
-                row("negativeNetWorth", aPlatinumPerson().netWorth("-5000.00"), Rank.PLATINUM));
+                // A rental under water can make the total negative.
+                row(
+                        "negativeInvestedAssets",
+                        aDiamondPerson().investedAssets("-5000.00"),
+                        Rank.PLATINUM));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource
-    void netWorthTiers(String name, RankFactsBuilder person, Optional<Rank> expected) {
+    void spendingMultipleTiers(String name, RankFactsBuilder person, Optional<Rank> expected) {
         assertThat(evaluate(person).qualifying()).isEqualTo(expected);
+    }
+
+    // ---- Diamond to Legend scale with spending ----------------------------------------------
+
+    /** Spends 2,000.00 a month without debt payments, so a year of spending is 24,000.00. */
+    private static RankFactsBuilder spendsTwoThousand() {
+        return aPlatinumPerson().spendingWithoutDebtPayments("2000.00");
+    }
+
+    @Test
+    void diamondAtOneYearOfSpending() {
+        RankFactsBuilder met = spendsTwoThousand().investedAssets("24000.00");
+        RankFactsBuilder oneCentShort = spendsTwoThousand().investedAssets("23999.99");
+
+        assertThat(status(met, Rank.DIAMOND))
+                .isEqualTo(new Status(Outcome.MET, target("24000.00", "24000.00"), null));
+        assertThat(evaluate(met).qualifying()).contains(Rank.DIAMOND);
+        assertThat(status(oneCentShort, Rank.DIAMOND))
+                .isEqualTo(new Status(Outcome.FAILED, target("23999.99", "24000.00"), null));
+        assertThat(evaluate(oneCentShort).qualifying()).contains(Rank.PLATINUM);
+    }
+
+    @Test
+    void masterAtFiveYears() {
+        RankFactsBuilder met = spendsTwoThousand().investedAssets("120000.00");
+
+        assertThat(status(met, Rank.MASTER))
+                .isEqualTo(new Status(Outcome.MET, target("120000.00", "120000.00"), null));
+        assertThat(evaluate(met).qualifying()).contains(Rank.MASTER);
+        assertThat(evaluate(spendsTwoThousand().investedAssets("119999.99")).qualifying())
+                .contains(Rank.DIAMOND);
+    }
+
+    @Test
+    void grandmasterAtFifteenYears() {
+        RankFactsBuilder met = spendsTwoThousand().investedAssets("360000.00");
+
+        assertThat(status(met, Rank.GRANDMASTER))
+                .isEqualTo(new Status(Outcome.MET, target("360000.00", "360000.00"), null));
+        assertThat(evaluate(met).qualifying()).contains(Rank.GRANDMASTER);
+        assertThat(evaluate(spendsTwoThousand().investedAssets("359999.99")).qualifying())
+                .contains(Rank.MASTER);
+    }
+
+    /** A paid-off 500,000.00 home is net worth, but the residence never counts toward a rank. */
+    @Test
+    void homeEquityNoLongerCounts() {
+        RankFactsBuilder person =
+                spendsTwoThousand()
+                        .account(
+                                new RankFacts.FactAccount(
+                                        UUID.randomUUID(),
+                                        AccountKind.PROPERTY,
+                                        false,
+                                        false,
+                                        false))
+                        .investedAssets("0.00");
+
+        assertThat(status(person, Rank.DIAMOND))
+                .isEqualTo(new Status(Outcome.FAILED, target("0.00", "24000.00"), null));
+        assertThat(evaluate(person).qualifying()).contains(Rank.PLATINUM);
+    }
+
+    @Test
+    void diamondUnverifiedWithoutSpending() {
+        RankFactsBuilder person =
+                aPlatinumPerson().noSpendingWithoutDebtPayments().investedAssets("500000.00");
+
+        for (Rank rank : List.of(Rank.DIAMOND, Rank.MASTER, Rank.GRANDMASTER, Rank.LEGEND)) {
+            assertThat(status(person, rank))
+                    .as("%s", rank)
+                    .isEqualTo(
+                            new Status(Outcome.UNVERIFIED, new None(), "needs_spending_history"));
+        }
+        assertThat(evaluate(person).qualifying()).contains(Rank.PLATINUM);
+    }
+
+    @Test
+    void masterUsesTheBetterOfTodayAndTheAverage() {
+        RankFactsBuilder person =
+                spendsTwoThousand().investedAssets("110000.00").investedAssetsAverage("121000.00");
+
+        // Met on the average; the progress shows today's number.
+        assertThat(status(person, Rank.MASTER))
+                .isEqualTo(new Status(Outcome.MET, target("110000.00", "120000.00"), null));
+        assertThat(evaluate(person).qualifying()).contains(Rank.MASTER);
+    }
+
+    @Test
+    void diamondStalenessFollowsLegend() {
+        RankFactsBuilder diamond = spendsTwoThousand().investedAssets("24000.00");
+
+        // The residence, or its mortgage: not counted, so its staleness doesn't matter.
+        Status notCounted =
+                status(diamond.staleAccount(AccountKind.PROPERTY, false, false), Rank.DIAMOND);
+        assertThat(notCounted.outcome()).isEqualTo(Outcome.MET);
+        assertThat(notCounted.staleAccountIds()).isEmpty();
+
+        Status counted =
+                status(
+                        spendsTwoThousand()
+                                .investedAssets("24000.00")
+                                .staleAccount(AccountKind.INVESTMENT, false, true),
+                        Rank.DIAMOND);
+        assertThat(counted.outcome()).isEqualTo(Outcome.UNVERIFIED);
+        assertThat(counted.lockedReason()).isEqualTo("reconnect_account");
+        assertThat(counted.staleAccountIds()).hasSize(1);
+    }
+
+    @Test
+    void residenceHintOnTheLowestUnmetRank() {
+        UUID property = UUID.randomUUID();
+
+        RankResult belowDiamond =
+                evaluate(spendsTwoThousand().investedAssets("0.00").unchosenProperty(property));
+        assertHintOnlyOn(belowDiamond, Rank.DIAMOND, "choose_primary_residence", property);
+
+        RankResult allMet = evaluate(aLegendPerson().unchosenProperty(property));
+        assertHintOnlyOn(allMet, Rank.LEGEND, "choose_primary_residence", property);
+    }
+
+    @Test
+    void rentalLoanHintOnTheLowestUnmetRank() {
+        UUID rental = UUID.randomUUID();
+
+        // Diamond is met and Master isn't, so Master carries the hint.
+        RankResult result =
+                evaluate(spendsTwoThousand().investedAssets("24000.00").unlinkedRental(rental));
+        assertHintOnlyOn(result, Rank.MASTER, "link_rental_loan", rental);
+
+        // An unverified rank isn't met, so it carries the hint too.
+        RankResult unverified =
+                evaluate(aLegendPerson().noSpendingWithoutDebtPayments().unlinkedRental(rental));
+        assertHintOnlyOn(unverified, Rank.DIAMOND, "link_rental_loan", rental);
+    }
+
+    private static void assertHintOnlyOn(
+            RankResult result, Rank rank, String hint, UUID accountId) {
+        for (Rank each : Rank.values()) {
+            Status status = result.statuses().get(each);
+            if (each == rank) {
+                assertThat(status.hint()).as("%s", each).isEqualTo(hint);
+                assertThat(status.hintAccountId()).as("%s", each).isEqualTo(accountId);
+            } else {
+                assertThat(status.hint()).as("%s", each).isNull();
+                assertThat(status.hintAccountId()).as("%s", each).isNull();
+            }
+        }
     }
 
     // ---- Legend -----------------------------------------------------------------------------
@@ -665,8 +828,7 @@ class RankEvaluatorTest {
                 aGrandmasterPerson()
                         .spending("5000.00")
                         .emergencyFund("15000.00")
-                        .spendingWithoutDebtPayments("4000.00")
-                        .netWorth("2000000.00");
+                        .spendingWithoutDebtPayments("4000.00");
 
         assertThat(status(person.investedAssets("1200000.00"), Rank.LEGEND))
                 .isEqualTo(new Status(Outcome.MET, target("1200000.00", "1200000.00"), null));
@@ -708,7 +870,8 @@ class RankEvaluatorTest {
     void legendIsNotMetWhileThatSpendingIsUnknown() {
         RankFactsBuilder person = aLegendPerson().noSpendingWithoutDebtPayments();
 
-        assertThat(evaluate(person).qualifying()).contains(Rank.GRANDMASTER);
+        // Diamond to Grandmaster read the same spending, so they are unverified too.
+        assertThat(evaluate(person).qualifying()).contains(Rank.PLATINUM);
         assertThat(status(person, Rank.LEGEND))
                 .isEqualTo(new Status(Outcome.UNVERIFIED, new None(), "needs_spending_history"));
     }
@@ -729,45 +892,35 @@ class RankEvaluatorTest {
 
     private static Stream<Arguments> staleInputs() {
         // Each row starts from a Legend person, so every rank is met until one account goes stale.
+        // Diamond to Legend read the same accounts, so they always move together.
+        Set<Rank> scaled = RankRules.SCALED_TO_SPENDING;
         return Stream.of(
                 Arguments.of(
                         "emergencyFundCash",
                         AccountKind.CASH,
                         true,
-                        Set.of(Rank.BRONZE, Rank.GOLD, Rank.LEGEND)),
-                Arguments.of(
-                        "otherCash", AccountKind.CASH, false, Set.of(Rank.DIAMOND, Rank.LEGEND)),
-                Arguments.of(
-                        "debt",
-                        AccountKind.DEBT,
-                        false,
-                        Set.of(Rank.SILVER, Rank.PLATINUM, Rank.DIAMOND)),
-                Arguments.of(
-                        "brokerage",
-                        AccountKind.INVESTMENT,
-                        false,
-                        Set.of(Rank.DIAMOND, Rank.LEGEND)),
-                Arguments.of(
-                        "retirement",
-                        AccountKind.RETIREMENT,
-                        false,
-                        Set.of(Rank.DIAMOND, Rank.LEGEND)),
-                Arguments.of("hsa", AccountKind.HSA, false, Set.of(Rank.DIAMOND, Rank.LEGEND)),
-                Arguments.of(
-                        "crypto", AccountKind.CRYPTO, false, Set.of(Rank.DIAMOND, Rank.LEGEND)),
-                Arguments.of("property", AccountKind.PROPERTY, false, Set.of(Rank.DIAMOND)));
+                        union(Set.of(Rank.BRONZE, Rank.GOLD), scaled)),
+                Arguments.of("otherCash", AccountKind.CASH, false, scaled),
+                Arguments.of("debt", AccountKind.DEBT, false, Set.of(Rank.SILVER, Rank.PLATINUM)),
+                Arguments.of("brokerage", AccountKind.INVESTMENT, false, scaled),
+                Arguments.of("retirement", AccountKind.RETIREMENT, false, scaled),
+                Arguments.of("hsa", AccountKind.HSA, false, scaled),
+                Arguments.of("crypto", AccountKind.CRYPTO, false, scaled),
+                // The unflagged residence: nothing reads it.
+                Arguments.of("property", AccountKind.PROPERTY, false, Set.of()));
     }
 
-    /**
-     * Diamond, Master and Grandmaster read every account; the table lists only the ranks above them
-     * that differ, so those three are always added.
-     */
+    private static Set<Rank> union(Set<Rank> a, Set<Rank> b) {
+        Set<Rank> all = EnumSet.noneOf(Rank.class);
+        all.addAll(a);
+        all.addAll(b);
+        return all;
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource
-    void staleInputs(String name, AccountKind kind, boolean emergencyFund, Set<Rank> unverified) {
+    void staleInputs(String name, AccountKind kind, boolean emergencyFund, Set<Rank> expected) {
         RankFactsBuilder person = aLegendPerson().staleAccount(kind, emergencyFund);
-        Set<Rank> expected = EnumSet.of(Rank.DIAMOND, Rank.MASTER, Rank.GRANDMASTER);
-        expected.addAll(unverified);
 
         RankResult result = evaluate(person);
 
@@ -850,7 +1003,7 @@ class RankEvaluatorTest {
     }
 
     @Test
-    void staleCardUnverifiesSilverPlatinumAndNetWorthRanksOnly() {
+    void staleCardUnverifiesSilverAndPlatinumOnly() {
         RankFactsBuilder person = aLegendPerson().staleAccount(AccountKind.DEBT, false);
 
         RankResult result = evaluate(person);
@@ -858,7 +1011,7 @@ class RankEvaluatorTest {
         for (Rank rank : Rank.values()) {
             Outcome expected =
                     switch (rank) {
-                        case SILVER, PLATINUM, DIAMOND, MASTER, GRANDMASTER -> Outcome.UNVERIFIED;
+                        case SILVER, PLATINUM -> Outcome.UNVERIFIED;
                         default -> Outcome.MET;
                     };
             assertThat(result.statuses().get(rank).outcome()).as("%s", rank).isEqualTo(expected);
@@ -867,8 +1020,7 @@ class RankEvaluatorTest {
 
     @Test
     void aStaleMortgageDoesNotUnverifyPlatinum() {
-        RankFactsBuilder person =
-                aPlatinumPerson().staleDebt(MORTGAGE, "200000.00", "4.000").netWorth("0.00");
+        RankFactsBuilder person = aPlatinumPerson().staleDebt(MORTGAGE, "200000.00", "4.000");
 
         assertThat(status(person, Rank.SILVER).outcome()).isEqualTo(Outcome.UNVERIFIED);
         assertThat(status(person, Rank.PLATINUM).outcome()).isEqualTo(Outcome.MET);
@@ -898,10 +1050,11 @@ class RankEvaluatorTest {
 
         RankResult result = RankEvaluator.evaluate(facts, RULES);
 
-        assertThat(result.statuses().get(Rank.DIAMOND).staleAccountIds())
-                .containsExactlyElementsOf(facts.accounts().stream().map(a -> a.id()).toList());
-        assertThat(result.statuses().get(Rank.LEGEND).staleAccountIds())
-                .containsExactly(facts.accounts().get(0).id(), facts.accounts().get(2).id());
+        for (Rank rank : RankRules.SCALED_TO_SPENDING) {
+            assertThat(result.statuses().get(rank).staleAccountIds())
+                    .as("%s", rank)
+                    .containsExactly(facts.accounts().get(0).id(), facts.accounts().get(2).id());
+        }
     }
 
     // A rental's linked mortgage comes off the rental's value, so Legend reads it; the

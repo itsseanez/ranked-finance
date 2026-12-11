@@ -56,10 +56,10 @@ public final class RankEvaluator {
         statuses.put(Rank.SILVER, silver(facts, rules));
         statuses.put(Rank.GOLD, gold(facts, rules));
         statuses.put(Rank.PLATINUM, platinum(facts, rules));
-        statuses.put(Rank.DIAMOND, netWorth(Rank.DIAMOND, facts, rules));
-        statuses.put(Rank.MASTER, netWorth(Rank.MASTER, facts, rules));
-        statuses.put(Rank.GRANDMASTER, netWorth(Rank.GRANDMASTER, facts, rules));
-        statuses.put(Rank.LEGEND, legend(facts, rules));
+        for (Rank rank : RankRules.SCALED_TO_SPENDING) {
+            statuses.put(rank, livable(rank, facts, rules));
+        }
+        addResidenceHint(statuses, facts);
 
         // Ranks stack: climb from the bottom and stop at the first rank that isn't met.
         Optional<Rank> qualifying = Optional.empty();
@@ -232,49 +232,60 @@ public final class RankEvaluator {
                 .orElse(BigDecimal.ZERO);
     }
 
-    private static Status netWorth(Rank rank, RankFacts facts, RankRules rules) {
-        BigDecimal target = rules.netWorth(rank);
-        return decided(
-                stale(facts, account -> true),
-                false,
-                facts.netWorth().compareTo(target) >= 0,
-                new Target(cents(facts.netWorth()), cents(target)),
-                null);
-    }
-
-    private static Status legend(RankFacts facts, RankRules rules) {
-        Status status = legendStatus(facts, rules);
-        if (facts.unchosenPropertyId() != null) {
-            return status.withHint(CHOOSE_PRIMARY_RESIDENCE, facts.unchosenPropertyId());
-        }
-        if (facts.unlinkedRentalId() != null) {
-            return status.withHint(LINK_RENTAL_LOAN, facts.unlinkedRentalId());
-        }
-        return status;
-    }
-
-    private static Status legendStatus(RankFacts facts, RankRules rules) {
-        // Legend reads the liquid kinds, rentals, and rentals' linked loans.
+    /**
+     * Diamond to Legend: invested assets (what {@link LegendAssets} counts) against the rank's
+     * multiple of yearly spending without debt payments. Unverified while that spending is unknown.
+     */
+    private static Status livable(Rank rank, RankFacts facts, RankRules rules) {
+        // These ranks read the liquid kinds, rentals, and rentals' linked loans.
         List<UUID> stale = stale(facts, FactAccount::countsTowardLegend);
         if (facts.monthlySpendingWithoutDebtPayments().isEmpty()) {
             return decided(stale, true, false, new None(), NEEDS_SPENDING_HISTORY);
         }
         BigDecimal yearsOfMonths =
-                BigDecimal.valueOf((long) rules.spendingMultiple() * MONTHS_IN_A_YEAR);
+                BigDecimal.valueOf((long) rules.spendingMultiple(rank) * MONTHS_IN_A_YEAR);
         BigDecimal target =
                 target(facts.monthlySpendingWithoutDebtPayments().get().multiply(yearsOfMonths));
-        // Someone with no accounts and no spending has not reached independence.
+        // Someone with no accounts and no spending has not reached any of these.
         boolean somethingToCount = target.signum() > 0 || facts.hasCountedAccount();
-        // The better of today and the average counts (when Legend isn't averaged, the facts carry
-        // today's value as the average). The progress always shows today's number: Home keeps
-        // showing live values.
-        BigDecimal counted = facts.investedAssets().max(facts.investedAssetsAverage());
+        // On a rolling average the better of today and the average counts. The progress always
+        // shows today's number: Home keeps showing live values.
+        BigDecimal counted = facts.investedAssets();
+        if (rules.measure(rank) == Measure.ROLLING_AVERAGE) {
+            counted = counted.max(facts.investedAssetsAverage());
+        }
         return decided(
                 stale,
                 false,
                 somethingToCount && counted.compareTo(target) >= 0,
                 new Target(cents(facts.investedAssets()), target),
                 null);
+    }
+
+    /**
+     * Puts the residence or rental-loan hint on one rank: the lowest from Diamond to Legend that
+     * isn't met (failed or unverified), or Legend when all four are.
+     */
+    private static void addResidenceHint(Map<Rank, Status> statuses, RankFacts facts) {
+        String hint;
+        UUID accountId;
+        if (facts.unchosenPropertyId() != null) {
+            hint = CHOOSE_PRIMARY_RESIDENCE;
+            accountId = facts.unchosenPropertyId();
+        } else if (facts.unlinkedRentalId() != null) {
+            hint = LINK_RENTAL_LOAN;
+            accountId = facts.unlinkedRentalId();
+        } else {
+            return;
+        }
+        Rank carrier = Rank.LEGEND;
+        for (Rank rank : RankRules.SCALED_TO_SPENDING) {
+            if (!statuses.get(rank).met()) {
+                carrier = rank;
+                break;
+            }
+        }
+        statuses.put(carrier, statuses.get(carrier).withHint(hint, accountId));
     }
 
     /** The ids of today's stale accounts that {@code affects} says this rank reads. */

@@ -49,27 +49,30 @@
     "key": "diamond",
     "name": "Diamond",
     "graceDays": 14,
-    "measure": "current",
+    "measure": "rolling_average",
+    "windowDays": 30,
     "params": {
-      "netWorth": "100000.00"
+      "spendingMultiple": 1
     }
   },
   {
     "key": "master",
     "name": "Master",
     "graceDays": 14,
-    "measure": "current",
+    "measure": "rolling_average",
+    "windowDays": 30,
     "params": {
-      "netWorth": "250000.00"
+      "spendingMultiple": 5
     }
   },
   {
     "key": "grandmaster",
     "name": "Grandmaster",
     "graceDays": 14,
-    "measure": "current",
+    "measure": "rolling_average",
+    "windowDays": 30,
     "params": {
-      "netWorth": "500000.00"
+      "spendingMultiple": 15
     }
   },
   {

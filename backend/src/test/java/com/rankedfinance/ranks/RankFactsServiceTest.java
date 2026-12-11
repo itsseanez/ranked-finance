@@ -14,8 +14,6 @@ import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.StarterData;
 import com.rankedfinance.common.UserWriteLock;
-import com.rankedfinance.networth.NetWorthRepository;
-import com.rankedfinance.networth.NetWorthService;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -46,8 +44,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     CategoryRepository.class,
     StarterData.class,
     AccountRepository.class,
-    NetWorthService.class,
-    NetWorthRepository.class,
     UserRepository.class,
     UserWriteLock.class
 })
@@ -72,7 +68,6 @@ class RankFactsServiceTest {
     @Autowired CategoryRepository categories;
     @Autowired MonthlyTotalsRepository monthlyTotals;
     @Autowired AccountRepository accounts;
-    @Autowired NetWorthService netWorth;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
     @Autowired MovableClock clock;
@@ -149,8 +144,11 @@ class RankFactsServiceTest {
                 .update();
     }
 
+    // Uses Home's counted rule (NetWorthCounting): the other currency, an open duplicate question,
+    // and an account closed today are left out. The unflagged home and the auto loan are counted
+    // accounts that Diamond to Legend don't add up.
     @Test
-    void netWorthMatchesHome() {
+    void countsWhatHomeCounts() {
         account(AccountKind.CASH, TODAY.minusDays(5), "5000.00"); // no row today: latest balance
         account(AccountKind.INVESTMENT, TODAY, "20000.00");
         debt(DebtType.AUTO, "6.500", TODAY, "3250.50");
@@ -180,9 +178,7 @@ class RankFactsServiceTest {
 
         RankFacts today = facts.factsFor(owner, TODAY);
 
-        assertThat(today.netWorth()).isEqualByComparingTo("321749.50");
-        assertThat(today.netWorth())
-                .isEqualByComparingTo(new BigDecimal(netWorth.netWorth(owner).total()));
+        assertThat(today.investedAssets()).isEqualByComparingTo("25000.00");
         assertThat(today.hasCountedAccount()).isTrue();
     }
 
@@ -197,7 +193,7 @@ class RankFactsServiceTest {
         RankFacts today = facts.factsFor(owner, TODAY);
 
         assertThat(today.hasCountedAccount()).isTrue();
-        assertThat(today.netWorth()).isEqualByComparingTo("5000.00");
+        assertThat(today.investedAssets()).isEqualByComparingTo("5000.00");
     }
 
     @Test
@@ -240,10 +236,10 @@ class RankFactsServiceTest {
         snapshot(closed, past, "50.00");
         accounts.setClosedOn(owner, closed, past);
 
-        assertThat(facts.factsFor(owner, past).netWorth()).isEqualByComparingTo("100.00");
-        assertThat(facts.factsFor(owner, past.minusDays(1)).netWorth())
+        assertThat(facts.factsFor(owner, past).investedAssets()).isEqualByComparingTo("100.00");
+        assertThat(facts.factsFor(owner, past.minusDays(1)).investedAssets())
                 .isEqualByComparingTo("50.00");
-        assertThat(facts.factsFor(owner, TODAY).netWorth()).isEqualByComparingTo("4900.00");
+        assertThat(facts.factsFor(owner, TODAY).investedAssets()).isEqualByComparingTo("4900.00");
     }
 
     @Test
@@ -253,7 +249,7 @@ class RankFactsServiceTest {
         RankFacts before = facts.factsFor(owner, TODAY.minusDays(1));
 
         assertThat(before.hasCountedAccount()).isFalse();
-        assertThat(before.netWorth()).isEqualByComparingTo("0.00");
+        assertThat(before.investedAssets()).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -279,7 +275,6 @@ class RankFactsServiceTest {
                         org.assertj.core.groups.Tuple.tuple(DebtType.CARD, "0.00", false),
                         org.assertj.core.groups.Tuple.tuple(DebtType.CARD, "450.00", false),
                         org.assertj.core.groups.Tuple.tuple(DebtType.STUDENT, "12000.00", true));
-        assertThat(facts.factsFor(owner, TODAY).netWorth()).isEqualByComparingTo("-12450.00");
     }
 
     @Test
@@ -422,6 +417,40 @@ class RankFactsServiceTest {
         // Eight days of history only: 100 for 8 days, none before.
         RankFacts early = facts.factsFor(owner, TODAY.minusDays(21));
         assertThat(early.investedAssetsAverage()).isEqualByComparingTo("100.00");
+    }
+
+    // The average is for every rank from Diamond to Legend, not only Legend: with Legend on
+    // today's value it is still computed for Diamond's window.
+    @Test
+    void averageIsComputedWhenOnlyALowerRankAverages() {
+        jdbc.sql(
+                        "update rank_definitions set measure = 'current', window_days = null"
+                                + " where key = 'legend'")
+                .update();
+        UUID brokerage = account(AccountKind.INVESTMENT, "USD");
+        for (int i = 0; i < 30; i++) {
+            snapshot(brokerage, TODAY.minusDays(i), i < 10 ? "200.00" : "100.00");
+        }
+
+        RankFacts today = facts.factsFor(owner, TODAY);
+
+        assertThat(today.investedAssets()).isEqualByComparingTo("200.00");
+        assertThat(today.investedAssetsAverage()).isEqualByComparingTo("133.33");
+    }
+
+    @Test
+    void noAverageWhenNoRankAverages() {
+        jdbc.sql(
+                        "update rank_definitions set measure = 'current', window_days = null"
+                                + " where key in ('diamond', 'master', 'grandmaster', 'legend')")
+                .update();
+        UUID brokerage = account(AccountKind.INVESTMENT, "USD");
+        for (int i = 0; i < 30; i++) {
+            snapshot(brokerage, TODAY.minusDays(i), i < 10 ? "200.00" : "100.00");
+        }
+
+        assertThat(facts.factsFor(owner, TODAY).investedAssetsAverage())
+                .isEqualByComparingTo("200.00");
     }
 
     @Test

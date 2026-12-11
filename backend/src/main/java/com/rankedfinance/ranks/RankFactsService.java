@@ -6,7 +6,6 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NetWorthCounting;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository.MonthTotal;
-import com.rankedfinance.networth.NetWorthMath;
 import com.rankedfinance.ranks.RankFacts.Debt;
 import com.rankedfinance.ranks.RankFacts.FactAccount;
 import com.rankedfinance.ranks.RankFacts.HabitWindow;
@@ -20,10 +19,10 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -50,9 +49,10 @@ public class RankFactsService {
      * Everything a run of days reads, loaded once so a replay over years asks the database a fixed
      * number of times, not once per day: the accounts (and whether the residence is answered), the
      * rules, the monthly totals every day in the range can need, each day's balances (reaching back
-     * one Legend window before the first day), each day's income and money invested (reaching back
-     * one Platinum window), and which linked accounts are stale today. {@code investedAssetsByDay}
-     * is a cache filled lazily, so each day's total is added up once however many windows read it.
+     * one averaging window of Diamond to Legend before the first day), each day's income and money
+     * invested (reaching back one Platinum window), and which linked accounts are stale today.
+     * {@code investedAssetsByDay} is a cache filled lazily, so each day's total is added up once
+     * however many windows read it.
      */
     record Context(
             UUID userId,
@@ -110,10 +110,11 @@ public class RankFactsService {
         YearMonth lastMonth = YearMonth.from(to).minusMonths(1);
         // The oldest day's income window starts this far back.
         LocalDate firstWindowDay = investingStart(from, rules);
-        // So does Legend's average of daily balances.
+        // So does the average of daily balances that Diamond to Legend share.
         LocalDate firstBalanceDay = from;
-        if (rules.measure(Rank.LEGEND) == Measure.ROLLING_AVERAGE) {
-            firstBalanceDay = from.minusDays(rules.windowDays(Rank.LEGEND) - 1L);
+        OptionalInt window = rules.sharedWindowDays();
+        if (window.isPresent()) {
+            firstBalanceDay = from.minusDays(window.getAsInt() - 1L);
         }
         List<Account> all = accounts.findAll(userId);
         return new Context(
@@ -180,7 +181,6 @@ public class RankFactsService {
 
         boolean hasEmergencyFundAccount = false;
         BigDecimal emergencyFund = zero();
-        BigDecimal netWorth = zero();
         List<Debt> debts = new ArrayList<>();
         List<FactAccount> factAccounts = new ArrayList<>();
 
@@ -200,9 +200,6 @@ public class RankFactsService {
             if (balance == null) {
                 continue; // a new account with no balance yet adds nothing
             }
-            netWorth =
-                    netWorth.add(
-                            NetWorthMath.signed(kind.name().toLowerCase(Locale.ROOT), balance));
             switch (kind) {
                 case CASH -> {
                     if (account.emergencyFund()) {
@@ -215,7 +212,7 @@ public class RankFactsService {
                         HSA,
                         CRYPTO,
                         PROPERTY,
-                        OTHER_ASSET -> {} // Legend, net worth
+                        OTHER_ASSET -> {} // Diamond to Legend, through LegendAssets
             }
         }
         BigDecimal investedAssets =
@@ -236,7 +233,6 @@ public class RankFactsService {
                 medianSpending(context, months, SpendingMonths.DEBT_PAYMENT_KEYS),
                 factAccounts,
                 investing(context, date),
-                netWorth,
                 investedAssets,
                 investedAssetsAverage(context, date, investedAssets),
                 LegendAssets.unchosenProperty(context.residenceAnswered(), day.accounts())
@@ -286,18 +282,19 @@ public class RankFactsService {
     }
 
     /**
-     * Legend's measure of invested assets: the mean of each day's total over its window. Days with
-     * no balances at all (before the first snapshot) are left out of the mean.
+     * The average of invested assets that Diamond to Legend read: the mean of each day's total over
+     * their shared window. Days with no balances at all (before the first snapshot) are left out of
+     * the mean. When none of them averages, today's total.
      */
     private static BigDecimal investedAssetsAverage(
             Context context, LocalDate date, BigDecimal investedAssetsToday) {
-        RankRules rules = context.rules();
-        if (rules.measure(Rank.LEGEND) != Measure.ROLLING_AVERAGE) {
+        OptionalInt window = context.rules().sharedWindowDays();
+        if (window.isEmpty()) {
             return investedAssetsToday;
         }
         BigDecimal sum = BigDecimal.ZERO;
         int days = 0;
-        for (int i = 0; i < rules.windowDays(Rank.LEGEND); i++) {
+        for (int i = 0; i < window.getAsInt(); i++) {
             Optional<BigDecimal> day = investedAssetsOn(context, date.minusDays(i));
             if (day.isPresent()) {
                 sum = sum.add(day.get());
