@@ -85,16 +85,18 @@ create unique index accounts_one_primary_residence on accounts (user_id) where p
 
   ```java
   final class LegendAssets {
+      /** Whether any of the user's accounts, in any state, is a property flagged as the residence. */
+      static boolean residenceFlagged(List<Account> allAccounts);
       /** Legend's total for one day: counted accounts only, balances raw (debts positive). */
-      static BigDecimal total(List<Account> counted, Map<UUID, BigDecimal> balances);
+      static BigDecimal total(boolean residenceFlagged, List<Account> counted, Map<UUID, BigDecimal> balances);
       /** Ids whose balance feeds the total: counted kinds, rentals, and rentals' linked loans. */
-      static Set<UUID> counting(List<Account> counted);
+      static Set<UUID> counting(boolean residenceFlagged, List<Account> counted);
       /** The link_rental_loan condition from Global Constraints. */
-      static boolean rentalLoanUnlinked(List<Account> counted);
+      static boolean rentalLoanUnlinked(boolean residenceFlagged, List<Account> counted);
   }
   ```
 
-  The caller passes only accounts that `NetWorthCounting.counted(...)` keeps for that day, and resolves today's missing rows to `account.balance()` before calling, as the two current sums do.
+  The caller computes `residenceFlagged` once from all the user's accounts (`context.accounts()`, any state), so a sold residence, one in another currency, one with an open "same as" question, or a day before the residence's first snapshot still lets the rentals count; the flagged residence itself never counts. For the other three, the caller passes only accounts that `NetWorthCounting.counted(...)` keeps for that day, and resolves today's missing rows to `account.balance()` before calling, as the two current sums do.
 
 - [ ] **Step 1: Write the failing tests** in `LegendAssetsTest`. Build `Account`s with `AccountBuilder`; balances are a `Map`.
   - `countsLiquidKinds`: cash 1,000 + investment 2,000 + retirement 3,000 + HSA 400 + crypto 50 → 6,450.00

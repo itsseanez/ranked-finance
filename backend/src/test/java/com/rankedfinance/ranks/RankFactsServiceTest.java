@@ -435,8 +435,9 @@ class RankFactsServiceTest {
                 .isEqualByComparingTo("100.00");
     }
 
-    // The flag is read as it is now for every day in Legend's window, like the emergency fund
-    // mark: the app keeps no history of account settings.
+    // The residence is flagged only after every snapshot in the window was written, yet the
+    // rental's equity counts on every day of the window: the flag is read as it is now, like the
+    // emergency fund mark, because the app keeps no history of account settings.
     @Test
     void averageUsesTodaysFlag() {
         UUID home = property("Home");
@@ -464,6 +465,33 @@ class RankFactsServiceTest {
                 .filteredOn(RankFacts.FactAccount::countsTowardLegend)
                 .extracting(RankFacts.FactAccount::id)
                 .containsExactlyInAnyOrder(rental, loan, brokerage);
+    }
+
+    // A flagged residence decides "a residence is flagged" on every day, even a day before its
+    // own first snapshot, so the rental's equity doesn't drop out on those days.
+    @Test
+    void rentalCountsBeforeTheResidencesFirstSnapshot() {
+        UUID home = property("Home");
+        UUID rental = property("Rental");
+        UUID loan = debt(DebtType.MORTGAGE, "3.000", TODAY, "300000.00");
+        accounts.setLinkedLoan(owner, rental, loan);
+        accounts.setPrimaryResidence(owner, home, true);
+        UUID brokerage = account(AccountKind.INVESTMENT, "USD");
+        for (int i = 0; i < 30; i++) {
+            if (i < 10) {
+                snapshot(home, TODAY.minusDays(i), "500000.00"); // the newest 10 days only
+            }
+            snapshot(rental, TODAY.minusDays(i), "400000.00");
+            snapshot(loan, TODAY.minusDays(i), "300000.00");
+            snapshot(brokerage, TODAY.minusDays(i), "1000.00");
+        }
+
+        RankFacts early = facts.factsFor(owner, TODAY.minusDays(20));
+
+        assertThat(early.investedAssets()).isEqualByComparingTo("101000.00");
+        assertThat(early.rentalLoanUnlinked()).isFalse();
+        assertThat(facts.factsFor(owner, TODAY).investedAssetsAverage())
+                .isEqualByComparingTo("101000.00");
     }
 
     private UUID property(String name) {

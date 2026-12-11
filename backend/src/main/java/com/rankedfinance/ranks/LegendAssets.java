@@ -19,17 +19,27 @@ import java.util.UUID;
  * left out. Until a residence is flagged, every property is treated as one, so no property counts.
  * See "Rank steps from Diamond to Legend" in docs/design.md.
  *
- * <p>Pure: the caller passes only the accounts {@code NetWorthCounting} keeps for the day, and
- * their balances that day (debts positive, as stored). An account missing from {@code balances}
- * adds nothing; a rental whose loan is missing counts at its full value.
+ * <p>Pure. Whether a residence is flagged is decided once from all the user's accounts, in any
+ * state ({@link #residenceFlagged}), and passed in: a residence that is sold, in another currency,
+ * waiting on a "same as" question, or without a row yet that day still counts as flagged, so the
+ * rentals keep counting. The other methods take only the accounts {@code NetWorthCounting} keeps
+ * for the day, and their balances that day (debts positive, as stored). An account missing from
+ * {@code balances} adds nothing; a rental whose loan is missing counts at its full value. The
+ * flagged residence itself never counts.
  */
 final class LegendAssets {
 
     private LegendAssets() {}
 
+    /** Whether any of the user's accounts, in any state, is a property flagged as the residence. */
+    static boolean residenceFlagged(List<Account> allAccounts) {
+        return allAccounts.stream()
+                .anyMatch(a -> a.kind() == AccountKind.PROPERTY && a.primaryResidence());
+    }
+
     /** Legend's total for one day: counted accounts only, balances raw (debts positive). */
-    static BigDecimal total(List<Account> counted, Map<UUID, BigDecimal> balances) {
-        boolean residenceFlagged = residenceFlagged(counted);
+    static BigDecimal total(
+            boolean residenceFlagged, List<Account> counted, Map<UUID, BigDecimal> balances) {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Account account : counted) {
             BigDecimal balance = balances.get(account.id());
@@ -51,8 +61,7 @@ final class LegendAssets {
     }
 
     /** Ids whose balance feeds the total: counted kinds, rentals, and rentals' linked loans. */
-    static Set<UUID> counting(List<Account> counted) {
-        boolean residenceFlagged = residenceFlagged(counted);
+    static Set<UUID> counting(boolean residenceFlagged, List<Account> counted) {
         Set<UUID> ids = new HashSet<>();
         for (Account account : counted) {
             if (isLiquid(account.kind())) {
@@ -70,10 +79,10 @@ final class LegendAssets {
      * while an open mortgage is linked to no property, so the rental may be counting at its full
      * value. Open means counted that day, the same rule {@code NetWorthCounting} applies.
      */
-    static boolean rentalLoanUnlinked(List<Account> counted) {
+    static boolean rentalLoanUnlinked(boolean residenceFlagged, List<Account> counted) {
         boolean bareRental =
                 counted.stream().anyMatch(a -> isNotResidence(a) && a.linkedLoanId() == null);
-        if (!residenceFlagged(counted) || !bareRental) {
+        if (!residenceFlagged || !bareRental) {
             return false;
         }
         Set<UUID> linkedLoans = new HashSet<>();
@@ -90,16 +99,12 @@ final class LegendAssets {
                                         && !linkedLoans.contains(a.id()));
     }
 
-    private static boolean isLiquid(AccountKind kind) {
+    /** The kinds whose balance always counts toward Legend. */
+    static boolean isLiquid(AccountKind kind) {
         return switch (kind) {
             case CASH, INVESTMENT, RETIREMENT, HSA, CRYPTO -> true;
             case DEBT, PROPERTY, OTHER_ASSET -> false;
         };
-    }
-
-    private static boolean residenceFlagged(List<Account> counted) {
-        return counted.stream()
-                .anyMatch(a -> a.kind() == AccountKind.PROPERTY && a.primaryResidence());
     }
 
     /** A property other than the residence: a rental once a residence is flagged. */

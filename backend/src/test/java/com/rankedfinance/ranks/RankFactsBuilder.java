@@ -211,12 +211,7 @@ final class RankFactsBuilder {
      * it when it is one of the kinds Legend always counts.
      */
     RankFactsBuilder staleAccount(AccountKind kind, boolean emergencyFund) {
-        boolean countsTowardLegend =
-                switch (kind) {
-                    case CASH, INVESTMENT, RETIREMENT, HSA, CRYPTO -> true;
-                    case DEBT, PROPERTY, OTHER_ASSET -> false;
-                };
-        return staleAccount(kind, emergencyFund, countsTowardLegend);
+        return staleAccount(kind, emergencyFund, LegendAssets.isLiquid(kind));
     }
 
     /** A stale counted account, saying whether Legend reads it (a rental or its linked loan). */

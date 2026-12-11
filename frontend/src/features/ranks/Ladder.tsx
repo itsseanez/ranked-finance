@@ -86,6 +86,7 @@ export function Ladder({ view }: { view: RanksView }) {
         {rows.map((rank) => {
           const parts = text.parts(rank, currency);
           const inProgress = rank.state === "in_progress";
+          const hint = text.hint(rank);
           return (
             <li
               key={rank.key}
@@ -127,9 +128,7 @@ export function Ladder({ view }: { view: RanksView }) {
                     {text.requirement(rank, currency)}
                   </p>
                 )}
-                {text.hint(rank) && (
-                  <p className="mt-1 text-sm text-warn">{text.hint(rank)}</p>
-                )}
+                {hint && <p className="mt-1 text-sm text-warn">{hint}</p>}
               </div>
               <State rank={rank} />
             </li>

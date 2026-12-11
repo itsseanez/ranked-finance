@@ -50,8 +50,9 @@ class LegendAssetsTest {
                 value);
     }
 
+    /** The day's total with a residence flagged on one of the user's accounts. */
     private BigDecimal total(Account... counted) {
-        return LegendAssets.total(List.of(counted), balances);
+        return LegendAssets.total(true, List.of(counted), balances);
     }
 
     @Test
@@ -71,8 +72,11 @@ class LegendAssetsTest {
         Account cash = holding(AccountKind.CASH, "1000.00");
         Account property = holding(AccountKind.PROPERTY, "300000.00");
 
-        assertThat(total(cash, property)).isEqualByComparingTo("1000.00");
-        assertThat(LegendAssets.counting(List.of(cash, property))).containsExactly(cash.id());
+        assertThat(LegendAssets.residenceFlagged(List.of(cash, property))).isFalse();
+        assertThat(LegendAssets.total(false, List.of(cash, property), balances))
+                .isEqualByComparingTo("1000.00");
+        assertThat(LegendAssets.counting(false, List.of(cash, property)))
+                .containsExactly(cash.id());
     }
 
     @Test
@@ -83,7 +87,7 @@ class LegendAssetsTest {
         Account cash = holding(AccountKind.CASH, "1000.00");
 
         assertThat(total(home, rental, loan, cash)).isEqualByComparingTo("101000.00");
-        assertThat(LegendAssets.counting(List.of(home, rental, loan, cash)))
+        assertThat(LegendAssets.counting(true, List.of(home, rental, loan, cash)))
                 .containsExactlyInAnyOrder(rental.id(), loan.id(), cash.id());
     }
 
@@ -94,7 +98,8 @@ class LegendAssetsTest {
         Account cash = holding(AccountKind.CASH, "1000.00");
 
         assertThat(total(home, loan, cash)).isEqualByComparingTo("1000.00");
-        assertThat(LegendAssets.counting(List.of(home, loan, cash))).containsExactly(cash.id());
+        assertThat(LegendAssets.counting(true, List.of(home, loan, cash)))
+                .containsExactly(cash.id());
     }
 
     @Test
@@ -125,7 +130,8 @@ class LegendAssetsTest {
         Account cash = holding(AccountKind.CASH, "1000.00");
 
         assertThat(total(car, auto, cash)).isEqualByComparingTo("1000.00");
-        assertThat(LegendAssets.counting(List.of(car, auto, cash))).containsExactly(cash.id());
+        assertThat(LegendAssets.counting(true, List.of(car, auto, cash)))
+                .containsExactly(cash.id());
     }
 
     @Test
@@ -133,13 +139,50 @@ class LegendAssetsTest {
         Account loan = mortgage("300000.00");
         Account home = residence("500000.00", null);
         Account bareRental = rental("400000.00", null);
-        assertThat(LegendAssets.rentalLoanUnlinked(List.of(home, bareRental, loan))).isTrue();
+        assertThat(LegendAssets.rentalLoanUnlinked(true, List.of(home, bareRental, loan))).isTrue();
 
         Account homeWithLoan = residence("500000.00", loan);
-        assertThat(LegendAssets.rentalLoanUnlinked(List.of(homeWithLoan, bareRental, loan)))
+        assertThat(LegendAssets.rentalLoanUnlinked(true, List.of(homeWithLoan, bareRental, loan)))
                 .isFalse();
 
         Account unflagged = holding(AccountKind.PROPERTY, "500000.00");
-        assertThat(LegendAssets.rentalLoanUnlinked(List.of(unflagged, bareRental, loan))).isFalse();
+        assertThat(LegendAssets.rentalLoanUnlinked(false, List.of(unflagged, bareRental, loan)))
+                .isFalse();
+    }
+
+    @Test
+    void residenceFlaggedReadsEveryAccountNotJustTheDaysCountedOnes() {
+        Account home = residence("500000.00", null);
+        Account rental = rental("400000.00", null);
+        Account cash = holding(AccountKind.CASH, "1000.00");
+
+        assertThat(LegendAssets.residenceFlagged(List.of(home, rental, cash))).isTrue();
+    }
+
+    @Test
+    void flaggedResidenceMissingFromTheDayStillLetsARentalCount() {
+        // The residence is sold, in another currency, or has no row yet that day: it isn't in
+        // the day's counted list, but a residence is still flagged on the user's accounts.
+        Account loan = mortgage("300000.00");
+        Account rental = rental("400000.00", loan);
+        Account cash = holding(AccountKind.CASH, "1000.00");
+        List<Account> counted = List.of(rental, loan, cash);
+
+        assertThat(LegendAssets.total(true, counted, balances)).isEqualByComparingTo("101000.00");
+        assertThat(LegendAssets.counting(true, counted))
+                .containsExactlyInAnyOrder(rental.id(), loan.id(), cash.id());
+
+        Account bareRental = rental("200000.00", null);
+        assertThat(LegendAssets.rentalLoanUnlinked(true, List.of(bareRental, mortgage("1.00"))))
+                .isTrue();
+    }
+
+    @Test
+    void theFlaggedResidenceNeverCountsAsARental() {
+        Account home = residence("500000.00", null);
+        Account cash = holding(AccountKind.CASH, "1000.00");
+
+        assertThat(total(home, cash)).isEqualByComparingTo("1000.00");
+        assertThat(LegendAssets.counting(true, List.of(home, cash))).containsExactly(cash.id());
     }
 }

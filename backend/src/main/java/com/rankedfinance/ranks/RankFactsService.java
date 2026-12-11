@@ -48,17 +48,19 @@ public class RankFactsService {
 
     /**
      * Everything a run of days reads, loaded once so a replay over years asks the database a fixed
-     * number of times, not once per day: the accounts, the rules, the monthly totals every day in
-     * the range can need, each day's balances (reaching back one Legend window before the first
-     * day), each day's income and money invested (reaching back one Platinum window), and which
-     * linked accounts are stale today. {@code investedAssetsByDay} is a cache filled lazily, so
-     * each day's total is added up once however many windows read it.
+     * number of times, not once per day: the accounts (and whether one is the flagged residence),
+     * the rules, the monthly totals every day in the range can need, each day's balances (reaching
+     * back one Legend window before the first day), each day's income and money invested (reaching
+     * back one Platinum window), and which linked accounts are stale today. {@code
+     * investedAssetsByDay} is a cache filled lazily, so each day's total is added up once however
+     * many windows read it.
      */
     record Context(
             UUID userId,
             LocalDate today,
             String homeCurrency,
             List<Account> accounts,
+            boolean residenceFlagged,
             RankRules rules,
             Optional<LocalDate> earliestTransaction,
             Map<YearMonth, List<MonthTotal>> monthlyTotals,
@@ -114,11 +116,15 @@ public class RankFactsService {
         if (rules.measure(Rank.LEGEND) == Measure.ROLLING_AVERAGE) {
             firstBalanceDay = from.minusDays(rules.windowDays(Rank.LEGEND) - 1L);
         }
+        List<Account> all = accounts.findAll(userId);
         return new Context(
                 userId,
                 today,
                 users.homeCurrency(userId),
-                accounts.findAll(userId),
+                all,
+                // From every account, not one day's counted list: a sold residence, or a day
+                // before its first row, still leaves the rentals counting.
+                LegendAssets.residenceFlagged(all),
                 rules,
                 repository.earliestTransaction(userId),
                 monthlyTotals.forMonths(userId, firstMonth, lastMonth),
@@ -170,7 +176,8 @@ public class RankFactsService {
         RankRules rules = context.rules();
         boolean isToday = date.equals(context.today());
         CountedDay day = countedOn(context, date);
-        Set<UUID> countsTowardLegend = LegendAssets.counting(day.accounts());
+        Set<UUID> countsTowardLegend =
+                LegendAssets.counting(context.residenceFlagged(), day.accounts());
 
         boolean hasEmergencyFundAccount = false;
         BigDecimal emergencyFund = zero();
@@ -209,7 +216,8 @@ public class RankFactsService {
                 case RETIREMENT, HSA, CRYPTO, PROPERTY, OTHER_ASSET -> {} // Legend and net worth
             }
         }
-        BigDecimal investedAssets = LegendAssets.total(day.accounts(), day.balances());
+        BigDecimal investedAssets =
+                LegendAssets.total(context.residenceFlagged(), day.accounts(), day.balances());
 
         List<YearMonth> months =
                 SpendingMonths.eligible(
@@ -230,7 +238,7 @@ public class RankFactsService {
                 netWorth,
                 investedAssets,
                 investedAssetsAverage(context, date, investedAssets),
-                LegendAssets.rentalLoanUnlinked(day.accounts()));
+                LegendAssets.rentalLoanUnlinked(context.residenceFlagged(), day.accounts()));
     }
 
     /**
@@ -311,7 +319,11 @@ public class RankFactsService {
                             if (day.balances().isEmpty()) {
                                 return Optional.empty();
                             }
-                            return Optional.of(LegendAssets.total(day.accounts(), day.balances()));
+                            return Optional.of(
+                                    LegendAssets.total(
+                                            context.residenceFlagged(),
+                                            day.accounts(),
+                                            day.balances()));
                         });
     }
 

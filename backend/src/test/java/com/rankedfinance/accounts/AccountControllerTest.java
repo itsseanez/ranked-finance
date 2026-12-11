@@ -233,6 +233,21 @@ class AccountControllerTest {
     }
 
     @Test
+    void untickingTheResidenceClearsIt() throws Exception {
+        UUID home = create("Home", "property", "300000");
+        send(patch("/api/v1/accounts/" + home), "{\"primaryResidence\":true}")
+                .andExpect(status().isOk());
+
+        send(patch("/api/v1/accounts/" + home), "{\"primaryResidence\":false}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryResidence").value(false));
+
+        mvc.perform(get("/api/v1/accounts/" + home).with(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryResidence").value(false));
+    }
+
+    @Test
     void primaryResidenceOnlyForProperty() throws Exception {
         UUID cash = create("Savings", "cash", "100");
 

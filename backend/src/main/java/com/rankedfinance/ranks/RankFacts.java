@@ -27,7 +27,8 @@ import java.util.UUID;
  *     (the same as {@code investedAssets} when Legend reads only today)
  * @param rentalLoanUnlinked the {@code link_rental_loan} condition from {@link LegendAssets}: a
  *     rental with no linked loan while a mortgage is linked to no property. It is computed from
- *     that day's counted accounts.
+ *     that day's counted accounts for every day, but only today's value is shown to the user (as
+ *     the Ladder's hint); a past day's value is never read.
  */
 public record RankFacts(
         boolean hasCountedAccount,
