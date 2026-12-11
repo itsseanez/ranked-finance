@@ -201,7 +201,9 @@ export function CategorySelect({
         close(true);
         break;
       case "Tab":
-        setOpen(false);
+        // The menu sits at the end of the page (a portal), so focus the trigger first and let
+        // the browser's Tab carry on from there to the next field.
+        close(true);
         return;
       default:
         return;
@@ -228,7 +230,13 @@ export function CategorySelect({
       <button
         ref={trigger}
         type="button"
-        aria-label={ariaLabel}
+        // The name carries the value too ("Category for Kroger, Coffee"): an aria-label replaces
+        // the visible text, and screen readers and voice control need the current category.
+        aria-label={
+          ariaLabel
+            ? `${ariaLabel}, ${current?.name ?? placeholder}`
+            : undefined
+        }
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -310,7 +318,18 @@ export function CategorySelect({
                     onClick={() => openGroup(group)}
                   >
                     {tile(group.key)}
-                    <span className="flex-1">{group.name}</span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className={isCurrent ? "font-semibold" : undefined}>
+                        {group.name}
+                      </span>
+                      {/* The current subcategory, so the current group isn't marked by color
+                          alone; aria-current already tells screen readers. */}
+                      {isCurrent && many && current?.name && (
+                        <span aria-hidden className="text-xs text-ink/70">
+                          {current.name}
+                        </span>
+                      )}
+                    </span>
                     {isCurrent && !many && (
                       <Check aria-hidden className="size-4 text-accent" />
                     )}

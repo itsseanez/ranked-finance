@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CategorySelect } from "@/components/CategorySelect";
@@ -28,16 +28,19 @@ const categories: CategoryGroup[] = [
 function setup(props: { value?: string; disabled?: boolean } = {}) {
   const onChange = vi.fn();
   render(
-    <CategorySelect
-      aria-label="Category for Kroger"
-      categories={categories}
-      value={props.value ?? ""}
-      placeholder="Uncategorized"
-      disabled={props.disabled}
-      onChange={onChange}
-    />,
+    <>
+      <CategorySelect
+        aria-label="Category for Kroger"
+        categories={categories}
+        value={props.value ?? ""}
+        placeholder="Uncategorized"
+        disabled={props.disabled}
+        onChange={onChange}
+      />
+      <button type="button">Next field</button>
+    </>,
   );
-  const trigger = screen.getByRole("button", { name: "Category for Kroger" });
+  const trigger = screen.getByRole("button", { name: /^Category for Kroger/ });
   return { onChange, trigger, user: userEvent.setup() };
 }
 
@@ -174,5 +177,33 @@ describe("CategorySelect", () => {
     await user.click(trigger);
     fireEvent.scroll(window);
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("names the current category to screen readers and voice control", () => {
+    const { trigger } = setup({ value: "food.coffee" });
+    expect(trigger).toHaveAccessibleName("Category for Kroger, Coffee");
+  });
+
+  it("names the placeholder when nothing is chosen", () => {
+    const { trigger } = setup();
+    expect(trigger).toHaveAccessibleName("Category for Kroger, Uncategorized");
+  });
+
+  it("Tab closes the menu and moves on from the trigger, not the end of the page", async () => {
+    const { trigger, user, onChange } = setup();
+    await user.click(trigger);
+    await user.tab();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next field" })).toHaveFocus();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("marks the current group with text, not only color", async () => {
+    const { trigger, user } = setup({ value: "food.coffee" });
+    await user.click(trigger);
+    const group = screen.getByRole("menuitem", { name: /Food and dining/ });
+    expect(within(group).getByText("Coffee")).toBeInTheDocument();
+    const other = screen.getByRole("menuitem", { name: /Transportation/ });
+    expect(within(other).queryByText("Gas")).not.toBeInTheDocument();
   });
 });
