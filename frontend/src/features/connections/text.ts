@@ -3,8 +3,6 @@ export const text = {
   connect: {
     button: "Connect an account",
     phoneButton: "Connect",
-    bank: "Bank (Plaid)",
-    manual: "Manual",
   },
   status: {
     connected: "Connected",

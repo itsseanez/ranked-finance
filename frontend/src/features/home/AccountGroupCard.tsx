@@ -1,6 +1,7 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
+import { useAddAccount, type AddAccountKind } from "@/lib/add-account";
 import { textLink } from "@/components/styles";
 import { type NetWorthAccount, type NetWorthGroup } from "@/features/home/api";
 import { text } from "@/features/home/text";
@@ -10,7 +11,7 @@ import { relativeDay } from "@/lib/relative-date";
 const warning = "text-warn";
 
 /** Which kind the add-account form opens on for each card. */
-const addKinds: Record<string, string> = {
+const addKinds: Record<string, AddAccountKind> = {
   cash: "cash",
   investments: "investment",
   liabilities: "debt",
@@ -98,6 +99,7 @@ type Props = {
 
 /** One of the four cards on Home: the group's name, count, and server-computed subtotal, then a row per account. Every card is the same height. */
 export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
+  const openAddAccount = useAddAccount();
   const key = group.key ?? "";
   const accounts = group.accounts ?? [];
   const empty = accounts.length === 0;
@@ -151,12 +153,13 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
             </button>
           )
         ) : (
-          <Link
-            to={`/accounts?add=${addKinds[key] ?? "cash"}`}
+          <button
+            type="button"
+            onClick={() => openAddAccount(addKinds[key] ?? "cash")}
             className={textLink}
           >
             {text.card.add[key]}
-          </Link>
+          </button>
         )}
       </div>
     </section>

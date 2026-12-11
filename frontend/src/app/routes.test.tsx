@@ -50,7 +50,8 @@ describe("accounts and settings routes", () => {
 
     await screen.findByRole("heading", { name: /Accounts/ });
     expect(router.state.location.pathname).toBe("/accounts");
-    expect(router.state.location.search).toBe("?add=debt");
+    // The Accounts page opens the pop-up on that kind, then removes the param.
+    expect(router.state.location.search).toBe("");
   });
 
   it("settingsHashRedirects", async () => {
