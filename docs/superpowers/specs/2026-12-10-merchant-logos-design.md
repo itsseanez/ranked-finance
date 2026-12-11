@@ -1,6 +1,6 @@
 # Merchant logos and category icons
 
-Decided Dec 10, 2026. Status: awaiting approval.
+Decided Dec 10, 2026. Status: approved Dec 10, 2026.
 
 ## Why
 
@@ -62,8 +62,14 @@ The maintainer picked 2, built in two steps: category icons first, then logos on
 ### Step 1: category icons (frontend only)
 
 - A shared component `frontend/src/components/TransactionMark.tsx` draws a 36 px rounded tile,
-  the same size and shape as `InstitutionMark`'s `md` tile, with a category icon inside on a
-  neutral tile background (`bg-black/5`, as the letter tile uses).
+  the same size and shape as `InstitutionMark`'s `md` tile, with a category icon inside.
+- **Each category group has its own tile color** (decided by the maintainer, Dec 10): all 19
+  groups in `categories.json` (Income, Transfers, Housing, Food and dining, and so on) get a fixed
+  color, and the icon is drawn in white or near-black, whichever contrasts more (at least 3:1, the
+  WCAG figure for graphics), in both light and dark mode. Colors live in the same map as the
+  icons. Neighbouring groups in a list should be easy to tell apart; a few groups may share a
+  color, since the icon and the written category also tell them apart. Uncategorized is neutral
+  gray.
 - A map from category key to `lucide-react` icon lives next to it (`category-icons.ts`). Lookup
   order: the exact category key (`food.groceries`), then its group key (`food`), then a generic
   icon (a tag). Category keys come from `backend/src/main/resources/categories/categories.json`;
@@ -89,6 +95,7 @@ imports pass null.
 | `user_id` | owner |
 | `merchant_key` | the existing normalized key from `transactions.merchant_key` |
 | `image` | PNG bytes, `octet_length <= 262144`; null when the download failed |
+| `tile_color` | `#rrggbb`, the tile background worked out from the logo; null with no image |
 | `attempted_at` | when the last download was tried |
 
 Unique `(user_id, merchant_key)`, which is also the index the row query joins on.
@@ -102,18 +109,27 @@ downloads each:
   Plaid's merchant-logo host; check the exact host against Sandbox when building). No redirects.
 - 5-second timeout; stops reading past 256 KB.
 - Must start with the PNG signature; anything else counts as a failure.
+- **Tile color** (decided by the maintainer, Dec 10: the tile matches the color the logo uses
+  most). Worked out once, on download, with the JDK's `ImageIO` (no new dependency): count the
+  logo's opaque pixels by color, after rounding colors into coarse buckets so anti-aliasing doesn't
+  split a color, and take the most common. If that color covers the logo's edges (the logo has its
+  own background), the tile uses it as is, so the logo looks full-bleed. If the logo is a mark on a
+  transparent background, the tile uses a light tint of that color instead, so a one-color mark
+  doesn't vanish into a tile of the same color *(my call; see the hand-off notes)*. A pure-math
+  class, tested first with small generated images.
 - A failure stores a row with a null image and `attempted_at`, so the server doesn't retry it on
   every sync. Failures are logged by merchant key only, never by URL query string.
 
 **Serving.**
 
-- The transaction rows API (Account detail's list) adds `merchantLogoId: uuid | null`, from a
+- The transaction rows API (Account detail's list) adds `merchantLogoId: uuid | null` and
+  `merchantLogoColor: string | null`, from a
   left join on `(user_id, merchant_key)` where the image is not null.
 - `GET /api/v1/merchant-logos/{id}` returns the PNG, scoped to the signed-in user, 404 when it
   isn't theirs or has no image, `Cache-Control: private, max-age=86400` (same as bank logos).
 
 **Frontend.** `TransactionMark` takes `merchantLogoId` and the category key. When there is a logo
-id it shows the image; if the image fails to load it falls back to the category icon (the same
+id it shows the image on `merchantLogoColor`; if the image fails to load it falls back to the category icon (the same
 `onError` switch `InstitutionMark` uses).
 
 ### Docs
@@ -125,7 +141,8 @@ id it shows the image; if the image fails to load it falls back to the category 
 
 ## Left to the builder
 
-- Which `lucide-react` icon each category gets.
+- Which `lucide-react` icon and which color each category group gets, within the contrast rule.
+- The bucket size and edge rule for the logo color, within the behavior above.
 - Whether the download runs in the sync job's thread after commit or as a queued step, as long as
   it never fails or delays the sync.
 - Test shape, following CLAUDE.md: test first for the download guard (host allowlist, https,
