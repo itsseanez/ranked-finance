@@ -31,7 +31,8 @@ public class AccountMerge {
             BigDecimal lastStatementBalance,
             BigDecimal lastPaymentAmount,
             BigDecimal lastStatementInterest,
-            String debtType) {}
+            String debtType,
+            String taxTreatment) {}
 
     private final JdbcClient jdbcClient;
 
@@ -123,7 +124,8 @@ public class AccountMerge {
                                 """
                                 select connection_id, provider_account_id, mask, raw_type, raw_subtype,
                                        institution_name, apr, minimum_payment, last_statement_balance,
-                                       last_payment_amount, last_statement_interest, debt_type
+                                       last_payment_amount, last_statement_interest, debt_type,
+                                       tax_treatment
                                 from accounts where id = :linkedId and user_id = :userId
                                 """)
                         .param("linkedId", linkedId)
@@ -142,7 +144,8 @@ public class AccountMerge {
                                                 rs.getBigDecimal("last_statement_balance"),
                                                 rs.getBigDecimal("last_payment_amount"),
                                                 rs.getBigDecimal("last_statement_interest"),
-                                                rs.getString("debt_type")))
+                                                rs.getString("debt_type"),
+                                                rs.getString("tax_treatment")))
                         .single();
         // Other linked accounts asked "same as this one?" too (a manual account with no last 4
         // matches every account of its kind at the bank). It's linked now, so those questions are
@@ -174,6 +177,7 @@ public class AccountMerge {
                             last_statement_interest = :lastStatementInterest,
                             debt_type = coalesce(:bankDebtType, debt_type, :debtType),
                             pays_in_full = pays_in_full and coalesce(:bankDebtType, debt_type) = 'card',
+                            tax_treatment = coalesce(tax_treatment, :bankTaxTreatment),
                             source = 'provider', possible_duplicate_of = null
                         where id = :manualId and user_id = :userId
                         """)
@@ -195,6 +199,9 @@ public class AccountMerge {
                                 "bankDebtType",
                                 "other".equals(linked.debtType()) ? null : linked.debtType())
                         .param("debtType", linked.debtType())
+                        // What the owner chose stays; otherwise the bank's answer (Roth) carries
+                        // over.
+                        .param("bankTaxTreatment", linked.taxTreatment())
                         .param("manualId", manualId)
                         .param("userId", userId)
                         .update();
