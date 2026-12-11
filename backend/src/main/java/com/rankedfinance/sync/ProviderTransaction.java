@@ -4,8 +4,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * One transaction as a provider reports it, already normalized. A null currency means the provider
- * didn't say; it is stored in its account's currency.
+ * One transaction as a provider reports it, already normalized. A null merchantLogoUrl means the
+ * provider has no logo for it. A null currency means the provider didn't say; it is stored in its
+ * account's currency.
  */
 public record ProviderTransaction(
         String providerTransactionId,
@@ -18,4 +19,5 @@ public record ProviderTransaction(
         String replacesPendingId,
         String description,
         String merchant,
-        String providerCategory) {}
+        String providerCategory,
+        String merchantLogoUrl) {}

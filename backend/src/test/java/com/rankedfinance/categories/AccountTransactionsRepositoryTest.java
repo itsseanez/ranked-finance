@@ -33,13 +33,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     TestcontainersConfiguration.class,
     AccountTransactionsRepository.class,
     AccountRepository.class,
-    UserRepository.class
+    UserRepository.class,
+    MerchantLogoRepository.class
 })
 class AccountTransactionsRepositoryTest {
 
     @Autowired AccountTransactionsRepository repository;
     @Autowired AccountRepository accounts;
     @Autowired UserRepository users;
+    @Autowired MerchantLogoRepository logos;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -266,5 +268,71 @@ class AccountTransactionsRepositoryTest {
     @Test
     void aBadCursorIsRejected() {
         assertThatThrownBy(() -> page("not-a-cursor", null, 50)).isInstanceOf(ApiException.class);
+    }
+
+    private UUID addWithKey(String merchant, String key) {
+        UUID id =
+                add(
+                        checking,
+                        LocalDate.parse("2026-11-01"),
+                        "-1.00",
+                        merchant,
+                        "card",
+                        false,
+                        null);
+        jdbc.sql("update transactions set merchant_key = :k where id = :id")
+                .param("k", key)
+                .param("id", id)
+                .update();
+        return id;
+    }
+
+    private TransactionRow row(UUID id) {
+        return page(null, null, 50).items().stream()
+                .filter(r -> r.id().equals(id))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private UUID logoId(String key) {
+        return jdbc.sql("select id from merchant_logos where user_id = :u and merchant_key = :k")
+                .param("u", owner)
+                .param("k", key)
+                .query(UUID.class)
+                .single();
+    }
+
+    @Test
+    void rowCarriesItsMerchantsLogo() {
+        UUID tx = addWithKey("Blue Bottle", "blue bottle");
+        logos.save(owner, "blue bottle", new byte[] {1, 2}, "#112233", java.time.Instant.now());
+
+        TransactionRow r = row(tx);
+
+        assertThat(r.merchantLogoId()).isEqualTo(logoId("blue bottle"));
+        assertThat(r.merchantLogoColor()).isEqualTo("#112233");
+    }
+
+    @Test
+    void failedLogoIsNotShown() {
+        UUID tx = addWithKey("Blue Bottle", "blue bottle");
+        logos.save(owner, "blue bottle", null, null, java.time.Instant.now());
+
+        TransactionRow r = row(tx);
+
+        assertThat(r.merchantLogoId()).isNull();
+        assertThat(r.merchantLogoColor()).isNull();
+    }
+
+    // A second user can't exist (single-owner constraint), so this checks the join key instead:
+    // a logo stored for another merchant never attaches. The user_id half of the join is
+    // covered through MerchantLogoRepository.image in MerchantLogoControllerTest.
+    @Test
+    void anotherMerchantsLogoIsNotShown() {
+        UUID tx = addWithKey("Blue Bottle", "blue bottle");
+        logos.save(owner, "other shop", new byte[] {1}, "#112233", java.time.Instant.now());
+
+        assertThat(row(tx).merchantLogoId()).isNull();
+        assertThat(page(null, null, 50).items()).hasSize(1);
     }
 }

@@ -221,6 +221,7 @@ public class ConnectionSyncer {
             UUID userId, Map<String, UUID> accountIds, TransactionBatch batch) {
         Set<YearMonth> months = new HashSet<>();
         Set<UUID> saved = new HashSet<>();
+        List<MerchantLogosOffered.OfferedLogo> logos = new ArrayList<>();
         // Rows are deleted only after the loop: Plaid lists a pending row's id in removed in the
         // same batch that adds its posted row, and the posted row must first carry its category.
         List<String> toDelete = new ArrayList<>(batch.removedIds());
@@ -238,6 +239,11 @@ public class ConnectionSyncer {
             UUID id = upserted.id();
             saved.add(id);
             months.add(YearMonth.from(t.date()));
+            if (t.merchantLogoUrl() != null) {
+                logos.add(
+                        new MerchantLogosOffered.OfferedLogo(
+                                t.merchant(), t.description(), t.merchantLogoUrl()));
+            }
             // A modified row can move to another month; the month it left changed too.
             if (upserted.previousDateOrNull() != null) {
                 months.add(YearMonth.from(upserted.previousDateOrNull()));
@@ -251,6 +257,9 @@ public class ConnectionSyncer {
         addMonths(months, transactions.deleteByProviderIds(userId, toDelete));
         // Still inside the sync's transaction: listeners run before it commits (ADR 0021).
         events.publishEvent(new TransactionsChanged(userId, saved, months));
+        if (!logos.isEmpty()) {
+            events.publishEvent(new MerchantLogosOffered(userId, logos));
+        }
     }
 
     private static void addMonths(Set<YearMonth> months, List<LocalDate> dates) {

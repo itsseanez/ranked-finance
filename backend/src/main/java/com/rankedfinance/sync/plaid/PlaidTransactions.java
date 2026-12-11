@@ -1,6 +1,7 @@
 package com.rankedfinance.sync.plaid;
 
 import com.rankedfinance.sync.ProviderTransaction;
+import java.util.Objects;
 
 final class PlaidTransactions {
 
@@ -25,6 +26,22 @@ final class PlaidTransactions {
                 t.pendingTransactionId(),
                 t.name(),
                 t.merchantName(),
-                category == null ? null : category.primary() + "/" + category.detailed());
+                category == null ? null : category.primary() + "/" + category.detailed(),
+                logoUrl(t));
+    }
+
+    /** The transaction's own logo, else the first counterparty that has one, else null. */
+    private static String logoUrl(PlaidJson.Transaction t) {
+        if (t.logoUrl() != null) {
+            return t.logoUrl();
+        }
+        if (t.counterparties() == null) {
+            return null;
+        }
+        return t.counterparties().stream()
+                .map(PlaidJson.Counterparty::logoUrl)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
     }
 }
