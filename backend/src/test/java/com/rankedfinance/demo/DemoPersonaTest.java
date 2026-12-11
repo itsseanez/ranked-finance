@@ -230,7 +230,7 @@ class DemoPersonaTest {
         assertThat(data.transactions()).noneMatch(t -> t.accountKey().equals("k401"));
     }
 
-    /** 3 × the median spending of the three full months before {@code date}: Gold's target. */
+    /** 3 × the average spending of the three full months before {@code date}: Gold's target. */
     private static BigDecimal goldTarget(LocalDate date) {
         List<BigDecimal> months = new ArrayList<>();
         for (int i = 1; i <= 3; i++) {

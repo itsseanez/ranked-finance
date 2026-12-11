@@ -104,9 +104,9 @@ public class RankFactsService {
      */
     Context context(UUID userId, LocalDate today, LocalDate from, LocalDate to) {
         RankRules rules = definitions.rules();
-        // The oldest day reads as many months before it as the median does; the newest reads up
+        // The oldest day reads as many months before it as the average does; the newest reads up
         // to last month.
-        YearMonth firstMonth = YearMonth.from(from).minusMonths(rules.medianMonths());
+        YearMonth firstMonth = YearMonth.from(from).minusMonths(rules.averageMonths());
         YearMonth lastMonth = YearMonth.from(to).minusMonths(1);
         // The oldest day's income window starts this far back.
         LocalDate firstWindowDay = investingStart(from, rules);
@@ -215,15 +215,15 @@ public class RankFactsService {
                 SpendingMonths.eligible(
                         YearMonth.from(date),
                         context.earliestTransaction().orElse(null),
-                        rules.medianMonths());
+                        rules.averageMonths());
 
         return new RankFacts(
                 !day.accounts().isEmpty(),
                 hasEmergencyFundAccount,
                 balances.emergencyFund(),
                 balances.debts(),
-                medianSpending(context, months, Set.of()),
-                medianSpending(context, months, SpendingMonths.DEBT_PAYMENT_KEYS),
+                averageSpending(context, months, Set.of()),
+                averageSpending(context, months, SpendingMonths.DEBT_PAYMENT_KEYS),
                 factAccounts,
                 investing(context, date),
                 balances.investedAssets(),
@@ -398,9 +398,9 @@ public class RankFactsService {
     }
 
     /** A month with no rows in {@code monthly_totals} had no spending: it counts as zero. */
-    private static Optional<BigDecimal> medianSpending(
+    private static Optional<BigDecimal> averageSpending(
             Context context, List<YearMonth> months, Set<String> withoutKeys) {
-        return SpendingMonths.median(
+        return SpendingMonths.average(
                 months.stream()
                         .map(month -> context.monthlyTotals().getOrDefault(month, List.of()))
                         .map(totals -> SpendingMonths.spending(totals, withoutKeys))

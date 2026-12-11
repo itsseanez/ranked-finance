@@ -28,10 +28,10 @@
     "key": "gold",
     "name": "Gold",
     "graceDays": 14,
-    "measure": "median_of_months",
+    "measure": "average_of_months",
     "params": {
       "spendingMonths": 3,
-      "medianMonths": 6,
+      "averageMonths": 12,
       "minMonths": 2
     }
   },

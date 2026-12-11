@@ -26,7 +26,7 @@ public final class RankRules {
     private final BigDecimal emergencyFund;
     private final BigDecimal maxApr;
     private final int spendingMonths;
-    private final int medianMonths;
+    private final int averageMonths;
     private final int minMonths;
     private final BigDecimal coverBelowApr;
     private final BigDecimal investedShare;
@@ -54,7 +54,7 @@ public final class RankRules {
         this.emergencyFund = decimal(Rank.BRONZE, "emergencyFund");
         this.maxApr = decimal(Rank.SILVER, "maxApr");
         this.spendingMonths = integer(Rank.GOLD, "spendingMonths");
-        this.medianMonths = integer(Rank.GOLD, "medianMonths");
+        this.averageMonths = integer(Rank.GOLD, "averageMonths");
         this.minMonths = integer(Rank.GOLD, "minMonths");
         this.coverBelowApr = decimal(Rank.PLATINUM, "coverBelowApr");
         this.investedShare = decimal(Rank.PLATINUM, "investedShare");
@@ -93,7 +93,7 @@ public final class RankRules {
                     case PLATINUM -> EnumSet.of(Measure.CALENDAR_MONTH, Measure.ROLLING_RATIO);
                     case DIAMOND, MASTER, GRANDMASTER, LEGEND ->
                             EnumSet.of(Measure.CURRENT, Measure.ROLLING_AVERAGE);
-                    case GOLD -> EnumSet.of(Measure.MEDIAN_OF_MONTHS);
+                    case GOLD -> EnumSet.of(Measure.AVERAGE_OF_MONTHS);
                     default -> EnumSet.of(Measure.CURRENT);
                 };
         boolean windowed = measure == Measure.ROLLING_RATIO || measure == Measure.ROLLING_AVERAGE;
@@ -119,12 +119,12 @@ public final class RankRules {
         return spendingMonths;
     }
 
-    /** The most complete months the "monthly spending" median reads. */
-    public int medianMonths() {
-        return medianMonths;
+    /** The most complete months the "monthly spending" average reads. */
+    public int averageMonths() {
+        return averageMonths;
     }
 
-    /** The fewest complete months that make a median; with fewer, spending is unknown. */
+    /** The fewest complete months that make an average; with fewer, spending is unknown. */
     public int minMonths() {
         return minMonths;
     }

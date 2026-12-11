@@ -383,7 +383,7 @@ class RankEvaluatorTest {
     }
 
     @Test
-    void goldIsThreeTimesTheMedian() {
+    void goldIsThreeTimesTheAverage() {
         RankFactsBuilder onTheLine = aSilverPerson().spending("3333.33").emergencyFund("9999.99");
         RankFactsBuilder oneCentShort =
                 aSilverPerson().spending("3333.33").emergencyFund("9999.98");
