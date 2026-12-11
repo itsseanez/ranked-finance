@@ -175,12 +175,22 @@ public class AccountRepository {
                 .optional();
     }
 
-    /** The property that links this loan, if any. */
-    public Optional<Account> findPropertyLinkedTo(UUID userId, UUID loanId) {
+    /**
+     * An open property other than {@code exceptId} (may be null) that links this loan. Old data may
+     * link one loan to several properties, so this takes the oldest instead of requiring one.
+     */
+    public Optional<Account> findPropertyLinkedTo(UUID userId, UUID loanId, UUID exceptId) {
         return jdbcClient
-                .sql(SELECT + " and a.linked_loan_id = :loanId")
+                .sql(
+                        SELECT
+                                + """
+                                 and a.linked_loan_id = :loanId and a.closed_on is null
+                                 and a.id is distinct from cast(:exceptId as uuid)
+                                 order by a.created_at, a.id limit 1
+                                """)
                 .param("userId", userId)
                 .param("loanId", loanId)
+                .param("exceptId", exceptId)
                 .query(ROW_MAPPER)
                 .optional();
     }

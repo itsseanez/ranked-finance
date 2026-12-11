@@ -207,8 +207,15 @@ public class AccountService {
             throw ApiException.invalidField(
                     "linkedLoanId", "Choose one of your open debt accounts.");
         }
-        accounts.findPropertyLinkedTo(userId, loanId)
-                .filter(other -> !other.id().equals(propertyId))
+        // Re-saving a property with the loan it already has is never a conflict, even in old data
+        // where another property shares it.
+        if (propertyId != null
+                && accounts.findById(userId, propertyId)
+                        .map(p -> loanId.equals(p.linkedLoanId()))
+                        .orElse(false)) {
+            return;
+        }
+        accounts.findPropertyLinkedTo(userId, loanId, propertyId)
                 .ifPresent(
                         other -> {
                             String name = other.name() == null ? "another property" : other.name();

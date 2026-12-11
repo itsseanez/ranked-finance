@@ -577,9 +577,26 @@ class AccountRepositoryTest {
         UUID other = debtAccount(owner, "Other loan");
         accounts.setLinkedLoan(owner, home, loan);
 
-        assertThat(accounts.findPropertyLinkedTo(owner, loan).orElseThrow().id()).isEqualTo(home);
-        assertThat(accounts.findPropertyLinkedTo(owner, other)).isEmpty();
-        assertThat(accounts.findPropertyLinkedTo(UUID.randomUUID(), loan)).isEmpty();
+        assertThat(accounts.findPropertyLinkedTo(owner, loan, null).orElseThrow().id())
+                .isEqualTo(home);
+        assertThat(accounts.findPropertyLinkedTo(owner, loan, home)).isEmpty();
+        assertThat(accounts.findPropertyLinkedTo(owner, other, null)).isEmpty();
+        assertThat(accounts.findPropertyLinkedTo(UUID.randomUUID(), loan, null)).isEmpty();
+    }
+
+    @Test
+    void findPropertyLinkedToToleratesSeveralAndSkipsClosed() {
+        UUID a = accounts.insertManual(owner, manual("A", AccountKind.PROPERTY));
+        UUID b = accounts.insertManual(owner, manual("B", AccountKind.PROPERTY));
+        UUID loan = debtAccount(owner, "Loan");
+        accounts.setLinkedLoan(owner, a, loan);
+        accounts.setLinkedLoan(owner, b, loan);
+
+        assertThat(accounts.findPropertyLinkedTo(owner, loan, null)).isPresent();
+        assertThat(accounts.findPropertyLinkedTo(owner, loan, a).orElseThrow().id()).isEqualTo(b);
+
+        accounts.setClosedOn(owner, b, java.time.LocalDate.of(2026, 1, 1));
+        assertThat(accounts.findPropertyLinkedTo(owner, loan, a)).isEmpty();
     }
 
     private UUID debtAccount(UUID userId, String name) {

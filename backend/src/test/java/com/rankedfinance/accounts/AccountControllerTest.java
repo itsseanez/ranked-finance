@@ -276,6 +276,53 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.linkedLoanId").value(loan.toString()));
     }
 
+    private void link(UUID property, UUID loan) throws Exception {
+        send(patch("/api/v1/accounts/" + property), "{\"linkedLoanId\":\"" + loan + "\"}")
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void legacySharedLoanStillResavesAndStillBlocksAThirdProperty() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        UUID b = create("House B", "property", "200000");
+        UUID c = create("House C", "property", "100000");
+        UUID loan = createLoan("Mortgage");
+        link(a, loan);
+        accounts.setLinkedLoan(ownerId, b, loan); // old data, bypasses the check
+
+        link(a, loan);
+        send(patch("/api/v1/accounts/" + c), "{\"linkedLoanId\":\"" + loan + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("linkedLoanId"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("This loan is already linked to House A."));
+    }
+
+    @Test
+    void aClosedPropertysLinkDoesNotBlockTheLoan() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        UUID b = create("House B", "property", "200000");
+        UUID loan = createLoan("Mortgage");
+        link(a, loan);
+        accounts.setClosedOn(ownerId, a, LocalDate.of(2026, 11, 1));
+
+        link(b, loan);
+    }
+
+    @Test
+    void switchingToADifferentFreeLoanIsAllowed() throws Exception {
+        UUID a = create("House A", "property", "300000");
+        UUID l1 = createLoan("Mortgage 1");
+        UUID l2 = createLoan("Mortgage 2");
+        link(a, l1);
+
+        link(a, l2);
+
+        mvc.perform(get("/api/v1/accounts/" + a).with(owner))
+                .andExpect(jsonPath("$.linkedLoanId").value(l2.toString()));
+    }
+
     private boolean flagged(UUID id) {
         return jdbcClient
                 .sql("select primary_residence from accounts where id = :id")
