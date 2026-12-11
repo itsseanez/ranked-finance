@@ -246,7 +246,7 @@ class AccountControllerTest {
         send(patch("/api/v1/accounts/" + a), "{\"primaryResidence\":true}")
                 .andExpect(status().isOk());
 
-        send(put("/api/v1/accounts/residence"), "{\"accountId\":null}")
+        send(put("/api/v1/accounts/residence"), "{\"ownsNoHome\":true}")
                 .andExpect(status().isNoContent());
 
         mvc.perform(get("/api/v1/accounts/" + a).with(owner))
@@ -255,9 +255,34 @@ class AccountControllerTest {
     }
 
     @Test
+    void emptyBodyIsRejected() throws Exception {
+        UUID home = create("Home", "property", "300000");
+        send(put("/api/v1/accounts/residence"), "{\"ownsNoHome\":true}")
+                .andExpect(status().isNoContent());
+
+        for (String body :
+                new String[] {
+                    "{}",
+                    "{\"account_id\":\"" + home + "\"}",
+                    "{\"ownsNoHome\":false}",
+                    "{\"accountId\":\"" + home + "\",\"ownsNoHome\":true}"
+                }) {
+            send(put("/api/v1/accounts/residence"), body)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("accountId"))
+                    .andExpect(
+                            jsonPath("$.errors[0].message")
+                                    .value("Choose a property or say you don't own your home."));
+        }
+
+        assertThat(users.ownsNoHome(ownerId)).isTrue();
+        assertThat(flagged(home)).isFalse();
+    }
+
+    @Test
     void flaggingAPropertyClearsOwnsNoHome() throws Exception {
         UUID a = create("House A", "property", "300000");
-        send(put("/api/v1/accounts/residence"), "{\"accountId\":null}")
+        send(put("/api/v1/accounts/residence"), "{\"ownsNoHome\":true}")
                 .andExpect(status().isNoContent());
 
         send(put("/api/v1/accounts/residence"), "{\"accountId\":\"" + a + "\"}")
@@ -270,7 +295,7 @@ class AccountControllerTest {
     @Test
     void patchPrimaryResidenceClearsOwnsNoHome() throws Exception {
         UUID a = create("House A", "property", "300000");
-        send(put("/api/v1/accounts/residence"), "{\"accountId\":null}")
+        send(put("/api/v1/accounts/residence"), "{\"ownsNoHome\":true}")
                 .andExpect(status().isNoContent());
 
         send(patch("/api/v1/accounts/" + a), "{\"primaryResidence\":true}")

@@ -17,7 +17,7 @@
 
 ## Global Constraints
 
-- **Answers:** a property flagged `primary_residence`, or `users.owns_no_home = true`, or neither (unanswered). Setting one clears the other in the same transaction. Unanswered means no property counts toward Legend (unchanged from #48).
+- **Answers:** a property flagged `primary_residence`, or `users.owns_no_home = true`, or neither (unanswered). Setting one clears the other in the same transaction. The PUT body is explicit: `{"accountId":"<uuid>"}` or `{"ownsNoHome":true}`, never an empty body. Unanswered means no property counts toward Legend (unchanged from #48).
 - **"I don't own my home":** every counted property is a rental, so its value minus its linked loan counts.
 - **One loan, one property:** linking a loan already linked to another of the user's properties is a 400 problem on field `linkedLoanId` with the message `This loan is already linked to <that property's name>.` Re-saving a property with its own current loan is allowed. Check this on write only. Don't add a unique index, because existing rows may already break it.
 - **Hint codes and copy (verbatim):**
@@ -44,14 +44,14 @@
 **Files:**
 - Create:
   - `backend/src/main/resources/db/migration/V26__owns_no_home.sql`: `alter table users add column owns_no_home boolean not null default false;`
-  - `backend/src/main/java/com/rankedfinance/accounts/ResidenceRequest.java`: `record ResidenceRequest(UUID accountId)`, where null means "I don't own my home"
+  - `backend/src/main/java/com/rankedfinance/accounts/ResidenceRequest.java`: `record ResidenceRequest(UUID accountId, Boolean ownsNoHome)`. Exactly one is given: an id, or `ownsNoHome` true
 - Modify:
   - `user/UserRepository.java`: `boolean ownsNoHome(UUID userId)` and `void setOwnsNoHome(UUID userId, boolean value)`. Leave the `User` record unchanged.
   - `accounts/AccountRepository.java`: `void clearPrimaryResidence(UUID userId)`
   - `accounts/AccountService.java`:
-    - `@Transactional void setResidence(UUID userId, ResidenceRequest request)`. It calls `startWrite` (so `AccountsChanged` fires and ranks recompute), then either:
-      - an id: require an open property of the user's, then `setPrimaryResidence(userId, id, true)` and `setOwnsNoHome(userId, false)`; or
-      - null: `clearPrimaryResidence` and `setOwnsNoHome(userId, true)`.
+    - `@Transactional void setResidence(UUID userId, ResidenceRequest request)`. It first rejects a body that isn't exactly one answer (400 on `accountId`, nothing written), then calls `startWrite` (so `AccountsChanged` fires and ranks recompute), then either:
+      - an id (with no `ownsNoHome`): require an open property of the user's, then `setPrimaryResidence(userId, id, true)` and `setOwnsNoHome(userId, false)`; or
+      - `ownsNoHome` true: `clearPrimaryResidence` and `setOwnsNoHome(userId, true)`.
     - `applyFacts`: when `primaryResidence` is true, also call `setOwnsNoHome(userId, false)`.
   - `accounts/AccountController.java`: `PUT /api/v1/accounts/residence`, which returns 204
   - `demo/DemoSeeder.java`: after inserting the persona's property (kind `PROPERTY`), flag it with `accounts.setPrimaryResidence(owner, id, true)`
@@ -61,12 +61,12 @@
   - the demo seeder's existing test
 
 **Interfaces:**
-- Produces: `UserRepository.ownsNoHome(UUID)`, `setOwnsNoHome(UUID, boolean)`, and `PUT /api/v1/accounts/residence` with body `{"accountId": "<uuid>" | null}`.
+- Produces: `UserRepository.ownsNoHome(UUID)`, `setOwnsNoHome(UUID, boolean)`, and `PUT /api/v1/accounts/residence` with body `{"accountId": "<uuid>"}` or `{"ownsNoHome": true}`. Neither, both, or `ownsNoHome` false alone is a 400 on `accountId` ("Choose a property or say you don't own your home.") and writes nothing.
 
 - [ ] **Step 1: Write the failing tests** in `AccountControllerTest`. Read `owns_no_home` back with `UserRepository.ownsNoHome`.
-  - `ownsNoHomeClearsTheFlag`: flag property A, then PUT `{"accountId":null}`. The response is 204, GET A gives `primaryResidence` false, and `ownsNoHome` is true.
-  - `flaggingAPropertyClearsOwnsNoHome`: PUT null, then PUT `{"accountId":A}`. A is flagged and `ownsNoHome` is false.
-  - `patchPrimaryResidenceClearsOwnsNoHome`: PUT null, then PATCH A with `{"primaryResidence":true}`. `ownsNoHome` is false.
+  - `ownsNoHomeClearsTheFlag`: flag property A, then PUT `{"ownsNoHome":true}`. The response is 204, GET A gives `primaryResidence` false, and `ownsNoHome` is true.
+  - `flaggingAPropertyClearsOwnsNoHome`: PUT `{"ownsNoHome":true}`, then PUT `{"accountId":A}`. A is flagged and `ownsNoHome` is false.
+  - `patchPrimaryResidenceClearsOwnsNoHome`: PUT `{"ownsNoHome":true}`, then PATCH A with `{"primaryResidence":true}`. `ownsNoHome` is false.
   - `residenceMustBeAnOpenProperty`: PUT with a cash account's id, a closed property's id, and a random UUID. Each gives a 400 problem on field `accountId` with the message "Choose one of your open properties.", and `ownsNoHome` and the flags are unchanged.
   - In the demo seeder's test: the seeded property has `primaryResidence` true.
 - [ ] **Step 2: Run** `cd backend && ./mvnw test -Dtest='AccountControllerTest,DemoSeederTest'`. Use the seeder test's real class name. Expected: FAIL (404 on the endpoint, unknown column).
@@ -153,7 +153,7 @@
 - Modify:
   - Run `cd frontend && npm run gen:api` with the backend running on the dev profile.
   - `frontend/src/lib/rank-text.ts`: the `hints` record maps each code to its text and action labels (copy from Global Constraints). Export the shape so `Ladder.tsx` can render the actions.
-  - `frontend/src/lib/ranks.ts`: `useAnswerNoHome()`, a mutation that PUTs `{"accountId":null}` to `/api/v1/accounts/residence`, then invalidates `ranksQueryKey`, `accountsQueryKey` and `netWorthQueryKey`
+  - `frontend/src/lib/ranks.ts`: `useAnswerNoHome()`, a mutation that PUTs `{"ownsNoHome":true}` to `/api/v1/accounts/residence`, then invalidates `ranksQueryKey`, `accountsQueryKey` and `netWorthQueryKey`
   - `frontend/src/features/ranks/Ladder.tsx`: under the hint text, a `Link` to `/accounts?account=${rank.hintAccountId}` with the action label. For `choose_primary_residence`, add the "I don't own my home" button too, disabled while pending and showing the error message on failure.
 - Test: `frontend/src/features/ranks/Ladder.test.tsx`
 
@@ -162,7 +162,7 @@
 
 - [ ] **Step 1: Write the failing tests** in `Ladder.test.tsx`:
   - `chooseResidenceHintLinksToTheProperty`: a Legend rank with `hint: "choose_primary_residence"` and `hintAccountId: "p1"` shows the hint text, and a link "Choose your home" with `href` `/accounts?account=p1`.
-  - `iDontOwnMyHomeSendsTheAnswer`: clicking "I don't own my home" sends a PUT to `/api/v1/accounts/residence` with body `{"accountId":null}`.
+  - `iDontOwnMyHomeSendsTheAnswer`: clicking "I don't own my home" sends a PUT to `/api/v1/accounts/residence` with body `{"ownsNoHome":true}`.
   - `rentalLoanHintLinksToTheRental`: `link_rental_loan` with `r1` shows the new copy and a link "Link a loan" to `/accounts?account=r1`. The existing `showsTheRentalLoanHint` test is updated to the new copy.
 - [ ] **Step 2: Run** `cd frontend && npx vitest run src/features/ranks/Ladder.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Implement** the files above.

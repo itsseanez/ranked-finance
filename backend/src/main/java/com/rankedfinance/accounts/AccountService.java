@@ -363,13 +363,18 @@ public class AccountService {
 
     /**
      * Answers "which property do you live in?". An open property of the owner's becomes the primary
-     * residence; null means "I don't own my home", which clears the flag. Each answer clears the
-     * other.
+     * residence; ownsNoHome true means "I don't own my home", which clears the flag. Exactly one of
+     * the two must be given. Each answer clears the other.
      */
     @Transactional
     public void setResidence(UUID userId, ResidenceRequest request) {
-        startWrite(userId);
         UUID id = request.accountId();
+        boolean noHome = Boolean.TRUE.equals(request.ownsNoHome());
+        if ((id != null) == noHome) {
+            throw ApiException.invalidField(
+                    "accountId", "Choose a property or say you don't own your home.");
+        }
+        startWrite(userId);
         if (id == null) {
             accounts.clearPrimaryResidence(userId);
             users.setOwnsNoHome(userId, true);
