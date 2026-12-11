@@ -30,3 +30,4 @@ To add one, copy [template.md](template.md) to the next number. Don't rewrite an
 | [0022](0022-charts-with-recharts.md) | Charts with Recharts, with a data table and keyboard scrubbing | Accepted |
 | [0023](0023-store-each-days-qualifying-rank.md) | Store each day's qualifying rank and derive the held rank from it | Superseded by [0024](0024-store-each-days-rank-statuses.md) |
 | [0024](0024-store-each-days-rank-statuses.md) | Store each day's rank statuses in one map | Accepted |
+| [0025](0025-store-merchant-logos-on-the-server.md) | Store merchant logos on the server | Accepted |
