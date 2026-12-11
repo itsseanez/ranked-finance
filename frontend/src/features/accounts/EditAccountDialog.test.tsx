@@ -145,6 +145,37 @@ describe("EditAccountDialog (rank switches)", () => {
     expect(bodies[0].linkedLoanId).toBe("free");
   });
 
+  it("aLoanLinkedOnlyByAClosedPropertyIsOffered", async () => {
+    listed = [
+      manual({ id: "loan", name: "Old loan", kind: "debt" }),
+      manual({
+        id: "sold",
+        kind: "property",
+        linkedLoanId: "loan",
+        closedOn: "2026-01-01",
+      }),
+    ];
+    renderDialog(manual({ id: "home", kind: "property" }));
+    expect(
+      await screen.findByRole("option", { name: "Old loan" }),
+    ).toBeTruthy();
+  });
+
+  it("aCardIsNotOfferedAsAMortgage", async () => {
+    listed = [
+      manual({ id: "card", name: "Visa", kind: "debt", debtType: "card" }),
+      manual({
+        id: "loan",
+        name: "Bank loan",
+        kind: "debt",
+        debtType: "mortgage",
+      }),
+    ];
+    renderDialog(manual({ id: "home", kind: "property" }));
+    await screen.findByRole("option", { name: "Bank loan" });
+    expect(screen.queryByRole("option", { name: "Visa" })).toBeNull();
+  });
+
   it("aPropertyWithALoanKeepsItAndSendsNothingUnlessChanged", async () => {
     listed = [manual({ id: "mine", name: "My loan", kind: "debt" })];
     renderDialog(

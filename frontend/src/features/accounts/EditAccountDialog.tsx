@@ -87,14 +87,18 @@ export function EditAccountDialog({
   const update = useUpdateAccount();
   const showLoanChoice = isProperty && account.closedOn == null;
   const { data: allAccounts } = useAccounts();
-  // Open debts no other property links, plus this property's own loan.
+  // Open non-card debts no open property links, plus this property's own loan.
   const loanOptions = (Array.isArray(allAccounts) ? allAccounts : []).filter(
     (a) =>
       a.id === account.linkedLoanId ||
       (a.kind === "debt" &&
+        a.debtType !== "card" &&
         a.closedOn == null &&
         !allAccounts?.some(
-          (other) => other.id !== account.id && other.linkedLoanId === a.id,
+          (other) =>
+            other.id !== account.id &&
+            other.closedOn == null &&
+            other.linkedLoanId === a.id,
         )),
   );
 

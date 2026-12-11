@@ -79,6 +79,36 @@ class AssetControllerTest {
     }
 
     @Test
+    void addingAHomeClearsIOwnNoHome() throws Exception {
+        users.setOwnsNoHome(ownerId, true);
+        mvc.perform(
+                        post("/api/v1/accounts/assets")
+                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"kind\":\"property\",\"name\":\"Home\","
+                                                + "\"value\":\"300000\"}"))
+                .andExpect(status().isCreated());
+        org.junit.jupiter.api.Assertions.assertFalse(users.ownsNoHome(ownerId));
+    }
+
+    @Test
+    void addingACarKeepsIOwnNoHome() throws Exception {
+        users.setOwnsNoHome(ownerId, true);
+        mvc.perform(
+                        post("/api/v1/accounts/assets")
+                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"kind\":\"other_asset\",\"name\":\"Car\","
+                                                + "\"value\":\"9000\"}"))
+                .andExpect(status().isCreated());
+        org.junit.jupiter.api.Assertions.assertTrue(users.ownsNoHome(ownerId));
+    }
+
+    @Test
     void signedOutIsRefused() throws Exception {
         mvc.perform(get("/api/v1/accounts/assets/options")).andExpect(status().isUnauthorized());
     }

@@ -47,7 +47,7 @@ function NoHomeButton() {
     <>
       <button
         type="button"
-        className={actionClass}
+        className={`${actionClass} disabled:cursor-default disabled:opacity-50`}
         disabled={answer.isPending}
         onClick={() => answer.mutate()}
       >
