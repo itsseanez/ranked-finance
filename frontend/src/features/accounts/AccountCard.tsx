@@ -1,7 +1,7 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
 import { Eye, EyeOff, TriangleAlert } from "lucide-react";
-import { useId, useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useId, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { FormError } from "@/components/Field";
 import { KindSelect } from "@/components/KindSelect";
 import { badge, smallButton } from "@/components/styles";
@@ -79,6 +79,15 @@ function AccountRow({
   const editable = account.source === "manual" && !closed;
   const duplicate = closed ? undefined : account.possibleDuplicate;
   const error = update.error ?? reopen.error ?? sameAs.error;
+  // Account detail's "Account settings" links here with ?account=<id>: focus that account's row,
+  // which also scrolls it into view, and flash it once (animate-row-flash) so you can see where you
+  // landed.
+  const [params] = useSearchParams();
+  const targeted = account.id != null && params.get("account") === account.id;
+  const nameLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (targeted) nameLink.current?.focus();
+  }, [targeted]);
 
   const answerSame = (manualAccountId: string | null) =>
     account.id && sameAs.mutate({ id: account.id, manualAccountId });
@@ -102,13 +111,19 @@ function AccountRow({
   return (
     <li
       className={`flex flex-wrap items-start gap-x-4 gap-y-3 py-3 ${
-        isDimmed(account) ? "-mx-3 rounded-xl bg-page px-3 text-ink/70" : ""
+        targeted || isDimmed(account)
+          ? // The targeted row keeps its inset after the flash, so nothing shifts.
+            `-mx-3 rounded-xl px-3 ${
+              targeted ? "animate-row-flash motion-reduce:animate-none" : ""
+            } ${isDimmed(account) ? "bg-page text-ink/70" : ""}`
+          : ""
       }`}
     >
       {/* Top-aligned and at least as tall as the input row, so a message under the form never moves the name. */}
       <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
         <div className="flex flex-wrap items-center gap-2">
           <Link
+            ref={nameLink}
             to={`/accounts/${account.id}`}
             className="rounded text-[15px] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
