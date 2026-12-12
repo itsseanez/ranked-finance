@@ -1,0 +1,193 @@
+package com.rankedfinance.plan;
+
+import static com.rankedfinance.TestOwner.asOwner;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.rankedfinance.FixedClock;
+import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NewManualAccount;
+import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+// A full-context test like the other controller tests: sign-in, CSRF, and the real rules.
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({TestcontainersConfiguration.class, FixedClock.class})
+class PlanControllerTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcClient jdbc;
+    @Autowired UserRepository users;
+    @Autowired AccountRepository accounts;
+    @Autowired PlanRepository plan;
+
+    UUID ownerId;
+
+    @BeforeEach
+    void setUp() {
+        ownerId = TestOwner.create(users);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
+
+    private ResultActions send(MockHttpServletRequestBuilder request, String json)
+            throws Exception {
+        return mvc.perform(
+                request.with(asOwner(ownerId, TestOwner.EMAIL))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json));
+    }
+
+    private UUID account(String name, AccountKind kind, String apr) {
+        return accounts.insertManual(
+                ownerId,
+                new NewManualAccount(
+                        name,
+                        null,
+                        null,
+                        kind,
+                        "USD",
+                        apr == null ? null : new BigDecimal(apr),
+                        null,
+                        UpdateReminder.MONTHLY));
+    }
+
+    @Test
+    void createGoalAndReadItsId() throws Exception {
+        UUID savings = account("Savings", AccountKind.CASH, null);
+
+        String body =
+                send(
+                                post("/api/v1/plan/goals"),
+                                """
+                                {"name":"  New car  ","targetAmount":"12000","accountId":"%s",\
+                                "afterRank":"bronze"}
+                                """
+                                        .formatted(savings))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.id").exists())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+
+        PlanGoal goal = plan.goals(ownerId).getFirst();
+        assertThat(body).contains(goal.id().toString());
+        assertThat(goal.name()).isEqualTo("New car");
+        assertThat(goal.targetAmount()).isEqualByComparingTo("12000.00");
+        assertThat(goal.accountId()).isEqualTo(savings);
+
+        send(patch("/api/v1/plan/goals/" + goal.id()), "{\"clearAccount\":true,\"name\":\"Car\"}")
+                .andExpect(status().isNoContent());
+        assertThat(plan.goals(ownerId).getFirst().accountId()).isNull();
+        assertThat(plan.goals(ownerId).getFirst().name()).isEqualTo("Car");
+
+        send(put("/api/v1/plan/goals/" + goal.id() + "/position"), "{\"index\":0}")
+                .andExpect(status().isNoContent());
+        assertThat(plan.goals(ownerId).getFirst().afterRank()).isNull();
+
+        send(delete("/api/v1/plan/goals/" + goal.id()), "").andExpect(status().isNoContent());
+        send(delete("/api/v1/plan/goals/" + goal.id()), "")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
+    }
+
+    @Test
+    void goalNeedsANameAndAPositiveAmount() throws Exception {
+        send(post("/api/v1/plan/goals"), "{\"name\":\"   \",\"targetAmount\":\"10\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("name"));
+        send(post("/api/v1/plan/goals"), "{\"name\":\"Trip\",\"targetAmount\":\"0\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("targetAmount"));
+        send(
+                        post("/api/v1/plan/goals"),
+                        "{\"name\":\"Trip\",\"targetAmount\":\"5\",\"afterRank\":\"nope\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("afterRank"));
+        assertThat(plan.goals(ownerId)).isEmpty();
+    }
+
+    @Test
+    void goalCantUseTheEmergencyFundOrADebt() throws Exception {
+        UUID fund = account("Fund", AccountKind.CASH, null);
+        jdbc.sql("update accounts set emergency_fund = true where id = :id")
+                .param("id", fund)
+                .update();
+        UUID debt = account("Card", AccountKind.DEBT, "20");
+
+        for (UUID blocked : new UUID[] {fund, debt}) {
+            send(
+                            post("/api/v1/plan/goals"),
+                            "{\"name\":\"Trip\",\"targetAmount\":\"5\",\"accountId\":\"%s\"}"
+                                    .formatted(blocked))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("accountId"))
+                    .andExpect(
+                            jsonPath("$.errors[0].message")
+                                    .value("A goal can't use your emergency fund or a debt."));
+        }
+    }
+
+    @Test
+    void routeOnlyForLowRateLoans() throws Exception {
+        UUID low = account("Car", AccountKind.DEBT, "3.5");
+        UUID high = account("Card", AccountKind.DEBT, "22");
+
+        send(put("/api/v1/plan/loans/" + low + "/route"), "{\"route\":\"build_cover\"}")
+                .andExpect(status().isNoContent());
+        assertThat(plan.routes(ownerId)).containsEntry(low, LoanRoute.BUILD_COVER);
+
+        send(put("/api/v1/plan/loans/" + high + "/route"), "{\"route\":\"pay_off\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("route"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("Only a loan under 5% can be covered."));
+
+        send(put("/api/v1/plan/payoff-order"), "{\"payoffOrder\":\"smallest_balance\"}")
+                .andExpect(status().isNoContent());
+        assertThat(plan.payoffOrder(ownerId)).isEqualTo(PayoffOrder.SMALLEST_BALANCE);
+    }
+
+    @Test
+    void unauthenticatedIs401() throws Exception {
+        mvc.perform(
+                        post("/api/v1/plan/goals")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/v1/plan/payoff-order").with(csrf()))
+                .andExpect(status().isUnauthorized());
+    }
+}
