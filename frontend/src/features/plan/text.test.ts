@@ -45,9 +45,14 @@ describe("step text", () => {
       percent: 14,
     });
     expect(text.step.title(fund, context)).toBe("Emergency fund to $6,900");
+    // With no one account to name (none or several marked), it speaks of the fund.
     expect(text.step.detail(fund, context)).toBe(
       "$1,000 saved in your emergency fund",
     );
+    // The one marked account is named.
+    expect(
+      text.step.detail({ ...fund, accountName: "Ally Savings" }, context),
+    ).toBe("$1,000 saved in Ally Savings");
     expect(text.step.title({ ...fund, target: undefined }, context)).toBe(
       "Grow your emergency fund",
     );
