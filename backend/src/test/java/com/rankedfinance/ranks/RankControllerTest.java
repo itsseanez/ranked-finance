@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
@@ -25,6 +26,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -183,8 +185,8 @@ class RankControllerTest {
                 .andExpect(jsonPath("$.ladder[5].params.target").value("24000.00"));
     }
 
-    // An emergency fund growing 500.00 a month toward Gold's 6,000.00 (three months of 2,000.00
-    // spending) gets a date; the ranks already met say "reached" and carry no date.
+    // An emergency fund toward Gold's 6,000.00 (three months of 2,000.00 spending), with 500.00 a
+    // month free for the plan, gets a date; the ranks already met say "reached" and carry no date.
     @Test
     void ranksCarryTheirProjection() throws Exception {
         UUID fund =
@@ -212,6 +214,7 @@ class RankControllerTest {
         for (int i = 1; i <= 3; i++) {
             YearMonth month = thisMonth.minusMonths(i);
             spend(fund, month.atDay(1), "-2000.00");
+            add(fund, month.atDay(1), "2500.00", "income.paycheck");
             months.add(month);
         }
         monthlyTotals.recompute(ownerId, months);
@@ -227,7 +230,62 @@ class RankControllerTest {
                 .andExpect(jsonPath("$.ladder[3].projectedOn").isString());
     }
 
+    // With pay and expenses seen, the Ranks page shows the plan's date: Gold's date is the day
+    // the plan's Gold step finishes.
+    @Test
+    void rankDatesComeFromThePlan() throws Exception {
+        UUID fund =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Fund",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+        jdbc.sql("update accounts set emergency_fund = true where id = :id")
+                .param("id", fund)
+                .update();
+        accounts.upsertSnapshot(ownerId, fund, today(), new BigDecimal("1500.00"));
+        YearMonth thisMonth = YearMonth.from(today());
+        Set<YearMonth> months = new HashSet<>();
+        for (int i = 1; i <= 3; i++) {
+            YearMonth month = thisMonth.minusMonths(i);
+            add(fund, month.atDay(1), "3000.00", "income.paycheck");
+            spend(fund, month.atDay(2), "-2000.00");
+            months.add(month);
+        }
+        monthlyTotals.recompute(ownerId, months);
+
+        String plan =
+                mvc.perform(get("/api/v1/plan").with(asOwner(ownerId, TestOwner.EMAIL)))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        List<String> dates =
+                JsonPath.read(
+                        plan,
+                        "$.route[*].steps[?(@.id == 'gold:save_emergency_fund')].projectedOn");
+        String goldStep = dates.getFirst();
+        // 4,500.00 to go at 1,000.00 a month.
+        assertThat(goldStep).isEqualTo(today().plusMonths(5).toString());
+
+        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ladder[3].key").value("gold"))
+                .andExpect(jsonPath("$.ladder[3].projection").value("projected"))
+                .andExpect(jsonPath("$.ladder[3].projectedOn").value(goldStep));
+    }
+
     private void spend(UUID accountId, LocalDate date, String amount) {
+        add(accountId, date, amount, "food.groceries");
+    }
+
+    private void add(UUID accountId, LocalDate date, String amount, String category) {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
@@ -241,7 +299,7 @@ class RankControllerTest {
                 .param("p", id.toString())
                 .param("date", date)
                 .param("amount", new BigDecimal(amount))
-                .param("c", categories.findByKey("food.groceries").orElseThrow().id())
+                .param("c", categories.findByKey(category).orElseThrow().id())
                 .update();
     }
 

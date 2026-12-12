@@ -113,7 +113,8 @@ public class RankService {
                         held,
                         RankBuffer.atRisk(held, days, rules),
                         droppedFrom(history, held),
-                        context.homeCurrency());
+                        context.homeCurrency(),
+                        facts.flows(context, today));
         return new Loaded(snapshot, state, days, history, accountViews(context));
     }
 

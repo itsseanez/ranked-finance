@@ -6,35 +6,54 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
+import com.rankedfinance.plan.PlanWaterfall.WaterfallInputs;
+import com.rankedfinance.ranks.Outcome;
+import com.rankedfinance.ranks.Projection;
 import com.rankedfinance.ranks.Rank;
 import com.rankedfinance.ranks.RankDefinitions;
+import com.rankedfinance.ranks.RankEvaluator;
+import com.rankedfinance.ranks.RankRules;
+import com.rankedfinance.ranks.RankService;
+import com.rankedfinance.ranks.RankToday;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Validates and applies the user's plan choices. Every write takes the user's write lock. */
+/**
+ * The plan: reads today's route with its dates, and validates and applies the user's plan choices.
+ * Every write takes the user's write lock.
+ */
 @Service
 public class PlanService {
 
     private static final int MAX_NAME_LENGTH = 80;
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999.99");
+    private static final BigDecimal ZERO = new BigDecimal("0.00");
 
     private final PlanRepository repository;
     private final AccountRepository accounts;
     private final RankDefinitions rankDefinitions;
     private final UserWriteLock userWriteLock;
+    private final RankService rankService;
 
     public PlanService(
             PlanRepository repository,
             AccountRepository accounts,
             RankDefinitions rankDefinitions,
-            UserWriteLock userWriteLock) {
+            UserWriteLock userWriteLock,
+            RankService rankService) {
         this.repository = repository;
         this.accounts = accounts;
         this.rankDefinitions = rankDefinitions;
         this.userWriteLock = userWriteLock;
+        this.rankService = rankService;
     }
 
     @Transactional
@@ -134,6 +153,109 @@ public class PlanService {
                             + "% can be covered.");
         }
         repository.setRoute(userId, accountId, route);
+    }
+
+    /** The Plan page: today's route, dated by the waterfall. Reads only; never changes a rank. */
+    public PlanResponse plan(UUID userId) {
+        RankToday rankToday = rankService.today(userId);
+        Computed plan = compute(userId, rankToday, freeMoney(rankToday));
+        RankToday today = plan.today();
+        return PlanViews.response(
+                new PlanViews.Inputs(
+                        today.currency(),
+                        plan.order(),
+                        plan.free(),
+                        plan.layout(),
+                        plan.dates(),
+                        plan.accounts(),
+                        today.facts().investing(),
+                        today.today()));
+    }
+
+    /**
+     * Each rank's date from the plan, for the Ranks page; empty when free money is unknown, so the
+     * pace is used instead. Reuses {@code today}, so the ranks are evaluated once per page.
+     */
+    public Optional<Map<Rank, Projection>> dates(UUID userId, RankToday today) {
+        Optional<FreeMoney> free = freeMoney(today);
+        if (free.isEmpty()) {
+            return Optional.empty(); // no need to read the goals and choices
+        }
+        return Optional.of(compute(userId, today, free).dates().ranks());
+    }
+
+    /** The plan for {@code today}, laid out and dated. */
+    private record Computed(
+            RankToday today,
+            PayoffOrder order,
+            Optional<FreeMoney> free,
+            PlanLayout layout,
+            WaterfallResult dates,
+            Map<UUID, Account> accounts) {}
+
+    /** Money free for the plan, from the months the facts were read for; empty with too few. */
+    private static Optional<FreeMoney> freeMoney(RankToday today) {
+        RankToday.Flows flows = today.flows();
+        return FreeMoney.of(
+                flows.spendingMonths(),
+                FreeMoney.incomeByMonth(flows.monthlyTotals()),
+                flows.monthlyTotals(),
+                today.rules().minMonths());
+    }
+
+    private Computed compute(UUID userId, RankToday today, Optional<FreeMoney> free) {
+        List<PlanGoal> goals = repository.goals(userId);
+        PayoffOrder order = repository.payoffOrder(userId);
+        Map<UUID, Account> byId = new HashMap<>();
+        for (Account account : accounts.findAll(userId)) {
+            byId.put(account.id(), account);
+        }
+        PlanLayout layout =
+                PlanSteps.build(
+                        today, goals, goalBalances(goals, byId), order, repository.routes(userId));
+
+        RankRules rules = today.rules();
+        RankToday.Flows flows = today.flows();
+        Map<Rank, Outcome> outcomes = new EnumMap<>(Rank.class);
+        today.result().statuses().forEach((rank, status) -> outcomes.put(rank, status.outcome()));
+        // The same rule over the same window as the investing step's "done", so they agree.
+        boolean investingMet =
+                today.facts()
+                        .investing()
+                        .map(w -> RankEvaluator.investedEnough(w.income(), w.invested(), rules))
+                        .orElse(false);
+        WaterfallInputs inputs =
+                new WaterfallInputs(
+                        free,
+                        flows.growingAssets(),
+                        today.facts().investedAssets().subtract(flows.growingAssets()),
+                        flows.monthlyContributions(),
+                        investingMet,
+                        rules.annualGrowth(),
+                        rules.investedShare());
+        WaterfallResult dates = PlanWaterfall.run(layout, outcomes, inputs, today.today());
+        return new Computed(today, order, free, layout, dates, byId);
+    }
+
+    /**
+     * Each linked goal's balance: its account's latest balance, or 0 once the account is closed (or
+     * has no balance yet). An unlinked goal has no entry: it has nothing in it.
+     */
+    private static Map<UUID, BigDecimal> goalBalances(
+            List<PlanGoal> goals, Map<UUID, Account> accounts) {
+        Map<UUID, BigDecimal> balances = new HashMap<>();
+        for (PlanGoal goal : goals) {
+            if (goal.accountId() == null) {
+                continue;
+            }
+            Account account = accounts.get(goal.accountId());
+            BigDecimal balance =
+                    account == null || account.closedOn() != null || account.balance() == null
+                            ? ZERO
+                            : account.balance();
+            balances.put(goal.accountId(), balance);
+        }
+        return balances;
     }
 
     private PlanGoal find(UUID userId, UUID id) {

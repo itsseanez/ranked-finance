@@ -733,7 +733,8 @@ class RankServiceTest {
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
-                "USD");
+                "USD",
+                RankToday.Flows.none());
     }
 
     /** A pace estimate that marks every rank unknown but Iron, so it is easy to tell apart. */

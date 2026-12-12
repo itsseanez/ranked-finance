@@ -4,6 +4,7 @@ import com.rankedfinance.user.CurrentUser;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +22,11 @@ class PlanController {
 
     PlanController(PlanService service) {
         this.service = service;
+    }
+
+    @GetMapping
+    PlanResponse plan(CurrentUser user) {
+        return service.plan(user.id());
     }
 
     @PostMapping("/goals")

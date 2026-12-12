@@ -1,6 +1,11 @@
 package com.rankedfinance.ranks;
 
+import com.rankedfinance.categories.MonthlyTotalsRepository.MonthTotal;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -11,6 +16,7 @@ import java.util.Optional;
  * @param held the rank held now; empty while unranked
  * @param atRisk the 14-day warning, when the held rank is at risk
  * @param droppedFrom the rank held before the newest drop, while the held rank is still below it
+ * @param flows money moving in and out, read in the same pass as the facts, for estimating dates
  */
 public record RankToday(
         LocalDate today,
@@ -20,4 +26,33 @@ public record RankToday(
         Optional<Rank> held,
         Optional<RankBuffer.AtRisk> atRisk,
         Optional<Rank> droppedFrom,
-        String currency) {}
+        String currency,
+        Flows flows) {
+
+    /**
+     * What a date estimate reads besides the rule facts. Never used to decide a rank.
+     *
+     * @param growingAssets today's investment, retirement, HSA, and crypto balances, as Legend
+     *     counts them: the part of {@link RankFacts#investedAssets} that grows
+     * @param monthlyContributions the entered monthly payroll contributions
+     * @param spendingMonths the complete months Gold's average reads ({@link
+     *     SpendingMonths#eligible}), newest first
+     * @param monthlyTotals the category totals of at least those months
+     */
+    public record Flows(
+            BigDecimal growingAssets,
+            BigDecimal monthlyContributions,
+            List<YearMonth> spendingMonths,
+            Map<YearMonth, List<MonthTotal>> monthlyTotals) {
+
+        public Flows {
+            spendingMonths = List.copyOf(spendingMonths);
+            monthlyTotals = Map.copyOf(monthlyTotals);
+        }
+
+        /** Nothing known: no growing assets, no contributions, no history. */
+        public static Flows none() {
+            return new Flows(BigDecimal.ZERO, BigDecimal.ZERO, List.of(), Map.of());
+        }
+    }
+}

@@ -98,7 +98,16 @@ final class PlanInputsBuilder {
     RankToday today() {
         RankRules rules = rules();
         RankResult result = RankEvaluator.evaluate(facts, rules);
-        return new RankToday(TODAY, facts, result, rules, held, atRisk, droppedFrom, "USD");
+        return new RankToday(
+                TODAY,
+                facts,
+                result,
+                rules,
+                held,
+                atRisk,
+                droppedFrom,
+                "USD",
+                RankToday.Flows.none());
     }
 
     PlanLayout build() {

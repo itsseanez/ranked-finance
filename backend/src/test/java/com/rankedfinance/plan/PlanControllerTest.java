@@ -4,6 +4,7 @@ import static com.rankedfinance.TestOwner.asOwner;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -189,5 +190,27 @@ class PlanControllerTest {
                 .andExpect(status().isUnauthorized());
         mvc.perform(put("/api/v1/plan/payoff-order").with(csrf()))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/plan")).andExpect(status().isUnauthorized());
+    }
+
+    // A new owner with nothing linked: the route starts at Iron's "add an account".
+    @Test
+    void getPlanReturnsSections() throws Exception {
+        mvc.perform(get("/api/v1/plan").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currency").value("USD"))
+                .andExpect(jsonPath("$.payoffOrder").value("highest_apr"))
+                .andExpect(jsonPath("$.freePerMonth").value((Object) null))
+                .andExpect(jsonPath("$.reached.length()").value(0))
+                .andExpect(jsonPath("$.route[0].kind").value("rank"))
+                .andExpect(jsonPath("$.route[0].rank").value("iron"))
+                .andExpect(jsonPath("$.route[0].steps[0].id").value("iron:add_account"))
+                .andExpect(jsonPath("$.route[0].steps[0].kind").value("rank"))
+                .andExpect(jsonPath("$.route[0].steps[0].number").value(1))
+                .andExpect(jsonPath("$.route[0].steps[0].status").value("now"))
+                .andExpect(jsonPath("$.route[0].steps[0].projection").value("unknown"))
+                .andExpect(jsonPath("$.route[1].rank").value("bronze"))
+                .andExpect(jsonPath("$.route[1].steps[0].action").value("choose_emergency_fund"))
+                .andExpect(jsonPath("$.route[1].steps[0].status").value("next"));
     }
 }
