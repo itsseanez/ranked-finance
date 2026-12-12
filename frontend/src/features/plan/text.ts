@@ -7,16 +7,15 @@ import {
   projectionPhrase,
   rankText,
 } from "@/lib/rank-text";
+import {
+  capital,
+  rankName,
+  stepTitle as title,
+  type StepContext,
+} from "@/lib/plan-text";
 import type { RankView } from "@/lib/ranks";
 
-/** What step text needs besides the step: the plan's currency and the ladder's names and numbers. */
-export type StepContext = { currency: string; ladder: RankView[] };
-
-const capital = (sentence: string) =>
-  sentence.replace(/^./, (c) => c.toUpperCase());
-
-const rankName = (key: string | undefined, ladder: RankView[]) =>
-  ladder.find((r) => r.key === key)?.name ?? capital(key ?? "");
+export type { StepContext };
 
 /** Why a step has no number yet, by the server's code. */
 const lockedReasons: Record<string, string> = {
@@ -26,50 +25,6 @@ const lockedReasons: Record<string, string> = {
     "Needs a full month of transactions to measure investing",
   needs_income: "Needs income last month to measure investing",
 };
-
-/** "the Capital One card", or a plain phrase when the account has no name. */
-const account = (step: PlanStep) =>
-  step.accountName ? `the ${step.accountName}` : "this debt";
-
-/** A step's heading, from its action and numbers. */
-function title(step: PlanStep, { currency, ladder }: StepContext): string {
-  const money = (v: string) => formatMoney(v, currency);
-  switch (step.action) {
-    case "add_account":
-      return "Add your first account";
-    case "choose_emergency_fund":
-      return "Choose your emergency fund account";
-    case "save_emergency_fund":
-      return step.target
-        ? `Emergency fund to ${money(step.target)}`
-        : "Grow your emergency fund";
-    case "pay_off_debt":
-      return `Pay off ${account(step)}`;
-    case "enter_apr":
-      return `Enter the APR on ${step.accountName ?? "your debt"}`;
-    case "build_cover":
-      return step.target
-        ? `Emergency fund to ${money(step.target)} to cover ${account(step)}`
-        : `Build an emergency fund to cover ${account(step)}`;
-    case "covered":
-      return `Keep or pay off ${account(step)}`;
-    case "invest_share": {
-      const share = ladder.find((r) => r.key === "platinum")?.params
-        ?.investedShare;
-      return share
-        ? `Invest ${percentOf(share)}% of your income`
-        : "Invest a share of your income";
-    }
-    case "reach_livable":
-      return step.target
-        ? `Reach ${money(step.target)} you could live off`
-        : `Reach ${rankName(step.rank, ladder)}`;
-    case "goal":
-      return step.name ?? "";
-    default:
-      return rankName(step.rank, ladder);
-  }
-}
 
 /** The step's own numbers, before the money it gets each month. */
 function facts(step: PlanStep, currency: string): string[] {

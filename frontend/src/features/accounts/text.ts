@@ -114,6 +114,8 @@ export const text = {
     no: "No, add it",
   },
   detail: {
+    funds: (parts: string[]) => `Funds: ${parts.join(" · ")}`,
+    fundsStep: (n: number) => `step ${n} of your plan`,
     back: "Back",
     loading: "Loading…",
     titleSeparator: " · ",

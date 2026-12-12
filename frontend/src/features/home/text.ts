@@ -40,6 +40,7 @@ export const text = {
     loading: "Loading…",
     eyebrow: "ROAD TO LEGEND",
     allRanks: "All ranks",
+    stepOne: "Step 1 of your plan",
     you: "You",
     atRisk: "At risk",
     topRank: "You have reached the top rank.",
