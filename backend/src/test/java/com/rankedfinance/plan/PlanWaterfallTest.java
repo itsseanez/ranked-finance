@@ -481,6 +481,44 @@ class PlanWaterfallTest {
     }
 
     @Test
+    void cashThePlanAddsToTheFundCountsTowardLivable() {
+        // No growth: Gold's fund takes 1,000 a month for 3 months. Livable counts cash, so those
+        // 3,000 count toward Diamond's 10,000 and the other 7,000 take until month 10.
+        PlanStep gold = fund(Rank.GOLD, "0.00", "3000.00");
+        PlanStep diamond = livable(Rank.DIAMOND, "0.00", "10000.00");
+        WaterfallInputs in =
+                new WaterfallInputs(
+                        free("1000.00").free(),
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        false,
+                        BigDecimal.ZERO,
+                        d("0.15"));
+
+        var result =
+                run(
+                        layout(section(Rank.GOLD, gold), section(Rank.DIAMOND, diamond)),
+                        metThrough(Rank.SILVER),
+                        in);
+
+        assertThat(result.steps().get(gold.id()).months()).isEqualTo(3);
+        assertThat(result.steps().get(diamond.id()).months()).isEqualTo(10);
+    }
+
+    @Test
+    void aRankWithEveryStepDoneButItsRuleFailingIsUnknown() {
+        // Gold's fund is full, but the rule fails today (a stale linked account, say): the plan
+        // can't say when it is met again, so it gives no date rather than today's.
+        PlanStep gold = fund(Rank.GOLD, "5000.00", "3000.00");
+
+        var result =
+                run(layout(section(Rank.GOLD, gold)), metThrough(Rank.SILVER), free("1000.00"));
+
+        assertThat(result.ranks().get(Rank.GOLD).outcome()).isEqualTo(ProjectionOutcome.UNKNOWN);
+    }
+
+    @Test
     void aGoalDelaysTheRanksAfterIt() {
         PlanStep loan = debt(Rank.PLATINUM, "loan", "3000.00", "0");
         PlanStep move = goal(UUID.randomUUID().toString(), "6000.00");

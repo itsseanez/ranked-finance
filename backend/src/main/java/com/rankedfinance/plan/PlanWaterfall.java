@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 
 /**
@@ -282,14 +283,17 @@ public final class PlanWaterfall {
             return put;
         }
 
-        /** All the money left goes to investments; done once they reach the target. */
+        /**
+         * All the money left goes to investments; done once they, the other livable assets, and the
+         * cash the plan has put into the emergency fund reach the target (livable counts cash).
+         */
         private Optional<BigDecimal> reachLivable(PlanStep step, BigDecimal money) {
             if (money.signum() > 0) {
                 paid(step, money);
                 growing = growing.add(money);
                 money = BigDecimal.ZERO;
             }
-            return growing.add(in.otherLivable()).compareTo(step.target()) >= 0
+            return growing.add(in.otherLivable()).add(fundAdded).compareTo(step.target()) >= 0
                     ? Optional.of(money)
                     : Optional.empty();
         }
@@ -323,13 +327,16 @@ public final class PlanWaterfall {
         if (mine.stream().anyMatch(d -> d.outcome() == ProjectionOutcome.UNKNOWN)) {
             return OwnProjection.unknown();
         }
-        int months =
+        // Every step done but the rule still fails today (a stale linked account, say): no step
+        // the plan funds would change that, so there is no date.
+        OptionalInt months =
                 mine.stream()
                         .filter(d -> d.outcome() == ProjectionOutcome.PROJECTED)
                         .mapToInt(StepDate::months)
-                        .max()
-                        .orElse(0);
-        return OwnProjection.inMonths(months);
+                        .max();
+        return months.isPresent()
+                ? OwnProjection.inMonths(months.getAsInt())
+                : OwnProjection.unknown();
     }
 
     /** An action step, or one waiting on something before it has a target: it takes no money. */
