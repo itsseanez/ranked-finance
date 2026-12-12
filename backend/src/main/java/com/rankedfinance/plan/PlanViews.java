@@ -147,6 +147,7 @@ final class PlanViews {
                 status,
                 step.recovery(),
                 step.daysLeft(),
+                key(step.recoveryRank()),
                 step.route(),
                 date.outcome().name().toLowerCase(Locale.ROOT),
                 projectedOn,

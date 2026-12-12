@@ -93,7 +93,7 @@ export function PlanPage() {
               steps={view.reachedSteps ?? []}
               context={context}
             />
-            <PlanRoute plan={view} ranks={ranks.data} context={context} />
+            <PlanRoute plan={view} context={context} />
           </section>
           <div className="flex flex-col gap-6">
             <HowStepsAreMade plan={view} />

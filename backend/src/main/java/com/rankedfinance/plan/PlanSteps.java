@@ -1,5 +1,6 @@
 package com.rankedfinance.plan;
 
+import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.plan.PlanSection.GoalGap;
 import com.rankedfinance.plan.PlanSection.RankSection;
@@ -71,7 +72,14 @@ public final class PlanSteps {
                 r -> {
                     List<PlanStep> tagged =
                             steps(r.rank(), today, in).stream()
-                                    .map(s -> s.done() ? s : s.recovering(r.tag(), r.daysLeft()))
+                                    .map(
+                                            s ->
+                                                    s.done()
+                                                            ? s
+                                                            : s.recovering(
+                                                                    r.tag(),
+                                                                    r.daysLeft(),
+                                                                    r.kept()))
                                     .toList();
                     route.add(new RankSection(r.rank(), tagged));
                 });
@@ -117,7 +125,11 @@ public final class PlanSteps {
             Comparator<Debt> payoffOrder,
             Map<UUID, LoanRoute> routes) {}
 
-    private record Recovery(Rank rank, String tag, Integer daysLeft) {}
+    /**
+     * @param rank the rank whose failing steps go first (the cause)
+     * @param kept the rank those steps keep or earn back, which can be above {@code rank}
+     */
+    private record Recovery(Rank rank, String tag, Integer daysLeft, Rank kept) {}
 
     /**
      * The rank whose failing steps go first: the cause of the 14-day warning, or else, after a
@@ -126,7 +138,8 @@ public final class PlanSteps {
     private static Optional<Recovery> recovery(RankToday today, List<Rank> reached) {
         if (today.atRisk().isPresent()) {
             RankBuffer.AtRisk atRisk = today.atRisk().get();
-            return Optional.of(new Recovery(atRisk.causeRank(), KEEPS, atRisk.daysLeft()));
+            return Optional.of(
+                    new Recovery(atRisk.causeRank(), KEEPS, atRisk.daysLeft(), atRisk.rank()));
         }
         return today.droppedFrom()
                 .flatMap(
@@ -136,7 +149,8 @@ public final class PlanSteps {
                                     break;
                                 }
                                 if (!reached.contains(rank) && !status(today, rank).met()) {
-                                    return Optional.of(new Recovery(rank, EARNS_BACK, null));
+                                    return Optional.of(
+                                            new Recovery(rank, EARNS_BACK, null, dropped));
                                 }
                             }
                             return Optional.empty();
@@ -270,6 +284,7 @@ public final class PlanSteps {
                 target != null && current.compareTo(target) >= 0,
                 null,
                 null,
+                null,
                 LoanRoute.BUILD_COVER.key(),
                 null);
     }
@@ -312,6 +327,7 @@ public final class PlanSteps {
                 null,
                 null,
                 null,
+                null,
                 null);
     }
 
@@ -338,6 +354,7 @@ public final class PlanSteps {
                         null,
                         null,
                         null,
+                        null,
                         null));
     }
 
@@ -349,7 +366,7 @@ public final class PlanSteps {
                 "save_emergency_fund",
                 0,
                 0,
-                null,
+                emergencyFundAccount(in.facts()),
                 current,
                 target.orElse(null),
                 null,
@@ -360,7 +377,21 @@ public final class PlanSteps {
                 null,
                 null,
                 null,
+                null,
                 null);
+    }
+
+    /**
+     * The one cash account marked as the emergency fund, so its step can name it; null with none or
+     * with several, where the step speaks of "your emergency fund".
+     */
+    private static UUID emergencyFundAccount(RankFacts facts) {
+        List<UUID> marked =
+                facts.accounts().stream()
+                        .filter(a -> a.kind() == AccountKind.CASH && a.emergencyFund())
+                        .map(RankFacts.FactAccount::id)
+                        .toList();
+        return marked.size() == 1 ? marked.getFirst() : null;
     }
 
     /** A step about one debt: its balance is {@code current}, and the target is zero. */
@@ -380,6 +411,7 @@ public final class PlanSteps {
                 null,
                 null,
                 done,
+                null,
                 null,
                 null,
                 route,
@@ -402,6 +434,7 @@ public final class PlanSteps {
                 null,
                 null,
                 false,
+                null,
                 null,
                 null,
                 null,
@@ -430,6 +463,7 @@ public final class PlanSteps {
                                     null,
                                     null,
                                     current != null && current.compareTo(goal.targetAmount()) >= 0,
+                                    null,
                                     null,
                                     null,
                                     null,

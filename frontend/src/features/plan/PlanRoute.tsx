@@ -3,13 +3,7 @@ import { GoalCard } from "@/features/plan/GoalCard";
 import { PayoffOrderToggle } from "@/features/plan/PayoffOrderToggle";
 import { StepCard } from "@/features/plan/StepCard";
 import { text, type StepContext } from "@/features/plan/text";
-import {
-  offersPayoffOrder,
-  type PlanSection,
-  type PlanStep,
-  type PlanView,
-} from "@/lib/plan";
-import type { RanksView } from "@/lib/ranks";
+import { offersPayoffOrder, type PlanSection, type PlanView } from "@/lib/plan";
 
 function RankHeader({
   section,
@@ -63,23 +57,12 @@ function GoalsHeader() {
  */
 export function PlanRoute({
   plan,
-  ranks,
   context,
 }: {
   plan: PlanView;
-  ranks: RanksView | undefined;
   context: StepContext;
 }) {
   const sections = (plan.route ?? []).filter((s) => (s.steps ?? []).length > 0);
-  const nameOf = (key: string | undefined) =>
-    context.ladder.find((r) => r.key === key)?.name ?? key ?? "";
-  // "Keeps Gold" names the rank at risk, which may sit above the rank whose steps fix it.
-  const recoveryRank = (step: PlanStep) =>
-    nameOf(
-      step.recovery === "keeps" && ranks?.atRisk?.rank
-        ? ranks.atRisk.rank
-        : step.rank,
-    );
   if (sections.length === 0)
     return <p className="text-[15px] text-ink/70">{text.allDone}</p>;
   return (
@@ -99,12 +82,7 @@ export function PlanRoute({
               step.kind === "goal" ? (
                 <GoalCard key={step.id} step={step} context={context} />
               ) : (
-                <StepCard
-                  key={step.id}
-                  step={step}
-                  context={context}
-                  recoveryRank={recoveryRank(step)}
-                />
+                <StepCard key={step.id} step={step} context={context} />
               ),
             )}
           </ul>

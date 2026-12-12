@@ -1011,6 +1011,7 @@ export interface components {
             recovery?: string;
             /** Format: int32 */
             daysLeft?: number;
+            recoveryRank?: string;
             route?: string;
             projection?: string;
             /** Format: date */

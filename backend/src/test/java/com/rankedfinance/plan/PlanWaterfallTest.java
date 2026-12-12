@@ -61,6 +61,7 @@ class PlanWaterfallTest {
                 null,
                 null,
                 null,
+                null,
                 null);
     }
 
@@ -540,6 +541,7 @@ class PlanWaterfallTest {
                         null,
                         null,
                         true,
+                        null,
                         null,
                         null,
                         null,

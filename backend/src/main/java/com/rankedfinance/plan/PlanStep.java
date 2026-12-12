@@ -19,6 +19,8 @@ import java.util.UUID;
  * @param lockedReason a stable code for what must happen before the step has a target, or null
  * @param recovery {@code keeps} or {@code earns_back} on a failing step of the rank in recovery
  * @param daysLeft with {@code keeps}, the days left to meet the rule again
+ * @param recoveryRank with a recovery tag, the rank it keeps or earns back (the rank at risk, or
+ *     the rank dropped from), which can sit above this step's own rank; null otherwise
  * @param route for a low-rate loan that isn't covered, {@code pay_off} or {@code build_cover}; null
  *     for steps that offer no route
  * @param goal the goal, only for action {@code goal}
@@ -39,6 +41,7 @@ public record PlanStep(
         boolean done,
         String recovery,
         Integer daysLeft,
+        Rank recoveryRank,
         String route,
         PlanGoal goal) {
 
@@ -59,11 +62,12 @@ public record PlanStep(
                 done,
                 recovery,
                 daysLeft,
+                recoveryRank,
                 route,
                 goal);
     }
 
-    PlanStep recovering(String tag, Integer days) {
+    PlanStep recovering(String tag, Integer days, Rank kept) {
         return new PlanStep(
                 id,
                 rank,
@@ -80,6 +84,7 @@ public record PlanStep(
                 done,
                 tag,
                 days,
+                kept,
                 route,
                 goal);
     }

@@ -76,17 +76,26 @@ describe("step text", () => {
   });
 
   it("recoveryTagLeadsWithDaysLeft", () => {
-    const keeps = step({ rank: "bronze", recovery: "keeps", daysLeft: 9 });
-    expect(text.step.recoveryTag(keeps, "Gold")).toBe(
+    // The step fixes Bronze, but the tag names the rank it keeps.
+    const keeps = step({
+      rank: "bronze",
+      recovery: "keeps",
+      daysLeft: 9,
+      recoveryRank: "gold",
+    });
+    expect(text.step.recoveryTag(keeps, ladder)).toBe(
       "Keeps Gold · 9 days left",
     );
-    expect(text.step.recoveryTag({ ...keeps, daysLeft: 1 }, "Gold")).toBe(
+    expect(text.step.recoveryTag({ ...keeps, daysLeft: 1 }, ladder)).toBe(
       "Keeps Gold · 1 day left",
     );
     expect(
-      text.step.recoveryTag(step({ recovery: "earns_back" }), "Gold"),
+      text.step.recoveryTag(
+        step({ rank: "bronze", recovery: "earns_back", recoveryRank: "gold" }),
+        ladder,
+      ),
     ).toBe("Earns back Gold");
-    expect(text.step.recoveryTag(step({}), "Gold")).toBeNull();
+    expect(text.step.recoveryTag(step({}), ladder)).toBeNull();
   });
 
   it("laterStepsSayWhatTheyGetAfterThePreviousStep", () => {

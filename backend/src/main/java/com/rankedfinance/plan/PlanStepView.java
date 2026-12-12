@@ -17,6 +17,8 @@ import java.util.UUID;
  *     and livable steps; null for debts and when either amount is unknown
  * @param status {@code now} (the first unfinished step), {@code next} (the second), {@code later},
  *     {@code done}, or {@code not_started} (a goal with no linked account and nothing in it)
+ * @param recoveryRank with a recovery tag, the rank it keeps or earns back, as a key; it can be
+ *     above {@code rank}; null otherwise
  * @param projection {@code reached}, {@code projected}, {@code no_pace}, or {@code unknown}
  * @param projectedOn set only for {@code projected}
  * @param targetDate a goal's target date, or null
@@ -47,6 +49,7 @@ public record PlanStepView(
         String status,
         String recovery,
         Integer daysLeft,
+        String recoveryRank,
         String route,
         String projection,
         LocalDate projectedOn,

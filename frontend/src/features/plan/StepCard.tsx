@@ -176,20 +176,18 @@ function Hint({ step }: { step: PlanStep }) {
 
 /**
  * One rank step: what to do, the rank it unlocks, where it stands, and when it's done. Locked in
- * place (the lock and "Rank step" say so); `recoveryRank` names the rank a recovery tag is about.
+ * place (the lock and "Rank step" say so).
  */
 export function StepCard({
   step,
   context,
-  recoveryRank,
 }: {
   step: PlanStep;
   context: StepContext;
-  recoveryRank: string;
 }) {
   const title = text.step.title(step, context);
   const detail = text.step.detail(step, context);
-  const tag = text.step.recoveryTag(step, recoveryRank);
+  const tag = text.step.recoveryTag(step, context.ladder);
   return (
     <CardFrame step={step}>
       {tag && (

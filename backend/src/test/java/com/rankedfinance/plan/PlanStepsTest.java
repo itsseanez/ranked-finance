@@ -12,6 +12,7 @@ import static com.rankedfinance.ranks.RankFactsBuilder.aSilverPerson;
 import static com.rankedfinance.ranks.RankFactsBuilder.anIronPerson;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.plan.PlanSection.GoalGap;
 import com.rankedfinance.plan.PlanSection.RankSection;
 import com.rankedfinance.ranks.Rank;
@@ -414,6 +415,8 @@ class PlanStepsTest {
         assertThat(step.id()).isEqualTo("bronze:save_emergency_fund");
         assertThat(step.recovery()).isEqualTo("keeps");
         assertThat(step.daysLeft()).isEqualTo(9);
+        // The tag names the rank at risk, not the lower rank whose step fixes it.
+        assertThat(step.recoveryRank()).isEqualTo(Rank.GOLD);
         assertThat(layout.reached()).containsExactly(Rank.IRON, Rank.SILVER);
         // Gold fails too, but it isn't the cause: it waits in ladder order, untagged.
         assertThat(section(layout, Rank.GOLD).steps().getFirst().recovery()).isNull();
@@ -447,7 +450,49 @@ class PlanStepsTest {
         PlanStep step = first.steps().getFirst();
         assertThat(step.recovery()).isEqualTo("earns_back");
         assertThat(step.daysLeft()).isNull();
+        assertThat(step.recoveryRank()).isEqualTo(Rank.GOLD);
         assertThat(goalGap(layout.route().get(1)).goals()).hasSize(1);
+    }
+
+    @Test
+    void earnsBackNamesTheDroppedRankWhenALowerRankIsTheCause() {
+        PlanLayout layout =
+                planFor(aGoldPerson().emergencyFund("500.00"))
+                        .held(Rank.SILVER)
+                        .droppedFrom(Rank.GOLD)
+                        .build();
+
+        RankSection first = rankSection(layout.route().getFirst());
+        assertThat(first.rank()).isEqualTo(Rank.BRONZE);
+        PlanStep step = first.steps().getFirst();
+        assertThat(step.recovery()).isEqualTo("earns_back");
+        assertThat(step.recoveryRank()).isEqualTo(Rank.GOLD);
+        // Untagged steps name no rank.
+        assertThat(section(layout, Rank.GOLD).steps().getFirst().recoveryRank()).isNull();
+    }
+
+    @Test
+    void theOneEmergencyFundAccountIsNamedOnItsStep() {
+        UUID ally = UUID.randomUUID();
+        PlanLayout one = planFor(aSilverPerson().spending("3000.00").account(fund(ally))).build();
+        PlanLayout two =
+                planFor(
+                                aSilverPerson()
+                                        .spending("3000.00")
+                                        .account(fund(ally))
+                                        .account(fund(UUID.randomUUID())))
+                        .build();
+
+        PlanStep step = section(one, Rank.GOLD).steps().getFirst();
+        assertThat(step.accountId()).isEqualTo(ally);
+        // The step id stays the same, so a named fund doesn't make it a different step.
+        assertThat(step.id()).isEqualTo("gold:save_emergency_fund");
+        // With two funds there is no one account to name.
+        assertThat(section(two, Rank.GOLD).steps().getFirst().accountId()).isNull();
+    }
+
+    private static RankFacts.FactAccount fund(UUID id) {
+        return new RankFacts.FactAccount(id, AccountKind.CASH, true, true, false);
     }
 
     private static RankFactsBuilder twoCards() {

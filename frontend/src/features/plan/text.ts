@@ -86,7 +86,12 @@ function facts(step: PlanStep, currency: string): string[] {
     case "save_emergency_fund":
     case "build_cover": {
       if (!step.current) return [];
-      const saved = `${money(step.current)} saved in your emergency fund`;
+      // A build-cover step's account is the loan; the fund is named only on its own step.
+      const fund =
+        step.action === "save_emergency_fund" && step.accountName
+          ? step.accountName
+          : "your emergency fund";
+      const saved = `${money(step.current)} saved in ${fund}`;
       // The step you're on also says how far is left.
       const togo =
         step.status === "now" && step.target
@@ -174,8 +179,12 @@ function date(step: PlanStep, today: Date, timeZone: string): string | null {
   return phrase ? capital(phrase) : null;
 }
 
-/** "Keeps Gold · 9 days left" while a rank's grace period runs, "Earns back Gold" after a drop. */
-function recoveryTag(step: PlanStep, rank: string): string | null {
+/**
+ * "Keeps Gold · 9 days left" while a rank's grace period runs, "Earns back Gold" after a drop. It
+ * names `recoveryRank`, the rank kept or earned back, which can sit above the step's own rank.
+ */
+function recoveryTag(step: PlanStep, ladder: RankView[]): string | null {
+  const rank = rankName(step.recoveryRank ?? step.rank, ladder);
   if (step.recovery === "keeps")
     return `Keeps ${rank} · ${days(step.daysLeft ?? 0)} left`;
   if (step.recovery === "earns_back") return `Earns back ${rank}`;
