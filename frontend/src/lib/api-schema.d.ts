@@ -982,6 +982,7 @@ export interface components {
             rank?: string;
             afterRank?: string;
             steps?: components["schemas"]["PlanStepView"][];
+            recovery?: boolean;
         };
         PlanStepView: {
             id?: string;

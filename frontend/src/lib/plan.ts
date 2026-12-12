@@ -193,32 +193,39 @@ export function routeSlots(plan: PlanView): RouteSlot[] {
     key: `rank:${section.rank}`,
     section,
   });
+  // A gap key is a drop-target id and a React key, so each one appears once; a second gap with the
+  // same key adds its goals to the first.
+  const pushGap = (afterRank: string | null, steps: PlanStep[] = []) => {
+    const existing = slots.find(
+      (s): s is Extract<RouteSlot, { kind: "gap" }> =>
+        s.kind === "gap" && s.key === gapKey(afterRank),
+    );
+    if (existing) existing.steps.push(...steps);
+    else slots.push(gap(afterRank, [...steps]));
+  };
   let i = 0;
   // A recovery section's rank shares the leading gap, so it gets no gap of its own.
-  while (
-    route[i]?.kind === "rank" &&
-    (route[i].steps ?? []).some((s) => s.recovery)
-  ) {
+  while (route[i]?.kind === "rank" && route[i].recovery) {
     slots.push(rank(route[i]));
     i++;
   }
   // A gap that isn't after its own rank section is the leading one.
   if (route[i]?.kind === "goals") {
-    slots.push(gap(route[i].afterRank ?? null, route[i].steps ?? []));
+    pushGap(route[i].afterRank ?? null, route[i].steps ?? []);
     i++;
   } else {
-    slots.push(gap(reached.at(-1) ?? null));
+    pushGap(reached.at(-1) ?? null);
   }
   for (; i < route.length; i++) {
     const section = route[i];
     if (section.kind === "goals") {
-      slots.push(gap(section.afterRank ?? null, section.steps ?? []));
+      pushGap(section.afterRank ?? null, section.steps ?? []);
       continue;
     }
     slots.push(rank(section));
     const next = route[i + 1];
     if (!(next?.kind === "goals" && next.afterRank === section.rank))
-      slots.push(gap(section.rank ?? null));
+      pushGap(section.rank ?? null);
   }
   return slots;
 }

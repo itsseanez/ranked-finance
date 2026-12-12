@@ -56,14 +56,16 @@ final class PlanViews {
                                         "rank",
                                         rank.rank().key(),
                                         null,
-                                        routeSteps(rank.steps(), counter, in)));
+                                        routeSteps(rank.steps(), counter, in),
+                                        rank.recovery()));
                 case GoalGap gap ->
                         route.add(
                                 new PlanSectionView(
                                         "goals",
                                         null,
                                         key(gap.afterRank()),
-                                        routeSteps(gap.goals(), counter, in)));
+                                        routeSteps(gap.goals(), counter, in),
+                                        false));
             }
         }
 

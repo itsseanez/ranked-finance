@@ -6,9 +6,18 @@ import java.util.List;
 /** One part of the route: a rank's steps, or the goals in the gap after a rank. */
 public sealed interface PlanSection {
 
-    record RankSection(Rank rank, List<PlanStep> steps) implements PlanSection {
+    /**
+     * @param recovery true for the rank whose steps lead the route because a held rank is at risk
+     *     or was dropped, even when none of its steps is failing (a stale linked account can put a
+     *     rank at risk with every step done)
+     */
+    record RankSection(Rank rank, List<PlanStep> steps, boolean recovery) implements PlanSection {
         public RankSection {
             steps = List.copyOf(steps);
+        }
+
+        public RankSection(Rank rank, List<PlanStep> steps) {
+            this(rank, steps, false);
         }
     }
 

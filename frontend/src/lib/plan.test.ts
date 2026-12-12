@@ -23,7 +23,12 @@ const step = (rank: string, recovery?: string): PlanStep => ({
 const plan: PlanView = {
   reached: ["iron", "bronze"],
   route: [
-    { kind: "rank", rank: "bronze", steps: [step("bronze", "keeps")] },
+    {
+      kind: "rank",
+      rank: "bronze",
+      recovery: true,
+      steps: [step("bronze", "keeps")],
+    },
     { kind: "rank", rank: "silver", steps: [step("silver")] },
     { kind: "goals", afterRank: "silver", steps: [goal("g1"), goal("g2")] },
     { kind: "rank", rank: "gold", steps: [] },
@@ -40,6 +45,29 @@ describe("routeSlots", () => {
       "rank:gold",
       "gap:gold",
     ]);
+  });
+
+  it("showsEachLeadingGoalOnceAfterARecoverySectionWithNoTaggedStep", () => {
+    // A stale linked account puts Bronze at risk with its step done, so no step is tagged.
+    const atRisk: PlanView = {
+      reached: ["iron", "silver"],
+      route: [
+        { kind: "rank", rank: "bronze", recovery: true, steps: [] },
+        { kind: "goals", afterRank: "silver", steps: [goal("g1")] },
+        { kind: "rank", rank: "gold", steps: [step("gold")] },
+      ],
+    };
+    const slots = routeSlots(atRisk);
+    expect(slots.map((s) => s.key)).toEqual([
+      "rank:bronze",
+      "gap:silver",
+      "rank:gold",
+      "gap:gold",
+    ]);
+    const goalIds = slots.flatMap((s) =>
+      s.kind === "gap" ? s.steps.map((g) => g.id) : [],
+    );
+    expect(goalIds).toEqual(["g1"]);
   });
 
   it("startsWithTheGapBeforeEveryRankWhenNoneIsReached", () => {

@@ -423,6 +423,30 @@ class PlanStepsTest {
     }
 
     @Test
+    void aRecoverySectionWithNoFailingStepIsStillMarkedRecovery() {
+        // Bronze's fund is full, but the rank is at risk (say a linked account went stale), so
+        // no step carries a tag: the section itself says it is the recovery.
+        PlanLayout layout =
+                planFor(aGoldPerson().emergencyFund("5000.00"))
+                        .held(Rank.GOLD)
+                        .atRisk(Rank.BRONZE, 9)
+                        .goal("Gift", "300.00", null)
+                        .build();
+
+        RankSection first = rankSection(layout.route().getFirst());
+        assertThat(first.rank()).isEqualTo(Rank.BRONZE);
+        assertThat(first.steps()).allMatch(s -> s.recovery() == null);
+        assertThat(first.recovery()).isTrue();
+        assertThat(goalGap(layout.route().get(1)).goals()).hasSize(1);
+        assertThat(
+                        layout.route().stream()
+                                .skip(1)
+                                .filter(RankSection.class::isInstance)
+                                .map(RankSection.class::cast))
+                .noneMatch(RankSection::recovery);
+    }
+
+    @Test
     void recoveryGoesAboveGoals() {
         PlanLayout layout =
                 planFor(aGoldPerson().emergencyFund("800.00"))

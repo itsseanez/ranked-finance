@@ -81,7 +81,7 @@ public final class PlanSteps {
                                                                     r.daysLeft(),
                                                                     r.kept()))
                                     .toList();
-                    route.add(new RankSection(r.rank(), tagged));
+                    route.add(new RankSection(r.rank(), tagged, true));
                 });
 
         // Goals in a reached rank's gap (or before every rank) lead the route, earlier gaps first.
