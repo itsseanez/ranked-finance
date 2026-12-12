@@ -6,6 +6,7 @@ import com.rankedfinance.accounts.ValuationSource;
 import com.rankedfinance.demo.DemoData.Account;
 import com.rankedfinance.demo.DemoData.Flow;
 import com.rankedfinance.demo.DemoData.Transaction;
+import com.rankedfinance.ranks.Rank;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
@@ -909,7 +910,14 @@ public final class DemoPersona {
                                 t.merchant(),
                                 t.flow()));
             }
-            return new DemoData(accounts, numbered);
+            List<DemoData.Goal> goals =
+                    List.of(
+                            new DemoData.Goal(
+                                    "Move-out fund",
+                                    new BigDecimal("6000.00"),
+                                    today.plusMonths(10),
+                                    Rank.GOLD));
+            return new DemoData(accounts, numbered, goals);
         }
     }
 }

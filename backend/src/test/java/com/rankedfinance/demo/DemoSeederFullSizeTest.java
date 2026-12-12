@@ -10,6 +10,7 @@ import com.rankedfinance.categories.CategoryRuleRepository;
 import com.rankedfinance.networth.NetWorthRange;
 import com.rankedfinance.networth.NetWorthService;
 import com.rankedfinance.networth.SnapshotFill;
+import com.rankedfinance.plan.PlanService;
 import com.rankedfinance.ranks.RankDaily;
 import com.rankedfinance.ranks.RankService;
 import com.rankedfinance.ranks.RankView;
@@ -137,6 +138,7 @@ class DemoSeederFullSizeTest {
     @Autowired SnapshotFill fill;
     @Autowired RankDaily rankDaily;
     @Autowired RankService rankService;
+    @Autowired PlanService planService;
     @Autowired ApplicationContext context;
     @Autowired Clock clock;
     @Autowired JdbcClient jdbc;
@@ -341,6 +343,9 @@ class DemoSeederFullSizeTest {
                                         today.minusDays(89),
                                         "to",
                                         today))));
+        // The Plan page reads the same facts, then the goals, routes, and projections on top.
+        timings.add(
+                time("PlanService.plan (GET /api/v1/plan)", 150, () -> planService.plan(owner)));
         // Taking today's stored day away makes today a new day for the job, every run.
         timings.add(
                 timeEach(
