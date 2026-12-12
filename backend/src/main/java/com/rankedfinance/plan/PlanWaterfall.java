@@ -111,6 +111,10 @@ public final class PlanWaterfall {
     private static Map<String, StepDate> simulate(
             List<PlanStep> steps, WaterfallInputs in, FreeMoney freeMoney) {
         Sim sim = new Sim(in);
+        // A done investing step means the share is already being invested: hold it back too.
+        if (steps.stream().anyMatch(s -> s.done() && s.action().equals("invest_share"))) {
+            sim.investingDone = true;
+        }
         BigDecimal free = freeMoney.free();
         // The investing share comes out of free money; it can't be more than there is.
         BigDecimal reserve =
@@ -151,16 +155,24 @@ public final class PlanWaterfall {
         }
 
         Map<String, StepDate> dates = new LinkedHashMap<>();
+        // Once a money step never finishes, everything after it is not at your pace, action
+        // steps included.
+        boolean stuck = false;
         for (PlanStep step : steps) {
             BigDecimal amount = sim.firstAmount.get(step.id());
             StepDate date;
             if (step.done()) {
                 date = new StepDate(ProjectionOutcome.REACHED, null, null);
             } else if (isAction(step)) {
-                date = new StepDate(ProjectionOutcome.UNKNOWN, null, null);
+                date =
+                        new StepDate(
+                                stuck ? ProjectionOutcome.NO_PACE : ProjectionOutcome.UNKNOWN,
+                                null,
+                                null);
             } else if (finished.containsKey(step.id())) {
                 date = new StepDate(ProjectionOutcome.PROJECTED, finished.get(step.id()), amount);
             } else {
+                stuck = true;
                 date = new StepDate(ProjectionOutcome.NO_PACE, null, amount);
             }
             dates.put(step.id(), date);
@@ -185,6 +197,9 @@ public final class PlanWaterfall {
         Sim(WaterfallInputs in) {
             this.in = in;
             this.growing = in.growingAssets();
+            // Already investing the share (last month met it, or Platinum is reached): it is held
+            // back from month 1.
+            this.investingDone = in.investingMetLastMonth();
         }
 
         /**
