@@ -168,6 +168,48 @@ describe("GoalDialog", () => {
     });
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("renamingAGoalWhoseAccountClosedKeepsItAndDoesNotResendIt", async () => {
+    stubFetch({
+      "GET /api/v1/accounts": () => Response.json([savings]),
+      "PATCH /api/v1/plan/goals/g1": () => new Response(null, { status: 204 }),
+    });
+    const onClose = vi.fn();
+    const linked = {
+      ...goal("g1", "Trip to Japan"),
+      accountId: "a9",
+      accountName: "Old Savings",
+    };
+    render(
+      withClient(
+        <GoalDialog
+          plan={plan}
+          ladder={ladder}
+          goal={{ step: linked, afterRank: "gold" }}
+          onClose={onClose}
+        />,
+      ),
+    );
+
+    // The closed account isn't one you can pick, but it still shows as the current choice.
+    const current = await screen.findByRole("option", {
+      name: "Old Savings (no longer available)",
+    });
+    expect((current as HTMLOptionElement).selected).toBe(true);
+
+    await userEvent.clear(screen.getByLabelText("Name"));
+    await userEvent.type(screen.getByLabelText("Name"), "Trip to Kyoto");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes()).toEqual([
+      {
+        method: "PATCH",
+        path: "/api/v1/plan/goals/g1",
+        body: { name: "Trip to Kyoto", targetAmount: "5000.00" },
+      },
+    ]);
+  });
 });
 
 describe("GoalCard menu", () => {

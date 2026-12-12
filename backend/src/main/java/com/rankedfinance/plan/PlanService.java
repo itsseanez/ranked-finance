@@ -88,7 +88,9 @@ public class PlanService {
         UUID accountId = goal.accountId();
         if (Boolean.TRUE.equals(request.clearAccount())) {
             accountId = null;
-        } else if (request.accountId() != null) {
+        } else if (request.accountId() != null && !request.accountId().equals(goal.accountId())) {
+            // The account the goal already has was allowed when it was linked; it may have closed
+            // or become the emergency fund since, and that mustn't block a rename.
             checkGoalAccount(userId, request.accountId());
             accountId = request.accountId();
         }

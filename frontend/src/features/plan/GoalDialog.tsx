@@ -67,6 +67,14 @@ export function GoalDialog({
   const update = useUpdateGoal();
   const move = useMoveGoal();
   const busy = create.isPending || update.isPending || move.isPending;
+  // The goal's account may have closed or become the emergency fund: it still shows as its
+  // current choice, though it can't be picked again once changed.
+  const lostAccount =
+    step?.accountId &&
+    accounts.data &&
+    !accounts.data.some((a) => a.id === step.accountId)
+      ? step.accountId
+      : null;
 
   const showError = (error: unknown) => {
     const byField = fieldErrors(error);
@@ -92,7 +100,10 @@ export function GoalDialog({
       targetAmount,
       targetDate: date || undefined,
       clearTargetDate: !date && step.targetDate ? true : undefined,
-      accountId: accountId || undefined,
+      // Only a changed account is sent: the one it has may have closed since, and the server
+      // checks any account it's sent.
+      accountId:
+        accountId && accountId !== step.accountId ? accountId : undefined,
       clearAccount: !accountId && step.accountId ? true : undefined,
     });
     // PATCH can't move a goal to before every rank (null means unchanged), so a new gap is a move.
@@ -176,6 +187,11 @@ export function GoalDialog({
               onChange={(e) => setAccountId(e.target.value)}
             >
               <option value="">{t.noAccount}</option>
+              {lostAccount && (
+                <option value={lostAccount}>
+                  {t.unavailableAccount(step?.accountName ?? "")}
+                </option>
+              )}
               {(accounts.data ?? []).map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}

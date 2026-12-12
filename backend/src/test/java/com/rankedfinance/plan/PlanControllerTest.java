@@ -21,6 +21,7 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -157,6 +158,29 @@ class PlanControllerTest {
                             jsonPath("$.errors[0].message")
                                     .value("A goal can't use your emergency fund or a debt."));
         }
+    }
+
+    @Test
+    void renamingAGoalWhoseAccountClosedKeepsTheAccount() throws Exception {
+        UUID savings = account("Savings", AccountKind.CASH, null);
+        UUID other = account("Old", AccountKind.CASH, null);
+        UUID id = plan.insertGoal(ownerId, "Car", new BigDecimal("5000.00"), null, savings, null);
+        jdbc.sql("update accounts set closed_on = date '2026-12-01' where id in (:ids)")
+                .param("ids", List.of(savings, other))
+                .update();
+
+        // The dialog sends the account the goal already has: it was allowed when it was linked.
+        send(
+                        patch("/api/v1/plan/goals/" + id),
+                        "{\"name\":\"New car\",\"accountId\":\"%s\"}".formatted(savings))
+                .andExpect(status().isNoContent());
+        assertThat(plan.goals(ownerId).getFirst().name()).isEqualTo("New car");
+        assertThat(plan.goals(ownerId).getFirst().accountId()).isEqualTo(savings);
+
+        // Switching to a different closed account is still refused.
+        send(patch("/api/v1/plan/goals/" + id), "{\"accountId\":\"%s\"}".formatted(other))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("accountId"));
     }
 
     @Test

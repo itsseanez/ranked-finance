@@ -226,6 +226,7 @@ export const text = {
       account: "Keep it in (optional)",
       accountHint: "Its balance counts toward the goal.",
       noAccount: "No particular account",
+      unavailableAccount: (name: string) => `${name} (no longer available)`,
       where: "Where in your plan",
       before: "Before everything",
       after: (rankName: string) => `After ${rankName}`,
