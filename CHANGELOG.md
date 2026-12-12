@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.3.0](https://github.com/itsseanez/ranked-finance/compare/v0.2.0...v0.3.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ranks:** earn ranks at once and drop only after each rule's grace period
+
+### Features
+
+* **categories:** categorize transactions, match transfers, and review them ([828f83f](https://github.com/itsseanez/ranked-finance/commit/828f83fb3c1b4ad7f92052f96e1ab4c021a642ed))
+* **networth:** add daily snapshots, net worth, home, and account detail ([5dc5d59](https://github.com/itsseanez/ranked-finance/commit/5dc5d5968db9caea590c5d463a9f61453d9a94bb))
+* **ranks:** earn ranks at once and drop only after each rule's grace period ([947b628](https://github.com/itsseanez/ranked-finance/commit/947b62881c38d60bf49f1c7485066ebed9374f9a))
+* **ranks:** evaluate ranks daily and show the ladder ([1fbc43e](https://github.com/itsseanez/ranked-finance/commit/1fbc43eba1f0742c38954d972f7d4927111d193b))
+* **ranks:** match expert rank math for expenses, payroll contributions, and pre-tax money ([ef43f26](https://github.com/itsseanez/ranked-finance/commit/ef43f26c229cd14908eba5f288027da60b722e74))
+* **ranks:** scale ranks with expenses, date each rank, and add dark mode ([#48](https://github.com/itsseanez/ranked-finance/issues/48)) ([2817cfd](https://github.com/itsseanez/ranked-finance/commit/2817cfd72253ab47f11677fccae0c4a7922f899c))
+* **web:** add an accounts page and an add-account pop-up ([0ee1ec6](https://github.com/itsseanez/ranked-finance/commit/0ee1ec66cf1702ac1c95abd6485ac35e34ba4aed))
+* **web:** offer always do this after changing a category on account detail ([e74ef54](https://github.com/itsseanez/ranked-finance/commit/e74ef5472d10b8a7756ffb035c422332fafd97c1))
+* **web:** open account settings on that account and go back from detail ([dd3af8b](https://github.com/itsseanez/ranked-finance/commit/dd3af8b68d231294b23b56a7b308ee764c8af72f))
+* **web:** pick a main category first, then its subcategory ([6ce7edc](https://github.com/itsseanez/ranked-finance/commit/6ce7edc9e4b6f8a52b3a62ec87a77025054efbb2))
+* **web:** show bank logos beside accounts and add links on home cards ([53adc65](https://github.com/itsseanez/ranked-finance/commit/53adc65949a4970dc80e37e6f01727e6c686031e))
+* **web:** show merchant logos and category icons on transactions ([6566ef8](https://github.com/itsseanez/ranked-finance/commit/6566ef8aef23b751ccbfd8ea93807c61d6752df7))
+
+
+### Bug Fixes
+
+* **categories:** file interest deposits as interest income, not transfers ([aedc08c](https://github.com/itsseanez/ranked-finance/commit/aedc08c6efe3d59e9d7512fae279997455f66ec5))
+* **categories:** file own-account transfers and rent under starter rules ([743504e](https://github.com/itsseanez/ranked-finance/commit/743504e59a404138d1756a65574a57850528b42e))
+
 ## [0.2.0](https://github.com/itsseanez/ranked-finance/compare/v0.1.0...v0.2.0) (2026-12-06)
 
 
