@@ -1,3 +1,106 @@
+import { primaryButton, card } from "@/components/styles";
+import { PlanRoute } from "@/features/plan/PlanRoute";
+import { ReachedLine } from "@/features/plan/ReachedLine";
+import { text, type StepContext } from "@/features/plan/text";
+import { offersPayoffOrder, usePlan, type PlanView } from "@/lib/plan";
+import { useRanks } from "@/lib/ranks";
+
+const cardHeading =
+  "text-xs font-semibold tracking-wider text-ink/70 uppercase";
+
+/** How rank steps come about, and why they can't be moved. */
+function HowStepsAreMade({ plan }: { plan: PlanView }) {
+  const ordering = (plan.route ?? []).some(offersPayoffOrder);
+  return (
+    <section aria-labelledby="how-steps" className={`${card} p-6`}>
+      <h2 id="how-steps" className={cardHeading}>
+        {text.how.heading}
+      </h2>
+      <p className="mt-4 text-[15px]">
+        {text.how.lead}
+        {ordering && ` ${text.how.order}`}
+      </p>
+      <p className="mt-3 text-sm text-ink/70">{text.how.locked}</p>
+    </section>
+  );
+}
+
+/** Income minus expenses: the money that moves the route along each month. */
+function FreeForYourPlan({ plan }: { plan: PlanView }) {
+  const free = text.free.amounts(plan);
+  return (
+    <section aria-labelledby="free-for-plan" className={`${card} p-6`}>
+      <h2 id="free-for-plan" className={cardHeading}>
+        {text.free.heading}
+      </h2>
+      {free ? (
+        <>
+          <p className="mt-4 text-2xl font-semibold">{free.amount}</p>
+          <p className="mt-1 text-sm text-ink/70">{free.source}</p>
+          <p className="mt-3 text-sm text-ink/70">{text.free.note}</p>
+        </>
+      ) : (
+        <p className="mt-4 text-[15px]">{text.free.none}</p>
+      )}
+    </section>
+  );
+}
+
+/** The goal dialog comes with goal editing; until then the button does nothing. */
+const openGoalDialog = () => {};
+
 export function PlanPage() {
-  return <h1 className="text-2xl font-semibold">Plan</h1>;
+  const plan = usePlan();
+  const ranks = useRanks();
+  const view = plan.data;
+  const context: StepContext = {
+    currency: view?.currency ?? "USD",
+    ladder: ranks.data?.ladder ?? [],
+  };
+  const nameOf = (key: string) =>
+    context.ladder.find((r) => r.key === key)?.name ?? key;
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-[28px] leading-tight font-bold min-[900px]:font-semibold">
+            {text.title}
+          </h1>
+          <p className="mt-1 text-[15px] text-ink/70">{text.subtitle}</p>
+        </div>
+        <button
+          type="button"
+          className={primaryButton}
+          onClick={openGoalDialog}
+        >
+          {text.addGoal}
+        </button>
+      </div>
+      {plan.isPending ? (
+        <p className="text-sm text-ink/70">{text.loading}</p>
+      ) : !view ? (
+        <p role="alert" className="text-sm text-warn">
+          {text.loadFailed}
+        </p>
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
+          <section aria-labelledby="route" className="flex flex-col gap-4">
+            <h2 id="route" className={cardHeading}>
+              {text.routeHeading}
+            </h2>
+            <ReachedLine
+              names={(view.reached ?? []).map(nameOf)}
+              steps={view.reachedSteps ?? []}
+              context={context}
+            />
+            <PlanRoute plan={view} ranks={ranks.data} context={context} />
+          </section>
+          <div className="flex flex-col gap-6">
+            <HowStepsAreMade plan={view} />
+            <FreeForYourPlan plan={view} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }

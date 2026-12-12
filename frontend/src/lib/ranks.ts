@@ -5,6 +5,7 @@ import type { components } from "@/lib/api-schema";
 import {
   accountsQueryKey,
   netWorthQueryKey,
+  planQueryKey,
   ranksQueryKey,
 } from "@/lib/query-keys";
 
@@ -85,6 +86,7 @@ export function useAnswerNoHome() {
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ranksQueryKey }),
+        client.invalidateQueries({ queryKey: planQueryKey }),
         client.invalidateQueries({ queryKey: accountsQueryKey }),
         client.invalidateQueries({ queryKey: netWorthQueryKey }),
       ]),

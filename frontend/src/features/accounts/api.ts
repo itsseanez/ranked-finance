@@ -12,6 +12,7 @@ import {
   accountsQueryKey,
   accountTransactionsQueryKey,
   netWorthQueryKey,
+  planQueryKey,
   ranksQueryKey,
 } from "@/lib/query-keys";
 
@@ -41,6 +42,7 @@ function invalidateAccounts(client: QueryClient) {
     client.invalidateQueries({ queryKey: accountHealthQueryKey }),
     client.invalidateQueries({ queryKey: netWorthQueryKey }),
     client.invalidateQueries({ queryKey: ranksQueryKey }),
+    client.invalidateQueries({ queryKey: planQueryKey }),
   ]);
 }
 
