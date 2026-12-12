@@ -212,26 +212,30 @@ public final class PlanSteps {
         Optional<BigDecimal> goldTarget = RankEvaluator.goldTarget(facts.monthlySpending(), rules);
 
         List<PlanStep> steps = new ArrayList<>();
-        inTheWay.stream()
-                .filter(debt -> !silverDebt.contains(debt.id()))
-                .sorted(in.payoffOrder())
-                .forEach(
-                        debt -> {
-                            if (!isLowRate(debt, rules)) {
-                                steps.add(
-                                        debtStep(Rank.PLATINUM, "pay_off_debt", debt, false, null));
-                            } else if (in.routes().get(debt.id()) == LoanRoute.BUILD_COVER) {
-                                steps.add(buildCover(debt, goldTarget, in));
-                            } else {
-                                steps.add(
-                                        debtStep(
-                                                Rank.PLATINUM,
-                                                "pay_off_debt",
-                                                debt,
-                                                false,
-                                                LoanRoute.PAY_OFF.key()));
-                            }
-                        });
+        // Platinum covers low-rate loans all or nothing, so each build-cover step also covers
+        // every build-cover loan before it in the route.
+        BigDecimal coverSoFar = BigDecimal.ZERO;
+        List<Debt> ordered =
+                inTheWay.stream()
+                        .filter(debt -> !silverDebt.contains(debt.id()))
+                        .sorted(in.payoffOrder())
+                        .toList();
+        for (Debt debt : ordered) {
+            if (!isLowRate(debt, rules)) {
+                steps.add(debtStep(Rank.PLATINUM, "pay_off_debt", debt, false, null));
+            } else if (in.routes().get(debt.id()) == LoanRoute.BUILD_COVER) {
+                coverSoFar = coverSoFar.add(debt.balance());
+                steps.add(buildCover(debt, coverSoFar, goldTarget, in));
+            } else {
+                steps.add(
+                        debtStep(
+                                Rank.PLATINUM,
+                                "pay_off_debt",
+                                debt,
+                                false,
+                                LoanRoute.PAY_OFF.key()));
+            }
+        }
         owed(facts.debts()).stream()
                 .filter(debt -> debt.type() != DebtType.MORTGAGE && isLowRate(debt, rules))
                 .filter(debt -> !inTheWayIds.contains(debt.id()))
@@ -241,10 +245,15 @@ public final class PlanSteps {
         return steps;
     }
 
-    /** Grow the emergency fund beyond Gold's target until it matches the loan's balance. */
-    private static PlanStep buildCover(Debt debt, Optional<BigDecimal> goldTarget, Inputs in) {
+    /**
+     * Grow the emergency fund beyond Gold's target until it matches the balances of every
+     * build-cover loan up to and including this one ({@code coverSoFar}), in route order. Loans on
+     * the pay-off route aren't counted: the plan pays them off instead.
+     */
+    private static PlanStep buildCover(
+            Debt debt, BigDecimal coverSoFar, Optional<BigDecimal> goldTarget, Inputs in) {
         BigDecimal current = cents(in.facts().emergencyFund());
-        BigDecimal target = goldTarget.map(t -> cents(t.add(debt.balance()))).orElse(null);
+        BigDecimal target = goldTarget.map(t -> cents(t.add(coverSoFar))).orElse(null);
         return new PlanStep(
                 id(Rank.PLATINUM, "build_cover", debt.id()),
                 Rank.PLATINUM,

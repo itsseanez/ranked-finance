@@ -256,6 +256,35 @@ class PlanStepsTest {
     }
 
     @Test
+    void twoBuildCoverLoansTargetCumulatively() {
+        // Gold needs 9,000.00; the 5,000.00 beyond it covers one loan but not both, and Platinum
+        // covers low-rate loans all or nothing.
+        RankFacts facts =
+                aGoldPerson()
+                        .emergencyFund("14000.00")
+                        .debt(AUTO, "3000.00", "3.000")
+                        .debt(STUDENT, "5000.00", "4.000")
+                        .build();
+        UUID auto = facts.debts().get(0).id();
+        UUID student = facts.debts().get(1).id();
+
+        PlanLayout layout =
+                planFor(facts)
+                        .route(auto, LoanRoute.BUILD_COVER)
+                        .route(student, LoanRoute.BUILD_COVER)
+                        .build();
+
+        List<PlanStep> steps = section(layout, Rank.PLATINUM).steps();
+        assertThat(steps.subList(0, 2))
+                .extracting(PlanStep::id)
+                .containsExactly("platinum:build_cover:" + student, "platinum:build_cover:" + auto);
+        assertThat(steps.get(0).target()).isEqualByComparingTo("14000.00");
+        assertThat(steps.get(0).done()).isTrue();
+        assertThat(steps.get(1).target()).isEqualByComparingTo("17000.00");
+        assertThat(steps.get(1).done()).isFalse();
+    }
+
+    @Test
     void aMortgageNeverMakesAStep() {
         RankFacts facts = aGoldPerson().debt(MORTGAGE, "300000.00", "6.500").build();
         UUID mortgage = facts.debts().getFirst().id();
