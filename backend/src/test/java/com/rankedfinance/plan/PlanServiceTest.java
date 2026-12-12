@@ -210,6 +210,34 @@ class PlanServiceTest {
         assertThat(bike.status()).isEqualTo("not_started");
     }
 
+    // Net worth and ranks leave an account in another currency out until rates arrive (M8), and
+    // never count it 1:1: neither does a goal.
+    @Test
+    void aGoalInTheOtherCurrencyCountsZero() {
+        silverPerson(3);
+        UUID cad =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Loonies",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "CAD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+        accounts.upsertSnapshot(ownerId, cad, today(), new BigDecimal("800.00"));
+        UUID goal =
+                plan.insertGoal(ownerId, "Trip", new BigDecimal("2000.00"), null, cad, Rank.SILVER);
+
+        PlanStepView view = step(service.plan(ownerId), goal.toString());
+
+        assertThat(view.current()).isEqualTo("0.00");
+        assertThat(view.percent()).isZero();
+        assertThat(view.projectedOn()).isEqualTo(today().plusMonths(2));
+    }
+
     @Test
     void unreachableGoalIsFlagged() {
         silverPerson(3);

@@ -3,6 +3,7 @@ package com.rankedfinance.plan;
 import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NetWorthCounting;
 import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
@@ -212,7 +213,11 @@ public class PlanService {
         }
         PlanLayout layout =
                 PlanSteps.build(
-                        today, goals, goalBalances(goals, byId), order, repository.routes(userId));
+                        today,
+                        goals,
+                        goalBalances(goals, byId, today),
+                        order,
+                        repository.routes(userId));
 
         RankRules rules = today.rules();
         RankToday.Flows flows = today.flows();
@@ -238,11 +243,12 @@ public class PlanService {
     }
 
     /**
-     * Each linked goal's balance: its account's latest balance, or 0 once the account is closed (or
-     * has no balance yet). An unlinked goal has no entry: it has nothing in it.
+     * Each linked goal's balance: its account's latest balance while net worth counts the account
+     * (open, in the home currency, no open "same as" question), else 0: never converted 1:1. An
+     * unlinked goal has no entry: it has nothing in it.
      */
     private static Map<UUID, BigDecimal> goalBalances(
-            List<PlanGoal> goals, Map<UUID, Account> accounts) {
+            List<PlanGoal> goals, Map<UUID, Account> accounts, RankToday today) {
         Map<UUID, BigDecimal> balances = new HashMap<>();
         for (PlanGoal goal : goals) {
             if (goal.accountId() == null) {
@@ -250,7 +256,10 @@ public class PlanService {
             }
             Account account = accounts.get(goal.accountId());
             BigDecimal balance =
-                    account == null || account.closedOn() != null || account.balance() == null
+                    account == null
+                                    || account.balance() == null
+                                    || !NetWorthCounting.counted(
+                                            account, today.currency(), today.today())
                             ? ZERO
                             : account.balance();
             balances.put(goal.accountId(), balance);
