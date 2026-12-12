@@ -19,6 +19,7 @@ import { useRanks } from "@/lib/ranks";
 import { messageFor } from "@/lib/errors";
 import { formatDate, formatMoney } from "@/lib/money";
 import { relativeDay } from "@/lib/relative-date";
+import { PageTitle } from "@/components/PageTitle";
 
 type NetWorth = components["schemas"]["NetWorthResponse"];
 
@@ -269,7 +270,7 @@ export function AccountDetailPage() {
             size="lg"
           />
           <div className="min-w-0">
-            <h1 className="text-[28px] leading-tight font-semibold">{title}</h1>
+            <PageTitle>{title}</PageTitle>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <span className={`${badge} ${statusStyle[accountStatus]}`}>
                 {t.status[accountStatus]}

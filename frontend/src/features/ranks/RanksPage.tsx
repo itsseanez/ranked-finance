@@ -5,6 +5,7 @@ import { text } from "@/features/ranks/text";
 import { nextRank, percentTo, useRanks, type RanksView } from "@/lib/ranks";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { card } from "@/components/styles";
+import { PageTitle } from "@/components/PageTitle";
 
 /** Two views: Ladder is on, and "How you compare" waits for a later version. */
 function Tabs() {
@@ -91,7 +92,7 @@ export function RanksPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-semibold">{text.title}</h1>
+        <PageTitle>{text.title}</PageTitle>
         <p className="mt-1 text-sm text-ink/70">{text.subtitle}</p>
       </div>
       <Tabs />
