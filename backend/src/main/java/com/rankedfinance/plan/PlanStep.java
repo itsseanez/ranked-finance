@@ -67,6 +67,29 @@ public record PlanStep(
                 goal);
     }
 
+    /** This step, done, as its rank's only part. */
+    PlanStep finished() {
+        return new PlanStep(
+                id,
+                rank,
+                action,
+                1,
+                1,
+                accountId,
+                current,
+                target,
+                apr,
+                lockedReason,
+                hint,
+                hintAccountId,
+                true,
+                recovery,
+                daysLeft,
+                recoveryRank,
+                route,
+                goal);
+    }
+
     PlanStep recovering(String tag, Integer days, Rank kept) {
         return new PlanStep(
                 id,

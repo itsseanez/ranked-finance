@@ -21,6 +21,18 @@ const step = (over: Partial<PlanStep>): PlanStep => ({
 });
 
 describe("step text", () => {
+  it("aReachedSilverSaysNoDebtOverItsApr", () => {
+    const silver = step({
+      rank: "silver",
+      action: "no_high_interest_debt",
+      number: 0,
+      status: "done",
+    });
+    expect(text.step.title(silver, context)).toBe(
+      "No cards or loans over 8% APR",
+    );
+  });
+
   it("debtStepTitleNamesTheAccount", () => {
     const card = step({
       rank: "silver",

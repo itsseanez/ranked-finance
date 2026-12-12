@@ -17,7 +17,7 @@ export function ReachedLine({
   const [open, setOpen] = useState(false);
   const listId = useId();
   if (names.length === 0) return null;
-  // Iron has no step once it's met, so a reached line can have nothing to open.
+  // Every reached rank sends at least one finished step; this only guards an empty list.
   if (steps.length === 0)
     return (
       <p className="rounded-xl border border-line bg-card px-4 py-3 text-[15px] font-medium">

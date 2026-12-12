@@ -41,6 +41,12 @@ export function stepTitle(
         : `Build an emergency fund to cover ${account(step)}`;
     case "covered":
       return `Keep or pay off ${account(step)}`;
+    case "no_high_interest_debt": {
+      const maxApr = ladder.find((r) => r.key === "silver")?.params?.maxApr;
+      return maxApr
+        ? `No cards or loans over ${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(Number(maxApr))}% APR`
+        : "No high-interest cards or loans";
+    }
     case "invest_share": {
       const share = ladder.find((r) => r.key === "platinum")?.params
         ?.investedShare;

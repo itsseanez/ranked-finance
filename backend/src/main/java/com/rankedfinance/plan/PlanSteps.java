@@ -60,7 +60,10 @@ public final class PlanSteps {
 
         List<PlanStep> reachedSteps = new ArrayList<>();
         for (Rank rank : reached) {
-            reachedSteps.addAll(steps(rank, today, in));
+            List<PlanStep> steps = steps(rank, today, in);
+            // A met Iron or Silver builds no steps (paid-off debts aren't kept), so the reached
+            // list still shows the rule that was finished.
+            reachedSteps.addAll(steps.isEmpty() ? finished(rank) : steps);
         }
 
         Optional<Recovery> recovery = recovery(today, reached);
@@ -419,6 +422,15 @@ public final class PlanSteps {
     }
 
     /** A step that is something to do, not an amount to reach. */
+    /** The one done step a reached rank shows when its rule left nothing to list. */
+    private static List<PlanStep> finished(Rank rank) {
+        return switch (rank) {
+            case IRON -> List.of(action(Rank.IRON, "add_account").finished());
+            case SILVER -> List.of(action(Rank.SILVER, "no_high_interest_debt").finished());
+            default -> List.of();
+        };
+    }
+
     private static PlanStep action(Rank rank, String action) {
         return new PlanStep(
                 id(rank, action, null),

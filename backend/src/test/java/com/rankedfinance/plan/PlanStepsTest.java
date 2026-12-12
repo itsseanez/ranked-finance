@@ -338,7 +338,10 @@ class PlanStepsTest {
         assertThat(rankSection(layout.route().getFirst()).rank()).isEqualTo(Rank.GOLD);
         assertThat(layout.reachedSteps())
                 .extracting(PlanStep::id)
-                .containsExactly("bronze:save_emergency_fund");
+                .containsExactly(
+                        "iron:add_account",
+                        "bronze:save_emergency_fund",
+                        "silver:no_high_interest_debt");
         assertThat(layout.reachedSteps()).allMatch(PlanStep::done);
         assertThat(layout.route())
                 .filteredOn(RankSection.class::isInstance)
