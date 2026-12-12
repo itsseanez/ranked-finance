@@ -37,12 +37,12 @@ public final class RankEvaluator {
 
     static final String CHOOSE_EMERGENCY_FUND = "choose_emergency_fund";
     static final String ENTER_APR = "enter_apr";
-    static final String NEEDS_SPENDING_HISTORY = "needs_spending_history";
-    static final String NEEDS_INCOME = "needs_income";
+    public static final String NEEDS_SPENDING_HISTORY = "needs_spending_history";
+    public static final String NEEDS_INCOME = "needs_income";
     static final String RECONNECT_ACCOUNT = "reconnect_account";
     static final String CHOOSE_PRIMARY_RESIDENCE = "choose_primary_residence";
     static final String LINK_RENTAL_LOAN = "link_rental_loan";
-    static final String NEEDS_INVESTING_HISTORY = "needs_investing_history";
+    public static final String NEEDS_INVESTING_HISTORY = "needs_investing_history";
 
     private static final int MONTHS_IN_A_YEAR = 12;
 
@@ -112,9 +112,10 @@ public final class RankEvaluator {
 
     /**
      * The debts in the way of Silver: those that count and are over the APR limit, or have no APR.
-     * Shared with {@link RankPaceService}, which measures how fast they fall.
+     * Shared with {@link RankPaceService}, which measures how fast they fall, and the plan, which
+     * makes one step per debt.
      */
-    static List<Debt> silverDebt(List<Debt> debts, RankRules rules) {
+    public static List<Debt> silverDebt(List<Debt> debts, RankRules rules) {
         return owed(debts).stream()
                 .filter(debt -> debt.apr() == null || debt.apr().compareTo(rules.maxApr()) > 0)
                 .toList();
@@ -200,7 +201,7 @@ public final class RankEvaluator {
      * Platinum's investing part on one window: there was income, and at least the invested share of
      * it was invested. Compared unrounded.
      */
-    static boolean investedEnough(BigDecimal income, BigDecimal invested, RankRules rules) {
+    public static boolean investedEnough(BigDecimal income, BigDecimal invested, RankRules rules) {
         return income.signum() > 0
                 && invested.compareTo(rules.investedShare().multiply(income)) >= 0;
     }
@@ -211,7 +212,7 @@ public final class RankEvaluator {
      * Gold's target. Takes the parts of the facts it reads, so {@link RankPaceService} can ask the
      * same question of a past month-end.
      */
-    static List<Debt> platinumDebt(
+    public static List<Debt> platinumDebt(
             List<Debt> debts,
             BigDecimal emergencyFund,
             Optional<BigDecimal> monthlySpending,
@@ -284,7 +285,7 @@ public final class RankEvaluator {
      * The invested assets a rank from Diamond to Legend asks for: its multiple of yearly spending
      * without debt payments. Empty while that spending is unknown.
      */
-    static Optional<BigDecimal> livableTarget(
+    public static Optional<BigDecimal> livableTarget(
             Rank rank, Optional<BigDecimal> monthlySpendingWithoutDebtPayments, RankRules rules) {
         BigDecimal yearsOfMonths =
                 BigDecimal.valueOf((long) rules.spendingMultiple(rank) * MONTHS_IN_A_YEAR);
@@ -345,7 +346,8 @@ public final class RankEvaluator {
     }
 
     /** Gold's emergency fund target; empty while monthly spending is unknown. */
-    static Optional<BigDecimal> goldTarget(Optional<BigDecimal> monthlySpending, RankRules rules) {
+    public static Optional<BigDecimal> goldTarget(
+            Optional<BigDecimal> monthlySpending, RankRules rules) {
         return monthlySpending.map(
                 spending -> target(spending.multiply(BigDecimal.valueOf(rules.spendingMonths()))));
     }

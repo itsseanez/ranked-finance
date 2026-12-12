@@ -10,10 +10,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The shipped rules, read from the real data file, for tests that need no database. */
-final class TestRankRules {
+public final class TestRankRules {
     private TestRankRules() {}
 
-    static RankRules shipped() {
+    public static RankRules shipped() {
         return build(null, null, null, null, false, null, null, null, null);
     }
 
