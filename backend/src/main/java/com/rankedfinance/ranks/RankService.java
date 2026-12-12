@@ -28,6 +28,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 /**
@@ -47,65 +48,134 @@ public class RankService {
     private final RankPaceService pace;
     private final UserRepository users;
     private final Clock clock;
+    // A lazy, optional lookup (like a dynamic import): ranks starts with no plan bean present.
+    private final ObjectProvider<RankDates> dates;
 
     public RankService(
             RankRepository ranks,
             RankFactsService facts,
             RankPaceService pace,
             UserRepository users,
-            Clock clock) {
+            Clock clock,
+            ObjectProvider<RankDates> dates) {
         this.ranks = ranks;
         this.facts = facts;
         this.pace = pace;
         this.users = users;
         this.clock = clock;
+        this.dates = dates;
+    }
+
+    /** What was read for one page: today's snapshot plus the stored rows behind it. */
+    private record Loaded(
+            RankToday today,
+            Optional<State> state,
+            List<Day> days,
+            List<HistoryEntry> history,
+            Map<UUID, AtRiskAccountView> accounts) {}
+
+    /** Today's snapshot, without any date estimate. */
+    public RankToday today(UUID userId) {
+        return load(userId).today();
     }
 
     public RanksResponse ranks(UUID userId) {
+        Loaded loaded = load(userId);
+        RankToday today = loaded.today();
+        return response(
+                loaded.state(),
+                loaded.days(),
+                loaded.history(),
+                today.result(),
+                projections(userId, today),
+                today.rules(),
+                today.currency(),
+                loaded.accounts());
+    }
+
+    private Loaded load(UUID userId) {
         // "Today" is the owner's date, not the server's.
         LocalDate today = LocalDate.now(clock.withZone(users.timeZone(userId)));
         RankFactsService.Context context = facts.context(userId, today, today, today);
         RankRules rules = context.rules();
         RankFacts todayFacts = facts.factsFor(context, today);
         RankResult result = RankEvaluator.evaluate(todayFacts, rules);
-        return response(
-                ranks.state(userId),
-                ranks.lastDays(userId, rules.longestGrace()),
-                ranks.history(userId, HISTORY_LIMIT),
-                result,
-                projections(userId, todayFacts, result, today),
-                rules,
-                context.homeCurrency(),
-                accountViews(context));
+        Optional<State> state = ranks.state(userId);
+        List<Day> days = ranks.lastDays(userId, rules.longestGrace());
+        List<HistoryEntry> history = ranks.history(userId, HISTORY_LIMIT);
+        Optional<Rank> held = state.flatMap(State::rank);
+        RankToday snapshot =
+                new RankToday(
+                        today,
+                        todayFacts,
+                        result,
+                        rules,
+                        held,
+                        RankBuffer.atRisk(held, days, rules),
+                        droppedFrom(history, held),
+                        context.homeCurrency());
+        return new Loaded(snapshot, state, days, history, accountViews(context));
     }
 
     /**
-     * Each rank's estimated date. The dates are for display only, so a failure here must never take
-     * the Ranks page down: it is logged and every rank shows "reached" if it is held today, else
-     * "unknown" (no date).
+     * The rank held before the newest drop, while the held rank is still below it. A drop row
+     * records the rank dropped to, so the rank dropped from is the row just older than it. {@code
+     * history} is newest first.
      */
-    Map<Rank, Projection> projections(
-            UUID userId, RankFacts todayFacts, RankResult result, LocalDate today) {
+    static Optional<Rank> droppedFrom(List<HistoryEntry> history, Optional<Rank> held) {
+        for (int i = 0; i < history.size(); i++) {
+            if (history.get(i).change() != RankRepository.Change.DROPPED) {
+                continue;
+            }
+            Optional<Rank> before =
+                    i + 1 < history.size() ? history.get(i + 1).rank() : Optional.empty();
+            int heldAt = held.map(Rank::ordinal).orElse(-1);
+            return before.filter(rank -> rank.ordinal() > heldAt);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Each rank's estimated date: the plan's when it answers, else the pace. The dates are for
+     * display only, so a failure here must never take the Ranks page down: it is logged and every
+     * rank shows "reached" if it is held today, else "unknown" (no date).
+     */
+    Map<Rank, Projection> projections(UUID userId, RankToday today) {
         try {
-            return pace.project(userId, todayFacts, result, today);
+            Optional<Map<Rank, Projection>> planned =
+                    Optional.ofNullable(dates.getIfAvailable())
+                            .flatMap(source -> source.datesFor(userId, today));
+            if (planned.isPresent()) {
+                return planned.get();
+            }
         } catch (RuntimeException e) {
-            // Only the exception type and where it was thrown: a message could carry an amount.
-            StackTraceElement[] trace = e.getStackTrace();
-            log.warn(
-                    "Could not estimate rank dates ({} at {}); showing none",
-                    e.getClass().getSimpleName(),
-                    trace.length > 0 ? trace[0] : "unknown");
+            logFailure("plan dates", e);
+        }
+        try {
+            return pace.project(userId, today.facts(), today.result(), today.today());
+        } catch (RuntimeException e) {
+            logFailure("rank dates", e);
             Map<Rank, OwnProjection> own = new EnumMap<>(Rank.class);
             for (Rank rank : Rank.values()) {
                 own.put(
                         rank,
-                        result.statuses().get(rank).met()
+                        today.result().statuses().get(rank).met()
                                 ? OwnProjection.reached()
                                 : OwnProjection.unknown());
             }
             // Stacking keeps "reached" for held ranks only; the rest become unknown.
-            return RankProjection.stack(own, today);
+            return RankProjection.stack(own, today.today());
         }
+    }
+
+    private static void logFailure(String what, RuntimeException e) {
+        // Only the exception type and where it was thrown: a message could carry an amount.
+        StackTraceElement[] trace = e.getStackTrace();
+        log.warn(
+                "Could not estimate {} ({} at {}); falling back",
+                what,
+                e.getClass().getSimpleName(),
+                trace.length > 0 ? trace[0] : "unknown");
     }
 
     /** The user's accounts by id, for naming the ones the warning says to reconnect. */

@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 /** The response is built by a pure method: stored rows and today's result in, the page out. */
 class RankServiceTest {
@@ -687,14 +688,14 @@ class RankServiceTest {
 
     @Test
     void aFailingProjectionStillBuildsThePage() {
-        RankService service = new RankService(null, null, new FailingPace(), null, null);
+        RankService service = service(new FailingPace(), null);
         // Iron, Bronze, and Gold's own rule are met, but a 24% card keeps Silver (and so Gold) from
         // being held.
         RankFacts facts = aGoldPerson().debt(DebtType.CARD, "500.00", "24.000").build();
         RankResult result = RankEvaluator.evaluate(facts, RULES);
 
         Map<Rank, Projection> projections =
-                service.projections(UUID.randomUUID(), facts, result, LocalDate.of(2026, 12, 11));
+                service.projections(UUID.randomUUID(), today(facts, result));
         RanksResponse response =
                 RankService.response(
                         Optional.of(new State(Optional.of(Rank.BRONZE), SINCE)),
@@ -712,5 +713,93 @@ class RankServiceTest {
                         "reached", "reached", "unknown", "unknown", "unknown", "unknown", "unknown",
                         "unknown", "unknown");
         assertThat(response.ladder()).extracting(RankView::projectedOn).containsOnlyNulls();
+    }
+
+    private static RankService service(RankPaceService pace, RankDates dates) {
+        DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+        if (dates != null) {
+            beans.registerSingleton("dates", dates);
+        }
+        return new RankService(
+                null, null, pace, null, null, beans.getBeanProvider(RankDates.class));
+    }
+
+    private static RankToday today(RankFacts facts, RankResult result) {
+        return new RankToday(
+                LocalDate.of(2026, 12, 11),
+                facts,
+                result,
+                RULES,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                "USD");
+    }
+
+    /** A pace estimate that marks every rank unknown but Iron, so it is easy to tell apart. */
+    private static final class PaceOnly extends RankPaceService {
+        PaceOnly() {
+            super(null, null, null, null);
+        }
+
+        @Override
+        public Map<Rank, Projection> project(
+                UUID userId, RankFacts facts, RankResult result, LocalDate today) {
+            Map<Rank, Projection> projections = unknownProjections();
+            projections.put(Rank.IRON, new Projection(ProjectionOutcome.REACHED, null));
+            return projections;
+        }
+    }
+
+    private static Map<Rank, Projection> projectionsFrom(RankService service) {
+        RankFacts facts = aSilverPerson().build();
+        return service.projections(
+                UUID.randomUUID(), today(facts, RankEvaluator.evaluate(facts, RULES)));
+    }
+
+    @Test
+    void datesComeFromRankDatesWhenItAnswers() {
+        Projection gold = new Projection(ProjectionOutcome.PROJECTED, LocalDate.of(2027, 3, 1));
+        Map<Rank, Projection> planned = unknownProjections();
+        planned.put(Rank.GOLD, gold);
+        RankService service = service(new FailingPace(), (userId, today) -> Optional.of(planned));
+
+        assertThat(projectionsFrom(service).get(Rank.GOLD)).isEqualTo(gold);
+    }
+
+    @Test
+    void paceDatesWhenRankDatesIsEmpty() {
+        RankService service = service(new PaceOnly(), (userId, today) -> Optional.empty());
+
+        assertThat(projectionsFrom(service).get(Rank.IRON).outcome())
+                .isEqualTo(ProjectionOutcome.REACHED);
+    }
+
+    @Test
+    void paceDatesWhenRankDatesThrows() {
+        RankService service =
+                service(
+                        new PaceOnly(),
+                        (userId, today) -> {
+                            throw new IllegalStateException("plan broke");
+                        });
+
+        assertThat(projectionsFrom(service).get(Rank.IRON).outcome())
+                .isEqualTo(ProjectionOutcome.REACHED);
+    }
+
+    @Test
+    void droppedFromIsTheLatestDropStillAboveTheHeldRank() {
+        List<HistoryEntry> history =
+                List.of(
+                        new HistoryEntry(
+                                SINCE.plusDays(20),
+                                Optional.of(Rank.SILVER),
+                                Change.DROPPED,
+                                false),
+                        new HistoryEntry(SINCE, Optional.of(Rank.GOLD), Change.EARNED, false));
+
+        assertThat(RankService.droppedFrom(history, Optional.of(Rank.SILVER))).contains(Rank.GOLD);
+        assertThat(RankService.droppedFrom(history, Optional.of(Rank.GOLD))).isEmpty();
     }
 }
