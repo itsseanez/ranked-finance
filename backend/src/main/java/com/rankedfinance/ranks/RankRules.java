@@ -26,11 +26,12 @@ public final class RankRules {
     private final BigDecimal emergencyFund;
     private final BigDecimal maxApr;
     private final int spendingMonths;
-    private final int medianMonths;
+    private final int averageMonths;
     private final int minMonths;
     private final BigDecimal coverBelowApr;
     private final BigDecimal investedShare;
     private final BigDecimal annualGrowth;
+    private final BigDecimal preTaxDiscount;
     private final OptionalInt sharedWindowDays;
 
     /** The ranks that count invested assets against a multiple of yearly spending. */
@@ -54,13 +55,18 @@ public final class RankRules {
         this.emergencyFund = decimal(Rank.BRONZE, "emergencyFund");
         this.maxApr = decimal(Rank.SILVER, "maxApr");
         this.spendingMonths = integer(Rank.GOLD, "spendingMonths");
-        this.medianMonths = integer(Rank.GOLD, "medianMonths");
+        this.averageMonths = integer(Rank.GOLD, "averageMonths");
         this.minMonths = integer(Rank.GOLD, "minMonths");
         this.coverBelowApr = decimal(Rank.PLATINUM, "coverBelowApr");
         this.investedShare = decimal(Rank.PLATINUM, "investedShare");
         this.annualGrowth = decimal(Rank.LEGEND, "annualGrowth");
         // At -100% a year or below, the monthly rate (1 + g)^(1/12) - 1 has no real answer.
         if (annualGrowth.compareTo(BigDecimal.ONE.negate()) <= 0) {
+            throw incomplete();
+        }
+        this.preTaxDiscount = decimal(Rank.LEGEND, "preTaxDiscount");
+        // A share of the balance: nothing off is 0, and all of it off (1) would count nothing.
+        if (preTaxDiscount.signum() < 0 || preTaxDiscount.compareTo(BigDecimal.ONE) >= 0) {
             throw incomplete();
         }
         Integer sharedWindow = null;
@@ -93,7 +99,7 @@ public final class RankRules {
                     case PLATINUM -> EnumSet.of(Measure.CALENDAR_MONTH, Measure.ROLLING_RATIO);
                     case DIAMOND, MASTER, GRANDMASTER, LEGEND ->
                             EnumSet.of(Measure.CURRENT, Measure.ROLLING_AVERAGE);
-                    case GOLD -> EnumSet.of(Measure.MEDIAN_OF_MONTHS);
+                    case GOLD -> EnumSet.of(Measure.AVERAGE_OF_MONTHS);
                     default -> EnumSet.of(Measure.CURRENT);
                 };
         boolean windowed = measure == Measure.ROLLING_RATIO || measure == Measure.ROLLING_AVERAGE;
@@ -119,12 +125,12 @@ public final class RankRules {
         return spendingMonths;
     }
 
-    /** The most complete months the "monthly spending" median reads. */
-    public int medianMonths() {
-        return medianMonths;
+    /** The most complete months the "monthly spending" average reads. */
+    public int averageMonths() {
+        return averageMonths;
     }
 
-    /** The fewest complete months that make a median; with fewer, spending is unknown. */
+    /** The fewest complete months that make an average; with fewer, spending is unknown. */
     public int minMonths() {
         return minMonths;
     }
@@ -143,6 +149,14 @@ public final class RankRules {
      */
     public BigDecimal annualGrowth() {
         return annualGrowth;
+    }
+
+    /**
+     * The share taken off pre-tax retirement balances in Diamond to Legend's total, for the income
+     * tax owed when it is withdrawn, such as 0.15. At least 0 and below 1.
+     */
+    public BigDecimal preTaxDiscount() {
+        return preTaxDiscount;
     }
 
     /**

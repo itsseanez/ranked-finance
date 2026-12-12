@@ -104,9 +104,9 @@ public class RankFactsService {
      */
     Context context(UUID userId, LocalDate today, LocalDate from, LocalDate to) {
         RankRules rules = definitions.rules();
-        // The oldest day reads as many months before it as the median does; the newest reads up
+        // The oldest day reads as many months before it as the average does; the newest reads up
         // to last month.
-        YearMonth firstMonth = YearMonth.from(from).minusMonths(rules.medianMonths());
+        YearMonth firstMonth = YearMonth.from(from).minusMonths(rules.averageMonths());
         YearMonth lastMonth = YearMonth.from(to).minusMonths(1);
         // The oldest day's income window starts this far back.
         LocalDate firstWindowDay = investingStart(from, rules);
@@ -209,21 +209,21 @@ public class RankFactsService {
                 hasEmergencyFundAccount = true;
             }
         }
-        DayBalances balances = balances(day, context.residenceAnswered());
+        DayBalances balances = balances(day, context.residenceAnswered(), rules.preTaxDiscount());
 
         List<YearMonth> months =
                 SpendingMonths.eligible(
                         YearMonth.from(date),
                         context.earliestTransaction().orElse(null),
-                        rules.medianMonths());
+                        rules.averageMonths());
 
         return new RankFacts(
                 !day.accounts().isEmpty(),
                 hasEmergencyFundAccount,
                 balances.emergencyFund(),
                 balances.debts(),
-                medianSpending(context, months, Set.of()),
-                medianSpending(context, months, SpendingMonths.DEBT_PAYMENT_KEYS),
+                averageSpending(context, months, Set.of()),
+                averageSpending(context, months, SpendingMonths.DEBT_PAYMENT_KEYS),
                 factAccounts,
                 investing(context, date),
                 balances.investedAssets(),
@@ -250,7 +250,8 @@ public class RankFactsService {
             BigDecimal growingAssets) {}
 
     /** One counted day's balance-based numbers. Pure. */
-    static DayBalances balances(CountedDay day, boolean residenceAnswered) {
+    static DayBalances balances(
+            CountedDay day, boolean residenceAnswered, BigDecimal preTaxDiscount) {
         BigDecimal emergencyFund = zero();
         BigDecimal growing = zero();
         List<Debt> debts = new ArrayList<>();
@@ -266,14 +267,17 @@ public class RankFactsService {
                     }
                 }
                 case DEBT -> debts.add(debt(account, balance));
-                case INVESTMENT, RETIREMENT, HSA, CRYPTO -> growing = growing.add(balance);
+                case INVESTMENT, RETIREMENT, HSA, CRYPTO ->
+                        growing =
+                                growing.add(LegendAssets.counts(account, balance, preTaxDiscount));
                 case PROPERTY, OTHER_ASSET -> {} // Diamond to Legend, through LegendAssets
             }
         }
         return new DayBalances(
                 emergencyFund,
                 List.copyOf(debts),
-                LegendAssets.total(residenceAnswered, day.accounts(), day.balances()),
+                LegendAssets.total(
+                        residenceAnswered, day.accounts(), day.balances(), preTaxDiscount),
                 growing);
     }
 
@@ -299,13 +303,15 @@ public class RankFactsService {
         if (earliest.isEmpty() || earliest.get().isAfter(from)) {
             return Optional.empty();
         }
-        // Seen transfers in the window, plus the entered contributions for the window's length.
+        // Seen transfers plus the entered contributions are invested. Payroll deductions and the
+        // employer match never reach a bank deposit, so the entered amount joins income as well
+        // (an approximation of contributions over gross pay), but only when paychecks were seen:
+        // with none, income stays zero and Platinum reads "needs income".
+        BigDecimal deposits = total(context.incomeByDay(), from, to);
+        BigDecimal income = deposits.signum() > 0 ? deposits.add(entered) : deposits;
         return Optional.of(
                 new HabitWindow(
-                        from,
-                        to,
-                        total(context.incomeByDay(), from, to),
-                        total(context.investedByDay(), from, to).add(entered)));
+                        from, to, income, total(context.investedByDay(), from, to).add(entered)));
     }
 
     /** The first day of Platinum's window for {@code date}. */
@@ -360,7 +366,8 @@ public class RankFactsService {
                                     LegendAssets.total(
                                             context.residenceAnswered(),
                                             day.accounts(),
-                                            day.balances()));
+                                            day.balances(),
+                                            context.rules().preTaxDiscount()));
                         });
     }
 
@@ -398,9 +405,9 @@ public class RankFactsService {
     }
 
     /** A month with no rows in {@code monthly_totals} had no spending: it counts as zero. */
-    private static Optional<BigDecimal> medianSpending(
+    private static Optional<BigDecimal> averageSpending(
             Context context, List<YearMonth> months, Set<String> withoutKeys) {
-        return SpendingMonths.median(
+        return SpendingMonths.average(
                 months.stream()
                         .map(month -> context.monthlyTotals().getOrDefault(month, List.of()))
                         .map(totals -> SpendingMonths.spending(totals, withoutKeys))

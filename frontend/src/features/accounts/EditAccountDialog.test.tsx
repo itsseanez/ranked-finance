@@ -53,6 +53,15 @@ const save = () =>
   userEvent.click(screen.getByRole("button", { name: "Save" }));
 
 describe("EditAccountDialog (rank switches)", () => {
+  it("aLinkedRetirementAccountShowsTheContributionField", () => {
+    renderDialog(manual({ source: "provider" }));
+    expect(
+      screen.getByLabelText(
+        /Monthly contribution from your paycheck or employer/,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("zeroContributionClearsIt", async () => {
     renderDialog(manual({ monthlyContribution: "250.00" }));
     const field = screen.getByLabelText(/Monthly contribution/);
@@ -69,6 +78,42 @@ describe("EditAccountDialog (rank switches)", () => {
     await save();
     await vi.waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).not.toHaveProperty("monthlyContribution");
+  });
+
+  it("aRetirementAccountShowsTheRothCheckboxAndSendsRoth", async () => {
+    renderDialog(manual({ taxTreatment: "pre_tax" }));
+    const box = screen.getByLabelText("Roth (after-tax)");
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(/counts at 85%/);
+    await userEvent.click(box);
+    await save();
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].taxTreatment).toBe("roth");
+  });
+
+  it("aRothAccountIsCheckedAndUntickingSendsPreTax", async () => {
+    renderDialog(manual({ taxTreatment: "roth" }));
+    const box = screen.getByLabelText("Roth (after-tax)");
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    await save();
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].taxTreatment).toBe("pre_tax");
+  });
+
+  it("anUntouchedRothCheckboxSendsNoTaxTreatment", async () => {
+    renderDialog(
+      manual({ taxTreatment: "pre_tax", monthlyContribution: "100" }),
+    );
+    await userEvent.type(screen.getByLabelText(/Monthly contribution/), "5");
+    await save();
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).not.toHaveProperty("taxTreatment");
+  });
+
+  it("onlyARetirementAccountHasTheRothCheckbox", () => {
+    renderDialog(manual({ kind: "cash" }));
+    expect(screen.queryByLabelText("Roth (after-tax)")).toBeNull();
   });
 
   it("unticksTheEmergencyFund", async () => {

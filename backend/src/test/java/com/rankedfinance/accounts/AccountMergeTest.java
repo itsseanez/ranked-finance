@@ -384,6 +384,61 @@ class AccountMergeTest {
         return accounts.findById(owner, manual).orElseThrow();
     }
 
+    private UUID manualRetirement() {
+        return accounts.insertManual(
+                owner,
+                new NewManualAccount(
+                        "My 401k",
+                        "Hand Typed",
+                        null,
+                        AccountKind.RETIREMENT,
+                        "USD",
+                        null,
+                        null,
+                        UpdateReminder.NEVER));
+    }
+
+    private UUID linkedRetirement(String rawSubtype) {
+        return accounts.insertLinked(
+                owner,
+                new NewLinkedAccount(
+                        connectionId,
+                        "acc-" + UUID.randomUUID(),
+                        "Plaid 401k",
+                        "Bank",
+                        "1234",
+                        "investment",
+                        rawSubtype,
+                        AccountKind.RETIREMENT,
+                        true,
+                        "USD",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
+    }
+
+    @Test
+    void theBanksRothAnswerReachesTheMergedAccount() {
+        UUID manual = manualRetirement();
+
+        Account merged = mergedInto(manual, linkedRetirement("roth 401k"));
+
+        assertThat(merged.taxTreatment()).isEqualTo("roth");
+    }
+
+    @Test
+    void anOwnerSetTaxTreatmentWinsOverTheBank() {
+        UUID manual = manualRetirement();
+        accounts.setTaxTreatment(owner, manual, "pre_tax");
+
+        Account merged = mergedInto(manual, linkedRetirement("roth"));
+
+        assertThat(merged.taxTreatment()).isEqualTo("pre_tax");
+    }
+
     @Test
     void theBanksDebtTypeWinsWhenItIsSpecific() {
         UUID manual = manualDebt(DebtType.OTHER);

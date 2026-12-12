@@ -477,6 +477,15 @@ class AccountControllerTest {
     }
 
     @Test
+    void aLinkedRetirementAccountTakesAContribution() throws Exception {
+        UUID retirement = linked(AccountKind.RETIREMENT, null);
+
+        send(patch("/api/v1/accounts/" + retirement), "{\"monthlyContribution\":\"200\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.monthlyContribution").value("200.00"));
+    }
+
+    @Test
     void monthlyContributionOnlyOnInvestmentKinds() throws Exception {
         UUID cash = create("Savings", "cash", "100");
         UUID retirement = create("401k", "retirement", "100");
@@ -490,6 +499,33 @@ class AccountControllerTest {
         send(patch("/api/v1/accounts/" + retirement), "{\"monthlyContribution\":\"500\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.monthlyContribution").value("500.00"));
+    }
+
+    @Test
+    void aUserCanMarkARetirementAccountRoth() throws Exception {
+        UUID retirement = create("401k", "retirement", "100");
+        UUID cash = create("Savings", "cash", "100");
+
+        mvc.perform(get("/api/v1/accounts/" + retirement).with(owner))
+                .andExpect(jsonPath("$.taxTreatment").value("pre_tax"));
+        mvc.perform(get("/api/v1/accounts/" + cash).with(owner))
+                .andExpect(jsonPath("$.taxTreatment").doesNotExist());
+
+        send(patch("/api/v1/accounts/" + retirement), "{\"taxTreatment\":\"roth\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.taxTreatment").value("roth"));
+        mvc.perform(get("/api/v1/accounts/" + retirement).with(owner))
+                .andExpect(jsonPath("$.taxTreatment").value("roth"));
+
+        send(patch("/api/v1/accounts/" + cash), "{\"taxTreatment\":\"roth\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("taxTreatment"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("Only a retirement account has a tax treatment."));
+        send(patch("/api/v1/accounts/" + retirement), "{\"taxTreatment\":\"after_tax\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("taxTreatment"));
     }
 
     @Test

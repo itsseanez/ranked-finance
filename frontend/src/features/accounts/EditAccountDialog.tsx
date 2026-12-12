@@ -73,6 +73,8 @@ export function EditAccountDialog({
   const [contribution, setContribution] = useState(
     plainAmount(account.monthlyContribution),
   );
+  const isRetirement = effectiveKind === "retirement";
+  const [roth, setRoth] = useState(account.taxTreatment === "roth");
   const isCard = isDebt && debtType === "card";
   const [name, setName] = useState(account.name ?? "");
   const [institution, setInstitution] = useState(account.institutionName ?? "");
@@ -127,6 +129,9 @@ export function EditAccountDialog({
       linkedLoanId !== account.linkedLoanId
     ) {
       changes.linkedLoanId = linkedLoanId;
+    }
+    if (isRetirement && roth !== (account.taxTreatment === "roth")) {
+      changes.taxTreatment = roth ? "roth" : "pre_tax";
     }
     if (isInvesting) {
       const amount = contributionOf(contribution);
@@ -314,6 +319,15 @@ export function EditAccountDialog({
             </select>
           )}
         </Field>
+      )}
+      {isRetirement && (
+        <CheckboxField
+          label={text.form.roth}
+          hints={[text.form.rothHint]}
+          error={errors.taxTreatment}
+          checked={roth}
+          onChange={setRoth}
+        />
       )}
       {isInvesting && (
         <Field

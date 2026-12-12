@@ -180,7 +180,7 @@ class RankScenarioTest {
                 fund,
                 new UpdateAccountRequest(
                         null, null, null, null, null, null, null, null, null, null, null, true,
-                        null, null));
+                        null, null, null));
 
         ranksPage()
                 .andExpect(jsonPath("$.rank").value("silver"))
@@ -258,7 +258,7 @@ class RankScenarioTest {
                 id,
                 new UpdateAccountRequest(
                         null, null, null, null, null, null, null, null, null, null, null, on, null,
-                        null));
+                        null, null));
     }
 
     private ResultActions send(

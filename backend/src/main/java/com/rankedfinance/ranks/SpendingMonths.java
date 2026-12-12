@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-/** Which months count as "monthly spending" for the rank rules, and the median of them. Pure. */
+/** Which months count as "monthly spending" for the rank rules, and the average of them. Pure. */
 public final class SpendingMonths {
 
     /** Payments on debt: left out of Legend's number. The mortgage stays in. */
@@ -44,22 +44,16 @@ public final class SpendingMonths {
     }
 
     /**
-     * Empty with fewer than {@code minMonths} months (or none); for an even count the mean of the
-     * middle two.
+     * The mean of the months, to cents (half-even). Empty with fewer than {@code minMonths} months
+     * (or none).
      */
-    public static Optional<BigDecimal> median(List<BigDecimal> monthly, int minMonths) {
+    public static Optional<BigDecimal> average(List<BigDecimal> monthly, int minMonths) {
         if (monthly.isEmpty() || monthly.size() < minMonths) {
             return Optional.empty();
         }
-        List<BigDecimal> sorted = monthly.stream().sorted().toList();
-        int n = sorted.size();
-        BigDecimal result =
-                n % 2 == 1
-                        ? sorted.get(n / 2)
-                        : sorted.get(n / 2 - 1)
-                                .add(sorted.get(n / 2))
-                                .divide(BigDecimal.TWO, 2, RoundingMode.HALF_UP);
-        return Optional.of(result.setScale(2, RoundingMode.HALF_UP));
+        BigDecimal sum = monthly.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        return Optional.of(
+                sum.divide(BigDecimal.valueOf(monthly.size()), 2, RoundingMode.HALF_EVEN));
     }
 
     /** Money out of spending categories as a positive number, refunds netted, never below zero. */

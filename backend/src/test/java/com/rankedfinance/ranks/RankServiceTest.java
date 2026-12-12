@@ -250,14 +250,14 @@ class RankServiceTest {
                 .isEqualTo(
                         Map.of(
                                 "spendingMonths", "3",
-                                "medianMonths", "6",
+                                "averageMonths", "12",
                                 "minMonths", "2",
                                 "target", "7037.01"));
         assertThat(view(known, Rank.GOLD).progress()).isEqualTo(target("1000.00", "7037.01", 14));
         assertThat(view(known, Rank.GOLD).lockedReason()).isNull();
 
         assertThat(view(unknown, Rank.GOLD).params())
-                .isEqualTo(Map.of("spendingMonths", "3", "medianMonths", "6", "minMonths", "2"));
+                .isEqualTo(Map.of("spendingMonths", "3", "averageMonths", "12", "minMonths", "2"));
         assertThat(view(unknown, Rank.GOLD).progress()).isEqualTo(NONE);
         assertThat(view(unknown, Rank.GOLD).lockedReason()).isEqualTo("needs_spending_history");
     }
@@ -274,9 +274,14 @@ class RankServiceTest {
                         Map.of(
                                 "spendingMultiple", "25",
                                 "annualGrowth", "0.07",
+                                "preTaxDiscount", "0.15",
                                 "target", "900000.00"));
         assertThat(view(unknown, Rank.LEGEND).params())
-                .isEqualTo(Map.of("spendingMultiple", "25", "annualGrowth", "0.07"));
+                .isEqualTo(
+                        Map.of(
+                                "spendingMultiple", "25",
+                                "annualGrowth", "0.07",
+                                "preTaxDiscount", "0.15"));
         assertThat(view(unknown, Rank.LEGEND).lockedReason()).isEqualTo("needs_spending_history");
     }
 

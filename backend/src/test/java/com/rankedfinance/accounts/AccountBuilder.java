@@ -31,6 +31,7 @@ public final class AccountBuilder {
     private BigDecimal lastStatementBalance = null;
     private BigDecimal lastPaymentAmount = null;
     private BigDecimal lastStatementInterest = null;
+    private String taxTreatment = null;
 
     public static AccountBuilder account() {
         return new AccountBuilder();
@@ -143,6 +144,12 @@ public final class AccountBuilder {
         return this;
     }
 
+    /** The stored tax treatment, "pre_tax" or "roth"; unset means the kind's default. */
+    public AccountBuilder taxTreatment(String v) {
+        taxTreatment = v;
+        return this;
+    }
+
     public AccountBuilder monthlyContribution(String v) {
         monthlyContribution = new BigDecimal(v);
         return this;
@@ -194,6 +201,7 @@ public final class AccountBuilder {
                 monthlyContribution,
                 lastStatementBalance,
                 lastPaymentAmount,
-                lastStatementInterest);
+                lastStatementInterest,
+                taxTreatment);
     }
 }

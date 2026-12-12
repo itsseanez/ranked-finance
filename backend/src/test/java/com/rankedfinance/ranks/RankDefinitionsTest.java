@@ -53,14 +53,14 @@ class RankDefinitionsTest {
         assertThat(rules.measure(Rank.PLATINUM)).isEqualTo(Measure.CALENDAR_MONTH);
         assertThat(rules.measure(Rank.LEGEND)).isEqualTo(Measure.ROLLING_AVERAGE);
         assertThat(rules.windowDays(Rank.LEGEND)).isEqualTo(30);
-        assertThat(rules.measure(Rank.GOLD)).isEqualTo(Measure.MEDIAN_OF_MONTHS);
+        assertThat(rules.measure(Rank.GOLD)).isEqualTo(Measure.AVERAGE_OF_MONTHS);
         assertThat(rules.measure(Rank.DIAMOND)).isEqualTo(Measure.ROLLING_AVERAGE);
         assertThat(rules.windowDays(Rank.DIAMOND)).isEqualTo(30);
         assertThat(rules.graceDays(Rank.DIAMOND)).isEqualTo(14);
     }
 
     @ParameterizedTest
-    @CsvSource({"DIAMOND,MEDIAN_OF_MONTHS", "PLATINUM,MEDIAN_OF_MONTHS", "GOLD,CURRENT"})
+    @CsvSource({"DIAMOND,AVERAGE_OF_MONTHS", "PLATINUM,AVERAGE_OF_MONTHS", "GOLD,CURRENT"})
     void rejectsAMeasureTheRuleDoesNotSupport(Rank rank, Measure measure) {
         assertThatThrownBy(() -> TestRankRules.withMeasure(rank, measure, 30))
                 .isInstanceOf(IllegalStateException.class)
@@ -156,7 +156,7 @@ class RankDefinitionsTest {
         assertThat(rules.spendingMultiple(Rank.GRANDMASTER)).isEqualTo(15);
         assertThat(rules.spendingMultiple(Rank.LEGEND)).isEqualTo(25);
         assertThat(rules.spendingMonths()).isEqualTo(3);
-        assertThat(rules.medianMonths()).isEqualTo(6);
+        assertThat(rules.averageMonths()).isEqualTo(12);
         assertThat(rules.minMonths()).isEqualTo(2);
         assertThat(rules.coverBelowApr()).isEqualByComparingTo(new BigDecimal("5.000"));
         assertThat(rules.investedShare()).isEqualByComparingTo(new BigDecimal("0.15"));

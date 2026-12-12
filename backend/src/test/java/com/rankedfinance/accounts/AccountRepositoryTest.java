@@ -355,6 +355,59 @@ class AccountRepositoryTest {
         assertThat(accounts.connectionFlags(owner)).isEmpty();
     }
 
+    @Test
+    void aLinkedRetirementAccountTakesItsTaxTreatmentFromTheSubtype() {
+        assertThat(taxTreatmentOf(linkedWith("investment", "roth 401k", AccountKind.RETIREMENT)))
+                .isEqualTo("roth");
+        assertThat(taxTreatmentOf(linkedWith("investment", "401k", AccountKind.RETIREMENT)))
+                .isEqualTo("pre_tax");
+        assertThat(taxTreatmentOf(linkedWith("investment", "brokerage", AccountKind.INVESTMENT)))
+                .isNull();
+        assertThat(taxTreatmentOf(linkedWith("investment", "retirement", AccountKind.RETIREMENT)))
+                .isNull();
+    }
+
+    @Test
+    void aSyncDoesNotOverwriteTheUsersChoice() {
+        UUID id = linkedWith("investment", "401k", AccountKind.RETIREMENT);
+        accounts.setTaxTreatment(owner, id, "roth");
+
+        accounts.updateLinked(
+                owner,
+                id,
+                new LinkedAccountUpdate(
+                        "1234",
+                        "investment",
+                        "401k",
+                        AccountKind.RETIREMENT,
+                        true,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
+
+        assertThat(taxTreatmentOf(id)).isEqualTo("roth");
+        assertThat(accounts.findById(owner, id).orElseThrow().taxTreatment()).isEqualTo("roth");
+    }
+
+    @Test
+    void leavingRetirementClearsTheTaxTreatment() {
+        UUID id = linkedWith("investment", "roth", AccountKind.RETIREMENT);
+
+        accounts.setKindByOwner(owner, id, AccountKind.INVESTMENT);
+
+        assertThat(taxTreatmentOf(id)).isNull();
+    }
+
+    private String taxTreatmentOf(UUID id) {
+        return jdbc.sql("select tax_treatment from accounts where id = :id")
+                .param("id", id)
+                .query(String.class)
+                .optional()
+                .orElse(null);
+    }
+
     private String debtTypeOf(UUID id) {
         return jdbc.sql("select debt_type from accounts where id = :id")
                 .param("id", id)
@@ -499,6 +552,62 @@ class AccountRepositoryTest {
         assertThat(legacyDebtType(unknown)).isEqualTo("other");
         assertThat(legacyDebtType(handEntered)).isEqualTo("other");
         assertThat(legacyDebtType(home)).isNull();
+    }
+
+    // The V28 backfill gives accounts linked before V27 the tax treatment their subtype implies.
+    // Same approach as the V16 test: run the statements between the markers on a constraint-free
+    // copy of the table.
+    @Test
+    void aRothAccountLinkedBeforeTheColumnExistedIsBackfilled() throws Exception {
+        jdbc.sql("create temporary table legacy_accounts (like accounts including defaults)")
+                .update();
+        UUID roth = legacyAccount("retirement", "investment", "roth 401k", null);
+        UUID k401 = legacyAccount("retirement", "investment", "401k", null);
+        UUID unknown = legacyAccount("retirement", "investment", "retirement", null);
+        UUID handEntered = legacyAccount("retirement", null, null, null);
+        UUID ownerChose = legacyAccount("retirement", "investment", "roth", null);
+        jdbc.sql("update legacy_accounts set tax_treatment = 'pre_tax' where id = :id")
+                .param("id", ownerChose)
+                .update();
+        UUID brokerage = legacyAccount("investment", "investment", "roth", null);
+
+        String migration =
+                new String(
+                        getClass()
+                                .getResourceAsStream(
+                                        "/db/migration/V28__backfill_tax_treatment.sql")
+                                .readAllBytes(),
+                        java.nio.charset.StandardCharsets.UTF_8);
+        String backfill =
+                migration.substring(
+                        migration.indexOf("-- backfill:start"),
+                        migration.indexOf("-- backfill:end"));
+        for (String statement : backfill.split(";")) {
+            String sql =
+                    statement
+                            .replaceAll("(?m)^--.*$", "")
+                            .replaceAll("\\baccounts\\b", "legacy_accounts")
+                            .strip();
+            if (!sql.isEmpty()) {
+                jdbc.sql(sql).update();
+            }
+        }
+
+        assertThat(legacyColumn("tax_treatment", roth)).isEqualTo("roth");
+        assertThat(legacyColumn("tax_treatment", k401)).isEqualTo("pre_tax");
+        assertThat(legacyColumn("tax_treatment", unknown)).isNull();
+        assertThat(legacyColumn("tax_treatment", handEntered)).isNull();
+        assertThat(legacyColumn("tax_treatment", ownerChose)).isEqualTo("pre_tax");
+        assertThat(legacyColumn("tax_treatment", brokerage)).isNull();
+    }
+
+    private String legacyColumn(String column, UUID id) {
+        // The column name comes from this test, never from input.
+        return jdbc.sql("select " + column + " from legacy_accounts where id = :id")
+                .param("id", id)
+                .query(String.class)
+                .optional()
+                .orElse(null);
     }
 
     private String legacyDebtType(UUID id) {

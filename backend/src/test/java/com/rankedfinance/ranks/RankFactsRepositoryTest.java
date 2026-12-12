@@ -191,14 +191,15 @@ class RankFactsRepositoryTest {
     }
 
     @Test
-    void anEnteredContributionReplacesDetectedTransfersForThatAccount() {
+    void anEnteredContributionIsAddedToDetectedTransfersForThatAccount() {
         UUID k401 = account(AccountKind.RETIREMENT, "USD");
         contribution(k401, "600.00");
         UUID out = add(checking, "-500.00", "transfer.investment");
         UUID in = add(k401, "500.00", "transfer.investment");
         pair(out, in);
 
-        assertThat(invested(owner, FROM, TO)).isEqualByComparingTo("1800.00");
+        // 30 days = 1.00 month: the 500 seen transfer plus the 600 entered
+        assertThat(invested(owner, TO.minusDays(29), TO)).isEqualByComparingTo("1100.00");
     }
 
     // Money leaving an investment account isn't new investing, even into another one.
@@ -217,9 +218,9 @@ class RankFactsRepositoryTest {
         assertThat(invested(owner, FROM, TO)).isEqualByComparingTo("200.00");
     }
 
-    // A transfer is left out only when the account it went to adds its entered contribution
-    // instead. An account whose contribution doesn't count (closed, an open duplicate question,
-    // another currency) leaves the seen transfer in.
+    // Seen transfers always count, whether or not the account they went to has an entered
+    // contribution; an account whose contribution doesn't count (closed, an open duplicate
+    // question, another currency) adds nothing extra.
     @Test
     void aTransferCountsWhenThePairedAccountsContributionDoesNot() {
         UUID closed = account(AccountKind.RETIREMENT, "USD");

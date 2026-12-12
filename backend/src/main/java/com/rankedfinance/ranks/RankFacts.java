@@ -13,7 +13,7 @@ import java.util.UUID;
  * comes from counted accounts only; nothing here is an estimate.
  *
  * @param emergencyFund counted cash accounts marked as the emergency fund
- * @param monthlySpending the median month from {@code SpendingMonths}; empty when there is not
+ * @param monthlySpending the average month from {@code SpendingMonths}; empty when there is not
  *     enough history
  * @param monthlySpendingWithoutDebtPayments the same, leaving out non-mortgage debt payments
  * @param accounts every counted account that day, with or without a balance
