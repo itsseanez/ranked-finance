@@ -9,10 +9,13 @@ import { type LoanRoute, type PlanStep, useSetLoanRoute } from "@/lib/plan";
 import { rankText } from "@/lib/rank-text";
 import { rankColors, useAnswerNoHome, useProjectionClock } from "@/lib/ranks";
 
-/** The step's place in the route; a check for a done step, which has no number. */
+/**
+ * The step's place in the route; a check for a done step. A step off the route (a reached rank's
+ * step that isn't done) has no number, so its circle stays empty.
+ */
 export function StepNumber({ step }: { step: PlanStep }) {
   const n = step.number ?? 0;
-  if (step.status === "done" || n === 0) {
+  if (step.status === "done") {
     return (
       <span className="flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-gain text-gain">
         <Check className="size-4" aria-hidden />
@@ -29,7 +32,7 @@ export function StepNumber({ step }: { step: PlanStep }) {
             : "border-line text-ink/70"
       }`}
     >
-      {n}
+      {n > 0 ? n : null}
     </span>
   );
 }

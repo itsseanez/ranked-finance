@@ -150,8 +150,11 @@ function BalanceCard({
   );
 }
 
-/** Steps this account's money goes toward: saving steps and goals, never the debt steps. */
-const fundingActions = ["save_emergency_fund", "reach_livable", "goal"];
+/**
+ * Steps this account's money goes toward: emergency-fund steps and goals, never the debt steps.
+ * Livable steps name no account, so they never match.
+ */
+const fundingActions = ["save_emergency_fund", "goal"];
 
 /** "Funds: Gold · Emergency fund to $6,900 · step 1 of your plan" for each step it funds. */
 function FundsLines({ accountId }: { accountId: string }) {
