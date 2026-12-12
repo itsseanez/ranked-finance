@@ -155,7 +155,8 @@ final class PlanViews {
                 reachable,
                 money(date.monthlyAmount()),
                 step.action().equals("invest_share") ? investedShare(in.investing()) : null,
-                goal == null ? null : goal.name());
+                goal == null ? null : goal.name(),
+                goal == null ? null : key(goal.afterRank()));
     }
 
     /** A step the waterfall didn't date (a reached rank's): done, or nothing to go on. */

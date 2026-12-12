@@ -28,7 +28,8 @@ import {
   offersPayoffOrder,
   routeSlots,
   useMoveGoal,
-  type GoalPosition,
+  goalMove,
+  type GoalMove,
   type PlanSection,
   type PlanStep,
   type PlanView,
@@ -112,14 +113,17 @@ function GoalGap({
           {ids.length > 0 ? (
             <ul className="flex flex-col gap-3">{ids.map(renderGoal)}</ul>
           ) : (
+            // Over the zone, the words and the border style change too, not only the color.
             <p
-              className={`flex min-h-11 items-center justify-center rounded-2xl border-2 border-dashed px-4 py-2 text-sm ${
+              className={`flex min-h-11 items-center justify-center rounded-2xl border-2 px-4 py-2 text-sm ${
                 isOver
-                  ? "border-accent bg-accent-tint text-accent"
-                  : "border-ink/30 text-ink/70"
+                  ? "border-solid border-accent bg-accent-tint font-semibold text-accent"
+                  : "border-dashed border-ink/30 text-ink/70"
               }`}
             >
-              {text.goals.dropHere(where)}
+              {isOver
+                ? text.goals.releaseHere(where)
+                : text.goals.dropHere(where)}
             </p>
           )}
         </div>
@@ -129,18 +133,24 @@ function GoalGap({
 }
 
 /** Up and down by one place; past a gap's end, into the gap before or after it. */
-function menuMoves(gaps: Gap[], g: number, i: number): GoalMoves {
+function menuMoves(
+  plan: PlanView,
+  id: string,
+  gaps: Gap[],
+  g: number,
+  i: number,
+): GoalMoves {
   const gap = gaps[g];
   const prev = gaps[g - 1];
   const next = gaps[g + 1];
   const up =
     i > 0
-      ? { afterRank: gap.afterRank, index: i - 1 }
-      : prev && { afterRank: prev.afterRank, index: prev.steps.length };
+      ? goalMove(plan, id, gap.key, i - 1)
+      : prev && goalMove(plan, id, prev.key, prev.steps.length);
   const down =
     i < gap.steps.length - 1
-      ? { afterRank: gap.afterRank, index: i + 1 }
-      : next && { afterRank: next.afterRank, index: 0 };
+      ? goalMove(plan, id, gap.key, i + 1)
+      : next && goalMove(plan, id, next.key, 0);
   return { up: up || undefined, down: down || undefined };
 }
 
@@ -196,8 +206,8 @@ export function PlanRoute({
   const nameOf = (id: UniqueIdentifier) => steps.get(String(id))?.name ?? "";
 
   // A failed move puts the plan back as it was, so the held drag order goes too.
-  const doMove = (id: string, to: GoalPosition) =>
-    move.mutate({ id, ...to }, { onSettled: () => setDrag(null) });
+  const doMove = (to: GoalMove) =>
+    move.mutate(to, { onSettled: () => setDrag(null) });
 
   const onDragOver = ({ active, over }: DragOverEvent) => {
     if (!over || !drag) return;
@@ -242,7 +252,7 @@ export function PlanRoute({
       return;
     }
     setDrag({ items: { ...drag.items, [to]: list }, active: false, plan });
-    doMove(id, { afterRank: gap.afterRank, index });
+    doMove(goalMove(plan, id, gap.key, index));
   };
 
   const describe = (id: UniqueIdentifier) => {
@@ -332,8 +342,8 @@ export function PlanRoute({
                     key={id}
                     step={step}
                     context={context}
-                    moves={i >= 0 ? menuMoves(gaps, g, i) : {}}
-                    onMove={(to) => doMove(id, to)}
+                    moves={i >= 0 ? menuMoves(plan, id, gaps, g, i) : {}}
+                    onMove={doMove}
                     onEdit={() => onEditGoal(step, slot.afterRank)}
                   />
                 );

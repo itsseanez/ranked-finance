@@ -116,8 +116,18 @@ export function useDeleteGoal() {
   });
 }
 
-/** Where a goal goes: a gap (null = before every rank) and its place in that gap. */
-export type GoalPosition = { afterRank: string | null; index: number };
+/**
+ * A goal move, both ways: as the page shows it (`gap`, a route gap's key, and `at`, its place in
+ * that gap) and as the server stores it (`afterRank`, null = before every rank, and `index` within
+ * that stored gap). Build one with `goalMove`.
+ */
+export type GoalMove = {
+  id: string;
+  afterRank: string | null;
+  index: number;
+  gap: string;
+  at: number;
+};
 
 /**
  * Moves a goal to a gap and place. The page shows the move at once and puts it back if the server
@@ -127,18 +137,18 @@ export function useMoveGoal() {
   const client = useQueryClient();
   const invalidate = useInvalidatePlan();
   return useMutation({
-    mutationFn: ({ id, afterRank, index }: GoalPosition & { id: string }) =>
+    mutationFn: ({ id, afterRank, index }: GoalMove) =>
       apiFetch<void>(`${BASE}/goals/${id}/position`, {
         method: "PUT",
         body: JSON.stringify({ afterRank, index }),
       }),
-    onMutate: async ({ id, afterRank, index }) => {
+    onMutate: async ({ id, gap, at }) => {
       await client.cancelQueries({ queryKey: planQueryKey });
       const previous = client.getQueryData<PlanView>(planQueryKey);
       if (previous)
         client.setQueryData(
           planQueryKey,
-          moveGoalInPlan(previous, id, { afterRank, index }),
+          moveGoalInPlan(previous, id, gap, at),
         );
       return { previous };
     },
@@ -158,7 +168,9 @@ export type RouteSlot =
   | { kind: "rank"; key: string; section: PlanSection }
   | { kind: "gap"; key: string; afterRank: string | null; steps: PlanStep[] };
 
-const gapKey = (afterRank: string | null) => `gap:${afterRank ?? "start"}`;
+/** A gap's key on the route: "gap:gold", or "gap:start" before every rank. */
+export const gapKey = (afterRank: string | null) =>
+  `gap:${afterRank ?? "start"}`;
 const gap = (afterRank: string | null, steps: PlanStep[] = []): RouteSlot => ({
   kind: "gap",
   key: gapKey(afterRank),
@@ -211,24 +223,66 @@ export function routeSlots(plan: PlanView): RouteSlot[] {
   return slots;
 }
 
+const goalGaps = (slots: RouteSlot[]) =>
+  slots.filter(
+    (s): s is Extract<RouteSlot, { kind: "gap" }> => s.kind === "gap",
+  );
+
 /**
- * The plan with one goal moved, for showing a move before the server answers. A gap the route
- * doesn't have (before every rank once a rank is reached, or a reached rank's) is the leading gap.
+ * The move that puts a goal at place `at` of the route gap `gapKey` (a gap the route doesn't have
+ * is the leading one).
+ *
+ * The leading gap merges several stored gaps (before every rank, then each reached rank's, in
+ * ladder order), and the server places a goal within one stored gap. So the goal takes the stored
+ * gap of the goal it lands in front of, at that goal's place there; at the end, the last goal's
+ * stored gap, one after it; in an empty gap, the gap itself.
+ */
+export function goalMove(
+  plan: PlanView,
+  id: string,
+  gapKey: string,
+  at: number,
+): GoalMove {
+  const gaps = goalGaps(routeSlots(plan));
+  const gap = gaps.find((g) => g.key === gapKey) ?? gaps[0];
+  const rest = gap.steps.filter((s) => s.id !== id);
+  const k = Math.max(0, Math.min(at, rest.length));
+  const storedGap = (step: PlanStep) => step.goalAfterRank ?? null;
+  const storedIndex = (i: number) =>
+    rest.slice(0, i).filter((s) => storedGap(s) === storedGap(rest[i])).length;
+  const shown = { id, gap: gap.key, at: k };
+  if (k < rest.length)
+    return { ...shown, afterRank: storedGap(rest[k]), index: storedIndex(k) };
+  if (rest.length > 0) {
+    const last = rest.length - 1;
+    return {
+      ...shown,
+      afterRank: storedGap(rest[last]),
+      index: storedIndex(last) + 1,
+    };
+  }
+  return { ...shown, afterRank: gap.afterRank, index: 0 };
+}
+
+/**
+ * The plan with one goal moved to place `index` of the route gap `gapKey`, for showing a move
+ * before the server answers. A gap the route doesn't have is the leading one.
  */
 export function moveGoalInPlan(
   plan: PlanView,
   goalId: string,
-  { afterRank, index }: GoalPosition,
+  gapKey: string,
+  index: number,
 ): PlanView {
   const slots = routeSlots(plan).map((s) =>
     s.kind === "gap" ? { ...s, steps: [...s.steps] } : s,
   );
-  const gaps = slots.filter((s) => s.kind === "gap");
+  const gaps = goalGaps(slots);
   const from = gaps.find((g) => g.steps.some((s) => s.id === goalId));
   if (!from) return plan;
   const at = from.steps.findIndex((s) => s.id === goalId);
   const [goal] = from.steps.splice(at, 1);
-  const to = gaps.find((g) => g.afterRank === afterRank) ?? gaps[0];
+  const to = gaps.find((g) => g.key === gapKey) ?? gaps[0];
   to.steps.splice(Math.max(0, Math.min(index, to.steps.length)), 0, goal);
   return {
     ...plan,

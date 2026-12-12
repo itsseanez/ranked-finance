@@ -185,6 +185,27 @@ class PlanServiceTest {
         assertThat(view.status()).isEqualTo("now");
     }
 
+    // Goals in reached ranks' gaps merge into the first gap; each says which gap it's stored in, so
+    // the page can move it there.
+    @Test
+    void goalsSayWhichGapTheyAreStoredIn() {
+        silverPerson(3);
+        UUID before = plan.insertGoal(ownerId, "Bike", new BigDecimal("500.00"), null, null, null);
+        UUID afterSilver =
+                plan.insertGoal(ownerId, "Trip", new BigDecimal("900.00"), null, null, Rank.SILVER);
+
+        PlanResponse response = service.plan(ownerId);
+
+        assertThat(step(response, before.toString()).goalAfterRank()).isNull();
+        assertThat(step(response, afterSilver.toString()).goalAfterRank()).isEqualTo("silver");
+        assertThat(
+                        response.route().stream()
+                                .flatMap(s -> s.steps().stream())
+                                .filter(s -> s.kind().equals("rank"))
+                                .map(PlanStepView::goalAfterRank))
+                .containsOnlyNulls();
+    }
+
     @Test
     void aClosedLinkedAccountCountsZero() {
         silverPerson(3);

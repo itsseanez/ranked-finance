@@ -27,6 +27,9 @@ import java.util.UUID;
  * @param investedShareLastMonth for {@code invest_share}, money invested over income in Platinum's
  *     last window, to four places (rounded down); null otherwise or with no income
  * @param name a goal's name; null for a rank step
+ * @param goalAfterRank the gap a goal is stored in, as a rank key (null = before every rank); it
+ *     can differ from its section's {@code afterRank}, since reached ranks' gaps merge into the
+ *     first one; null for a rank step
  */
 public record PlanStepView(
         String id,
@@ -57,4 +60,5 @@ public record PlanStepView(
         boolean reachable,
         String monthlyAmount,
         String investedShareLastMonth,
-        String name) {}
+        String name,
+        String goalAfterRank) {}

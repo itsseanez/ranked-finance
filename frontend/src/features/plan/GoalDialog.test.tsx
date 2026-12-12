@@ -46,6 +46,7 @@ const goal = (id: string, name: string): PlanStep => ({
   kind: "goal",
   action: "goal",
   name,
+  goalAfterRank: "gold",
   target: "5000.00",
   status: "not_started",
   reachable: true,

@@ -10,6 +10,8 @@ import { text } from "@/features/plan/text";
 import { fieldErrors, messageFor } from "@/lib/errors";
 import { parseMoneyInput } from "@/lib/money";
 import {
+  gapKey,
+  goalMove,
   useCreateGoal,
   useGoalAccounts,
   useMoveGoal,
@@ -94,12 +96,19 @@ export function GoalDialog({
       clearAccount: !accountId && step.accountId ? true : undefined,
     });
     // PATCH can't move a goal to before every rank (null means unchanged), so a new gap is a move.
+    // "Before everything" is the end of the first gap, which may merge reached ranks' gaps.
     if (where !== startWhere)
-      await move.mutateAsync({
-        id: step.id,
-        afterRank: where || null,
-        index: END,
-      });
+      await move.mutateAsync(
+        where
+          ? {
+              id: step.id,
+              afterRank: where,
+              index: END,
+              gap: gapKey(where),
+              at: END,
+            }
+          : goalMove(plan, step.id, gapKey(null), END),
+      );
   };
 
   const onSubmit = async (event: FormEvent) => {

@@ -1022,6 +1022,7 @@ export interface components {
             monthlyAmount?: string;
             investedShareLastMonth?: string;
             name?: string;
+            goalAfterRank?: string;
         };
         NetWorthAccount: {
             /** Format: uuid */

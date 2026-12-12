@@ -243,6 +243,7 @@ export const text = {
     where: (rankName: string | null) =>
       rankName ? `after ${rankName}` : "before every rank",
     dropHere: (where: string) => `Drop here to move it ${where}`,
+    releaseHere: (where: string) => `Release to move it ${where}`,
     moveFailed: "That goal couldn't be moved. Try again.",
     drag: {
       instructions:

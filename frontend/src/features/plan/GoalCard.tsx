@@ -14,10 +14,10 @@ import {
 import { text, type StepContext } from "@/features/plan/text";
 import { messageFor } from "@/lib/errors";
 import { formatMonth } from "@/lib/money";
-import { useDeleteGoal, type GoalPosition, type PlanStep } from "@/lib/plan";
+import { useDeleteGoal, type GoalMove, type PlanStep } from "@/lib/plan";
 
 /** Where the menu's Move up and Move down take the goal; missing at either end of the route. */
-export type GoalMoves = { up?: GoalPosition; down?: GoalPosition };
+export type GoalMoves = { up?: GoalMove; down?: GoalMove };
 
 type MenuAction = "edit" | "up" | "down" | "delete";
 
@@ -77,7 +77,7 @@ export function GoalCard({
   step: PlanStep;
   context: StepContext;
   moves: GoalMoves;
-  onMove: (to: GoalPosition) => void;
+  onMove: (to: GoalMove) => void;
   onEdit: () => void;
 }) {
   const sortable = useSortable({ id: step.id ?? "" });
