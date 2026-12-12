@@ -90,16 +90,9 @@ function minus(target: string, current: string) {
   return (Math.max(0, cents) / 100).toFixed(2);
 }
 
-/** The line under the title: "$8,450 left · 6.9% APR · about $1,900 a month after step 1". */
+/** The line under the title: "$8,450 left · 6.9% APR". */
 function detail(step: PlanStep, { currency }: StepContext): string {
-  const parts = facts(step, currency);
-  const n = step.number ?? 0;
-  // The first step gets the money now; a later one gets it once the step before is done.
-  if (step.monthlyAmount && n > 1)
-    parts.push(
-      `about ${formatMoney(step.monthlyAmount, currency)} a month after step ${n - 1}`,
-    );
-  return parts.join(" · ");
+  return facts(step, currency).join(" · ");
 }
 
 const statuses: Record<string, string> = {

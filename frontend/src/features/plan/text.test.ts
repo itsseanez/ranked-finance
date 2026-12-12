@@ -115,7 +115,7 @@ describe("step text", () => {
     expect(text.step.recoveryTag(step({}), ladder)).toBeNull();
   });
 
-  it("laterStepsSayWhatTheyGetAfterThePreviousStep", () => {
+  it("aLaterStepShowsOnlyItsOwnNumbers", () => {
     const loan = step({
       rank: "platinum",
       action: "pay_off_debt",
@@ -125,15 +125,10 @@ describe("step text", () => {
       current: "8450.00",
       target: "0.00",
       apr: "6.900",
-      monthlyAmount: "1900.00",
+      monthlyAmount: "1021.74",
     });
-    expect(text.step.detail(loan, context)).toBe(
-      "$8,450 left · 6.9% APR · about $1,900 a month after step 1",
-    );
-    // The first step gets the money now, so there is no "after".
-    expect(text.step.detail({ ...loan, number: 1 }, context)).toBe(
-      "$8,450 left · 6.9% APR",
-    );
+    // The money it gets is on the "Free for your plan" card, not under each step.
+    expect(text.step.detail(loan, context)).toBe("$8,450 left · 6.9% APR");
   });
 
   it("noPaceSaysSo", () => {
