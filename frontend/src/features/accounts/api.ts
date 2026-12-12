@@ -5,7 +5,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { ApiError, apiFetch } from "@/lib/api-client";
+import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
 import {
   accountHealthQueryKey,
@@ -22,7 +22,6 @@ export type AccountMatch = components["schemas"]["AccountMatch"];
 export type CreateManualAccount =
   components["schemas"]["CreateManualAccountRequest"];
 export type UpdateAccount = components["schemas"]["UpdateAccountRequest"];
-type ApiProblem = components["schemas"]["ApiProblem"];
 export type AccountTransactionPage =
   components["schemas"]["AccountTransactionPage"];
 export type MonthFlow = components["schemas"]["MonthFlow"];
@@ -172,15 +171,6 @@ export function useDeleteAccount() {
   return useAccountMutation((id: string) =>
     apiFetch<null>(`${BASE}/${id}`, { method: "DELETE" }),
   );
-}
-
-/** Field errors from a `validation_failed` problem, keyed by field name ("balance", "apr"...). */
-export function fieldErrors(error: unknown): Record<string, string> {
-  if (!(error instanceof ApiError) || error.code !== "validation_failed") {
-    return {};
-  }
-  const errors = (error.body as Partial<ApiProblem> | null)?.errors ?? [];
-  return Object.fromEntries(errors.map((e) => [e.field, e.message]));
 }
 
 /**

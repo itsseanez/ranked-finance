@@ -1,5 +1,5 @@
 import { Check, LockKeyhole, TriangleAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { Link } from "react-router";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { accentButton, badge, card } from "@/components/styles";
@@ -78,10 +78,15 @@ export function StepProgress({
 export function CardFrame({
   step,
   dashed = false,
+  frameRef,
+  style,
   children,
 }: {
   step: PlanStep;
   dashed?: boolean;
+  /** For a card that can be dragged: the element that moves, and how it's moved. */
+  frameRef?: Ref<HTMLLIElement>;
+  style?: CSSProperties;
   children: ReactNode;
 }) {
   const border =
@@ -92,6 +97,8 @@ export function CardFrame({
         : "border-line";
   return (
     <li
+      ref={frameRef}
+      style={style}
       className={`${card} flex gap-4 p-4 sm:p-5 ${border}`}
       aria-current={step.status === "now" ? "step" : undefined}
     >

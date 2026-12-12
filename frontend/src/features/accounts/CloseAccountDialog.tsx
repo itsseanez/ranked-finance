@@ -1,9 +1,5 @@
 import { useState, type FormEvent } from "react";
-import {
-  fieldErrors,
-  useCloseAccount,
-  type Account,
-} from "@/features/accounts/api";
+import { useCloseAccount, type Account } from "@/features/accounts/api";
 import { Field, FormError } from "@/components/Field";
 import {
   inputClass,
@@ -12,7 +8,7 @@ import {
 } from "@/components/styles";
 import { Modal } from "@/components/Modal";
 import { text } from "@/features/accounts/text";
-import { messageFor } from "@/lib/errors";
+import { fieldErrors, messageFor } from "@/lib/errors";
 
 /** Today in the browser's time zone as yyyy-mm-dd (not toISOString, which is UTC). */
 function localToday(): string {

@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
 import {
-  fieldErrors,
   useCreateManualAccount,
   useFindMatches,
   useSetBalance,
@@ -17,7 +16,7 @@ import { cleanApr, REMINDERS } from "@/features/accounts/form";
 import { DEBT_TYPES, KINDS } from "@/lib/account-kinds";
 import { Modal } from "@/components/Modal";
 import { text } from "@/features/accounts/text";
-import { messageFor } from "@/lib/errors";
+import { fieldErrors, messageFor } from "@/lib/errors";
 import { parseMoneyInput } from "@/lib/money";
 
 type Errors = Record<string, string>;

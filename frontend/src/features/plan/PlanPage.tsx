@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { primaryButton, card } from "@/components/styles";
+import { GoalDialog, type EditedGoal } from "@/features/plan/GoalDialog";
 import { PlanRoute } from "@/features/plan/PlanRoute";
 import { ReachedLine } from "@/features/plan/ReachedLine";
 import { text, type StepContext } from "@/features/plan/text";
@@ -46,11 +48,10 @@ function FreeForYourPlan({ plan }: { plan: PlanView }) {
   );
 }
 
-/** The goal dialog comes with goal editing; until then the button does nothing. */
-const openGoalDialog = () => {};
-
 export function PlanPage() {
   const plan = usePlan();
+  // Adding (no goal) or editing one; null when the dialog is closed.
+  const [dialog, setDialog] = useState<{ goal?: EditedGoal } | null>(null);
   const ranks = useRanks();
   const view = plan.data;
   const context: StepContext = {
@@ -71,7 +72,8 @@ export function PlanPage() {
         <button
           type="button"
           className={primaryButton}
-          onClick={openGoalDialog}
+          disabled={!view || !ranks.data}
+          onClick={() => setDialog({})}
         >
           {text.addGoal}
         </button>
@@ -93,13 +95,27 @@ export function PlanPage() {
               steps={view.reachedSteps ?? []}
               context={context}
             />
-            <PlanRoute plan={view} context={context} />
+            <PlanRoute
+              plan={view}
+              context={context}
+              onEditGoal={(step, afterRank) =>
+                setDialog({ goal: { step, afterRank } })
+              }
+            />
           </section>
           <div className="flex flex-col gap-6">
             <HowStepsAreMade plan={view} />
             <FreeForYourPlan plan={view} />
           </div>
         </div>
+      )}
+      {dialog && view && (
+        <GoalDialog
+          plan={view}
+          ladder={context.ladder}
+          goal={dialog.goal}
+          onClose={() => setDialog(null)}
+        />
       )}
     </div>
   );

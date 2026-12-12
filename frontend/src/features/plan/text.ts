@@ -233,6 +233,52 @@ export const text = {
     badge: "Personal goal",
     by: (month: string) => `By ${month}`,
     notReachable: "Not reachable at this pace",
+    handle: (name: string) => `Move ${name}`,
+    menu: (name: string) => `More for ${name}`,
+    edit: "Edit",
+    moveUp: "Move up",
+    moveDown: "Move down",
+    delete: "Delete",
+    /** Where a gap sits: "after Gold", or "before every rank". */
+    where: (rankName: string | null) =>
+      rankName ? `after ${rankName}` : "before every rank",
+    dropHere: (where: string) => `Drop here to move it ${where}`,
+    moveFailed: "That goal couldn't be moved. Try again.",
+    drag: {
+      instructions:
+        "To move a goal, press Space to pick it up. Use the arrow keys to move it, Space to drop it, or Escape to cancel.",
+      start: (name: string) => `Picked up ${name}.`,
+      over: (name: string, where: string, place: number, count: number) =>
+        `${name} is ${where}, ${place} of ${count}.`,
+      outside: (name: string) => `${name} isn't over a gap between ranks.`,
+      drop: (name: string, where: string) => `${name} dropped ${where}.`,
+      cancel: (name: string) =>
+        `Moving cancelled. ${name} is back where it was.`,
+    },
+    remove: {
+      title: (name: string) => `Delete ${name}?`,
+      body: "The goal leaves your plan. Your accounts and their money stay as they are.",
+      confirm: "Delete goal",
+      cancel: "Cancel",
+    },
+    dialog: {
+      addTitle: "Add a personal goal",
+      editTitle: "Edit personal goal",
+      name: "Name",
+      amount: "Target amount",
+      date: "Target date (optional)",
+      account: "Keep it in (optional)",
+      accountHint: "Its balance counts toward the goal.",
+      noAccount: "No particular account",
+      where: "Where in your plan",
+      before: "Before everything",
+      after: (rankName: string) => `After ${rankName}`,
+      add: "Add goal",
+      save: "Save",
+      cancel: "Cancel",
+      nameRequired: "Enter a name.",
+      amountRequired: "Enter an amount, like 5,000.",
+    },
   },
   step: {
     rankStep: "Rank step",

@@ -1,12 +1,8 @@
 import { useId, useState, type FormEvent } from "react";
-import {
-  fieldErrors,
-  useSetBalance,
-  type Account,
-} from "@/features/accounts/api";
+import { useSetBalance, type Account } from "@/features/accounts/api";
 import { inputClass, primaryButton } from "@/components/styles";
 import { text } from "@/features/accounts/text";
-import { messageFor } from "@/lib/errors";
+import { fieldErrors, messageFor } from "@/lib/errors";
 import { parseMoneyInput } from "@/lib/money";
 
 /** "8950.00" → "8,950", "8950.50" → "8,950.50": a starting value parseMoneyInput accepts back. */
