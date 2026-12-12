@@ -319,8 +319,8 @@ class PlanStepsTest {
                 .usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(
                         new BigDecimal("36000.00"),
-                        new BigDecimal("180000.00"),
-                        new BigDecimal("540000.00"),
+                        new BigDecimal("108000.00"),
+                        new BigDecimal("360000.00"),
                         new BigDecimal("900000.00"));
         assertThat(steps).extracting(PlanStep::partCount).containsOnly(1);
         assertThat(steps.getFirst().id()).isEqualTo("diamond:reach_livable");

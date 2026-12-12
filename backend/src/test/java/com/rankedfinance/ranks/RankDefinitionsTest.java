@@ -152,8 +152,8 @@ class RankDefinitionsTest {
         assertThat(rules.longestGrace()).isEqualTo(30);
         assertThat(rules.params(Rank.SILVER)).containsOnlyKeys("maxApr");
         assertThat(rules.spendingMultiple(Rank.DIAMOND)).isEqualTo(1);
-        assertThat(rules.spendingMultiple(Rank.MASTER)).isEqualTo(5);
-        assertThat(rules.spendingMultiple(Rank.GRANDMASTER)).isEqualTo(15);
+        assertThat(rules.spendingMultiple(Rank.MASTER)).isEqualTo(3);
+        assertThat(rules.spendingMultiple(Rank.GRANDMASTER)).isEqualTo(10);
         assertThat(rules.spendingMultiple(Rank.LEGEND)).isEqualTo(25);
         assertThat(rules.spendingMonths()).isEqualTo(3);
         assertThat(rules.averageMonths()).isEqualTo(12);

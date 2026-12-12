@@ -269,26 +269,26 @@ class RankPaceServiceTest {
 
     @Test
     void investedBalancesGrowAtTheStoredRate() {
-        // 100,000.00 invested and 9,000.00 in cash, neither adding anything. Only the invested part
-        // grows, at 7% a year: Master (180,000.00) in 96 months, Legend (900,000.00) in 388.
+        // 50,000.00 invested and 9,000.00 in cash, neither adding anything. Only the invested part
+        // grows, at 7% a year: Master (108,000.00) in 122 months, Legend (900,000.00) in 511.
         emergencyFund("2026-10-31", "9000.00", "2026-11-30", "9000.00");
         UUID brokerage = account(AccountKind.INVESTMENT);
-        snapshot(brokerage, "2026-10-31", "100000.00");
-        snapshot(brokerage, "2026-11-30", "100000.00");
-        snapshot(brokerage, "2026-12-10", "100000.00");
+        snapshot(brokerage, "2026-10-31", "50000.00");
+        snapshot(brokerage, "2026-11-30", "50000.00");
+        snapshot(brokerage, "2026-12-10", "50000.00");
 
         Map<Rank, Projection> result =
                 project(
                         aPlatinumPerson()
                                 .spendingWithoutDebtPayments("3000.00")
-                                .investedAssets("109000.00"),
+                                .investedAssets("59000.00"),
                         "9000.00");
 
         assertThat(result.get(Rank.DIAMOND).outcome()).isEqualTo(ProjectionOutcome.REACHED);
         assertThat(result.get(Rank.MASTER))
-                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(96)));
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(122)));
         assertThat(result.get(Rank.LEGEND))
-                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(388)));
+                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(511)));
     }
 
     @Test

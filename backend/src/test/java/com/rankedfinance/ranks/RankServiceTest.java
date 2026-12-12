@@ -230,15 +230,15 @@ class RankServiceTest {
 
     @Test
     void diamondToGrandmasterCarryTheirComputedTargets() {
-        // 3,000.00 a month without debt payments: 1, 5, and 15 years of it.
+        // 3,000.00 a month without debt payments: 1, 3, and 10 years of it.
         RanksResponse response = response(Rank.PLATINUM, aDiamondPerson().investedAssets("0.00"));
 
         assertThat(view(response, Rank.DIAMOND).params())
                 .isEqualTo(Map.of("spendingMultiple", "1", "target", "36000.00"));
         assertThat(view(response, Rank.MASTER).params())
-                .isEqualTo(Map.of("spendingMultiple", "5", "target", "180000.00"));
+                .isEqualTo(Map.of("spendingMultiple", "3", "target", "108000.00"));
         assertThat(view(response, Rank.GRANDMASTER).params())
-                .isEqualTo(Map.of("spendingMultiple", "15", "target", "540000.00"));
+                .isEqualTo(Map.of("spendingMultiple", "10", "target", "360000.00"));
     }
 
     @Test
