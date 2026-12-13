@@ -144,8 +144,9 @@ indexed date range is allowed; unfiltered views still read precomputed totals or
 - **Cash flow (Sankey):** Income (by income category) on the left; on the right, spending by
   category group, Invested, and Kept in cash. Clicking a node filters the page to it. Table: each flow
   and amount. (Builder-check calls, Dec 13:)
-  - **Invested** = matched transfers whose receiving account is investment, retirement, HSA, or
-    crypto, in the range. Income and spending still come from `monthly_totals` on unfiltered
+  - **Invested** = the measure ranks already use (`RankFactsRepository.investedByDay`): outflows
+    categorized `transfer.investment` from an account that isn't investment, retirement, or HSA,
+    in the range. Income and spending still come from `monthly_totals` on unfiltered
     ranges; Invested is a query over transfer rows only (a few per month, an indexed subset), which
     counts as a filtered query under the speed rule. No new rollup. A line under the chart says
     payroll contributions (a 401(k) taken from pay) aren't shown, since they never arrive as
