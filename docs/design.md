@@ -516,6 +516,25 @@ Built around what people most often ask finance apps for on Reddit (r/personalfi
 - **Yearly recap (year in review),** ready in early January and viewable for any past year: net worth start to end and the split behind it; total income, spending, and savings rate; spending by category per month; best and worst months; ranks earned during the year; and progress toward Legend (financial independence), in years of spending covered.
 - Constraints that apply: pages under 500 ms with 10 years of data (read `monthly_totals` and snapshots, never sum raw history per request); a data table behind every chart; transfers and pending transactions never count as spending; refunds lower spending.
 
+- **Your financial rank in reports** (Dec 13, 2026). Reports and both recaps lead with where you stand: your rank, and how rare your position is in your comparison group, using the same `peer_benchmarks` data and source rules as How you compare. That means your income percentile (CPS), your net worth percentile and the joint "about 1 in N have both" line (SIPP), and the share of your group that has reached your rank (SCF). Where one survey supports it, other useful comparisons sit alongside, such as savings rate and emergency-fund months. The yearly recap shows how each percentile moved during the year, and the monthly recap notes a change when one crosses a milestone. The never-combine rules apply: each figure comes from one survey, and separate percentages are never multiplied.
+
+**AI use cases and financial projections (decided Dec 13, 2026)**
+
+From what people most often ask AI about their money (secondhand sources; Reddit blocks the research tools), with one rule over everything: the AI asks the code and explains the answer, and never computes a number itself. An independent 2026 test found a general chatbot reading bank statements but getting the totals wrong, which is the failure this rule prevents.
+
+- **Ask anything:** a plain-language question ("how much did I spend on restaurants last month?") becomes a call to the same report and plan functions the pages use. The server computes the answer, and the AI words it, showing the numbers it used.
+- **What-ifs:** "cut dining 20%", "pay $200 more on the car", or "a raise in March" become inputs to the plan's waterfall, and the code returns the new dates. A change you like becomes a suggestion card, never an automatic edit.
+- **Recap narration:** the AI adds a short "what this means" paragraph to monthly and yearly recaps, which work without it.
+- **Find savings:** the code flags rarely used subscriptions, price increases, and duplicate charges, and the AI explains them and suggests next steps.
+- **Tone:** expert, encouraging, never judging. The user controls how much the AI does on its own.
+- **Category suggestions improve over time, without training a model** (so any provider works): each confirmation or correction is saved, and the next request includes the user's past decisions for that merchant and similar ones as examples. After the same correction two or three times, the app offers "Always do this for…", and a rule then replaces the AI for that merchant. Acceptance is tracked per category internally, only to stop suggesting where suggestions are usually wrong. It's never shown to the user.
+- **Financial projections are computed in code,** show their assumptions, use the conservative, standard, and generous views, and never affect a rank:
+  - net worth over time, drawn as a band across the three views, with each rank and Legend marked
+  - the financial independence date (Legend), plus progress in years of spending covered
+  - what-ifs, as above
+  - a 30 to 60 day cash forecast for checking, from recurring bills and paychecks (part of the Money screen), warning before an overdraft
+  - never: market predictions beyond the fixed growth rates, or a single exact date without the range
+
 **V2: How you compare**
 
 The How you compare tab on the Ranks page, plus the per-rank "X% have reached this" lines on the ladder. It shows how rare the user's position is in the U.S., a shareable feature neither Monarch nor Origin has.
