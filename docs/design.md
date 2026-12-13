@@ -502,6 +502,20 @@ Spending, bill types, recurring-bill detection, and Gold's target all depend on 
 - Data model: `securities` (name, ticker, type) and a daily `holding_snapshots` (account, security, quantity, price, value, cost basis). Ranks and the plan keep using balances only.
 - Plaid Investments is a separate product with its own pricing; check the cost before building.
 
+**Reports and monthly and yearly recaps (decided Dec 12, 2026; milestone not yet placed)**
+
+Built around what people most often ask finance apps for on Reddit (r/personalfinance, r/financialindependence, and the Monarch, YNAB, and Copilot communities): a cash-flow picture, spending trends they can compare, net worth explained, and a year-in-review they'd actually read. Every number is computed in code from the normalized tables and `monthly_totals`; the AI may explain a recap but never computes it, and every recap works with no AI configured.
+
+- **Reports page** with a date range (this month, last month, YTD, last 12 months, a year, custom) and filters by account, category, and merchant:
+  - **Cash flow:** income to spending, savings, and investing as a flow (Sankey) diagram, with a table behind it.
+  - **Spending:** by category and by merchant, as a month-by-category table (a heatmap) plus a trend, with this period compared against the previous one and the 12-month average.
+  - **Income vs spending over time,** with the savings rate per month.
+  - **Net worth over time** by type (cash, investments, property, debt), and its change split into what you added, market moves, and debt paid down.
+  - **Export** any report as CSV, plus PDF for the recaps.
+- **Monthly recap,** ready on the 1st (an inbox item; email later): income, spending, and savings rate against last month and your average; net worth change and why it moved; top categories and the biggest changes; the largest transactions; new or changed recurring charges; and rank and plan progress (steps finished, dates that moved).
+- **Yearly recap (year in review),** ready in early January and viewable for any past year: net worth start to end and the split behind it; total income, spending, and savings rate; spending by category per month; best and worst months; ranks earned during the year; and progress toward Legend (financial independence), in years of spending covered.
+- Constraints that apply: pages under 500 ms with 10 years of data (read `monthly_totals` and snapshots, never sum raw history per request); a data table behind every chart; transfers and pending transactions never count as spending; refunds lower spending.
+
 **V2: How you compare**
 
 The How you compare tab on the Ranks page, plus the per-rank "X% have reached this" lines on the ladder. It shows how rare the user's position is in the U.S., a shareable feature neither Monarch nor Origin has.
