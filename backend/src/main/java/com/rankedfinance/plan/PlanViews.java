@@ -115,7 +115,7 @@ final class PlanViews {
 
     private static PlanStepView view(PlanStep step, int number, String status, Inputs in) {
         StepDate date =
-                in.dates().steps().getOrDefault(step.id(), new StepDate(outcome(step), null, null));
+                in.dates().steps().getOrDefault(step.id(), new StepDate(outcome(step), null));
         LocalDate projectedOn =
                 date.outcome() == ProjectionOutcome.PROJECTED
                         ? in.today().plusMonths(date.months())
@@ -155,7 +155,6 @@ final class PlanViews {
                 projectedOn,
                 targetDate,
                 reachable,
-                money(date.monthlyAmount()),
                 step.action().equals("invest_share") ? investedShare(in.investing()) : null,
                 goal == null ? null : goal.name(),
                 goal == null ? null : key(goal.afterRank()));

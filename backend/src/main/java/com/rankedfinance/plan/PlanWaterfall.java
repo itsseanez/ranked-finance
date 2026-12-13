@@ -103,8 +103,8 @@ public final class PlanWaterfall {
             dates.put(
                     step.id(),
                     step.done()
-                            ? new StepDate(ProjectionOutcome.REACHED, null, null)
-                            : new StepDate(ProjectionOutcome.UNKNOWN, null, null));
+                            ? new StepDate(ProjectionOutcome.REACHED, null)
+                            : new StepDate(ProjectionOutcome.UNKNOWN, null));
         }
         return dates;
     }
@@ -160,21 +160,19 @@ public final class PlanWaterfall {
         // steps included.
         boolean stuck = false;
         for (PlanStep step : steps) {
-            BigDecimal amount = sim.firstAmount.get(step.id());
             StepDate date;
             if (step.done()) {
-                date = new StepDate(ProjectionOutcome.REACHED, null, null);
+                date = new StepDate(ProjectionOutcome.REACHED, null);
             } else if (isAction(step)) {
                 date =
                         new StepDate(
                                 stuck ? ProjectionOutcome.NO_PACE : ProjectionOutcome.UNKNOWN,
-                                null,
                                 null);
             } else if (finished.containsKey(step.id())) {
-                date = new StepDate(ProjectionOutcome.PROJECTED, finished.get(step.id()), amount);
+                date = new StepDate(ProjectionOutcome.PROJECTED, finished.get(step.id()));
             } else {
                 stuck = true;
-                date = new StepDate(ProjectionOutcome.NO_PACE, null, amount);
+                date = new StepDate(ProjectionOutcome.NO_PACE, null);
             }
             dates.put(step.id(), date);
         }
@@ -191,7 +189,6 @@ public final class PlanWaterfall {
         /** A debt's balance, or the money put toward a goal, once the step has been current. */
         private final Map<String, BigDecimal> amounts = new HashMap<>();
 
-        private final Map<String, BigDecimal> firstAmount = new HashMap<>();
         private BigDecimal growing;
         private boolean investingDone;
 
@@ -237,7 +234,6 @@ public final class PlanWaterfall {
                     balance.multiply(BigDecimal.ONE.add(rate), MathContext.DECIMAL64)
                             .setScale(2, RoundingMode.HALF_UP);
             BigDecimal payment = money.min(balance);
-            paid(step, payment);
             balance = balance.subtract(payment);
             amounts.put(step.id(), balance);
             return balance.signum() <= 0 ? Optional.of(money.subtract(payment)) : Optional.empty();
@@ -279,7 +275,6 @@ public final class PlanWaterfall {
                 return BigDecimal.ZERO;
             }
             BigDecimal put = money.max(BigDecimal.ZERO).min(gap);
-            paid(step, put);
             return put;
         }
 
@@ -289,19 +284,12 @@ public final class PlanWaterfall {
          */
         private Optional<BigDecimal> reachLivable(PlanStep step, BigDecimal money) {
             if (money.signum() > 0) {
-                paid(step, money);
                 growing = growing.add(money);
                 money = BigDecimal.ZERO;
             }
             return growing.add(in.otherLivable()).add(fundAdded).compareTo(step.target()) >= 0
                     ? Optional.of(money)
                     : Optional.empty();
-        }
-
-        private void paid(PlanStep step, BigDecimal amount) {
-            if (amount.signum() > 0) {
-                firstAmount.putIfAbsent(step.id(), amount);
-            }
         }
     }
 

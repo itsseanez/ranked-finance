@@ -3,7 +3,6 @@ package com.rankedfinance.plan;
 import com.rankedfinance.ranks.Projection;
 import com.rankedfinance.ranks.ProjectionOutcome;
 import com.rankedfinance.ranks.Rank;
-import java.math.BigDecimal;
 import java.util.Map;
 
 /**
@@ -31,8 +30,6 @@ public record WaterfallResult(Map<String, StepDate> steps, Map<Rank, Projection>
      * </ul>
      *
      * @param months only for {@code PROJECTED}
-     * @param monthlyAmount the money it gets in its first month as the current step; null when it
-     *     gets none
      */
-    public record StepDate(ProjectionOutcome outcome, Integer months, BigDecimal monthlyAmount) {}
+    public record StepDate(ProjectionOutcome outcome, Integer months) {}
 }

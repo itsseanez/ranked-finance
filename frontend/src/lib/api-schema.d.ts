@@ -1020,7 +1020,6 @@ export interface components {
             /** Format: date */
             targetDate?: string;
             reachable?: boolean;
-            monthlyAmount?: string;
             investedShareLastMonth?: string;
             name?: string;
             goalAfterRank?: string;

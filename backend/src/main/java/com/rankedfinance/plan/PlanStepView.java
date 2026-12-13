@@ -23,7 +23,6 @@ import java.util.UUID;
  * @param projectedOn set only for {@code projected}
  * @param targetDate a goal's target date, or null
  * @param reachable false when the projected date is after the target date, or at no pace
- * @param monthlyAmount what the step gets in its first month as the current step; null when none
  * @param investedShareLastMonth for {@code invest_share}, money invested over income in Platinum's
  *     last window, to four places (rounded down); null otherwise or with no income
  * @param name a goal's name; null for a rank step
@@ -58,7 +57,6 @@ public record PlanStepView(
         LocalDate projectedOn,
         LocalDate targetDate,
         boolean reachable,
-        String monthlyAmount,
         String investedShareLastMonth,
         String name,
         String goalAfterRank) {}

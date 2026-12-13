@@ -125,9 +125,7 @@ describe("step text", () => {
       current: "8450.00",
       target: "0.00",
       apr: "6.900",
-      monthlyAmount: "1021.74",
     });
-    // The money it gets is on the "Free for your plan" card, not under each step.
     expect(text.step.detail(loan, context)).toBe("$8,450 left · 6.9% APR");
   });
 

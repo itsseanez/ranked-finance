@@ -157,7 +157,6 @@ class PlanServiceTest {
         // 4,500.00 to go at 1,000.00 a month: done in the fifth month.
         assertThat(gold.projection()).isEqualTo("projected");
         assertThat(gold.projectedOn()).isEqualTo(today().plusMonths(5));
-        assertThat(gold.monthlyAmount()).isEqualTo("1000.00");
         assertThat(gold.reachable()).isTrue();
 
         PlanStepView invest = step(response, "platinum:invest_share");

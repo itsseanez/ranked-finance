@@ -170,7 +170,7 @@ class PlanWaterfallTest {
                 run(layout(section(Rank.GOLD, gold)), metThrough(Rank.SILVER), free("1000.00"));
 
         assertThat(result.steps().get(gold.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 2, d("1000.00")));
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 2));
         assertThat(result.ranks().get(Rank.GOLD))
                 .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(2)));
         assertThat(result.ranks().get(Rank.SILVER).outcome()).isEqualTo(ProjectionOutcome.REACHED);
@@ -192,25 +192,26 @@ class PlanWaterfallTest {
                         free("1000.00"));
 
         assertThat(result.steps().get(bronze.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 1, d("600.00")));
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 1));
         // 400 + 600 + 400 = 1,400 after month 1; 5,500 more takes until month 7.
         assertThat(result.steps().get(gold.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 7, d("400.00")));
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 7));
     }
 
     @Test
     void leftoverRollsToTheNextStepInTheSameMonth() {
         PlanStep fund = fund(Rank.BRONZE, "500.00", "1000.00");
-        PlanStep loan = debt(Rank.SILVER, "loan", "8450.00", "6.9");
+        PlanStep trip = goal("Trip", "1400.00");
 
         var result =
                 run(
-                        layout(section(Rank.BRONZE, fund), section(Rank.SILVER, loan)),
+                        layout(section(Rank.BRONZE, fund), gap(Rank.BRONZE, trip)),
                         metThrough(Rank.IRON),
                         free("1900.00"));
 
+        // The fund takes 500 of month 1's 1,900; the other 1,400 finishes the goal that month.
         assertThat(result.steps().get(fund.id()).months()).isEqualTo(1);
-        assertThat(result.steps().get(loan.id()).monthlyAmount()).isEqualByComparingTo("1400.00");
+        assertThat(result.steps().get(trip.id()).months()).isEqualTo(1);
     }
 
     @Test
@@ -223,7 +224,7 @@ class PlanWaterfallTest {
                 run(layout(section(Rank.SILVER, card)), metThrough(Rank.BRONZE), free("300.00"));
 
         assertThat(result.steps().get(card.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 6, d("300.00")));
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 6));
     }
 
     @Test
@@ -241,7 +242,7 @@ class PlanWaterfallTest {
 
         assertThat(result.steps().get(fund.id()).months()).isEqualTo(6);
         assertThat(result.steps().get(card.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 8, d("1000.00")));
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 8));
     }
 
     @Test
@@ -327,7 +328,7 @@ class PlanWaterfallTest {
         var result = run(layout(section(Rank.GOLD, gold)), metThrough(Rank.SILVER), in);
 
         assertThat(result.steps().get(gold.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.UNKNOWN, null, null));
+                .isEqualTo(new StepDate(ProjectionOutcome.UNKNOWN, null));
         assertThat(result.ranks().get(Rank.SILVER).outcome()).isEqualTo(ProjectionOutcome.REACHED);
         assertThat(result.ranks().get(Rank.GOLD).outcome()).isEqualTo(ProjectionOutcome.UNKNOWN);
         assertThat(result.ranks().get(Rank.LEGEND).outcome()).isEqualTo(ProjectionOutcome.UNKNOWN);
@@ -350,9 +351,9 @@ class PlanWaterfallTest {
                         free("1000.00"));
 
         assertThat(result.steps().get(trip.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 2, d("1000.00")));
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 2));
         assertThat(result.steps().get(noApr.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.UNKNOWN, null, null));
+                .isEqualTo(new StepDate(ProjectionOutcome.UNKNOWN, null));
         // The action step takes no money: the steps around it still get dates.
         assertThat(result.steps().get(card.id()).outcome()).isEqualTo(ProjectionOutcome.PROJECTED);
         assertThat(result.steps().get(gold.id()).outcome()).isEqualTo(ProjectionOutcome.PROJECTED);
@@ -380,10 +381,10 @@ class PlanWaterfallTest {
 
         assertThat(result.steps().get(platinumFund.id()).months()).isEqualTo(3);
         assertThat(result.steps().get(invest.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 3, null));
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 3));
         // 500 in month 3, then 250 a month: 1,500 in month 7.
         assertThat(result.steps().get(car.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 7, d("500.00")));
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 7));
         assertThat(result.ranks().get(Rank.PLATINUM))
                 .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(3)));
     }
@@ -420,10 +421,10 @@ class PlanWaterfallTest {
                         metLastMonth());
 
         assertThat(result.steps().get(invest.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.REACHED, null, null));
+                .isEqualTo(new StepDate(ProjectionOutcome.REACHED, null));
         // 1,000 free less 15% of 5,000: 250 a month from month 1.
         assertThat(result.steps().get(car.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 2, d("250.00")));
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 2));
     }
 
     @Test
@@ -434,7 +435,7 @@ class PlanWaterfallTest {
                 run(layout(gap(Rank.PLATINUM, car)), metThrough(Rank.PLATINUM), metLastMonth());
 
         assertThat(result.steps().get(car.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 2, d("250.00")));
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 2));
     }
 
     @Test
@@ -477,7 +478,7 @@ class PlanWaterfallTest {
         var result = run(layout(section(Rank.DIAMOND, diamond)), metThrough(Rank.PLATINUM), in);
 
         assertThat(result.steps().get(diamond.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 5, d("1000.00")));
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 5));
     }
 
     @Test
@@ -593,7 +594,7 @@ class PlanWaterfallTest {
                         free("1000.00"));
 
         assertThat(result.steps().get(covered.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.REACHED, null, null));
+                .isEqualTo(new StepDate(ProjectionOutcome.REACHED, null));
         assertThat(result.steps().get(car.id()).months()).isEqualTo(1);
     }
 
