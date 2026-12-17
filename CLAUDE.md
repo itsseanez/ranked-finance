@@ -48,7 +48,7 @@ Java 25, Spring Boot 4.x, Maven, Spring Security passkeys (spring-security-webau
 - **Every source counts the same** toward net worth and ranks. No "self-reported" or "verified" labels.
 - **Correct spending:** pending transactions never count and are replaced when they post; refunds are negative spending, never income; dates are computed in the user's time zone, never the server's.
 - **Accessible and locale-ready:** keyboard-usable with visible focus, WCAG AA contrast, a data table behind every chart, color never the only signal. Format money and dates with `Intl`; keep UI text in one place per feature.
-- **Speed is a requirement:** pages under 500 ms with 10 years of data (the demo seed) in 1 GB of RAM. Every new table's migration adds the indexes its queries need. Transaction lists are paginated on the server and virtualized on screen. Never sum all history per request; read snapshots or precomputed totals.
+- **Speed is a requirement:** pages under 500 ms with 10 years of data (the demo seed) in 1 GB of RAM. Every new table's migration adds the indexes its queries need. Transaction lists are paginated on the server and virtualized on screen. Never sum all history per request; read snapshots or precomputed totals. A filtered query (by account, merchant, or tag) over an indexed date range is allowed (Reports, Dec 13, 2026).
 - **Self-hostable.** All config comes from environment variables. AWS services are for the hosted deployment only; the code never requires them.
 - **Formatting is automatic.** Prettier (frontend) and Spotless (backend) own formatting; Oxlint is for code quality only. Don't hand-format or add style rules to the linter. Hooks and CI must pass; never use `--no-verify`.
 - **Schema changes are new Flyway files.** Never edit a migration that has already run; never let Hibernate create tables.
@@ -89,7 +89,7 @@ Test what matters, and keep it fast.
 - Exploring an unfamiliar API (Plaid Sandbox, SimpleFIN's demo token)? Spike without tests, then rebuild what you keep test-first.
 
 ## Design tokens
-Accent #5B3FD6 (tint #F1EEFC) · gain #15803D · debt #B91C1C · warning #A16207 · text #0A0A0A · page #FAFAFA · card #FFFFFF · border #E3E3E3 · Inter. Light / Dark / Match system. Sticky sidebar (Home, Plan, Money, Accounts, Ranks) on desktop; Ask, bell, gear top right; phone width uses a top bar with a menu, never bottom tabs. Net worth is always first on Home.
+Accent #5B3FD6 (tint #F1EEFC) · gain #15803D · debt #B91C1C · warning #A16207 · text #0A0A0A · page #FAFAFA · card #FFFFFF · border #E3E3E3 · Inter. Light / Dark / Match system. Sticky sidebar (Home, Plan, Reports, Money, Accounts, Ranks) on desktop; Ask, bell, gear top right; phone width uses a top bar with a menu, never bottom tabs. Net worth is always first on Home.
 
 ## How to work
 - The maintainer knows JavaScript/React better than Java: explain a Java or Spring concept in a sentence the first time it appears.
