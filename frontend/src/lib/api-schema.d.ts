@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/estimate-view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setEstimateView"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{id}/balance": {
         parameters: {
             query?: never;
@@ -678,6 +694,9 @@ export interface components {
         TimeZoneRequest: {
             timeZone?: string;
         };
+        EstimateViewRequest: {
+            estimateView?: string;
+        };
         BalanceRequest: {
             balance: string;
         };
@@ -918,6 +937,14 @@ export interface components {
             reason?: string;
             accounts?: components["schemas"]["AtRiskAccountView"][];
         };
+        EstimatesView: {
+            chosen?: string;
+            options?: components["schemas"]["Option"][];
+        };
+        Option: {
+            view?: string;
+            annualGrowth?: string;
+        };
         ProgressView: {
             kind?: string;
             current?: string;
@@ -962,6 +989,7 @@ export interface components {
             atRisk?: components["schemas"]["AtRiskView"];
             ladder?: components["schemas"]["RankView"][];
             history?: components["schemas"]["RankHistoryEntry"][];
+            estimates?: components["schemas"]["EstimatesView"];
         };
         PlanResponse: {
             currency?: string;
@@ -1068,6 +1096,7 @@ export interface components {
             displayName?: string;
             email?: string;
             timeZone?: string;
+            estimateView?: string;
         };
         ConnectionsResponse: {
             plaidConfigured?: boolean;
@@ -1270,6 +1299,46 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TimeZoneRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    setEstimateView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EstimateViewRequest"];
             };
         };
         responses: {

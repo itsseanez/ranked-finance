@@ -39,7 +39,7 @@ function ladder(
             : "locked",
     params:
       key === "legend"
-        ? { spendingMultiple: "25", annualGrowth: "0.05" }
+        ? { spendingMultiple: "25" }
         : key === "diamond"
           ? { spendingMultiple: "1", target: "36000.00" }
           : {},
@@ -131,6 +131,14 @@ describe("RoadToLegend", () => {
     renderBand({
       rank: "platinum",
       currency: "USD",
+      estimates: {
+        chosen: "standard",
+        options: [
+          { view: "conservative", annualGrowth: "0.05" },
+          { view: "standard", annualGrowth: "0.07" },
+          { view: "generous", annualGrowth: "0.09" },
+        ],
+      },
       ladder: ladder("platinum", {
         diamond: {
           progress: {
@@ -147,7 +155,9 @@ describe("RoadToLegend", () => {
 
     expect(
       screen.getByText(/around June, 2027 on current pace/),
-    ).toHaveTextContent("assumes 5% a year investment return, after inflation");
+    ).toHaveTextContent(
+      "assumes 7% a year investment return, after inflation (standard)",
+    );
   });
 
   it("noPaceSaysSo", () => {

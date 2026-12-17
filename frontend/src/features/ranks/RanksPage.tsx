@@ -3,6 +3,7 @@ import { Ladder } from "@/features/ranks/Ladder";
 import { RankHistory } from "@/features/ranks/RankHistory";
 import { text } from "@/features/ranks/text";
 import { nextRank, percentTo, useRanks, type RanksView } from "@/lib/ranks";
+import { EstimateToggle } from "@/features/ranks/EstimateToggle";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { card } from "@/components/styles";
 import { PageTitle } from "@/components/PageTitle";
@@ -88,7 +89,10 @@ export function RanksPage() {
         <PageTitle>{text.title}</PageTitle>
         <p className="mt-1 text-sm text-ink/70">{text.subtitle}</p>
       </div>
-      <Tabs />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <Tabs />
+        {view?.estimates && <EstimateToggle estimates={view.estimates} />}
+      </div>
       {ranks.isPending ? (
         <p className="text-sm text-ink/70">{text.loading}</p>
       ) : !view ? (

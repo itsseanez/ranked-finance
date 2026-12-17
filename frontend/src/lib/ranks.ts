@@ -14,6 +14,7 @@ export type RankView = components["schemas"]["RankView"];
 export type ProgressView = components["schemas"]["ProgressView"];
 export type RankHistoryEntry = components["schemas"]["RankHistoryEntry"];
 export type AtRiskView = components["schemas"]["AtRiskView"];
+export type EstimatesView = components["schemas"]["EstimatesView"];
 
 /** The ladder from the bottom up. The server's ladder comes in this order too. */
 export const rankOrder = [

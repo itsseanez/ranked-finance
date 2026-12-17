@@ -1,5 +1,5 @@
 import { formatMoney } from "@/lib/money";
-import { days, plain, rankText } from "@/lib/rank-text";
+import { days, percentOf, plain, rankText } from "@/lib/rank-text";
 import type { RankHistoryEntry, RankView } from "@/lib/ranks";
 
 /** What a rank asks for, as a sentence about the rank itself, from the numbers the server sent. */
@@ -90,6 +90,12 @@ function paragraphs(ladder: RankView[]): string[] {
 }
 
 /** Every piece of UI text for the Ranks page. */
+const estimateNames: Record<string, string> = {
+  conservative: "Conservative",
+  standard: "Standard",
+  generous: "Generous",
+};
+
 export const text = {
   title: "Ranks",
   subtitle: "Road to Legend: climb by reaching standard money milestones.",
@@ -117,6 +123,15 @@ export const text = {
     progressLabel: (rank: string) => `Progress toward ${rank}`,
     describe,
     projection: rankText.projectionText,
+  },
+  estimates: {
+    legend: "Estimated dates",
+    description: "Worst case to best. Your rank never uses an estimate.",
+    /** "Standard · 7%", with the rate from the server. */
+    option: (view: string, rate: string | undefined) => {
+      const name = estimateNames[view] ?? view;
+      return rate ? `${name} · ${percentOf(rate)}%` : name;
+    },
   },
   atRisk: {
     headline: (rank: string) => `${rank} at risk`,
