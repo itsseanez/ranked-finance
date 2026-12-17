@@ -14,7 +14,7 @@ Most finance apps show you numbers. Ranked Finance turns them into a ladder ever
 | Bronze | $1,000 starter emergency fund |
 | Silver | No high-interest debt (over 8% APR) |
 | Gold | 3 months of your actual spending saved |
-| Platinum | Debt-free (besides a mortgage) and 15% of income invested |
+| Platinum | Debt-free (besides a mortgage) |
 | Diamond · Master · Grandmaster | $100k · $250k · $500k net worth |
 | Legend | Financial independence: invested assets of 25× your yearly spending |
 
