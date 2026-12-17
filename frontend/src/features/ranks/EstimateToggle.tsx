@@ -18,7 +18,7 @@ export function EstimateToggle({ estimates }: { estimates: EstimatesView }) {
   const rateOf = (view: EstimateView) =>
     estimates.options?.find((o) => o.view === view)?.annualGrowth;
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col items-center gap-1">
       <SegmentedControl
         legend={text.estimates.legend}
         value={shown}
@@ -31,7 +31,9 @@ export function EstimateToggle({ estimates }: { estimates: EstimatesView }) {
           label: text.estimates.option(view, rateOf(view)),
         }))}
       />
-      <p className="text-xs text-ink/70">{text.estimates.description}</p>
+      <p className="text-center text-xs text-ink/70">
+        {text.estimates.description}
+      </p>
       {save.isError && (
         <p role="alert" className="text-sm text-debt">
           {messageFor(save.error)}
