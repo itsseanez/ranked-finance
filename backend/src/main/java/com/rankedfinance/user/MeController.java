@@ -32,7 +32,8 @@ class MeController {
                                         user.id(),
                                         user.displayName(),
                                         user.email(),
-                                        user.timeZone()))
+                                        user.timeZone(),
+                                        users.estimateView(user.id()).key()))
                 .orElseThrow(
                         () -> new ApiException(ErrorCode.NOT_FOUND, "Your account wasn't found."));
     }
@@ -45,6 +46,23 @@ class MeController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void setTimeZone(CurrentUser current, @RequestBody TimeZoneRequest request) {
         users.updateTimeZone(current.id(), parseZone(request.timeZone()).getId());
+    }
+
+    /**
+     * Sets which growth rate projected dates assume. Only the date estimates change; a rank never
+     * uses an estimate.
+     */
+    @PutMapping("/me/estimate-view")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void setEstimateView(CurrentUser current, @RequestBody EstimateViewRequest request) {
+        EstimateView view =
+                EstimateView.of(request.estimateView())
+                        .orElseThrow(
+                                () ->
+                                        ApiException.invalidField(
+                                                "estimateView",
+                                                "Choose conservative, standard, or generous."));
+        users.updateEstimateView(current.id(), view);
     }
 
     private static ZoneId parseZone(String value) {
