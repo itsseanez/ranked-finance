@@ -6,6 +6,7 @@ import { ReachedLine } from "@/features/plan/ReachedLine";
 import { text, type StepContext } from "@/features/plan/text";
 import { offersPayoffOrder, usePlan, type PlanView } from "@/lib/plan";
 import { useRanks } from "@/lib/ranks";
+import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 
 const cardHeading =
@@ -66,7 +67,7 @@ export function PlanPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <PageTitle>{text.title}</PageTitle>
-          <p className="mt-1 text-[15px] text-ink/70">{text.subtitle}</p>
+          <PageSubtitle>{text.subtitle}</PageSubtitle>
         </div>
         <button
           type="button"

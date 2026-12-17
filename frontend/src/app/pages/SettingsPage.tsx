@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { text } from "@/app/pages/text";
+import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 
 /** Settings. For now a placeholder that points to the Accounts page. */
@@ -7,7 +8,7 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-[1160px]">
       <PageTitle>{text.settings.title}</PageTitle>
-      <p className="mt-2 text-[15px] text-ink/70">{text.settings.comingSoon}</p>
+      <PageSubtitle>{text.settings.comingSoon}</PageSubtitle>
       <p className="mt-4 text-[15px]">
         {text.settings.accountsPrefix}
         <Link

@@ -6,6 +6,7 @@ import { nextRank, percentTo, useRanks, type RanksView } from "@/lib/ranks";
 import { EstimateToggle } from "@/features/ranks/EstimateToggle";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { card } from "@/components/styles";
+import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 
 /** Two views: Ladder is on, and "How you compare" waits for a later version. */
@@ -87,7 +88,7 @@ export function RanksPage() {
     <div className="flex flex-col gap-6">
       <div>
         <PageTitle>{text.title}</PageTitle>
-        <p className="mt-1 text-sm text-ink/70">{text.subtitle}</p>
+        <PageSubtitle>{text.subtitle}</PageSubtitle>
       </div>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <Tabs />
