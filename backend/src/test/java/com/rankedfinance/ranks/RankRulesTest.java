@@ -3,6 +3,7 @@ package com.rankedfinance.ranks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.rankedfinance.user.EstimateView;
 import org.junit.jupiter.api.Test;
 
 /** The rules as data: what loads and what fails to. Plain JUnit, no database. */
@@ -64,29 +65,50 @@ class RankRulesTest {
     }
 
     @Test
-    void theShippedGrowthRateLoads() {
-        assertThat(TestRankRules.shipped().annualGrowth()).isEqualByComparingTo("0.07");
+    void shippedRatesAreFiveSevenNine() {
+        RankRules rules = TestRankRules.shipped();
+        assertThat(rules.annualGrowth(EstimateView.CONSERVATIVE)).isEqualByComparingTo("0.05");
+        assertThat(rules.annualGrowth(EstimateView.STANDARD)).isEqualByComparingTo("0.07");
+        assertThat(rules.annualGrowth(EstimateView.GENEROUS)).isEqualByComparingTo("0.09");
+    }
+
+    @Test
+    void aMissingRateFailsLoudly() {
+        for (String param :
+                new String[] {"conservativeGrowth", "standardGrowth", "generousGrowth"}) {
+            assertThatThrownBy(() -> TestRankRules.withParam(Rank.LEGEND, param, null))
+                    .as(param)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("The rank definitions are incomplete.");
+        }
+    }
+
+    @Test
+    void ratesOutOfOrderFailLoudly() {
+        // Conservative above standard: the views would swap meaning.
+        assertThatThrownBy(() -> TestRankRules.withParam(Rank.LEGEND, "conservativeGrowth", "0.08"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+        assertThatThrownBy(() -> TestRankRules.withParam(Rank.LEGEND, "generousGrowth", "0.06"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
     }
 
     /** At -100% a year or below, the monthly rate (1 + g)^(1/12) - 1 has no real answer. */
     @Test
-    void aGrowthRateOfMinusOneOrLessFailsToLoad() {
+    void aRateAtMinusOneFailsLoudly() {
         for (String rate : new String[] {"-1", "-1.5"}) {
-            assertThatThrownBy(() -> TestRankRules.withParam(Rank.LEGEND, "annualGrowth", rate))
+            assertThatThrownBy(
+                            () -> TestRankRules.withParam(Rank.LEGEND, "conservativeGrowth", rate))
                     .as(rate)
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("The rank definitions are incomplete.");
         }
         // Negative but above -1 is a real (if gloomy) assumption.
-        assertThat(TestRankRules.withParam(Rank.LEGEND, "annualGrowth", "-0.5").annualGrowth())
+        assertThat(
+                        TestRankRules.withParam(Rank.LEGEND, "conservativeGrowth", "-0.5")
+                                .annualGrowth(EstimateView.CONSERVATIVE))
                 .isEqualByComparingTo("-0.5");
-    }
-
-    @Test
-    void aMissingGrowthRateFailsToLoad() {
-        assertThatThrownBy(() -> TestRankRules.withParam(Rank.LEGEND, "annualGrowth", null))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("The rank definitions are incomplete.");
     }
 
     @Test

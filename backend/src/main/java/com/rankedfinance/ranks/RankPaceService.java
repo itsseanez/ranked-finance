@@ -5,6 +5,7 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.ranks.RankFacts.Debt;
 import com.rankedfinance.ranks.RankFactsService.CountedDay;
 import com.rankedfinance.ranks.RankFactsService.DayBalances;
+import com.rankedfinance.user.EstimateView;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -270,7 +271,7 @@ public class RankPaceService {
                                             other,
                                             investedAdditions,
                                             otherAdditions,
-                                            rules.annualGrowth(),
+                                            rules.annualGrowth(EstimateView.STANDARD),
                                             target.get())));
         }
 

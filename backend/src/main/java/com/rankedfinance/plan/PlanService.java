@@ -15,6 +15,7 @@ import com.rankedfinance.ranks.RankDefinitions;
 import com.rankedfinance.ranks.RankRules;
 import com.rankedfinance.ranks.RankService;
 import com.rankedfinance.ranks.RankToday;
+import com.rankedfinance.user.EstimateView;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.EnumMap;
@@ -229,7 +230,7 @@ public class PlanService {
                         flows.growingAssets(),
                         today.facts().investedAssets().subtract(flows.growingAssets()),
                         flows.monthlyContributions(),
-                        rules.annualGrowth());
+                        rules.annualGrowth(EstimateView.STANDARD));
         WaterfallResult dates = PlanWaterfall.run(layout, outcomes, inputs, today.today());
         return new Computed(today, order, free, layout, dates, byId);
     }
