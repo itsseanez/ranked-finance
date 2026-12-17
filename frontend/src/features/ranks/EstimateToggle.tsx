@@ -23,7 +23,8 @@ export function EstimateToggle({ estimates }: { estimates: EstimatesView }) {
         legend={text.estimates.legend}
         value={shown}
         onChange={(view) => {
-          if (view !== shown) save.mutate(view);
+          // One save at a time: two in flight could finish out of order.
+          if (view !== shown && !save.isPending) save.mutate(view);
         }}
         options={views.map((view) => ({
           value: view,
