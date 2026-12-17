@@ -6,16 +6,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class ApplicationSmokeTest {
 
     @Autowired JdbcClient jdbcClient;
+    @Autowired ApplicationContext context;
 
     @Test
     void contextLoadsAndUsersTableExists() {
@@ -44,5 +47,21 @@ class ApplicationSmokeTest {
                 .isInstanceOf(DataAccessException.class)
                 .rootCause()
                 .hasMessageContaining("permission denied");
+    }
+
+    // Background timers (the snapshot fill, the daily rank, the sync worker) must not run during
+    // tests: a timer firing mid-test competed with the 10-year demo seed for minutes and deadlocked
+    // the cleanup's TRUNCATE. The bean below exists only when @EnableScheduling is active.
+    @Test
+    void backgroundTimersAreOffInTests() {
+        assertThat(context.getBeanNamesForType(ScheduledAnnotationBeanPostProcessor.class))
+                .isEmpty();
+    }
+
+    // See TestcontainersConfiguration: an autoanalyze between a test's TRUNCATE and the next
+    // 10-year seed made every seed query plan for empty tables (minutes instead of seconds).
+    @Test
+    void testDatabaseRunsWithoutAutovacuum() {
+        assertThat(jdbcClient.sql("show autovacuum").query(String.class).single()).isEqualTo("off");
     }
 }
