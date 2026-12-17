@@ -126,7 +126,7 @@ export const text = {
   },
   estimates: {
     legend: "Estimated dates",
-    description: "Worst case to best. Your rank never uses an estimate.",
+    description: "Estimated return on investment accounts",
     /** "Standard · 7%", with the rate from the server. */
     option: (view: string, rate: string | undefined) => {
       const name = estimateNames[view] ?? view;
