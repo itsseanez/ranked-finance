@@ -6,7 +6,6 @@ import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
 import com.rankedfinance.ranks.RankResult.None;
-import com.rankedfinance.ranks.RankResult.Parts;
 import com.rankedfinance.ranks.RankResult.Progress;
 import com.rankedfinance.ranks.RankResult.Remaining;
 import com.rankedfinance.ranks.RankResult.Status;
@@ -292,7 +291,7 @@ public class RankService {
         Rank cause = risk.causeRank();
         Status causeStatus = today.statuses().get(cause);
         RiskMeasure measure = RiskMeasure.of(cause, causeStatus);
-        Progress shown = measure.progressOf(causeStatus);
+        Progress shown = causeStatus.progress();
         boolean shownMet = causeStatus.met();
         for (Rank rank : Rank.values()) {
             if (rank.compareTo(risk.rank()) > 0) {
@@ -301,8 +300,8 @@ public class RankService {
             Status status = today.statuses().get(rank);
             if (!status.met()
                     && RiskMeasure.of(rank, status) == measure
-                    && !(measure.progressOf(status) instanceof None)) {
-                shown = measure.progressOf(status);
+                    && !(status.progress() instanceof None)) {
+                shown = status.progress();
                 shownMet = false;
             }
         }
@@ -341,19 +340,7 @@ public class RankService {
         return switch (progress) {
             case Target target -> target(target, met);
             case Remaining remaining -> remaining(remaining);
-            case Parts parts ->
-                    new ProgressView(
-                            "parts",
-                            null,
-                            null,
-                            null,
-                            null,
-                            null,
-                            remaining(parts.debt()),
-                            // The invested target is zero only when there is no income, and then
-                            // that part is not met however much was invested.
-                            target(parts.invested(), parts.invested().target().signum() > 0));
-            case None none -> new ProgressView("none", null, null, null, null, null, null, null);
+            case None none -> new ProgressView("none", null, null, null, null, null);
         };
     }
 
@@ -364,21 +351,12 @@ public class RankService {
                 money(target.target()),
                 percent(target, met),
                 null,
-                null,
-                null,
                 null);
     }
 
     private static ProgressView remaining(Remaining remaining) {
         return new ProgressView(
-                "remaining",
-                null,
-                null,
-                null,
-                remaining.count(),
-                money(remaining.amount()),
-                null,
-                null);
+                "remaining", null, null, null, remaining.count(), money(remaining.amount()));
     }
 
     /**

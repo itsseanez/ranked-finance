@@ -99,15 +99,14 @@ class RankServiceTest {
     }
 
     private static ProgressView target(String current, String target, int percent) {
-        return new ProgressView("target", current, target, percent, null, null, null, null);
+        return new ProgressView("target", current, target, percent, null, null);
     }
 
     private static ProgressView remaining(int count, String amount) {
-        return new ProgressView("remaining", null, null, null, count, amount, null, null);
+        return new ProgressView("remaining", null, null, null, count, amount);
     }
 
-    private static final ProgressView NONE =
-            new ProgressView("none", null, null, null, null, null, null, null);
+    private static final ProgressView NONE = new ProgressView("none", null, null, null, null, null);
 
     /**
      * Newest first: {@code newest} days with every rule up to one rank met, then older days up to
@@ -219,10 +218,7 @@ class RankServiceTest {
                 .isEqualTo(Map.of("emergencyFund", "1000.00"));
         assertThat(view(response, Rank.SILVER).params()).isEqualTo(Map.of("maxApr", "8.000"));
         assertThat(view(response, Rank.PLATINUM).params())
-                .isEqualTo(
-                        Map.of(
-                                "coverBelowApr", "5.000",
-                                "investedShare", "0.15"));
+                .isEqualTo(Map.of("coverBelowApr", "5.000"));
         // No spending history yet, so no computed target.
         assertThat(view(response, Rank.DIAMOND).params())
                 .isEqualTo(Map.of("spendingMultiple", "1"));
@@ -294,7 +290,7 @@ class RankServiceTest {
         assertThat(view(response, Rank.IRON).lockedReason()).isNull();
         assertThat(view(response, Rank.BRONZE).lockedReason()).isEqualTo("choose_emergency_fund");
         assertThat(view(response, Rank.SILVER).lockedReason()).isEqualTo("enter_apr");
-        assertThat(view(response, Rank.PLATINUM).lockedReason()).isEqualTo("needs_income");
+        assertThat(view(response, Rank.PLATINUM).lockedReason()).isEqualTo("enter_apr");
     }
 
     @Test
@@ -342,13 +338,9 @@ class RankServiceTest {
         RanksResponse met = response(Rank.IRON, anIronPerson().spendingWithoutDebtPayments("0.00"));
         RanksResponse notMet =
                 response(null, aPersonWithNothing().spendingWithoutDebtPayments("0.00"));
-        // Platinum's invested part with no income: nothing can be reached yet.
-        RanksResponse noIncome = response(Rank.GOLD, aGoldPerson().invested("3000.00"));
 
         assertThat(progress(met, Rank.LEGEND)).isEqualTo(target("0.00", "0.00", 100));
         assertThat(progress(notMet, Rank.LEGEND)).isEqualTo(target("0.00", "0.00", 0));
-        assertThat(progress(noIncome, Rank.PLATINUM).invested())
-                .isEqualTo(target("3000.00", "0.00", 0));
     }
 
     @Test
@@ -360,25 +352,11 @@ class RankServiceTest {
     }
 
     @Test
-    void platinumShowsBothParts() {
+    void platinumShowsTheDebtLeft() {
         RanksResponse response =
-                response(
-                        Rank.GOLD,
-                        aPlatinumPerson()
-                                .invested("1500.00")
-                                .debt(DebtType.OTHER, "10.00", "6.000"));
+                response(Rank.GOLD, aPlatinumPerson().debt(DebtType.OTHER, "10.00", "6.000"));
 
-        assertThat(progress(response, Rank.PLATINUM))
-                .isEqualTo(
-                        new ProgressView(
-                                "parts",
-                                null,
-                                null,
-                                null,
-                                null,
-                                null,
-                                remaining(1, "10.00"),
-                                target("1500.00", "3000.00", 50)));
+        assertThat(progress(response, Rank.PLATINUM)).isEqualTo(remaining(1, "10.00"));
     }
 
     @Test

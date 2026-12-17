@@ -182,8 +182,6 @@ class PlanStepsTest {
                 aGoldPerson()
                         .debt(STUDENT, "3000.00", "5.500")
                         .debt(AUTO, "8450.00", "6.900")
-                        .income("20000.00")
-                        .invested("1000.00")
                         .build();
         UUID student = facts.debts().get(0).id();
         UUID auto = facts.debts().get(1).id();
@@ -210,9 +208,14 @@ class PlanStepsTest {
 
         PlanLayout layout = planFor(facts).build();
 
-        RankSection platinum = section(layout, Rank.PLATINUM);
-        assertThat(platinum.steps()).extracting(PlanStep::action).containsExactly("covered");
-        PlanStep covered = platinum.steps().getFirst();
+        // Covered is all Platinum asks, so Platinum is reached and the loan shows among its steps.
+        assertThat(layout.reached()).contains(Rank.PLATINUM);
+        PlanStep covered =
+                layout.reachedSteps().stream()
+                        .filter(step -> step.rank() == Rank.PLATINUM)
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(covered.action()).isEqualTo("covered");
         assertThat(covered.id()).isEqualTo("platinum:covered:" + loan);
         assertThat(covered.done()).isTrue();
         assertThat(covered.route()).isNull();
@@ -535,7 +538,6 @@ class PlanStepsTest {
                 facts.monthlySpending(),
                 facts.monthlySpendingWithoutDebtPayments(),
                 facts.accounts(),
-                facts.investing(),
                 facts.investedAssets(),
                 facts.investedAssetsAverage(),
                 facts.unchosenPropertyId(),

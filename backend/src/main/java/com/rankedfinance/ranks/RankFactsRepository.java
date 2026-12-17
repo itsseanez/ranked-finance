@@ -53,32 +53,6 @@ public class RankFactsRepository {
     }
 
     /**
-     * Earned income for each day in [from, to] that has any: income categories except interest,
-     * dividends, and tax refunds. One query for the whole range, so a replay over years doesn't ask
-     * once per day.
-     */
-    public NavigableMap<LocalDate, BigDecimal> incomeByDay(
-            UUID userId, LocalDate from, LocalDate to) {
-        return byDay(
-                """
-                select t.date, sum(t.amount)::numeric(14,2) as total
-                """
-                        + COUNTED_ROWS
-                        + """
-                          and t.date >= :from and t.date <= :to
-                          and t.category_id in (
-                              select id from categories
-                              where kind = 'income'
-                                and key not in ('income.interest', 'income.dividends',
-                                                'income.tax_refund'))
-                        group by t.date
-                        """,
-                userId,
-                from,
-                to);
-    }
-
-    /**
      * Money seen moving into investments for each day in [from, to] that has any: outflows
      * categorized as an investment transfer, from an account that isn't itself an investment,
      * retirement, or HSA account (a move between those isn't new investing). Entered monthly

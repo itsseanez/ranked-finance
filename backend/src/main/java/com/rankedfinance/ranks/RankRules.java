@@ -29,7 +29,6 @@ public final class RankRules {
     private final int averageMonths;
     private final int minMonths;
     private final BigDecimal coverBelowApr;
-    private final BigDecimal investedShare;
     private final BigDecimal annualGrowth;
     private final BigDecimal preTaxDiscount;
     private final OptionalInt sharedWindowDays;
@@ -58,7 +57,6 @@ public final class RankRules {
         this.averageMonths = integer(Rank.GOLD, "averageMonths");
         this.minMonths = integer(Rank.GOLD, "minMonths");
         this.coverBelowApr = decimal(Rank.PLATINUM, "coverBelowApr");
-        this.investedShare = decimal(Rank.PLATINUM, "investedShare");
         this.annualGrowth = decimal(Rank.LEGEND, "annualGrowth");
         // At -100% a year or below, the monthly rate (1 + g)^(1/12) - 1 has no real answer.
         if (annualGrowth.compareTo(BigDecimal.ONE.negate()) <= 0) {
@@ -96,13 +94,12 @@ public final class RankRules {
         Measure measure = row.measure();
         Set<Measure> supported =
                 switch (rank) {
-                    case PLATINUM -> EnumSet.of(Measure.CALENDAR_MONTH, Measure.ROLLING_RATIO);
                     case DIAMOND, MASTER, GRANDMASTER, LEGEND ->
                             EnumSet.of(Measure.CURRENT, Measure.ROLLING_AVERAGE);
                     case GOLD -> EnumSet.of(Measure.AVERAGE_OF_MONTHS);
                     default -> EnumSet.of(Measure.CURRENT);
                 };
-        boolean windowed = measure == Measure.ROLLING_RATIO || measure == Measure.ROLLING_AVERAGE;
+        boolean windowed = measure == Measure.ROLLING_AVERAGE;
         if (row.graceDays() < 1
                 || measure == null
                 || !supported.contains(measure)
@@ -137,10 +134,6 @@ public final class RankRules {
 
     public BigDecimal coverBelowApr() {
         return coverBelowApr;
-    }
-
-    public BigDecimal investedShare() {
-        return investedShare;
     }
 
     /**

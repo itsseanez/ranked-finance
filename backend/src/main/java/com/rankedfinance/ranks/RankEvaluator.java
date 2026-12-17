@@ -4,9 +4,7 @@ import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.ranks.RankFacts.Debt;
 import com.rankedfinance.ranks.RankFacts.FactAccount;
-import com.rankedfinance.ranks.RankFacts.HabitWindow;
 import com.rankedfinance.ranks.RankResult.None;
-import com.rankedfinance.ranks.RankResult.Parts;
 import com.rankedfinance.ranks.RankResult.Progress;
 import com.rankedfinance.ranks.RankResult.Remaining;
 import com.rankedfinance.ranks.RankResult.Status;
@@ -38,11 +36,9 @@ public final class RankEvaluator {
     static final String CHOOSE_EMERGENCY_FUND = "choose_emergency_fund";
     static final String ENTER_APR = "enter_apr";
     public static final String NEEDS_SPENDING_HISTORY = "needs_spending_history";
-    public static final String NEEDS_INCOME = "needs_income";
     static final String RECONNECT_ACCOUNT = "reconnect_account";
     static final String CHOOSE_PRIMARY_RESIDENCE = "choose_primary_residence";
     static final String LINK_RENTAL_LOAN = "link_rental_loan";
-    public static final String NEEDS_INVESTING_HISTORY = "needs_investing_history";
 
     private static final int MONTHS_IN_A_YEAR = 12;
 
@@ -138,29 +134,10 @@ public final class RankEvaluator {
     private static Status platinum(RankFacts facts, RankRules rules) {
         List<Debt> inTheWay =
                 platinumDebt(facts.debts(), facts.emergencyFund(), facts.monthlySpending(), rules);
-        Remaining debt = remaining(inTheWay);
-
-        // Compared unrounded: 15% of 12,345.67 is 1,851.8505, so 1,851.85 is short. The target
-        // shown rounds up, to the first whole cent that passes, and never goes below zero
-        // (refunds of income can outweigh it).
-        // With no window yet (not enough history) the rank is unverified; the figures shown read
-        // as no income and nothing invested.
-        BigDecimal income = facts.investing().map(HabitWindow::income).orElse(BigDecimal.ZERO);
-        BigDecimal investedTotal =
-                facts.investing().map(HabitWindow::invested).orElse(BigDecimal.ZERO);
-        BigDecimal needed = rules.investedShare().multiply(income);
-        boolean hasIncome = income.signum() > 0;
-        boolean investedEnough = investedEnough(income, investedTotal, rules);
-        Target invested =
-                new Target(
-                        cents(investedTotal),
-                        needed.max(BigDecimal.ZERO).setScale(2, RoundingMode.CEILING));
-
-        Progress progress = new Parts(debt, invested);
+        Progress progress = remaining(inTheWay);
 
         // Mortgages don't count here, so a stale mortgage doesn't either. The emergency fund
         // feeds Platinum only as cover, so it counts only when a low-rate debt needs covering.
-        // The brokerage never feeds Platinum, so a stale one doesn't matter here.
         Set<UUID> mortgages =
                 facts.debts().stream()
                         .filter(d -> d.type() == DebtType.MORTGAGE)
@@ -177,33 +154,12 @@ public final class RankEvaluator {
         if (!stale.isEmpty()) {
             return new Status(Outcome.UNVERIFIED, progress, RECONNECT_ACCOUNT, stale);
         }
-        if (facts.investing().isEmpty()) {
-            return new Status(Outcome.UNVERIFIED, progress, NEEDS_INVESTING_HISTORY, stale);
-        }
-        boolean met = inTheWay.isEmpty() && investedEnough;
-        // When investing is met and the only thing in the way is debts with no rate, the rate
-        // is what's missing, not the user's effort.
-        boolean aprMissing =
-                investedEnough
-                        && !inTheWay.isEmpty()
-                        && inTheWay.stream().allMatch(d -> d.apr() == null);
-        if (aprMissing) {
+        // When the only thing in the way is debts with no rate, the rate is what's missing, not
+        // the user's effort.
+        if (!inTheWay.isEmpty() && inTheWay.stream().allMatch(d -> d.apr() == null)) {
             return new Status(Outcome.UNVERIFIED, progress, ENTER_APR, stale);
         }
-        return new Status(
-                met ? Outcome.MET : Outcome.FAILED,
-                progress,
-                hasIncome ? null : NEEDS_INCOME,
-                stale);
-    }
-
-    /**
-     * Platinum's investing part on one window: there was income, and at least the invested share of
-     * it was invested. Compared unrounded.
-     */
-    public static boolean investedEnough(BigDecimal income, BigDecimal invested, RankRules rules) {
-        return income.signum() > 0
-                && invested.compareTo(rules.investedShare().multiply(income)) >= 0;
+        return new Status(inTheWay.isEmpty() ? Outcome.MET : Outcome.FAILED, progress, null, stale);
     }
 
     /**

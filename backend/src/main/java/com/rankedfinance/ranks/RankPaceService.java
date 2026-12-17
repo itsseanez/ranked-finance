@@ -3,7 +3,6 @@ package com.rankedfinance.ranks;
 import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.ranks.RankFacts.Debt;
-import com.rankedfinance.ranks.RankFacts.HabitWindow;
 import com.rankedfinance.ranks.RankFactsService.CountedDay;
 import com.rankedfinance.ranks.RankFactsService.DayBalances;
 import com.rankedfinance.user.UserRepository;
@@ -244,8 +243,7 @@ public class RankPaceService {
                                 RankProjection.monthsAtPace(
                                         facts.emergencyFund(), goldTarget.get(), fundPace)));
 
-        Optional<LocalDate> investingFloor = investingFloor(facts, rules, today);
-        own.put(Rank.PLATINUM, platinum(facts, result, rules, pace, investingFloor));
+        own.put(Rank.PLATINUM, platinum(facts, result, rules, pace));
 
         // Diamond to Legend: invested balances grow; cash and rental equity get their pace.
         BigDecimal months = BigDecimal.valueOf(pace.months());
@@ -276,45 +274,15 @@ public class RankPaceService {
                                             target.get())));
         }
 
-        Map<Rank, Projection> stacked = RankProjection.stack(own, today);
-        // Platinum's investing part is a date, not a month count: no PROJECTED date from Platinum
-        // up can come before it. This is stacking, applied to the one part months can't express.
-        investingFloor.ifPresent(floor -> raiseToFloor(stacked, floor));
-        return stacked;
+        return RankProjection.stack(own, today);
     }
 
     /**
-     * Moves every PROJECTED date from Platinum up that falls before {@code floor} onto it. In
-     * practice only Platinum lands there (its debt part already met), along with any rank above it
-     * whose own rule is already met and so takes Platinum's date: any rank above it with a positive
-     * month count is at least a month out, past the end of this month. Changes {@code stacked} in
-     * place.
-     */
-    static void raiseToFloor(Map<Rank, Projection> stacked, LocalDate floor) {
-        for (Rank rank : Rank.values()) {
-            Projection projection = stacked.get(rank);
-            if (rank.compareTo(Rank.PLATINUM) >= 0
-                    && projection.outcome() == ProjectionOutcome.PROJECTED
-                    && projection.projectedOn().isBefore(floor)) {
-                stacked.put(
-                        rank,
-                        new Projection(
-                                ProjectionOutcome.PROJECTED, floor, projection.unlocksWith()));
-            }
-        }
-    }
-
-    /**
-     * Platinum's own estimate: the later of its debt part (the debts in its way falling to 0) and
-     * its investing part. Gold's target, and so the cover for low-rate debt, is today's at every
-     * month-end, because spending is held constant.
+     * Platinum's own estimate: the debts in its way falling to 0. Gold's target, and so the cover
+     * for low-rate debt, is today's at every month-end, because spending is held constant.
      */
     private static OwnProjection platinum(
-            RankFacts facts,
-            RankResult result,
-            RankRules rules,
-            Pace pace,
-            Optional<LocalDate> investingFloor) {
+            RankFacts facts, RankResult result, RankRules rules, Pace pace) {
         if (met(result, Rank.PLATINUM)) {
             return OwnProjection.reached();
         }
@@ -340,36 +308,11 @@ public class RankPaceService {
         if (debtMonths.isEmpty()) {
             return OwnProjection.noPace(); // no pace wins over unknown
         }
-        if (!hasIncome(facts)) {
+        if (debtMonths.getAsInt() == 0) {
+            // Nothing left to pay, yet the rank isn't met today (a stale link or a missing APR).
             return OwnProjection.unknown();
         }
-        if (debtMonths.getAsInt() == 0 && investingFloor.isEmpty()) {
-            // Both parts pass, yet the rank isn't met today (a stale link or a missing APR).
-            return OwnProjection.unknown();
-        }
-        // When the investing part is short, the floor is applied after stacking.
         return OwnProjection.inMonths(debtMonths.getAsInt());
-    }
-
-    /**
-     * The earliest date Platinum's investing part can be met: empty when the last window already
-     * met the invested share (or there is no income to judge, which {@link #platinum} reports as
-     * unknown), otherwise the last day of the current month.
-     */
-    private static Optional<LocalDate> investingFloor(
-            RankFacts facts, RankRules rules, LocalDate today) {
-        if (!hasIncome(facts)) {
-            return Optional.empty();
-        }
-        HabitWindow window = facts.investing().orElseThrow();
-        if (RankEvaluator.investedEnough(window.income(), window.invested(), rules)) {
-            return Optional.empty();
-        }
-        return Optional.of(YearMonth.from(today).atEndOfMonth());
-    }
-
-    private static boolean hasIncome(RankFacts facts) {
-        return facts.investing().map(w -> w.income().signum() > 0).orElse(false);
     }
 
     /** Money seen moving into investments in the months after the first month-end, to the last. */
