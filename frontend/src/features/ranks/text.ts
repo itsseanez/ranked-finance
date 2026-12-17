@@ -1,5 +1,5 @@
 import { formatMoney } from "@/lib/money";
-import { days, percentOf, plain, rankText } from "@/lib/rank-text";
+import { days, plain, rankText } from "@/lib/rank-text";
 import type { RankHistoryEntry, RankView } from "@/lib/ranks";
 
 /** What a rank asks for, as a sentence about the rank itself, from the numbers the server sent. */
@@ -22,7 +22,7 @@ function describe(rank: RankView, currency: string): string {
     case "gold":
       return `${p.spendingMonths} months of expenses in your emergency fund${amount}`;
     case "platinum":
-      return `Only a mortgage left, and ${percentOf(p.investedShare)}% of income invested`;
+      return "Only a mortgage left";
     case "diamond":
     case "master":
     case "grandmaster":
@@ -115,7 +115,6 @@ export const text = {
     inProgress: rankText.states.in_progress,
     percent: (n: number) => `${n}%`,
     progressLabel: (rank: string) => `Progress toward ${rank}`,
-    investedLabel: "Invested toward the share of your income",
     describe,
     projection: rankText.projectionText,
   },
@@ -144,7 +143,6 @@ export const text = {
     line: historyLine,
   },
   goal: rankText.goal,
-  parts: rankText.parts,
   requirement: rankText.requirement,
   hint: rankText.rankHint,
   noHomeLabel: rankText.noHomeLabel,

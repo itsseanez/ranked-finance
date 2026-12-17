@@ -21,9 +21,6 @@ const lockedReasons: Record<string, string> = {
   enter_apr: "Enter the APR on your debt",
   needs_spending_history:
     "Needs more history to work out your monthly expenses",
-  needs_investing_history:
-    "Needs a full month of transactions to measure investing",
-  needs_income: "Needs income last month to measure investing",
   reconnect_account: "Reconnect your bank so this can be checked",
 };
 
@@ -68,7 +65,7 @@ export function goal(rank: RankView, currency: string): string {
     case "gold":
       return `grow your emergency fund to ${p.spendingMonths} months of expenses${p.target ? ` (${money(p.target)})` : ""}`;
     case "platinum":
-      return `pay off debt besides your mortgage and invest ${percentOf(p.investedShare)}% of your income`;
+      return "pay off debt besides your mortgage";
     case "diamond":
     case "master":
     case "grandmaster":
@@ -106,25 +103,10 @@ export function status(
   return "";
 }
 
-/** Platinum's two requirements, each on its own line; the invested part has its own bar. */
-export function parts(rank: RankView, currency: string) {
-  const p = rank.progress;
-  if (rank.lockedReason || p?.kind !== "parts" || !p.debt || !p.invested)
-    return null;
-  const debt =
-    (p.debt.count ?? 0) === 0 ? "Debt: done" : status(rank, p.debt, currency);
-  return {
-    debt,
-    invested: status(rank, p.invested, currency),
-    investedPercent: p.invested.percent ?? 0,
-  };
-}
-
 /** The panel's second line, or the reason there is no number yet. */
 export function requirement(rank: RankView, currency: string): string {
   const reason = rank.lockedReason;
   if (reason) return lockedReasons[reason] ?? "";
-  if (rank.progress?.kind === "parts") return "";
   return rank.progress ? status(rank, rank.progress, currency) : "";
 }
 
@@ -304,7 +286,6 @@ export function atRiskFix(
         hasDays: true,
       };
     case "needs_spending_history":
-    case "needs_investing_history":
       return {
         text: `${name} needs more history to check. You have ${left} before it drops.`,
         links: [],
@@ -334,7 +315,6 @@ export const rankText = {
   atRiskHeadline,
   daysToRecover,
   goal,
-  parts,
   requirement,
   rankHint,
   noHomeLabel,

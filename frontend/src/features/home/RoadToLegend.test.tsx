@@ -107,23 +107,14 @@ describe("RoadToLegend", () => {
     expect(screen.queryByText(/around/i)).toBeNull();
   });
 
-  // Platinum shows its two parts, so there is no requirement line for the date to follow.
-  it("platinumInProgressShowsTheDateAsASentence", () => {
+  // Platinum is debt only: its debt line, then the date, like Silver.
+  it("platinumInProgressShowsTheDebtLeftAndTheDate", () => {
     renderBand({
       rank: "gold",
       currency: "USD",
       ladder: ladder("gold", {
         platinum: {
-          progress: {
-            kind: "parts",
-            debt: { kind: "remaining", count: 1, amount: "2000.00" },
-            invested: {
-              kind: "target",
-              current: "100.00",
-              target: "300.00",
-              percent: 33,
-            },
-          },
+          progress: { kind: "remaining", count: 1, amount: "2000.00" },
           projection: "projected",
           projectedOn: "2027-01-20",
         },
@@ -131,8 +122,9 @@ describe("RoadToLegend", () => {
     });
 
     expect(
-      screen.getByText("Around Jan 20 on current pace"),
+      screen.getByText(/^1 debt not yet covered · \$2,000 left .*Jan 20/),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/invested/i)).toBeNull();
   });
 
   it("diamondInProgressNamesTheGrowthItAssumes", () => {

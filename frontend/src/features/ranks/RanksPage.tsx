@@ -35,7 +35,6 @@ function YourRank({ view }: { view: RanksView }) {
   const next = nextRank(view);
   const percent = percentTo(view);
   const detail = next ? text.requirement(next, currency) : "";
-  const parts = next ? text.parts(next, currency) : null;
   return (
     <section
       aria-label={text.banner.yourRank}
@@ -69,12 +68,6 @@ function YourRank({ view }: { view: RanksView }) {
                 value={percent}
                 aria-label={text.banner.progress(next.name ?? "")}
               />
-            )}
-            {parts && (
-              <div className="mt-2 space-y-1 text-sm">
-                <p>{parts.debt}</p>
-                <p>{parts.invested}</p>
-              </div>
             )}
             {detail && <p className="mt-2 text-sm text-white/90">{detail}</p>}
           </>

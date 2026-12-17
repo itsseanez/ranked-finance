@@ -6,7 +6,7 @@ import type { RankView } from "@/lib/ranks";
 const ladder: RankView[] = [
   { key: "silver", name: "Silver", params: { maxApr: "8.000" } },
   { key: "gold", name: "Gold" },
-  { key: "platinum", name: "Platinum", params: { investedShare: "0.15" } },
+  { key: "platinum", name: "Platinum", params: { coverBelowApr: "5.000" } },
   { key: "diamond", name: "Diamond" },
 ];
 const context = { currency: "USD", ladder };
@@ -68,28 +68,6 @@ describe("step text", () => {
     expect(text.step.title({ ...fund, target: undefined }, context)).toBe(
       "Grow your emergency fund",
     );
-  });
-
-  it("investingShowsLastMonthsShare", () => {
-    const invest = step({
-      rank: "platinum",
-      action: "invest_share",
-      status: "later",
-      number: 5,
-      investedShareLastMonth: "0.0612",
-    });
-    expect(text.step.title(invest, context)).toBe("Invest 15% of your income");
-    expect(text.step.detail(invest, context)).toBe("You're at 6%");
-    expect(
-      text.step.detail(
-        {
-          ...invest,
-          investedShareLastMonth: undefined,
-          lockedReason: "needs_income",
-        },
-        context,
-      ),
-    ).toBe("Needs income last month to measure investing");
   });
 
   it("recoveryTagLeadsWithDaysLeft", () => {

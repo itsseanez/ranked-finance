@@ -91,7 +91,6 @@ export function RoadToLegend({ view }: { view: RanksView }) {
   const afterLine = after
     ? text.ranks.projection(after, today, timeZone, ladder)
     : null;
-  const parts = target ? text.ranks.parts(target, currency) : null;
 
   return (
     <section aria-labelledby="road-to-legend" className={`${card} p-6`}>
@@ -208,20 +207,6 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                   value={bar}
                   aria-label={text.ranks.progressLabel(target.name ?? "")}
                 />
-              )}
-              {parts && (
-                <div className="mt-2 space-y-2 text-sm">
-                  <p>{parts.debt}</p>
-                  <div>
-                    <p>{parts.invested}</p>
-                    <progress
-                      className="rank-bar mt-1 h-2 w-full"
-                      max={100}
-                      value={parts.investedPercent}
-                      aria-label={text.ranks.investedLabel}
-                    />
-                  </div>
-                </div>
               )}
               {detail && <p className="mt-2 text-sm text-ink/70">{detail}</p>}
               {stepOne && (

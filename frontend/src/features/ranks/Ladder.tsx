@@ -154,7 +154,6 @@ export function Ladder({ view }: { view: RanksView }) {
       <AtRiskBanner view={view} />
       <ol>
         {rows.map((rank) => {
-          const parts = text.parts(rank, currency);
           const inProgress = rank.state === "in_progress";
           return (
             <li
@@ -181,21 +180,7 @@ export function Ladder({ view }: { view: RanksView }) {
                 {rank.state !== "reached" && (
                   <Projection rank={rank} ladder={ladder} />
                 )}
-                {inProgress && parts && (
-                  <div className="mt-2 space-y-2 text-sm">
-                    <p>{parts.debt}</p>
-                    <div>
-                      <p>{parts.invested}</p>
-                      <progress
-                        className="rank-bar mt-1 h-2 w-full max-w-64"
-                        max={100}
-                        value={parts.investedPercent}
-                        aria-label={text.ladder.investedLabel}
-                      />
-                    </div>
-                  </div>
-                )}
-                {inProgress && !parts && text.requirement(rank, currency) && (
+                {inProgress && text.requirement(rank, currency) && (
                   <p className="mt-1 text-sm">
                     {text.requirement(rank, currency)}
                   </p>

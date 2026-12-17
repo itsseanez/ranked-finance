@@ -927,8 +927,6 @@ export interface components {
             /** Format: int32 */
             count?: number;
             amount?: string;
-            debt?: components["schemas"]["ProgressView"];
-            invested?: components["schemas"]["ProgressView"];
         };
         RankHistoryEntry: {
             /** Format: date */
@@ -1020,7 +1018,6 @@ export interface components {
             /** Format: date */
             targetDate?: string;
             reachable?: boolean;
-            investedShareLastMonth?: string;
             name?: string;
             goalAfterRank?: string;
         };

@@ -1,12 +1,6 @@
 import { formatMoney } from "@/lib/money";
 import type { PlanStep, PlanView } from "@/lib/plan";
-import {
-  days,
-  percentOf,
-  plain,
-  projectionPhrase,
-  rankText,
-} from "@/lib/rank-text";
+import { days, plain, projectionPhrase, rankText } from "@/lib/rank-text";
 import {
   capital,
   rankName,
@@ -21,9 +15,6 @@ export type { StepContext };
 const lockedReasons: Record<string, string> = {
   needs_spending_history:
     "Needs more history to work out your monthly expenses",
-  needs_investing_history:
-    "Needs a full month of transactions to measure investing",
-  needs_income: "Needs income last month to measure investing",
 };
 
 /** The step's own numbers, before the money it gets each month. */
@@ -64,10 +55,6 @@ function facts(step: PlanStep, currency: string): string[] {
       return ["Covered: keeping it is your choice", left, apr].filter(
         (s): s is string => s != null,
       );
-    case "invest_share":
-      return step.investedShareLastMonth
-        ? [`You're at ${percentOf(step.investedShareLastMonth)}%`]
-        : [];
     case "reach_livable":
       return step.current ? [`${money(step.current)} today`] : [];
     case "goal": {

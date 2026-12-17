@@ -278,10 +278,7 @@ describe("atRiskFix", () => {
   });
 
   it("historyFix", () => {
-    for (const reason of [
-      "needs_spending_history",
-      "needs_investing_history",
-    ]) {
+    for (const reason of ["needs_spending_history"]) {
       expect(atRiskFix({ ...goldRisk, reason }, ladder).text).toBe(
         "Gold needs more history to check. You have 9 days before it drops.",
       );
@@ -309,14 +306,25 @@ describe("atRiskFix", () => {
     expect(fix.links).toEqual([]);
   });
 
-  it("explainsTheNewInvestingHistoryReason", () => {
+  it("platinumAsksOnlyForDebt", () => {
+    const platinum = {
+      key: "platinum",
+      name: "Platinum",
+      params: { coverBelowApr: "5.000" },
+    } as RankView;
+    expect(rankText.goal(platinum, "USD")).toBe(
+      "pay off debt besides your mortgage",
+    );
+  });
+
+  it("platinumShowsTheDebtLeft", () => {
     const platinum: RankView = {
       key: "platinum",
       name: "Platinum",
-      lockedReason: "needs_investing_history",
+      progress: { kind: "remaining", count: 1, amount: "2000.00" },
     };
     expect(rankText.requirement(platinum, "USD")).toBe(
-      "Needs a full month of transactions to measure investing",
+      "1 debt not yet covered · $2,000 left",
     );
   });
 });
