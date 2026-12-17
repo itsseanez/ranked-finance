@@ -21,6 +21,12 @@ public class TestcontainersConfiguration {
                 .withDatabaseName(OWNER)
                 .withUsername(OWNER)
                 .withPassword(OWNER)
+                // No autovacuum in tests. Every test empties the tables (TestDatabase), and an
+                // autoanalyze of an empty table records 0 rows; the next big write in one
+                // transaction (the 10-year demo seed) can't refresh that, so every query plans for
+                // empty tables and a 10-second seed took 20 minutes. TRUNCATE alone leaves a table
+                // "never analyzed", which Postgres estimates from its real size.
+                .withCommand("postgres", "-c", "autovacuum=off")
                 .withCopyFileToContainer(
                         MountableFile.forHostPath("../db/init/01-app-role.sql"),
                         "/docker-entrypoint-initdb.d/01-app-role.sql")
@@ -40,8 +46,8 @@ public class TestcontainersConfiguration {
             registry.add("spring.datasource.password", () -> APP_ROLE);
             registry.add("spring.flyway.user", () -> OWNER);
             registry.add("spring.flyway.password", () -> OWNER);
-            // Tests call the sync worker's methods themselves; no background threads (ADR 0020).
-            registry.add("app.sync.worker-enabled", () -> "false");
+            // app.sync.worker-enabled is false in src/test/resources/config/application.yaml, not
+            // here: properties added here arrive too late for @ConditionalOnProperty.
         };
     }
 }

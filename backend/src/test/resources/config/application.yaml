@@ -1,0 +1,9 @@
+# Test-only settings, layered over src/main/resources/application.yaml. Spring Boot reads
+# classpath:/config/application.yaml in addition to classpath:/application.yaml, and this one wins.
+app:
+  sync:
+    # No background timers in tests (ADR 0020): tests call the worker, fill, and rank jobs
+    # themselves. This must be a config file, not a DynamicPropertyRegistrar: SchedulingConfig's
+    # @ConditionalOnProperty is decided before the registrar adds its properties, so a timer set
+    # there was ignored and the snapshot fill ran mid-test.
+    worker-enabled: false

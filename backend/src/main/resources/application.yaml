@@ -1,6 +1,11 @@
 spring:
   application:
     name: ranked-finance
+  modulith:
+    moments:
+      # Spring Modulith's time events (HourHasPassed, ...) are unused, and turning them on adds its
+      # own @EnableScheduling, which ran every @Scheduled job even with app.sync.worker-enabled false.
+      enabled: false
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/rankedfinance}
     # The app's role reads and writes rows only; Flyway connects as the schema owner (ADR 0015).
@@ -59,7 +64,7 @@ app:
   merchant-logos:
     allowed-hosts: ${MERCHANT_LOGO_HOSTS:plaid-merchant-logos.plaid.com} # comma-separated; logos are fetched only from these https hosts
   sync:
-    # Runs queued sync jobs and the hourly catch-up (ADR 0020). Tests set it to false and call the worker themselves.
+    # Runs queued sync jobs, the hourly catch-up (ADR 0020), and the other timers. Tests set it to false (src/test/resources/config/application.yaml) and call the jobs themselves.
     worker-enabled: true
   webauthn:
     rp-id: ${WEBAUTHN_RP_ID:localhost} # the domain passkeys are tied to; every install sets its own
