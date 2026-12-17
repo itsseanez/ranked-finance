@@ -62,7 +62,7 @@
     "measure": "rolling_average",
     "windowDays": 30,
     "params": {
-      "spendingMultiple": 5
+      "spendingMultiple": 3
     }
   },
   {
@@ -72,7 +72,7 @@
     "measure": "rolling_average",
     "windowDays": 30,
     "params": {
-      "spendingMultiple": 15
+      "spendingMultiple": 10
     }
   },
   {

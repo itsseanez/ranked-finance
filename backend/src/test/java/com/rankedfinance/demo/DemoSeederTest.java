@@ -16,6 +16,8 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.demo.DemoData.Flow;
+import com.rankedfinance.plan.PlanResponse;
+import com.rankedfinance.plan.PlanService;
 import com.rankedfinance.ranks.RankDaily;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
@@ -62,6 +64,7 @@ class DemoSeederTest {
 
     @Autowired DemoSeeder seeder;
     @Autowired RankDaily daily;
+    @Autowired PlanService plans;
     @Autowired UserRepository users;
     @Autowired AccountRepository accounts;
     @Autowired MonthlyTotalsRepository totals;
@@ -277,6 +280,41 @@ class DemoSeederTest {
         daily.evaluate(owner);
         assertThat(rankHistory()).isEqualTo(history);
         expectSilverCloseToGold();
+    }
+
+    @Test
+    void demoPlanStartsAtGoldWithADate() {
+        seeder.seed(DemoSeeder.YEARS);
+
+        PlanResponse plan = plans.plan(owner);
+        assertThat(plan.reached()).containsExactly("iron", "bronze", "silver");
+        var first = plan.route().getFirst();
+        assertThat(first.kind()).isEqualTo("rank");
+        assertThat(first.rank()).isEqualTo("gold");
+        assertThat(first.steps().getFirst().action()).isEqualTo("save_emergency_fund");
+        assertThat(first.steps().getFirst().status()).isEqualTo("now");
+        assertThat(first.steps().getFirst().projection()).isEqualTo("projected");
+        assertThat(first.steps().getFirst().projectedOn()).isAfter(TODAY);
+    }
+
+    @Test
+    void demoHasAMoveOutGoalAfterGold() {
+        seeder.seed(DemoSeeder.YEARS);
+
+        PlanResponse plan = plans.plan(owner);
+        var goals =
+                plan.route().stream()
+                        .filter(s -> s.kind().equals("goals") && "gold".equals(s.afterRank()))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(goals.steps()).hasSize(1);
+        var goal = goals.steps().getFirst();
+        assertThat(goal.name()).isEqualTo("Move-out fund");
+        assertThat(goal.target()).isEqualTo("6000.00");
+        assertThat(goal.targetDate()).isEqualTo(TODAY.plusMonths(10));
+        assertThat(goal.accountId()).isNull();
+        assertThat(plan.route().indexOf(goals))
+                .isGreaterThan(plan.route().indexOf(plan.route().getFirst()));
     }
 
     // The climb needs the full history: the old card is cleared in 2021, so a short seed starts

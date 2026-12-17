@@ -226,7 +226,7 @@ class RankEvaluatorTest {
     @Test
     void progressIsReportedAboveTheQualifyingRank() {
         RankFactsBuilder person =
-                anIronPerson().spendingWithoutDebtPayments("3000.00").investedAssets("120000.00");
+                anIronPerson().spendingWithoutDebtPayments("3000.00").investedAssets("72000.00");
 
         RankResult result = evaluate(person);
 
@@ -240,11 +240,11 @@ class RankEvaluatorTest {
         assertThat(result.statuses().get(Rank.SILVER))
                 .isEqualTo(new Status(Outcome.MET, remaining(0, "0.00"), null));
         assertThat(result.statuses().get(Rank.DIAMOND))
-                .isEqualTo(new Status(Outcome.MET, target("120000.00", "36000.00"), null));
+                .isEqualTo(new Status(Outcome.MET, target("72000.00", "36000.00"), null));
         assertThat(result.statuses().get(Rank.MASTER))
-                .isEqualTo(new Status(Outcome.FAILED, target("120000.00", "180000.00"), null));
+                .isEqualTo(new Status(Outcome.FAILED, target("72000.00", "108000.00"), null));
         assertThat(result.statuses().get(Rank.GRANDMASTER))
-                .isEqualTo(new Status(Outcome.FAILED, target("120000.00", "540000.00"), null));
+                .isEqualTo(new Status(Outcome.FAILED, target("72000.00", "360000.00"), null));
     }
 
     // ---- Bronze -----------------------------------------------------------------------------
@@ -643,20 +643,20 @@ class RankEvaluatorTest {
 
     // ---- Diamond, Master, Grandmaster -------------------------------------------------------
 
-    /** 3,000.00 a month: 36,000.00, 180,000.00, and 540,000.00 invested. */
+    /** 3,000.00 a month: 36,000.00, 108,000.00, and 360,000.00 invested. */
     private static Stream<Arguments> spendingMultipleTiers() {
         return Stream.of(
                 row("belowDiamond", aDiamondPerson().investedAssets("35999.99"), Rank.PLATINUM),
                 row("diamond", aDiamondPerson().investedAssets("36000.00"), Rank.DIAMOND),
                 row("justOverDiamond", aDiamondPerson().investedAssets("36000.01"), Rank.DIAMOND),
-                row("belowMaster", aDiamondPerson().investedAssets("179999.99"), Rank.DIAMOND),
-                row("master", aDiamondPerson().investedAssets("180000.00"), Rank.MASTER),
-                row("justOverMaster", aDiamondPerson().investedAssets("180000.01"), Rank.MASTER),
-                row("belowGrandmaster", aDiamondPerson().investedAssets("539999.99"), Rank.MASTER),
-                row("grandmaster", aDiamondPerson().investedAssets("540000.00"), Rank.GRANDMASTER),
+                row("belowMaster", aDiamondPerson().investedAssets("107999.99"), Rank.DIAMOND),
+                row("master", aDiamondPerson().investedAssets("108000.00"), Rank.MASTER),
+                row("justOverMaster", aDiamondPerson().investedAssets("108000.01"), Rank.MASTER),
+                row("belowGrandmaster", aDiamondPerson().investedAssets("239999.99"), Rank.MASTER),
+                row("grandmaster", aDiamondPerson().investedAssets("360000.00"), Rank.GRANDMASTER),
                 row(
                         "justOverGrandmaster",
-                        aDiamondPerson().investedAssets("540000.01"),
+                        aDiamondPerson().investedAssets("360000.01"),
                         Rank.GRANDMASTER),
                 // A rental under water can make the total negative.
                 row(
@@ -692,24 +692,24 @@ class RankEvaluatorTest {
     }
 
     @Test
-    void masterAtFiveYears() {
-        RankFactsBuilder met = spendsTwoThousand().investedAssets("120000.00");
+    void masterAtThreeYears() {
+        RankFactsBuilder met = spendsTwoThousand().investedAssets("72000.00");
 
         assertThat(status(met, Rank.MASTER))
-                .isEqualTo(new Status(Outcome.MET, target("120000.00", "120000.00"), null));
+                .isEqualTo(new Status(Outcome.MET, target("72000.00", "72000.00"), null));
         assertThat(evaluate(met).qualifying()).contains(Rank.MASTER);
-        assertThat(evaluate(spendsTwoThousand().investedAssets("119999.99")).qualifying())
+        assertThat(evaluate(spendsTwoThousand().investedAssets("71999.99")).qualifying())
                 .contains(Rank.DIAMOND);
     }
 
     @Test
-    void grandmasterAtFifteenYears() {
-        RankFactsBuilder met = spendsTwoThousand().investedAssets("360000.00");
+    void grandmasterAtTenYears() {
+        RankFactsBuilder met = spendsTwoThousand().investedAssets("240000.00");
 
         assertThat(status(met, Rank.GRANDMASTER))
-                .isEqualTo(new Status(Outcome.MET, target("360000.00", "360000.00"), null));
+                .isEqualTo(new Status(Outcome.MET, target("240000.00", "240000.00"), null));
         assertThat(evaluate(met).qualifying()).contains(Rank.GRANDMASTER);
-        assertThat(evaluate(spendsTwoThousand().investedAssets("359999.99")).qualifying())
+        assertThat(evaluate(spendsTwoThousand().investedAssets("239999.99")).qualifying())
                 .contains(Rank.MASTER);
     }
 
@@ -749,11 +749,11 @@ class RankEvaluatorTest {
     @Test
     void masterUsesTheBetterOfTodayAndTheAverage() {
         RankFactsBuilder person =
-                spendsTwoThousand().investedAssets("110000.00").investedAssetsAverage("121000.00");
+                spendsTwoThousand().investedAssets("66000.00").investedAssetsAverage("72600.00");
 
         // Met on the average; the progress shows today's number.
         assertThat(status(person, Rank.MASTER))
-                .isEqualTo(new Status(Outcome.MET, target("110000.00", "120000.00"), null));
+                .isEqualTo(new Status(Outcome.MET, target("66000.00", "72000.00"), null));
         assertThat(evaluate(person).qualifying()).contains(Rank.MASTER);
     }
 
@@ -1188,13 +1188,13 @@ class RankEvaluatorTest {
 
     @Test
     void legendMetWithGrandmasterOnTodayStopsBelowGrandmaster() {
-        // Grandmaster reads only today: 300,000.00 is under 15x (360,000.00). Legend reads the
+        // Grandmaster reads only today: 200,000.00 is under 10x (240,000.00). Legend reads the
         // average: 610,000.00 is over 25x (600,000.00).
         RankRules rules = TestRankRules.withMeasure(Rank.GRANDMASTER, Measure.CURRENT, null);
         RankFactsBuilder person =
                 aLegendPerson()
                         .spendingWithoutDebtPayments("2000.00")
-                        .investedAssets("300000.00")
+                        .investedAssets("200000.00")
                         .investedAssetsAverage("610000.00");
 
         RankResult result = RankEvaluator.evaluate(person.build(), rules);

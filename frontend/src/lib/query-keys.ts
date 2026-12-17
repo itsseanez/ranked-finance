@@ -15,3 +15,5 @@ export const categoriesQueryKey = ["categories"] as const;
 export const accountTransactionsQueryKey = ["account-transactions"] as const;
 /** The rank ladder, progress, and history. Anything that changes a rank fact invalidates it. */
 export const ranksQueryKey = ["ranks"] as const;
+/** The plan's steps and dates. Anything that changes a rank fact changes the plan too. */
+export const planQueryKey = ["plan"] as const;

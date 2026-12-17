@@ -11,6 +11,7 @@ import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.TransferService;
 import com.rankedfinance.demo.DemoData.Account;
 import com.rankedfinance.demo.DemoData.Transaction;
+import com.rankedfinance.plan.PlanRepository;
 import com.rankedfinance.ranks.RankDaily;
 import com.rankedfinance.sync.NewTransaction;
 import com.rankedfinance.sync.TransactionRepository;
@@ -59,6 +60,7 @@ class DemoSeeder implements ApplicationRunner {
     private final CategorizationService categorization;
     private final TransferService transfers;
     private final MonthlyTotalsRepository monthlyTotals;
+    private final PlanRepository plan;
     private final RankDaily rankDaily;
     private final TransactionTemplate transaction;
     private final Clock clock;
@@ -70,6 +72,7 @@ class DemoSeeder implements ApplicationRunner {
             CategorizationService categorization,
             TransferService transfers,
             MonthlyTotalsRepository monthlyTotals,
+            PlanRepository plan,
             RankDaily rankDaily,
             PlatformTransactionManager transactionManager,
             Clock clock) {
@@ -79,6 +82,7 @@ class DemoSeeder implements ApplicationRunner {
         this.categorization = categorization;
         this.transfers = transfers;
         this.monthlyTotals = monthlyTotals;
+        this.plan = plan;
         this.rankDaily = rankDaily;
         this.transaction = new TransactionTemplate(transactionManager);
         this.clock = clock;
@@ -228,6 +232,10 @@ class DemoSeeder implements ApplicationRunner {
             months.add(m);
         }
         monthlyTotals.recompute(owner, months);
+
+        for (DemoData.Goal g : data.goals()) {
+            plan.insertGoal(owner, g.name(), g.targetAmount(), g.targetDate(), null, g.afterRank());
+        }
 
         // Last, because each day's rank reads the balances, categories, and monthly totals above.
         // It joins this transaction, so a failed replay leaves no demo data behind.

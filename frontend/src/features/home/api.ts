@@ -9,6 +9,7 @@ import type { components } from "@/lib/api-schema";
 import {
   accountsQueryKey,
   netWorthQueryKey,
+  planQueryKey,
   ranksQueryKey,
 } from "@/lib/query-keys";
 
@@ -101,6 +102,7 @@ export function useCreateAsset() {
         client.invalidateQueries({ queryKey: netWorthQueryKey }),
         client.invalidateQueries({ queryKey: accountsQueryKey }),
         client.invalidateQueries({ queryKey: ranksQueryKey }),
+        client.invalidateQueries({ queryKey: planQueryKey }),
       ]),
   });
 }

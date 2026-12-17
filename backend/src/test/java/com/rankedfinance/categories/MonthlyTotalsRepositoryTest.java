@@ -337,6 +337,35 @@ class MonthlyTotalsRepositoryTest {
     }
 
     @Test
+    void incomeLeavesOutInterestDividendsAndTaxRefunds() {
+        add(checking, "4000.00", "income.paycheck");
+        add(checking, "100.00", "income.other");
+        add(checking, "9.00", "income.interest");
+        add(checking, "8.00", "income.dividends");
+        add(checking, "700.00", "income.tax_refund");
+        add(checking, "-50.00", "food.groceries");
+        recompute();
+
+        assertThat(
+                        com.rankedfinance.plan.FreeMoney.incomeByMonth(
+                                totals.forMonths(owner, NOV, NOV)))
+                .containsOnlyKeys(NOV)
+                .extractingByKey(NOV)
+                .satisfies(v -> assertThat(v).isEqualByComparingTo("4100.00"));
+    }
+
+    @Test
+    void anotherUsersIncomeNeverCounts() {
+        add(checking, "4000.00", "income.paycheck");
+        recompute();
+
+        assertThat(
+                        com.rankedfinance.plan.FreeMoney.incomeByMonth(
+                                totals.forMonths(UUID.randomUUID(), NOV, NOV)))
+                .isEmpty();
+    }
+
+    @Test
     void emptyMonthIsZeros() {
         assertThat(totals.summary(owner, NOV))
                 .isEqualTo(new SpendingAndIncome(new BigDecimal("0.00"), new BigDecimal("0.00")));

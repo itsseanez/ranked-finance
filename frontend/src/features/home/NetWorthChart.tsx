@@ -140,7 +140,7 @@ export function NetWorthChart({
 
   return (
     <div>
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <output aria-live="polite" className="min-h-12 text-sm text-ink/70">
           {active && (
             <>
@@ -155,7 +155,7 @@ export function NetWorthChart({
         <div
           role="group"
           aria-label={text.chart.rangeGroup}
-          className="flex gap-2"
+          className="flex gap-1.5 min-[400px]:gap-2"
         >
           {RANGES.map((r) => (
             <button
@@ -166,7 +166,7 @@ export function NetWorthChart({
                 setPicked(null);
                 onRangeChange(r);
               }}
-              className={`h-10 min-w-12 rounded-full border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              className={`h-10 min-w-12 rounded-full border px-3 text-sm min-[400px]:px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 r === range
                   ? "border-accent bg-accent-fill text-white"
                   : "border-line bg-card hover:bg-ink/5"

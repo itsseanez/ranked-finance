@@ -3,18 +3,24 @@ package com.rankedfinance.demo;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.accounts.ValuationSource;
+import com.rankedfinance.ranks.Rank;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.NavigableMap;
 
 /** What {@link DemoPersona} generates: the accounts with their daily balances, and the rows. */
-public record DemoData(List<Account> accounts, List<Transaction> transactions) {
+public record DemoData(List<Account> accounts, List<Transaction> transactions, List<Goal> goals) {
 
     public DemoData {
         accounts = List.copyOf(accounts);
         transactions = List.copyOf(transactions);
+        goals = List.copyOf(goals);
     }
+
+    /** A personal goal in the gap after {@code afterRank}, linked to no account. */
+    public record Goal(
+            String name, BigDecimal targetAmount, LocalDate targetDate, Rank afterRank) {}
 
     /**
      * One account. {@code openingBalance} is the balance before its first row; cash and debt

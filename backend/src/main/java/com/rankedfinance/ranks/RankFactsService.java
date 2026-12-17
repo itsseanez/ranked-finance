@@ -235,6 +235,28 @@ public class RankFactsService {
     }
 
     /**
+     * What a date estimate reads for {@code date} besides the facts, from the same loaded context:
+     * no further reads.
+     */
+    RankToday.Flows flows(Context context, LocalDate date) {
+        DayBalances balances =
+                balances(
+                        countedOn(context, date),
+                        context.residenceAnswered(),
+                        context.rules().preTaxDiscount());
+        List<YearMonth> months =
+                SpendingMonths.eligible(
+                        YearMonth.from(date),
+                        context.earliestTransaction().orElse(null),
+                        context.rules().averageMonths());
+        return new RankToday.Flows(
+                balances.growingAssets(),
+                context.monthlyContributions(),
+                months,
+                context.monthlyTotals());
+    }
+
+    /**
      * The balance-based numbers of one day.
      *
      * @param emergencyFund counted cash marked as the emergency fund

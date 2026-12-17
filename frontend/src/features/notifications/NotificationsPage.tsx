@@ -1,3 +1,5 @@
+import { PageTitle } from "@/components/PageTitle";
+
 export function NotificationsPage() {
-  return <h1 className="text-2xl font-semibold">Notifications</h1>;
+  return <PageTitle>Notifications</PageTitle>;
 }

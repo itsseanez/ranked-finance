@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/api/v1/plan/payoff-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setPayoffOrder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan/loans/{accountId}/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setRoute"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan/goals/{id}/position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["moveGoal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/time-zone": {
         parameters: {
             query?: never;
@@ -94,6 +142,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createGoal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -308,6 +372,22 @@ export interface paths {
         patch: operations["changeCategory"];
         trace?: never;
     };
+    "/api/v1/plan/goals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteGoal"];
+        options?: never;
+        head?: never;
+        patch: operations["updateGoal"];
+        trace?: never;
+    };
     "/api/v1/accounts/{id}": {
         parameters: {
             query?: never;
@@ -380,6 +460,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["ranks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plan"];
         put?: never;
         post?: never;
         delete?: never;
@@ -568,6 +664,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PayoffOrderRequest: {
+            payoffOrder?: string;
+        };
+        LoanRouteRequest: {
+            route?: string;
+        };
+        GoalMoveRequest: {
+            afterRank?: string;
+            /** Format: int32 */
+            index?: number;
+        };
         TimeZoneRequest: {
             timeZone?: string;
         };
@@ -631,6 +738,19 @@ export interface components {
         };
         SetupRequest: {
             code?: string;
+        };
+        GoalRequest: {
+            name?: string;
+            targetAmount?: string;
+            /** Format: date */
+            targetDate?: string;
+            /** Format: uuid */
+            accountId?: string;
+            afterRank?: string;
+        };
+        GoalCreated: {
+            /** Format: uuid */
+            id?: string;
         };
         ExchangeRequest: {
             publicToken: string;
@@ -728,6 +848,17 @@ export interface components {
             /** Format: uuid */
             merchantLogoId?: string;
             merchantLogoColor?: string;
+        };
+        GoalUpdateRequest: {
+            name?: string;
+            targetAmount?: string;
+            /** Format: date */
+            targetDate?: string;
+            /** Format: uuid */
+            accountId?: string;
+            afterRank?: string;
+            clearAccount?: boolean;
+            clearTargetDate?: boolean;
         };
         UpdateAccountRequest: {
             name?: string;
@@ -833,6 +964,65 @@ export interface components {
             atRisk?: components["schemas"]["AtRiskView"];
             ladder?: components["schemas"]["RankView"][];
             history?: components["schemas"]["RankHistoryEntry"][];
+        };
+        PlanResponse: {
+            currency?: string;
+            payoffOrder?: string;
+            freePerMonth?: string;
+            income?: string;
+            expenses?: string;
+            /** Format: int32 */
+            months?: number;
+            reached?: string[];
+            reachedSteps?: components["schemas"]["PlanStepView"][];
+            route?: components["schemas"]["PlanSectionView"][];
+        };
+        PlanSectionView: {
+            kind?: string;
+            rank?: string;
+            afterRank?: string;
+            steps?: components["schemas"]["PlanStepView"][];
+            recovery?: boolean;
+        };
+        PlanStepView: {
+            id?: string;
+            kind?: string;
+            /** Format: int32 */
+            number?: number;
+            rank?: string;
+            action?: string;
+            /** Format: int32 */
+            partIndex?: number;
+            /** Format: int32 */
+            partCount?: number;
+            /** Format: uuid */
+            accountId?: string;
+            accountName?: string;
+            institutionName?: string;
+            current?: string;
+            target?: string;
+            /** Format: int32 */
+            percent?: number;
+            apr?: string;
+            lockedReason?: string;
+            hint?: string;
+            /** Format: uuid */
+            hintAccountId?: string;
+            status?: string;
+            recovery?: string;
+            /** Format: int32 */
+            daysLeft?: number;
+            recoveryRank?: string;
+            route?: string;
+            projection?: string;
+            /** Format: date */
+            projectedOn?: string;
+            /** Format: date */
+            targetDate?: string;
+            reachable?: boolean;
+            investedShareLastMonth?: string;
+            name?: string;
+            goalAfterRank?: string;
         };
         NetWorthAccount: {
             /** Format: uuid */
@@ -949,6 +1139,130 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    setPayoffOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayoffOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    setRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanRouteRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    moveGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     setTimeZone: {
         parameters: {
             query?: never;
@@ -1168,6 +1482,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    createGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalCreated"];
+                };
             };
             /** @description Client error */
             "4XX": {
@@ -1771,6 +2127,86 @@ export interface operations {
             };
         };
     };
+    deleteGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    updateGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     get: {
         parameters: {
             query?: never;
@@ -2029,6 +2465,44 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RanksResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PlanResponse"];
                 };
             };
             /** @description Client error */

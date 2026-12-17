@@ -3,6 +3,7 @@ import type { components } from "@/lib/api-schema";
 
 /** Every `error` code the API sends (ADR 0014), from the generated OpenAPI types. */
 export type ErrorCode = components["schemas"]["ApiProblem"]["error"];
+type ApiProblem = components["schemas"]["ApiProblem"];
 
 const GENERIC = "Something went wrong. Try again.";
 
@@ -43,4 +44,13 @@ export function messageFor(error: unknown): string {
     return errorMessages[error.code];
   }
   return GENERIC;
+}
+
+/** Field errors from a `validation_failed` problem, keyed by field name ("balance", "apr"...). */
+export function fieldErrors(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError) || error.code !== "validation_failed") {
+    return {};
+  }
+  const errors = (error.body as Partial<ApiProblem> | null)?.errors ?? [];
+  return Object.fromEntries(errors.map((e) => [e.field, e.message]));
 }

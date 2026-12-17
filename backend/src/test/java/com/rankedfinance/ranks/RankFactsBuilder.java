@@ -14,7 +14,7 @@ import java.util.UUID;
  * person at a rank (each is built on the one before, using the shipped numbers), then set only what
  * the test cares about.
  */
-final class RankFactsBuilder {
+public final class RankFactsBuilder {
     private boolean hasCountedAccount;
     private boolean hasEmergencyFundAccount;
     private BigDecimal emergencyFund = d("0.00");
@@ -37,29 +37,29 @@ final class RankFactsBuilder {
 
     private RankFactsBuilder() {}
 
-    static RankFactsBuilder aPersonWithNothing() {
+    public static RankFactsBuilder aPersonWithNothing() {
         return new RankFactsBuilder();
     }
 
-    static RankFactsBuilder anIronPerson() {
+    public static RankFactsBuilder anIronPerson() {
         return aPersonWithNothing().countedAccount(true);
     }
 
     /** Carries a balance on a 24% card, which is what keeps Silver out of reach. */
-    static RankFactsBuilder aBronzePerson() {
+    public static RankFactsBuilder aBronzePerson() {
         return anIronPerson().emergencyFund("1000.00").debt(DebtType.CARD, "500.00", "24.000");
     }
 
     /** The Bronze person with the card paid off. */
-    static RankFactsBuilder aSilverPerson() {
+    public static RankFactsBuilder aSilverPerson() {
         return aBronzePerson().noDebts();
     }
 
-    static RankFactsBuilder aGoldPerson() {
+    public static RankFactsBuilder aGoldPerson() {
         return aSilverPerson().spending("3000.00").emergencyFund("9000.00");
     }
 
-    static RankFactsBuilder aPlatinumPerson() {
+    public static RankFactsBuilder aPlatinumPerson() {
         return aGoldPerson().income("20000.00").invested("3000.00");
     }
 
@@ -68,25 +68,25 @@ final class RankFactsBuilder {
      * year) asks for 36,000.00 invested, Master (5) 180,000.00, Grandmaster (15) 540,000.00, and
      * Legend (25) 900,000.00.
      */
-    static RankFactsBuilder aDiamondPerson() {
+    public static RankFactsBuilder aDiamondPerson() {
         return aPlatinumPerson().spendingWithoutDebtPayments("3000.00").investedAssets("36000.00");
     }
 
-    static RankFactsBuilder aMasterPerson() {
+    public static RankFactsBuilder aMasterPerson() {
         return aDiamondPerson().investedAssets("180000.00");
     }
 
-    static RankFactsBuilder aGrandmasterPerson() {
+    public static RankFactsBuilder aGrandmasterPerson() {
         return aMasterPerson().investedAssets("540000.00");
     }
 
     /** The independence number is 900,000.00. */
-    static RankFactsBuilder aLegendPerson() {
+    public static RankFactsBuilder aLegendPerson() {
         return aGrandmasterPerson().investedAssets("900000.00");
     }
 
     /** A builder holding the same values as {@code facts}, to change one thing. */
-    static RankFactsBuilder from(RankFacts facts) {
+    public static RankFactsBuilder from(RankFacts facts) {
         RankFactsBuilder builder = new RankFactsBuilder();
         builder.hasCountedAccount = facts.hasCountedAccount();
         builder.hasEmergencyFundAccount = facts.hasEmergencyFundAccount();
@@ -106,86 +106,86 @@ final class RankFactsBuilder {
         return builder;
     }
 
-    RankFactsBuilder countedAccount(boolean has) {
+    public RankFactsBuilder countedAccount(boolean has) {
         this.hasCountedAccount = has;
         return this;
     }
 
     /** Marks an emergency fund account and sets what it holds. */
-    RankFactsBuilder emergencyFund(String amount) {
+    public RankFactsBuilder emergencyFund(String amount) {
         this.hasEmergencyFundAccount = true;
         this.emergencyFund = d(amount);
         return this;
     }
 
-    RankFactsBuilder emergencyFundAccount(boolean marked) {
+    public RankFactsBuilder emergencyFundAccount(boolean marked) {
         this.hasEmergencyFundAccount = marked;
         return this;
     }
 
-    RankFactsBuilder noDebts() {
+    public RankFactsBuilder noDebts() {
         debts.clear();
         return this;
     }
 
     /** A debt that counts as debt. */
-    RankFactsBuilder debt(DebtType type, String balance, String apr) {
+    public RankFactsBuilder debt(DebtType type, String balance, String apr) {
         return debt(type, balance, apr, true);
     }
 
     /** A debt with a known id, for tests that match today's debts to stored accounts. */
-    RankFactsBuilder debt(UUID id, DebtType type, String balance, String apr) {
+    public RankFactsBuilder debt(UUID id, DebtType type, String balance, String apr) {
         debts.add(new RankFacts.Debt(id, type, d(balance), d(apr), true));
         return this;
     }
 
-    RankFactsBuilder debtWithNoApr(DebtType type, String balance) {
+    public RankFactsBuilder debtWithNoApr(DebtType type, String balance) {
         return debt(type, balance, null, true);
     }
 
     /** A card balance that {@code CardDebt} says is not debt. */
-    RankFactsBuilder paidInFullCard(String balance, String apr) {
+    public RankFactsBuilder paidInFullCard(String balance, String apr) {
         return debt(DebtType.CARD, balance, apr, false);
     }
 
-    RankFactsBuilder debt(DebtType type, String balance, String apr, boolean isDebt) {
+    public RankFactsBuilder debt(DebtType type, String balance, String apr, boolean isDebt) {
         debts.add(
                 new RankFacts.Debt(
                         UUID.randomUUID(), type, d(balance), apr == null ? null : d(apr), isDebt));
         return this;
     }
 
-    RankFactsBuilder spending(String amount) {
+    public RankFactsBuilder spending(String amount) {
         this.monthlySpending = Optional.of(d(amount));
         return this;
     }
 
-    RankFactsBuilder noSpendingHistory() {
+    public RankFactsBuilder noSpendingHistory() {
         this.monthlySpending = Optional.empty();
         return this;
     }
 
-    RankFactsBuilder spendingWithoutDebtPayments(String amount) {
+    public RankFactsBuilder spendingWithoutDebtPayments(String amount) {
         this.monthlySpendingWithoutDebtPayments = Optional.of(d(amount));
         return this;
     }
 
-    RankFactsBuilder noSpendingWithoutDebtPayments() {
+    public RankFactsBuilder noSpendingWithoutDebtPayments() {
         this.monthlySpendingWithoutDebtPayments = Optional.empty();
         return this;
     }
 
     /** Sets Platinum's window income, keeping what was invested. */
-    RankFactsBuilder income(String amount) {
+    public RankFactsBuilder income(String amount) {
         return investing(amount, investing.map(w -> w.invested().toPlainString()).orElse("0.00"));
     }
 
     /** Sets what was invested in Platinum's window, keeping the income. */
-    RankFactsBuilder invested(String amount) {
+    public RankFactsBuilder invested(String amount) {
         return investing(investing.map(w -> w.income().toPlainString()).orElse("0.00"), amount);
     }
 
-    RankFactsBuilder investing(String income, String invested) {
+    public RankFactsBuilder investing(String income, String invested) {
         this.investing =
                 Optional.of(
                         new RankFacts.HabitWindow(
@@ -197,12 +197,12 @@ final class RankFactsBuilder {
     }
 
     /** Not enough history to fill Platinum's window. */
-    RankFactsBuilder noInvestingHistory() {
+    public RankFactsBuilder noInvestingHistory() {
         this.investing = Optional.empty();
         return this;
     }
 
-    RankFactsBuilder account(RankFacts.FactAccount account) {
+    public RankFactsBuilder account(RankFacts.FactAccount account) {
         accounts.add(account);
         return this;
     }
@@ -211,12 +211,12 @@ final class RankFactsBuilder {
      * A stale counted account with a random id: a linked account that stopped syncing. Legend reads
      * it when it is one of the kinds Legend always counts.
      */
-    RankFactsBuilder staleAccount(AccountKind kind, boolean emergencyFund) {
+    public RankFactsBuilder staleAccount(AccountKind kind, boolean emergencyFund) {
         return staleAccount(kind, emergencyFund, LegendAssets.isLiquid(kind));
     }
 
     /** A stale counted account, saying whether Legend reads it (a rental or its linked loan). */
-    RankFactsBuilder staleAccount(
+    public RankFactsBuilder staleAccount(
             AccountKind kind, boolean emergencyFund, boolean countsTowardLegend) {
         return account(
                 new RankFacts.FactAccount(
@@ -224,34 +224,34 @@ final class RankFactsBuilder {
     }
 
     /** A debt that counts, whose own account is stale. */
-    RankFactsBuilder staleDebt(DebtType type, String balance, String apr) {
+    public RankFactsBuilder staleDebt(DebtType type, String balance, String apr) {
         debt(type, balance, apr);
         return account(
                 new RankFacts.FactAccount(
                         debts.get(debts.size() - 1).id(), AccountKind.DEBT, false, false, true));
     }
 
-    RankFactsBuilder investedAssets(String amount) {
+    public RankFactsBuilder investedAssets(String amount) {
         this.investedAssets = d(amount);
         return this;
     }
 
-    RankFactsBuilder investedAssetsAverage(String amount) {
+    public RankFactsBuilder investedAssetsAverage(String amount) {
         this.investedAssetsAverage = d(amount);
         return this;
     }
 
-    RankFactsBuilder unchosenProperty(UUID propertyId) {
+    public RankFactsBuilder unchosenProperty(UUID propertyId) {
         this.unchosenPropertyId = propertyId;
         return this;
     }
 
-    RankFactsBuilder unlinkedRental(UUID rentalId) {
+    public RankFactsBuilder unlinkedRental(UUID rentalId) {
         this.unlinkedRentalId = rentalId;
         return this;
     }
 
-    RankFacts build() {
+    public RankFacts build() {
         return new RankFacts(
                 hasCountedAccount,
                 hasEmergencyFundAccount,

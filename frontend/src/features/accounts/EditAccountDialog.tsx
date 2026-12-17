@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
 import {
-  fieldErrors,
   useAccounts,
   useUpdateAccount,
   type Account,
@@ -17,7 +16,7 @@ import { cleanApr, REMINDERS } from "@/features/accounts/form";
 import { Modal } from "@/components/Modal";
 import { text } from "@/features/accounts/text";
 import { DEBT_TYPES } from "@/lib/account-kinds";
-import { messageFor } from "@/lib/errors";
+import { fieldErrors, messageFor } from "@/lib/errors";
 import { parseMoneyInput } from "@/lib/money";
 
 /** "apr" is the "Enter APR" badge: the interest rate on its own. */

@@ -13,9 +13,13 @@ import {
 import { text } from "@/features/accounts/text";
 import { TransactionList } from "@/features/accounts/TransactionList";
 import type { components } from "@/lib/api-schema";
+import { rankName, stepTitle } from "@/lib/plan-text";
+import { usePlan, type PlanStep } from "@/lib/plan";
+import { useRanks } from "@/lib/ranks";
 import { messageFor } from "@/lib/errors";
 import { formatDate, formatMoney } from "@/lib/money";
 import { relativeDay } from "@/lib/relative-date";
+import { PageTitle } from "@/components/PageTitle";
 
 type NetWorth = components["schemas"]["NetWorthResponse"];
 
@@ -147,6 +151,54 @@ function BalanceCard({
   );
 }
 
+/**
+ * Steps this account's money goes toward: emergency-fund steps and goals, never the debt steps.
+ * Livable steps name no account, so they never match.
+ */
+const fundingActions = ["save_emergency_fund", "goal"];
+
+/** "Funds: Gold · Emergency fund to $6,900 · step 1 of your plan" for each step it funds. */
+function FundsLines({ accountId }: { accountId: string }) {
+  const plan = usePlan();
+  const ranks = useRanks();
+  const t = text.detail;
+  const ladder = ranks.data?.ladder ?? [];
+  const context = {
+    currency: plan.data?.currency ?? "USD",
+    ladder,
+  };
+  const steps: PlanStep[] = [
+    ...(plan.data?.reachedSteps ?? []),
+    ...(plan.data?.route ?? []).flatMap((section) => section.steps ?? []),
+  ].filter(
+    (step) =>
+      step.accountId === accountId &&
+      fundingActions.includes(step.action ?? ""),
+  );
+  if (steps.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      {steps.map((step) => {
+        const isGoal = step.action === "goal";
+        const parts = [
+          !isGoal && rankName(step.rank, ladder),
+          stepTitle(step, context),
+          !isGoal && (step.number ?? 0) > 0 && t.fundsStep(step.number ?? 0),
+        ].filter((part): part is string => Boolean(part));
+        return (
+          <Link
+            key={step.id}
+            to="/plan"
+            className="w-fit rounded text-sm font-medium text-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {t.funds(parts)}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
 /** The search box's text, passed on once typing has paused for 300 ms. */
 function useDebounced(value: string) {
   const [debounced, setDebounced] = useState(value);
@@ -218,7 +270,7 @@ export function AccountDetailPage() {
             size="lg"
           />
           <div className="min-w-0">
-            <h1 className="text-[28px] leading-tight font-semibold">{title}</h1>
+            <PageTitle>{title}</PageTitle>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <span className={`${badge} ${statusStyle[accountStatus]}`}>
                 {t.status[accountStatus]}
@@ -266,7 +318,10 @@ export function AccountDetailPage() {
           />
         </div>
         <div className="order-1 min-[1100px]:order-2">
-          <BalanceCard account={data} netWorth={netWorth.data} />
+          <div className="flex flex-col gap-4">
+            <BalanceCard account={data} netWorth={netWorth.data} />
+            <FundsLines accountId={id} />
+          </div>
         </div>
       </div>
     </div>

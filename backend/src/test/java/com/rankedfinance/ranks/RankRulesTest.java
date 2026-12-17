@@ -38,7 +38,7 @@ class RankRulesTest {
 
     @Test
     void multiplesMustRiseFromDiamondToLegend() {
-        // Shipped: 1, 5, 15, 25. Master at 1 equals Diamond; Master at 20 passes Grandmaster.
+        // Shipped: 1, 3, 10, 25. Master at 1 equals Diamond; Master at 20 passes Grandmaster.
         assertThatThrownBy(() -> TestRankRules.withSpendingMultiple(Rank.MASTER, 1))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The rank definitions are incomplete.");
@@ -51,8 +51,8 @@ class RankRulesTest {
     void theShippedMultiplesLoad() {
         RankRules shipped = TestRankRules.shipped();
         assertThat(shipped.spendingMultiple(Rank.DIAMOND)).isEqualTo(1);
-        assertThat(shipped.spendingMultiple(Rank.MASTER)).isEqualTo(5);
-        assertThat(shipped.spendingMultiple(Rank.GRANDMASTER)).isEqualTo(15);
+        assertThat(shipped.spendingMultiple(Rank.MASTER)).isEqualTo(3);
+        assertThat(shipped.spendingMultiple(Rank.GRANDMASTER)).isEqualTo(10);
         assertThat(shipped.spendingMultiple(Rank.LEGEND)).isEqualTo(25);
     }
 

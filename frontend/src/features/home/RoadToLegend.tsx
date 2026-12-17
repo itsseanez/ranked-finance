@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { FixLinks } from "@/components/FixLinks";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/home/text";
+import { usePlan } from "@/lib/plan";
 import {
   nextRank,
   percentTo,
@@ -59,6 +60,17 @@ export function RoadToLegend({ view }: { view: RanksView }) {
   const after =
     riskRank || !target ? undefined : ladder[ladder.indexOf(target) + 1];
   const percent = percentTo(view);
+  // The link shows only when the rank you're working toward holds step 1 of the route.
+  const plan = usePlan();
+  const stepOne =
+    !riskRank &&
+    target != null &&
+    plan.data?.route?.some(
+      (section) =>
+        section.kind === "rank" &&
+        section.rank === target.key &&
+        section.steps?.some((step) => step.number === 1),
+    );
 
   const headline =
     risk && riskRank
@@ -212,6 +224,15 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 </div>
               )}
               {detail && <p className="mt-2 text-sm text-ink/70">{detail}</p>}
+              {stepOne && (
+                <Link
+                  to="/plan"
+                  className={`mt-2 inline-flex items-center text-sm font-semibold text-accent hover:text-accent-dark ${focus}`}
+                >
+                  {text.ranks.stepOne}
+                  <ChevronRight className="size-4" aria-hidden />
+                </Link>
+              )}
             </>
           ) : (
             <p className="text-[15px] font-semibold">{text.ranks.topRank}</p>

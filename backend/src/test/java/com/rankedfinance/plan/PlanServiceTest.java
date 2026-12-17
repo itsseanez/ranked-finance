@@ -1,0 +1,322 @@
+package com.rankedfinance.plan;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rankedfinance.FixedClock;
+import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NewManualAccount;
+import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.categories.CategoryRepository;
+import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.ranks.Rank;
+import com.rankedfinance.ranks.RankRepository;
+import com.rankedfinance.ranks.RankService;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+// Against real Postgres: the plan reads accounts, goals, rank facts, and monthly totals together.
+@SpringBootTest
+@Import({TestcontainersConfiguration.class, FixedClock.class})
+class PlanServiceTest {
+
+    @Autowired PlanService service;
+    @Autowired RankService rankService;
+    @Autowired PlanRepository plan;
+    @Autowired JdbcClient jdbc;
+    @Autowired UserRepository users;
+    @Autowired AccountRepository accounts;
+    @Autowired CategoryRepository categories;
+    @Autowired MonthlyTotalsRepository monthlyTotals;
+    @Autowired RankRepository ranks;
+    @Autowired Clock clock;
+
+    UUID ownerId;
+    UUID checking;
+
+    @BeforeEach
+    void setUp() {
+        ownerId = TestOwner.create(users);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(clock.withZone(users.timeZone(ownerId)));
+    }
+
+    /**
+     * Held Silver: a 1,500.00 emergency fund, no debt, and three months of 3,000.00 pay and
+     * 2,000.00 spending. Gold asks for 6,000.00 (three months of spending), and 1,000.00 a month is
+     * free for the plan.
+     */
+    private void silverPerson(int monthsOfHistory) {
+        checking = account("Checking", AccountKind.CASH, "500.00");
+        UUID fund = account("Fund", AccountKind.CASH, "1500.00");
+        jdbc.sql("update accounts set emergency_fund = true where id = :id")
+                .param("id", fund)
+                .update();
+        YearMonth thisMonth = YearMonth.from(today());
+        Set<YearMonth> months = new HashSet<>();
+        for (int i = 1; i <= monthsOfHistory; i++) {
+            YearMonth month = thisMonth.minusMonths(i);
+            add(checking, month.atDay(1), "3000.00", "income.paycheck");
+            add(checking, month.atDay(2), "-2000.00", "food.groceries");
+            months.add(month);
+        }
+        monthlyTotals.recompute(ownerId, months);
+        ranks.saveState(ownerId, Optional.of(Rank.SILVER), today().minusDays(30));
+    }
+
+    private UUID account(String name, AccountKind kind, String balance) {
+        UUID id =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                name, null, null, kind, "USD", null, null, UpdateReminder.MONTHLY));
+        accounts.upsertSnapshot(ownerId, id, today(), new BigDecimal(balance));
+        return id;
+    }
+
+    private void add(UUID accountId, LocalDate date, String amount, String category) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                          date, amount, currency, pending, description, category_id)
+                        values (:id, :u, :a, :p, :date, :amount, 'USD', false, 'x', :c)
+                        """)
+                .param("id", id)
+                .param("u", ownerId)
+                .param("a", accountId)
+                .param("p", id.toString())
+                .param("date", date)
+                .param("amount", new BigDecimal(amount))
+                .param("c", categories.findByKey(category).orElseThrow().id())
+                .update();
+    }
+
+    private static List<PlanStepView> routeSteps(PlanResponse response) {
+        return response.route().stream().flatMap(s -> s.steps().stream()).toList();
+    }
+
+    private static PlanStepView step(PlanResponse response, String id) {
+        return routeSteps(response).stream()
+                .filter(s -> s.id().equals(id))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    void aSilverPersonsPlanStartsAtGold() {
+        silverPerson(3);
+
+        PlanResponse response = service.plan(ownerId);
+
+        assertThat(response.currency()).isEqualTo("USD");
+        assertThat(response.payoffOrder()).isEqualTo("highest_apr");
+        assertThat(response.freePerMonth()).isEqualTo("1000.00");
+        assertThat(response.income()).isEqualTo("3000.00");
+        assertThat(response.expenses()).isEqualTo("2000.00");
+        assertThat(response.months()).isEqualTo(3);
+        assertThat(response.reached()).containsExactly("iron", "bronze", "silver");
+        assertThat(response.reachedSteps()).allMatch(s -> s.status().equals("done"));
+
+        PlanSectionView first = response.route().getFirst();
+        assertThat(first.kind()).isEqualTo("rank");
+        assertThat(first.rank()).isEqualTo("gold");
+        PlanStepView gold = first.steps().getFirst();
+        assertThat(gold.id()).isEqualTo("gold:save_emergency_fund");
+        assertThat(gold.kind()).isEqualTo("rank");
+        assertThat(gold.number()).isEqualTo(1);
+        assertThat(gold.status()).isEqualTo("now");
+        assertThat(gold.current()).isEqualTo("1500.00");
+        assertThat(gold.target()).isEqualTo("6000.00");
+        assertThat(gold.percent()).isEqualTo(25);
+        // 4,500.00 to go at 1,000.00 a month: done in the fifth month.
+        assertThat(gold.projection()).isEqualTo("projected");
+        assertThat(gold.projectedOn()).isEqualTo(today().plusMonths(5));
+        assertThat(gold.reachable()).isTrue();
+
+        PlanStepView invest = step(response, "platinum:invest_share");
+        assertThat(invest.investedShareLastMonth()).isEqualTo("0.0000");
+        assertThat(invest.percent()).isNull();
+    }
+
+    @Test
+    void goalBalanceComesFromItsAccount() {
+        silverPerson(3);
+        UUID savings = account("Savings", AccountKind.CASH, "800.00");
+        UUID goal =
+                plan.insertGoal(
+                        ownerId, "Trip", new BigDecimal("2000.00"), null, savings, Rank.SILVER);
+
+        PlanStepView view = step(service.plan(ownerId), goal.toString());
+
+        assertThat(view.kind()).isEqualTo("goal");
+        assertThat(view.name()).isEqualTo("Trip");
+        assertThat(view.accountId()).isEqualTo(savings);
+        assertThat(view.accountName()).isEqualTo("Savings");
+        assertThat(view.current()).isEqualTo("800.00");
+        assertThat(view.target()).isEqualTo("2000.00");
+        assertThat(view.percent()).isEqualTo(40);
+        assertThat(view.status()).isEqualTo("now");
+    }
+
+    // Goals in reached ranks' gaps merge into the first gap; each says which gap it's stored in, so
+    // the page can move it there.
+    @Test
+    void goalsSayWhichGapTheyAreStoredIn() {
+        silverPerson(3);
+        UUID before = plan.insertGoal(ownerId, "Bike", new BigDecimal("500.00"), null, null, null);
+        UUID afterSilver =
+                plan.insertGoal(ownerId, "Trip", new BigDecimal("900.00"), null, null, Rank.SILVER);
+
+        PlanResponse response = service.plan(ownerId);
+
+        assertThat(step(response, before.toString()).goalAfterRank()).isNull();
+        assertThat(step(response, afterSilver.toString()).goalAfterRank()).isEqualTo("silver");
+        assertThat(
+                        response.route().stream()
+                                .flatMap(s -> s.steps().stream())
+                                .filter(s -> s.kind().equals("rank"))
+                                .map(PlanStepView::goalAfterRank))
+                .containsOnlyNulls();
+    }
+
+    @Test
+    void aClosedLinkedAccountCountsZero() {
+        silverPerson(3);
+        UUID savings = account("Savings", AccountKind.CASH, "800.00");
+        UUID goal =
+                plan.insertGoal(
+                        ownerId, "Trip", new BigDecimal("2000.00"), null, savings, Rank.SILVER);
+        UUID unlinked =
+                plan.insertGoal(ownerId, "Bike", new BigDecimal("500.00"), null, null, Rank.SILVER);
+        accounts.setClosedOn(ownerId, savings, today().minusDays(3));
+
+        PlanResponse response = service.plan(ownerId);
+
+        PlanStepView closed = step(response, goal.toString());
+        assertThat(closed.current()).isEqualTo("0.00");
+        assertThat(closed.percent()).isZero();
+        assertThat(closed.status()).isEqualTo("now");
+        // 2,000.00 at 1,000.00 a month, from nothing.
+        assertThat(closed.projectedOn()).isEqualTo(today().plusMonths(2));
+        PlanStepView bike = step(response, unlinked.toString());
+        assertThat(bike.current()).isNull();
+        assertThat(bike.percent()).isNull();
+        assertThat(bike.status()).isEqualTo("not_started");
+    }
+
+    // Net worth and ranks leave an account in another currency out until rates arrive (M8), and
+    // never count it 1:1: neither does a goal.
+    @Test
+    void aGoalInTheOtherCurrencyCountsZero() {
+        silverPerson(3);
+        UUID cad =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Loonies",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "CAD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+        accounts.upsertSnapshot(ownerId, cad, today(), new BigDecimal("800.00"));
+        UUID goal =
+                plan.insertGoal(ownerId, "Trip", new BigDecimal("2000.00"), null, cad, Rank.SILVER);
+
+        PlanStepView view = step(service.plan(ownerId), goal.toString());
+
+        assertThat(view.current()).isEqualTo("0.00");
+        assertThat(view.percent()).isZero();
+        assertThat(view.projectedOn()).isEqualTo(today().plusMonths(2));
+    }
+
+    @Test
+    void unreachableGoalIsFlagged() {
+        silverPerson(3);
+        UUID soon =
+                plan.insertGoal(
+                        ownerId,
+                        "Car",
+                        new BigDecimal("50000.00"),
+                        today().plusMonths(3),
+                        null,
+                        Rank.GOLD);
+        UUID later =
+                plan.insertGoal(
+                        ownerId,
+                        "Couch",
+                        new BigDecimal("100.00"),
+                        today().plusYears(30),
+                        null,
+                        Rank.GOLD);
+
+        PlanResponse response = service.plan(ownerId);
+
+        PlanStepView car = step(response, soon.toString());
+        assertThat(car.targetDate()).isEqualTo(today().plusMonths(3));
+        assertThat(car.projectedOn()).isAfter(car.targetDate());
+        assertThat(car.reachable()).isFalse();
+        assertThat(step(response, later.toString()).reachable()).isTrue();
+    }
+
+    @Test
+    void stepNumbersRunAlongTheRoute() {
+        silverPerson(3);
+        UUID goal =
+                plan.insertGoal(ownerId, "Trip", new BigDecimal("300.00"), null, null, Rank.SILVER);
+
+        List<PlanStepView> steps = routeSteps(service.plan(ownerId));
+
+        assertThat(steps.get(0).id()).isEqualTo(goal.toString());
+        assertThat(steps.get(0).number()).isEqualTo(1);
+        assertThat(steps.get(0).status()).isEqualTo("not_started");
+        assertThat(steps.get(1).id()).isEqualTo("gold:save_emergency_fund");
+        assertThat(steps.get(1).number()).isEqualTo(2);
+        assertThat(steps.get(1).status()).isEqualTo("next");
+        assertThat(steps.get(2).id()).isEqualTo("platinum:invest_share");
+        assertThat(steps.get(2).number()).isEqualTo(3);
+        assertThat(steps.get(2).status()).isEqualTo("later");
+        for (int i = 0; i < steps.size(); i++) {
+            assertThat(steps.get(i).number()).isEqualTo(i + 1);
+        }
+    }
+
+    @Test
+    void datesAreEmptyWithoutTwoMonthsOfHistory() {
+        silverPerson(1);
+
+        assertThat(service.dates(ownerId, rankService.today(ownerId))).isEmpty();
+        PlanResponse response = service.plan(ownerId);
+        assertThat(response.freePerMonth()).isNull();
+        assertThat(response.months()).isNull();
+        assertThat(step(response, "gold:save_emergency_fund").projection()).isEqualTo("unknown");
+    }
+}
