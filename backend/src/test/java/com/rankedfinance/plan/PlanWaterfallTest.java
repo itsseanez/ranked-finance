@@ -92,17 +92,6 @@ class PlanWaterfallTest {
                 "silver:enter_apr:" + name, Rank.SILVER, "enter_apr", "500.00", "0.00", null, null);
     }
 
-    private static PlanStep investShare() {
-        return step(
-                "platinum:invest_share",
-                Rank.PLATINUM,
-                "invest_share",
-                "0.00",
-                "750.00",
-                null,
-                null);
-    }
-
     private static PlanStep livable(Rank rank, String current, String target) {
         return step(
                 rank.key() + ":reach_livable", rank, "reach_livable", current, target, null, null);
@@ -150,9 +139,7 @@ class PlanWaterfallTest {
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
-                false,
-                d("0.07"),
-                d("0.15"));
+                d("0.07"));
     }
 
     private static WaterfallResult run(
@@ -282,9 +269,7 @@ class PlanWaterfallTest {
                         d("50000.00"),
                         BigDecimal.ZERO,
                         d("500.00"),
-                        false,
-                        d("0.07"),
-                        d("0.15"));
+                        d("0.07"));
 
         var result =
                 run(
@@ -321,9 +306,7 @@ class PlanWaterfallTest {
                         BigDecimal.ZERO,
                         BigDecimal.ZERO,
                         BigDecimal.ZERO,
-                        false,
-                        d("0.07"),
-                        d("0.15"));
+                        d("0.07"));
 
         var result = run(layout(section(Rank.GOLD, gold)), metThrough(Rank.SILVER), in);
 
@@ -363,79 +346,41 @@ class PlanWaterfallTest {
     }
 
     @Test
-    void investingIsDoneTheMonthItsTurnComes() {
-        // The fund is 2,500 short at 1,000 a month: done in month 3 with 500 left over. Investing
-        // is done that same month, the 500 goes on to the goal, and from month 4 on 15% of 5,000
-        // (750) is held back, leaving 250 a month.
-        PlanStep platinumFund = fund(Rank.PLATINUM, "0.00", "2500.00");
-        PlanStep invest = investShare();
-        PlanStep car = goal(UUID.randomUUID().toString(), "1500.00");
+    void withPlatinumReachedNothingIsHeldBack() {
+        // Platinum has no investing rule: all 1,000 a month goes to the goal.
+        PlanStep car = goal(UUID.randomUUID().toString(), "500.00");
+
+        var result =
+                run(layout(gap(Rank.PLATINUM, car)), metThrough(Rank.PLATINUM), free("1000.00"));
+
+        assertThat(result.steps().get(car.id()))
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 1));
+    }
+
+    @Test
+    void nothingIsReservedAfterPlatinum() {
+        // A 3,000 loan at 0% takes months 1 to 3 at 1,000 a month; then all 1,000 a month goes to
+        // Diamond's 5,000 (no growth): month 8.
+        PlanStep loan = debt(Rank.PLATINUM, "auto", "3000.00", "0.000");
+        PlanStep diamond = livable(Rank.DIAMOND, "0.00", "5000.00");
+        WaterfallInputs in =
+                new WaterfallInputs(
+                        free("1000.00", "5000.00").free(),
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO);
 
         var result =
                 run(
-                        layout(
-                                section(Rank.PLATINUM, platinumFund, invest),
-                                gap(Rank.PLATINUM, car)),
+                        layout(section(Rank.PLATINUM, loan), section(Rank.DIAMOND, diamond)),
                         metThrough(Rank.GOLD),
-                        free("1000.00", "5000.00"));
+                        in);
 
-        assertThat(result.steps().get(platinumFund.id()).months()).isEqualTo(3);
-        assertThat(result.steps().get(invest.id()))
+        assertThat(result.steps().get(loan.id()))
                 .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 3));
-        // 500 in month 3, then 250 a month: 1,500 in month 7.
-        assertThat(result.steps().get(car.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 7));
-        assertThat(result.ranks().get(Rank.PLATINUM))
-                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(3)));
-    }
-
-    private static WaterfallInputs metLastMonth() {
-        return new WaterfallInputs(
-                free("1000.00", "5000.00").free(),
-                BigDecimal.ZERO,
-                BigDecimal.ZERO,
-                BigDecimal.ZERO,
-                true,
-                d("0.07"),
-                d("0.15"));
-    }
-
-    @Test
-    void aDoneInvestingStepHoldsBackTheShareFromMonthOne() {
-        // PlanSteps marks the investing step done when the share is already met.
-        PlanStep invest =
-                step(
-                        "platinum:invest_share",
-                        Rank.PLATINUM,
-                        "invest_share",
-                        "800.00",
-                        "750.00",
-                        null,
-                        null);
-        PlanStep car = goal(UUID.randomUUID().toString(), "500.00");
-
-        var result =
-                run(
-                        layout(section(Rank.PLATINUM, invest), gap(Rank.PLATINUM, car)),
-                        metThrough(Rank.GOLD),
-                        metLastMonth());
-
-        assertThat(result.steps().get(invest.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.REACHED, null));
-        // 1,000 free less 15% of 5,000: 250 a month from month 1.
-        assertThat(result.steps().get(car.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 2));
-    }
-
-    @Test
-    void withPlatinumReachedTheShareIsStillHeldBack() {
-        PlanStep car = goal(UUID.randomUUID().toString(), "500.00");
-
-        var result =
-                run(layout(gap(Rank.PLATINUM, car)), metThrough(Rank.PLATINUM), metLastMonth());
-
-        assertThat(result.steps().get(car.id()))
-                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 2));
+        assertThat(result.steps().get(diamond.id()))
+                .isEqualTo(new StepDate(ProjectionOutcome.PROJECTED, 8));
     }
 
     @Test
@@ -447,9 +392,7 @@ class PlanWaterfallTest {
                         d("100000.00"),
                         BigDecimal.ZERO,
                         BigDecimal.ZERO,
-                        true,
-                        d("0.07"),
-                        d("0.15"));
+                        d("0.07"));
 
         var result = run(layout(section(Rank.DIAMOND, diamond)), metThrough(Rank.PLATINUM), in);
 
@@ -471,9 +414,7 @@ class PlanWaterfallTest {
                         BigDecimal.ZERO,
                         d("5000.00"),
                         d("200.00"),
-                        false,
-                        BigDecimal.ZERO,
-                        d("0.15"));
+                        BigDecimal.ZERO);
 
         var result = run(layout(section(Rank.DIAMOND, diamond)), metThrough(Rank.PLATINUM), in);
 
@@ -493,9 +434,7 @@ class PlanWaterfallTest {
                         BigDecimal.ZERO,
                         BigDecimal.ZERO,
                         BigDecimal.ZERO,
-                        false,
-                        BigDecimal.ZERO,
-                        d("0.15"));
+                        BigDecimal.ZERO);
 
         var result =
                 run(

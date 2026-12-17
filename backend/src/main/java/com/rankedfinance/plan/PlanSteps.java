@@ -9,7 +9,6 @@ import com.rankedfinance.ranks.RankBuffer;
 import com.rankedfinance.ranks.RankEvaluator;
 import com.rankedfinance.ranks.RankFacts;
 import com.rankedfinance.ranks.RankFacts.Debt;
-import com.rankedfinance.ranks.RankFacts.HabitWindow;
 import com.rankedfinance.ranks.RankResult.Status;
 import com.rankedfinance.ranks.RankRules;
 import com.rankedfinance.ranks.RankToday;
@@ -214,7 +213,7 @@ public final class PlanSteps {
 
     /**
      * One step per debt in the way of Platinum, in payoff order, leaving out those Silver already
-     * asks to pay off; then each covered low-rate loan, done; then the investing step.
+     * asks to pay off; then each covered low-rate loan, done.
      */
     private static List<PlanStep> platinum(Inputs in) {
         RankFacts facts = in.facts();
@@ -258,7 +257,6 @@ public final class PlanSteps {
                 .filter(debt -> !inTheWayIds.contains(debt.id()))
                 .sorted(in.payoffOrder())
                 .forEach(debt -> steps.add(debtStep(Rank.PLATINUM, "covered", debt, true, null)));
-        steps.add(investShare(in));
         return steps;
     }
 
@@ -289,48 +287,6 @@ public final class PlanSteps {
                 null,
                 null,
                 LoanRoute.BUILD_COVER.key(),
-                null);
-    }
-
-    /** Invest the share of income Platinum asks for, over its window. */
-    private static PlanStep investShare(Inputs in) {
-        Optional<HabitWindow> window = in.facts().investing();
-        RankRules rules = in.rules();
-        BigDecimal current = null;
-        BigDecimal target = null;
-        String lockedReason = RankEvaluator.NEEDS_INVESTING_HISTORY;
-        boolean done = false;
-        if (window.isPresent()) {
-            BigDecimal income = window.get().income();
-            BigDecimal invested = window.get().invested();
-            current = cents(invested);
-            // Rounded up to the first whole cent that passes, as the Ranks page shows it.
-            target =
-                    rules.investedShare()
-                            .multiply(income)
-                            .max(BigDecimal.ZERO)
-                            .setScale(2, RoundingMode.CEILING);
-            lockedReason = income.signum() > 0 ? null : RankEvaluator.NEEDS_INCOME;
-            done = RankEvaluator.investedEnough(income, invested, rules);
-        }
-        return new PlanStep(
-                id(Rank.PLATINUM, "invest_share", null),
-                Rank.PLATINUM,
-                "invest_share",
-                0,
-                0,
-                null,
-                current,
-                target,
-                null,
-                lockedReason,
-                null,
-                null,
-                done,
-                null,
-                null,
-                null,
-                null,
                 null);
     }
 

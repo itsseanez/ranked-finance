@@ -23,8 +23,6 @@ import java.util.UUID;
  * @param projectedOn set only for {@code projected}
  * @param targetDate a goal's target date, or null
  * @param reachable false when the projected date is after the target date, or at no pace
- * @param investedShareLastMonth for {@code invest_share}, money invested over income in Platinum's
- *     last window, to four places (rounded down); null otherwise or with no income
  * @param name a goal's name; null for a rank step
  * @param goalAfterRank the gap a goal is stored in, as a rank key (null = before every rank); it
  *     can differ from its section's {@code afterRank}, since reached ranks' gaps merge into the
@@ -57,6 +55,5 @@ public record PlanStepView(
         LocalDate projectedOn,
         LocalDate targetDate,
         boolean reachable,
-        String investedShareLastMonth,
         String name,
         String goalAfterRank) {}

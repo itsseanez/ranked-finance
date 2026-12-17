@@ -12,7 +12,6 @@ import com.rankedfinance.ranks.Outcome;
 import com.rankedfinance.ranks.Projection;
 import com.rankedfinance.ranks.Rank;
 import com.rankedfinance.ranks.RankDefinitions;
-import com.rankedfinance.ranks.RankEvaluator;
 import com.rankedfinance.ranks.RankRules;
 import com.rankedfinance.ranks.RankService;
 import com.rankedfinance.ranks.RankToday;
@@ -171,7 +170,6 @@ public class PlanService {
                         plan.layout(),
                         plan.dates(),
                         plan.accounts(),
-                        today.facts().investing(),
                         today.today()));
     }
 
@@ -225,21 +223,13 @@ public class PlanService {
         RankToday.Flows flows = today.flows();
         Map<Rank, Outcome> outcomes = new EnumMap<>(Rank.class);
         today.result().statuses().forEach((rank, status) -> outcomes.put(rank, status.outcome()));
-        // The same rule over the same window as the investing step's "done", so they agree.
-        boolean investingMet =
-                today.facts()
-                        .investing()
-                        .map(w -> RankEvaluator.investedEnough(w.income(), w.invested(), rules))
-                        .orElse(false);
         WaterfallInputs inputs =
                 new WaterfallInputs(
                         free,
                         flows.growingAssets(),
                         today.facts().investedAssets().subtract(flows.growingAssets()),
                         flows.monthlyContributions(),
-                        investingMet,
-                        rules.annualGrowth(),
-                        rules.investedShare());
+                        rules.annualGrowth());
         WaterfallResult dates = PlanWaterfall.run(layout, outcomes, inputs, today.today());
         return new Computed(today, order, free, layout, dates, byId);
     }

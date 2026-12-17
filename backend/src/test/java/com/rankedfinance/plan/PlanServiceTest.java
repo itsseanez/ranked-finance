@@ -159,9 +159,7 @@ class PlanServiceTest {
         assertThat(gold.projectedOn()).isEqualTo(today().plusMonths(5));
         assertThat(gold.reachable()).isTrue();
 
-        PlanStepView invest = step(response, "platinum:invest_share");
-        assertThat(invest.investedShareLastMonth()).isEqualTo("0.0000");
-        assertThat(invest.percent()).isNull();
+        assertThat(routeSteps(response)).noneMatch(s -> s.action().equals("invest_share"));
     }
 
     @Test
@@ -301,7 +299,7 @@ class PlanServiceTest {
         assertThat(steps.get(1).id()).isEqualTo("gold:save_emergency_fund");
         assertThat(steps.get(1).number()).isEqualTo(2);
         assertThat(steps.get(1).status()).isEqualTo("next");
-        assertThat(steps.get(2).id()).isEqualTo("platinum:invest_share");
+        assertThat(steps.get(2).id()).isEqualTo("diamond:reach_livable");
         assertThat(steps.get(2).number()).isEqualTo(3);
         assertThat(steps.get(2).status()).isEqualTo("later");
         for (int i = 0; i < steps.size(); i++) {

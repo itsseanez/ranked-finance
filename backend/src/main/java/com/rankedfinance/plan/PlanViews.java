@@ -6,7 +6,6 @@ import com.rankedfinance.plan.PlanSection.RankSection;
 import com.rankedfinance.plan.WaterfallResult.StepDate;
 import com.rankedfinance.ranks.ProjectionOutcome;
 import com.rankedfinance.ranks.Rank;
-import com.rankedfinance.ranks.RankFacts.HabitWindow;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -37,7 +36,6 @@ final class PlanViews {
             PlanLayout layout,
             WaterfallResult dates,
             Map<UUID, Account> accounts,
-            Optional<HabitWindow> investing,
             LocalDate today) {}
 
     static PlanResponse response(Inputs in) {
@@ -155,7 +153,6 @@ final class PlanViews {
                 projectedOn,
                 targetDate,
                 reachable,
-                step.action().equals("invest_share") ? investedShare(in.investing()) : null,
                 goal == null ? null : goal.name(),
                 goal == null ? null : key(goal.afterRank()));
     }
@@ -179,19 +176,6 @@ final class PlanViews {
                 .max(BigDecimal.ZERO)
                 .min(HUNDRED)
                 .intValueExact();
-    }
-
-    /** Invested over income in the last window, rounded down so it never overstates. */
-    private static String investedShare(Optional<HabitWindow> investing) {
-        return investing
-                .filter(w -> w.income().signum() > 0)
-                .map(
-                        w ->
-                                w.invested()
-                                        .divide(w.income(), 4, RoundingMode.DOWN)
-                                        .max(BigDecimal.ZERO.setScale(4))
-                                        .toPlainString())
-                .orElse(null);
     }
 
     private static String money(BigDecimal amount) {

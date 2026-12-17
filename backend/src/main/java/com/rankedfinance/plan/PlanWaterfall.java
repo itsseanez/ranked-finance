@@ -26,10 +26,10 @@ import java.util.Set;
  * Dates the plan by simulating months of free money flowing down the route. Pure: data and the date
  * go in, a result comes out. The dates are estimates for display only and never change a rank.
  *
- * <p>Month 0 is now: no money flows, but a step that needs none (an investing share already met
- * last month, a fund already full) finishes then. From month 1 on, each month's free money goes to
- * the current step; whatever is left when it finishes moves on to the next step in the same month.
- * The rules are in docs/design.md, "The waterfall's assumptions".
+ * <p>Month 0 is now: no money flows, but a step that needs none (a fund already full) finishes
+ * then. From month 1 on, each month's free money goes to the current step; whatever is left when it
+ * finishes moves on to the next step in the same month. The rules are in docs/design.md, "The
+ * waterfall's assumptions".
  */
 public final class PlanWaterfall {
 
@@ -55,18 +55,14 @@ public final class PlanWaterfall {
      * @param otherLivable the rest of what Diamond to Legend count (cash, rental equity), which
      *     doesn't grow
      * @param monthlyContributions entered payroll contributions, added to growing every month
-     * @param investingMetLastMonth whether last month already invested the share Platinum asks for
      * @param annualGrowth the stored after-inflation growth rate, such as 0.07
-     * @param investedShare the share of income Platinum asks to invest, such as 0.15
      */
     public record WaterfallInputs(
             Optional<FreeMoney> free,
             BigDecimal growingAssets,
             BigDecimal otherLivable,
             BigDecimal monthlyContributions,
-            boolean investingMetLastMonth,
-            BigDecimal annualGrowth,
-            BigDecimal investedShare) {}
+            BigDecimal annualGrowth) {}
 
     /**
      * Dates every step in {@code layout}'s route and every rank.
@@ -112,18 +108,7 @@ public final class PlanWaterfall {
     private static Map<String, StepDate> simulate(
             List<PlanStep> steps, WaterfallInputs in, FreeMoney freeMoney) {
         Sim sim = new Sim(in);
-        // A done investing step means the share is already being invested: hold it back too.
-        if (steps.stream().anyMatch(s -> s.done() && s.action().equals("invest_share"))) {
-            sim.investingDone = true;
-        }
         BigDecimal free = freeMoney.free();
-        // The investing share comes out of free money; it can't be more than there is.
-        BigDecimal reserve =
-                in.investedShare()
-                        .multiply(freeMoney.income())
-                        .setScale(2, RoundingMode.HALF_UP)
-                        .min(free.max(BigDecimal.ZERO))
-                        .max(BigDecimal.ZERO);
         BigDecimal growth = BigDecimal.ONE.add(monthlyRate(in.annualGrowth()));
         // Spending more than you bring in: nothing moves after today.
         int lastMonth = free.signum() < 0 ? 0 : MAX_MONTHS;
@@ -133,13 +118,11 @@ public final class PlanWaterfall {
         for (int month = 0; month <= lastMonth && next < steps.size(); month++) {
             BigDecimal money = BigDecimal.ZERO;
             if (month > 0) {
-                BigDecimal reserved = sim.investingDone ? reserve : BigDecimal.ZERO;
-                money = free.subtract(reserved).max(BigDecimal.ZERO);
+                money = free.max(BigDecimal.ZERO);
                 sim.growing =
                         sim.growing
                                 .multiply(growth, MathContext.DECIMAL64)
-                                .add(in.monthlyContributions())
-                                .add(reserved);
+                                .add(in.monthlyContributions());
             }
             while (next < steps.size()) {
                 PlanStep step = steps.get(next);
@@ -190,14 +173,10 @@ public final class PlanWaterfall {
         private final Map<String, BigDecimal> amounts = new HashMap<>();
 
         private BigDecimal growing;
-        private boolean investingDone;
 
         Sim(WaterfallInputs in) {
             this.in = in;
             this.growing = in.growingAssets();
-            // Already investing the share (last month met it, or Platinum is reached): it is held
-            // back from month 1.
-            this.investingDone = in.investingMetLastMonth();
         }
 
         /**
@@ -207,7 +186,6 @@ public final class PlanWaterfall {
         Optional<BigDecimal> advance(PlanStep step, int month, BigDecimal money) {
             return switch (step.action()) {
                 case "pay_off_debt" -> payDebt(step, month, money);
-                case "invest_share" -> invest(month, money);
                 case "reach_livable" -> reachLivable(step, money);
                 default ->
                         FUND.contains(step.action())
@@ -237,15 +215,6 @@ public final class PlanWaterfall {
             balance = balance.subtract(payment);
             amounts.put(step.id(), balance);
             return balance.signum() <= 0 ? Optional.of(money.subtract(payment)) : Optional.empty();
-        }
-
-        /** Done the month its turn comes; at month 0 only if last month already met the share. */
-        private Optional<BigDecimal> invest(int month, BigDecimal money) {
-            if (month == 0 && !in.investingMetLastMonth()) {
-                return Optional.empty();
-            }
-            investingDone = true;
-            return Optional.of(money);
         }
 
         /** Every emergency-fund step fills the same account: each starts where the last left it. */
@@ -331,7 +300,7 @@ public final class PlanWaterfall {
     private static boolean isAction(PlanStep step) {
         return ACTIONS.contains(step.action())
                 || step.lockedReason() != null
-                || (!step.action().equals("invest_share") && step.target() == null);
+                || step.target() == null;
     }
 
     /**
