@@ -1,6 +1,7 @@
 package com.rankedfinance.ranks;
 
 import com.rankedfinance.categories.MonthlyTotalsRepository.MonthTotal;
+import com.rankedfinance.user.EstimateView;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -17,6 +18,7 @@ import java.util.Optional;
  * @param atRisk the 14-day warning, when the held rank is at risk
  * @param droppedFrom the rank held before the newest drop, while the held rank is still below it
  * @param flows money moving in and out, read in the same pass as the facts, for estimating dates
+ * @param estimateView the growth rate the user's projected dates assume; never used for a rank
  */
 public record RankToday(
         LocalDate today,
@@ -27,7 +29,8 @@ public record RankToday(
         Optional<RankBuffer.AtRisk> atRisk,
         Optional<Rank> droppedFrom,
         String currency,
-        Flows flows) {
+        Flows flows,
+        EstimateView estimateView) {
 
     /**
      * What a date estimate reads besides the rule facts. Never used to decide a rank.

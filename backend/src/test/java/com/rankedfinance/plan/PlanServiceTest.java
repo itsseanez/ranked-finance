@@ -15,6 +15,7 @@ import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.ranks.Rank;
 import com.rankedfinance.ranks.RankRepository;
 import com.rankedfinance.ranks.RankService;
+import com.rankedfinance.user.EstimateView;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -283,6 +284,32 @@ class PlanServiceTest {
         assertThat(car.projectedOn()).isAfter(car.targetDate());
         assertThat(car.reachable()).isFalse();
         assertThat(step(response, later.toString()).reachable()).isTrue();
+    }
+
+    @Test
+    void planDatesFollowTheChosenView() {
+        // 100,000.00 invested and no money free after Gold's step: Legend (25 x 24,000.00) is
+        // reached by growth alone, so its date moves with the view's rate.
+        silverPerson(3);
+        account("Brokerage", AccountKind.INVESTMENT, "100000.00");
+
+        LocalDate standard = step(service.plan(ownerId), "legend:reach_livable").projectedOn();
+        users.updateEstimateView(ownerId, EstimateView.CONSERVATIVE);
+        LocalDate conservative = step(service.plan(ownerId), "legend:reach_livable").projectedOn();
+        users.updateEstimateView(ownerId, EstimateView.GENEROUS);
+        LocalDate generous = step(service.plan(ownerId), "legend:reach_livable").projectedOn();
+
+        assertThat(standard).isNotNull();
+        assertThat(conservative).isAfter(standard);
+        assertThat(generous).isBefore(standard);
+        // The Ranks page reads the same plan dates.
+        assertThat(
+                        rankService.ranks(ownerId).ladder().stream()
+                                .filter(r -> r.key().equals("legend"))
+                                .findFirst()
+                                .orElseThrow()
+                                .projectedOn())
+                .isEqualTo(generous);
     }
 
     @Test

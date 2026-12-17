@@ -16,6 +16,8 @@ import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.Change;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
+import com.rankedfinance.user.EstimateView;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,7 +59,8 @@ class RankServiceTest {
                 unknownProjections(),
                 RULES,
                 "USD",
-                accounts);
+                accounts,
+                EstimateView.STANDARD);
     }
 
     private static Map<Rank, Projection> unknownProjections() {
@@ -84,7 +87,8 @@ class RankServiceTest {
                         projections,
                         RULES,
                         "USD",
-                        Map.of());
+                        Map.of(),
+                        EstimateView.STANDARD);
 
         assertThat(view(response, Rank.DIAMOND).unlocksWith()).isEqualTo("platinum");
         assertThat(view(response, Rank.GOLD).unlocksWith()).isNull();
@@ -199,7 +203,8 @@ class RankServiceTest {
                         unknownProjections(),
                         RULES,
                         "USD",
-                        Map.of());
+                        Map.of(),
+                        EstimateView.STANDARD);
 
         assertThat(response.rank()).isNull();
         assertThat(response.since()).isNull();
@@ -663,7 +668,11 @@ class RankServiceTest {
 
         @Override
         public Map<Rank, Projection> project(
-                UUID userId, RankFacts facts, RankResult result, LocalDate today) {
+                UUID userId,
+                RankFacts facts,
+                RankResult result,
+                LocalDate today,
+                BigDecimal annualGrowth) {
             throw new IllegalStateException("estimate failed");
         }
     }
@@ -687,7 +696,8 @@ class RankServiceTest {
                         projections,
                         RULES,
                         "USD",
-                        Map.of());
+                        Map.of(),
+                        EstimateView.STANDARD);
 
         assertThat(response.ladder())
                 .extracting(RankView::projection)
@@ -707,6 +717,10 @@ class RankServiceTest {
     }
 
     private static RankToday today(RankFacts facts, RankResult result) {
+        return today(facts, result, EstimateView.STANDARD);
+    }
+
+    private static RankToday today(RankFacts facts, RankResult result, EstimateView view) {
         return new RankToday(
                 LocalDate.of(2026, 12, 11),
                 facts,
@@ -716,7 +730,8 @@ class RankServiceTest {
                 Optional.empty(),
                 Optional.empty(),
                 "USD",
-                RankToday.Flows.none());
+                RankToday.Flows.none(),
+                view);
     }
 
     /** A pace estimate that marks every rank unknown but Iron, so it is easy to tell apart. */
@@ -727,7 +742,11 @@ class RankServiceTest {
 
         @Override
         public Map<Rank, Projection> project(
-                UUID userId, RankFacts facts, RankResult result, LocalDate today) {
+                UUID userId,
+                RankFacts facts,
+                RankResult result,
+                LocalDate today,
+                BigDecimal annualGrowth) {
             Map<Rank, Projection> projections = unknownProjections();
             projections.put(Rank.IRON, new Projection(ProjectionOutcome.REACHED, null));
             return projections;
@@ -738,6 +757,90 @@ class RankServiceTest {
         RankFacts facts = aSilverPerson().build();
         return service.projections(
                 UUID.randomUUID(), today(facts, RankEvaluator.evaluate(facts, RULES)));
+    }
+
+    /** A pace estimate that remembers the growth rate it was asked to assume. */
+    private static final class RecordingPace extends RankPaceService {
+        BigDecimal growth;
+
+        RecordingPace() {
+            super(null, null, null, null);
+        }
+
+        @Override
+        public Map<Rank, Projection> project(
+                UUID userId,
+                RankFacts facts,
+                RankResult result,
+                LocalDate today,
+                BigDecimal annualGrowth) {
+            growth = annualGrowth;
+            return unknownProjections();
+        }
+    }
+
+    @Test
+    void projectionsUseTheChosenViewsRate() {
+        RecordingPace pace = new RecordingPace();
+        RankService service = service(pace, (userId, today) -> Optional.empty());
+        RankFacts facts = aSilverPerson().build();
+        RankResult result = RankEvaluator.evaluate(facts, RULES);
+
+        service.projections(UUID.randomUUID(), today(facts, result, EstimateView.GENEROUS));
+        assertThat(pace.growth).isEqualByComparingTo("0.09");
+        service.projections(UUID.randomUUID(), today(facts, result, EstimateView.CONSERVATIVE));
+        assertThat(pace.growth).isEqualByComparingTo("0.05");
+    }
+
+    @Test
+    void estimatesNameTheChoice() {
+        RanksResponse standard = response(Rank.SILVER, aSilverPerson());
+
+        assertThat(standard.estimates())
+                .isEqualTo(
+                        new EstimatesView(
+                                "standard",
+                                List.of(
+                                        new EstimatesView.Option("conservative", "0.05"),
+                                        new EstimatesView.Option("standard", "0.07"),
+                                        new EstimatesView.Option("generous", "0.09"))));
+    }
+
+    // Estimates never touch a rank: only the dates (passed in separately) can differ by view.
+    @Test
+    void theViewChangesDatesNotRanks() {
+        RankResult result = RankEvaluator.evaluate(aGoldPerson().build(), RULES);
+        Optional<State> state = Optional.of(new State(Optional.of(Rank.GOLD), SINCE));
+        List<Day> days = days(2, Rank.SILVER, 12, Rank.GOLD);
+
+        RanksResponse conservative =
+                RankService.response(
+                        state,
+                        days,
+                        List.of(),
+                        result,
+                        unknownProjections(),
+                        RULES,
+                        "USD",
+                        Map.of(),
+                        EstimateView.CONSERVATIVE);
+        RanksResponse generous =
+                RankService.response(
+                        state,
+                        days,
+                        List.of(),
+                        result,
+                        unknownProjections(),
+                        RULES,
+                        "USD",
+                        Map.of(),
+                        EstimateView.GENEROUS);
+
+        assertThat(generous.rank()).isEqualTo(conservative.rank());
+        assertThat(generous.atRisk()).isEqualTo(conservative.atRisk());
+        assertThat(generous.ladder()).isEqualTo(conservative.ladder());
+        assertThat(generous.history()).isEqualTo(conservative.history());
+        assertThat(generous.estimates().chosen()).isEqualTo("generous");
     }
 
     @Test

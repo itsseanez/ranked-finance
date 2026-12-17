@@ -283,6 +283,40 @@ class RankPaceServiceTest {
     }
 
     @Test
+    void datesOrderByView() {
+        // The same 50,000.00 invested at each view's rate: a hopeful rate is never later. Master
+        // (108,000.00) is about ten years out, inside the 50-year horizon at every rate.
+        emergencyFund("2026-10-31", "9000.00", "2026-11-30", "9000.00");
+        UUID brokerage = account(AccountKind.INVESTMENT);
+        snapshot(brokerage, "2026-10-31", "50000.00");
+        snapshot(brokerage, "2026-11-30", "50000.00");
+        snapshot(brokerage, "2026-12-10", "50000.00");
+        snapshot(lastEmergencyFund, TODAY.toString(), "9000.00");
+        RankFacts today =
+                aPlatinumPerson()
+                        .spendingWithoutDebtPayments("3000.00")
+                        .investedAssets("59000.00")
+                        .build();
+        RankResult result = RankEvaluator.evaluate(today, definitions.rules());
+
+        LocalDate conservative =
+                pace.project(owner, today, result, TODAY, new BigDecimal("0.05"))
+                        .get(Rank.MASTER)
+                        .projectedOn();
+        LocalDate standard =
+                pace.project(owner, today, result, TODAY, new BigDecimal("0.07"))
+                        .get(Rank.MASTER)
+                        .projectedOn();
+        LocalDate generous =
+                pace.project(owner, today, result, TODAY, new BigDecimal("0.09"))
+                        .get(Rank.MASTER)
+                        .projectedOn();
+
+        assertThat(generous).isBefore(standard);
+        assertThat(standard).isBefore(conservative);
+    }
+
+    @Test
     void aDebtAddedLastMonthDoesntReadAsGrowth() {
         emergencyFund("2026-09-30", "9000.00", "2026-11-30", "9000.00");
         // An older 24% loan paid down 1,000.00 a month, 2,000.00 left.
@@ -393,7 +427,7 @@ class RankPaceServiceTest {
         }
         RankFacts today = facts.build();
         RankResult result = RankEvaluator.evaluate(today, definitions.rules());
-        return pace.project(owner, today, result, TODAY);
+        return pace.project(owner, today, result, TODAY, new BigDecimal("0.07"));
     }
 
     /** A marked emergency fund cash account with two snapshots. */

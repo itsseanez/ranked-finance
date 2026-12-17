@@ -10,6 +10,7 @@ import com.rankedfinance.ranks.RankResult.Progress;
 import com.rankedfinance.ranks.RankResult.Remaining;
 import com.rankedfinance.ranks.RankResult.Status;
 import com.rankedfinance.ranks.RankResult.Target;
+import com.rankedfinance.user.EstimateView;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -89,7 +90,8 @@ public class RankService {
                 projections(userId, today),
                 today.rules(),
                 today.currency(),
-                loaded.accounts());
+                loaded.accounts(),
+                today.estimateView());
     }
 
     private Loaded load(UUID userId) {
@@ -113,7 +115,8 @@ public class RankService {
                         RankBuffer.atRisk(held, days, rules),
                         droppedFrom(history, held),
                         context.homeCurrency(),
-                        facts.flows(context, today));
+                        facts.flows(context, today),
+                        users.estimateView(userId));
         return new Loaded(snapshot, state, days, history, accountViews(context));
     }
 
@@ -152,7 +155,12 @@ public class RankService {
             logFailure("plan dates", e);
         }
         try {
-            return pace.project(userId, today.facts(), today.result(), today.today());
+            return pace.project(
+                    userId,
+                    today.facts(),
+                    today.result(),
+                    today.today(),
+                    today.rules().annualGrowth(today.estimateView()));
         } catch (RuntimeException e) {
             logFailure("rank dates", e);
             Map<Rank, OwnProjection> own = new EnumMap<>(Rank.class);
@@ -211,7 +219,8 @@ public class RankService {
             Map<Rank, Projection> projections,
             RankRules rules,
             String currency,
-            Map<UUID, AtRiskAccountView> accounts) {
+            Map<UUID, AtRiskAccountView> accounts,
+            EstimateView view) {
         Optional<Rank> held = state.flatMap(State::rank);
         // -1 while unranked, so Iron is the rank in progress.
         int heldAt = held.map(Rank::ordinal).orElse(-1);
@@ -250,7 +259,18 @@ public class RankService {
                 currency,
                 atRisk,
                 ladder,
-                history.stream().map(RankService::historyEntry).toList());
+                history.stream().map(RankService::historyEntry).toList(),
+                estimates(view, rules));
+    }
+
+    /** Every view with its rate, conservative first, and which one the dates use. */
+    private static EstimatesView estimates(EstimateView chosen, RankRules rules) {
+        List<EstimatesView.Option> options = new ArrayList<>();
+        for (EstimateView view : EstimateView.values()) {
+            options.add(
+                    new EstimatesView.Option(view.key(), rules.annualGrowth(view).toPlainString()));
+        }
+        return new EstimatesView(chosen.key(), options);
     }
 
     /** {@code stepsAbove} is how far a rank sits above the held one; zero or less is held. */

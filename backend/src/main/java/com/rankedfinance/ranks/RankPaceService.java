@@ -5,7 +5,6 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.ranks.RankFacts.Debt;
 import com.rankedfinance.ranks.RankFactsService.CountedDay;
 import com.rankedfinance.ranks.RankFactsService.DayBalances;
-import com.rankedfinance.user.EstimateView;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -92,10 +91,15 @@ public class RankPaceService {
 
     /**
      * Each rank's estimated date, stacked. {@code facts} and {@code result} are today's; {@code
-     * today} is the owner's date. Returns an entry for every rank.
+     * today} is the owner's date; {@code annualGrowth} is the chosen view's yearly growth after
+     * inflation. Returns an entry for every rank.
      */
     public Map<Rank, Projection> project(
-            UUID userId, RankFacts facts, RankResult result, LocalDate today) {
+            UUID userId,
+            RankFacts facts,
+            RankResult result,
+            LocalDate today,
+            BigDecimal annualGrowth) {
         RankRules rules = definitions.rules();
         Window window = window(today);
 
@@ -140,7 +144,7 @@ public class RankPaceService {
                         repository.monthlyContributions(userId),
                         RankFactsService.balances(now, residenceAnswered, rules.preTaxDiscount())
                                 .growingAssets());
-        return project(facts, result, history, rules, today);
+        return project(facts, result, history, rules, today, annualGrowth);
     }
 
     /**
@@ -192,7 +196,12 @@ public class RankPaceService {
 
     /** The same from what was read. Pure: no database and no clock. */
     static Map<Rank, Projection> project(
-            RankFacts facts, RankResult result, History history, RankRules rules, LocalDate today) {
+            RankFacts facts,
+            RankResult result,
+            History history,
+            RankRules rules,
+            LocalDate today,
+            BigDecimal annualGrowth) {
         Map<Rank, OwnProjection> own = new EnumMap<>(Rank.class);
         List<MonthEnd> monthEnds = history.monthEnds();
         if (monthEnds.size() < MIN_MONTH_ENDS) {
@@ -271,7 +280,7 @@ public class RankPaceService {
                                             other,
                                             investedAdditions,
                                             otherAdditions,
-                                            rules.annualGrowth(EstimateView.STANDARD),
+                                            annualGrowth,
                                             target.get())));
         }
 
