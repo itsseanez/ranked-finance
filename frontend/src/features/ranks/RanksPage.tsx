@@ -3,8 +3,10 @@ import { Ladder } from "@/features/ranks/Ladder";
 import { RankHistory } from "@/features/ranks/RankHistory";
 import { text } from "@/features/ranks/text";
 import { nextRank, percentTo, useRanks, type RanksView } from "@/lib/ranks";
+import { EstimateToggle } from "@/features/ranks/EstimateToggle";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { card } from "@/components/styles";
+import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 
 /** Two views: Ladder is on, and "How you compare" waits for a later version. */
@@ -35,7 +37,6 @@ function YourRank({ view }: { view: RanksView }) {
   const next = nextRank(view);
   const percent = percentTo(view);
   const detail = next ? text.requirement(next, currency) : "";
-  const parts = next ? text.parts(next, currency) : null;
   return (
     <section
       aria-label={text.banner.yourRank}
@@ -70,12 +71,6 @@ function YourRank({ view }: { view: RanksView }) {
                 aria-label={text.banner.progress(next.name ?? "")}
               />
             )}
-            {parts && (
-              <div className="mt-2 space-y-1 text-sm">
-                <p>{parts.debt}</p>
-                <p>{parts.invested}</p>
-              </div>
-            )}
             {detail && <p className="mt-2 text-sm text-white/90">{detail}</p>}
           </>
         ) : (
@@ -93,9 +88,12 @@ export function RanksPage() {
     <div className="flex flex-col gap-6">
       <div>
         <PageTitle>{text.title}</PageTitle>
-        <p className="mt-1 text-sm text-ink/70">{text.subtitle}</p>
+        <PageSubtitle>{text.subtitle}</PageSubtitle>
       </div>
-      <Tabs />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <Tabs />
+        {view?.estimates && <EstimateToggle estimates={view.estimates} />}
+      </div>
       {ranks.isPending ? (
         <p className="text-sm text-ink/70">{text.loading}</p>
       ) : !view ? (

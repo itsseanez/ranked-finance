@@ -16,6 +16,8 @@ import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.Change;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
+import com.rankedfinance.user.EstimateView;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,7 +59,8 @@ class RankServiceTest {
                 unknownProjections(),
                 RULES,
                 "USD",
-                accounts);
+                accounts,
+                EstimateView.STANDARD);
     }
 
     private static Map<Rank, Projection> unknownProjections() {
@@ -84,7 +87,8 @@ class RankServiceTest {
                         projections,
                         RULES,
                         "USD",
-                        Map.of());
+                        Map.of(),
+                        EstimateView.STANDARD);
 
         assertThat(view(response, Rank.DIAMOND).unlocksWith()).isEqualTo("platinum");
         assertThat(view(response, Rank.GOLD).unlocksWith()).isNull();
@@ -99,15 +103,14 @@ class RankServiceTest {
     }
 
     private static ProgressView target(String current, String target, int percent) {
-        return new ProgressView("target", current, target, percent, null, null, null, null);
+        return new ProgressView("target", current, target, percent, null, null);
     }
 
     private static ProgressView remaining(int count, String amount) {
-        return new ProgressView("remaining", null, null, null, count, amount, null, null);
+        return new ProgressView("remaining", null, null, null, count, amount);
     }
 
-    private static final ProgressView NONE =
-            new ProgressView("none", null, null, null, null, null, null, null);
+    private static final ProgressView NONE = new ProgressView("none", null, null, null, null, null);
 
     /**
      * Newest first: {@code newest} days with every rule up to one rank met, then older days up to
@@ -200,7 +203,8 @@ class RankServiceTest {
                         unknownProjections(),
                         RULES,
                         "USD",
-                        Map.of());
+                        Map.of(),
+                        EstimateView.STANDARD);
 
         assertThat(response.rank()).isNull();
         assertThat(response.since()).isNull();
@@ -219,10 +223,7 @@ class RankServiceTest {
                 .isEqualTo(Map.of("emergencyFund", "1000.00"));
         assertThat(view(response, Rank.SILVER).params()).isEqualTo(Map.of("maxApr", "8.000"));
         assertThat(view(response, Rank.PLATINUM).params())
-                .isEqualTo(
-                        Map.of(
-                                "coverBelowApr", "5.000",
-                                "investedShare", "0.15"));
+                .isEqualTo(Map.of("coverBelowApr", "5.000"));
         // No spending history yet, so no computed target.
         assertThat(view(response, Rank.DIAMOND).params())
                 .isEqualTo(Map.of("spendingMultiple", "1"));
@@ -274,14 +275,18 @@ class RankServiceTest {
                 .isEqualTo(
                         Map.of(
                                 "spendingMultiple", "25",
-                                "annualGrowth", "0.07",
+                                "conservativeGrowth", "0.05",
+                                "standardGrowth", "0.07",
+                                "generousGrowth", "0.09",
                                 "preTaxDiscount", "0.15",
                                 "target", "900000.00"));
         assertThat(view(unknown, Rank.LEGEND).params())
                 .isEqualTo(
                         Map.of(
                                 "spendingMultiple", "25",
-                                "annualGrowth", "0.07",
+                                "conservativeGrowth", "0.05",
+                                "standardGrowth", "0.07",
+                                "generousGrowth", "0.09",
                                 "preTaxDiscount", "0.15"));
         assertThat(view(unknown, Rank.LEGEND).lockedReason()).isEqualTo("needs_spending_history");
     }
@@ -294,7 +299,7 @@ class RankServiceTest {
         assertThat(view(response, Rank.IRON).lockedReason()).isNull();
         assertThat(view(response, Rank.BRONZE).lockedReason()).isEqualTo("choose_emergency_fund");
         assertThat(view(response, Rank.SILVER).lockedReason()).isEqualTo("enter_apr");
-        assertThat(view(response, Rank.PLATINUM).lockedReason()).isEqualTo("needs_income");
+        assertThat(view(response, Rank.PLATINUM).lockedReason()).isEqualTo("enter_apr");
     }
 
     @Test
@@ -342,13 +347,9 @@ class RankServiceTest {
         RanksResponse met = response(Rank.IRON, anIronPerson().spendingWithoutDebtPayments("0.00"));
         RanksResponse notMet =
                 response(null, aPersonWithNothing().spendingWithoutDebtPayments("0.00"));
-        // Platinum's invested part with no income: nothing can be reached yet.
-        RanksResponse noIncome = response(Rank.GOLD, aGoldPerson().invested("3000.00"));
 
         assertThat(progress(met, Rank.LEGEND)).isEqualTo(target("0.00", "0.00", 100));
         assertThat(progress(notMet, Rank.LEGEND)).isEqualTo(target("0.00", "0.00", 0));
-        assertThat(progress(noIncome, Rank.PLATINUM).invested())
-                .isEqualTo(target("3000.00", "0.00", 0));
     }
 
     @Test
@@ -360,25 +361,11 @@ class RankServiceTest {
     }
 
     @Test
-    void platinumShowsBothParts() {
+    void platinumShowsTheDebtLeft() {
         RanksResponse response =
-                response(
-                        Rank.GOLD,
-                        aPlatinumPerson()
-                                .invested("1500.00")
-                                .debt(DebtType.OTHER, "10.00", "6.000"));
+                response(Rank.GOLD, aPlatinumPerson().debt(DebtType.OTHER, "10.00", "6.000"));
 
-        assertThat(progress(response, Rank.PLATINUM))
-                .isEqualTo(
-                        new ProgressView(
-                                "parts",
-                                null,
-                                null,
-                                null,
-                                null,
-                                null,
-                                remaining(1, "10.00"),
-                                target("1500.00", "3000.00", 50)));
+        assertThat(progress(response, Rank.PLATINUM)).isEqualTo(remaining(1, "10.00"));
     }
 
     @Test
@@ -681,7 +668,11 @@ class RankServiceTest {
 
         @Override
         public Map<Rank, Projection> project(
-                UUID userId, RankFacts facts, RankResult result, LocalDate today) {
+                UUID userId,
+                RankFacts facts,
+                RankResult result,
+                LocalDate today,
+                BigDecimal annualGrowth) {
             throw new IllegalStateException("estimate failed");
         }
     }
@@ -705,7 +696,8 @@ class RankServiceTest {
                         projections,
                         RULES,
                         "USD",
-                        Map.of());
+                        Map.of(),
+                        EstimateView.STANDARD);
 
         assertThat(response.ladder())
                 .extracting(RankView::projection)
@@ -725,6 +717,10 @@ class RankServiceTest {
     }
 
     private static RankToday today(RankFacts facts, RankResult result) {
+        return today(facts, result, EstimateView.STANDARD);
+    }
+
+    private static RankToday today(RankFacts facts, RankResult result, EstimateView view) {
         return new RankToday(
                 LocalDate.of(2026, 12, 11),
                 facts,
@@ -734,7 +730,8 @@ class RankServiceTest {
                 Optional.empty(),
                 Optional.empty(),
                 "USD",
-                RankToday.Flows.none());
+                RankToday.Flows.none(),
+                view);
     }
 
     /** A pace estimate that marks every rank unknown but Iron, so it is easy to tell apart. */
@@ -745,7 +742,11 @@ class RankServiceTest {
 
         @Override
         public Map<Rank, Projection> project(
-                UUID userId, RankFacts facts, RankResult result, LocalDate today) {
+                UUID userId,
+                RankFacts facts,
+                RankResult result,
+                LocalDate today,
+                BigDecimal annualGrowth) {
             Map<Rank, Projection> projections = unknownProjections();
             projections.put(Rank.IRON, new Projection(ProjectionOutcome.REACHED, null));
             return projections;
@@ -756,6 +757,90 @@ class RankServiceTest {
         RankFacts facts = aSilverPerson().build();
         return service.projections(
                 UUID.randomUUID(), today(facts, RankEvaluator.evaluate(facts, RULES)));
+    }
+
+    /** A pace estimate that remembers the growth rate it was asked to assume. */
+    private static final class RecordingPace extends RankPaceService {
+        BigDecimal growth;
+
+        RecordingPace() {
+            super(null, null, null, null);
+        }
+
+        @Override
+        public Map<Rank, Projection> project(
+                UUID userId,
+                RankFacts facts,
+                RankResult result,
+                LocalDate today,
+                BigDecimal annualGrowth) {
+            growth = annualGrowth;
+            return unknownProjections();
+        }
+    }
+
+    @Test
+    void projectionsUseTheChosenViewsRate() {
+        RecordingPace pace = new RecordingPace();
+        RankService service = service(pace, (userId, today) -> Optional.empty());
+        RankFacts facts = aSilverPerson().build();
+        RankResult result = RankEvaluator.evaluate(facts, RULES);
+
+        service.projections(UUID.randomUUID(), today(facts, result, EstimateView.GENEROUS));
+        assertThat(pace.growth).isEqualByComparingTo("0.09");
+        service.projections(UUID.randomUUID(), today(facts, result, EstimateView.CONSERVATIVE));
+        assertThat(pace.growth).isEqualByComparingTo("0.05");
+    }
+
+    @Test
+    void estimatesNameTheChoice() {
+        RanksResponse standard = response(Rank.SILVER, aSilverPerson());
+
+        assertThat(standard.estimates())
+                .isEqualTo(
+                        new EstimatesView(
+                                "standard",
+                                List.of(
+                                        new EstimatesView.Option("conservative", "0.05"),
+                                        new EstimatesView.Option("standard", "0.07"),
+                                        new EstimatesView.Option("generous", "0.09"))));
+    }
+
+    // Estimates never touch a rank: only the dates (passed in separately) can differ by view.
+    @Test
+    void theViewChangesDatesNotRanks() {
+        RankResult result = RankEvaluator.evaluate(aGoldPerson().build(), RULES);
+        Optional<State> state = Optional.of(new State(Optional.of(Rank.GOLD), SINCE));
+        List<Day> days = days(2, Rank.SILVER, 12, Rank.GOLD);
+
+        RanksResponse conservative =
+                RankService.response(
+                        state,
+                        days,
+                        List.of(),
+                        result,
+                        unknownProjections(),
+                        RULES,
+                        "USD",
+                        Map.of(),
+                        EstimateView.CONSERVATIVE);
+        RanksResponse generous =
+                RankService.response(
+                        state,
+                        days,
+                        List.of(),
+                        result,
+                        unknownProjections(),
+                        RULES,
+                        "USD",
+                        Map.of(),
+                        EstimateView.GENEROUS);
+
+        assertThat(generous.rank()).isEqualTo(conservative.rank());
+        assertThat(generous.atRisk()).isEqualTo(conservative.atRisk());
+        assertThat(generous.ladder()).isEqualTo(conservative.ladder());
+        assertThat(generous.history()).isEqualTo(conservative.history());
+        assertThat(generous.estimates().chosen()).isEqualTo("generous");
     }
 
     @Test

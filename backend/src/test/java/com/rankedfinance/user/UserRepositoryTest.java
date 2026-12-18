@@ -108,4 +108,16 @@ class UserRepositoryTest {
         users.setOwnsNoHome(owner, false);
         assertThat(users.ownsNoHome(owner)).isFalse();
     }
+
+    @Test
+    void estimateViewDefaultsToStandardAndCanBeSet() {
+        UUID owner = users.createOwner("owner@example.com", "Owner").id();
+        assertThat(users.estimateView(owner)).isEqualTo(EstimateView.STANDARD);
+
+        users.updateEstimateView(owner, EstimateView.GENEROUS);
+        assertThat(users.estimateView(owner)).isEqualTo(EstimateView.GENEROUS);
+
+        users.updateEstimateView(owner, EstimateView.CONSERVATIVE);
+        assertThat(users.estimateView(owner)).isEqualTo(EstimateView.CONSERVATIVE);
+    }
 }

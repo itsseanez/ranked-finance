@@ -1,6 +1,11 @@
 import { connectionHref } from "@/lib/connection-link";
 import { formatMoney } from "@/lib/money";
-import type { AtRiskView, ProgressView, RankView } from "@/lib/ranks";
+import type {
+  AtRiskView,
+  EstimatesView,
+  ProgressView,
+  RankView,
+} from "@/lib/ranks";
 
 /** "8.000" -> "8", "0.15" -> "15" (as a share), so the numbers read like words. */
 export const plain = (value: string | undefined) => String(Number(value ?? 0));
@@ -21,9 +26,6 @@ const lockedReasons: Record<string, string> = {
   enter_apr: "Enter the APR on your debt",
   needs_spending_history:
     "Needs more history to work out your monthly expenses",
-  needs_investing_history:
-    "Needs a full month of transactions to measure investing",
-  needs_income: "Needs income last month to measure investing",
   reconnect_account: "Reconnect your bank so this can be checked",
 };
 
@@ -68,7 +70,7 @@ export function goal(rank: RankView, currency: string): string {
     case "gold":
       return `grow your emergency fund to ${p.spendingMonths} months of expenses${p.target ? ` (${money(p.target)})` : ""}`;
     case "platinum":
-      return `pay off debt besides your mortgage and invest ${percentOf(p.investedShare)}% of your income`;
+      return "pay off debt besides your mortgage";
     case "diamond":
     case "master":
     case "grandmaster":
@@ -106,25 +108,10 @@ export function status(
   return "";
 }
 
-/** Platinum's two requirements, each on its own line; the invested part has its own bar. */
-export function parts(rank: RankView, currency: string) {
-  const p = rank.progress;
-  if (rank.lockedReason || p?.kind !== "parts" || !p.debt || !p.invested)
-    return null;
-  const debt =
-    (p.debt.count ?? 0) === 0 ? "Debt: done" : status(rank, p.debt, currency);
-  return {
-    debt,
-    invested: status(rank, p.invested, currency),
-    investedPercent: p.invested.percent ?? 0,
-  };
-}
-
 /** The panel's second line, or the reason there is no number yet. */
 export function requirement(rank: RankView, currency: string): string {
   const reason = rank.lockedReason;
   if (reason) return lockedReasons[reason] ?? "";
-  if (rank.progress?.kind === "parts") return "";
   return rank.progress ? status(rank, rank.progress, currency) : "";
 }
 
@@ -216,14 +203,15 @@ export const onCurrentPace = "on current pace";
 
 /**
  * The projection line for a rank, starting a sentence: "Around April, 2027 on current pace",
- * "Unlocks with Platinum", "Not at your current pace", or null (reached, or too little history to say). Diamond and up add the growth they assume;
- * `ladder` supplies Legend's `annualGrowth`, which the other ranks don't carry.
+ * "Unlocks with Platinum", "Not at your current pace", or null (reached, or too little history to say). Diamond and up add the growth they assume,
+ * from the chosen estimate view in `estimates`.
  */
 export function projectionText(
   rank: RankView,
   today: Date,
   timeZone: string,
   ladder: RankView[] = [],
+  estimates?: EstimatesView,
 ): string | null {
   // A rank whose own rule is already met comes with a lower rank: name that rank, not a date.
   if (rank.unlocksWith) {
@@ -233,25 +221,22 @@ export function projectionText(
   if (rank.projection === "no_pace") return "Not at your current pace";
   const phrase = projectionPhrase(rank, today, timeZone);
   if (!phrase) return null;
-  const note = growthNote(rank, ladder);
+  const note = growthNote(rank, estimates);
   const sentence = `${capital(phrase)} ${onCurrentPace}`;
   return note ? `${sentence} · ${note}` : sentence;
 }
 
 /**
- * The growth a Diamond-to-Legend date assumes, "assumes 5% a year investment return, after
- * inflation", or null
- * for the other ranks. `ladder` supplies Legend's `annualGrowth`, which the other ranks don't carry.
+ * The growth a Diamond-to-Legend date assumes under the chosen estimate view, "assumes 7% a year
+ * investment return, after inflation (standard)", or null for the other ranks.
  */
 export function growthNote(
   rank: RankView,
-  ladder: RankView[] = [],
+  estimates?: EstimatesView,
 ): string | null {
-  const growth =
-    rank.params?.annualGrowth ??
-    ladder.find((r) => r.key === "legend")?.params?.annualGrowth;
-  return growthRanks.has(rank.key ?? "") && growth
-    ? `assumes ${percentOf(growth)}% a year investment return, after inflation`
+  const chosen = estimates?.options?.find((o) => o.view === estimates.chosen);
+  return growthRanks.has(rank.key ?? "") && chosen?.annualGrowth
+    ? `assumes ${percentOf(chosen.annualGrowth)}% a year investment return, after inflation (${chosen.view})`
     : null;
 }
 
@@ -304,7 +289,6 @@ export function atRiskFix(
         hasDays: true,
       };
     case "needs_spending_history":
-    case "needs_investing_history":
       return {
         text: `${name} needs more history to check. You have ${left} before it drops.`,
         links: [],
@@ -334,7 +318,6 @@ export const rankText = {
   atRiskHeadline,
   daysToRecover,
   goal,
-  parts,
   requirement,
   rankHint,
   noHomeLabel,

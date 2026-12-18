@@ -3,7 +3,6 @@ package com.rankedfinance.ranks;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.DebtType;
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -22,13 +21,6 @@ public final class RankFactsBuilder {
     private Optional<BigDecimal> monthlySpending = Optional.empty();
     private Optional<BigDecimal> monthlySpendingWithoutDebtPayments = Optional.empty();
     private final List<RankFacts.FactAccount> accounts = new ArrayList<>();
-    private Optional<RankFacts.HabitWindow> investing =
-            Optional.of(
-                    new RankFacts.HabitWindow(
-                            LocalDate.of(2026, 11, 1),
-                            LocalDate.of(2026, 11, 30),
-                            d("0.00"),
-                            d("0.00")));
     private BigDecimal investedAssets = d("0.00");
     // Null means "the same as investedAssets", the way the facts carry it when no rank averages.
     private BigDecimal investedAssetsAverage;
@@ -60,7 +52,7 @@ public final class RankFactsBuilder {
     }
 
     public static RankFactsBuilder aPlatinumPerson() {
-        return aGoldPerson().income("20000.00").invested("3000.00");
+        return aGoldPerson();
     }
 
     /**
@@ -95,7 +87,6 @@ public final class RankFactsBuilder {
         builder.monthlySpending = facts.monthlySpending();
         builder.monthlySpendingWithoutDebtPayments = facts.monthlySpendingWithoutDebtPayments();
         builder.accounts.addAll(facts.accounts());
-        builder.investing = facts.investing();
         builder.investedAssets = facts.investedAssets();
         builder.investedAssetsAverage =
                 facts.investedAssetsAverage().compareTo(facts.investedAssets()) == 0
@@ -175,33 +166,6 @@ public final class RankFactsBuilder {
         return this;
     }
 
-    /** Sets Platinum's window income, keeping what was invested. */
-    public RankFactsBuilder income(String amount) {
-        return investing(amount, investing.map(w -> w.invested().toPlainString()).orElse("0.00"));
-    }
-
-    /** Sets what was invested in Platinum's window, keeping the income. */
-    public RankFactsBuilder invested(String amount) {
-        return investing(investing.map(w -> w.income().toPlainString()).orElse("0.00"), amount);
-    }
-
-    public RankFactsBuilder investing(String income, String invested) {
-        this.investing =
-                Optional.of(
-                        new RankFacts.HabitWindow(
-                                LocalDate.of(2026, 11, 1),
-                                LocalDate.of(2026, 11, 30),
-                                d(income),
-                                d(invested)));
-        return this;
-    }
-
-    /** Not enough history to fill Platinum's window. */
-    public RankFactsBuilder noInvestingHistory() {
-        this.investing = Optional.empty();
-        return this;
-    }
-
     public RankFactsBuilder account(RankFacts.FactAccount account) {
         accounts.add(account);
         return this;
@@ -260,7 +224,6 @@ public final class RankFactsBuilder {
                 monthlySpending,
                 monthlySpendingWithoutDebtPayments,
                 accounts,
-                investing,
                 investedAssets,
                 investedAssetsAverage == null ? investedAssets : investedAssetsAverage,
                 unchosenPropertyId,

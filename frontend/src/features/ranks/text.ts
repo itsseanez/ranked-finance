@@ -22,7 +22,7 @@ function describe(rank: RankView, currency: string): string {
     case "gold":
       return `${p.spendingMonths} months of expenses in your emergency fund${amount}`;
     case "platinum":
-      return `Only a mortgage left, and ${percentOf(p.investedShare)}% of income invested`;
+      return "Only a mortgage left";
     case "diamond":
     case "master":
     case "grandmaster":
@@ -90,6 +90,12 @@ function paragraphs(ladder: RankView[]): string[] {
 }
 
 /** Every piece of UI text for the Ranks page. */
+const estimateNames: Record<string, string> = {
+  conservative: "Conservative",
+  standard: "Standard",
+  generous: "Generous",
+};
+
 export const text = {
   title: "Ranks",
   subtitle: "Road to Legend: climb by reaching standard money milestones.",
@@ -115,9 +121,17 @@ export const text = {
     inProgress: rankText.states.in_progress,
     percent: (n: number) => `${n}%`,
     progressLabel: (rank: string) => `Progress toward ${rank}`,
-    investedLabel: "Invested toward the share of your income",
     describe,
     projection: rankText.projectionText,
+  },
+  estimates: {
+    legend: "Estimated dates",
+    description: "Estimated return on investment accounts",
+    /** "Standard · 7%", with the rate from the server. */
+    option: (view: string, rate: string | undefined) => {
+      const name = estimateNames[view] ?? view;
+      return rate ? `${name} · ${percentOf(rate)}%` : name;
+    },
   },
   atRisk: {
     headline: (rank: string) => `${rank} at risk`,
@@ -144,7 +158,6 @@ export const text = {
     line: historyLine,
   },
   goal: rankText.goal,
-  parts: rankText.parts,
   requirement: rankText.requirement,
   hint: rankText.rankHint,
   noHomeLabel: rankText.noHomeLabel,

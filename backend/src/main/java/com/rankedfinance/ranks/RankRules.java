@@ -1,5 +1,6 @@
 package com.rankedfinance.ranks;
 
+import com.rankedfinance.user.EstimateView;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -29,8 +30,7 @@ public final class RankRules {
     private final int averageMonths;
     private final int minMonths;
     private final BigDecimal coverBelowApr;
-    private final BigDecimal investedShare;
-    private final BigDecimal annualGrowth;
+    private final Map<EstimateView, BigDecimal> annualGrowth;
     private final BigDecimal preTaxDiscount;
     private final OptionalInt sharedWindowDays;
 
@@ -58,11 +58,18 @@ public final class RankRules {
         this.averageMonths = integer(Rank.GOLD, "averageMonths");
         this.minMonths = integer(Rank.GOLD, "minMonths");
         this.coverBelowApr = decimal(Rank.PLATINUM, "coverBelowApr");
-        this.investedShare = decimal(Rank.PLATINUM, "investedShare");
-        this.annualGrowth = decimal(Rank.LEGEND, "annualGrowth");
-        // At -100% a year or below, the monthly rate (1 + g)^(1/12) - 1 has no real answer.
-        if (annualGrowth.compareTo(BigDecimal.ONE.negate()) <= 0) {
-            throw incomplete();
+        this.annualGrowth = new EnumMap<>(EstimateView.class);
+        BigDecimal previous = null;
+        for (EstimateView view : EstimateView.values()) {
+            BigDecimal rate = decimal(Rank.LEGEND, view.key() + "Growth");
+            // At -100% a year or below, the monthly rate (1 + g)^(1/12) - 1 has no real answer.
+            // Each view must be at least as hopeful as the one before it, or the names would lie.
+            if (rate.compareTo(BigDecimal.ONE.negate()) <= 0
+                    || (previous != null && rate.compareTo(previous) < 0)) {
+                throw incomplete();
+            }
+            annualGrowth.put(view, rate);
+            previous = rate;
         }
         this.preTaxDiscount = decimal(Rank.LEGEND, "preTaxDiscount");
         // A share of the balance: nothing off is 0, and all of it off (1) would count nothing.
@@ -96,13 +103,12 @@ public final class RankRules {
         Measure measure = row.measure();
         Set<Measure> supported =
                 switch (rank) {
-                    case PLATINUM -> EnumSet.of(Measure.CALENDAR_MONTH, Measure.ROLLING_RATIO);
                     case DIAMOND, MASTER, GRANDMASTER, LEGEND ->
                             EnumSet.of(Measure.CURRENT, Measure.ROLLING_AVERAGE);
                     case GOLD -> EnumSet.of(Measure.AVERAGE_OF_MONTHS);
                     default -> EnumSet.of(Measure.CURRENT);
                 };
-        boolean windowed = measure == Measure.ROLLING_RATIO || measure == Measure.ROLLING_AVERAGE;
+        boolean windowed = measure == Measure.ROLLING_AVERAGE;
         if (row.graceDays() < 1
                 || measure == null
                 || !supported.contains(measure)
@@ -139,16 +145,12 @@ public final class RankRules {
         return coverBelowApr;
     }
 
-    public BigDecimal investedShare() {
-        return investedShare;
-    }
-
     /**
-     * The yearly growth, after inflation, assumed for invested balances in Diamond to Legend's
-     * projected dates, such as 0.05. Always above -1.
+     * The yearly growth, after inflation, a view assumes for invested balances in projected dates,
+     * such as 0.07 for standard. Always above -1, and conservative ≤ standard ≤ generous.
      */
-    public BigDecimal annualGrowth() {
-        return annualGrowth;
+    public BigDecimal annualGrowth(EstimateView view) {
+        return annualGrowth.get(view);
     }
 
     /**

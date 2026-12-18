@@ -41,7 +41,6 @@ class RankEvaluatorInvariantsTest {
                     RankFactsBuilder::aGrandmasterPerson,
                     RankFactsBuilder::aLegendPerson);
     private static final String[] SPENDING = {"0.00", "1000.00", "3000.00", "3333.33", "4000.00"};
-    private static final String[] INCOME = {"0.00", "0.01", "12345.67", "20000.00"};
     private static final String[] APRS = {
         null, "0.000", "3.900", "4.999", "5.000", "5.001", "7.999", "8.000", "8.001", "24.000"
     };
@@ -137,8 +136,7 @@ class RankEvaluatorInvariantsTest {
                     facts.accounts().stream().noneMatch(RankFacts.FactAccount::stale)
                             && facts.debts().stream().allMatch(debt -> debt.apr() != null)
                             && facts.monthlySpending().isPresent()
-                            && facts.monthlySpendingWithoutDebtPayments().isPresent()
-                            && facts.investing().isPresent();
+                            && facts.monthlySpendingWithoutDebtPayments().isPresent();
             if (!complete) {
                 continue;
             }
@@ -187,19 +185,7 @@ class RankEvaluatorInvariantsTest {
         Random random = new Random(SEED + 3);
         for (RankFacts facts : people) {
             RankFactsBuilder richer = RankFactsBuilder.from(facts);
-            // Any mix of: more invested assets, more invested in the window.
-            int mix = 1 + random.nextInt(3);
-            if ((mix & 1) != 0) {
-                richer.investedAssets(facts.investedAssets().add(extra(random)).toPlainString());
-            }
-            if ((mix & 2) != 0) {
-                richer.invested(
-                        facts.investing()
-                                .orElseThrow()
-                                .invested()
-                                .add(extra(random))
-                                .toPlainString());
-            }
+            richer.investedAssets(facts.investedAssets().add(extra(random)).toPlainString());
             assertNeverLower(facts, richer.build());
         }
     }
@@ -257,9 +243,6 @@ class RankEvaluatorInvariantsTest {
                 person.spendingWithoutDebtPayments(pick(random, SPENDING));
             }
         }
-        if (chance(random, 30)) {
-            person.income(pick(random, INCOME));
-        }
         int debts = chance(random, 40) ? 1 + random.nextInt(3) : 0;
         for (int i = 0; i < debts; i++) {
             DebtType type = DebtType.values()[random.nextInt(DebtType.values().length)];
@@ -291,13 +274,6 @@ class RankEvaluatorInvariantsTest {
         }
         if (chance(random, 10)) {
             person.countedAccount(random.nextBoolean());
-        }
-        if (chance(random, 30)) {
-            BigDecimal line =
-                    RULES.investedShare()
-                            .multiply(person.build().investing().orElseThrow().income())
-                            .setScale(2, RoundingMode.CEILING);
-            person.invested(money(random, 1_000_000, line));
         }
         // Invested assets on or around any of Diamond to Legend's lines, or below zero (a rental
         // under water); the average on its own lines, so it sometimes carries a rank today misses.

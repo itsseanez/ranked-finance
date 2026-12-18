@@ -115,20 +115,6 @@ class DemoSeederFullSizeTest {
             where s.user_id = :userId and s.date >= :from and s.date <= :to
             """;
 
-    // Same SQL as RankFactsRepository.incomeByDay; the shared part is read from the class.
-    private static final String RANK_INCOME =
-            "select t.date, sum(t.amount)::numeric(14,2) as total "
-                    + constant("com.rankedfinance.ranks.RankFactsRepository", "COUNTED_ROWS")
-                    + """
-                      and t.date >= :from and t.date <= :to
-                      and t.category_id in (
-                          select id from categories
-                          where kind = 'income'
-                            and key not in ('income.interest', 'income.dividends',
-                                            'income.tax_refund'))
-                    group by t.date
-                    """;
-
     @Autowired DemoSeeder seeder;
     @Autowired UserRepository users;
     @Autowired CategorizationService categorization;
@@ -326,23 +312,14 @@ class DemoSeederFullSizeTest {
         RankView gold = ranksPage.ladder().get(3);
         LocalDate firstDay = today.minusYears(DemoSeeder.YEARS);
 
-        // The Ranks page reads today's snapshots and one 90-day window of income.
+        // The Ranks page reads today's snapshots and the newest stored days.
         timings.add(
                 time(
                         "RankService.ranks (GET /api/v1/ranks)",
                         100,
                         () -> rankService.ranks(owner),
                         explain(RANK_BALANCES, Map.of("userId", owner, "from", today, "to", today)),
-                        explain(RANK_LAST_DAYS, Map.of("userId", owner, "limit", 30)),
-                        explain(
-                                RANK_INCOME,
-                                Map.of(
-                                        "userId",
-                                        owner,
-                                        "from",
-                                        today.minusDays(89),
-                                        "to",
-                                        today))));
+                        explain(RANK_LAST_DAYS, Map.of("userId", owner, "limit", 30))));
         // The Plan page reads the same facts, then the goals, routes, and projections on top.
         timings.add(
                 time("PlanService.plan (GET /api/v1/plan)", 150, () -> planService.plan(owner)));
@@ -373,10 +350,6 @@ class DemoSeederFullSizeTest {
                         explain(
                                 RANK_BALANCES,
                                 Map.of("userId", owner, "from", firstDay, "to", today)));
-        replayPlans.addAll(
-                explain(
-                        RANK_INCOME,
-                        Map.of("userId", owner, "from", firstDay.minusDays(89), "to", today)));
         timings.add(
                 new Timing(
                         "RankDaily.replay, 10 years (one run)", replayMillis, 30_000, replayPlans));

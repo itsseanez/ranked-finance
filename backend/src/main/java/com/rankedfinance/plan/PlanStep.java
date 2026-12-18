@@ -11,7 +11,7 @@ import java.util.UUID;
  * @param rank the rank this step unlocks; null for a goal
  * @param action what to do: {@code add_account}, {@code choose_emergency_fund}, {@code
  *     save_emergency_fund}, {@code pay_off_debt}, {@code enter_apr}, {@code build_cover}, {@code
- *     covered}, {@code invest_share}, {@code reach_livable}, or {@code goal}
+ *     covered}, {@code reach_livable}, or {@code goal}
  * @param partIndex this step's place among its rank's steps, from 1 ("1 of 2"); 0 for a goal
  * @param partCount how many steps its rank has; 0 for a goal
  * @param current for a debt its balance; otherwise the amount so far, or null when unknown

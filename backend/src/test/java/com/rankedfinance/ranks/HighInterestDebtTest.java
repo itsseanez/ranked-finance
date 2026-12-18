@@ -47,8 +47,13 @@ class HighInterestDebtTest {
         }
     }
 
+    /** Gold, with a 6% loan in Platinum's way so Platinum stays out of reach. */
+    private static RankFactsBuilder goldOnly() {
+        return aGoldPerson().debt(AUTO, "4000.00", "6.000");
+    }
+
     private static Days aGoldHolder() {
-        Days days = new Days().live(20, aGoldPerson());
+        Days days = new Days().live(20, goldOnly());
         assertThat(days.held()).contains(Rank.GOLD);
         return days;
     }
@@ -71,7 +76,7 @@ class HighInterestDebtTest {
 
     @Test
     void theEmergencyFundUnderBronzesLineForOneDayKeepsGold() {
-        Days days = aGoldHolder().live(1, aGoldPerson().emergencyFund("900.00"));
+        Days days = aGoldHolder().live(1, goldOnly().emergencyFund("900.00"));
 
         assertThat(days.held()).contains(Rank.GOLD);
         assertThat(days.atRisk()).contains(new AtRisk(Rank.GOLD, Rank.BRONZE, 13));
@@ -82,22 +87,22 @@ class HighInterestDebtTest {
         Days days = aGoldHolder();
 
         for (int day = 1; day <= 13; day++) {
-            days.live(1, aGoldPerson().emergencyFund("900.00"));
+            days.live(1, goldOnly().emergencyFund("900.00"));
             assertThat(days.held()).as("day %d", day).contains(Rank.GOLD);
             assertThat(days.atRisk())
                     .as("day %d", day)
                     .contains(new AtRisk(Rank.GOLD, Rank.BRONZE, 14 - day));
         }
-        days.live(1, aGoldPerson().emergencyFund("900.00"));
+        days.live(1, goldOnly().emergencyFund("900.00"));
 
         assertThat(days.held()).contains(Rank.IRON);
     }
 
     @Test
     void aRefillInsideTheGraceClearsTheRisk() {
-        Days days = aGoldHolder().live(5, aGoldPerson().emergencyFund("900.00"));
+        Days days = aGoldHolder().live(5, goldOnly().emergencyFund("900.00"));
 
-        days.live(1, aGoldPerson());
+        days.live(1, goldOnly());
 
         assertThat(days.held()).contains(Rank.GOLD);
         assertThat(days.atRisk()).isEmpty();
@@ -107,7 +112,7 @@ class HighInterestDebtTest {
 
     @Test
     void aKnownHighRateCardPutsGoldAtRiskOnSilver() {
-        Days days = aGoldHolder().live(1, aGoldPerson().debt(CARD, "500.00", "24.000"));
+        Days days = aGoldHolder().live(1, goldOnly().debt(CARD, "500.00", "24.000"));
 
         assertThat(days.held()).contains(Rank.GOLD);
         assertThat(days.atRisk()).contains(new AtRisk(Rank.GOLD, Rank.SILVER, 13));
@@ -133,9 +138,8 @@ class HighInterestDebtTest {
     @Test
     void theSoonerCountdownIsTheOneShown() {
         // The fund dipped first; the card came three days later. Bronze runs out first.
-        Days days = aGoldHolder().live(3, aGoldPerson().emergencyFund("900.00"));
-        RankFactsBuilder both =
-                aGoldPerson().emergencyFund("900.00").debt(CARD, "500.00", "24.000");
+        Days days = aGoldHolder().live(3, goldOnly().emergencyFund("900.00"));
+        RankFactsBuilder both = goldOnly().emergencyFund("900.00").debt(CARD, "500.00", "24.000");
         days.live(1, both);
 
         assertThat(days.held()).contains(Rank.GOLD);

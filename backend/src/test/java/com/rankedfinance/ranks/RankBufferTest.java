@@ -15,6 +15,7 @@ import static com.rankedfinance.ranks.TestDays.days;
 import static com.rankedfinance.ranks.TestDays.run;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.ranks.RankBuffer.AtRisk;
 import com.rankedfinance.ranks.RankBuffer.Day;
 import java.util.ArrayList;
@@ -161,10 +162,12 @@ class RankBufferTest {
     void highInterestDebtGetsTheFullGrace() {
         // Through the evaluator, the way the daily job builds a day: a known 24% card is a
         // failed Silver like any other, with no shorter count.
-        List<Day> days = new ArrayList<>(run(evaluated(aGoldPerson()), 20));
+        // A 6% loan keeps Platinum away.
+        RankFactsBuilder gold = aGoldPerson().debt(DebtType.AUTO, "4000.00", "6.000");
+        List<Day> days = new ArrayList<>(run(evaluated(gold), 20));
         Optional<Rank> held = RankBuffer.next(Optional.empty(), days, RULES);
         assertThat(held).contains(GOLD);
-        Day withCard = evaluated(aGoldPerson().debt(CARD, "500.00", "24.000"));
+        Day withCard = evaluated(gold.debt(CARD, "500.00", "24.000"));
         assertThat(withCard.outcomes().get(SILVER)).isEqualTo(Outcome.FAILED);
 
         for (int d = 1; d <= 13; d++) {

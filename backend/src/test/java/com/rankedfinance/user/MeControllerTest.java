@@ -105,4 +105,68 @@ class MeControllerTest {
 
         assertThat(users.timeZone(id)).isEqualTo(ZoneId.of("America/New_York"));
     }
+
+    // design.md: the estimate view is saved per user, so every page and device uses the same one.
+    @Test
+    void setsTheEstimateView() throws Exception {
+        UUID id = TestOwner.create(users);
+
+        mvc.perform(
+                        put("/api/v1/me/estimate-view")
+                                .with(asOwner(id, TestOwner.EMAIL))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"estimateView\":\"generous\"}"))
+                .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/v1/me").with(asOwner(id, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estimateView").value("generous"));
+    }
+
+    @Test
+    void unknownViewIsRejected() throws Exception {
+        UUID id = TestOwner.create(users);
+
+        for (String body :
+                new String[] {
+                    "{\"estimateView\":\"aggressive\"}",
+                    "{\"estimateView\":null}",
+                    "{\"estimateView\":\"\"}",
+                    "{\"estimateView\":\"GENEROUS\"}",
+                    "{}"
+                }) {
+            mvc.perform(
+                            put("/api/v1/me/estimate-view")
+                                    .with(asOwner(id, TestOwner.EMAIL))
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("validation_failed"))
+                    .andExpect(jsonPath("$.errors[0].field").value("estimateView"));
+        }
+
+        assertThat(users.estimateView(id)).isEqualTo(EstimateView.STANDARD);
+    }
+
+    @Test
+    void estimateViewNeedsSignInAndCsrf() throws Exception {
+        UUID id = TestOwner.create(users);
+
+        mvc.perform(
+                        put("/api/v1/me/estimate-view")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"estimateView\":\"generous\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(
+                        put("/api/v1/me/estimate-view")
+                                .with(asOwner(id, TestOwner.EMAIL))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"estimateView\":\"generous\"}"))
+                .andExpect(status().isForbidden());
+
+        assertThat(users.estimateView(id)).isEqualTo(EstimateView.STANDARD);
+    }
 }

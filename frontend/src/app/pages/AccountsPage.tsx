@@ -9,6 +9,7 @@ import { ConnectionCard } from "@/features/connections/ConnectionCard";
 import { ItemLimitCard } from "@/features/connections/ItemLimitCard";
 import { text as connectionText } from "@/features/connections/text";
 import { useAddAccount, type AddAccountKind } from "@/lib/add-account";
+import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 
 const kinds: AddAccountKind[] = ["cash", "investment", "debt"];
@@ -67,9 +68,9 @@ export function AccountsPage() {
       <header className="flex items-start justify-between gap-4">
         <div>
           <PageTitle>{text.page.title}</PageTitle>
-          <p className="mt-1 text-[15px] text-ink/70 max-[899px]:hidden">
+          <PageSubtitle className="max-[899px]:hidden">
             {text.page.subtitle}
-          </p>
+          </PageSubtitle>
         </div>
         <button
           type="button"

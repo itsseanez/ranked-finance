@@ -61,7 +61,7 @@ public record RankResult(Optional<Rank> qualifying, Map<Rank, Status> statuses) 
     }
 
     // A sealed interface lists every type that may implement it, like a TypeScript union:
-    // type Progress = Target | Remaining | Parts | None.
+    // type Progress = Target | Remaining | None.
     public sealed interface Progress {}
 
     /** An amount to reach: {@code current} out of {@code target}. */
@@ -71,7 +71,6 @@ public record RankResult(Optional<Rank> qualifying, Map<Rank, Status> statuses) 
     public record Remaining(int count, BigDecimal amount) implements Progress {}
 
     /** Platinum's two parts. */
-    public record Parts(Remaining debt, Target invested) implements Progress {}
 
     /** Nothing to measure, or the target can't be worked out yet. */
     public record None() implements Progress {}

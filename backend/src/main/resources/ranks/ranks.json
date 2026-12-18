@@ -39,10 +39,9 @@
     "key": "platinum",
     "name": "Platinum",
     "graceDays": 14,
-    "measure": "calendar_month",
+    "measure": "current",
     "params": {
-      "coverBelowApr": "5.000",
-      "investedShare": "0.15"
+      "coverBelowApr": "5.000"
     }
   },
   {
@@ -83,7 +82,9 @@
     "windowDays": 30,
     "params": {
       "spendingMultiple": 25,
-      "annualGrowth": "0.07",
+      "conservativeGrowth": "0.05",
+      "standardGrowth": "0.07",
+      "generousGrowth": "0.09",
       "preTaxDiscount": "0.15"
     }
   }

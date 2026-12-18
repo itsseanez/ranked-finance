@@ -1,6 +1,5 @@
 import { formatMoney } from "@/lib/money";
 import type { PlanStep } from "@/lib/plan";
-import { percentOf } from "@/lib/rank-text";
 import type { RankView } from "@/lib/ranks";
 
 /** What step text needs besides the step: the plan's currency and the ladder's names and numbers. */
@@ -46,13 +45,6 @@ export function stepTitle(
       return maxApr
         ? `No cards or loans over ${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(Number(maxApr))}% APR`
         : "No high-interest cards or loans";
-    }
-    case "invest_share": {
-      const share = ladder.find((r) => r.key === "platinum")?.params
-        ?.investedShare;
-      return share
-        ? `Invest ${percentOf(share)}% of your income`
-        : "Invest a share of your income";
     }
     case "reach_livable":
       return step.target

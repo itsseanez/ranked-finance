@@ -6,11 +6,11 @@ import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
 import com.rankedfinance.ranks.RankResult.None;
-import com.rankedfinance.ranks.RankResult.Parts;
 import com.rankedfinance.ranks.RankResult.Progress;
 import com.rankedfinance.ranks.RankResult.Remaining;
 import com.rankedfinance.ranks.RankResult.Status;
 import com.rankedfinance.ranks.RankResult.Target;
+import com.rankedfinance.user.EstimateView;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -90,7 +90,8 @@ public class RankService {
                 projections(userId, today),
                 today.rules(),
                 today.currency(),
-                loaded.accounts());
+                loaded.accounts(),
+                today.estimateView());
     }
 
     private Loaded load(UUID userId) {
@@ -114,7 +115,8 @@ public class RankService {
                         RankBuffer.atRisk(held, days, rules),
                         droppedFrom(history, held),
                         context.homeCurrency(),
-                        facts.flows(context, today));
+                        facts.flows(context, today),
+                        users.estimateView(userId));
         return new Loaded(snapshot, state, days, history, accountViews(context));
     }
 
@@ -153,7 +155,12 @@ public class RankService {
             logFailure("plan dates", e);
         }
         try {
-            return pace.project(userId, today.facts(), today.result(), today.today());
+            return pace.project(
+                    userId,
+                    today.facts(),
+                    today.result(),
+                    today.today(),
+                    today.rules().annualGrowth(today.estimateView()));
         } catch (RuntimeException e) {
             logFailure("rank dates", e);
             Map<Rank, OwnProjection> own = new EnumMap<>(Rank.class);
@@ -212,7 +219,8 @@ public class RankService {
             Map<Rank, Projection> projections,
             RankRules rules,
             String currency,
-            Map<UUID, AtRiskAccountView> accounts) {
+            Map<UUID, AtRiskAccountView> accounts,
+            EstimateView view) {
         Optional<Rank> held = state.flatMap(State::rank);
         // -1 while unranked, so Iron is the rank in progress.
         int heldAt = held.map(Rank::ordinal).orElse(-1);
@@ -251,7 +259,18 @@ public class RankService {
                 currency,
                 atRisk,
                 ladder,
-                history.stream().map(RankService::historyEntry).toList());
+                history.stream().map(RankService::historyEntry).toList(),
+                estimates(view, rules));
+    }
+
+    /** Every view with its rate, conservative first, and which one the dates use. */
+    private static EstimatesView estimates(EstimateView chosen, RankRules rules) {
+        List<EstimatesView.Option> options = new ArrayList<>();
+        for (EstimateView view : EstimateView.values()) {
+            options.add(
+                    new EstimatesView.Option(view.key(), rules.annualGrowth(view).toPlainString()));
+        }
+        return new EstimatesView(chosen.key(), options);
     }
 
     /** {@code stepsAbove} is how far a rank sits above the held one; zero or less is held. */
@@ -292,7 +311,7 @@ public class RankService {
         Rank cause = risk.causeRank();
         Status causeStatus = today.statuses().get(cause);
         RiskMeasure measure = RiskMeasure.of(cause, causeStatus);
-        Progress shown = measure.progressOf(causeStatus);
+        Progress shown = causeStatus.progress();
         boolean shownMet = causeStatus.met();
         for (Rank rank : Rank.values()) {
             if (rank.compareTo(risk.rank()) > 0) {
@@ -301,8 +320,8 @@ public class RankService {
             Status status = today.statuses().get(rank);
             if (!status.met()
                     && RiskMeasure.of(rank, status) == measure
-                    && !(measure.progressOf(status) instanceof None)) {
-                shown = measure.progressOf(status);
+                    && !(status.progress() instanceof None)) {
+                shown = status.progress();
                 shownMet = false;
             }
         }
@@ -341,19 +360,7 @@ public class RankService {
         return switch (progress) {
             case Target target -> target(target, met);
             case Remaining remaining -> remaining(remaining);
-            case Parts parts ->
-                    new ProgressView(
-                            "parts",
-                            null,
-                            null,
-                            null,
-                            null,
-                            null,
-                            remaining(parts.debt()),
-                            // The invested target is zero only when there is no income, and then
-                            // that part is not met however much was invested.
-                            target(parts.invested(), parts.invested().target().signum() > 0));
-            case None none -> new ProgressView("none", null, null, null, null, null, null, null);
+            case None none -> new ProgressView("none", null, null, null, null, null);
         };
     }
 
@@ -364,21 +371,12 @@ public class RankService {
                 money(target.target()),
                 percent(target, met),
                 null,
-                null,
-                null,
                 null);
     }
 
     private static ProgressView remaining(Remaining remaining) {
         return new ProgressView(
-                "remaining",
-                null,
-                null,
-                null,
-                remaining.count(),
-                money(remaining.amount()),
-                null,
-                null);
+                "remaining", null, null, null, remaining.count(), money(remaining.amount()));
     }
 
     /**

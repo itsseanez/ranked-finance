@@ -3,7 +3,6 @@ package com.rankedfinance.ranks;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.DebtType;
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,8 +16,6 @@ import java.util.UUID;
  *     enough history
  * @param monthlySpendingWithoutDebtPayments the same, leaving out non-mortgage debt payments
  * @param accounts every counted account that day, with or without a balance
- * @param investing income and money invested over Platinum's window; empty when the history doesn't
- *     reach back to the window's first day
  * @param investedAssets what Diamond to Legend count, from {@link LegendAssets}: counted cash,
  *     investment, retirement, HSA, and crypto balances, plus the equity in property other than the
  *     primary residence
@@ -41,7 +38,6 @@ public record RankFacts(
         Optional<BigDecimal> monthlySpending,
         Optional<BigDecimal> monthlySpendingWithoutDebtPayments,
         List<FactAccount> accounts,
-        Optional<HabitWindow> investing,
         BigDecimal investedAssets,
         BigDecimal investedAssetsAverage,
         UUID unchosenPropertyId,
@@ -83,8 +79,4 @@ public record RankFacts(
             return kind == AccountKind.CASH && emergencyFund;
         }
     }
-
-    /** Income and money invested over {@code from} through {@code to}, both days included. */
-    public record HabitWindow(
-            LocalDate from, LocalDate to, BigDecimal income, BigDecimal invested) {}
 }

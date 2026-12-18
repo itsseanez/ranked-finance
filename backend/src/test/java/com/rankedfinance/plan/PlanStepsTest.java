@@ -77,9 +77,13 @@ class PlanStepsTest {
         assertThat(second.partIndex()).isEqualTo(2);
         assertThat(second.partCount()).isEqualTo(2);
         // Paying the cards off is Silver's job; Platinum doesn't list them again.
-        assertThat(section(layout, Rank.PLATINUM).steps())
-                .extracting(PlanStep::action)
-                .containsExactly("invest_share");
+        assertThat(
+                        layout.route().stream()
+                                .filter(RankSection.class::isInstance)
+                                .map(RankSection.class::cast)
+                                .flatMap(section -> section.steps().stream())
+                                .filter(step -> step.rank() == Rank.PLATINUM))
+                .isEmpty();
     }
 
     @Test
@@ -173,13 +177,11 @@ class PlanStepsTest {
     }
 
     @Test
-    void platinumHasDebtStepsThenInvesting() {
+    void platinumIsOnlyItsDebtSteps() {
         RankFacts facts =
                 aGoldPerson()
                         .debt(STUDENT, "3000.00", "5.500")
                         .debt(AUTO, "8450.00", "6.900")
-                        .income("20000.00")
-                        .invested("1000.00")
                         .build();
         UUID student = facts.debts().get(0).id();
         UUID auto = facts.debts().get(1).id();
@@ -190,27 +192,11 @@ class PlanStepsTest {
         assertThat(platinum.steps())
                 .extracting(PlanStep::id)
                 .containsExactly(
-                        "platinum:pay_off_debt:" + auto,
-                        "platinum:pay_off_debt:" + student,
-                        "platinum:invest_share");
-        assertThat(platinum.steps()).extracting(PlanStep::partIndex).containsExactly(1, 2, 3);
-        assertThat(platinum.steps()).extracting(PlanStep::partCount).containsOnly(3);
+                        "platinum:pay_off_debt:" + auto, "platinum:pay_off_debt:" + student);
+        assertThat(platinum.steps()).extracting(PlanStep::partIndex).containsExactly(1, 2);
+        assertThat(platinum.steps()).extracting(PlanStep::partCount).containsOnly(2);
         // 5.5% and 6.9% are at or over the covered rate, so they offer no route.
         assertThat(platinum.steps()).extracting(PlanStep::route).containsOnlyNulls();
-        PlanStep invest = platinum.steps().get(2);
-        assertThat(invest.current()).isEqualByComparingTo("1000.00");
-        assertThat(invest.target()).isEqualByComparingTo("3000.00");
-        assertThat(invest.lockedReason()).isNull();
-        assertThat(invest.done()).isFalse();
-    }
-
-    @Test
-    void investingWithNoIncomeIsLocked() {
-        PlanLayout layout = planFor(aGoldPerson().income("0.00")).build();
-
-        PlanStep invest = section(layout, Rank.PLATINUM).steps().getFirst();
-        assertThat(invest.action()).isEqualTo("invest_share");
-        assertThat(invest.lockedReason()).isEqualTo("needs_income");
     }
 
     @Test
@@ -222,11 +208,14 @@ class PlanStepsTest {
 
         PlanLayout layout = planFor(facts).build();
 
-        RankSection platinum = section(layout, Rank.PLATINUM);
-        assertThat(platinum.steps())
-                .extracting(PlanStep::action)
-                .containsExactly("covered", "invest_share");
-        PlanStep covered = platinum.steps().getFirst();
+        // Covered is all Platinum asks, so Platinum is reached and the loan shows among its steps.
+        assertThat(layout.reached()).contains(Rank.PLATINUM);
+        PlanStep covered =
+                layout.reachedSteps().stream()
+                        .filter(step -> step.rank() == Rank.PLATINUM)
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(covered.action()).isEqualTo("covered");
         assertThat(covered.id()).isEqualTo("platinum:covered:" + loan);
         assertThat(covered.done()).isTrue();
         assertThat(covered.route()).isNull();
@@ -549,7 +538,6 @@ class PlanStepsTest {
                 facts.monthlySpending(),
                 facts.monthlySpendingWithoutDebtPayments(),
                 facts.accounts(),
-                facts.investing(),
                 facts.investedAssets(),
                 facts.investedAssetsAverage(),
                 facts.unchosenPropertyId(),

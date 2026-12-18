@@ -6,6 +6,7 @@ import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
 import { messageFor } from "@/lib/errors";
 import {
+  type EstimatesView,
   type RankView,
   type RanksView,
   useAnswerNoHome,
@@ -132,9 +133,17 @@ function State({ rank }: { rank: RankView }) {
 }
 
 /** When this rank would be reached at the current pace; nothing when the server can't say. */
-function Projection({ rank, ladder }: { rank: RankView; ladder: RankView[] }) {
+function Projection({
+  rank,
+  ladder,
+  estimates,
+}: {
+  rank: RankView;
+  ladder: RankView[];
+  estimates: EstimatesView | undefined;
+}) {
   const { today, timeZone } = useProjectionClock();
-  const line = text.ladder.projection(rank, today, timeZone, ladder);
+  const line = text.ladder.projection(rank, today, timeZone, ladder, estimates);
   return line ? <p className="text-sm text-ink/70">{line}</p> : null;
 }
 
@@ -154,7 +163,6 @@ export function Ladder({ view }: { view: RanksView }) {
       <AtRiskBanner view={view} />
       <ol>
         {rows.map((rank) => {
-          const parts = text.parts(rank, currency);
           const inProgress = rank.state === "in_progress";
           return (
             <li
@@ -179,23 +187,13 @@ export function Ladder({ view }: { view: RanksView }) {
                   {text.ladder.describe(rank, currency)}
                 </p>
                 {rank.state !== "reached" && (
-                  <Projection rank={rank} ladder={ladder} />
+                  <Projection
+                    rank={rank}
+                    ladder={ladder}
+                    estimates={view.estimates}
+                  />
                 )}
-                {inProgress && parts && (
-                  <div className="mt-2 space-y-2 text-sm">
-                    <p>{parts.debt}</p>
-                    <div>
-                      <p>{parts.invested}</p>
-                      <progress
-                        className="rank-bar mt-1 h-2 w-full max-w-64"
-                        max={100}
-                        value={parts.investedPercent}
-                        aria-label={text.ladder.investedLabel}
-                      />
-                    </div>
-                  </div>
-                )}
-                {inProgress && !parts && text.requirement(rank, currency) && (
+                {inProgress && text.requirement(rank, currency) && (
                   <p className="mt-1 text-sm">
                     {text.requirement(rank, currency)}
                   </p>

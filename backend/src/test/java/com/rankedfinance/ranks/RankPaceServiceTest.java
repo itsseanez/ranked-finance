@@ -20,7 +20,6 @@ import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.EnumMap;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -207,45 +206,37 @@ class RankPaceServiceTest {
     }
 
     @Test
-    void platinumInvestingWaitsForTheEndOfTheMonth() {
-        // Gold met and no debts: only last month's investing (1,000.00 of 20,000.00) falls short.
+    void platinumWithNoDebtIsReachedWhateverWasInvested() {
+        // Gold met and no debts: investing 1,000.00 of 20,000.00 no longer matters.
         emergencyFund("2026-10-31", "9000.00", "2026-11-30", "9000.00");
 
-        Map<Rank, Projection> result =
-                project(aGoldPerson().income("20000.00").invested("1000.00"), "9000.00");
+        Map<Rank, Projection> result = project(aGoldPerson(), "9000.00");
 
-        assertThat(result.get(Rank.PLATINUM))
-                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, LocalDate.of(2026, 12, 31)));
+        assertThat(result.get(Rank.PLATINUM).outcome()).isEqualTo(ProjectionOutcome.REACHED);
     }
 
     @Test
-    void platinumIsTheLaterOfItsTwoParts() {
-        // Investing short last month, and a 6% loan (over the 5% cover rate) falling 1,000.00 a
-        // month with 3,000.00 left: the debt part is three months away, later than Dec 31.
+    void platinumDateIsItsDebtPart() {
+        // A 6% loan (over the 5% cover rate) falling 1,000.00 a month with 3,000.00 left: three
+        // months away, whatever was invested.
         emergencyFund("2026-10-31", "9000.00", "2026-11-30", "9000.00");
         UUID loan = debt(DebtType.AUTO, "6.000", "2026-10-31", "4000.00");
         snapshot(loan, "2026-11-30", "3000.00");
 
         Map<Rank, Projection> result =
-                project(
-                        aGoldPerson()
-                                .income("20000.00")
-                                .invested("1000.00")
-                                .debt(loan, DebtType.AUTO, "3000.00", "6.000"),
-                        "9000.00");
+                project(aGoldPerson().debt(loan, DebtType.AUTO, "3000.00", "6.000"), "9000.00");
 
         assertThat(result.get(Rank.PLATINUM))
                 .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(3)));
     }
 
     @Test
-    void platinumWithNoIncomeIsUnknown() {
+    void platinumWithNoIncomeIsReached() {
         emergencyFund("2026-10-31", "9000.00", "2026-11-30", "9000.00");
 
-        Map<Rank, Projection> result =
-                project(aGoldPerson().income("0.00").invested("0.00"), "9000.00");
+        Map<Rank, Projection> result = project(aGoldPerson(), "9000.00");
 
-        assertThat(result.get(Rank.PLATINUM).outcome()).isEqualTo(ProjectionOutcome.UNKNOWN);
+        assertThat(result.get(Rank.PLATINUM).outcome()).isEqualTo(ProjectionOutcome.REACHED);
     }
 
     @Test
@@ -292,6 +283,40 @@ class RankPaceServiceTest {
     }
 
     @Test
+    void datesOrderByView() {
+        // The same 50,000.00 invested at each view's rate: a hopeful rate is never later. Master
+        // (108,000.00) is about ten years out, inside the 50-year horizon at every rate.
+        emergencyFund("2026-10-31", "9000.00", "2026-11-30", "9000.00");
+        UUID brokerage = account(AccountKind.INVESTMENT);
+        snapshot(brokerage, "2026-10-31", "50000.00");
+        snapshot(brokerage, "2026-11-30", "50000.00");
+        snapshot(brokerage, "2026-12-10", "50000.00");
+        snapshot(lastEmergencyFund, TODAY.toString(), "9000.00");
+        RankFacts today =
+                aPlatinumPerson()
+                        .spendingWithoutDebtPayments("3000.00")
+                        .investedAssets("59000.00")
+                        .build();
+        RankResult result = RankEvaluator.evaluate(today, definitions.rules());
+
+        LocalDate conservative =
+                pace.project(owner, today, result, TODAY, new BigDecimal("0.05"))
+                        .get(Rank.MASTER)
+                        .projectedOn();
+        LocalDate standard =
+                pace.project(owner, today, result, TODAY, new BigDecimal("0.07"))
+                        .get(Rank.MASTER)
+                        .projectedOn();
+        LocalDate generous =
+                pace.project(owner, today, result, TODAY, new BigDecimal("0.09"))
+                        .get(Rank.MASTER)
+                        .projectedOn();
+
+        assertThat(generous).isBefore(standard);
+        assertThat(standard).isBefore(conservative);
+    }
+
+    @Test
     void aDebtAddedLastMonthDoesntReadAsGrowth() {
         emergencyFund("2026-09-30", "9000.00", "2026-11-30", "9000.00");
         // An older 24% loan paid down 1,000.00 a month, 2,000.00 left.
@@ -306,8 +331,6 @@ class RankPaceServiceTest {
         Map<Rank, Projection> result =
                 project(
                         aGoldPerson()
-                                .income("20000.00")
-                                .invested("3000.00")
                                 .debt(older, DebtType.OTHER, "2000.00", "24.000")
                                 .debt(newer, DebtType.OTHER, "5000.00", "24.000"),
                         "9000.00");
@@ -390,29 +413,6 @@ class RankPaceServiceTest {
                 .isEqualTo(new Projection(ProjectionOutcome.UNKNOWN, null));
     }
 
-    @Test
-    void aDateBeforePlatinumsInvestingFloorIsRaisedToIt() {
-        LocalDate floor = LocalDate.of(2026, 12, 31);
-        Map<Rank, Projection> stacked = new EnumMap<>(Rank.class);
-        for (Rank rank : Rank.values()) {
-            stacked.put(rank, new Projection(ProjectionOutcome.REACHED, null));
-        }
-        stacked.put(Rank.PLATINUM, new Projection(ProjectionOutcome.PROJECTED, TODAY));
-        stacked.put(Rank.DIAMOND, new Projection(ProjectionOutcome.PROJECTED, TODAY.plusDays(5)));
-        stacked.put(Rank.MASTER, new Projection(ProjectionOutcome.PROJECTED, TODAY.plusMonths(2)));
-        stacked.put(Rank.GRANDMASTER, new Projection(ProjectionOutcome.NO_PACE, null));
-
-        RankPaceService.raiseToFloor(stacked, floor);
-
-        assertThat(stacked.get(Rank.PLATINUM).projectedOn()).isEqualTo(floor);
-        assertThat(stacked.get(Rank.DIAMOND))
-                .isEqualTo(new Projection(ProjectionOutcome.PROJECTED, floor));
-        // Already later, or not projected: unchanged.
-        assertThat(stacked.get(Rank.MASTER).projectedOn()).isEqualTo(TODAY.plusMonths(2));
-        assertThat(stacked.get(Rank.GRANDMASTER).outcome()).isEqualTo(ProjectionOutcome.NO_PACE);
-        assertThat(stacked.get(Rank.GOLD).outcome()).isEqualTo(ProjectionOutcome.REACHED);
-    }
-
     // --- helpers ---
 
     private UUID lastEmergencyFund;
@@ -427,7 +427,7 @@ class RankPaceServiceTest {
         }
         RankFacts today = facts.build();
         RankResult result = RankEvaluator.evaluate(today, definitions.rules());
-        return pace.project(owner, today, result, TODAY);
+        return pace.project(owner, today, result, TODAY, new BigDecimal("0.07"));
     }
 
     /** A marked emergency fund cash account with two snapshots. */

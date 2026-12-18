@@ -45,12 +45,32 @@ class RankDefinitionsTest {
     }
 
     @Test
+    void startupReplacesTheOldPlatinumRow() {
+        // A database from before Platinum became debt only (Dec 12, 2026).
+        jdbcClient
+                .sql(
+                        """
+                        update rank_definitions
+                           set measure = 'calendar_month',
+                               params = '{"coverBelowApr": "5.000", "investedShare": "0.15"}'
+                         where key = 'platinum'
+                        """)
+                .update();
+
+        definitions.load();
+
+        RankRules rules = definitions.rules();
+        assertThat(rules.measure(Rank.PLATINUM)).isEqualTo(Measure.CURRENT);
+        assertThat(rules.params(Rank.PLATINUM)).containsOnlyKeys("coverBelowApr");
+    }
+
+    @Test
     void loadsEachRanksPolicy() {
         RankRules rules = definitions.rules();
         assertThat(rules.graceDays(Rank.LEGEND)).isEqualTo(30);
         assertThat(rules.graceDays(Rank.SILVER)).isEqualTo(14);
         assertThat(rules.longestGrace()).isEqualTo(30);
-        assertThat(rules.measure(Rank.PLATINUM)).isEqualTo(Measure.CALENDAR_MONTH);
+        assertThat(rules.measure(Rank.PLATINUM)).isEqualTo(Measure.CURRENT);
         assertThat(rules.measure(Rank.LEGEND)).isEqualTo(Measure.ROLLING_AVERAGE);
         assertThat(rules.windowDays(Rank.LEGEND)).isEqualTo(30);
         assertThat(rules.measure(Rank.GOLD)).isEqualTo(Measure.AVERAGE_OF_MONTHS);
@@ -60,7 +80,12 @@ class RankDefinitionsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"DIAMOND,AVERAGE_OF_MONTHS", "PLATINUM,AVERAGE_OF_MONTHS", "GOLD,CURRENT"})
+    @CsvSource({
+        "DIAMOND,AVERAGE_OF_MONTHS",
+        "PLATINUM,AVERAGE_OF_MONTHS",
+        "PLATINUM,ROLLING_AVERAGE",
+        "GOLD,CURRENT"
+    })
     void rejectsAMeasureTheRuleDoesNotSupport(Rank rank, Measure measure) {
         assertThatThrownBy(() -> TestRankRules.withMeasure(rank, measure, 30))
                 .isInstanceOf(IllegalStateException.class)
@@ -71,10 +96,6 @@ class RankDefinitionsTest {
     void rejectsAWindowedMeasureWithoutAWindow() {
         assertThatThrownBy(
                         () -> TestRankRules.withMeasure(Rank.LEGEND, Measure.ROLLING_AVERAGE, null))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("The rank definitions are incomplete.");
-        assertThatThrownBy(
-                        () -> TestRankRules.withMeasure(Rank.PLATINUM, Measure.ROLLING_RATIO, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The rank definitions are incomplete.");
     }
@@ -159,7 +180,6 @@ class RankDefinitionsTest {
         assertThat(rules.averageMonths()).isEqualTo(12);
         assertThat(rules.minMonths()).isEqualTo(2);
         assertThat(rules.coverBelowApr()).isEqualByComparingTo(new BigDecimal("5.000"));
-        assertThat(rules.investedShare()).isEqualByComparingTo(new BigDecimal("0.15"));
         assertThat(rules.params(Rank.PLATINUM)).doesNotContainKey("windowDays");
         assertThat(rules.name(Rank.GRANDMASTER)).isEqualTo("Grandmaster");
     }

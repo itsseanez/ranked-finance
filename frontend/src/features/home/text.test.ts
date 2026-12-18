@@ -50,13 +50,8 @@ describe("headline", () => {
       key: "platinum",
       name: "Platinum",
       state: "in_progress",
-      lockedReason: "needs_income",
-      progress: {
-        kind: "target",
-        current: "0.00",
-        target: "3000.00",
-        percent: 0,
-      },
+      lockedReason: "enter_apr",
+      progress: { kind: "remaining", count: 1, amount: "3000.00" },
     };
     const v = view({
       rank: "gold",
@@ -64,7 +59,7 @@ describe("headline", () => {
     });
     expect(text.ranks.headlineFor(v)).toBe("Gold · next: Platinum");
     expect(text.ranks.requirement(platinum, "USD")).toBe(
-      "Needs income last month to measure investing",
+      "Enter the APR on your debt",
     );
   });
 });
