@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0](https://github.com/itsseanez/ranked-finance/compare/v0.3.0...v0.4.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ranks:** platinum is debt only, and three estimate views ([#61](https://github.com/itsseanez/ranked-finance/issues/61))
+
+### Features
+
+* **plan:** plan steps, personal goals, and plan dates for ranks ([4b6633e](https://github.com/itsseanez/ranked-finance/commit/4b6633e9aeea54f03d853dea35e858f6b49f4b9a))
+* **ranks:** platinum is debt only, and three estimate views ([#61](https://github.com/itsseanez/ranked-finance/issues/61)) ([7267fe6](https://github.com/itsseanez/ranked-finance/commit/7267fe6ad302b44cfc0576765fad294a821adb1b))
+
+
+### Bug Fixes
+
+* **ci:** stop background timers and autovacuum from stalling tests ([be52049](https://github.com/itsseanez/ranked-finance/commit/be52049b6d497e5c5f85a21c4406bde9e40fdb7c))
+
 ## [0.3.0](https://github.com/itsseanez/ranked-finance/compare/v0.2.0...v0.3.0) (2026-12-12)
 
 
