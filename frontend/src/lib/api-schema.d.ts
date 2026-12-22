@@ -452,6 +452,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/{section}.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["transactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/merchants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["merchants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ranks": {
         parameters: {
             query?: never;
@@ -916,6 +980,109 @@ export interface components {
             uncategorized?: number;
             /** Format: int32 */
             transfers?: number;
+        };
+        CashFlowItem: {
+            key?: string;
+            amount?: string;
+        };
+        CashFlowView: {
+            sources?: components["schemas"]["CashFlowItem"][];
+            uses?: components["schemas"]["CashFlowItem"][];
+            income?: string;
+            spending?: string;
+            invested?: string;
+            saved?: string;
+            keptInCash?: string;
+            fromSavings?: string;
+            /** Format: int32 */
+            savingsRate?: number;
+            noIncome?: boolean;
+        };
+        IncomeSpendingMonth: {
+            month?: string;
+            income?: string;
+            spending?: string;
+            saved?: string;
+            /** Format: int32 */
+            savingsRate?: number;
+        };
+        IncomeSpendingView: {
+            months?: components["schemas"]["IncomeSpendingMonth"][];
+            noIncome?: boolean;
+        };
+        MerchantSpending: {
+            merchantKey?: string;
+            merchant?: string;
+            spending?: string;
+            /** Format: int32 */
+            count?: number;
+        };
+        NetWorthTypePoint: {
+            /** Format: date */
+            date?: string;
+            byGroup?: {
+                [key: string]: string;
+            };
+            total?: string;
+        };
+        NetWorthView: {
+            points?: components["schemas"]["NetWorthTypePoint"][];
+            change?: {
+                [key: string]: string;
+            };
+        };
+        RankChange: {
+            /** Format: date */
+            date?: string;
+            rank?: string;
+            kind?: string;
+        };
+        RankLineView: {
+            held?: string;
+            changes?: components["schemas"]["RankChange"][];
+        };
+        ReportResponse: {
+            range?: string;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            currency?: string;
+            rank?: components["schemas"]["RankLineView"];
+            cashFlow?: components["schemas"]["CashFlowView"];
+            spending?: components["schemas"]["SpendingView"];
+            incomeSpending?: components["schemas"]["IncomeSpendingView"];
+            netWorth?: components["schemas"]["NetWorthView"];
+        };
+        SpendingLine: {
+            key?: string;
+            amount?: string;
+            previous?: string;
+            monthlyAverage?: string;
+            categories?: components["schemas"]["SpendingLine"][];
+        };
+        SpendingMonth: {
+            month?: string;
+            byGroup?: {
+                [key: string]: string;
+            };
+            total?: string;
+        };
+        SpendingView: {
+            groups?: components["schemas"]["SpendingLine"][];
+            months?: components["schemas"]["SpendingMonth"][];
+            total?: string;
+            previousTotal?: string;
+            monthlyAverage?: string;
+            /** Format: int32 */
+            averageMonths?: number;
+            topMerchants?: components["schemas"]["MerchantSpending"][];
+        };
+        MerchantOption: {
+            merchantKey?: string;
+            merchant?: string;
+            /** Format: int32 */
+            count?: number;
         };
         AtRiskAccountView: {
             /** Format: uuid */
@@ -2460,6 +2627,182 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ReviewCountResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    report: {
+        parameters: {
+            query?: {
+                range?: string;
+                accountId?: string[];
+                categoryKey?: string[];
+                merchantKey?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    csv: {
+        parameters: {
+            query?: {
+                range?: string;
+                accountId?: string[];
+                categoryKey?: string[];
+                merchantKey?: string[];
+            };
+            header?: never;
+            path: {
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    transactions: {
+        parameters: {
+            query?: {
+                range?: string;
+                accountId?: string[];
+                categoryKey?: string[];
+                merchantKey?: string[];
+                groupKey?: string;
+                month?: string;
+                flow?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TransactionPage"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    merchants: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MerchantOption"][];
                 };
             };
             /** @description Client error */

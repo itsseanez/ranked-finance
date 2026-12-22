@@ -1,0 +1,149 @@
+package com.rankedfinance.reports;
+
+import static com.rankedfinance.TestOwner.asOwner;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.rankedfinance.FixedClock;
+import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.user.UserRepository;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+// A full-context test like the other controller tests: the sign-in and CurrentUser plumbing is
+// what makes the 401 and the owner's id real.
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({TestcontainersConfiguration.class, FixedClock.class})
+class ReportControllerTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcClient jdbc;
+    @Autowired UserRepository users;
+
+    UUID ownerId;
+
+    @BeforeEach
+    void setUp() {
+        ownerId = TestOwner.create(users);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
+
+    private RequestPostProcessor owner() {
+        return asOwner(ownerId, TestOwner.EMAIL);
+    }
+
+    @Test
+    void unauthenticatedIs401() throws Exception {
+        for (String path :
+                new String[] {
+                    "/api/v1/reports",
+                    "/api/v1/reports/spending.csv",
+                    "/api/v1/reports/transactions",
+                    "/api/v1/reports/merchants"
+                }) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
+    void badRangeIs400OnFieldRange() throws Exception {
+        mvc.perform(
+                        get("/api/v1/reports")
+                                .param("range", "custom:2026-03-05..2026-03-01")
+                                .with(owner()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("range"));
+    }
+
+    @Test
+    void unknownAccountIs400() throws Exception {
+        mvc.perform(
+                        get("/api/v1/reports")
+                                .param("accountId", UUID.randomUUID().toString())
+                                .with(owner()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("accountId"));
+        mvc.perform(get("/api/v1/reports").param("accountId", "not-a-uuid").with(owner()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("accountId"));
+    }
+
+    @Test
+    void unknownCategoryOrMerchantIs400() throws Exception {
+        mvc.perform(get("/api/v1/reports").param("categoryKey", "food.caviar").with(owner()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("categoryKey"));
+        mvc.perform(get("/api/v1/reports").param("merchantKey", "NOWHERE").with(owner()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("merchantKey"));
+    }
+
+    @Test
+    void aGroupKeyIsAcceptedAsACategoryFilter() throws Exception {
+        mvc.perform(get("/api/v1/reports").param("categoryKey", "food").with(owner()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.range").value("last_12_months"))
+                .andExpect(jsonPath("$.currency").value("USD"))
+                .andExpect(jsonPath("$.cashFlow.spending").value("0.00"));
+    }
+
+    @Test
+    void drillDownRejectsABadMonth() throws Exception {
+        mvc.perform(get("/api/v1/reports/transactions").param("month", "2026-1").with(owner()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("month"));
+        mvc.perform(get("/api/v1/reports/transactions").param("month", "2026-10").with(owner()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+    }
+
+    @Test
+    void csvHasHeaderAndAttachmentName() throws Exception {
+        mvc.perform(
+                        get("/api/v1/reports/income-spending.csv")
+                                .param("range", "custom:2026-10-01..2026-10-31")
+                                .with(owner()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("text/csv;charset=UTF-8"))
+                .andExpect(
+                        header().string(
+                                        "Content-Disposition",
+                                        "attachment; filename=\"ranked-finance-income-spending-"
+                                                + "2026-10-01-2026-10-31.csv\""))
+                .andExpect(
+                        content()
+                                .string(
+                                        startsWith(
+                                                "month,income,spending,saved,savings_rate\r\n"
+                                                        + "2026-10,0.00,0.00,0.00,\r\n")));
+    }
+
+    @Test
+    void anUnknownCsvSectionIs404() throws Exception {
+        mvc.perform(get("/api/v1/reports/budget.csv").with(owner()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
+    }
+}

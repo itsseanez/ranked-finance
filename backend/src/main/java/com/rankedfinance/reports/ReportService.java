@@ -1,0 +1,270 @@
+package com.rankedfinance.reports;
+
+import com.rankedfinance.accounts.Account;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.categories.Category;
+import com.rankedfinance.categories.CategoryRepository;
+import com.rankedfinance.categories.TransactionPage;
+import com.rankedfinance.errors.ApiException;
+import com.rankedfinance.networth.NetWorthRepository;
+import com.rankedfinance.ranks.RankRepository;
+import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
+import com.rankedfinance.reports.ReportTransactionsRepository.MerchantOption;
+import com.rankedfinance.user.UserRepository;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+
+/**
+ * Builds the Reports page: every section for one range and filter. {@link #report} is the one entry
+ * point recaps and Ask will call too. Numbers come from {@link ReportMath}; this class only gathers
+ * the inputs.
+ */
+@Service
+public class ReportService {
+
+    /** How many merchants the Spending section lists. */
+    static final int TOP_MERCHANTS = 10;
+
+    /** The average spans at most this many complete months. */
+    static final int AVERAGE_WINDOW = 12;
+
+    /** Ranges longer than this read net worth at month-ends rather than every day. */
+    static final long DAILY_NET_WORTH_DAYS = 366;
+
+    private final ReportTotals totals;
+    private final ReportTransactionsRepository transactions;
+    private final NetWorthRepository netWorth;
+    private final RankRepository ranks;
+    private final CategoryRepository categories;
+    private final AccountRepository accounts;
+    private final UserRepository users;
+    private final Clock clock;
+
+    public ReportService(
+            ReportTotals totals,
+            ReportTransactionsRepository transactions,
+            NetWorthRepository netWorth,
+            RankRepository ranks,
+            CategoryRepository categories,
+            AccountRepository accounts,
+            UserRepository users,
+            Clock clock) {
+        this.totals = totals;
+        this.transactions = transactions;
+        this.netWorth = netWorth;
+        this.ranks = ranks;
+        this.categories = categories;
+        this.accounts = accounts;
+        this.users = users;
+        this.clock = clock;
+    }
+
+    /** Today in the owner's time zone, never the server's. */
+    LocalDate today(UUID userId) {
+        return LocalDate.now(clock.withZone(users.timeZone(userId)));
+    }
+
+    /** Parses the {@code range} query value against the owner's today. */
+    public ReportRange range(UUID userId, String value) {
+        return ReportRange.parse(value, today(userId));
+    }
+
+    /**
+     * Checks and builds a filter from query values. A group key expands to its categories. An id
+     * that isn't one of the user's accounts, an unknown category or group, or a merchant none of
+     * the user's transactions has is a {@code validation_failed} on that field.
+     */
+    public ReportFilter filter(
+            UUID userId,
+            List<String> accountIds,
+            List<String> categoryKeys,
+            List<String> merchantKeys) {
+        Set<UUID> accountSet = new HashSet<>();
+        if (accountIds != null && !accountIds.isEmpty()) {
+            Set<UUID> owned =
+                    accounts.findAll(userId).stream().map(Account::id).collect(Collectors.toSet());
+            for (String text : accountIds) {
+                UUID id;
+                try {
+                    id = UUID.fromString(text.strip());
+                } catch (IllegalArgumentException e) {
+                    throw unknown("accountId", "Pick one of your accounts.");
+                }
+                if (!owned.contains(id)) {
+                    throw unknown("accountId", "Pick one of your accounts.");
+                }
+                accountSet.add(id);
+            }
+        }
+
+        Set<String> categorySet = new LinkedHashSet<>();
+        if (categoryKeys != null && !categoryKeys.isEmpty()) {
+            List<Category> all = categories.findAll();
+            for (String key : categoryKeys) {
+                Set<String> expanded = expand(all, key.strip());
+                if (expanded.isEmpty()) {
+                    throw unknown("categoryKey", "Pick a category or group.");
+                }
+                categorySet.addAll(expanded);
+            }
+        }
+
+        Set<String> merchantSet = new LinkedHashSet<>();
+        if (merchantKeys != null) {
+            merchantKeys.forEach(k -> merchantSet.add(k.strip()));
+        }
+        if (!merchantSet.isEmpty()
+                && !transactions.knownMerchants(userId, merchantSet).containsAll(merchantSet)) {
+            throw unknown("merchantKey", "Pick a merchant from your transactions.");
+        }
+        return new ReportFilter(accountSet, categorySet, merchantSet);
+    }
+
+    /** A category's own key, a group's category keys, or nothing for an unknown key. */
+    private static Set<String> expand(List<Category> all, String key) {
+        Optional<Category> match = all.stream().filter(c -> c.key().equals(key)).findFirst();
+        if (match.isEmpty()) {
+            return Set.of();
+        }
+        Category c = match.get();
+        if (c.parentId() != null) {
+            return Set.of(c.key());
+        }
+        Set<String> children =
+                all.stream()
+                        .filter(child -> c.id().equals(child.parentId()))
+                        .map(Category::key)
+                        .collect(Collectors.toCollection(LinkedHashSet::new));
+        return children.isEmpty() ? Set.of(c.key()) : children;
+    }
+
+    private static ApiException unknown(String field, String message) {
+        return ApiException.invalidField(field, message);
+    }
+
+    /** Every section of the report. Net worth ignores the filter. */
+    public ReportResponse report(UUID userId, ReportRange range, ReportFilter filter) {
+        LocalDate today = today(userId);
+        String currency = users.homeCurrency(userId);
+        Map<String, String> groupOfCategory = groupOfCategory();
+
+        List<MonthCategoryTotal> current = totals.byMonthAndCategory(userId, range, filter);
+        CashFlow cashFlow =
+                ReportMath.cashFlow(
+                        current, totals.investedByMonth(userId, range, filter), groupOfCategory);
+
+        List<MonthCategoryTotal> previous =
+                totals.byMonthAndCategory(userId, range.previous(), filter);
+        Optional<ReportRange> window = averageWindow(userId, range.to(), today);
+        List<MonthCategoryTotal> windowTotals =
+                window.map(w -> totals.byMonthAndCategory(userId, w, filter)).orElse(List.of());
+        int averageMonths = window.map(w -> w.months().size()).orElse(0);
+        SpendingReport spending =
+                ReportMath.spending(
+                        current, previous, windowTotals, averageMonths, groupOfCategory);
+        List<MerchantTotal> merchants = totals.topMerchants(userId, range, filter, TOP_MERCHANTS);
+
+        IncomeSpending incomeSpending = ReportMath.incomeSpending(current, range.months());
+
+        boolean monthEnds =
+                ChronoUnit.DAYS.between(range.from(), range.to()) + 1 > DAILY_NET_WORTH_DAYS;
+        NetWorthByType.NetWorthView worth =
+                NetWorthByType.of(
+                        netWorth.byTypeBetween(
+                                userId, currency, range.from(), range.to(), monthEnds));
+
+        ReportRankLine.RankLineView rank =
+                ReportRankLine.of(
+                        ranks.state(userId).flatMap(RankRepository.State::rank),
+                        ranks.historyBetween(userId, range.from(), range.to()));
+
+        return new ReportResponse(
+                range.key(),
+                range.from(),
+                range.to(),
+                currency,
+                rank,
+                ReportResponse.CashFlowView.of(cashFlow),
+                ReportResponse.SpendingView.of(spending, averageMonths, merchants),
+                ReportResponse.IncomeSpendingView.of(incomeSpending),
+                ReportResponse.NetWorthView.of(worth));
+    }
+
+    /**
+     * The 12 complete months (months that ended before today) ending with the last complete month
+     * on or before {@code to}, cut at the user's first transaction. Empty when no month qualifies.
+     */
+    private Optional<ReportRange> averageWindow(UUID userId, LocalDate to, LocalDate today) {
+        YearMonth last = YearMonth.from(to);
+        if (!to.equals(last.atEndOfMonth())) {
+            last = last.minusMonths(1);
+        }
+        if (!last.atEndOfMonth().isBefore(today)) {
+            last = last.minusMonths(1);
+        }
+        YearMonth first = last.minusMonths(AVERAGE_WINDOW - 1);
+        Optional<YearMonth> firstData = totals.firstMonth(userId);
+        if (firstData.isEmpty() || firstData.get().isAfter(last)) {
+            return Optional.empty();
+        }
+        if (firstData.get().isAfter(first)) {
+            first = firstData.get();
+        }
+        return Optional.of(new ReportRange("average", first.atDay(1), last.atEndOfMonth()));
+    }
+
+    /** Each category's group key; groups are the rows with no parent. */
+    private Map<String, String> groupOfCategory() {
+        List<Category> all = categories.findAll();
+        Map<UUID, String> groupKeys = new HashMap<>();
+        for (Category c : all) {
+            if (c.parentId() == null) {
+                groupKeys.put(c.id(), c.key());
+            }
+        }
+        Map<String, String> out = new HashMap<>();
+        for (Category c : all) {
+            if (c.parentId() != null && groupKeys.containsKey(c.parentId())) {
+                out.put(c.key(), groupKeys.get(c.parentId()));
+            }
+        }
+        return out;
+    }
+
+    /** The transactions behind a report number, newest first. */
+    public TransactionPage transactions(
+            UUID userId,
+            ReportRange range,
+            ReportFilter filter,
+            DrillDown target,
+            String cursor,
+            int limit) {
+        if (target.groupKey() != null) {
+            boolean isGroup =
+                    categories.findAll().stream()
+                            .anyMatch(
+                                    c -> c.parentId() == null && c.key().equals(target.groupKey()));
+            if (!isGroup) {
+                throw unknown("groupKey", "Pick a category group.");
+            }
+        }
+        return transactions.page(userId, range, filter, target, cursor, limit);
+    }
+
+    /** Merchants for the filter's search box. */
+    public List<MerchantOption> merchants(UUID userId, String q) {
+        return transactions.merchants(userId, q, ReportTransactionsRepository.MAX_MERCHANTS);
+    }
+}

@@ -7,6 +7,7 @@ import java.sql.Date;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -29,6 +30,9 @@ public class ReportTotals {
 
     static final String INVESTED_OUTER =
             " and r.amount < 0 and r.account_kind not in ('investment', 'retirement', 'hsa')";
+
+    /** The most merchants one report lists. */
+    static final int MAX_MERCHANTS = 50;
 
     private final JdbcClient jdbcClient;
 
@@ -80,9 +84,13 @@ public class ReportTotals {
         return bind(sql, userId, range, filter).query(ReportTotals::monthCategory).list();
     }
 
-    /** Spending categories only, biggest first; rows with no merchant are left out. */
+    /**
+     * Spending categories only, biggest first; rows with no merchant are left out. {@code limit} is
+     * clamped to 1..{@value #MAX_MERCHANTS}.
+     */
     public List<MerchantTotal> topMerchants(
             UUID userId, ReportRange range, ReportFilter filter, int limit) {
+        int size = Math.max(1, Math.min(limit, MAX_MERCHANTS));
         var sql =
                 jdbcClient.sql(
                         """
@@ -94,7 +102,7 @@ public class ReportTotals {
                                 + " group by r.merchant_key"
                                 + " order by spending desc, r.merchant_key limit :limit");
         return bind(sql, userId, range, filter)
-                .param("limit", limit)
+                .param("limit", size)
                 .query(
                         (rs, i) ->
                                 new MerchantTotal(
@@ -130,6 +138,21 @@ public class ReportTotals {
                                     rs.getBigDecimal("total"));
                         });
         return byMonth;
+    }
+
+    /**
+     * The month of the user's first posted transaction, or empty with none. It bounds the 12-month
+     * average when history is shorter. The (user_id, date) index answers it.
+     */
+    public Optional<YearMonth> firstMonth(UUID userId) {
+        return jdbcClient
+                .sql(
+                        "select min(date) from transactions"
+                                + " where user_id = :userId and pending = false")
+                .param("userId", userId)
+                .query(java.time.LocalDate.class)
+                .optional()
+                .map(YearMonth::from);
     }
 
     /**
