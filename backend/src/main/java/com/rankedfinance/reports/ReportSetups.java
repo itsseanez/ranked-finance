@@ -1,0 +1,180 @@
+package com.rankedfinance.reports;
+
+import com.rankedfinance.errors.ApiException;
+import com.rankedfinance.errors.ErrorCode;
+import com.rankedfinance.reports.ReportSetup.FilterSetup;
+import com.rankedfinance.reports.ReportSetup.PeriodSetup;
+import com.rankedfinance.reports.ReportSetup.SectionSetup;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** Pure rules for report setups: the default layout, checking on write, repairing on read. */
+public final class ReportSetups {
+
+    /** The sections in their default order. The rank line is not a section. */
+    public static final List<String> SECTION_KEYS =
+            List.of("cash_flow", "spending", "income_spending", "net_worth");
+
+    private static final List<String> CHART_VIEWS = List.of("chart", "table");
+    private static final List<String> SPENDING_VIEWS = List.of("bars", "donut", "table");
+    private static final Set<String> UNITS = Set.of("month", "quarter", "year");
+    private static final int MAX_KEY_LENGTH = 200;
+
+    /** The result of repairing a stored setup, plus how many account filters had to go. */
+    public record Reconciled(ReportSetup setup, int droppedFilters) {}
+
+    private ReportSetups() {}
+
+    public static ReportSetup defaultLayout() {
+        List<SectionSetup> sections = new ArrayList<>();
+        for (String key : SECTION_KEYS) {
+            sections.add(new SectionSetup(key, false, defaultView(key)));
+        }
+        return new ReportSetup(List.copyOf(sections), null, null);
+    }
+
+    private static String defaultView(String key) {
+        return "spending".equals(key) ? "bars" : "chart";
+    }
+
+    private static List<String> viewsFor(String key) {
+        return "spending".equals(key) ? SPENDING_VIEWS : CHART_VIEWS;
+    }
+
+    /**
+     * Checks a setup on write and returns a normalized copy (null filter lists become empty). A
+     * missing or unknown view is refused, not defaulted. Throws {@code VALIDATION_FAILED}.
+     */
+    public static ReportSetup validate(
+            ReportSetup setup, Set<UUID> userAccountIds, LocalDate today) {
+        if (setup == null || setup.sections() == null) {
+            throw refuse("A report needs a list of sections.");
+        }
+        Set<String> seen = new HashSet<>();
+        List<SectionSetup> sections = new ArrayList<>();
+        for (SectionSetup section : setup.sections()) {
+            if (section == null || section.key() == null || !SECTION_KEYS.contains(section.key())) {
+                throw refuse("Unknown section.");
+            }
+            if (!seen.add(section.key())) {
+                throw refuse("Each section can appear only once.");
+            }
+            if (section.view() == null || !viewsFor(section.key()).contains(section.view())) {
+                throw refuse("That view isn't available for this section.");
+            }
+            sections.add(section);
+        }
+        return new ReportSetup(
+                List.copyOf(sections),
+                validPeriod(setup.period(), today),
+                validFilters(setup.filters(), userAccountIds));
+    }
+
+    private static PeriodSetup validPeriod(PeriodSetup period, LocalDate today) {
+        if (period == null) {
+            return null;
+        }
+        if ("relative".equals(period.kind())) {
+            if (period.unit() == null || !UNITS.contains(period.unit())) {
+                throw refuse("The period unit must be month, quarter, or year.");
+            }
+            return new PeriodSetup("relative", period.unit(), null);
+        }
+        if ("fixed".equals(period.kind())) {
+            if (period.range() == null || period.range().isBlank()) {
+                throw refuse("A fixed period needs a range.");
+            }
+            // Throws a VALIDATION_FAILED ApiException for ranges that don't parse or are in the
+            // future.
+            ReportRange.parse(period.range(), today);
+            return new PeriodSetup("fixed", null, period.range().trim());
+        }
+        throw refuse("The period must be relative or fixed.");
+    }
+
+    private static FilterSetup validFilters(FilterSetup filters, Set<UUID> userAccountIds) {
+        if (filters == null) {
+            return null;
+        }
+        List<UUID> accounts = orEmpty(filters.accounts());
+        for (UUID id : accounts) {
+            if (id == null || !userAccountIds.contains(id)) {
+                throw refuse("One of the accounts isn't yours.");
+            }
+        }
+        List<String> categories = orEmpty(filters.categories());
+        List<String> merchants = orEmpty(filters.merchants());
+        for (String key : categories) {
+            checkKey(key);
+        }
+        for (String key : merchants) {
+            checkKey(key);
+        }
+        return new FilterSetup(
+                List.copyOf(accounts), List.copyOf(categories), List.copyOf(merchants));
+    }
+
+    private static void checkKey(String key) {
+        if (key == null || key.isBlank() || key.length() > MAX_KEY_LENGTH) {
+            throw refuse("Filter keys must be 1 to 200 characters.");
+        }
+    }
+
+    /**
+     * Repairs a stored setup on read so older saves keep opening: unknown sections go, missing ones
+     * are appended shown, an unknown view falls back to the default, and accounts the user no
+     * longer has are dropped (counted). Category and merchant keys are never dropped.
+     */
+    public static Reconciled reconcile(ReportSetup stored, Set<UUID> userAccountIds) {
+        // LinkedHashMap keeps insertion order, so known keys stay in their stored order.
+        Map<String, SectionSetup> byKey = new LinkedHashMap<>();
+        if (stored != null && stored.sections() != null) {
+            for (SectionSetup section : stored.sections()) {
+                if (section == null
+                        || section.key() == null
+                        || !SECTION_KEYS.contains(section.key())
+                        || byKey.containsKey(section.key())) {
+                    continue;
+                }
+                String view =
+                        section.view() != null && viewsFor(section.key()).contains(section.view())
+                                ? section.view()
+                                : defaultView(section.key());
+                byKey.put(section.key(), new SectionSetup(section.key(), section.hidden(), view));
+            }
+        }
+        for (String key : SECTION_KEYS) {
+            byKey.computeIfAbsent(key, k -> new SectionSetup(k, false, defaultView(k)));
+        }
+
+        FilterSetup filters = null;
+        int dropped = 0;
+        if (stored != null && stored.filters() != null) {
+            List<UUID> accounts = orEmpty(stored.filters().accounts());
+            List<UUID> kept = accounts.stream().filter(userAccountIds::contains).toList();
+            dropped = accounts.size() - kept.size();
+            filters =
+                    new FilterSetup(
+                            kept,
+                            List.copyOf(orEmpty(stored.filters().categories())),
+                            List.copyOf(orEmpty(stored.filters().merchants())));
+        }
+        PeriodSetup period = stored == null ? null : stored.period();
+        return new Reconciled(
+                new ReportSetup(List.copyOf(byKey.values()), period, filters), dropped);
+    }
+
+    private static <T> List<T> orEmpty(List<T> list) {
+        return list == null ? List.of() : list;
+    }
+
+    private static ApiException refuse(String message) {
+        return new ApiException(ErrorCode.VALIDATION_FAILED, message);
+    }
+}
