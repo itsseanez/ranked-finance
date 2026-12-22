@@ -617,7 +617,7 @@ class NetWorthRepositoryTest {
                         LocalDate.of(2026, 9, 29),
                         LocalDate.of(2026, 9, 30),
                         LocalDate.of(2026, 10, 15),
-                        LocalDate.of(2026, 10, 30),
+                        LocalDate.of(2026, 10, 31),
                         LocalDate.of(2026, 11, 30),
                         LocalDate.of(2026, 12, 2),
                         LocalDate.of(2026, 12, 5))) {
@@ -631,7 +631,7 @@ class NetWorthRepositoryTest {
                 .extracting(NetWorthRepository.TypeDay::date)
                 .containsExactly(
                         LocalDate.of(2026, 9, 30),
-                        LocalDate.of(2026, 10, 30),
+                        LocalDate.of(2026, 10, 31),
                         LocalDate.of(2026, 11, 30),
                         dec(5));
     }
@@ -650,5 +650,31 @@ class NetWorthRepositoryTest {
         assertThat(rows)
                 .extracting(NetWorthRepository.TypeDay::date)
                 .containsExactly(dec(1), dec(2), dec(3));
+    }
+
+    @Test
+    void monthEndPointSurvivesLaterRowsOfUncountedAccounts() {
+        UUID counted = cash("Counted");
+        UUID cad = account("CAD cash", AccountKind.CASH, "CAD");
+        UUID closed = cash("Closed");
+        for (LocalDate d : List.of(LocalDate.of(2026, 10, 30), LocalDate.of(2026, 10, 31))) {
+            snap(counted, d, "100.00");
+        }
+        snap(cad, LocalDate.of(2026, 11, 1), "900.00");
+        snap(closed, LocalDate.of(2026, 10, 31), "50.00");
+        accounts.setClosedOn(owner, closed, LocalDate.of(2026, 10, 15));
+        snap(counted, LocalDate.of(2026, 11, 2), "100.00");
+
+        List<NetWorthRepository.TypeDay> rows =
+                repository.byTypeBetween(
+                        owner, "USD", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 2), true);
+
+        assertThat(rows)
+                .extracting(NetWorthRepository.TypeDay::date, NetWorthRepository.TypeDay::value)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(
+                                LocalDate.of(2026, 10, 31), new BigDecimal("100.00")),
+                        org.assertj.core.groups.Tuple.tuple(
+                                LocalDate.of(2026, 11, 2), new BigDecimal("100.00")));
     }
 }

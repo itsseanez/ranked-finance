@@ -56,18 +56,9 @@ public class NetWorthRepository {
                     .formatted(GROUP_SQL);
 
     // Same counting rules as HISTORY, one row per day and account kind. The month-end filter keeps
-    // each month's last day that has data, plus the range's end.
+    // each calendar month's last day, plus the range's end.
     private static final String BY_TYPE =
             """
-            with ends as (
-                select max(date) as date
-                from balance_snapshots
-                where :monthEnds
-                  and user_id = :userId
-                  and date >= cast(:from as date)
-                  and date <= cast(:to as date)
-                group by date_trunc('month', date)
-            )
             select s.date, a.kind,
                    sum(case when a.kind = 'debt' then -s.balance else s.balance end) as value
             from balance_snapshots s
@@ -80,7 +71,7 @@ public class NetWorthRepository {
               and s.date <= cast(:to as date)
               and (not :monthEnds
                    or s.date = cast(:to as date)
-                   or s.date in (select date from ends))
+                   or s.date = cast(date_trunc('month', s.date) + interval '1 month - 1 day' as date))
             group by s.date, a.kind
             order by s.date, a.kind
             """;
