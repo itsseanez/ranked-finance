@@ -3,27 +3,14 @@ import { debtTypeLabels, kindLabels } from "@/lib/account-kinds";
 
 /** Every piece of UI text for the accounts feature. */
 export const text = {
+  /** Account detail's prompts and actions (AccountActions). */
   card: {
-    enteredByHand: "Entered by hand",
-    updated: (relative: string) => `updated ${relative}`,
-    separator: " · ",
-    accountCount: (n: number) => `${n} accounts`,
-    hidden: "Hidden",
-    needsUpdate: "Needs an update",
-    closed: (date: string) => `Closed ${date}`,
     unhideAccount: (name: string) => `Unhide ${name}`,
-    confirmType: "Confirm type",
-    confirmTypeFor: (name: string) => `Confirm the type of ${name}`,
     sameQuestion: (name: string) => `Is this the same as ${name}?`,
     yes: "Yes",
     no: "No",
     enterApr: "Enter APR",
     enterAprFor: (name: string) => `Enter the APR for ${name}`,
-    closedByBank: (date: string) => `Closed by bank ${date}`,
-    reopen: "Reopen",
-    reopenAccount: (name: string) => `Reopen ${name}`,
-    reopenHint:
-      "The bank no longer sends this account. Reopening keeps it as a hand-entered account at its last balance.",
   },
   balanceForm: {
     label: "Balance today",
@@ -117,14 +104,6 @@ export const text = {
     emergencyFund: "Emergency fund",
     updated: (relative: string) => `Updated ${relative}`,
     balance: "Balance",
-    // Same group names as the side panel and Settings, Accounts.
-    groups: {
-      cash: "Cash",
-      investments: "Investments",
-      credit_cards: "Credit cards",
-      loans: "Loans",
-      property: "Property & other",
-    } as Record<string, string>,
     countedIn: (group: string, total: string) =>
       `Counted in ${group} · part of your ${total} net worth`,
     notInNetWorth: {
@@ -189,11 +168,9 @@ export const text = {
     addOther: "Home, car, or other",
     empty: "No accounts yet",
     loading: "Loading accounts…",
-    loadFailed: "Your accounts couldn't be loaded.",
-    groupAccounts: (name: string) => `${name} accounts`,
   },
   /** An account row's warning line (AccountRow). */
-  typeCard: {
+  row: {
     enteredByHand: (when: string) => `Entered by hand · ${when}`,
     needsReconnect: "Needs reconnect",
     notInNetWorth: {

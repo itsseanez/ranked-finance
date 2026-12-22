@@ -96,7 +96,7 @@ function BalanceCard({
       ) : account.inNetWorth && netWorth ? (
         <p className="mt-2 text-sm text-ink/70">
           {t.countedIn(
-            t.groups[group] ?? group,
+            text.typeGroups[group] ?? group,
             formatMoney(netWorth.total ?? "0", netWorth.currency ?? currency),
           )}
         </p>

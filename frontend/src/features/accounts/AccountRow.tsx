@@ -13,11 +13,11 @@ function statusLine(account: NetWorthAccount): string {
   const when = account.balanceAsOf ? relativeDay(account.balanceAsOf) : "";
   if (account.inNetWorth === false)
     return account.notCountedReason === "duplicate"
-      ? text.typeCard.notInNetWorth.duplicate
-      : text.typeCard.notInNetWorth.currency;
+      ? text.row.notInNetWorth.duplicate
+      : text.row.notInNetWorth.currency;
   if (account.connectionStatus === "needs_reconnect")
-    return text.typeCard.needsReconnect;
-  if (account.needsUpdate) return text.typeCard.enteredByHand(when);
+    return text.row.needsReconnect;
+  if (account.needsUpdate) return text.row.enteredByHand(when);
   return "";
 }
 
