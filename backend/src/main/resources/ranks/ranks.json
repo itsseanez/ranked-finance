@@ -82,9 +82,7 @@
     "windowDays": 30,
     "params": {
       "spendingMultiple": 25,
-      "conservativeGrowth": "0.05",
-      "standardGrowth": "0.07",
-      "generousGrowth": "0.09",
+      "growth": "0.07",
       "preTaxDiscount": "0.15"
     }
   }

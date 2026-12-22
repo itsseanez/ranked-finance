@@ -229,7 +229,7 @@ public class PlanService {
                         flows.growingAssets(),
                         today.facts().investedAssets().subtract(flows.growingAssets()),
                         flows.monthlyContributions(),
-                        rules.annualGrowth(today.estimateView()));
+                        rules.annualGrowth());
         WaterfallResult dates = PlanWaterfall.run(layout, outcomes, inputs, today.today());
         return new Computed(today, order, free, layout, dates, byId);
     }

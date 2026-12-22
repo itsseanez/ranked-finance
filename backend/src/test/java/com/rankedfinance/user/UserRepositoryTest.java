@@ -109,15 +109,18 @@ class UserRepositoryTest {
         assertThat(users.ownsNoHome(owner)).isFalse();
     }
 
+    // design.md: one 7% estimate replaced the three views (Dec 22, 2026), so nothing is stored.
     @Test
-    void estimateViewDefaultsToStandardAndCanBeSet() {
-        UUID owner = users.createOwner("owner@example.com", "Owner").id();
-        assertThat(users.estimateView(owner)).isEqualTo(EstimateView.STANDARD);
-
-        users.updateEstimateView(owner, EstimateView.GENEROUS);
-        assertThat(users.estimateView(owner)).isEqualTo(EstimateView.GENEROUS);
-
-        users.updateEstimateView(owner, EstimateView.CONSERVATIVE);
-        assertThat(users.estimateView(owner)).isEqualTo(EstimateView.CONSERVATIVE);
+    void usersNoLongerStoreAnEstimateView() {
+        Integer columns =
+                jdbcClient
+                        .sql(
+                                """
+                                select count(*) from information_schema.columns
+                                 where table_name = 'users' and column_name = 'estimate_view'
+                                """)
+                        .query(Integer.class)
+                        .single();
+        assertThat(columns).isZero();
     }
 }

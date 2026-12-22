@@ -131,14 +131,7 @@ describe("RoadToLegend", () => {
     renderBand({
       rank: "platinum",
       currency: "USD",
-      estimates: {
-        chosen: "standard",
-        options: [
-          { view: "conservative", annualGrowth: "0.05" },
-          { view: "standard", annualGrowth: "0.07" },
-          { view: "generous", annualGrowth: "0.09" },
-        ],
-      },
+      growth: "0.07",
       ladder: ladder("platinum", {
         diamond: {
           progress: {
@@ -156,7 +149,7 @@ describe("RoadToLegend", () => {
     expect(
       screen.getByText(/around June, 2027 on current pace/),
     ).toHaveTextContent(
-      "assumes 7% a year investment return, after inflation (standard)",
+      /assumes 7% a year investment return, after inflation$/,
     );
   });
 

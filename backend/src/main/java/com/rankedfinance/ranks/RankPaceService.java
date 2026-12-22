@@ -91,7 +91,7 @@ public class RankPaceService {
 
     /**
      * Each rank's estimated date, stacked. {@code facts} and {@code result} are today's; {@code
-     * today} is the owner's date; {@code annualGrowth} is the chosen view's yearly growth after
+     * today} is the owner's date; {@code annualGrowth} is the rank data's yearly growth after
      * inflation. Returns an entry for every rank.
      */
     public Map<Rank, Projection> project(

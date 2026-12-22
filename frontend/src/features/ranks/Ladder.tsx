@@ -6,7 +6,6 @@ import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
 import { messageFor } from "@/lib/errors";
 import {
-  type EstimatesView,
   type RankView,
   type RanksView,
   useAnswerNoHome,
@@ -136,14 +135,14 @@ function State({ rank }: { rank: RankView }) {
 function Projection({
   rank,
   ladder,
-  estimates,
+  growth,
 }: {
   rank: RankView;
   ladder: RankView[];
-  estimates: EstimatesView | undefined;
+  growth?: string;
 }) {
   const { today, timeZone } = useProjectionClock();
-  const line = text.ladder.projection(rank, today, timeZone, ladder, estimates);
+  const line = text.ladder.projection(rank, today, timeZone, ladder, growth);
   return line ? <p className="text-sm text-ink/70">{line}</p> : null;
 }
 
@@ -190,7 +189,7 @@ export function Ladder({ view }: { view: RanksView }) {
                   <Projection
                     rank={rank}
                     ladder={ladder}
-                    estimates={view.estimates}
+                    growth={view.growth}
                   />
                 )}
                 {inProgress && text.requirement(rank, currency) && (
