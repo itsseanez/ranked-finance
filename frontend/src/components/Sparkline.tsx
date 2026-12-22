@@ -25,11 +25,22 @@ function polylinePoints(points: string[]): string {
     .join(" ");
 }
 
-/** Up is green and down is red; for a debt it swaps. Zero (or no percent) is muted. */
-function colorClass(percent: string | null, debt: boolean): string {
+/**
+ * Up is green and down is red; for a debt it swaps. Zero (or no percent) is muted. On the accent
+ * tint (the current row) the green is darker to keep 4.5:1 at this size.
+ */
+function colorClass(
+  percent: string | null,
+  debt: boolean,
+  onTint: boolean,
+): string {
   const n = percent === null ? 0 : Number(percent);
   if (n === 0) return "text-ink/70";
-  return n > 0 !== debt ? "text-gain" : "text-debt";
+  return n > 0 !== debt
+    ? onTint
+      ? "text-gain-strong"
+      : "text-gain"
+    : "text-debt";
 }
 
 /**
@@ -40,13 +51,16 @@ export function Sparkline({
   points,
   percent,
   debt,
+  onTint = false,
 }: {
   points: string[];
   percent: string | null;
   debt: boolean;
+  /** Drawn on the accent tint, where the plain green is too light for text. */
+  onTint?: boolean;
 }) {
   if (points.length < 2) return null;
-  const color = colorClass(percent, debt);
+  const color = colorClass(percent, debt, onTint);
   return (
     <span className="flex items-center justify-end gap-1">
       <svg

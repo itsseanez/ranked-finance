@@ -14,6 +14,8 @@
   /* A text link in the accent color darkens to this on hover. */
   --color-accent-dark: #3f2aa3;
   --color-gain: #15803d;
+  /* Gain text on the accent tint (the current account row): 6.2:1 where --color-gain is 4.4:1. */
+  --color-gain-strong: #166534;
   --color-debt: #b91c1c;
   /* Behind white text (Delete, the unread badge); stays saturated in dark mode like accent-fill. */
   --color-debt-fill: #b91c1c;
@@ -92,6 +94,7 @@ body {
   --color-accent-track: #2e2754;
   --color-medal-iron: #8a857f;
   --color-gain: #4ade80;
+  --color-gain-strong: #4ade80;
   --color-debt: #f87171;
   --color-warn: #facc15;
 }
