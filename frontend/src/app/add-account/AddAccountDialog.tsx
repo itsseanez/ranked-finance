@@ -13,6 +13,7 @@ import {
 import { useId, type ComponentType } from "react";
 import { FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
+import { OptionList } from "@/components/OptionList";
 import { text } from "@/app/add-account/text";
 import { text as connectionsText } from "@/features/connections/text";
 import type {
@@ -119,8 +120,29 @@ function Option({
   );
 }
 
-const backButton =
-  "mt-3 rounded-lg px-2 py-1 text-sm font-medium text-accent hover:bg-accent-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+/** The keys that work in the pop-up. Hidden at phone width, where there are no arrow keys. */
+function KeyHints() {
+  return (
+    <ul
+      aria-label={text.keys.label}
+      className="mt-5 hidden flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-xs text-ink/70 sm:flex"
+    >
+      {text.keys.hints.map((hint) => (
+        <li key={hint.label}>
+          {hint.keys.map((key, i) => (
+            <span key={key}>
+              {i > 0 && " "}
+              <kbd className="rounded border border-line bg-page px-1.5 py-0.5 font-mono text-xs">
+                {key}
+              </kbd>
+            </span>
+          ))}{" "}
+          {hint.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /**
  * Adding an account. Step 1 (only when opened with `chooseType`) lists the types; step 2 offers
@@ -166,8 +188,9 @@ export function AddAccountDialog({
         title={text.chooseTitle[side]}
         onClose={onClose}
         focusTitleOnChange
+        showClose
       >
-        <div className="flex flex-col gap-3">
+        <OptionList className="flex flex-col gap-3">
           {typeRows
             .filter((row) => side === "all" || row.side === side)
             .map((row) => (
@@ -179,13 +202,26 @@ export function AddAccountDialog({
                 onClick={() => onChoose(row.choice)}
               />
             ))}
-        </div>
+        </OptionList>
+        <KeyHints />
       </Modal>
     );
   }
   return (
-    <Modal title={text.methodTitle} onClose={onClose} focusTitleOnChange>
-      <div className="flex flex-col gap-3">
+    <Modal
+      title={text.methodTitle}
+      onClose={onClose}
+      focusTitleOnChange
+      showClose
+      back={
+        onBack && {
+          label: text.back,
+          onClick: onBack,
+          disabled: manualDisabled,
+        }
+      }
+    >
+      <OptionList className="flex flex-col gap-3">
         {kind && (
           <p className="text-sm text-ink/70">{text.title(kind, liability)}</p>
         )}
@@ -209,17 +245,8 @@ export function AddAccountDialog({
           onClick={onManual}
         />
         <FormError message={error} />
-      </div>
-      {onBack && (
-        <button
-          type="button"
-          className={backButton}
-          disabled={manualDisabled}
-          onClick={onBack}
-        >
-          {text.back}
-        </button>
-      )}
+      </OptionList>
+      <KeyHints />
     </Modal>
   );
 }

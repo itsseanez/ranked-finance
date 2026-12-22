@@ -1,11 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Field, FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
-import {
-  inputClass,
-  primaryButton,
-  secondaryButton,
-} from "@/components/styles";
+import { inputClass, primaryButton } from "@/components/styles";
 import {
   useAssetOptions,
   useCreateAsset,
@@ -154,7 +150,7 @@ export function AddAssetDialog({
   const showValueField = tab === "other" || !lookup || estimate === null;
 
   return (
-    <Modal title={text.asset.title} onClose={onClose}>
+    <Modal title={text.asset.title} onClose={onClose} showClose>
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <fieldset className="flex w-fit gap-1 rounded-full bg-ink/5 p-1">
           <legend className="sr-only">{text.asset.tabs}</legend>
@@ -290,9 +286,6 @@ export function AddAssetDialog({
         <p className="text-xs text-ink/70">{text.asset.footer}</p>
         <FormError message={requestError} />
         <div className="flex justify-end gap-3">
-          <button type="button" className={secondaryButton} onClick={onClose}>
-            {text.asset.cancel}
-          </button>
           <button type="submit" className={primaryButton} disabled={busy}>
             {busy
               ? text.asset.saving

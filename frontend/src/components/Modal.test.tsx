@@ -98,4 +98,58 @@ describe("Modal", () => {
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("aBackArrowIsInTheTabLoopButNotTheFirstFocus", async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    render(
+      <Modal
+        title="With back"
+        onClose={() => {}}
+        back={{ label: "Back", onClick: onBack }}
+      >
+        <button type="button">One</button>
+        <button type="button">Two</button>
+      </Modal>,
+    );
+    expect(screen.getByRole("button", { name: "One" })).toHaveFocus();
+
+    screen.getByRole("heading", { name: "With back" }).focus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Back" })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Two" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Back" })).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("theXClosesAndStaysInTheTabLoop", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <Modal title="With X" onClose={onClose} showClose>
+        <button type="button">One</button>
+      </Modal>,
+    );
+    expect(screen.getByRole("button", { name: "One" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "One" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("noXUnlessAsked", () => {
+    render(
+      <Modal title="Plain" onClose={() => {}}>
+        <button type="button">One</button>
+      </Modal>,
+    );
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
 });

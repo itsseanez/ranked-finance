@@ -276,6 +276,7 @@ describe("the type list", () => {
     const dialog = screen.getByRole("dialog");
     const names = within(dialog)
       .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-label") !== "Close")
       .map((b) => b.querySelector(".font-semibold")?.textContent);
     expect(names).toEqual([
       "Cash",
@@ -326,7 +327,10 @@ describe("the type list", () => {
     expect(heading).toHaveFocus();
     expect(await plaidButton()).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    const back = screen.getByRole("button", { name: "Back" });
+    expect(back).toHaveTextContent("");
+    expect(screen.queryByText("Back")).not.toBeInTheDocument();
+    await userEvent.click(back);
 
     const list = await screen.findByRole("heading", { name: "New account" });
     expect(list).toHaveFocus();
@@ -427,5 +431,127 @@ describe("the type list", () => {
     expect(
       screen.queryByRole("button", { name: "Back" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+// The keys sit in <kbd> elements, so the hint's text spans several nodes.
+const hint = (label: string) =>
+  screen.getByText((_, el) => el?.tagName === "LI" && el.textContent === label);
+
+describe("arrow keys", () => {
+  const option = (name: string) =>
+    screen.getByRole("button", { name: new RegExp(`^${name}`) });
+
+  it("moveThroughTheTypeListAndWrap", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "all" });
+    const heading = await screen.findByRole("heading", { name: "New account" });
+    heading.focus();
+
+    await userEvent.keyboard("{ArrowDown}");
+    expect(option("Cash")).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(option("Investment")).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+    expect(option("Loan")).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(option("Cash")).toHaveFocus();
+    await userEvent.keyboard("{End}");
+    expect(option("Loan")).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    expect(option("Cash")).toHaveFocus();
+  });
+
+  it("enterOnCreditCardGoesToStepTwoWithTheCard", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "all" });
+    (await screen.findByRole("heading", { name: "New account" })).focus();
+
+    await userEvent.keyboard("{End}{ArrowUp}");
+    expect(option("Credit card")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "How would you like to add it?",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Add a credit card")).toBeInTheDocument();
+  });
+
+  it("moveBetweenTheTwoMethods", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "all" });
+    await userEvent.click(await screen.findByRole("button", { name: /^Cash/ }));
+    const heading = await screen.findByRole("heading", {
+      name: "How would you like to add it?",
+    });
+    await waitFor(async () => expect(await plaidButton()).toBeEnabled());
+    expect(heading).toHaveFocus();
+
+    await userEvent.keyboard("{ArrowDown}");
+    expect(option("Link with Plaid")).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(option("Add manually")).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(option("Link with Plaid")).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(option("Add manually")).toHaveFocus();
+  });
+
+  it("hintsShowOnBothSteps", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "all" });
+    await screen.findByRole("heading", { name: "New account" });
+    expect(hint("↑ ↓ to navigate")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /^Cash/ }));
+    await screen.findByRole("heading", {
+      name: "How would you like to add it?",
+    });
+    expect(hint("↑ ↓ to navigate")).toBeInTheDocument();
+  });
+});
+
+describe("the X", () => {
+  const closesWithX = async () => {
+    expect(
+      screen.queryByRole("button", { name: "Cancel" }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  };
+
+  it("closesTheTypeList", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "all" });
+    await screen.findByRole("heading", { name: "New account" });
+    await closesWithX();
+  });
+
+  it("closesStepTwo", async () => {
+    stubFetch();
+    await renderAndOpen("cash");
+    await plaidButton();
+    await closesWithX();
+  });
+
+  it("closesTheManualFormWhichHasABackArrow", async () => {
+    stubFetch({ plaidConfigured: false });
+    await renderAndOpen(undefined, { chooseType: "all" });
+    await userEvent.click(await screen.findByRole("button", { name: /^Cash/ }));
+    await screen.findByLabelText("Type");
+    expect(screen.getByRole("button", { name: "Back" })).toHaveTextContent("");
+    await closesWithX();
+  });
+
+  it("closesTheAssetDialog", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "all" });
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Property/ }),
+    );
+    await screen.findByRole("heading", { name: "Add an asset" });
+    await closesWithX();
   });
 });

@@ -1,4 +1,6 @@
+import { ArrowLeft, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { modalText } from "@/components/modal-text";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 
 const FOCUSABLE =
@@ -10,6 +12,10 @@ const FOCUSABLE =
  */
 const openModals: object[] = [];
 
+/** The back arrow and the X: icon-only, a 32px target, with a visible focus ring. */
+const headerButton =
+  "grid size-8 shrink-0 place-items-center rounded-lg text-ink/70 hover:bg-accent-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
+
 type ModalProps = {
   title: string;
   onClose: () => void;
@@ -18,6 +24,13 @@ type ModalProps = {
   wide?: boolean;
   /** Move focus to the heading when the title changes (a dialog that swaps steps in place). */
   focusTitleOnChange?: boolean;
+  /**
+   * An icon-only back arrow before the title, for a step that can return to the one before it.
+   * `label` is its accessible name (the caller owns the text).
+   */
+  back?: { label: string; onClick: () => void; disabled?: boolean };
+  /** An icon-only X at the top right that calls `onClose`, in place of a Cancel button. */
+  showClose?: boolean;
 };
 
 /**
@@ -31,10 +44,13 @@ export function Modal({
   children,
   wide = false,
   focusTitleOnChange = false,
+  back,
+  showClose = false,
 }: ModalProps) {
   useScrollLock(true);
   const titleId = useId();
   const panel = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -51,7 +67,10 @@ export function Modal({
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    const first = panel.current?.querySelector<HTMLElement>(FOCUSABLE);
+    // First focus goes into the content, not to the back arrow in the header.
+    const first =
+      body.current?.querySelector<HTMLElement>(FOCUSABLE) ??
+      panel.current?.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? panel.current)?.focus();
     const token = {};
     openModals.push(token);
@@ -68,6 +87,12 @@ export function Modal({
       if (items.length === 0) return;
       const firstItem = items[0];
       const lastItem = items[items.length - 1];
+      // A back arrow before the heading is Shift+Tab's natural stop from it, so no wrap is needed.
+      const itemBeforeHeading =
+        heading.current != null &&
+        (heading.current.compareDocumentPosition(firstItem) &
+          Node.DOCUMENT_POSITION_PRECEDING) !==
+          0;
       // Focus outside the panel (for example on <body> after a focused button unmounted): pull it
       // back in rather than let Tab move to the page behind.
       if (!panel.current.contains(document.activeElement)) {
@@ -76,7 +101,7 @@ export function Modal({
       } else if (
         event.shiftKey &&
         (document.activeElement === firstItem ||
-          document.activeElement === heading.current)
+          (document.activeElement === heading.current && !itemBeforeHeading))
       ) {
         event.preventDefault();
         lastItem.focus();
@@ -114,15 +139,42 @@ export function Modal({
           aria-hidden
           className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink/20 sm:hidden"
         />
-        <h2
-          id={titleId}
-          ref={heading}
-          tabIndex={-1}
-          className="text-lg font-semibold focus:outline-none"
-        >
-          {title}
-        </h2>
-        <div className="mt-4">{children}</div>
+        <div className="flex items-center gap-2">
+          {back && (
+            <button
+              type="button"
+              aria-label={back.label}
+              title={back.label}
+              disabled={back.disabled}
+              onClick={back.onClick}
+              className={`-ml-2 ${headerButton}`}
+            >
+              <ArrowLeft className="size-5" aria-hidden />
+            </button>
+          )}
+          <h2
+            id={titleId}
+            ref={heading}
+            tabIndex={-1}
+            className="min-w-0 flex-1 text-lg font-semibold focus:outline-none"
+          >
+            {title}
+          </h2>
+          {showClose && (
+            <button
+              type="button"
+              aria-label={modalText.close}
+              title={modalText.close}
+              onClick={onClose}
+              className={`-mr-2 ${headerButton}`}
+            >
+              <X className="size-5" aria-hidden />
+            </button>
+          )}
+        </div>
+        <div ref={body} className="mt-4">
+          {children}
+        </div>
       </dialog>
     </div>
   );

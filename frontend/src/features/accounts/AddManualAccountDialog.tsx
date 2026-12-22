@@ -32,7 +32,7 @@ export function AddManualAccountDialog({
   initialDebtType = "",
 }: {
   onClose: () => void;
-  /** Set when a type list came first: the form offers a Back button to it. */
+  /** Set when a type list came first: the form's header shows a back arrow to it. */
   onBack?: () => void;
   /** The kind the form opens on, e.g. "debt" when it was opened from the Liabilities sections on Accounts. */
   initialKind?: string;
@@ -151,6 +151,7 @@ export function AddManualAccountDialog({
         key="question"
         title={text.add.duplicateQuestion(pending.match.name ?? "")}
         onClose={onClose}
+        showClose
       >
         <p className="text-sm text-ink/70">{text.add.duplicateHint}</p>
         <FormError message={requestError} />
@@ -177,7 +178,13 @@ export function AddManualAccountDialog({
   }
 
   return (
-    <Modal key="form" title={text.add.title} onClose={onClose}>
+    <Modal
+      key="form"
+      title={text.add.title}
+      onClose={onClose}
+      showClose
+      back={onBack && { label: text.form.back, onClick: onBack }}
+    >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <Field label={text.form.name} error={errors.name}>
           {(props) => (
@@ -320,14 +327,6 @@ export function AddManualAccountDialog({
         </Field>
         <FormError message={requestError} />
         <div className="mt-2 flex justify-end gap-3">
-          {onBack && (
-            <button type="button" className={secondaryButton} onClick={onBack}>
-              {text.form.back}
-            </button>
-          )}
-          <button type="button" className={secondaryButton} onClick={onClose}>
-            {text.form.cancel}
-          </button>
           <button type="submit" className={primaryButton} disabled={busy}>
             {busy ? text.add.checking : text.add.submit}
           </button>
