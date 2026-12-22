@@ -1,0 +1,278 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { Printer } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useBlocker } from "react-router";
+import { ghostButton, secondaryButton, smallButton } from "@/components/styles";
+import {
+  savedReportQuery,
+  useCreateSavedReport,
+  useDeleteSavedReport,
+  useSavedReports,
+  useUpdateSavedReport,
+  type SavedDetail,
+} from "@/features/reports/api";
+import { isCurrentPeriod } from "@/features/reports/period";
+import { SaveReportDialog } from "@/features/reports/SaveReportDialog";
+import {
+  DeleteReportDialog,
+  LeaveDialog,
+} from "@/features/reports/SavedReportDialogs";
+import {
+  SavedReportsMenu,
+  type SavedMenuChoice,
+} from "@/features/reports/SavedReportsMenu";
+import { isDirty, toSetup, type ReportState } from "@/features/reports/saved";
+import { text } from "@/features/reports/text";
+import { messageFor } from "@/lib/errors";
+
+type Dialog = "save" | "rename" | "delete" | null;
+
+/**
+ * The page header: the title, the open saved report's name and "Unsaved changes" (with Update and
+ * Save as new), and Saved reports ▾, Save, and Print. It also asks "Leave without saving?" before
+ * switching reports or leaving the page with changes, and lets the browser ask before closing.
+ */
+export function SavedReportsHeader({
+  title,
+  openId,
+  detail,
+  current,
+  today,
+  onOpen,
+  onSaved,
+}: {
+  title: ReactNode;
+  openId: string | null;
+  /** The open report as stored (reconciled), once loaded. */
+  detail: SavedDetail | undefined;
+  /** What the page shows now: the URL's period and filters, and the sections in memory. */
+  current: ReportState;
+  today?: string;
+  /** Show a report from the menu (null is your layout). */
+  onOpen: (report: SavedDetail | null) => void;
+  /** A new report was saved from what the page shows; it is now the open one. */
+  onSaved: (id: string) => void;
+}) {
+  const t = text.saved;
+  const client = useQueryClient();
+  const list = useSavedReports();
+  const create = useCreateSavedReport();
+  const update = useUpdateSavedReport();
+  // Its own mutation, so a refused name never reads as a failed Update.
+  const rename = useUpdateSavedReport();
+  const remove = useDeleteSavedReport();
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
+  /** A switch waiting on "Leave without saving?". */
+  const [pendingOpen, setPendingOpen] = useState<{ id: string | null } | null>(
+    null,
+  );
+
+  const name = openId && detail?.id === openId ? (detail.name ?? "") : null;
+  const stored = name !== null ? detail?.setup : undefined;
+  const dirty = stored !== undefined && isDirty(current, stored, today);
+
+  // Leaving the page in the app asks first; changes within the page (a period step) never do.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty && currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  // Closing or reloading the tab gets the browser's own prompt, only while there are changes.
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // Older browsers show the prompt only when returnValue is set.
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  const open = async (id: string | null) => {
+    setOpenError(null);
+    if (id === null) return onOpen(null);
+    try {
+      onOpen(await client.fetchQuery(savedReportQuery(id)));
+    } catch (error) {
+      setOpenError(`${t.loadFailed} ${messageFor(error)}`);
+    }
+  };
+
+  /** Update keeps a relative period relative while the page shows the current one. */
+  const updateOpen = (then?: () => void) => {
+    if (!openId) return;
+    const relative =
+      stored?.period?.kind !== "fixed" &&
+      isCurrentPeriod(current.period, today);
+    update.mutate(
+      { id: openId, setup: toSetup(current, { today, relative }) },
+      { onSuccess: () => then?.() },
+    );
+  };
+
+  const choose = (choice: SavedMenuChoice) => {
+    if (choice.kind === "rename" || choice.kind === "delete") {
+      rename.reset();
+      remove.reset();
+      setDialog(choice.kind);
+    } else if (dirty) {
+      update.reset();
+      setPendingOpen({ id: choice.id });
+    } else void open(choice.id);
+  };
+
+  const leaving = blocker.state === "blocked" || pendingOpen !== null;
+  const leave = () => {
+    if (blocker.state === "blocked") blocker.proceed();
+    if (pendingOpen) void open(pendingOpen.id);
+    setPendingOpen(null);
+  };
+  const stay = () => {
+    if (blocker.state === "blocked") blocker.reset();
+    setPendingOpen(null);
+  };
+
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
+      <div>
+        {title}
+        {name !== null && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-[15px] font-medium">{name}</p>
+            {dirty && (
+              <>
+                <p className="text-sm text-warn">{t.unsaved}</p>
+                <button
+                  type="button"
+                  className={smallButton}
+                  disabled={update.isPending}
+                  onClick={() => updateOpen()}
+                >
+                  {t.update}
+                </button>
+                <button
+                  type="button"
+                  className={smallButton}
+                  onClick={() => {
+                    create.reset();
+                    setDialog("save");
+                  }}
+                >
+                  {t.saveAsNew}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {name !== null && (detail?.droppedFilters ?? 0) > 0 && (
+          <p className="mt-1 text-sm text-ink/70">
+            {t.dropped(detail?.droppedFilters ?? 0)}
+          </p>
+        )}
+        {update.isError && dialog === null && !leaving && (
+          <p role="alert" className="mt-1 text-sm text-warn">
+            {t.updateFailed} {messageFor(update.error)}
+          </p>
+        )}
+        {openError && (
+          <p role="alert" className="mt-1 text-sm text-warn">
+            {openError}
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <SavedReportsMenu
+          reports={list.data ?? []}
+          openId={openId}
+          onChoose={choose}
+        />
+        <button
+          type="button"
+          className={secondaryButton}
+          onClick={() => {
+            create.reset();
+            setDialog("save");
+          }}
+        >
+          {t.save}
+        </button>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className={ghostButton}
+        >
+          <Printer className="size-4" aria-hidden />
+          {text.print.button}
+        </button>
+      </div>
+
+      {dialog === "save" && (
+        <SaveReportDialog
+          mode="save"
+          period={current.period}
+          today={today}
+          pending={create.isPending}
+          error={create.error}
+          onClose={() => setDialog(null)}
+          onSave={(newName, relative) =>
+            create.mutate(
+              {
+                name: newName,
+                setup: toSetup(current, { today, relative }),
+              },
+              {
+                onSuccess: (summary) => {
+                  setDialog(null);
+                  if (summary.id) onSaved(summary.id);
+                },
+              },
+            )
+          }
+        />
+      )}
+      {dialog === "rename" && openId && name !== null && (
+        <SaveReportDialog
+          mode="rename"
+          initialName={name}
+          pending={rename.isPending}
+          error={rename.error}
+          onClose={() => setDialog(null)}
+          onSave={(newName) =>
+            rename.mutate(
+              { id: openId, name: newName },
+              { onSuccess: () => setDialog(null) },
+            )
+          }
+        />
+      )}
+      {dialog === "delete" && openId && name !== null && (
+        <DeleteReportDialog
+          name={name}
+          pending={remove.isPending}
+          error={remove.isError ? messageFor(remove.error) : null}
+          onClose={() => setDialog(null)}
+          onConfirm={() =>
+            remove.mutate(openId, {
+              onSuccess: () => {
+                setDialog(null);
+                onOpen(null);
+              },
+            })
+          }
+        />
+      )}
+      {leaving && (
+        <LeaveDialog
+          name={name ?? ""}
+          pending={update.isPending}
+          error={update.isError ? messageFor(update.error) : null}
+          onClose={stay}
+          onLeave={leave}
+          onSave={() => updateOpen(leave)}
+        />
+      )}
+    </div>
+  );
+}

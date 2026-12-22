@@ -1,8 +1,7 @@
-import { Printer } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
-import { ghostButton, textLink } from "@/components/styles";
+import { textLink } from "@/components/styles";
 import { CashFlowSection } from "@/features/reports/CashFlowSection";
 import { DrillDown } from "@/features/reports/DrillDown";
 import { HiddenSections } from "@/features/reports/HiddenSections";
@@ -11,9 +10,20 @@ import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection"
 import { NetWorthSection } from "@/features/reports/NetWorthSection";
 import { PeriodPicker } from "@/features/reports/PeriodPicker";
 import { RankLine } from "@/features/reports/RankLine";
+import { SavedReportsHeader } from "@/features/reports/SavedReportsHeader";
+import {
+  filtersOf,
+  fromSetup as savedStateOf,
+  paramsOf,
+  type ReportState,
+} from "@/features/reports/saved";
 import { SortableSections } from "@/features/reports/SortableSections";
 import { SpendingSection } from "@/features/reports/SpendingSection";
-import { useAccountOptions, useReport } from "@/features/reports/api";
+import {
+  useAccountOptions,
+  useReport,
+  type SavedDetail,
+} from "@/features/reports/api";
 import type { Drill } from "@/features/reports/drill";
 import {
   CURRENT_MONTH,
@@ -27,11 +37,14 @@ import {
   setHidden,
   setView,
   type SectionKey,
+  type SectionState,
 } from "@/features/reports/layout";
 import { text } from "@/features/reports/text";
 import { useLayoutSections } from "@/features/reports/useLayoutSections";
+import { useOpenReport } from "@/features/reports/useOpenReport";
 import {
   parseSpendingView,
+  useReportId,
   useReportParams,
   useSpendingView,
   type ReportParams,
@@ -44,8 +57,14 @@ import { formatDate } from "@/lib/money";
 export function ReportsPage() {
   const [params, setParams] = useReportParams();
   const report = useReport(params);
-  const { sections, setSections, isPending, saveFailed, retry } =
-    useLayoutSections();
+  const [reportId, showReport] = useReportId();
+  // With a saved report open, its sections are the page's and your layout is left alone.
+  const layout = useLayoutSections(reportId === null);
+  const opened = useOpenReport(reportId);
+  const reportOpen = reportId !== null && !opened.detail.isError;
+  const { sections, setSections } = reportOpen ? opened : layout;
+  const isPending = layout.isPending || (reportOpen && opened.detail.isPending);
+  const { saveFailed, retry } = layout;
   const [search] = useSearchParams();
   const [, setUrlSpendingView] = useSpendingView();
   const [drill, setDrill] = useState<Drill | null>(null);
@@ -135,18 +154,49 @@ export function ReportsPage() {
     key === "spending" && search.has("spendingView")
       ? parseSpendingView(search)
       : view;
+  const asSpendingView = (view: string) =>
+    parseSpendingView(new URLSearchParams({ spendingView: view }));
+  // What the page shows now, for "Unsaved changes" and for saving: the Spending view on screen.
+  const current: ReportState = {
+    period,
+    filters: filtersOf(params),
+    sections: sections.map((s) => ({ ...s, view: viewOf(s.key, s.view) })),
+  };
+  const spendingViewOf = (list: SectionState[]) =>
+    asSpendingView(list.find((s) => s.key === "spending")?.view ?? "");
+  const openReport = (saved: SavedDetail | null) => {
+    opened.reset();
+    if (!saved?.id)
+      // Your layout supplies the Spending view, so the URL leaves it out.
+      return showReport(
+        null,
+        {
+          period: CURRENT_MONTH,
+          accountIds: [],
+          categoryKeys: [],
+          merchantKeys: [],
+        },
+        "bars",
+      );
+    const state = savedStateOf(saved.setup);
+    showReport(saved.id, paramsOf(state), spendingViewOf(state.sections));
+  };
+  const openName =
+    reportOpen && opened.detail.data?.id === reportId
+      ? opened.detail.data.name
+      : undefined;
+
   const changeView = (key: SectionKey, view: string) => {
     setSections((now) => setView(now, key, view));
-    if (key === "spending")
-      setUrlSpendingView(
-        parseSpendingView(new URLSearchParams({ spendingView: view })),
-      );
+    if (key === "spending") setUrlSpendingView(asSpendingView(view));
   };
 
   return (
     <div className="flex flex-col gap-6 print:gap-4">
       <div data-testid="print-title" className="hidden print:block">
-        <h1 className="text-xl font-semibold">{text.print.title}</h1>
+        <h1 className="text-xl font-semibold">
+          {openName ? text.print.titleWith(openName) : text.print.title}
+        </h1>
         <p className="text-[15px]">
           {describePeriod(shownPeriod, data?.today)}
         </p>
@@ -159,24 +209,33 @@ export function ReportsPage() {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
-        <div>
-          <PageTitle>{text.page.title}</PageTitle>
-          {data?.from && data.to && (
-            <PageSubtitle>
-              {text.page.covers(formatDate(data.from), formatDate(data.to))}
-            </PageSubtitle>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className={ghostButton}
-        >
-          <Printer className="size-4" aria-hidden />
-          {text.print.button}
-        </button>
-      </div>
+      <SavedReportsHeader
+        title={
+          <>
+            <PageTitle>{text.page.title}</PageTitle>
+            {data?.from && data.to && (
+              <PageSubtitle>
+                {text.page.covers(formatDate(data.from), formatDate(data.to))}
+              </PageSubtitle>
+            )}
+          </>
+        }
+        openId={reportOpen ? reportId : null}
+        detail={opened.detail.data}
+        current={current}
+        today={data?.today}
+        onOpen={openReport}
+        onSaved={(id) => {
+          opened.reset();
+          showReport(id, params, spendingViewOf(current.sections));
+        }}
+      />
+
+      {reportId !== null && opened.detail.isError && (
+        <p role="alert" className="text-sm text-warn print:hidden">
+          {text.saved.loadFailed} {messageFor(opened.detail.error)}
+        </p>
+      )}
 
       {/* The period sets what every section shows, so it comes first, right under the title. */}
       <div className="print:hidden">

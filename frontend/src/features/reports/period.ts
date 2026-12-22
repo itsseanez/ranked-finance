@@ -59,7 +59,7 @@ export function rangeOf(period: Period): string {
 }
 
 /** The period of `unit` holding an ISO date. */
-function periodOf(unit: PeriodUnit, isoDate: string): string {
+export function periodOf(unit: PeriodUnit, isoDate: string): string {
   const year = isoDate.slice(0, 4);
   const month = Number(isoDate.slice(5, 7));
   if (unit === "month") return isoDate.slice(0, 7);

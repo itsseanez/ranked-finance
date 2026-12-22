@@ -94,35 +94,113 @@ const defaultSections = sections(
   ["net_worth"],
 );
 
+type StoredReport = {
+  name: string;
+  setup: Record<string, unknown>;
+  droppedFilters?: number;
+};
+
+const problem = (status: number, error: string, detail: string) =>
+  new Response(JSON.stringify({ status, error, detail }), {
+    status,
+    headers: { "Content-Type": "application/problem+json" },
+  });
+
+/** A small stand-in for the saved report endpoints, holding its reports in a map. */
+function savedServer(initial: Record<string, StoredReport>) {
+  const reports = new Map(Object.entries(initial));
+  let next = reports.size + 1;
+  const clash = (name: string, except?: string) =>
+    [...reports].some(
+      ([id, r]) => id !== except && r.name.toLowerCase() === name.toLowerCase(),
+    );
+  return (url: string, init?: RequestInit): Response | null => {
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    if (url === "/api/v1/reports/saved") {
+      if (method === "GET")
+        return Response.json(
+          [...reports].map(([id, r]) => ({ id, name: r.name })),
+        );
+      if (clash(body.name))
+        return problem(
+          409,
+          "conflict",
+          `You already have a report called '${body.name}'`,
+        );
+      const id = `r${next++}`;
+      reports.set(id, { name: body.name, setup: body.setup });
+      return Response.json({ id, name: body.name }, { status: 201 });
+    }
+    const match = url.match(/^\/api\/v1\/reports\/saved\/(.+)$/);
+    if (!match) return null;
+    const id = match[1];
+    const stored = reports.get(id);
+    if (!stored) return problem(404, "not_found", "No such report");
+    if (method === "GET")
+      return Response.json({
+        id,
+        name: stored.name,
+        setup: stored.setup,
+        droppedFilters: stored.droppedFilters ?? 0,
+      });
+    if (method === "DELETE") {
+      reports.delete(id);
+      return new Response(null, { status: 204 });
+    }
+    if (body.name && clash(body.name, id))
+      return problem(
+        409,
+        "conflict",
+        `You already have a report called '${body.name}'`,
+      );
+    reports.set(id, {
+      name: body.name ?? stored.name,
+      setup: body.setup ?? stored.setup,
+    });
+    return Response.json({ id, name: body.name ?? stored.name });
+  };
+}
+
 function renderAt(
   path: string,
-  { layout = defaultSections, saveStatus = 204 } = {},
+  {
+    layout = defaultSections,
+    saveStatus = 204,
+    saved = {} as Record<string, StoredReport>,
+  } = {},
 ) {
-  const fetch = vi.fn(async (url: string, init?: RequestInit) =>
-    url === "/api/v1/reports/layout"
-      ? init?.method === "PUT"
-        ? new Response(null, {
-            status: saveStatus,
-            ...(saveStatus >= 400 && {
-              headers: { "Content-Type": "application/problem+json" },
-            }),
-          })
-        : Response.json({ setup: { sections: layout }, droppedFilters: 0 })
-      : url.startsWith("/api/v1/reports?")
-        ? Response.json(report)
-        : url === "/api/v1/accounts"
-          ? Response.json([
-              { id: "a1", name: "Checking" },
-              { id: "a2", name: "Savings" },
-            ])
-          : url === "/api/v1/categories"
-            ? Response.json([{ key: "food", name: "Food", categories: [] }])
-            : Response.json([]),
+  const savedRoutes = savedServer(saved);
+  const fetch = vi.fn(
+    async (url: string, init?: RequestInit) =>
+      savedRoutes(url, init) ??
+      (url === "/api/v1/reports/layout"
+        ? init?.method === "PUT"
+          ? new Response(null, {
+              status: saveStatus,
+              ...(saveStatus >= 400 && {
+                headers: { "Content-Type": "application/problem+json" },
+              }),
+            })
+          : Response.json({ setup: { sections: layout }, droppedFilters: 0 })
+        : url.startsWith("/api/v1/reports?")
+          ? Response.json(report)
+          : url === "/api/v1/accounts"
+            ? Response.json([
+                { id: "a1", name: "Checking" },
+                { id: "a2", name: "Savings" },
+              ])
+            : url === "/api/v1/categories"
+              ? Response.json([{ key: "food", name: "Food", categories: [] }])
+              : Response.json([])),
   );
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("ResizeObserver", NoResize);
   const router = createMemoryRouter(
-    [{ path: "/reports", element: <ReportsPage /> }],
+    [
+      { path: "/reports", element: <ReportsPage /> },
+      { path: "/elsewhere", element: <p>Elsewhere</p> },
+    ],
     { initialEntries: [path] },
   );
   render(
@@ -130,11 +208,18 @@ function renderAt(
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  const puts = () =>
+  const calls = (method: string, prefix = "/api/v1/reports") =>
     fetch.mock.calls
-      .filter(([, init]) => init?.method === "PUT")
-      .map(([, init]) => JSON.parse(String(init?.body)));
-  return { router, fetch, puts };
+      .filter(
+        ([url, init]) => init?.method === method && url.startsWith(prefix),
+      )
+      .map(([url, init]) => ({
+        url,
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      }));
+  const puts = () => calls("PUT", "/api/v1/reports/layout").map((c) => c.body);
+  const search = () => new URLSearchParams(router.state.location.search);
+  return { router, fetch, puts, calls, search };
 }
 
 const order = () =>
@@ -379,5 +464,316 @@ describe("ReportsPage layout", () => {
 
     // Print shows exactly what is on screen: the same sections in the same order.
     expect(order()).toEqual(["net-worth", "cash-flow", "income-spending"]);
+  });
+});
+
+const relativeMonth = { kind: "relative", unit: "month" };
+const monthly = (extra: Partial<StoredReport> = {}): StoredReport => ({
+  name: "Monthly check-in",
+  setup: { sections: defaultSections, period: relativeMonth },
+  ...extra,
+});
+const savedMenu = () => screen.getByRole("button", { name: "Saved reports" });
+const openSavedMenu = async () => {
+  await userEvent.click(savedMenu());
+  return screen.getByRole("menu", { name: "Saved reports" });
+};
+
+describe("ReportsPage saving the period", () => {
+  const saveDialog = async (path: string) => {
+    renderAt(path);
+    await screen.findByRole("heading", { name: "Cash flow" });
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    return screen.getByRole("dialog");
+  };
+
+  it("savingOpensWithTheRightPeriodDefault: the current month opens relative", async () => {
+    const dialog = await saveDialog("/reports");
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Keep the current period" }),
+    ).not.toBeChecked();
+    expect(
+      within(dialog).getByText("Opens to the current month"),
+    ).toBeInTheDocument();
+  });
+
+  it("savingOpensWithTheRightPeriodDefault: a past month stays fixed", async () => {
+    const dialog = await saveDialog("/reports?period=month&at=2026-11");
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Keep the current period" }),
+    ).toBeChecked();
+    expect(
+      within(dialog).getByText("Always November 2026"),
+    ).toBeInTheDocument();
+  });
+
+  it("savingOpensWithTheRightPeriodDefault: custom dates stay fixed", async () => {
+    const dialog = await saveDialog("/reports?from=2026-01-05&to=2026-02-10");
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Keep the current period" }),
+    ).toBeChecked();
+  });
+});
+
+describe("ReportsPage saved reports", () => {
+  it("saveAddsItToTheMenuAndOpensIt", async () => {
+    const { calls, search } = renderAt("/reports?accountId=a1");
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Name" }),
+      "Monthly check-in{Enter}",
+    );
+
+    await vi.waitFor(() => expect(search().get("report")).toBe("r1"));
+    expect(calls("POST")[0].body).toEqual({
+      name: "Monthly check-in",
+      setup: {
+        sections: defaultSections,
+        period: relativeMonth,
+        filters: { accounts: ["a1"], categories: [], merchants: [] },
+      },
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const menu = await openSavedMenu();
+    expect(
+      await within(menu).findByRole("menuitemradio", {
+        name: "Monthly check-in",
+        checked: true,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("openingASavedReportAppliesEverything", async () => {
+    const { search, fetch, puts } = renderAt("/reports", {
+      saved: {
+        r1: {
+          name: "November",
+          setup: {
+            sections: sections(
+              ["net_worth"],
+              ["spending", false, "table"],
+              ["cash_flow", true],
+              ["income_spending", false, "table"],
+            ),
+            period: { kind: "fixed", range: "month:2026-11" },
+            filters: {
+              accounts: ["a1"],
+              categories: [],
+              merchants: ["starbucks"],
+            },
+          },
+        },
+      },
+    });
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    const menu = await openSavedMenu();
+    await userEvent.click(
+      await within(menu).findByRole("menuitemradio", { name: "November" }),
+    );
+
+    await vi.waitFor(() => expect(search().get("report")).toBe("r1"));
+    expect(search().get("period")).toBe("month");
+    expect(search().get("at")).toBe("2026-11");
+    expect(search().getAll("accountId")).toEqual(["a1"]);
+    expect(search().getAll("merchantKey")).toEqual(["starbucks"]);
+    expect(search().get("spendingView")).toBe("table");
+    await vi.waitFor(() =>
+      expect(order()).toEqual(["net-worth", "spending", "income-spending"]),
+    );
+    expect(screen.getByText("1 hidden: Cash flow")).toBeInTheDocument();
+    expect(spendingRadio("Table")).toBeChecked();
+    expect(
+      within(
+        document.querySelector('section[data-section="income-spending"]')!,
+      ).getByRole("radio", { name: "Table" }),
+    ).toBeChecked();
+    expect(
+      fetch.mock.calls.some(([url]) =>
+        String(url).includes("range=month%3A2026-11"),
+      ),
+    ).toBe(true);
+    expect(screen.getByText("November")).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    expect(puts()).toHaveLength(0);
+  });
+
+  it("unsavedChangesUpdateAndSaveAsNew", async () => {
+    const { calls, search } = renderAt("/reports?report=r1", {
+      saved: { r1: monthly() },
+    });
+    await screen.findByRole("heading", { name: "Cash flow" });
+    expect(await screen.findByText("Monthly check-in")).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous month" }),
+    );
+    expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Update" }));
+    await vi.waitFor(() =>
+      expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument(),
+    );
+    const update = calls("PUT", "/api/v1/reports/saved/r1");
+    expect(update).toHaveLength(1);
+    expect(update[0].body.setup.period).toEqual({
+      kind: "fixed",
+      range: "month:2026-11",
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous month" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Save as new" }),
+    );
+    await userEvent.type(
+      within(screen.getByRole("dialog")).getByRole("textbox", { name: "Name" }),
+      "October{Enter}",
+    );
+
+    await vi.waitFor(() => expect(search().get("report")).toBe("r2"));
+    expect(calls("POST")[0].body.name).toBe("October");
+    expect(search().get("at")).toBe("2026-10");
+    expect(await screen.findByText("October")).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("reloadKeepsUnsavedChanges", async () => {
+    const { calls, search, fetch } = renderAt(
+      "/reports?report=r1&period=month&at=2026-11",
+      { saved: { r1: monthly() } },
+    );
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
+    expect(search().get("at")).toBe("2026-11");
+    expect(search().get("report")).toBe("r1");
+    expect(
+      fetch.mock.calls.some(([url]) =>
+        String(url).includes("range=month%3A2026-11"),
+      ),
+    ).toBe(true);
+    expect(calls("PUT")).toHaveLength(0);
+    expect(calls("POST")).toHaveLength(0);
+  });
+
+  it("droppedFilterNotice", async () => {
+    renderAt("/reports?report=r1", {
+      saved: { r1: monthly({ droppedFilters: 1 }) },
+    });
+
+    expect(
+      await screen.findByText("1 filter no longer applies"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("printTitleNamesTheOpenReport", async () => {
+    renderAt("/reports?report=r1", { saved: { r1: monthly() } });
+
+    const title = await screen.findByTestId("print-title");
+    await vi.waitFor(() =>
+      expect(title).toHaveTextContent(
+        "Ranked Finance report: Monthly check-in",
+      ),
+    );
+  });
+
+  it("renameAndDelete", async () => {
+    const { calls, search } = renderAt("/reports?report=r1", {
+      saved: {
+        r1: monthly(),
+        r2: { name: "Other", setup: { sections: defaultSections } },
+      },
+    });
+    await screen.findByText("Monthly check-in");
+
+    let menu = await openSavedMenu();
+    await userEvent.click(
+      within(menu).getByRole("menuitem", { name: "Rename" }),
+    );
+    const name = within(screen.getByRole("dialog")).getByRole("textbox", {
+      name: "Name",
+    });
+    expect(name).toHaveValue("Monthly check-in");
+    await userEvent.clear(name);
+    await userEvent.type(name, "other{Enter}");
+    expect(
+      await screen.findByText("You already have a report called 'other'"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+
+    menu = await openSavedMenu();
+    await userEvent.click(
+      within(menu).getByRole("menuitem", { name: "Delete" }),
+    );
+    const confirm = screen.getByRole("dialog", {
+      name: "Delete Monthly check-in?",
+    });
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Delete" }),
+    );
+
+    await vi.waitFor(() => expect(search().get("report")).toBeNull());
+    expect(calls("DELETE")).toHaveLength(1);
+    menu = await openSavedMenu();
+    expect(
+      within(menu).getByRole("menuitemradio", {
+        name: "Reports (your layout)",
+        checked: true,
+      }),
+    ).toBeInTheDocument();
+    await vi.waitFor(() =>
+      expect(
+        within(menu).queryByRole("menuitemradio", { name: "Monthly check-in" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("leaveWithoutSavingAsks", async () => {
+    const { search, router, calls } = renderAt("/reports?report=r1", {
+      saved: {
+        r1: monthly(),
+        r2: {
+          name: "Other",
+          setup: { sections: defaultSections, period: relativeMonth },
+        },
+      },
+    });
+    await screen.findByText("Monthly check-in");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous month" }),
+    );
+    await screen.findByText("Unsaved changes");
+
+    const menu = await openSavedMenu();
+    await userEvent.click(
+      await within(menu).findByRole("menuitemradio", { name: "Other" }),
+    );
+    const ask = screen.getByRole("dialog", { name: "Leave without saving?" });
+    expect(
+      within(ask).getByRole("button", { name: "Save" }),
+    ).toBeInTheDocument();
+    await userEvent.click(within(ask).getByRole("button", { name: "Leave" }));
+
+    await vi.waitFor(() => expect(search().get("report")).toBe("r2"));
+    expect(calls("PUT")).toHaveLength(0);
+
+    // Leaving the page with changes asks too.
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous month" }),
+    );
+    await screen.findByText("Unsaved changes");
+    await act(() => router.navigate("/elsewhere"));
+    expect(
+      screen.getByRole("dialog", { name: "Leave without saving?" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/reports");
   });
 });

@@ -169,6 +169,39 @@ export function useSpendingView() {
   return [view, setView] as const;
 }
 
+/** The open saved report's id (`?report=<uuid>`), kept beside the period and filters it was opened with. */
+const REPORT_KEY = "report";
+
+export const parseReportId = (search: URLSearchParams): string | null =>
+  search.get(REPORT_KEY)?.trim() || null;
+
+/** A copy of `search` with the open report set, or removed when null. */
+function withReportId(search: URLSearchParams, id: string | null) {
+  const next = new URLSearchParams(search);
+  next.delete(REPORT_KEY);
+  if (id) next.set(REPORT_KEY, id);
+  return next;
+}
+
+/**
+ * The open saved report's id, and `show`, which writes a whole report into the URL at once: its id
+ * (null for your layout), period, filters, and Spending view. Only an explicit open calls it; a
+ * reload keeps whatever the URL already says.
+ */
+export function useReportId() {
+  const [search, setSearch] = useSearchParams();
+  const id = parseReportId(search);
+  const show = useCallback(
+    (next: string | null, params: ReportParams, view: SpendingView) =>
+      setSearch(
+        withReportId(withSpendingView(toSearch(params), view), next),
+        IN_PAGE,
+      ),
+    [setSearch],
+  );
+  return [id, show] as const;
+}
+
 /** The page's params from the URL, and a setter that writes them back (replacing, not pushing). */
 export function useReportParams() {
   const [search, setSearch] = useSearchParams();
@@ -178,10 +211,14 @@ export function useReportParams() {
     [key],
   );
   const setParams = useCallback(
-    // The Spending view rides along, so changing the period keeps it.
+    // The Spending view and the open report ride along, so changing the period keeps them.
     (next: ReportParams) =>
       setSearch(
-        (now) => withSpendingView(toSearch(next), parseSpendingView(now)),
+        (now) =>
+          withReportId(
+            withSpendingView(toSearch(next), parseSpendingView(now)),
+            parseReportId(now),
+          ),
         IN_PAGE,
       ),
     [setSearch],

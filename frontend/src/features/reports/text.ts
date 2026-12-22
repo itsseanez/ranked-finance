@@ -51,6 +51,8 @@ export const text = {
   print: {
     button: "Print",
     title: "Ranked Finance report",
+    /** The printed title with a saved report open: "Ranked Finance report: Monthly check-in". */
+    titleWith: (name: string) => `Ranked Finance report: ${name}`,
     /** "Accounts: Checking, Savings"; one name reads "Account: Checking". */
     filter: (one: string, many: string, names: string[]) =>
       `${names.length === 1 ? one : many}: ${names.join(", ")}`,
@@ -112,6 +114,47 @@ export const text = {
         `${name} dropped at position ${place} of ${count}.`,
       cancel: (name: string) =>
         `Moving cancelled. ${name} is back where it was.`,
+    },
+  },
+  saved: {
+    menu: "Saved reports",
+    yourLayout: "Reports (your layout)",
+    rename: "Rename",
+    delete: "Delete",
+    save: "Save",
+    update: "Update",
+    saveAsNew: "Save as new",
+    unsaved: "Unsaved changes",
+    loadFailed: "This saved report couldn't be opened.",
+    updateFailed: "Your changes couldn't be saved.",
+    /** "1 filter no longer applies": account filters on accounts that were deleted. */
+    dropped: (n: number) =>
+      n === 1 ? "1 filter no longer applies" : `${n} filters no longer apply`,
+    saveTitle: "Save report",
+    renameTitle: "Rename report",
+    name: "Name",
+    keepPeriod: "Keep the current period",
+    opensTo: {
+      month: "Opens to the current month",
+      quarter: "Opens to the current quarter",
+      year: "Opens to the current year",
+    },
+    /** "Always November 2026"; the period is already in words. */
+    always: (period: string) => `Always ${period}`,
+    /** The hint row's Enter key: "Enter to save". */
+    saveHint: "to save",
+    renameHint: "to rename",
+    remove: {
+      title: (name: string) => `Delete ${name}?`,
+      body: "This deletes the saved report. Your accounts and transactions aren't touched. It can't be undone.",
+      confirm: "Delete",
+      enterHint: "to delete",
+    },
+    leave: {
+      title: "Leave without saving?",
+      body: (name: string) => `Your changes to ${name} aren't saved.`,
+      save: "Save",
+      leave: "Leave",
     },
   },
   cashFlow: {

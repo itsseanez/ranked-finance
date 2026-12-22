@@ -157,3 +157,99 @@ export function useSaveReportLayout() {
       })),
   });
 }
+
+export type SavedSummary = components["schemas"]["SavedSummary"];
+export type SavedDetail = components["schemas"]["SavedDetail"];
+type Setup = NonNullable<LayoutView["setup"]>;
+
+const savedQueryKey = [...reportsQueryKey, "saved"] as const;
+const savedDetailKey = (id: string) => [...savedQueryKey, "detail", id];
+
+/** Your saved reports, by name. */
+export function useSavedReports() {
+  return useQuery({
+    queryKey: savedQueryKey,
+    queryFn: () => apiFetch<SavedSummary[]>(`${BASE}/saved`),
+  });
+}
+
+/** One saved report's setup, reconciled by the server, for opening it. */
+export function savedReportQuery(id: string) {
+  return {
+    queryKey: savedDetailKey(id),
+    queryFn: () =>
+      apiFetch<SavedDetail>(`${BASE}/saved/${encodeURIComponent(id)}`),
+    // The page compares against what is stored; a refetch must not move that under the user.
+    refetchOnWindowFocus: false,
+    retry: false,
+  };
+}
+
+export function useSavedReport(id: string | null) {
+  return useQuery({ ...savedReportQuery(id ?? ""), enabled: id !== null });
+}
+
+/**
+ * After a save, the cache holds what the server now stores (it was valid, so reconciling leaves it
+ * as sent), and the menu's list reloads.
+ */
+function useRemember() {
+  const client = useQueryClient();
+  return (summary: SavedSummary, setup?: Setup) => {
+    if (summary.id)
+      client.setQueryData<SavedDetail>(savedDetailKey(summary.id), (old) => ({
+        ...old,
+        id: summary.id,
+        name: summary.name,
+        setup: setup ?? old?.setup,
+        droppedFilters: setup ? 0 : old?.droppedFilters,
+      }));
+    return client.invalidateQueries({ queryKey: savedQueryKey, exact: true });
+  };
+}
+
+export function useCreateSavedReport() {
+  const remember = useRemember();
+  return useMutation({
+    mutationFn: (body: { name: string; setup: Setup }) =>
+      apiFetch<SavedSummary>(`${BASE}/saved`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: (summary, { setup }) => remember(summary, setup),
+  });
+}
+
+/** Changes a saved report's name, its setup, or both. */
+export function useUpdateSavedReport() {
+  const remember = useRemember();
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...body
+    }: {
+      id: string;
+      name?: string;
+      setup?: Setup;
+    }) =>
+      apiFetch<SavedSummary>(`${BASE}/saved/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: (summary, { setup }) => remember(summary, setup),
+  });
+}
+
+export function useDeleteSavedReport() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<null>(`${BASE}/saved/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
+    // The deleted report's detail stays cached until it ages out: removing it while the page
+    // still shows it would refetch it and flash a "not found".
+    onSuccess: () =>
+      client.invalidateQueries({ queryKey: savedQueryKey, exact: true }),
+  });
+}
