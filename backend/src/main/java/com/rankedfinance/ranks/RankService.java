@@ -253,6 +253,7 @@ public class RankService {
                 // The day the held rank began; with no rank there is nothing it describes.
                 held.isPresent() ? state.orElseThrow().since() : null,
                 currency,
+                rules.annualGrowth().toPlainString(),
                 atRisk,
                 ladder,
                 history.stream().map(RankService::historyEntry).toList());

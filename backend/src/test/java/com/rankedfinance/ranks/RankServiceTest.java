@@ -127,6 +127,7 @@ class RankServiceTest {
         assertThat(response.rank()).isEqualTo("silver");
         assertThat(response.since()).isEqualTo(SINCE);
         assertThat(response.currency()).isEqualTo("USD");
+        assertThat(response.growth()).isEqualTo("0.07");
         assertThat(response.ladder())
                 .extracting(RankView::key)
                 .containsExactly(

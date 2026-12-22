@@ -131,8 +131,8 @@ describe("RoadToLegend", () => {
     renderBand({
       rank: "platinum",
       currency: "USD",
+      growth: "0.07",
       ladder: ladder("platinum", {
-        legend: { params: { spendingMultiple: "25", growth: "0.07" } },
         diamond: {
           progress: {
             kind: "target",

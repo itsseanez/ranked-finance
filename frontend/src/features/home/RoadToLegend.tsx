@@ -37,15 +37,22 @@ function paceLine(
   today: Date,
   timeZone: string,
   ladder: RankView[],
+  growth?: string,
 ): string {
   if (target.projection === "no_pace" || target.unlocksWith || !requirement) {
-    const sentence = text.ranks.projection(target, today, timeZone, ladder);
+    const sentence = text.ranks.projection(
+      target,
+      today,
+      timeZone,
+      ladder,
+      growth,
+    );
     if (!sentence) return "";
     return requirement ? `· ${sentence}` : sentence;
   }
   const phrase = text.ranks.projectionPhrase(target, today, timeZone);
   if (!phrase) return "";
-  const note = text.ranks.growthNote(target, ladder);
+  const note = text.ranks.growthNote(target, growth);
   return [text.ranks.atYourPace(phrase), note].filter(Boolean).join(" · ");
 }
 
@@ -81,7 +88,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
   // An at-risk band leads with the fix to keep the rank, so it shows no date to reach it.
   const pace =
     target && !riskRank
-      ? paceLine(target, requirement, today, timeZone, ladder)
+      ? paceLine(target, requirement, today, timeZone, ladder, view.growth)
       : "";
   const detail = [requirement, pace].filter(Boolean).join(" ");
   const fix =
@@ -89,7 +96,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
       ? text.ranks.fix(risk, ladder, currency)
       : { text: "", links: [], hasDays: true };
   const afterLine = after
-    ? text.ranks.projection(after, today, timeZone, ladder)
+    ? text.ranks.projection(after, today, timeZone, ladder, view.growth)
     : null;
 
   return (

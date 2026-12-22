@@ -199,13 +199,14 @@ export const onCurrentPace = "on current pace";
 /**
  * The projection line for a rank, starting a sentence: "Around April, 2027 on current pace",
  * "Unlocks with Platinum", "Not at your current pace", or null (reached, or too little history to say). Diamond and up add the growth they assume;
- * `ladder` supplies Legend's `growth`, which the other ranks don't carry.
+ * `growth` is the server's yearly growth estimate.
  */
 export function projectionText(
   rank: RankView,
   today: Date,
   timeZone: string,
   ladder: RankView[] = [],
+  growth?: string,
 ): string | null {
   // A rank whose own rule is already met comes with a lower rank: name that rank, not a date.
   if (rank.unlocksWith) {
@@ -215,23 +216,16 @@ export function projectionText(
   if (rank.projection === "no_pace") return "Not at your current pace";
   const phrase = projectionPhrase(rank, today, timeZone);
   if (!phrase) return null;
-  const note = growthNote(rank, ladder);
+  const note = growthNote(rank, growth);
   const sentence = `${capital(phrase)} ${onCurrentPace}`;
   return note ? `${sentence} · ${note}` : sentence;
 }
 
 /**
  * The growth a Diamond-to-Legend date assumes, "assumes 7% a year investment return, after
- * inflation", or null for the other ranks. The rate is Legend's `growth` from the server's rank
- * data; `ladder` supplies it, since the other ranks don't carry it.
+ * inflation", or null for the other ranks. The rate is the server's `growth` field.
  */
-export function growthNote(
-  rank: RankView,
-  ladder: RankView[] = [],
-): string | null {
-  const growth =
-    rank.params?.growth ??
-    ladder.find((r) => r.key === "legend")?.params?.growth;
+export function growthNote(rank: RankView, growth?: string): string | null {
   return growthRanks.has(rank.key ?? "") && growth
     ? `assumes ${percentOf(growth)}% a year investment return, after inflation`
     : null;

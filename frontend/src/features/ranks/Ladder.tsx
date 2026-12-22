@@ -132,9 +132,17 @@ function State({ rank }: { rank: RankView }) {
 }
 
 /** When this rank would be reached at the current pace; nothing when the server can't say. */
-function Projection({ rank, ladder }: { rank: RankView; ladder: RankView[] }) {
+function Projection({
+  rank,
+  ladder,
+  growth,
+}: {
+  rank: RankView;
+  ladder: RankView[];
+  growth?: string;
+}) {
   const { today, timeZone } = useProjectionClock();
-  const line = text.ladder.projection(rank, today, timeZone, ladder);
+  const line = text.ladder.projection(rank, today, timeZone, ladder, growth);
   return line ? <p className="text-sm text-ink/70">{line}</p> : null;
 }
 
@@ -178,7 +186,11 @@ export function Ladder({ view }: { view: RanksView }) {
                   {text.ladder.describe(rank, currency)}
                 </p>
                 {rank.state !== "reached" && (
-                  <Projection rank={rank} ladder={ladder} />
+                  <Projection
+                    rank={rank}
+                    ladder={ladder}
+                    growth={view.growth}
+                  />
                 )}
                 {inProgress && text.requirement(rank, currency) && (
                   <p className="mt-1 text-sm">

@@ -959,6 +959,7 @@ export interface components {
             /** Format: date */
             since?: string;
             currency?: string;
+            growth?: string;
             atRisk?: components["schemas"]["AtRiskView"];
             ladder?: components["schemas"]["RankView"][];
             history?: components["schemas"]["RankHistoryEntry"][];
