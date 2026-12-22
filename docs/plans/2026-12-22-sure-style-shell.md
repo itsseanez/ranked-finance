@@ -28,7 +28,7 @@
 - In-page URL writes use `{ replace: true, preventScrollReset: true }`.
 - Exact copy and values:
   - Rail items, in order: Home, Plan, Money, Ranks. Reports joins between Plan and Money when `feature/reports-page` merges; whichever PR lands second resolves `nav.ts`.
-  - Panel tabs: "Assets", "Debts", "All", with All as the default. Assets covers cash, investments and property; Debts covers credit_cards and loans.
+  - Panel tabs, in this order: "All", "Assets", "Debts", with All as the default (the maintainer's order, Dec 22, 2026). Assets covers cash, investments and property; Debts covers credit_cards and loans.
   - Panel buttons: "Add asset" and "Add debt". The top-bar toggle reads "Hide accounts" or "Show accounts".
   - Panel empty state: "No accounts yet".
   - Settings section heading: "General"; items "Accounts" (`/settings/accounts`) and "Institutions" (`/settings/institutions`).

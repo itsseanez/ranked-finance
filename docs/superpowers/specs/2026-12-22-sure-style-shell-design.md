@@ -73,7 +73,7 @@ Sure's layout, from its source (`we-promise/sure`, `app/views/layouts/applicatio
 
 ```
 ┌──────┬────────────────────┬──────────────────────────────┐
-│  ⌂   │ Assets  Debts  All │ top bar: [panel] … Ask 🔔 ⚙  │
+│  ⌂   │ All  Assets  Debts │ top bar: [panel] … Ask 🔔 ⚙  │
 │ Home │ + Add asset        │                              │
 │  ◎   │ ▾ Cash    $12,400  │  page                        │
 │ Plan │   Checking  $3,100 │                              │
@@ -93,7 +93,7 @@ Sure's layout, from its source (`we-promise/sure`, `app/views/layouts/applicatio
 
 ### Accounts panel
 
-- **Tabs** (a segmented control, the shared `SegmentedControl`): **Assets** (cash, investments, property & other), **Debts** (credit cards, loans) and **All**. The default tab is All. The chosen tab is remembered in `localStorage`.
+- **Tabs** (a segmented control, the shared `SegmentedControl`), in this order: **All**, **Assets** (cash, investments, property & other) and **Debts** (credit cards, loans). The default tab is All (order set by the maintainer, Dec 22, 2026). The chosen tab is remembered in `localStorage`.
 - **Top of each tab:** "+ Add asset" on Assets, "+ Add debt" on Debts, and both on All. Each opens the existing add-account pop-up:
   - Add asset offers cash, investment, or "home, car, or other" (the asset dialog). The builder decides whether that's a small chooser or the pop-up's existing first step.
   - Add debt opens the pop-up on kind debt.
