@@ -76,8 +76,9 @@ These wait for the data they need, and are added to Reports when it arrives:
   real Postgres; report math that feeds money gets `@JdbcTest` coverage.
 - Spending rules are the existing ones: transfers (matched) and the Transfers group are never
   spending or income; pending never counts; refunds are negative spending in their category;
-  uncategorized money out counts as spending under Uncategorized; income is the Income group, as
-  Platinum counts it; accounts outside the home currency are left out, exactly as
+  uncategorized money out counts as spending under Uncategorized; income is every Income-group
+  category, with interest, dividends, and tax refunds each shown as its own source (unlike free
+  money, which leaves those three out; decided Dec 21, 2026); accounts outside the home currency are left out, exactly as
   `monthly_totals` leaves them out, until currency support (M8).
 - Transaction dates are already local dates in the user's time zone; "this month", "last month",
   and "YTD" are computed from today in the user's time zone (inject a `Clock`).
