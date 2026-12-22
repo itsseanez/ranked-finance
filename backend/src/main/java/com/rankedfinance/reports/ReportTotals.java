@@ -67,7 +67,7 @@ public class ReportTotals {
                         select date_trunc('month', r.date)::date as month, c.key, c.kind,
                                sum(r.amount) as amount
                         """
-                                + countedRows(filter)
+                                + countedRows(filter, "")
                                 + " group by 1, c.key, c.kind, c.position"
                                 + " order by 1, c.position, c.key");
         return bind(sql, userId, range, filter).query(ReportTotals::monthCategory).list();
@@ -82,7 +82,7 @@ public class ReportTotals {
                         select r.merchant_key, max(r.merchant) as merchant,
                                (-sum(r.amount))::numeric(14,2) as spending, count(*) as n
                         """
-                                + countedRows(filter)
+                                + countedRows(filter, "")
                                 + " and r.merchant_key is not null and c.kind = 'spending'"
                                 + " group by r.merchant_key"
                                 + " order by spending desc, r.merchant_key limit :limit");
@@ -111,10 +111,12 @@ public class ReportTotals {
                         select date_trunc('month', r.date)::date as month,
                                sum(-r.amount)::numeric(14,2) as total
                         """
-                                + countedRows(filter)
+                                + countedRows(
+                                        filter,
+                                        " and t.category_id = (select id from categories"
+                                                + " where key = 'transfer.investment')")
                                 + " and r.amount < 0"
                                 + " and r.account_kind not in ('investment', 'retirement', 'hsa')"
-                                + " and c.key = 'transfer.investment'"
                                 + " group by 1");
         Map<YearMonth, BigDecimal> byMonth = new TreeMap<>();
         bind(sql, userId, range, filter)
@@ -133,7 +135,7 @@ public class ReportTotals {
      * {@code where} so callers can append {@code and} conditions. The date filter is on the raw
      * column so the (user_id, date) index can serve it.
      */
-    private static String countedRows(ReportFilter filter) {
+    private static String countedRows(ReportFilter filter, String innerExtra) {
         StringBuilder inner = new StringBuilder();
         inner.append(
                 """
@@ -142,7 +144,7 @@ public class ReportTotals {
                 """
                         .formatted(UNCATEGORIZED_ID));
         inner.append(MonthlyTotalsRepository.COUNTED_ROWS);
-        inner.append(" and t.date >= :from and t.date <= :to");
+        inner.append(" and t.date >= :from and t.date <= :to").append(innerExtra);
         if (!filter.accountIds().isEmpty()) {
             inner.append(" and t.account_id in (:accountIds)");
         }
