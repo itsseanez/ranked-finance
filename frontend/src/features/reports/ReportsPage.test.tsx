@@ -168,9 +168,16 @@ function renderAt(
     layout = defaultSections,
     saveStatus = 204,
     saved = {} as Record<string, StoredReport>,
+    holdReport = false,
   } = {},
 ) {
   const savedRoutes = savedServer(saved);
+  // With holdReport, the report (and so today) arrives only when `releaseReport` is called.
+  let releaseReport = () => {};
+  const held = new Promise<void>((resolve) => {
+    releaseReport = resolve;
+  });
+  if (!holdReport) releaseReport();
   const fetch = vi.fn(
     async (url: string, init?: RequestInit) =>
       savedRoutes(url, init) ??
@@ -184,7 +191,7 @@ function renderAt(
             })
           : Response.json({ setup: { sections: layout }, droppedFilters: 0 })
         : url.startsWith("/api/v1/reports?")
-          ? Response.json(report)
+          ? held.then(() => Response.json(report))
           : url === "/api/v1/accounts"
             ? Response.json([
                 { id: "a1", name: "Checking" },
@@ -219,7 +226,7 @@ function renderAt(
       }));
   const puts = () => calls("PUT", "/api/v1/reports/layout").map((c) => c.body);
   const search = () => new URLSearchParams(router.state.location.search);
-  return { router, fetch, puts, calls, search };
+  return { router, fetch, puts, calls, search, releaseReport };
 }
 
 const order = () =>
@@ -237,6 +244,7 @@ const menuOf = (title: string) =>
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("ReportsPage print", () => {
@@ -437,6 +445,61 @@ describe("ReportsPage layout", () => {
     expect(spendingRadio("Table")).toBeChecked();
   });
 
+  it("anInvalidSpendingViewInTheUrlLeavesTheLayoutsView", async () => {
+    renderAt("/reports?spendingView=garbage", {
+      layout: sections(
+        ["cash_flow"],
+        ["spending", false, "donut"],
+        ["income_spending"],
+        ["net_worth"],
+      ),
+    });
+    await screen.findByRole("heading", { name: "Spending" });
+
+    expect(spendingRadio("Donut")).toBeChecked();
+  });
+
+  it("aLayoutChangeJustBeforeLeavingThePageIsStillSaved", async () => {
+    const { puts, router } = renderAt("/reports");
+    await screen.findByRole("heading", { name: "Cash flow" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ delay: null });
+
+    await user.click(menuOf("Spending"));
+    await user.click(screen.getByRole("menuitem", { name: "Move up" }));
+    expect(puts()).toHaveLength(0);
+    await act(() => router.navigate("/elsewhere"));
+    vi.useRealTimers();
+
+    await vi.waitFor(() => expect(puts()).toHaveLength(1));
+    expect(puts()[0].setup.sections.map((s: { key: string }) => s.key)).toEqual(
+      ["spending", "cash_flow", "income_spending", "net_worth"],
+    );
+  });
+
+  it("aLayoutChangeJustBeforeOpeningASavedReportIsStillSaved", async () => {
+    const { puts, search } = renderAt("/reports", {
+      saved: { r1: monthly() },
+    });
+    await screen.findByRole("heading", { name: "Cash flow" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ delay: null });
+
+    await user.click(menuOf("Spending"));
+    await user.click(screen.getByRole("menuitem", { name: "Move up" }));
+    await user.click(savedMenu());
+    await user.click(
+      await within(
+        screen.getByRole("menu", { name: "Saved reports" }),
+      ).findByRole("menuitemradio", { name: "Monthly check-in" }),
+    );
+    await vi.waitFor(() => expect(search().get("report")).toBe("r1"));
+    vi.useRealTimers();
+
+    await vi.waitFor(() => expect(puts()).toHaveLength(1));
+    expect(puts()[0].setup.sections[0].key).toBe("spending");
+  });
+
   it("theLayoutsSpendingViewShowsWhenTheUrlHasNone", async () => {
     renderAt("/reports", {
       layout: sections(
@@ -505,6 +568,28 @@ describe("ReportsPage saving the period", () => {
     expect(
       within(dialog).getByText("Always November 2026"),
     ).toBeInTheDocument();
+  });
+
+  it("saveWaitsForTodaySoTheCurrentPeriodIsNotFixedByMistake", async () => {
+    const { calls, releaseReport } = renderAt("/reports", {
+      holdReport: true,
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    const dialog = screen.getByRole("dialog");
+    const save = within(dialog).getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    await userEvent.type(
+      within(dialog).getByRole("textbox", { name: "Name" }),
+      "Too soon{Enter}",
+    );
+    expect(calls("POST")).toHaveLength(0);
+
+    await act(async () => releaseReport());
+    await vi.waitFor(() => expect(save).toBeEnabled());
+    // Once today is known, the current month defaults to moving with the calendar.
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Keep the current period" }),
+    ).not.toBeChecked();
   });
 
   it("savingOpensWithTheRightPeriodDefault: custom dates stay fixed", async () => {
@@ -759,6 +844,76 @@ describe("ReportsPage saved reports", () => {
         within(menu).queryByRole("menuitemradio", { name: "Monthly check-in" }),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  it("layoutChangesToAnOpenReportStayWithTheReport", async () => {
+    const { puts } = renderAt("/reports?report=r1", {
+      saved: { r1: monthly() },
+    });
+    await screen.findByText("Monthly check-in");
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    await userEvent.click(menuOf("Spending"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
+    await userEvent.click(menuOf("Net worth"));
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Hide section" }),
+    );
+
+    expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
+    expect(order()).toEqual(["spending", "cash-flow", "income-spending"]);
+    // Past the layout's save delay: nothing went to your layout.
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(puts()).toHaveLength(0);
+  });
+
+  it("theReportsLinkAsksBeforeClosingAReportWithChanges", async () => {
+    const { router, search } = renderAt("/reports?report=r1", {
+      saved: { r1: monthly() },
+    });
+    await screen.findByText("Monthly check-in");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous month" }),
+    );
+    await screen.findByText("Unsaved changes");
+
+    // Changes within the open report never ask.
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous month" }),
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "Leave without saving?" }),
+    ).not.toBeInTheDocument();
+    expect(search().get("report")).toBe("r1");
+
+    // The rail's Reports link is the same page without the report.
+    await act(() => router.navigate("/reports"));
+    const ask = screen.getByRole("dialog", { name: "Leave without saving?" });
+    expect(search().get("report")).toBe("r1");
+    await userEvent.click(within(ask).getByRole("button", { name: "Leave" }));
+    await vi.waitFor(() => expect(search().get("report")).toBeNull());
+  });
+
+  it("saveAsNewWithChangesOpensTheNewReportWithoutAsking", async () => {
+    const { search } = renderAt("/reports?report=r1", {
+      saved: { r1: monthly() },
+    });
+    await screen.findByText("Monthly check-in");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous month" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Save as new" }),
+    );
+    await userEvent.type(
+      within(screen.getByRole("dialog")).getByRole("textbox", { name: "Name" }),
+      "October{Enter}",
+    );
+
+    await vi.waitFor(() => expect(search().get("report")).toBe("r2"));
+    expect(
+      screen.queryByRole("dialog", { name: "Leave without saving?" }),
+    ).not.toBeInTheDocument();
   });
 
   it("leaveWithoutSavingAsks", async () => {

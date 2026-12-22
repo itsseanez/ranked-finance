@@ -43,6 +43,7 @@ import { text } from "@/features/reports/text";
 import { useLayoutSections } from "@/features/reports/useLayoutSections";
 import { useOpenReport } from "@/features/reports/useOpenReport";
 import {
+  hasSpendingView,
   parseSpendingView,
   useReportId,
   useReportParams,
@@ -149,9 +150,9 @@ export function ReportsPage() {
     income_spending: IncomeSpendingSection,
     net_worth: NetWorthSection,
   };
-  // A Spending view in the URL (a bookmark, or what was last picked) beats the layout's.
+  // A valid Spending view in the URL (a bookmark, or what was last picked) beats the layout's.
   const viewOf = (key: SectionKey, view: string) =>
-    key === "spending" && search.has("spendingView")
+    key === "spending" && hasSpendingView(search)
       ? parseSpendingView(search)
       : view;
   const asSpendingView = (view: string) =>

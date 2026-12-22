@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useReportLayout, useSaveReportLayout } from "@/features/reports/api";
 import {
   fromSetup,
@@ -24,19 +24,38 @@ export function useLayoutSections(enabled = true) {
   const [edited, setSections] = useState<SectionState[] | null>(null);
   const sections = edited ?? saved;
   const lastSent = useRef<SectionState[] | null>(null);
+  /** A change waiting out the delay, sent at once if the page closes or a saved report opens. */
+  const pending = useRef<SectionState[] | null>(null);
   const { mutate } = save;
+  const send = useCallback(
+    (next: SectionState[]) => {
+      pending.current = null;
+      lastSent.current = next;
+      mutate(toSetup(next));
+    },
+    [mutate],
+  );
+  const flush = useCallback(() => {
+    if (pending.current) send(pending.current);
+  }, [send]);
 
   useEffect(() => {
-    if (!enabled || edited === null || !layout.data) return;
+    if (!enabled) {
+      flush();
+      return;
+    }
+    pending.current = null;
+    if (edited === null || !layout.data) return;
     const onServer = fromSetup(layout.data.setup);
     if (sameLayout(edited, onServer)) return;
     if (lastSent.current && sameLayout(edited, lastSent.current)) return;
-    const timer = setTimeout(() => {
-      lastSent.current = edited;
-      mutate(toSetup(edited));
-    }, SAVE_DELAY_MS);
+    pending.current = edited;
+    const timer = setTimeout(() => send(edited), SAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [enabled, edited, layout.data, mutate]);
+  }, [enabled, edited, layout.data, send, flush]);
+
+  // Leaving the page sends a change still waiting out the delay.
+  useEffect(() => flush, [flush]);
 
   return {
     sections,
@@ -50,9 +69,6 @@ export function useLayoutSections(enabled = true) {
     /** True until your layout has loaded (or failed, which falls back to the default order). */
     isPending: layout.isPending,
     saveFailed: save.isError,
-    retry: () => {
-      lastSent.current = sections;
-      mutate(toSetup(sections));
-    },
+    retry: () => send(sections),
   };
 }

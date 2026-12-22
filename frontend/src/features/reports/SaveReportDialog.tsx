@@ -38,11 +38,13 @@ export function SaveReportDialog({
 }) {
   const t = text.saved;
   const [name, setName] = useState(initialName);
-  const [keep, setKeep] = useState(
-    () => !period || !opensRelative(period, today),
-  );
+  // Null until the user ticks it: the default follows `today`, which can arrive after the dialog opens.
+  const [picked, setKeep] = useState<boolean | null>(null);
+  const keep = picked ?? (!period || !opensRelative(period, today));
   // Custom dates have no unit to follow, so they are always kept.
   const canMove = period?.kind === "period";
+  // Until today is known, "the current period" can't be told apart from fixed dates.
+  const waiting = pending || (mode === "save" && !today);
 
   return (
     <Modal
@@ -54,7 +56,7 @@ export function SaveReportDialog({
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!pending) onSave(name, canMove && !keep);
+          if (!waiting) onSave(name, canMove && !keep);
         }}
       >
         <Field label={t.name} error={nameError(error) ?? undefined}>
@@ -79,7 +81,7 @@ export function SaveReportDialog({
           />
         )}
         <FormError message={requestError(error)} />
-        <button type="submit" className={primaryButton} disabled={pending}>
+        <button type="submit" className={primaryButton} disabled={waiting}>
           {mode === "save" ? t.save : t.rename}
         </button>
       </form>

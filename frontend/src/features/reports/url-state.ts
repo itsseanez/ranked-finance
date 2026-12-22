@@ -146,6 +146,10 @@ export function parseSpendingView(search: URLSearchParams): SpendingView {
   return SPENDING_VIEWS.find((v) => v === value) ?? "bars";
 }
 
+/** True when the URL names a Spending view this page knows (an unknown one is ignored). */
+export const hasSpendingView = (search: URLSearchParams): boolean =>
+  SPENDING_VIEWS.some((v) => v === search.get(SPENDING_VIEW_KEY));
+
 /** A copy of `search` with the view set; bars, the default, is left out. */
 export function withSpendingView(
   search: URLSearchParams,

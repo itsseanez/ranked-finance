@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router";
 import { ghostButton, secondaryButton, smallButton } from "@/components/styles";
 import {
@@ -23,7 +23,10 @@ import {
 } from "@/features/reports/SavedReportsMenu";
 import { isDirty, toSetup, type ReportState } from "@/features/reports/saved";
 import { text } from "@/features/reports/text";
+import { parseReportId } from "@/features/reports/url-state";
 import { messageFor } from "@/lib/errors";
+
+const reportOf = (search: string) => parseReportId(new URLSearchParams(search));
 
 type Dialog = "save" | "rename" | "delete" | null;
 
@@ -75,11 +78,28 @@ export function SavedReportsHeader({
   const stored = name !== null ? detail?.setup : undefined;
   const dirty = stored !== undefined && isDirty(current, stored, today);
 
-  // Leaving the page in the app asks first; changes within the page (a period step) never do.
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      dirty && currentLocation.pathname !== nextLocation.pathname,
-  );
+  /**
+   * The report this header is about to show itself (after its own prompt, or a new save), so the
+   * blocker lets that one switch through. Undefined when no switch is under way.
+   */
+  const opening = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    opening.current = undefined;
+  }, [openId]);
+  const show = (report: SavedDetail | null) => {
+    opening.current = report?.id ?? null;
+    onOpen(report);
+  };
+
+  // Leaving the page, or closing the report (the rail's Reports link drops `?report`), asks first.
+  // Changes within the report (a period step, a filter) keep the same report and never ask.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (!dirty) return false;
+    if (currentLocation.pathname !== nextLocation.pathname) return true;
+    const next = reportOf(nextLocation.search);
+    if (next === reportOf(currentLocation.search)) return false;
+    return next !== opening.current;
+  });
 
   // Closing or reloading the tab gets the browser's own prompt, only while there are changes.
   useEffect(() => {
@@ -95,9 +115,9 @@ export function SavedReportsHeader({
 
   const open = async (id: string | null) => {
     setOpenError(null);
-    if (id === null) return onOpen(null);
+    if (id === null) return show(null);
     try {
-      onOpen(await client.fetchQuery(savedReportQuery(id)));
+      show(await client.fetchQuery(savedReportQuery(id)));
     } catch (error) {
       setOpenError(`${t.loadFailed} ${messageFor(error)}`);
     }
@@ -226,7 +246,9 @@ export function SavedReportsHeader({
               {
                 onSuccess: (summary) => {
                   setDialog(null);
-                  if (summary.id) onSaved({ ...summary, setup });
+                  if (!summary.id) return;
+                  opening.current = summary.id;
+                  onSaved({ ...summary, setup });
                 },
               },
             );
@@ -258,7 +280,7 @@ export function SavedReportsHeader({
             remove.mutate(openId, {
               onSuccess: () => {
                 setDialog(null);
-                onOpen(null);
+                show(null);
               },
             })
           }
