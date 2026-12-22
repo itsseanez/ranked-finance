@@ -1,8 +1,8 @@
 /**
  * The app's wordmark: "Ranked" in the text color and "Finance." in the accent purple, set in Sora
  * ExtraBold (800) and slightly tight (`font-logo`, self-hosted). The caller sets the size. `compact` is "RF." for the 72px rail. Screen readers
- * hear "Ranked Finance." either way. The crown mark is only the browser-tab icon
- * (public/favicon.svg), never shown in the app.
+ * hear "Ranked Finance." either way. The browser-tab icon (public/favicon.svg) is the same "RF." mark
+ * as outlined paths, so it needs no font.
  */
 export function Wordmark({
   className = "",
