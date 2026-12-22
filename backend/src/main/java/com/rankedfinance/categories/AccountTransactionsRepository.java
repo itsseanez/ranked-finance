@@ -65,7 +65,7 @@ class AccountTransactionsRepository {
         var spec =
                 jdbcClient
                         .sql(
-                                ReviewRepository.SELECT
+                                TransactionRows.SELECT
                                         + " where t.user_id = :userId and t.account_id = :accountId"
                                         + " and not exists (select 1 from transactions c"
                                         + " where c.parent_transaction_id = t.id)"
@@ -88,7 +88,7 @@ class AccountTransactionsRepository {
                     spec.param("beforeDate", Date.valueOf(cursor.date()))
                             .param("beforeId", cursor.id());
         }
-        return spec.query(ReviewRepository.ROW_MAPPER).list();
+        return spec.query(TransactionRows.ROW_MAPPER).list();
     }
 
     /** The text is matched literally: %, _ and the escape character itself lose their meaning. */
