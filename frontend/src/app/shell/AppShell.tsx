@@ -2,21 +2,50 @@ import { useState } from "react";
 import { Outlet, ScrollRestoration } from "react-router";
 import { AddAccountProvider } from "@/app/add-account/AddAccountProvider";
 import { PhoneBar } from "@/app/shell/PhoneBar";
+import { SidePanelProvider } from "@/app/shell/SidePanel";
+import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
 import { Sidebar } from "@/app/shell/Sidebar";
 import { TopBar } from "@/app/shell/TopBar";
 import { useMediaQuery } from "@/lib/use-media-query";
 
-/** Layout around every signed-in page: sidebar + top bar on desktop, a top bar with a menu on phones. */
+/**
+ * Layout around every signed-in page. Desktop: the 72px rail, the 300px side panel (the accounts
+ * panel, or what a page put there), then the page under its top bar. Phones: a top bar with a
+ * menu and a button that opens the side panel as a sheet.
+ */
 export function AppShell() {
+  return (
+    <AddAccountProvider>
+      <SidePanelProvider>
+        <ShellLayout />
+      </SidePanelProvider>
+    </AddAccountProvider>
+  );
+}
+
+function ShellLayout() {
+  const panel = useSidePanel();
   const isDesktop = useMediaQuery("(min-width: 900px)");
   const [askOpen, setAskOpen] = useState(false);
   const unreadCount = 0; // Notifications arrive in a later milestone.
 
   return (
-    <AddAccountProvider>
+    <>
       <div className={isDesktop ? "flex min-h-screen" : "min-h-screen"}>
         {isDesktop ? (
-          <Sidebar />
+          <>
+            <Sidebar />
+            {/* Hidden, it takes no width. Settings' sections can't be hidden. */}
+            {(panel.open || !panel.hideable) && (
+              <aside
+                id={SIDE_PANEL_ID}
+                aria-label={panel.label}
+                className="sticky top-0 h-screen w-[300px] shrink-0 overflow-y-auto overscroll-contain border-r border-line bg-card"
+              >
+                {panel.content}
+              </aside>
+            )}
+          </>
         ) : (
           <PhoneBar unreadCount={unreadCount} onAsk={() => setAskOpen(true)} />
         )}
@@ -60,6 +89,6 @@ export function AppShell() {
       {/* Back (the browser's or Account detail's) returns to where you were on the page; a new page
           starts at the top. */}
       <ScrollRestoration />
-    </AddAccountProvider>
+    </>
   );
 }

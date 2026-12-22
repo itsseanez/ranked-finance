@@ -1,0 +1,113 @@
+import {
+  useCallback,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { panelText } from "@/app/shell/nav";
+import {
+  RegistryContext,
+  SidePanelContext,
+  type Override,
+  type Registry,
+  type SidePanel,
+} from "@/app/shell/side-panel-context";
+import { AccountsPanel } from "@/features/accounts/AccountsPanel";
+
+/** Remembered per browser; a blocked or empty storage just means "open". */
+const OPEN_KEY = "accounts-panel-open";
+
+function readOpen(): boolean {
+  try {
+    return localStorage.getItem(OPEN_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+function saveOpen(open: boolean) {
+  try {
+    localStorage.setItem(OPEN_KEY, String(open));
+  } catch {
+    // Storage can be blocked (private windows); the choice lasts for this visit.
+  }
+}
+
+/** Holds the slot's content and the hide/show choice for everything inside the shell. */
+export function SidePanelProvider({ children }: { children: ReactNode }) {
+  const [open, setOpenState] = useState(readOpen);
+  const [override, setOverride] = useState<Override | null>(null);
+
+  const setOpen = useCallback((next: boolean) => {
+    setOpenState(next);
+    saveOpen(next);
+  }, []);
+
+  const registry = useMemo<Registry>(
+    () => ({
+      set: setOverride,
+      // Only the page that put the content there takes it away, so a page swap can't clear the
+      // next page's content.
+      clear: (owner) =>
+        setOverride((now) => (now?.owner === owner ? null : now)),
+    }),
+    [],
+  );
+
+  const value = useMemo<SidePanel>(
+    () =>
+      override
+        ? {
+            open,
+            setOpen,
+            content: override.children,
+            label: override.label,
+            hideable: false,
+          }
+        : {
+            open,
+            setOpen,
+            content: <AccountsPanel id="accounts-panel" />,
+            label: panelText.accounts,
+            hideable: true,
+          },
+    [open, setOpen, override],
+  );
+
+  return (
+    <RegistryContext.Provider value={registry}>
+      <SidePanelContext.Provider value={value}>
+        {children}
+      </SidePanelContext.Provider>
+    </RegistryContext.Provider>
+  );
+}
+
+/**
+ * Put into the shell's side panel in place of the accounts panel while this is mounted (Settings
+ * puts its section list here). Renders nothing where it sits. `label` names the panel's landmark
+ * and the phone button that opens it.
+ */
+export function SidePanelContent({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  const registry = useContext(RegistryContext);
+  if (!registry) throw new Error("SidePanelContent needs a SidePanelProvider");
+  const owner = useId();
+
+  // Before paint, so the accounts panel never flashes in first. The shell re-rendering doesn't
+  // re-render the page that rendered this (its route element is unchanged), so this can't loop.
+  useLayoutEffect(() => {
+    registry.set({ owner, label, children });
+  }, [registry, owner, label, children]);
+  useLayoutEffect(() => () => registry.clear(owner), [registry, owner]);
+
+  return null;
+}

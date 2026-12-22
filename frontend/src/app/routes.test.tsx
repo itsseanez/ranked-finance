@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "@/app/App";
@@ -70,22 +70,6 @@ describe("accounts and settings routes", () => {
     expect(
       await screen.findByRole("heading", { name: "Settings" }),
     ).toBeInTheDocument();
-  });
-
-  it("accountsIsInTheNav", async () => {
-    renderAt("/");
-
-    await screen.findByRole("heading", { name: "Home" });
-    const nav = screen.getAllByRole("navigation")[0];
-    const links = within(nav).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual([
-      "Home",
-      "Plan",
-      "Money",
-      "Accounts",
-      "Ranks",
-    ]);
-    expect(links[3]).toHaveAttribute("href", "/accounts");
   });
 
   it("accountsShowsTheAccountsPage", async () => {
