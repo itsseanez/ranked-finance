@@ -133,7 +133,7 @@ function PanelEdgeTab({
       aria-expanded={open}
       aria-controls={SIDE_PANEL_ID}
       onClick={onToggle}
-      className="absolute top-4 left-full -ml-px grid h-10 w-6 place-items-center rounded-r-lg border border-l-0 border-line bg-card text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="absolute top-[18px] left-full -ml-px grid h-10 w-6 place-items-center rounded-r-lg border border-l-0 border-line bg-card text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       <ChevronsLeft
         aria-hidden

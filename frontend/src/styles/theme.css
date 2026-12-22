@@ -26,6 +26,8 @@
   --color-line: #e3e3e3;
 
   --font-sans: Inter, system-ui, sans-serif;
+  /* The wordmark only (components/Wordmark.tsx); Sora 800 is self-hosted via @fontsource. */
+  --font-logo: Sora, Inter, system-ui, sans-serif;
 
   /* Menus open with a fade, an 8px slide, and a small scale-up from the side they open on; their contents
      cross-fade when the menu changes step. Reduced motion turns these off where they're used. */

@@ -76,7 +76,7 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
               <PanelLeftOpen className="size-5" aria-hidden />
             </button>
           </div>
-          <Wordmark className="text-center text-[17px]" />
+          <Wordmark className="text-center text-[19px]" />
           <div className="flex items-center">
             <HeaderIcons unreadCount={unreadCount} />
           </div>

@@ -2,6 +2,7 @@ import { NavLink } from "react-router";
 import { navItems } from "@/app/shell/nav";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Wordmark } from "@/components/Wordmark";
+import { shellHeaderRow } from "@/lib/shell-layout";
 
 /**
  * Desktop navigation (≥900px): a fixed 72px rail where each page's icon sits above its name in
@@ -15,8 +16,8 @@ export function Sidebar() {
       {/* Sticky lives here, not on the aside: overflow on an ancestor would make that ancestor
           the scroll container and stop this column sticking to the window. */}
       <div className="sticky top-0 flex h-screen flex-col overflow-hidden">
-        <div className="grid h-[76px] place-items-center pt-1">
-          <Wordmark compact className="text-[17px]" />
+        <div className={`${shellHeaderRow} justify-center`}>
+          <Wordmark compact className="text-[24px] leading-none" />
         </div>
         {/* Each link is a 60px column (6px either side of 72px): the icon centered over its name. */}
         <nav aria-label="Main" className="flex flex-col gap-1 px-1.5">

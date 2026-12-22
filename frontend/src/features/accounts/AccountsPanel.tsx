@@ -19,6 +19,7 @@ import {
 } from "@/lib/add-account";
 import { messageFor } from "@/lib/errors";
 import { formatMoney } from "@/lib/money";
+import { shellHeaderRow } from "@/lib/shell-layout";
 import {
   useNetWorth,
   useSparklines,
@@ -250,14 +251,17 @@ export function AccountsPanel({
   }
 
   return (
-    <div id={id} className="flex flex-col gap-3 py-4">
-      <div className="flex flex-col gap-3 px-4">
+    <div id={id} className="flex flex-col pb-4">
+      {/* Same row height as the rail's logo, so the tab switch and the logo share a center line. */}
+      <div className={`${shellHeaderRow} px-4`}>
         <SegmentedControl
           legend={text.panel.tabsLegend}
           options={tabOptions}
           value={tab}
           onChange={setTab}
         />
+      </div>
+      <div className="flex flex-col gap-3 px-4 pb-3">
         <div className="-mx-2 flex items-center justify-between gap-2">
           <button
             type="button"
