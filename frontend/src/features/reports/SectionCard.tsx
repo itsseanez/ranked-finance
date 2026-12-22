@@ -11,7 +11,8 @@ export type SectionView = { value: string; label: string; content: ReactNode };
 /**
  * One report section: a heading, a view switch, and an Export CSV link. By default the switch is
  * Chart / Table; a section can pass its own `views` instead (Spending: Bars / Donut / Table), and
- * may control which one shows. Every section keeps a table, so every chart has its data in rows.
+ * may control which one shows. Every section keeps a table, so every chart has its data in rows;
+ * print shows the table after the chart even when the chart is the view on screen.
  */
 export function SectionCard({
   title,
@@ -42,18 +43,23 @@ export function SectionCard({
   const view = controlled ?? local;
   const setView = onViewChange ?? setLocal;
   const shown = options.find((o) => o.value === view) ?? options[0];
+  // Print follows each chart with its table, whichever view is on screen.
+  const printTable =
+    shown.value === "table"
+      ? null
+      : options.find((o) => o.value === "table")?.content;
   const [params] = useReportParams();
   return (
     <section
       aria-labelledby={headingId}
       data-section={csvSection}
-      className={`${card} flex min-w-0 flex-col gap-5 p-5 sm:p-6`}
+      className={`${card} flex min-w-0 flex-col gap-5 p-5 sm:p-6 print:break-inside-avoid print:border-0 print:p-0`}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id={headingId} className="text-lg font-semibold">
           {title}
         </h2>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4 print:hidden">
           <SegmentedControl
             legend={text.section.view(title)}
             value={view}
@@ -72,6 +78,11 @@ export function SectionCard({
         </div>
       </div>
       <div className="min-w-0">{shown.content}</div>
+      {printTable && (
+        <div data-print-table className="hidden min-w-0 print:block">
+          {printTable}
+        </div>
+      )}
       {note && <p className="text-sm text-ink/70">{note}</p>}
     </section>
   );

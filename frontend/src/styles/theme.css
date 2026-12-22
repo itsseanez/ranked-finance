@@ -112,6 +112,38 @@ body {
 }
 
 /*
+ * Print (Reports' Print button): white paper and dark text even in dark mode, and charts shrink to
+ * the page's width (Recharts draws at the screen's width and keeps its viewBox, so it scales).
+ */
+@media print {
+  :root,
+  :root[data-theme="dark"] {
+    color-scheme: light;
+    --color-page: #ffffff;
+    --color-card: #ffffff;
+    --color-line: #e3e3e3;
+    --color-ink: #0a0a0a;
+    --color-accent: #5b3fd6;
+    --color-accent-dark: #3f2aa3;
+    --color-accent-tint: #f1eefc;
+    --color-accent-track: #e4defa;
+    --color-medal-iron: #57534e;
+    --color-chart-neutral: #57534e;
+    --color-gain: #15803d;
+    --color-gain-strong: #166534;
+    --color-debt: #b91c1c;
+    --color-warn: #a16207;
+  }
+  .recharts-wrapper,
+  .recharts-surface {
+    max-width: 100%;
+  }
+  .recharts-surface {
+    height: auto;
+  }
+}
+
+/*
  * Touch screens. Taps dim briefly in place of the hover a finger can't do,
  * easing through the same 150ms transition, and the grey tap flash is turned off.
  */

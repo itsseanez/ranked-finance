@@ -148,7 +148,7 @@ function GroupsTable({
                               : text.spending.expand(name)
                           }
                           onClick={() => toggle(key)}
-                          className="-ml-1.5 grid size-8 shrink-0 place-items-center rounded-lg text-ink/70 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-accent"
+                          className="-ml-1.5 grid size-8 shrink-0 place-items-center rounded-lg text-ink/70 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-accent print:invisible"
                         >
                           <ChevronRight
                             aria-hidden
@@ -177,38 +177,38 @@ function GroupsTable({
                   </th>
                   {numbers(group)}
                 </tr>
-                {expanded &&
-                  categories.map((category) => {
-                    const categoryName = nameOf(category.key);
-                    return (
-                      <tr
-                        key={category.key}
-                        className="border-b border-line bg-ink/[0.02] last:border-0"
+                {/* Collapsed rows stay in the page, hidden, so print shows every category. */}
+                {categories.map((category) => {
+                  const categoryName = nameOf(category.key);
+                  return (
+                    <tr
+                      key={category.key}
+                      className={`border-b border-line bg-ink/[0.02] last:border-0 ${expanded ? "" : "hidden print:table-row"}`}
+                    >
+                      <th
+                        scope="row"
+                        className="py-2 pr-2 pl-8.5 text-left font-normal whitespace-nowrap"
                       >
-                        <th
-                          scope="row"
-                          className="py-2 pr-2 pl-8.5 text-left font-normal whitespace-nowrap"
+                        <button
+                          type="button"
+                          className={drillButton}
+                          aria-label={text.spending.drill(categoryName)}
+                          onClick={() =>
+                            onDrill(
+                              categoryDrill(params, category.key ?? "", {
+                                title: categoryName,
+                                total: money(category.amount),
+                              }),
+                            )
+                          }
                         >
-                          <button
-                            type="button"
-                            className={drillButton}
-                            aria-label={text.spending.drill(categoryName)}
-                            onClick={() =>
-                              onDrill(
-                                categoryDrill(params, category.key ?? "", {
-                                  title: categoryName,
-                                  total: money(category.amount),
-                                }),
-                              )
-                            }
-                          >
-                            {categoryName}
-                          </button>
-                        </th>
-                        {numbers(category)}
-                      </tr>
-                    );
-                  })}
+                          {categoryName}
+                        </button>
+                      </th>
+                      {numbers(category)}
+                    </tr>
+                  );
+                })}
               </Fragment>
             );
           })}

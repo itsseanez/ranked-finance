@@ -82,7 +82,9 @@ describe("SpendingSection views", () => {
     const rows = within(bars).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("Home$90075%");
     expect(rows[1]).toHaveTextContent("Food$30025%");
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    // The only tables are the print copy that follows the chart.
+    for (const table of screen.getAllByRole("table"))
+      expect(table.closest("[data-print-table]")).not.toBeNull();
   });
 
   it("switches to Donut and to Table, and each shows something different", async () => {
@@ -104,6 +106,7 @@ describe("SpendingSection views", () => {
 
     await user.click(screen.getByRole("radio", { name: "Table" }));
     expect(screen.getAllByRole("table").length).toBeGreaterThan(0);
+    expect(document.querySelector("[data-print-table]")).toBeNull();
     expect(
       screen.queryByRole("figure", { name: /Donut chart/ }),
     ).not.toBeInTheDocument();

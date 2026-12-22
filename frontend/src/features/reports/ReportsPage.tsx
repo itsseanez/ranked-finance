@@ -1,6 +1,8 @@
+import { Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
+import { ghostButton } from "@/components/styles";
 import { CashFlowSection } from "@/features/reports/CashFlowSection";
 import { DrillDown } from "@/features/reports/DrillDown";
 import { FilterBar } from "@/features/reports/FilterBar";
@@ -9,15 +11,19 @@ import { NetWorthSection } from "@/features/reports/NetWorthSection";
 import { PeriodPicker } from "@/features/reports/PeriodPicker";
 import { RankLine } from "@/features/reports/RankLine";
 import { SpendingSection } from "@/features/reports/SpendingSection";
-import { useReport } from "@/features/reports/api";
+import { useAccountOptions, useReport } from "@/features/reports/api";
 import type { Drill } from "@/features/reports/drill";
 import {
   CURRENT_MONTH,
+  describePeriod,
   rangeOf,
   resolveLegacy,
 } from "@/features/reports/period";
 import { text } from "@/features/reports/text";
-import { useReportParams } from "@/features/reports/url-state";
+import {
+  useReportParams,
+  type ReportParams,
+} from "@/features/reports/url-state";
 import { useCategories } from "@/lib/categories";
 import { fieldErrors, messageFor } from "@/lib/errors";
 import { formatDate } from "@/lib/money";
@@ -57,11 +63,20 @@ export function ReportsPage() {
   const nameOf = (key: string | undefined) =>
     key ? (text.flowNames[key] ?? names.get(key) ?? key) : "";
 
-  const merchantNames = Object.fromEntries(
-    (data?.spending?.topMerchants ?? []).map((m) => [
-      m.merchantKey ?? "",
-      m.merchant ?? "",
-    ]),
+  // Merchants picked from a search keep their names after the search changes (chips and print).
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const merchantNames = {
+    ...Object.fromEntries(
+      (data?.spending?.topMerchants ?? []).map((m) => [
+        m.merchantKey ?? "",
+        m.merchant ?? "",
+      ]),
+    ),
+    ...picked,
+  };
+  const accounts = useAccountOptions();
+  const accountNames = new Map(
+    (accounts.data ?? []).map((a) => [a.id ?? "", a.name ?? ""]),
   );
 
   const sectionProps = data && {
@@ -72,19 +87,43 @@ export function ReportsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <PageTitle>{text.page.title}</PageTitle>
-        {data?.from && data.to && (
-          <PageSubtitle>
-            {text.page.covers(formatDate(data.from), formatDate(data.to))}
-          </PageSubtitle>
-        )}
+    <div className="flex flex-col gap-6 print:gap-4">
+      <div data-testid="print-title" className="hidden print:block">
+        <h1 className="text-xl font-semibold">{text.print.title}</h1>
+        <p className="text-[15px]">
+          {describePeriod(shownPeriod, data?.today)}
+        </p>
+        <p className="text-sm">
+          {filterWords(params, {
+            accounts: (id) => accountNames.get(id) || id,
+            categories: (key) => names.get(key) ?? key,
+            merchants: (key) => merchantNames[key] ?? key,
+          })}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
+        <div>
+          <PageTitle>{text.page.title}</PageTitle>
+          {data?.from && data.to && (
+            <PageSubtitle>
+              {text.page.covers(formatDate(data.from), formatDate(data.to))}
+            </PageSubtitle>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className={ghostButton}
+        >
+          <Printer className="size-4" aria-hidden />
+          {text.print.button}
+        </button>
       </div>
 
       {data?.rank && <RankLine line={data.rank} />}
 
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 print:hidden">
         <PeriodPicker
           period={shownPeriod}
           from={data?.from}
@@ -97,6 +136,9 @@ export function ReportsPage() {
           params={params}
           onChange={setParams}
           merchantNames={merchantNames}
+          onMerchantPicked={(key, name) =>
+            setPicked((now) => ({ ...now, [key]: name }))
+          }
         />
       </div>
 
@@ -127,7 +169,33 @@ export function ReportsPage() {
         </div>
       ) : null}
 
-      {drill && <DrillDown drill={drill} onClose={() => setDrill(null)} />}
+      {drill && (
+        <div className="print:hidden">
+          <DrillDown drill={drill} onClose={() => setDrill(null)} />
+        </div>
+      )}
     </div>
   );
+}
+
+/** The active filters in words for the printed title: "Accounts: Checking, Savings · Merchant: Starbucks". */
+function filterWords(
+  params: ReportParams,
+  nameOf: Record<
+    "accounts" | "categories" | "merchants",
+    (key: string) => string
+  >,
+): string {
+  const lists = [
+    ["accounts", params.accountIds],
+    ["categories", params.categoryKeys],
+    ["merchants", params.merchantKeys],
+  ] as const;
+  return lists
+    .filter(([, keys]) => keys.length > 0)
+    .map(([field, keys]) => {
+      const [one, many] = text.print[field];
+      return text.print.filter(one, many, keys.map(nameOf[field]));
+    })
+    .join(text.print.separator);
 }

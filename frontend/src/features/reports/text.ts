@@ -47,6 +47,17 @@ export const text = {
     from: "From",
     to: "To",
   },
+  print: {
+    button: "Print",
+    title: "Ranked Finance report",
+    /** "Accounts: Checking, Savings"; one name reads "Account: Checking". */
+    filter: (one: string, many: string, names: string[]) =>
+      `${names.length === 1 ? one : many}: ${names.join(", ")}`,
+    accounts: ["Account", "Accounts"],
+    categories: ["Category", "Categories"],
+    merchants: ["Merchant", "Merchants"],
+    separator: " · ",
+  },
   filters: {
     label: "Filters",
     accounts: "Accounts",

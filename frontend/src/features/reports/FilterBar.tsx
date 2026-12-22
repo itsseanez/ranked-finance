@@ -159,16 +159,17 @@ export function FilterBar({
   params,
   onChange,
   merchantNames,
+  onMerchantPicked,
 }: {
   params: ReportParams;
   onChange: (params: ReportParams) => void;
-  /** Names for merchant keys this page has seen (the report's top merchants). */
+  /** Names for merchant keys this page has seen (the report's top merchants and picks). */
   merchantNames: Record<string, string>;
+  /** A merchant picked from a search, so its name outlives the search (the chip, print). */
+  onMerchantPicked: (key: string, name: string) => void;
 }) {
   const [open, setOpen] = useState<Panel | null>(null);
   const [q, setQ] = useState("");
-  // Names of merchants picked from a search, so their chips read well after the search changes.
-  const [picked, setPicked] = useState<Record<string, string>>({});
   const accounts = useAccountOptions();
   const categories = useCategories();
   const merchants = useMerchantOptions(q, open === "merchants");
@@ -195,8 +196,7 @@ export function FilterBar({
   const accountName = new Map(
     (accounts.data ?? []).map((a) => [a.id ?? "", a.name ?? ""]),
   );
-  const merchantName = (key: string) =>
-    picked[key] ?? merchantNames[key] ?? key;
+  const merchantName = (key: string) => merchantNames[key] ?? key;
 
   const chips: { field: ListField; value: string; label: string }[] = [
     ...params.accountIds.map((value) => ({
@@ -331,7 +331,7 @@ export function FilterBar({
                   }
                   checked={params.merchantKeys.includes(key)}
                   onChange={() => {
-                    setPicked((p) => ({ ...p, [key]: m.merchant ?? key }));
+                    onMerchantPicked(key, m.merchant ?? key);
                     set("merchantKeys", key);
                   }}
                 />
