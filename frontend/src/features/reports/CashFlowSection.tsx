@@ -212,6 +212,7 @@ export function CashFlowSection({
   params,
   nameOf,
   onDrill,
+  frame,
 }: SectionProps) {
   const currency = report.currency ?? "USD";
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
@@ -288,6 +289,7 @@ export function CashFlowSection({
     <SectionCard
       title={text.cashFlow.title}
       csvSection="cash-flow"
+      {...frame}
       note={cf.noIncome ? undefined : text.cashFlow.payrollNote}
       chart={
         cf.noIncome ? (

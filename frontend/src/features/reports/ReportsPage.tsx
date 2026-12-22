@@ -2,14 +2,16 @@ import { Printer } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
-import { ghostButton } from "@/components/styles";
+import { ghostButton, textLink } from "@/components/styles";
 import { CashFlowSection } from "@/features/reports/CashFlowSection";
 import { DrillDown } from "@/features/reports/DrillDown";
+import { HiddenSections } from "@/features/reports/HiddenSections";
 import { FilterBar } from "@/features/reports/FilterBar";
 import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection";
 import { NetWorthSection } from "@/features/reports/NetWorthSection";
 import { PeriodPicker } from "@/features/reports/PeriodPicker";
 import { RankLine } from "@/features/reports/RankLine";
+import { SortableSections } from "@/features/reports/SortableSections";
 import { SpendingSection } from "@/features/reports/SpendingSection";
 import { useAccountOptions, useReport } from "@/features/reports/api";
 import type { Drill } from "@/features/reports/drill";
@@ -20,11 +22,21 @@ import {
   type Period,
   type ShownPeriod,
 } from "@/features/reports/period";
-import { text } from "@/features/reports/text";
 import {
+  move,
+  setHidden,
+  setView,
+  type SectionKey,
+} from "@/features/reports/layout";
+import { text } from "@/features/reports/text";
+import { useLayoutSections } from "@/features/reports/useLayoutSections";
+import {
+  parseSpendingView,
   useReportParams,
+  useSpendingView,
   type ReportParams,
 } from "@/features/reports/url-state";
+import { useSearchParams } from "react-router";
 import { useCategories } from "@/lib/categories";
 import { fieldErrors, messageFor } from "@/lib/errors";
 import { formatDate } from "@/lib/money";
@@ -32,6 +44,10 @@ import { formatDate } from "@/lib/money";
 export function ReportsPage() {
   const [params, setParams] = useReportParams();
   const report = useReport(params);
+  const { sections, setSections, isPending, saveFailed, retry } =
+    useLayoutSections();
+  const [search] = useSearchParams();
+  const [, setUrlSpendingView] = useSpendingView();
   const [drill, setDrill] = useState<Drill | null>(null);
   const categories = useCategories();
   const data = report.data;
@@ -99,6 +115,34 @@ export function ReportsPage() {
     onDrill: setDrill,
   };
 
+  const titles: Record<SectionKey, string> = {
+    cash_flow: text.cashFlow.title,
+    spending: text.spending.title,
+    income_spending: text.incomeSpending.title,
+    net_worth: text.netWorth.title,
+  };
+  const titleOf = (key: SectionKey) => titles[key];
+  const shown = sections.filter((s) => !s.hidden);
+  const hiddenKeys = sections.filter((s) => s.hidden).map((s) => s.key);
+  const components = {
+    cash_flow: CashFlowSection,
+    spending: SpendingSection,
+    income_spending: IncomeSpendingSection,
+    net_worth: NetWorthSection,
+  };
+  // A Spending view in the URL (a bookmark, or what was last picked) beats the layout's.
+  const viewOf = (key: SectionKey, view: string) =>
+    key === "spending" && search.has("spendingView")
+      ? parseSpendingView(search)
+      : view;
+  const changeView = (key: SectionKey, view: string) => {
+    setSections((now) => setView(now, key, view));
+    if (key === "spending")
+      setUrlSpendingView(
+        parseSpendingView(new URLSearchParams({ spendingView: view })),
+      );
+  };
+
   return (
     <div className="flex flex-col gap-6 print:gap-4">
       <div data-testid="print-title" className="hidden print:block">
@@ -159,7 +203,22 @@ export function ReportsPage() {
         />
       </div>
 
-      {report.isPending ? (
+      <HiddenSections
+        hidden={hiddenKeys}
+        titleOf={titleOf}
+        onShow={(key) => setSections((now) => setHidden(now, key, false))}
+      />
+
+      {saveFailed && (
+        <p role="alert" className="text-sm text-ink/70 print:hidden">
+          {text.layout.saveFailed}{" "}
+          <button type="button" onClick={retry} className={textLink}>
+            {text.layout.retry}
+          </button>
+        </p>
+      )}
+
+      {report.isPending || isPending ? (
         <p className="text-sm text-ink/70">{text.page.loading}</p>
       ) : report.isError ? (
         // A refused period is already explained beside the picker.
@@ -176,13 +235,42 @@ export function ReportsPage() {
         )
       ) : sectionProps ? (
         <div
-          className={`flex flex-col gap-6 transition-opacity motion-reduce:transition-none ${report.isPlaceholderData ? "opacity-60" : ""}`}
+          className={`transition-opacity motion-reduce:transition-none ${report.isPlaceholderData ? "opacity-60" : ""}`}
           aria-busy={report.isFetching}
         >
-          <CashFlowSection {...sectionProps} />
-          <SpendingSection {...sectionProps} />
-          <IncomeSpendingSection {...sectionProps} />
-          <NetWorthSection {...sectionProps} />
+          {shown.length === 0 ? (
+            <p className="text-[15px] text-ink/70">{text.layout.allHidden}</p>
+          ) : (
+            <SortableSections
+              keys={shown.map((s) => s.key)}
+              titleOf={titleOf}
+              onMove={(key, toIndex) =>
+                setSections((now) =>
+                  move(
+                    now,
+                    key,
+                    now.findIndex((s) => s.key === shown[toIndex].key),
+                  ),
+                )
+              }
+              onHide={(key) => setSections((now) => setHidden(now, key, true))}
+            >
+              {(key, frame) => {
+                const Section = components[key];
+                const state = sections.find((s) => s.key === key);
+                return (
+                  <Section
+                    {...sectionProps}
+                    frame={{
+                      ...frame,
+                      view: viewOf(key, state?.view ?? ""),
+                      onViewChange: (view) => changeView(key, view),
+                    }}
+                  />
+                );
+              }}
+            </SortableSections>
+          )}
         </div>
       ) : null}
 

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -79,18 +79,45 @@ const report = {
   },
 };
 
-function renderAt(path: string) {
-  const fetch = vi.fn(async (url: string) =>
-    url.startsWith("/api/v1/reports?")
-      ? Response.json(report)
-      : url === "/api/v1/accounts"
-        ? Response.json([
-            { id: "a1", name: "Checking" },
-            { id: "a2", name: "Savings" },
-          ])
-        : url === "/api/v1/categories"
-          ? Response.json([{ key: "food", name: "Food", categories: [] }])
-          : Response.json([]),
+const sections = (...specs: [string, boolean?, string?][]) =>
+  specs.map(
+    ([key, hidden = false, view = key === "spending" ? "bars" : "chart"]) => ({
+      key,
+      hidden,
+      view,
+    }),
+  );
+const defaultSections = sections(
+  ["cash_flow"],
+  ["spending"],
+  ["income_spending"],
+  ["net_worth"],
+);
+
+function renderAt(
+  path: string,
+  { layout = defaultSections, saveStatus = 204 } = {},
+) {
+  const fetch = vi.fn(async (url: string, init?: RequestInit) =>
+    url === "/api/v1/reports/layout"
+      ? init?.method === "PUT"
+        ? new Response(null, {
+            status: saveStatus,
+            ...(saveStatus >= 400 && {
+              headers: { "Content-Type": "application/problem+json" },
+            }),
+          })
+        : Response.json({ setup: { sections: layout }, droppedFilters: 0 })
+      : url.startsWith("/api/v1/reports?")
+        ? Response.json(report)
+        : url === "/api/v1/accounts"
+          ? Response.json([
+              { id: "a1", name: "Checking" },
+              { id: "a2", name: "Savings" },
+            ])
+          : url === "/api/v1/categories"
+            ? Response.json([{ key: "food", name: "Food", categories: [] }])
+            : Response.json([]),
   );
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("ResizeObserver", NoResize);
@@ -103,10 +130,27 @@ function renderAt(path: string) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { router, fetch };
+  const puts = () =>
+    fetch.mock.calls
+      .filter(([, init]) => init?.method === "PUT")
+      .map(([, init]) => JSON.parse(String(init?.body)));
+  return { router, fetch, puts };
 }
 
+const order = () =>
+  [...document.querySelectorAll("section[data-section]")].map((s) =>
+    s.getAttribute("data-section"),
+  );
+const spendingRadio = (name: string) =>
+  within(document.querySelector('section[data-section="spending"]')!).getByRole(
+    "radio",
+    { name },
+  );
+const menuOf = (title: string) =>
+  screen.getByRole("button", { name: `More for ${title}` });
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -152,5 +196,188 @@ describe("ReportsPage print", () => {
         section.getAttribute("data-section") ?? "",
       ).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("ReportsPage layout", () => {
+  it("menuMovesASectionUpAndDown", async () => {
+    renderAt("/reports");
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    await userEvent.click(menuOf("Spending"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
+    expect(order()).toEqual([
+      "spending",
+      "cash-flow",
+      "income-spending",
+      "net-worth",
+    ]);
+
+    // Spending is now first, so it can't move up; Net worth is last, so it can't move down.
+    await userEvent.click(menuOf("Spending"));
+    expect(screen.getByRole("menuitem", { name: "Move up" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(menuOf("Net worth"));
+    expect(screen.getByRole("menuitem", { name: "Move down" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("keyboardDragMovesASection", async () => {
+    // jsdom has no layout, so give each section a box under the one before it.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const at = this.closest("[data-sortable]");
+        const top = at
+          ? [...document.querySelectorAll("[data-sortable]")].indexOf(at) * 100
+          : 0;
+        return new DOMRect(0, top, 500, 90);
+      },
+    );
+    renderAt("/reports");
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    screen.getByRole("button", { name: "Move Spending" }).focus();
+    await userEvent.keyboard(" ");
+    await userEvent.keyboard("{ArrowDown}");
+    await userEvent.keyboard(" ");
+
+    expect(order()).toEqual([
+      "cash-flow",
+      "income-spending",
+      "spending",
+      "net-worth",
+    ]);
+    expect(
+      await screen.findByText("Spending dropped at position 3 of 4."),
+    ).toBeInTheDocument();
+  });
+
+  it("hideAndShowASection", async () => {
+    renderAt("/reports");
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    await userEvent.click(menuOf("Cash flow"));
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Hide section" }),
+    );
+    expect(
+      screen.queryByRole("heading", { name: "Cash flow" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("1 hidden: Cash flow")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Cash flow" }));
+    expect(order()).toEqual([
+      "cash-flow",
+      "spending",
+      "income-spending",
+      "net-worth",
+    ]);
+    expect(screen.queryByText(/hidden:/)).not.toBeInTheDocument();
+  });
+
+  it("whenEverySectionIsHiddenTheLineAndAnEmptyStateShow", async () => {
+    renderAt("/reports", {
+      layout: sections(
+        ["cash_flow", true],
+        ["spending", true],
+        ["income_spending", true],
+        ["net_worth", true],
+      ),
+    });
+
+    expect(
+      await screen.findByText(
+        "4 hidden: Cash flow, Spending, Income vs spending, Net worth",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Every section is hidden/)).toBeInTheDocument();
+  });
+
+  it("layoutChangesAreSavedOnce", async () => {
+    const { puts } = renderAt("/reports");
+    await screen.findByRole("heading", { name: "Cash flow" });
+    // The clock also ticks on its own, so Testing Library's waits still finish.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ delay: null });
+
+    await user.click(menuOf("Spending"));
+    await user.click(screen.getByRole("menuitem", { name: "Move up" }));
+    await user.click(menuOf("Net worth"));
+    await user.click(screen.getByRole("menuitem", { name: "Move up" }));
+    expect(puts()).toHaveLength(0);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    vi.useRealTimers();
+
+    await vi.waitFor(() => expect(puts()).toHaveLength(1));
+    expect(puts()[0].setup.sections.map((s: { key: string }) => s.key)).toEqual(
+      ["spending", "cash_flow", "net_worth", "income_spending"],
+    );
+  });
+
+  it("aFailedLayoutSaveKeepsTheChangeAndOffersRetry", async () => {
+    const { puts } = renderAt("/reports", { saveStatus: 500 });
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    await userEvent.click(menuOf("Spending"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
+
+    const retry = await screen.findByRole(
+      "button",
+      { name: "Retry" },
+      { timeout: 3000 },
+    );
+    expect(order()[0]).toBe("spending");
+    await userEvent.click(retry);
+    await vi.waitFor(() => expect(puts()).toHaveLength(2));
+    expect(order()[0]).toBe("spending");
+  });
+
+  it("spendingViewInTheUrlBeatsTheLayout", async () => {
+    renderAt("/reports?spendingView=table", {
+      layout: sections(
+        ["cash_flow"],
+        ["spending", false, "donut"],
+        ["income_spending"],
+        ["net_worth"],
+      ),
+    });
+    await screen.findByRole("heading", { name: "Spending" });
+
+    expect(spendingRadio("Table")).toBeChecked();
+  });
+
+  it("theLayoutsSpendingViewShowsWhenTheUrlHasNone", async () => {
+    renderAt("/reports", {
+      layout: sections(
+        ["cash_flow"],
+        ["spending", false, "donut"],
+        ["income_spending"],
+        ["net_worth"],
+      ),
+    });
+    await screen.findByRole("heading", { name: "Spending" });
+
+    expect(spendingRadio("Donut")).toBeChecked();
+  });
+
+  it("hiddenSectionsAreLeftOutOfThePage", async () => {
+    renderAt("/reports", {
+      layout: sections(
+        ["net_worth"],
+        ["spending", true],
+        ["cash_flow"],
+        ["income_spending"],
+      ),
+    });
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    // Print shows exactly what is on screen: the same sections in the same order.
+    expect(order()).toEqual(["net-worth", "cash-flow", "income-spending"]);
   });
 });

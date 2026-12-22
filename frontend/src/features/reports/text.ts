@@ -90,6 +90,30 @@ export const text = {
     exportCsvLabel: (title: string) => `Export ${title} as CSV`,
     empty: "Nothing in this range.",
   },
+  layout: {
+    handle: (title: string) => `Move ${title}`,
+    menu: (title: string) => `More for ${title}`,
+    moveUp: "Move up",
+    moveDown: "Move down",
+    hide: "Hide section",
+    show: "Show",
+    hidden: (names: string[]) => `${names.length} hidden: ${names.join(", ")}`,
+    allHidden: "Every section is hidden. Use Show to bring one back.",
+    saveFailed: "Your layout couldn't be saved.",
+    retry: "Retry",
+    drag: {
+      instructions:
+        "To move a section, press Space to pick it up. Use the arrow keys to move it, Space to drop it, or Escape to cancel.",
+      start: (name: string, place: number, count: number) =>
+        `Picked up ${name}. Position ${place} of ${count}.`,
+      over: (name: string, place: number, count: number) =>
+        `${name} moved to position ${place} of ${count}.`,
+      drop: (name: string, place: number, count: number) =>
+        `${name} dropped at position ${place} of ${count}.`,
+      cancel: (name: string) =>
+        `Moving cancelled. ${name} is back where it was.`,
+    },
+  },
   cashFlow: {
     title: "Cash flow",
     sources: "Money in",

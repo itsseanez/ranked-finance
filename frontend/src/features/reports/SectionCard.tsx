@@ -6,6 +6,14 @@ import { reportCsvUrl, type ReportSection } from "@/features/reports/api";
 import { useReportParams } from "@/features/reports/url-state";
 import { text } from "@/features/reports/text";
 
+/** What the page hands each section so it can be controlled, dragged, and moved from its menu. */
+export type SectionFrame = {
+  view?: string;
+  onViewChange?: (view: string) => void;
+  dragHandle?: ReactNode;
+  menu?: ReactNode;
+};
+
 export type SectionView = { value: string; label: string; content: ReactNode };
 
 /**
@@ -23,6 +31,8 @@ export function SectionCard({
   onViewChange,
   csvSection,
   note,
+  dragHandle,
+  menu,
 }: {
   title: string;
   chart?: ReactNode;
@@ -33,6 +43,8 @@ export function SectionCard({
   csvSection: ReportSection;
   /** A line under the content, e.g. that filters don't apply. */
   note?: ReactNode;
+  dragHandle?: ReactNode;
+  menu?: ReactNode;
 }) {
   const headingId = useId();
   const options = views ?? [
@@ -56,9 +68,12 @@ export function SectionCard({
       className={`${card} flex min-w-0 flex-col gap-5 p-5 sm:p-6 print:break-inside-avoid print:border-0 print:p-0`}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id={headingId} className="text-lg font-semibold">
-          {title}
-        </h2>
+        <div className="flex items-center gap-1">
+          {dragHandle}
+          <h2 id={headingId} className="text-lg font-semibold">
+            {title}
+          </h2>
+        </div>
         <div className="flex flex-wrap items-center gap-4 print:hidden">
           <SegmentedControl
             legend={text.section.view(title)}
@@ -75,6 +90,7 @@ export function SectionCard({
             <Download className="size-4" aria-hidden />
             {text.section.exportCsv}
           </a>
+          {menu}
         </div>
       </div>
       <div className="min-w-0">{shown.content}</div>

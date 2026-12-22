@@ -74,6 +74,7 @@ export function IncomeSpendingSection({
   report,
   params,
   onDrill,
+  frame,
 }: SectionProps) {
   const currency = report.currency ?? "USD";
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
@@ -132,6 +133,7 @@ export function IncomeSpendingSection({
     <SectionCard
       title={text.incomeSpending.title}
       csvSection="income-spending"
+      {...frame}
       chart={
         is.noIncome ? (
           <p className="text-[15px]">

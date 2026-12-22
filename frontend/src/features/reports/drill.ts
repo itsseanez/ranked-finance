@@ -1,3 +1,4 @@
+import type { SectionFrame } from "@/features/reports/SectionCard";
 import type { DrillTarget, Report } from "@/features/reports/api";
 import type { ReportParams } from "@/features/reports/url-state";
 
@@ -112,4 +113,6 @@ export type SectionProps = {
   /** A category, group, or flow key's name. */
   nameOf: (key: string | undefined) => string;
   onDrill: OnDrill;
+  /** The page's control of the card: its view, drag handle, and menu. */
+  frame?: SectionFrame;
 };

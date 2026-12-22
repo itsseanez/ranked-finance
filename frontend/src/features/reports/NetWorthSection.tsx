@@ -62,7 +62,7 @@ function changeText(group: string, change: string, currency: string): string {
 }
 
 /** Net worth by type over the range, stacked, with each type's change below. Filters never apply. */
-export function NetWorthSection({ report, params }: SectionProps) {
+export function NetWorthSection({ report, params, frame }: SectionProps) {
   const currency = report.currency ?? "USD";
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
   const nw = report.netWorth ?? {};
@@ -84,6 +84,7 @@ export function NetWorthSection({ report, params }: SectionProps) {
     <SectionCard
       title={text.netWorth.title}
       csvSection="net-worth"
+      {...frame}
       note={hasFilters(params) ? text.page.netWorthIgnoresFilters : undefined}
       chart={
         data.length === 0 ? (

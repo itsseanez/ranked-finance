@@ -12,6 +12,8 @@ export type MenuItem<K extends string> = {
   id: K;
   label: string;
   danger?: boolean;
+  /** Shown but not selectable (for example Move up on the first item). */
+  disabled?: boolean;
 };
 
 type MenuProps<K extends string> = {
@@ -139,13 +141,16 @@ export function Menu<K extends string>({
               type="button"
               role="menuitem"
               tabIndex={-1}
+              // aria-disabled, not disabled, so arrow keys still land on it and it can be read out.
+              aria-disabled={item.disabled || undefined}
               onClick={() => {
+                if (item.disabled) return;
                 close();
                 onSelect(item.id);
               }}
               className={`block w-full px-4 py-2.5 text-left text-[15px] whitespace-nowrap hover:bg-ink/5 focus:bg-accent-tint focus:outline-2 focus:-outline-offset-2 focus:outline-accent ${
                 item.danger ? "text-debt" : ""
-              }`}
+              } ${item.disabled ? "text-ink/40" : ""}`}
             >
               {item.label}
             </button>

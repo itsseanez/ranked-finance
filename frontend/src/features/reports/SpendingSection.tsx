@@ -855,8 +855,11 @@ export function SpendingSection({
   params,
   nameOf,
   onDrill,
+  frame,
 }: SectionProps) {
-  const [view, setView] = useSpendingView();
+  // Inside the Reports page the card is controlled (the URL's view wins, then your layout's);
+  // on its own it reads and writes the URL.
+  const [urlView, setUrlView] = useSpendingView();
   const currency = report.currency ?? "USD";
   const sp = report.spending ?? {};
   const shared = { currency, params, onDrill };
@@ -883,8 +886,14 @@ export function SpendingSection({
     <SectionCard
       title={text.spending.title}
       csvSection="spending"
-      view={view}
-      onViewChange={(next) => setView(next as SpendingView)}
+      dragHandle={frame?.dragHandle}
+      menu={frame?.menu}
+      view={frame?.view ?? urlView}
+      onViewChange={(next) =>
+        frame?.onViewChange
+          ? frame.onViewChange(next)
+          : setUrlView(next as SpendingView)
+      }
       views={[
         {
           value: "bars",

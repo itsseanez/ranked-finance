@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import {
   keepPreviousData,
   useInfiniteQuery,
+  useMutation,
   useQuery,
+  useQueryClient,
 } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
@@ -13,6 +15,7 @@ export type Report = components["schemas"]["ReportResponse"];
 export type RankLine = components["schemas"]["RankLineView"];
 export type MerchantOption = components["schemas"]["MerchantOption"];
 export type ReportAccount = components["schemas"]["AccountResponse"];
+export type LayoutView = components["schemas"]["SetupView"];
 type TransactionPage = components["schemas"]["TransactionPage"];
 
 /** The four sections, as the CSV endpoint names them. */
@@ -124,4 +127,33 @@ export function reportCsvUrl(
   params: ReportParams,
 ): string {
   return withQuery(`${BASE}/${section}.csv`, toApiSearch(params));
+}
+
+const layoutQueryKey = [...reportsQueryKey, "layout"] as const;
+
+/** Your own section order, hidden sections, and views (the default when you never changed it). */
+export function useReportLayout() {
+  return useQuery({
+    queryKey: layoutQueryKey,
+    queryFn: () => apiFetch<LayoutView>(`${BASE}/layout`),
+    // Edits are held on the page; a refetch must not reshuffle it under the user's hands.
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Saves your layout, and puts it in the cache so the page knows what the server has. */
+export function useSaveReportLayout() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (setup: NonNullable<LayoutView["setup"]>) =>
+      apiFetch<null>(`${BASE}/layout`, {
+        method: "PUT",
+        body: JSON.stringify({ setup }),
+      }),
+    onSuccess: (_, setup) =>
+      client.setQueryData<LayoutView>(layoutQueryKey, (old) => ({
+        ...old,
+        setup,
+      })),
+  });
 }
