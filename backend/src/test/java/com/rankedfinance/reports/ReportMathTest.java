@@ -98,8 +98,12 @@ class ReportMathTest {
         assertThat(cf.spending()).isEqualByComparingTo("800");
         assertThat(cf.income()).isEqualByComparingTo("5000");
         assertThat(cf.uses().stream().map(CashFlow.Flow::key)).doesNotContain("shopping");
-        assertThat(cf.saved()).isEqualByComparingTo("4200");
-        assertThat(cf.keptInCash()).isEqualByComparingTo("4000");
+        assertThat(cf.keptInCash()).isEqualByComparingTo("4200");
+        assertThat(cf.sources().stream().map(CashFlow.Flow::key))
+                .containsExactly("income.salary", "net_refunds");
+        assertThat(cf.uses().stream().map(CashFlow.Flow::key))
+                .containsExactly("food", "kept_in_cash");
+        assertThat(sum(cf.sources())).isEqualByComparingTo("5200");
         assertBalanced(cf);
     }
 
@@ -129,6 +133,15 @@ class ReportMathTest {
                                 spend(JAN, "shopping.clothes", "-200")),
                         Map.of(JAN, d("100")),
                         GROUPS);
+        // income 700, spending 700, invested 100: from savings 100
+        assertThat(cf.fromSavings()).isEqualByComparingTo("100");
+        assertThat(cf.keptInCash()).isEqualByComparingTo("0");
+        assertThat(
+                        cf.saved()
+                                .subtract(cf.invested())
+                                .subtract(cf.keptInCash())
+                                .add(cf.fromSavings()))
+                .isEqualByComparingTo(cf.saved().subtract(cf.invested()).add(cf.fromSavings()));
         assertBalanced(cf);
     }
 

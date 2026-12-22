@@ -22,6 +22,8 @@ public final class ReportMath {
     static final String INVESTED = "invested";
     static final String KEPT_IN_CASH = "kept_in_cash";
     static final String FROM_SAVINGS = "from_savings";
+    static final String NET_REFUNDS = "net_refunds";
+    static final String INCOME_REVERSED = "income_reversed";
     private static final String UNCATEGORIZED = "uncategorized";
 
     private ReportMath() {}
@@ -54,19 +56,24 @@ public final class ReportMath {
             uses.add(new CashFlow.Flow(INVESTED, round(investedTotal)));
         }
 
-        // Derive the balancing flow from what is drawn, so the diagram always balances even when
-        // a category or group was left out for netting at or below zero.
-        BigDecimal drawnIn = sumFlows(sources);
-        BigDecimal drawnOut = sumFlows(uses);
-        BigDecimal gap = drawnIn.subtract(drawnOut);
-        BigDecimal kept = BigDecimal.ZERO;
-        BigDecimal fromSavings = BigDecimal.ZERO;
-        if (gap.signum() > 0) {
-            kept = gap;
-            uses.add(new CashFlow.Flow(KEPT_IN_CASH, kept));
-        } else if (gap.signum() < 0) {
-            fromSavings = gap.negate();
+        // Refunds beyond purchases (net-negative groups) fund the diagram as one source; income
+        // categories that net negative are drawn as one use. Neither is income.
+        BigDecimal netRefunds = negatedSum(spendingByGroup);
+        BigDecimal incomeReversed = negatedSum(incomeByCategory);
+        if (netRefunds.signum() > 0) {
+            sources.add(new CashFlow.Flow(NET_REFUNDS, netRefunds));
+        }
+        BigDecimal gap = round(saved.subtract(investedTotal));
+        BigDecimal kept = gap.max(BigDecimal.ZERO);
+        BigDecimal fromSavings = gap.negate().max(BigDecimal.ZERO);
+        if (fromSavings.signum() > 0) {
             sources.add(new CashFlow.Flow(FROM_SAVINGS, fromSavings));
+        }
+        if (kept.signum() > 0) {
+            uses.add(new CashFlow.Flow(KEPT_IN_CASH, kept));
+        }
+        if (incomeReversed.signum() > 0) {
+            uses.add(new CashFlow.Flow(INCOME_REVERSED, incomeReversed));
         }
 
         boolean noIncome = income.signum() <= 0;
@@ -221,8 +228,16 @@ public final class ReportMath {
         return flows;
     }
 
-    private static BigDecimal sumFlows(List<CashFlow.Flow> flows) {
-        return flows.stream().map(CashFlow.Flow::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    /** The total of everything that nets below zero, as a positive number. */
+    private static BigDecimal negatedSum(Map<String, BigDecimal> net) {
+        BigDecimal sum = BigDecimal.ZERO;
+        for (BigDecimal v : net.values()) {
+            BigDecimal cents = round(v);
+            if (cents.signum() < 0) {
+                sum = sum.subtract(cents);
+            }
+        }
+        return sum;
     }
 
     private static String groupOf(String categoryKey, Map<String, String> groupOfCategory) {
