@@ -259,6 +259,7 @@ export function AccountsPanel({
           options={tabOptions}
           value={tab}
           onChange={setTab}
+          className="w-full"
         />
       </div>
       <div className="flex flex-col gap-3 px-4 pb-3">
