@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useLocation } from "react-router";
 import { panelText } from "@/app/shell/nav";
 import {
   RegistryContext,
@@ -40,6 +41,18 @@ function saveOpen(open: boolean) {
 export function SidePanelProvider({ children }: { children: ReactNode }) {
   const [open, setOpenState] = useState(readOpen);
   const [override, setOverride] = useState<Override | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  // Any page change (an account row, a Settings section, Back) closes the phone sheet.
+  const { pathname, search } = useLocation();
+  const [page, setPage] = useState(pathname + search);
+  if (page !== pathname + search) {
+    setPage(pathname + search);
+    setSheetOpen(false);
+  }
+  // Starting an add flow from the sheet closes it first, so the pop-up isn't a second dialog on
+  // top of it. Stable, so the panel element below only changes when the choice does.
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
 
   const setOpen = useCallback((next: boolean) => {
     setOpenState(next);
@@ -66,15 +79,21 @@ export function SidePanelProvider({ children }: { children: ReactNode }) {
             content: override.children,
             label: override.label,
             hideable: false,
+            sheetOpen,
+            setSheetOpen,
           }
         : {
             open,
             setOpen,
-            content: <AccountsPanel id="accounts-panel" />,
+            content: (
+              <AccountsPanel id="accounts-panel" onAddStart={closeSheet} />
+            ),
             label: panelText.accounts,
             hideable: true,
+            sheetOpen,
+            setSheetOpen,
           },
-    [open, setOpen, override],
+    [open, setOpen, override, sheetOpen, closeSheet],
   );
 
   return (

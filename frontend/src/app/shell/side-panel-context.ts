@@ -15,6 +15,9 @@ export type SidePanel = {
   label: string;
   /** True only for the accounts panel; a page's own content (Settings' sections) always shows. */
   hideable: boolean;
+  /** Phones only: whether the slot's content is open as a sheet. Closes on any page change. */
+  sheetOpen: boolean;
+  setSheetOpen: (open: boolean) => void;
 };
 
 export type Registry = {

@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { accountsRoute, settingsRoute } from "@/app/router";
 import { SidePanelProvider } from "@/app/shell/SidePanel";
-import { AddAccountContext } from "@/lib/add-account";
+import { AddAccountContext, AddAssetContext } from "@/lib/add-account";
 import { connectionHref } from "@/lib/connection-link";
 
 /**
@@ -34,9 +34,19 @@ function renderAt(path: string, desktop = true) {
   const open = vi.fn();
   const router = createMemoryRouter(
     [
-      accountsRoute,
-      { path: "/accounts/:id", element: <p>Account detail</p> },
-      settingsRoute,
+      {
+        // As in the app: the shell's side panel provider sits inside the router.
+        element: (
+          <SidePanelProvider>
+            <Outlet />
+          </SidePanelProvider>
+        ),
+        children: [
+          accountsRoute,
+          { path: "/accounts/:id", element: <p>Account detail</p> },
+          settingsRoute,
+        ],
+      },
     ],
     { initialEntries: [path] },
   );
@@ -44,9 +54,9 @@ function renderAt(path: string, desktop = true) {
     <StrictMode>
       <QueryClientProvider client={new QueryClient()}>
         <AddAccountContext.Provider value={open}>
-          <SidePanelProvider>
+          <AddAssetContext.Provider value={vi.fn()}>
             <RouterProvider router={router} />
-          </SidePanelProvider>
+          </AddAssetContext.Provider>
         </AddAccountContext.Provider>
       </QueryClientProvider>
     </StrictMode>,

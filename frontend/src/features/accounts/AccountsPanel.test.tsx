@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountsPanel } from "@/features/accounts/AccountsPanel";
-import { AddAccountContext } from "@/lib/add-account";
+import { AddAccountContext, AddAssetContext } from "@/lib/add-account";
 import type { NetWorth } from "@/lib/net-worth";
 
 afterEach(() => {
@@ -62,7 +62,12 @@ const data: NetWorth = {
   ],
 };
 
-function renderPanel(netWorth: NetWorth = data, path = "/", open = vi.fn()) {
+function renderPanel(
+  netWorth: NetWorth = data,
+  path = "/",
+  open = vi.fn(),
+  openAsset = vi.fn(),
+) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => Response.json(netWorth)),
@@ -73,15 +78,17 @@ function renderPanel(netWorth: NetWorth = data, path = "/", open = vi.fn()) {
   const view = (
     <QueryClientProvider client={client}>
       <AddAccountContext.Provider value={open}>
-        <MemoryRouter initialEntries={[path]}>
-          <Routes>
-            <Route path="*" element={<AccountsPanel id="panel" />} />
-          </Routes>
-        </MemoryRouter>
+        <AddAssetContext.Provider value={openAsset}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route path="*" element={<AccountsPanel id="panel" />} />
+            </Routes>
+          </MemoryRouter>
+        </AddAssetContext.Provider>
       </AddAccountContext.Provider>
     </QueryClientProvider>
   );
-  return { open, ...render(view), view };
+  return { open, openAsset, ...render(view), view };
 }
 
 describe("AccountsPanel", () => {
@@ -185,7 +192,7 @@ describe("AccountsPanel", () => {
 
   it("addAssetOffersThreeKinds", async () => {
     const user = userEvent.setup();
-    const { open } = renderPanel();
+    const { open, openAsset } = renderPanel();
     await screen.findByRole("button", { name: /Cash/ });
     await user.click(screen.getByRole("button", { name: "Add asset" }));
     expect(
@@ -207,7 +214,7 @@ describe("AccountsPanel", () => {
     await user.click(
       screen.getByRole("menuitem", { name: "Home, car, or other" }),
     );
-    expect(await screen.findByRole("dialog")).toBeVisible();
+    expect(openAsset).toHaveBeenCalledTimes(1);
   });
 
   it("addDebtOpensDebt", async () => {

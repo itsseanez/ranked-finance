@@ -1,6 +1,6 @@
 import { Menu, MessageCircle, PanelLeftOpen, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { NavLink, useLocation } from "react-router";
+import { NavLink } from "react-router";
 import { HeaderIcons } from "@/app/shell/HeaderIcons";
 import { navItems } from "@/app/shell/nav";
 import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
@@ -18,18 +18,10 @@ type PhoneBarProps = { unreadCount: number; onAsk: () => void };
  */
 export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
   const panel = useSidePanel();
+  const { sheetOpen, setSheetOpen } = panel;
   const close = () => setMenuOpen(false);
   useScrollLock(menuOpen);
-
-  // Following a link in the sheet (an account row, a Settings section) closes it.
-  const { pathname, search } = useLocation();
-  const [page, setPage] = useState(pathname + search);
-  if (page !== pathname + search) {
-    setPage(pathname + search);
-    setSheetOpen(false);
-  }
 
   // Escape closes the menu, as it does for any menu or dialog.
   useEffect(() => {
@@ -140,9 +132,18 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
       {/* Outside the sticky bar, so the bar's stacking context doesn't cap the sheet's z-index. */}
       {sheetOpen && (
         // The same bottom sheet as other phone dialogs: focus moves in, Escape or the backdrop
-        // closes it, and focus returns to the button.
+        // closes it, and focus returns to the button. Following any link in it closes it too, even
+        // one to the page you're on (the provider closes it on a page change).
         <Modal title={panel.label} onClose={() => setSheetOpen(false)}>
-          <div id={SIDE_PANEL_ID} className="-mx-4 -my-4">
+          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- only catches clicks on the links inside, which are keyboard-usable */}
+          <div
+            id={SIDE_PANEL_ID}
+            className="-mx-4 -my-4"
+            onClick={(event) => {
+              if ((event.target as Element).closest("a[href]"))
+                setSheetOpen(false);
+            }}
+          >
             {panel.content}
           </div>
         </Modal>

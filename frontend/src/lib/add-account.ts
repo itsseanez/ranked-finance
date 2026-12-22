@@ -18,3 +18,15 @@ export function useAddAccount(): OpenAddAccount {
   if (!open) throw new Error("useAddAccount needs an AddAccountProvider");
   return open;
 }
+
+/**
+ * Opens the add-asset pop-up (a home, car, or other). The shell owns it, like the add-account
+ * pop-up, so it survives whatever opened it closing (the phone accounts sheet closes first).
+ */
+export const AddAssetContext = createContext<(() => void) | null>(null);
+
+export function useAddAsset(): () => void {
+  const open = useContext(AddAssetContext);
+  if (!open) throw new Error("useAddAsset needs an AddAccountProvider");
+  return open;
+}

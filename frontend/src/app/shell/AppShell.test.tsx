@@ -166,4 +166,58 @@ describe("app shell", () => {
     expect(button).toHaveFocus();
     expect(button).toHaveAttribute("aria-expanded", "false");
   });
+  it("phoneSheetClosesWhenAddAssetStartsAndTabStaysInThePopUp", async () => {
+    const user = userEvent.setup();
+    renderAt("/", false);
+    await user.click(await screen.findByRole("button", { name: "Accounts" }));
+    const sheet = screen.getByRole("dialog", { name: "Accounts" });
+    await within(sheet).findByRole("link", { name: /Checking/ });
+
+    await user.click(within(sheet).getByRole("button", { name: "Add asset" }));
+    await user.click(
+      screen.getByRole("menuitem", { name: "Home, car, or other" }),
+    );
+
+    expect(
+      screen.queryByRole("dialog", { name: "Accounts" }),
+    ).not.toBeInTheDocument();
+    const popUp = await screen.findByRole("dialog", { name: "Add an asset" });
+    expect(within(popUp).getByRole("button", { name: "Home" })).toHaveFocus();
+    await user.tab();
+    expect(
+      within(popUp).getByRole("button", { name: "Car or other" }),
+    ).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accounts" })).toHaveFocus();
+  });
+
+  it("phoneSheetClosesWhenAddDebtStarts", async () => {
+    const user = userEvent.setup();
+    renderAt("/", false);
+    await user.click(await screen.findByRole("button", { name: "Accounts" }));
+    const sheet = screen.getByRole("dialog", { name: "Accounts" });
+    await within(sheet).findByRole("link", { name: /Checking/ });
+
+    await user.click(within(sheet).getByRole("button", { name: "Add debt" }));
+
+    expect(
+      screen.queryByRole("dialog", { name: "Accounts" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("phoneSheetClosesOnALinkToTheCurrentPage", async () => {
+    const user = userEvent.setup();
+    renderAt("/settings/accounts", false);
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    const sheet = screen.getByRole("dialog", { name: "Settings" });
+
+    await user.click(within(sheet).getByRole("link", { name: "Accounts" }));
+
+    expect(
+      screen.queryByRole("dialog", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+  });
 });

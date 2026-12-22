@@ -1,19 +1,18 @@
 import { ChevronDown, Plus } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { useMatch } from "react-router";
 import { FormError } from "@/components/Field";
 import { Menu } from "@/components/Menu";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { accentButton } from "@/components/styles";
 import { AccountRow } from "@/features/accounts/AccountRow";
-import { AddAssetDialog } from "@/features/accounts/AddAssetDialog";
 import {
   useClosedGroups,
   usePanelTab,
   type PanelTab,
 } from "@/features/accounts/panel-state";
 import { text } from "@/features/accounts/text";
-import { useAddAccount } from "@/lib/add-account";
+import { useAddAccount, useAddAsset } from "@/lib/add-account";
 import { messageFor } from "@/lib/errors";
 import { formatMoney } from "@/lib/money";
 import { useNetWorth, type NetWorthGroup } from "@/lib/net-worth";
@@ -94,13 +93,20 @@ function PanelGroup({
 /**
  * The accounts beside the page: tabs (All, Assets, Debts), one collapsible group per account type
  * with the server's subtotal, a row per account, and the add buttons. Every number is the server's.
- * `id` is what the shell's hide button points `aria-controls` at.
+ * `id` is what the shell's hide button points `aria-controls` at. `onAddStart` runs just before an
+ * add pop-up opens (the phone sheet closes itself, so two dialogs never stack).
  */
-export function AccountsPanel({ id }: { id: string }) {
+export function AccountsPanel({
+  id,
+  onAddStart,
+}: {
+  id: string;
+  onAddStart?: () => void;
+}) {
   const openAddAccount = useAddAccount();
+  const openAddAsset = useAddAsset();
   const [tab, setTab] = usePanelTab();
   const [closed, toggle] = useClosedGroups();
-  const [addingAsset, setAddingAsset] = useState(false);
   const currentId = useMatch("/accounts/:id")?.params.id;
   const netWorth = useNetWorth();
 
@@ -117,7 +123,8 @@ export function AccountsPanel({ id }: { id: string }) {
             { id: "other", label: text.panel.addOther },
           ]}
           onSelect={(kind) => {
-            if (kind === "other") setAddingAsset(true);
+            onAddStart?.();
+            if (kind === "other") openAddAsset();
             else openAddAccount(kind);
           }}
           buttonClassName={accentButton}
@@ -129,7 +136,10 @@ export function AccountsPanel({ id }: { id: string }) {
       {showDebts && (
         <button
           type="button"
-          onClick={() => openAddAccount("debt")}
+          onClick={() => {
+            onAddStart?.();
+            openAddAccount("debt");
+          }}
           className={accentButton}
         >
           <Plus className="size-4" aria-hidden />
@@ -183,7 +193,6 @@ export function AccountsPanel({ id }: { id: string }) {
         {adds}
       </div>
       {body}
-      {addingAsset && <AddAssetDialog onClose={() => setAddingAsset(false)} />}
     </div>
   );
 }

@@ -1,10 +1,12 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { AddAccountDialog } from "@/app/add-account/AddAccountDialog";
+import { AddAssetDialog } from "@/features/accounts/AddAssetDialog";
 import { AddManualAccountDialog } from "@/features/accounts/AddManualAccountDialog";
 import { useConnections } from "@/features/connections/api";
 import { useBankLink } from "@/features/connections/use-bank-link";
 import {
   AddAccountContext,
+  AddAssetContext,
   type AddAccountKind,
   type AddAccountPreset,
 } from "@/lib/add-account";
@@ -20,12 +22,15 @@ const CLOSED: State = { open: false, manual: false };
 
 /**
  * Owns the add-account pop-up and the one Plaid flow behind it, so any page can call
- * `useAddAccount()`. Without Plaid it opens the manual form directly.
+ * `useAddAccount()`. Without Plaid it opens the manual form directly. Also owns the add-asset
+ * pop-up (`useAddAsset()`).
  */
 export function AddAccountProvider({ children }: { children: ReactNode }) {
   const connections = useConnections();
   const bankLink = useBankLink();
   const [state, setState] = useState<State>(CLOSED);
+  const [addingAsset, setAddingAsset] = useState(false);
+  const openAddAsset = useCallback(() => setAddingAsset(true), []);
   const { clearError } = bankLink;
 
   const openAddAccount = useCallback(
@@ -68,7 +73,8 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
 
   return (
     <AddAccountContext value={openAddAccount}>
-      {children}
+      <AddAssetContext value={openAddAsset}>{children}</AddAssetContext>
+      {addingAsset && <AddAssetDialog onClose={() => setAddingAsset(false)} />}
       {state.open && showManual && (
         <AddManualAccountDialog
           initialKind={state.kind ?? "cash"}
