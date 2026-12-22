@@ -16,7 +16,7 @@ export const navItems: NavItem[] = [
   { to: "/ranks", label: "Ranks", icon: Trophy },
 ];
 
-/** The side panel's own words: its default label, and the top bar's show button. */
+/** The side panel's own words: its default label, and the edge tab's two labels. */
 export const panelText = {
   accounts: "Accounts",
   hide: "Hide accounts",

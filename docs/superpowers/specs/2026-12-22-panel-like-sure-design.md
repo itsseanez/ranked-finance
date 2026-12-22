@@ -96,14 +96,15 @@ Response:
 - **Step 1, type list** (title "New account"; "New asset" / "New debt" when limited to a side). Rows in this order, with an icon each, using the existing `Option` row style:
   - Assets: Cash, Investment, Property, Vehicle, Other asset.
   - Debts: Credit card, Loan.
-- **Step 2, "How would you like to add it?"** (Sure's method selector), for Cash, Investment, Credit card and Loan: today's two options, "Link with Plaid" and "Add manually", with today's Plaid limit note and errors. A Back button returns to step 1 when step 1 was shown.
+- **Step 2, "How would you like to add it?"** (Sure's method selector), for Cash, Investment, Credit card and Loan: today's two options, "Link with Plaid" and "Add manually", with today's Plaid limit note and errors. A back arrow returns to step 1 when step 1 was shown (see below).
 - Property, Vehicle and Other asset skip step 2 and open `AddAssetDialog`: Property on its Home tab; Vehicle and Other asset on its "Car or other" tab (Vehicle with the name field's placeholder "Car"). The asset dialog is unchanged otherwise.
 - `useAddAccount()` keeps today's behavior for every existing call: with a kind (`?add=` links), step 2 for that kind; with no arguments, today's generic step 2 (Settings → Institutions' "connect a bank" button stays that way). Step 1 opens only through a new explicit option, `openAddAccount(undefined, { chooseType: "all" | "asset" | "debt" })` (exact shape the builder's call), used by the panel's "+" button and **Settings → Accounts' add button, which switches to the type list** like Sure's "New account" (Claude's call after the builder check).
 - Focus moves to the step's heading when the step changes; Escape closes the whole pop-up; the stack-aware `Modal` stays one modal (the steps swap content inside it).
+- **Header, keys and hints** (the maintainer's change on Dec 22, 2026, after the build, "like sure.am"). The text Back button became an icon-only back arrow (`ArrowLeft`, named "Back") at the top left of the header, before the title, on step 2 and on the manual form when the type list came first; it never shows for `?add=` links or Settings → Institutions. An icon-only X (named "Close") at the top right closes the pop-up in place of Cancel buttons, on both steps, the manual form, and the asset form. In both option lists, Up and Down move between the options and wrap at the ends, Home and End jump to them, and the first Down from the heading reaches the first option (`components/OptionList.tsx`). A row of keys at the bottom reads "↑ ↓ to navigate", "Enter to select", "Esc to close"; it's hidden at phone width, where there are no arrow keys. The same day every other `Modal` got the X, the hint row (the keys that work there), and no Cancel button; see `docs/design.md`.
 
 ### Phones
 
-The same panel in the sheet. The "+" and per-group buttons close the sheet before the pop-up opens, as the add buttons do today. The hide arrow isn't shown in the sheet (the sheet has its own close).
+The same panel in the sheet. The "+" and per-group buttons close the sheet before the pop-up opens, as the add buttons do today. The edge tab isn't shown in the sheet (the sheet has its own close, the X in its header).
 
 ## What changes from the shell build
 
