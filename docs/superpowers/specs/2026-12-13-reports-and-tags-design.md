@@ -91,10 +91,11 @@ These wait for the data they need, and are added to Reports when it arrives:
 How reports get totals filtered by any mix of account, category, merchant, and tag over any range
 up to 10 years, in under 500 ms:
 
-- **A. Hybrid (chosen).** Unfiltered (or category-only) views over whole months read
-  `monthly_totals`. Views filtered by account, merchant, or tag, or ranges that don't start and end
-  on month boundaries, sum only the transactions in range through indexes. Two code paths that
-  must agree, proven by a test that runs both on the same data.
+- **A. Hybrid (chosen).** Unfiltered (or category-only) views read the months wholly inside the
+  range from `monthly_totals`, and sum only the in-range days of a partly covered first or last
+  month (including the current month) from transactions. Views filtered by account, merchant, or
+  tag sum only the transactions in range through indexes. Two code paths that must agree, proven
+  by a test that runs both on the same data (ADR 0028).
 - **B. A wider rollup table** (month × account × category × merchant, plus one for tags). Every
   report reads a rollup, but every write path (recategorize, tag, transfer match, pending posts,
   import) must maintain it, and with merchants in the key it is nearly as large as `transactions`.
@@ -247,8 +248,10 @@ sections) and CSV export of their tables.
 ### Speed
 
 - The full-size demo test prints query plans for the slowest cases: 10-year unfiltered spending
-  (must read `monthly_totals`), 10-year spending filtered by one merchant, and one tag's
-  since-first total. Each report endpoint returns in under 500 ms on that data.
+  (must read `monthly_totals` for its whole months), 10-year spending filtered by one merchant, and
+  one tag's since-first total. Each report endpoint returns in under 500 ms on that data. Top
+  merchants is an indexed range scan of the selected range even unfiltered (`monthly_totals` has
+  no merchant column); ADR 0028 records its measured worst case.
 - New indexes: `transaction_tags (user_id, tag_id)`, and whatever the plans show the filtered
   paths need (likely `(user_id, account_id, date)` coverage).
 
