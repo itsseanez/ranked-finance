@@ -7,7 +7,7 @@ export const GAIN = "var(--color-gain)";
 export const DEBT = "var(--color-debt)";
 export const WARN = "var(--color-warn)";
 /** A neutral gray that reads in both themes, for a series beside a red one (loans beside cards). */
-export const MUTED = "var(--color-medal-iron)";
+export const MUTED = "var(--color-chart-neutral)";
 
 /** Axis ticks: small, and the same muted ink as the page's secondary text. */
 export const tick = { fill: INK, fillOpacity: 0.7, fontSize: 12 };

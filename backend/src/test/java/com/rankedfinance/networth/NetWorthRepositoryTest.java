@@ -600,6 +600,9 @@ class NetWorthRepositoryTest {
         snap(debt("Card", "card"), dec(6), "100.00");
         snap(debt("Mortgage", "mortgage"), dec(6), "250.00");
         snap(debt("Student", "student"), dec(6), "50.00");
+        // An untyped debt: the database can't hold a null debt_type (accounts_debt_has_type), so a
+        // debt added without one is stored as OTHER, the unknown type. It still counts as a loan.
+        snap(debt("Other", null), dec(6), "40.00");
 
         List<NetWorthRepository.TypeDay> rows =
                 repository.byTypeBetween(owner, "USD", dec(1), dec(6), false);
@@ -613,7 +616,7 @@ class NetWorthRepositoryTest {
         assertThat(last.get("cash")).isEqualByComparingTo("100.00");
         assertThat(last.get("investments")).isEqualByComparingTo("400.00");
         assertThat(last.get("credit_cards")).isEqualByComparingTo("-100.00");
-        assertThat(last.get("loans")).isEqualByComparingTo("-300.00");
+        assertThat(last.get("loans")).isEqualByComparingTo("-340.00");
         assertThat(last.get("property")).isEqualByComparingTo("200.00");
     }
 

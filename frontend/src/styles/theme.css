@@ -11,6 +11,8 @@
   --color-accent-track: #e4defa;
   /* Iron's medal, and the ring of the empty unranked medal. */
   --color-medal-iron: #57534e;
+  /* A neutral chart series beside a red one (loans beside credit cards on Reports). */
+  --color-chart-neutral: #57534e;
   /* A text link in the accent color darkens to this on hover. */
   --color-accent-dark: #3f2aa3;
   --color-gain: #15803d;
@@ -102,6 +104,7 @@ body {
   --color-accent-tint: #241d45;
   --color-accent-track: #2e2754;
   --color-medal-iron: #8a857f;
+  --color-chart-neutral: #8a857f;
   --color-gain: #4ade80;
   --color-gain-strong: #4ade80;
   --color-debt: #f87171;
