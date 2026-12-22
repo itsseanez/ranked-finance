@@ -23,6 +23,13 @@ public class ReportTotals {
     private static final String UNCATEGORIZED_ID =
             "(select id from categories where key = 'uncategorized')";
 
+    /** Invested's inner predicate (on {@code t}) and outer predicate (on {@code r}). */
+    static final String INVESTED_INNER =
+            " and t.category_id = (select id from categories where key = 'transfer.investment')";
+
+    static final String INVESTED_OUTER =
+            " and r.amount < 0 and r.account_kind not in ('investment', 'retirement', 'hsa')";
+
     private final JdbcClient jdbcClient;
 
     public ReportTotals(JdbcClient jdbcClient) {
@@ -111,12 +118,8 @@ public class ReportTotals {
                         select date_trunc('month', r.date)::date as month,
                                sum(-r.amount)::numeric(14,2) as total
                         """
-                                + countedRows(
-                                        filter,
-                                        " and t.category_id = (select id from categories"
-                                                + " where key = 'transfer.investment')")
-                                + " and r.amount < 0"
-                                + " and r.account_kind not in ('investment', 'retirement', 'hsa')"
+                                + countedRows(filter, INVESTED_INNER)
+                                + INVESTED_OUTER
                                 + " group by 1");
         Map<YearMonth, BigDecimal> byMonth = new TreeMap<>();
         bind(sql, userId, range, filter)
@@ -132,14 +135,14 @@ public class ReportTotals {
     /**
      * The counted rows in the date range (and the account and merchant filters) as {@code r}, each
      * with its category (no category counts as uncategorized) joined as {@code c}, ending in a
-     * {@code where} so callers can append {@code and} conditions. The date filter is on the raw
-     * column so the (user_id, date) index can serve it.
+     * {@code where} so callers can append {@code and} conditions. {@code r.id} is the transaction.
+     * The date filter is on the raw column so the (user_id, date) index can serve it.
      */
-    private static String countedRows(ReportFilter filter, String innerExtra) {
+    static String countedRows(ReportFilter filter, String innerExtra) {
         StringBuilder inner = new StringBuilder();
         inner.append(
                 """
-                select t.date, t.amount, t.merchant, t.merchant_key, a.kind as account_kind,
+                select t.id, t.date, t.amount, t.merchant, t.merchant_key, a.kind as account_kind,
                        coalesce(t.category_id, %s) as category_id
                 """
                         .formatted(UNCATEGORIZED_ID));
@@ -167,7 +170,7 @@ public class ReportTotals {
                 rs.getBigDecimal("amount"));
     }
 
-    private static JdbcClient.StatementSpec bind(
+    static JdbcClient.StatementSpec bind(
             JdbcClient.StatementSpec sql, UUID userId, ReportRange range, ReportFilter filter) {
         sql = sql.param("userId", userId).param("from", range.from()).param("to", range.to());
         if (!filter.accountIds().isEmpty()) {

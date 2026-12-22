@@ -1,0 +1,170 @@
+package com.rankedfinance.reports;
+
+import com.rankedfinance.categories.PageCursor;
+import com.rankedfinance.categories.TransactionPage;
+import com.rankedfinance.categories.TransactionRow;
+import com.rankedfinance.categories.TransactionRows;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/**
+ * The transactions behind a number on the Reports page. It counts exactly the rows {@link
+ * ReportTotals} counts (pending rows, split parents and other-currency accounts are left out).
+ * Every query is scoped to the user.
+ */
+@Repository
+public class ReportTransactionsRepository {
+
+    static final int DEFAULT_LIMIT = 50;
+    static final int MAX_LIMIT = 100;
+    static final int MAX_MERCHANTS = 20;
+
+    /**
+     * What a clicked number stands for. Every field is optional and they combine with AND, and with
+     * the report's own filter. {@code groupKey} is a category group (all its categories); {@code
+     * flow} is {@code income}, {@code spending} (uncategorized included) or {@code invested}.
+     */
+    public record DrillDown(
+            String categoryKey,
+            String groupKey,
+            String merchantKey,
+            YearMonth month,
+            String flow) {}
+
+    public record MerchantOption(String merchantKey, String merchant, int count) {}
+
+    private final JdbcClient jdbcClient;
+
+    public ReportTransactionsRepository(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    /** Newest first; {@code cursor} is the previous page's {@code next}, or null. */
+    public TransactionPage page(
+            UUID userId,
+            ReportRange range,
+            ReportFilter filter,
+            DrillDown target,
+            String cursorText,
+            int limit) {
+        PageCursor cursor = PageCursor.parse("cursor", cursorText);
+        int size = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
+
+        LocalDate from = range.from();
+        LocalDate to = range.to();
+        if (target.month() != null) {
+            from = from.isAfter(target.month().atDay(1)) ? from : target.month().atDay(1);
+            to = to.isBefore(target.month().atEndOfMonth()) ? to : target.month().atEndOfMonth();
+        }
+        if (from.isAfter(to)) {
+            return new TransactionPage(List.of(), null);
+        }
+        ReportRange effective = new ReportRange(range.key(), from, to);
+
+        String flow = target.flow();
+        String inner = "";
+        String outer = "";
+        if ("income".equals(flow)) {
+            outer = " and c.kind = 'income'";
+        } else if ("spending".equals(flow)) {
+            outer = " and c.kind = 'spending'";
+        } else if ("invested".equals(flow)) {
+            inner = ReportTotals.INVESTED_INNER;
+            outer = ReportTotals.INVESTED_OUTER;
+        }
+        if (target.categoryKey() != null) {
+            outer += " and c.key = :drillCategory";
+        }
+        if (target.groupKey() != null) {
+            outer += " and c.parent_id = (select id from categories where key = :drillGroup)";
+        }
+        if (target.merchantKey() != null) {
+            outer += " and r.merchant_key = :drillMerchant";
+        }
+
+        // The counted rows are a subquery so their joins don't clash with the row select's; the
+        // date bounds repeat on the outside so the (user_id, date) index drives the page.
+        String sql =
+                TransactionRows.SELECT
+                        + " where t.user_id = :userId and t.date >= :from and t.date <= :to"
+                        + " and t.id in (select r.id"
+                        + ReportTotals.countedRows(filter, inner)
+                        + outer
+                        + ")"
+                        + (cursor.isFirst() ? "" : " and (t.date, t.id) < (:beforeDate, :beforeId)")
+                        + " order by t.date desc, t.id desc limit :limit";
+        var spec = ReportTotals.bind(jdbcClient.sql(sql), userId, effective, filter);
+        spec = spec.param("limit", size + 1);
+        if (target.categoryKey() != null) {
+            spec = spec.param("drillCategory", target.categoryKey());
+        }
+        if (target.groupKey() != null) {
+            spec = spec.param("drillGroup", target.groupKey());
+        }
+        if (target.merchantKey() != null) {
+            spec = spec.param("drillMerchant", target.merchantKey());
+        }
+        if (!cursor.isFirst()) {
+            spec =
+                    spec.param("beforeDate", Date.valueOf(cursor.date()))
+                            .param("beforeId", cursor.id());
+        }
+        // One row more than asked for, to know whether another page follows.
+        List<TransactionRow> rows = spec.query(TransactionRows.ROW_MAPPER).list();
+        boolean more = rows.size() > size;
+        List<TransactionRow> items = more ? List.copyOf(rows.subList(0, size)) : rows;
+        String next = null;
+        if (more) {
+            TransactionRow last = items.getLast();
+            next = new PageCursor(last.date(), last.id()).encode();
+        }
+        return new TransactionPage(items, next);
+    }
+
+    /**
+     * Merchants whose key contains {@code q} (case-insensitive), most transactions first. A blank
+     * {@code q} lists the top merchants. {@code merchant} is the name on the latest row.
+     */
+    public List<MerchantOption> merchants(UUID userId, String q, int limit) {
+        int size = Math.max(1, Math.min(limit, MAX_MERCHANTS));
+        boolean search = q != null && !q.isBlank();
+        var spec =
+                jdbcClient
+                        .sql(
+                                """
+                                select t.merchant_key,
+                                       (array_agg(t.merchant order by t.date desc, t.id desc))[1]
+                                           as merchant,
+                                       count(*) as n
+                                from transactions t
+                                where t.user_id = :userId and t.merchant_key is not null
+                                """
+                                        + (search
+                                                ? " and t.merchant_key like :pattern escape '\\'"
+                                                : "")
+                                        + " group by t.merchant_key"
+                                        + " order by n desc, t.merchant_key limit :limit")
+                        .param("userId", userId)
+                        .param("limit", size);
+        if (search) {
+            spec = spec.param("pattern", "%" + escapeLike(q.strip().toUpperCase()) + "%");
+        }
+        return spec.query(
+                        (rs, i) ->
+                                new MerchantOption(
+                                        rs.getString("merchant_key"),
+                                        rs.getString("merchant"),
+                                        rs.getInt("n")))
+                .list();
+    }
+
+    /** The text is matched literally: %, _ and the escape character itself lose their meaning. */
+    private static String escapeLike(String text) {
+        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+}
