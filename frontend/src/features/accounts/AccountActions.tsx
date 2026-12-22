@@ -26,10 +26,8 @@ function menuActions(account: Account): MenuAction[] {
           account.hidden ? "unhide" : "hide",
           "markClosed",
         ];
-  // A linked account is hidden or disconnected instead: deleting it would only bring it back at
-  // the next sync without its history.
-  if (account.canDelete && account.source !== "provider")
-    actions.push("delete");
+  // Any account can be deleted permanently, linked ones too (the server stops syncing them).
+  actions.push("delete");
   return actions;
 }
 

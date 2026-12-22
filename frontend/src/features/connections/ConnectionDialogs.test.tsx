@@ -85,6 +85,49 @@ describe("connection dialogs close with the X", () => {
     ).toEqual(["Enter to disconnect", "Esc to close"]);
   });
 
+  it("disconnectOffersDeleteAndListsTheAccounts", async () => {
+    const calls: { url: string; method?: string }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), method: init?.method });
+        if (init?.method === "DELETE")
+          return new Response(null, { status: 204 });
+        return Response.json([
+          { id: "a1", name: "Checking", connectionId: "c1" },
+          { id: "a2", name: "Card", connectionId: "c1" },
+          { id: "a3", name: "Other bank", connectionId: "c2" },
+        ]);
+      }),
+    );
+    document.cookie = "XSRF-TOKEN=test-token";
+    const onClose = renderWith((close) => (
+      <DisconnectDialog connection={connection} onClose={close} />
+    ));
+
+    expect(
+      screen.getByRole("radio", {
+        name: "Keep its accounts (they become hand-entered)",
+      }),
+    ).toBeChecked();
+    expect(
+      screen.getByRole("radio", { name: "Keep them and mark them closed" }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("radio", { name: "Delete its accounts permanently" }),
+    );
+    expect(await screen.findByText("Checking")).toBeInTheDocument();
+    expect(screen.getByText("Card")).toBeInTheDocument();
+    expect(screen.queryByText("Other bank")).not.toBeInTheDocument();
+    expect(screen.getByText(/This can't be undone\./)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(calls.find((c) => c.method === "DELETE")?.url).toBe(
+      "/api/v1/connections/c1?accounts=delete",
+    );
+  });
+
   it("reviewHasOnlyTheX", () => {
     renderWith((onClose) => (
       <ReviewLinkedAccountsDialog linked={linked} onClose={onClose} />

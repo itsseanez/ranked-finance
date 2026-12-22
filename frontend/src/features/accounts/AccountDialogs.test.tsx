@@ -75,7 +75,7 @@ describe("account dialogs close with the X", () => {
       (onClose: () => void) => (
         <DeleteAccountDialog account={account} onClose={onClose} />
       ),
-      ["Enter to delete", "Esc to close"],
+      ["Esc to close"],
     ],
   ])("%s", async (_, dialog, keys) => {
     const onClose = renderWith(dialog);
@@ -90,11 +90,65 @@ describe("account dialogs close with the X", () => {
 });
 
 // Confirm dialogs: focus starts on the confirm button.
-it("deleteAccountOpensWithFocusOnDelete", () => {
+it("deleteAccountOpensWithFocusOnTheNameField", () => {
   renderWith((onClose) => (
     <DeleteAccountDialog account={account} onClose={onClose} />
   ));
-  expect(screen.getByRole("button", { name: "Delete" })).toHaveFocus();
+  expect(screen.getByLabelText(/Type .* to confirm/)).toHaveFocus();
+});
+
+describe("deleteAccountConfirm", () => {
+  const confirm = () =>
+    screen.getByRole("button", { name: "Delete permanently" });
+
+  it.each([
+    ["savings", false],
+    ["Savings", true],
+    ["  Savings  ", true],
+    ["Savings ", true],
+    ["SAVINGS", false],
+    ["", false],
+  ])("confirmStaysDisabledUntilTheNameMatches %j", async (typed, enabled) => {
+    renderWith((onClose) => (
+      <DeleteAccountDialog
+        account={{ ...account, name: "Savings" }}
+        onClose={onClose}
+      />
+    ));
+    expect(confirm()).toBeDisabled();
+    if (typed) await userEvent.type(screen.getByLabelText(/Type/), typed);
+    if (enabled) expect(confirm()).toBeEnabled();
+    else expect(confirm()).toBeDisabled();
+  });
+
+  it("namesWithAccentsAndEmojiMatchExactly", async () => {
+    renderWith((onClose) => (
+      <DeleteAccountDialog
+        account={{ ...account, name: "Épargne 🏦" }}
+        onClose={onClose}
+      />
+    ));
+    await userEvent.type(screen.getByLabelText(/Type/), "Epargne 🏦");
+    expect(confirm()).toBeDisabled();
+    await userEvent.clear(screen.getByLabelText(/Type/));
+    await userEvent.type(screen.getByLabelText(/Type/), "Épargne 🏦");
+    expect(confirm()).toBeEnabled();
+  });
+
+  it("showsThePermanentCopyAndNoLinkedWarningForHandEntered", () => {
+    renderWith((onClose) => (
+      <DeleteAccountDialog
+        account={{ ...account, name: "Savings" }}
+        onClose={onClose}
+      />
+    ));
+    expect(
+      screen.getByText(
+        /This permanently deletes Savings, its transactions, and its balance history\. Your net worth chart will no longer include it\. Your past ranks stay as they were\. This can't be undone\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/won't come back/)).not.toBeInTheDocument();
+  });
 });
 
 it("closeAccountOpensWithFocusOnMarkClosed", () => {

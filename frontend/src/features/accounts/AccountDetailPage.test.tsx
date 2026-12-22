@@ -141,10 +141,10 @@ describe("AccountDetailPage", () => {
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "Delete" }),
     );
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(/Type/), "Roth IRA");
     await userEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", {
-        name: "Delete",
-      }),
+      within(dialog).getByRole("button", { name: "Delete permanently" }),
     );
 
     expect(await screen.findByText("Settings accounts")).toBeInTheDocument();
@@ -167,6 +167,56 @@ describe("AccountDetailPage", () => {
 
     expect(
       await screen.findByRole("button", { name: "Unhide Roth IRA" }),
+    ).toBeInTheDocument();
+  });
+
+  it("deleteIsInTheMenuForAnAccountWithHistory", async () => {
+    renderAt(["/accounts/a1"], { canDelete: true, hasHistory: true } as never);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Delete" }),
+    ).toBeInTheDocument();
+  });
+
+  it("deleteIsInTheMenuForALinkedAccount", async () => {
+    renderAt(["/accounts/a1"], {
+      source: "provider",
+      institutionName: "Chase",
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Delete" }),
+    ).toBeInTheDocument();
+  });
+
+  it("deleteIsInTheMenuEvenWhenCanDeleteIsFalse", async () => {
+    renderAt(["/accounts/a1"], { canDelete: false });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Delete" }),
+    ).toBeInTheDocument();
+  });
+
+  it("linkedAccountWarnsItWontComeBack", async () => {
+    renderAt(["/accounts/a1"], {
+      source: "provider",
+      institutionName: "Chase",
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Delete" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(/It won't come back when Chase syncs\./),
     ).toBeInTheDocument();
   });
 });

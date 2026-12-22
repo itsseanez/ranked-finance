@@ -7,10 +7,12 @@ import {
 } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
+import { invalidateTransactionData } from "@/lib/categories";
 import {
   accountHealthQueryKey,
   accountsQueryKey,
   accountTransactionsQueryKey,
+  connectionsQueryKey,
   netWorthQueryKey,
   planQueryKey,
   ranksQueryKey,
@@ -155,10 +157,23 @@ export function useRevalue() {
   );
 }
 
+/**
+ * Deleting removes the account's transactions and balance history too, so beyond the usual
+ * account keys the review lists, transaction lists, and connections (a card's account list) are
+ * read again.
+ */
 export function useDeleteAccount() {
-  return useAccountMutation((id: string) =>
-    apiFetch<null>(`${BASE}/${id}`, { method: "DELETE" }),
-  );
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<null>(`${BASE}/${id}`, { method: "DELETE" }),
+    onSuccess: () =>
+      Promise.all([
+        invalidateAccounts(client),
+        invalidateTransactionData(client),
+        client.invalidateQueries({ queryKey: connectionsQueryKey }),
+      ]),
+  });
 }
 
 // Adding a home, car, or other asset (the By type view's Property & other card).
