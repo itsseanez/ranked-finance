@@ -89,7 +89,7 @@ describe("account dialogs close with the X", () => {
   });
 });
 
-// Like Sure's confirm dialogs: focus starts on the confirm button.
+// Confirm dialogs: focus starts on the confirm button.
 it("deleteAccountOpensWithFocusOnDelete", () => {
   renderWith((onClose) => (
     <DeleteAccountDialog account={account} onClose={onClose} />

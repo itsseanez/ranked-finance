@@ -69,7 +69,7 @@ export function Modal({
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     // First focus goes into the content, not to the back arrow or the X in the header: to the
-    // control marked `data-autofocus` (a confirm dialog's button, as in Sure), else the first one.
+    // control marked `data-autofocus` (a confirm dialog's button), else the first one.
     const first =
       body.current?.querySelector<HTMLElement>(
         "[data-autofocus]:not([disabled])",

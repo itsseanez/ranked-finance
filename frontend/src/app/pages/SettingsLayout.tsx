@@ -7,7 +7,7 @@ import { useMediaQuery } from "@/lib/use-media-query";
 
 type Section = { to: string; label: string; icon: LucideIcon };
 
-/** Settings' sections, under Sure's headings. Only sections with content are listed. */
+/** Settings' sections, under section headings. Only sections with content are listed. */
 const general: Section[] = [
   { to: "/settings/accounts", label: text.settings.accounts, icon: Wallet },
   {

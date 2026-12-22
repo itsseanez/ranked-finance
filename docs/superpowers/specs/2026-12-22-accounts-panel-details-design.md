@@ -1,18 +1,16 @@
-# Accounts Panel Like Sure: Design
+# Accounts Panel Details: Design
 
 **Date:** Dec 22, 2026
 **Status:** Waiting for the maintainer's review.
-**Branch:** `feature/accounts-by-type` (more commits, same PR), on top of the Sure-style shell (`docs/superpowers/specs/2026-12-22-sure-style-shell-design.md`), which is built but not browser-checked yet.
+**Branch:** `feature/accounts-by-type` (more commits, same PR), on top of the accounts panel shell (`docs/superpowers/specs/2026-12-22-accounts-panel-shell-design.md`), which is built but not browser-checked yet.
 
 ## Intent and why
 
-The shell gave Ranked Finance Sure's layout. The maintainer used Sure's accounts sidebar and wants ours to feel the same in four places:
+The shell gave Ranked Finance its accounts panel. The maintainer wants it to get more detail in four places:
 1. Hiding the panel uses the arrow animation of the old collapsible sidebar, which they liked better than the panel just disappearing.
-2. Each account shows a tiny 30-day line and its percent change under the balance, as Sure does.
+2. Each account shows a tiny 30-day line and its percent change under the balance.
 3. One "+ New account" button and a type-picker pop-up replace "Add asset" and "Add debt", with an Expand all / Collapse all button beside it.
 4. Each group has its own add button that goes straight to "How would you like to add it?".
-
-Sure's behavior below was read from its source (`we-promise/sure`, main: `views/accounts/_account_sidebar_tabs.html.erb`, `_accountable_group.html.erb`, `sparkline.html.erb`, `models/account/chartable.rb`, `models/trend.rb`, `views/accounts/new.html.erb`, `new/_method_selector.html.erb`).
 
 ## Goals
 
@@ -24,8 +22,8 @@ Sure's behavior below was read from its source (`we-promise/sure`, main: `views/
 
 ## Non-goals
 
-- Crypto, Other liability, and Import accounts in the type list (Sure has them; we have no flow behind them). Sure's sort mode and drag-resize stay out, as in the shell design.
-- A user setting for the sparkline period. Sure has none.
+- Crypto, Other liability, and Import accounts in the type list (we have no flow behind them). Sort mode and drag-resize stay out, as in the shell design.
+- A user setting for the sparkline period.
 - Sparklines anywhere other than the panel.
 
 ## Anti-goals
@@ -43,9 +41,9 @@ Sure's behavior below was read from its source (`we-promise/sure`, main: `views/
 
 ## Approaches
 
-- **A. A separate sparklines endpoint (picked by the maintainer).** `GET /api/v1/net-worth/sparklines` returns every visible account's and group's 30-day series and percent. The panel renders names and balances at once and the lines fill in after, as in Sure. A slow or failed request only leaves the lines out. Its query key sits under `netWorthQueryKey`, so every mutation that refreshes net worth refreshes the lines too.
+- **A. A separate sparklines endpoint (picked by the maintainer).** `GET /api/v1/net-worth/sparklines` returns every visible account's and group's 30-day series and percent. The panel renders names and balances at once and the lines fill in after. A slow or failed request only leaves the lines out. Its query key sits under `netWorthQueryKey`, so every mutation that refreshes net worth refreshes the lines too.
 - **B. The lines inside `/api/v1/net-worth`.** One request, but every Home load pays for ~600 extra rows Home never shows. Not picked.
-- **C. One request per account** (Sure's per-row frames). 22 requests per page with the demo seed. Dropped.
+- **C. One request per account**. 22 requests per page with the demo seed. Dropped.
 
 ## The design
 
@@ -61,27 +59,27 @@ Response:
   "groups":   [ { "key": "cash", "points": [...], "percent": "2.1" | null } ]
 }
 ```
-- **Period:** the last 30 days in the user's time zone: 31 daily points, from today − 30 through today, the last being today's live balance (as `/history` ends with the live total). Sure: `Period.last_30_days`.
+- **Period:** the last 30 days in the user's time zone: 31 daily points, from today − 30 through today, the last being today's live balance (as `/history` ends with the live total).
 - **Accounts:** each account the panel shows (visible, open, the same set `/api/v1/net-worth` lists). Points are the account's own balance in its own currency, raw (debts positive, the way the row shows its balance with a minus sign through `formatMoney`). A day with no snapshot carries the previous day's value forward; days before the account's first snapshot are left out (the series starts later), so a new account has a short line.
 - **Groups:** the accounts `/history?group=` counts (home-currency, `counted_accounts`), summed per group per day over 30 days at step 1, ending with the live group total. **Balances stay positive in every group, debts included** (Claude's call after the builder check): the Credit cards and Loans lines are positive like their account rows, so a card paid down reads as a negative percent in both the header and its rows, and the debt color swap applies to both. This is a new group query, not `HISTORY` reused (which negates debts for net worth). One query for all groups (`group by date, group key`), not five.
-- **Percent** (Sure's `Trend#percent`): `(last − first) / |first| × 100`, rounded half-up to one decimal, as a string. `null` when the series has fewer than two points, or `first` is zero (Sure hides non-finite percents). Both zero → `"0.0"`. Pure function in `NetWorthMath` (or a new `Sparklines` class), test-first: rising, falling, flat, first zero, both zero, a debt balance going down (negative percent), rounding at .x5.
+- **Percent**: `(last − first) / |first| × 100`, rounded half-up to one decimal, as a string. `null` when the series has fewer than two points, or `first` is zero. Both zero → `"0.0"`. Pure function in `NetWorthMath` (or a new `Sparklines` class), test-first: rising, falling, flat, first zero, both zero, a debt balance going down (negative percent), rounding at .x5.
 - **Queries:** one per kind of series (accounts, groups), each a date-range read on `balance_snapshots` with `user_id` and the existing index on `(account_id, date)`/`(user_id, date)`; the plan checks the index covers it and adds one in a new Flyway file only if `EXPLAIN` shows a sequential scan on the demo seed. Each runs in a `@JdbcTest`.
 - **Speed:** under 500 ms with the demo seed (17 accounts) in the full-size seed test's query plans.
 
 ### Frontend: sparklines
 
 - `useSparklines()` in `lib/net-worth.ts`, key `[...netWorthQueryKey, "sparklines"]`.
-- A `Sparkline` component in `components/` draws an inline SVG polyline (no chart library) 32×20px, with `aria-hidden` on the SVG; the percent text beside it is the accessible part: `font-mono text-xs`, `text-right`, formatted from the server's string with `Intl.NumberFormat` as a percent with one decimal and a minus sign when negative, no plus sign (Sure: "-24.0%", "12.3%").
-- **Color** (Sure's `Trend#color`): up is gain-green and down is debt-red for assets; for debts it swaps (a debt going down is green). Zero is muted gray. The percent text and the line take the same color, and both meet WCAG AA against the card.
+- A `Sparkline` component in `components/` draws an inline SVG polyline (no chart library) 32×20px, with `aria-hidden` on the SVG; the percent text beside it is the accessible part: `font-mono text-xs`, `text-right`, formatted from the server's string with `Intl.NumberFormat` as a percent with one decimal and a minus sign when negative, no plus sign (e.g. "-24.0%", "12.3%").
+- **Color**: up is gain-green and down is debt-red for assets; for debts it swaps (a debt going down is green). Zero is muted gray. The percent text and the line take the same color, and both meet WCAG AA against the card.
 - **Accessible name:** the row link reads "Checking, $3,100.00, down 24.0% in 30 days" (text in `features/accounts/text.ts`), so screen readers don't read a bare "-24.0%".
 - **Data table:** the panel's lines are decoration on top of a number already shown as text (the percent), so they need no extra table; Account detail keeps its chart with "Show as table".
-- **Row layout** (Sure): name on the left; on the right, the balance, and under it a `flex justify-end` row of the line then the percent. While loading or on error, the second line is empty (no spinner per row). A null percent shows the line alone; no series shows nothing.
+- **Row layout**: name on the left; on the right, the balance, and under it a `flex justify-end` row of the line then the percent. While loading or on error, the second line is empty (no spinner per row). A null percent shows the line alone; no series shows nothing.
 - **Group header:** name and chevron on the left; on the right, the total and under it its line and percent.
 
 ### Frontend: the button row
 
-- **"+" button**, ghost style, text by tab (Sure): All "New account", Assets "New asset", Debts "New debt". It opens the pop-up's type list, limited to that tab's side.
-- **Expand all / Collapse all** beside it (Sure's `DS::ExpandToggle`): if any group in the current tab is closed, a click opens all of them; otherwise it closes all. Its label is "Collapse all" only when every group shown is open, else "Expand all". Hidden when the tab has no groups. It writes the same `accounts-panel-groups` storage the group headers use.
+- **"+" button**, ghost style, text by tab: All "New account", Assets "New asset", Debts "New debt". It opens the pop-up's type list, limited to that tab's side.
+- **Expand all / Collapse all** beside it: if any group in the current tab is closed, a click opens all of them; otherwise it closes all. Its label is "Collapse all" only when every group shown is open, else "Expand all". Hidden when the tab has no groups. It writes the same `accounts-panel-groups` storage the group headers use.
 - The empty state ("No accounts yet") shows the "New account" button.
 
 ### Frontend: per-group add
@@ -96,11 +94,11 @@ Response:
 - **Step 1, type list** (title "New account"; "New asset" / "New debt" when limited to a side). Rows in this order, with an icon each, using the existing `Option` row style:
   - Assets: Cash, Investment, Property, Vehicle, Other asset.
   - Debts: Credit card, Loan.
-- **Step 2, "How would you like to add it?"** (Sure's method selector), for Cash, Investment, Credit card and Loan: today's two options, "Link with Plaid" and "Add manually", with today's Plaid limit note and errors. A back arrow returns to step 1 when step 1 was shown (see below).
+- **Step 2, "How would you like to add it?"**, for Cash, Investment, Credit card and Loan: today's two options, "Link with Plaid" and "Add manually", with today's Plaid limit note and errors. A back arrow returns to step 1 when step 1 was shown (see below).
 - Property, Vehicle and Other asset skip step 2 and open `AddAssetDialog`: Property on its Home tab; Vehicle and Other asset on its "Car or other" tab (Vehicle with the name field's placeholder "Car"). The asset dialog is unchanged otherwise.
-- `useAddAccount()` keeps today's behavior for every existing call: with a kind (`?add=` links), step 2 for that kind; with no arguments, today's generic step 2 (Settings → Institutions' "connect a bank" button stays that way). Step 1 opens only through a new explicit option, `openAddAccount(undefined, { chooseType: "all" | "asset" | "debt" })` (exact shape the builder's call), used by the panel's "+" button and **Settings → Accounts' add button, which switches to the type list** like Sure's "New account" (Claude's call after the builder check).
+- `useAddAccount()` keeps today's behavior for every existing call: with a kind (`?add=` links), step 2 for that kind; with no arguments, today's generic step 2 (Settings → Institutions' "connect a bank" button stays that way). Step 1 opens only through a new explicit option, `openAddAccount(undefined, { chooseType: "all" | "asset" | "debt" })` (exact shape the builder's call), used by the panel's "+" button and **Settings → Accounts' add button, which switches to the type list** (Claude's call after the builder check).
 - Focus moves to the step's heading when the step changes; Escape closes the whole pop-up; the stack-aware `Modal` stays one modal (the steps swap content inside it).
-- **Header, keys and hints** (the maintainer's change on Dec 22, 2026, after the build, "like sure.am"). The text Back button became an icon-only back arrow (`ArrowLeft`, named "Back") at the top left of the header, before the title, on step 2 and on the manual form when the type list came first; it never shows for `?add=` links or Settings → Institutions. An icon-only X (named "Close") at the top right closes the pop-up in place of Cancel buttons, on both steps, the manual form, and the asset form. In both option lists, Up and Down move between the options and wrap at the ends, Home and End jump to them, and the first Down from the heading reaches the first option (`components/OptionList.tsx`). A row of keys at the bottom reads "↑ ↓ to navigate", "Enter to select", "Esc to close"; it's hidden at phone width, where there are no arrow keys. The same day every other `Modal` got the X, the hint row (the keys that work there), and no Cancel button; see `docs/design.md`.
+- **Header, keys and hints** (the maintainer's change on Dec 22, 2026, after the build). The text Back button became an icon-only back arrow (`ArrowLeft`, named "Back") at the top left of the header, before the title, on step 2 and on the manual form when the type list came first; it never shows for `?add=` links or Settings → Institutions. An icon-only X (named "Close") at the top right closes the pop-up in place of Cancel buttons, on both steps, the manual form, and the asset form. In both option lists, Up and Down move between the options and wrap at the ends, Home and End jump to them, and the first Down from the heading reaches the first option (`components/OptionList.tsx`). A row of keys at the bottom reads "↑ ↓ to navigate", "Enter to select", "Esc to close"; it's hidden at phone width, where there are no arrow keys. The same day every other `Modal` got the X, the hint row (the keys that work there), and no Cancel button; see `docs/design.md`.
 
 ### Phones
 

@@ -75,7 +75,7 @@ describe("connection dialogs close with the X", () => {
     renderWith((onClose) => (
       <DisconnectDialog connection={connection} onClose={onClose} />
     ));
-    // Like Sure's confirm dialogs: focus starts on the confirm button.
+    // Confirm dialogs: focus starts on the confirm button.
     expect(screen.getByRole("button", { name: "Disconnect" })).toHaveFocus();
     expect(
       screen
