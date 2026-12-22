@@ -14,9 +14,6 @@ export type Drill = {
 
 export type OnDrill = (drill: Drill) => void;
 
-/** No category is a category of its own, not a group with categories under it. */
-const UNCATEGORIZED = "uncategorized";
-
 type Shown = { title: string; total: string };
 
 /** One spending category (a row under an expanded group). */
@@ -39,13 +36,6 @@ export function groupDrill(
   shown: Shown,
   month?: string,
 ): Drill {
-  if (groupKey === UNCATEGORIZED) {
-    return {
-      ...shown,
-      params: { ...params, categoryKeys: [UNCATEGORIZED] },
-      target: { flow: "spending", month },
-    };
-  }
   return { ...shown, params, target: { groupKey, flow: "spending", month } };
 }
 
@@ -73,6 +63,16 @@ export function incomeDrill(
     params: { ...params, categoryKeys: [categoryKey] },
     target: { flow: "income" },
   };
+}
+
+/** One month's income or spending (a cell in the Income vs spending table). */
+export function monthFlowDrill(
+  params: ReportParams,
+  month: string,
+  flow: "income" | "spending",
+  shown: Shown,
+): Drill {
+  return { ...shown, params, target: { flow, month } };
 }
 
 /** Invested: transfers into investment accounts. */

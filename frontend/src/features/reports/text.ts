@@ -81,6 +81,7 @@ export const text = {
     fromSavings: "From savings",
     savingsRate: "Savings rate",
     noIncome: "No income matches these filters.",
+    noIncomeUnfiltered: "No income in this period.",
     /** The middle node every flow passes through. */
     total: "Total",
     chartLabel:
@@ -137,8 +138,11 @@ export const text = {
     savingsRate: "Savings rate",
     noRate: "—",
     noIncome: "No income matches these filters.",
+    noIncomeUnfiltered: "No income in this period.",
     chartLabel:
       "Bar chart of income and spending per month, with the savings rate as a line",
+    /** "Show the transactions for Income, March 2026". */
+    drill: (what: string) => `Show the transactions for ${what}`,
   },
   netWorth: {
     title: "Net worth",

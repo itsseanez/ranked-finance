@@ -18,10 +18,11 @@ import {
   tick,
   tooltipStyle,
 } from "@/features/reports/chart-style";
-import { DataTable } from "@/features/reports/DataTable";
+import { DataTable, drillButton } from "@/features/reports/DataTable";
 import { SectionCard } from "@/features/reports/SectionCard";
-import type { SectionProps } from "@/features/reports/drill";
+import { monthFlowDrill, type SectionProps } from "@/features/reports/drill";
 import { text } from "@/features/reports/text";
+import { hasFilters } from "@/features/reports/url-state";
 import {
   formatMoney,
   formatMoneyCompact,
@@ -69,7 +70,11 @@ function rateLabel(dash: boolean) {
 }
 
 /** Income and spending as a bar pair per month, with the savings rate as a line on its own axis. */
-export function IncomeSpendingSection({ report }: SectionProps) {
+export function IncomeSpendingSection({
+  report,
+  params,
+  onDrill,
+}: SectionProps) {
   const currency = report.currency ?? "USD";
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
   const is = report.incomeSpending ?? {};
@@ -91,13 +96,49 @@ export function IncomeSpendingSection({ report }: SectionProps) {
   }));
   const labeled = data.length <= MAX_LABELED_MONTHS;
 
+  /** A month's income or spending, as a button that opens the transactions behind it. */
+  const flowCell = (
+    month: string | undefined,
+    flow: "income" | "spending",
+    amount: string | undefined,
+  ) => {
+    if (!month) return money(amount);
+    const title = text.drill.inMonth(
+      flow === "income"
+        ? text.incomeSpending.income
+        : text.incomeSpending.spending,
+      formatMonth(month),
+    );
+    return (
+      <button
+        type="button"
+        className={drillButton}
+        aria-label={text.incomeSpending.drill(title)}
+        onClick={() =>
+          onDrill(
+            monthFlowDrill(params, month, flow, {
+              title,
+              total: money(amount),
+            }),
+          )
+        }
+      >
+        {money(amount)}
+      </button>
+    );
+  };
+
   return (
     <SectionCard
       title={text.incomeSpending.title}
       csvSection="income-spending"
       chart={
         is.noIncome ? (
-          <p className="text-[15px]">{text.incomeSpending.noIncome}</p>
+          <p className="text-[15px]">
+            {hasFilters(params)
+              ? text.incomeSpending.noIncome
+              : text.incomeSpending.noIncomeUnfiltered}
+          </p>
         ) : data.length === 0 ? (
           <p className="text-sm text-ink/70">{text.section.empty}</p>
         ) : (
@@ -232,8 +273,11 @@ export function IncomeSpendingSection({ report }: SectionProps) {
           ]}
           rows={months.map((m) => [
             { value: m.month ? formatMonth(m.month) : "" },
-            { value: money(m.income), numeric: true },
-            { value: money(m.spending), numeric: true },
+            { value: flowCell(m.month, "income", m.income), numeric: true },
+            {
+              value: flowCell(m.month, "spending", m.spending),
+              numeric: true,
+            },
             { value: money(m.saved), numeric: true },
             { value: rate(m.savingsRate), numeric: true },
           ])}

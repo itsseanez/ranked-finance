@@ -4,6 +4,7 @@ import {
   flowDrill,
   groupDrill,
   merchantDrill,
+  monthFlowDrill,
 } from "@/features/reports/drill";
 import type { ReportParams } from "@/features/reports/url-state";
 
@@ -35,10 +36,13 @@ describe("drill", () => {
     });
   });
 
-  it("uncategorizedIsACategoryNotAGroup", () => {
-    const drill = groupDrill(params, "uncategorized", shown);
-    expect(drill.params.categoryKeys).toEqual(["uncategorized"]);
-    expect(drill.target.groupKey).toBeUndefined();
+  it("anIncomeOrSpendingMonthIsThatFlowInThatMonth", () => {
+    const income = monthFlowDrill(params, "2026-03", "income", shown);
+    expect(income.params).toBe(params);
+    expect(income.target).toEqual({ flow: "income", month: "2026-03" });
+    expect(monthFlowDrill(params, "2026-03", "spending", shown).target).toEqual(
+      { flow: "spending", month: "2026-03" },
+    );
   });
 
   it("aMerchantNarrowsTheMerchantFilter", () => {

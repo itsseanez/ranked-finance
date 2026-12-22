@@ -15,6 +15,7 @@ import {
   type SectionProps,
 } from "@/features/reports/drill";
 import { text } from "@/features/reports/text";
+import { hasFilters } from "@/features/reports/url-state";
 import { formatMoney } from "@/lib/money";
 
 type Side = "source" | "hub" | "use";
@@ -290,7 +291,11 @@ export function CashFlowSection({
       note={cf.noIncome ? undefined : text.cashFlow.payrollNote}
       chart={
         cf.noIncome ? (
-          <p className="text-[15px]">{text.cashFlow.noIncome}</p>
+          <p className="text-[15px]">
+            {hasFilters(params)
+              ? text.cashFlow.noIncome
+              : text.cashFlow.noIncomeUnfiltered}
+          </p>
         ) : empty ? (
           <p className="text-sm text-ink/70">{text.section.empty}</p>
         ) : (
