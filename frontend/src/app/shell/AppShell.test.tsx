@@ -110,38 +110,76 @@ describe("app shell", () => {
     expect(toggle).toHaveAttribute("aria-controls", panel.id);
   });
 
-  it("hideGivesTheWidthBackAndIsRemembered", async () => {
+  it("hideArrowSlidesThePanelAway", async () => {
     const user = userEvent.setup();
     const first = renderAt("/");
-    await screen.findByRole("complementary", { name: "Accounts" });
+    const panel = await screen.findByRole("complementary", {
+      name: "Accounts",
+    });
+    expect(screen.queryByRole("button", { name: "Show accounts" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Hide accounts" }));
+    await user.click(
+      within(panel).getByRole("button", { name: "Hide accounts" }),
+    );
 
-    expect(
-      screen.queryByRole("complementary", { name: "Accounts" }),
-    ).not.toBeInTheDocument();
+    expect(panel).toHaveClass("w-0");
+    expect(panel).toHaveAttribute("inert");
     const show = screen.getByRole("button", { name: "Show accounts" });
     expect(show).toHaveAttribute("aria-expanded", "false");
+    expect(show).toHaveAttribute("aria-controls", panel.id);
+    // Focus doesn't fall to the page when the panel it was in goes away.
+    expect(show).toHaveFocus();
 
-    // A remount (a reload) still has it hidden…
+    await user.click(show);
+    expect(panel).toHaveClass("w-[300px]");
+    expect(panel).not.toHaveAttribute("inert");
+    expect(screen.queryByRole("button", { name: "Show accounts" })).toBeNull();
+    expect(
+      within(panel).getByRole("button", { name: "Hide accounts" }),
+    ).toHaveFocus();
+
+    // Hidden again, a remount (a reload) still has it hidden…
+    await user.click(
+      within(panel).getByRole("button", { name: "Hide accounts" }),
+    );
     first.view.unmount();
     const { router } = renderAt("/");
     await screen.findByRole("heading", { name: "Home" });
     expect(
       screen.getByRole("button", { name: "Show accounts" }),
     ).toHaveAttribute("aria-expanded", "false");
-    expect(
-      screen.queryByRole("complementary", { name: "Accounts" }),
-    ).not.toBeInTheDocument();
+    expect(document.getElementById("side-panel")).toHaveClass("w-0");
 
     // …and so does another page.
     await act(() => router.navigate("/ranks"));
     expect(
       screen.getByRole("button", { name: "Show accounts" }),
     ).toBeInTheDocument();
+    expect(document.getElementById("side-panel")).toHaveAttribute("inert");
+  });
+
+  it("hiddenPanelTakesNoFocus", async () => {
+    localStorage.setItem("accounts-panel-open", "false");
+    renderAt("/");
+    await screen.findByRole("button", { name: "Show accounts" });
+    const panel = document.getElementById("side-panel")!;
+    await within(panel).findByRole("link", { name: /Checking/ });
+    // jsdom and user-event don't honor `inert` (Tab walks into the column), so this checks what the
+    // browser relies on: the hidden column is inert and has no width. The real Tab check is the
+    // browser check's.
+    expect(panel).toHaveAttribute("inert");
+    expect(panel).toHaveClass("w-0", "overflow-hidden");
+  });
+
+  it("theHideArrowIsntInThePhoneSheet", async () => {
+    const user = userEvent.setup();
+    renderAt("/", false);
+    await user.click(await screen.findByRole("button", { name: "Accounts" }));
+    const sheet = screen.getByRole("dialog", { name: "Accounts" });
+    await within(sheet).findByRole("link", { name: /Checking/ });
     expect(
-      screen.queryByRole("complementary", { name: "Accounts" }),
-    ).not.toBeInTheDocument();
+      within(sheet).queryByRole("button", { name: "Hide accounts" }),
+    ).toBeNull();
   });
 
   it("phoneSheetOpensClosesOnEscapeAndReturnsFocus", async () => {
@@ -166,46 +204,23 @@ describe("app shell", () => {
     expect(button).toHaveFocus();
     expect(button).toHaveAttribute("aria-expanded", "false");
   });
-  it("phoneSheetClosesWhenAddAssetStartsAndTabStaysInThePopUp", async () => {
+  it("addButtonsCloseThePhoneSheetFirst", async () => {
     const user = userEvent.setup();
     renderAt("/", false);
-    await user.click(await screen.findByRole("button", { name: "Accounts" }));
-    const sheet = screen.getByRole("dialog", { name: "Accounts" });
-    await within(sheet).findByRole("link", { name: /Checking/ });
+    for (const name of ["New account", "New cash account"]) {
+      await user.click(await screen.findByRole("button", { name: "Accounts" }));
+      const sheet = screen.getByRole("dialog", { name: "Accounts" });
+      await within(sheet).findByRole("link", { name: /Checking/ });
 
-    await user.click(within(sheet).getByRole("button", { name: "Add asset" }));
-    await user.click(
-      screen.getByRole("menuitem", { name: "Home, car, or other" }),
-    );
+      await user.click(within(sheet).getByRole("button", { name }));
 
-    expect(
-      screen.queryByRole("dialog", { name: "Accounts" }),
-    ).not.toBeInTheDocument();
-    const popUp = await screen.findByRole("dialog", { name: "Add an asset" });
-    expect(within(popUp).getByRole("button", { name: "Home" })).toHaveFocus();
-    await user.tab();
-    expect(
-      within(popUp).getByRole("button", { name: "Car or other" }),
-    ).toHaveFocus();
-
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Accounts" })).toHaveFocus();
-  });
-
-  it("phoneSheetClosesWhenAddDebtStarts", async () => {
-    const user = userEvent.setup();
-    renderAt("/", false);
-    await user.click(await screen.findByRole("button", { name: "Accounts" }));
-    const sheet = screen.getByRole("dialog", { name: "Accounts" });
-    await within(sheet).findByRole("link", { name: /Checking/ });
-
-    await user.click(within(sheet).getByRole("button", { name: "Add debt" }));
-
-    expect(
-      screen.queryByRole("dialog", { name: "Accounts" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+      expect(
+        screen.queryByRole("dialog", { name: "Accounts" }),
+      ).not.toBeInTheDocument();
+      expect(screen.getAllByRole("dialog")).toHaveLength(1);
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    }
   });
 
   it("phoneSheetClosesOnALinkToTheCurrentPage", async () => {

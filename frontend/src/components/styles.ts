@@ -25,6 +25,10 @@ export const textLink =
 export const accentButton =
   "inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-accent bg-card px-3 text-[13px] font-medium text-accent hover:bg-accent-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-60";
 
+/** A borderless button that tints on hover, like Sure's ghost buttons: the accounts panel's "+" row. */
+export const ghostButton =
+  "inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[13px] font-medium text-ink/70 hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
 /**
  * Cards are flat: a border on the card background, never a shadow. Shadows are kept for layers
  * that float above the page (menus `shadow-lg`, dialogs and panels `shadow-xl`), so elevation

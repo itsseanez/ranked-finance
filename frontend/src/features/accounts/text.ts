@@ -161,12 +161,19 @@ export const text = {
   panel: {
     tabsLegend: "Account type",
     tabs: { all: "All", assets: "Assets", debts: "Debts" },
-    addAsset: "Add asset",
-    addDebt: "Add debt",
-    addAssetMenu: "Kind of asset",
-    addCash: "Cash account",
-    addInvestment: "Investment",
-    addOther: "Home, car, or other",
+    /** The "+" button, by tab. */
+    newAccount: { all: "New account", assets: "New asset", debts: "New debt" },
+    expandAll: "Expand all",
+    collapseAll: "Collapse all",
+    hide: "Hide accounts",
+    /** The button at the foot of each open group, by group key. */
+    newInGroup: {
+      cash: "New cash account",
+      investments: "New investment",
+      credit_cards: "New credit card",
+      loans: "New loan",
+      property: "New property",
+    } as Record<string, string>,
     empty: "No accounts yet",
     loading: "Loading accounts…",
   },

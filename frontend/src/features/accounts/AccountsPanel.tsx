@@ -1,11 +1,10 @@
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, ChevronsLeft, Plus } from "lucide-react";
 import { useId } from "react";
 import { useMatch } from "react-router";
 import { FormError } from "@/components/Field";
-import { Menu } from "@/components/Menu";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sparkline } from "@/components/Sparkline";
-import { accentButton } from "@/components/styles";
+import { ghostButton } from "@/components/styles";
 import { AccountRow, type Trend } from "@/features/accounts/AccountRow";
 import {
   useClosedGroups,
@@ -13,7 +12,11 @@ import {
   type PanelTab,
 } from "@/features/accounts/panel-state";
 import { text } from "@/features/accounts/text";
-import { useAddAccount, useAddAsset } from "@/lib/add-account";
+import {
+  useAddAccount,
+  useAddAsset,
+  type AddAccountPreset,
+} from "@/lib/add-account";
 import { messageFor } from "@/lib/errors";
 import { formatMoney } from "@/lib/money";
 import {
@@ -40,6 +43,35 @@ function isVisible(group: NetWorthGroup): boolean {
     (group.accounts?.length ?? 0) > 0 ||
     (group.total !== undefined && Number(group.total) !== 0)
   );
+}
+
+/** Which side each tab's "+" button limits the type list to. */
+const chooseTypeFor = {
+  all: "all",
+  assets: "asset",
+  debts: "debt",
+} as const satisfies Record<PanelTab, AddAccountPreset["chooseType"]>;
+
+/** What each group's foot button opens. Property has no Plaid, so it goes straight to the asset form. */
+function useGroupAdd(): (key: string) => (() => void) | undefined {
+  const openAddAccount = useAddAccount();
+  const openAddAsset = useAddAsset();
+  return (key) => {
+    switch (key) {
+      case "cash":
+        return () => openAddAccount("cash");
+      case "investments":
+        return () => openAddAccount("investment");
+      case "credit_cards":
+        return () => openAddAccount("debt", { liability: "card" });
+      case "loans":
+        return () => openAddAccount("debt", { liability: "loan" });
+      case "property":
+        return () => openAddAsset({ tab: "home" });
+      default:
+        return undefined;
+    }
+  };
 }
 
 type Trends = { accounts: Map<string, Trend>; groups: Map<string, Trend> };
@@ -69,6 +101,7 @@ function PanelGroup({
   onToggle,
   currentId,
   trends,
+  onAdd,
 }: {
   group: NetWorthGroup;
   currency: string;
@@ -76,6 +109,8 @@ function PanelGroup({
   onToggle: () => void;
   currentId?: string;
   trends: Trends;
+  /** The group's foot button; none for a group key the panel doesn't know. */
+  onAdd?: () => void;
 }) {
   const bodyId = useId();
   const key = group.key ?? "";
@@ -113,84 +148,78 @@ function PanelGroup({
           </span>
         </button>
       </h3>
-      <ul id={bodyId} hidden={closed}>
-        {accounts.map((account) => (
-          <AccountRow
-            key={account.id}
-            account={account}
-            currency={account.currency ?? currency}
-            current={account.id === currentId}
-            trend={trends.accounts.get(account.id ?? "")}
-          />
-        ))}
-      </ul>
+      <div id={bodyId} hidden={closed}>
+        <ul>
+          {accounts.map((account) => (
+            <AccountRow
+              key={account.id}
+              account={account}
+              currency={account.currency ?? currency}
+              current={account.id === currentId}
+              trend={trends.accounts.get(account.id ?? "")}
+            />
+          ))}
+        </ul>
+        {onAdd && text.panel.newInGroup[key] && (
+          <button
+            type="button"
+            onClick={onAdd}
+            className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-ink/70 hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          >
+            <Plus className="size-4 shrink-0" aria-hidden />
+            {text.panel.newInGroup[key]}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
 
 /**
- * The accounts beside the page: tabs (All, Assets, Debts), one collapsible group per account type
- * with the server's subtotal, a row per account, and the add buttons. Every number is the server's.
- * `id` is what the shell's hide button points `aria-controls` at. `onAddStart` runs just before an
- * add pop-up opens (the phone sheet closes itself, so two dialogs never stack).
+ * The accounts beside the page: tabs (All, Assets, Debts), a "+" button and Expand all, one
+ * collapsible group per account type with the server's subtotal, a row per account, and an add
+ * button at the foot of each open group. Every number is the server's. `id` names the panel's own
+ * element. `onAddStart` runs just before an add pop-up opens (the phone sheet closes itself, so two
+ * dialogs never stack). `onHide` shows the hide arrow (desktop only; the sheet has its own close):
+ * `hideControls` is the id of the column it hides, and `collapsed` turns the arrow while it slides.
  */
 export function AccountsPanel({
   id,
   onAddStart,
+  onHide,
+  hideControls,
+  collapsed = false,
 }: {
   id: string;
   onAddStart?: () => void;
+  onHide?: () => void;
+  hideControls?: string;
+  collapsed?: boolean;
 }) {
   const openAddAccount = useAddAccount();
-  const openAddAsset = useAddAsset();
+  const groupAdd = useGroupAdd();
   const [tab, setTab] = usePanelTab();
-  const [closed, toggle] = useClosedGroups();
+  const [closed, toggle, setAll] = useClosedGroups();
   const currentId = useMatch("/accounts/:id")?.params.id;
   const netWorth = useNetWorth();
   const trends = useTrends();
+  const startAdd = (open: () => void) => {
+    onAddStart?.();
+    open();
+  };
 
-  // With no accounts at all, both add buttons show, whatever tab was saved.
+  // With no accounts at all, the "+" button offers every type, whatever tab was saved.
   const isEmpty =
     netWorth.isSuccess &&
     (netWorth.data.groups ?? []).every((g) => !isVisible(g));
-  const showAssets = tab !== "debts" || isEmpty;
-  const showDebts = tab !== "assets" || isEmpty;
-  const adds = (
-    <div className="flex flex-wrap gap-2">
-      {showAssets && (
-        <Menu
-          label={text.panel.addAssetMenu}
-          items={[
-            { id: "cash", label: text.panel.addCash },
-            { id: "investment", label: text.panel.addInvestment },
-            { id: "other", label: text.panel.addOther },
-          ]}
-          onSelect={(kind) => {
-            onAddStart?.();
-            if (kind === "other") openAddAsset();
-            else openAddAccount(kind);
-          }}
-          buttonClassName={accentButton}
-        >
-          <Plus className="size-4" aria-hidden />
-          {text.panel.addAsset}
-        </Menu>
-      )}
-      {showDebts && (
-        <button
-          type="button"
-          onClick={() => {
-            onAddStart?.();
-            openAddAccount("debt");
-          }}
-          className={accentButton}
-        >
-          <Plus className="size-4" aria-hidden />
-          {text.panel.addDebt}
-        </button>
-      )}
-    </div>
-  );
+  const addTab: PanelTab = isEmpty ? "all" : tab;
+  const groups = netWorth.isSuccess
+    ? (netWorth.data.groups ?? []).filter(
+        (group) => inTab(tab, group.key ?? "") && isVisible(group),
+      )
+    : [];
+  const keys = groups.map((group) => group.key ?? "");
+  const anyClosed = keys.some((key) => closed.has(key));
 
   let body;
   if (netWorth.isPending)
@@ -203,37 +232,83 @@ export function AccountsPanel({
     );
   else {
     const currency = netWorth.data.currency ?? "USD";
-    const all = netWorth.data.groups ?? [];
-    const groups = all.filter(
-      (group) => inTab(tab, group.key ?? "") && isVisible(group),
-    );
     body = isEmpty ? (
       <p className="px-4 text-sm text-ink/70">{text.panel.empty}</p>
     ) : (
-      groups.map((group) => (
-        <PanelGroup
-          key={group.key}
-          group={group}
-          currency={currency}
-          closed={closed.has(group.key ?? "")}
-          onToggle={() => toggle(group.key ?? "")}
-          currentId={currentId}
-          trends={trends}
-        />
-      ))
+      groups.map((group) => {
+        const add = groupAdd(group.key ?? "");
+        return (
+          <PanelGroup
+            key={group.key}
+            group={group}
+            currency={currency}
+            closed={closed.has(group.key ?? "")}
+            onToggle={() => toggle(group.key ?? "")}
+            currentId={currentId}
+            trends={trends}
+            onAdd={add && (() => startAdd(add))}
+          />
+        );
+      })
     );
   }
 
   return (
     <div id={id} className="flex flex-col gap-3 py-4">
       <div className="flex flex-col gap-3 px-4">
-        <SegmentedControl
-          legend={text.panel.tabsLegend}
-          options={tabOptions}
-          value={tab}
-          onChange={setTab}
-        />
-        {adds}
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <SegmentedControl
+              legend={text.panel.tabsLegend}
+              options={tabOptions}
+              value={tab}
+              onChange={setTab}
+            />
+          </div>
+          {onHide && (
+            <button
+              type="button"
+              aria-label={text.panel.hide}
+              title={text.panel.hide}
+              aria-expanded={!collapsed}
+              aria-controls={hideControls}
+              onClick={onHide}
+              className="-mr-2 grid size-10 shrink-0 place-items-center rounded-full text-ink/70 hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <ChevronsLeft
+                aria-hidden
+                className={`size-5 transition-transform duration-200 motion-reduce:transition-none ${
+                  collapsed ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+          )}
+        </div>
+        <div className="-mx-2 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              startAdd(() =>
+                openAddAccount(undefined, {
+                  chooseType: chooseTypeFor[addTab],
+                }),
+              )
+            }
+            className={ghostButton}
+          >
+            <Plus className="size-4" aria-hidden />
+            {text.panel.newAccount[addTab]}
+          </button>
+          {keys.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setAll(keys, !anyClosed)}
+              className={ghostButton}
+            >
+              {anyClosed ? text.panel.expandAll : text.panel.collapseAll}
+            </button>
+          )}
+        </div>
       </div>
       {body}
     </div>

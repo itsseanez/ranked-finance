@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Outlet, ScrollRestoration } from "react-router";
 import { AddAccountProvider } from "@/app/add-account/AddAccountProvider";
 import { PhoneBar } from "@/app/shell/PhoneBar";
 import { SidePanelProvider } from "@/app/shell/SidePanel";
-import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
+import {
+  SHOW_ACCOUNTS_ID,
+  SIDE_PANEL_ID,
+  useSidePanel,
+} from "@/app/shell/side-panel-context";
 import { Sidebar } from "@/app/shell/Sidebar";
 import { TopBar } from "@/app/shell/TopBar";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -28,6 +32,8 @@ function ShellLayout() {
   const isDesktop = useMediaQuery("(min-width: 900px)");
   const [askOpen, setAskOpen] = useState(false);
   const unreadCount = 0; // Notifications arrive in a later milestone.
+  const shown = panel.open || !panel.hideable;
+  usePanelFocus(shown, isDesktop);
 
   return (
     <>
@@ -35,16 +41,21 @@ function ShellLayout() {
         {isDesktop ? (
           <>
             <Sidebar />
-            {/* Hidden, it takes no width. Settings' sections can't be hidden. */}
-            {(panel.open || !panel.hideable) && (
-              <aside
-                id={SIDE_PANEL_ID}
-                aria-label={panel.label}
-                className="sticky top-0 h-screen w-[300px] shrink-0 overflow-y-auto overscroll-contain border-r border-line bg-card"
-              >
+            {/* Hidden, it slides to no width and nothing in it can take focus (inert); it stays
+                mounted so the width can animate. Settings' sections can't be hidden. The inner
+                column keeps its 300px so the content doesn't reflow while the width changes. */}
+            <aside
+              id={SIDE_PANEL_ID}
+              aria-label={panel.label}
+              inert={!shown}
+              className={`sticky top-0 h-screen shrink-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none ${
+                shown ? "w-[300px]" : "w-0"
+              }`}
+            >
+              <div className="h-full w-[300px] overflow-y-auto overscroll-contain border-r border-line bg-card">
                 {panel.content}
-              </aside>
-            )}
+              </div>
+            </aside>
           </>
         ) : (
           <PhoneBar unreadCount={unreadCount} onAsk={() => setAskOpen(true)} />
@@ -91,4 +102,27 @@ function ShellLayout() {
       <ScrollRestoration />
     </>
   );
+}
+
+/**
+ * When the accounts panel hides or shows, the button that was pressed goes away (into the inert
+ * column, or out of the top bar), so focus moves to the one that replaced it instead of falling to
+ * the page. Focus that's already somewhere else is left alone.
+ */
+function usePanelFocus(shown: boolean, isDesktop: boolean) {
+  const was = useRef(shown);
+  useEffect(() => {
+    if (was.current === shown) return;
+    was.current = shown;
+    if (!isDesktop) return;
+    const column = document.getElementById(SIDE_PANEL_ID);
+    const active = document.activeElement;
+    const lost =
+      !active || active === document.body || column?.contains(active);
+    if (!lost) return;
+    const target = shown
+      ? column?.querySelector<HTMLElement>(`[aria-controls="${SIDE_PANEL_ID}"]`)
+      : document.getElementById(SHOW_ACCOUNTS_ID);
+    target?.focus();
+  }, [shown, isDesktop]);
 }

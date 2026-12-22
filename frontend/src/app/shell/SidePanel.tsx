@@ -14,9 +14,11 @@ import {
   SidePanelContext,
   type Override,
   type Registry,
+  SIDE_PANEL_ID,
   type SidePanel,
 } from "@/app/shell/side-panel-context";
 import { AccountsPanel } from "@/features/accounts/AccountsPanel";
+import { useMediaQuery } from "@/lib/use-media-query";
 
 /** Remembered per browser; a blocked or empty storage just means "open". */
 const OPEN_KEY = "accounts-panel-open";
@@ -53,11 +55,14 @@ export function SidePanelProvider({ children }: { children: ReactNode }) {
   // Starting an add flow from the sheet closes it first, so the pop-up isn't a second dialog on
   // top of it. Stable, so the panel element below only changes when the choice does.
   const closeSheet = useCallback(() => setSheetOpen(false), []);
+  // The hide arrow is desktop only: the phone sheet has its own close.
+  const isDesktop = useMediaQuery("(min-width: 900px)");
 
   const setOpen = useCallback((next: boolean) => {
     setOpenState(next);
     saveOpen(next);
   }, []);
+  const hide = useCallback(() => setOpen(false), [setOpen]);
 
   const registry = useMemo<Registry>(
     () => ({
@@ -86,14 +91,20 @@ export function SidePanelProvider({ children }: { children: ReactNode }) {
             open,
             setOpen,
             content: (
-              <AccountsPanel id="accounts-panel" onAddStart={closeSheet} />
+              <AccountsPanel
+                id="accounts-panel"
+                onAddStart={closeSheet}
+                onHide={isDesktop ? hide : undefined}
+                hideControls={SIDE_PANEL_ID}
+                collapsed={!open}
+              />
             ),
             label: panelText.accounts,
             hideable: true,
             sheetOpen,
             setSheetOpen,
           },
-    [open, setOpen, override, sheetOpen, closeSheet],
+    [open, setOpen, override, sheetOpen, closeSheet, isDesktop, hide],
   );
 
   return (

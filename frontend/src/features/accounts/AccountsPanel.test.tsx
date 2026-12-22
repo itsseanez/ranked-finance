@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountsPanel } from "@/features/accounts/AccountsPanel";
@@ -75,6 +76,7 @@ function renderPanel(
   open = vi.fn(),
   openAsset = vi.fn(),
   sparklines: Sparklines | number = noLines,
+  props: Partial<ComponentProps<typeof AccountsPanel>> = {},
 ) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     if (String(input).includes("/sparklines"))
@@ -93,7 +95,10 @@ function renderPanel(
         <AddAssetContext.Provider value={openAsset}>
           <MemoryRouter initialEntries={[path]}>
             <Routes>
-              <Route path="*" element={<AccountsPanel id="panel" />} />
+              <Route
+                path="*"
+                element={<AccountsPanel id="panel" {...props} />}
+              />
             </Routes>
           </MemoryRouter>
         </AddAssetContext.Provider>
@@ -205,54 +210,122 @@ describe("AccountsPanel", () => {
     ).toBeNull();
   });
 
-  it("addAssetOffersThreeKinds", async () => {
-    const user = userEvent.setup();
-    const { open, openAsset } = renderPanel();
-    await screen.findByRole("button", { name: /Cash/ });
-    await user.click(screen.getByRole("button", { name: "Add asset" }));
-    expect(
-      screen.getByRole("menuitem", { name: "Cash account" }),
-    ).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Investment" })).toBeVisible();
-    expect(
-      screen.getByRole("menuitem", { name: "Home, car, or other" }),
-    ).toBeVisible();
-
-    await user.click(screen.getByRole("menuitem", { name: "Investment" }));
-    expect(open).toHaveBeenCalledWith("investment");
-
-    await user.click(screen.getByRole("button", { name: "Add asset" }));
-    await user.click(screen.getByRole("menuitem", { name: "Cash account" }));
-    expect(open).toHaveBeenLastCalledWith("cash");
-
-    await user.click(screen.getByRole("button", { name: "Add asset" }));
-    await user.click(
-      screen.getByRole("menuitem", { name: "Home, car, or other" }),
-    );
-    expect(openAsset).toHaveBeenCalledTimes(1);
-  });
-
-  it("addDebtOpensDebt", async () => {
+  it("newButtonLabelFollowsTheTab", async () => {
     const user = userEvent.setup();
     const { open } = renderPanel();
     await screen.findByRole("button", { name: /Cash/ });
-    await user.click(screen.getByRole("button", { name: "Add debt" }));
-    expect(open).toHaveBeenCalledWith("debt");
+    expect(screen.getByRole("button", { name: "New account" })).toBeVisible();
+    await user.click(screen.getByRole("radio", { name: "Assets" }));
+    expect(screen.getByRole("button", { name: "New asset" })).toBeVisible();
+    await user.click(screen.getByRole("radio", { name: "Debts" }));
+    await user.click(screen.getByRole("button", { name: "New debt" }));
+    expect(open).toHaveBeenCalledWith(undefined, { chooseType: "debt" });
+    expect(screen.queryByRole("button", { name: "Add asset" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add debt" })).toBeNull();
   });
 
-  it("emptyStateOffersBothAdds", async () => {
+  it("expandAllOpensEveryGroupThenCollapseAllClosesThem", async () => {
+    const user = userEvent.setup();
+    const first = renderPanel();
+    await user.click(await screen.findByRole("button", { name: /Cash/ }));
+    const headers = () =>
+      ["Cash", "Investments", "Credit cards", "Loans", "Property"].map((name) =>
+        screen.getByRole("button", { name: new RegExp(name) }),
+      );
+
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
+    for (const header of headers())
+      expect(header).toHaveAttribute("aria-expanded", "true");
+
+    await user.click(screen.getByRole("button", { name: "Collapse all" }));
+    for (const header of headers())
+      expect(header).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Expand all" })).toBeVisible();
+    first.unmount();
+
+    renderPanel();
+    await screen.findByRole("button", { name: /Cash/ });
+    for (const header of headers())
+      expect(header).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("expandAllHiddenWithNoGroups", async () => {
     renderPanel({ ...data, groups: [] });
     expect(await screen.findByText("No accounts yet")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add asset" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add debt" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /Expand all|Collapse all/ }),
+    ).toBeNull();
   });
 
-  it("emptyStateOffersBothAddsWhateverTheSavedTab", async () => {
+  it("eachOpenGroupEndsWithItsAddButton", async () => {
+    const user = userEvent.setup();
+    const { open, openAsset } = renderPanel();
+    await screen.findByRole("button", { name: /Cash/ });
+
+    await user.click(screen.getByRole("button", { name: "New cash account" }));
+    expect(open).toHaveBeenLastCalledWith("cash");
+    await user.click(screen.getByRole("button", { name: "New investment" }));
+    expect(open).toHaveBeenLastCalledWith("investment");
+    await user.click(screen.getByRole("button", { name: "New credit card" }));
+    expect(open).toHaveBeenLastCalledWith("debt", { liability: "card" });
+    await user.click(screen.getByRole("button", { name: "New loan" }));
+    expect(open).toHaveBeenLastCalledWith("debt", { liability: "loan" });
+    await user.click(screen.getByRole("button", { name: "New property" }));
+    expect(openAsset).toHaveBeenCalledWith({ tab: "home" });
+
+    await user.click(screen.getByRole("button", { name: /Cash/ }));
+    expect(
+      screen.queryByRole("button", { name: "New cash account" }),
+    ).toBeNull();
+  });
+
+  it("addButtonsCloseThePhoneSheetFirst", async () => {
+    const user = userEvent.setup();
+    const calls: string[] = [];
+    const onAddStart = vi.fn(() => calls.push("start"));
+    const open = vi.fn(() => calls.push("open"));
+    const openAsset = vi.fn(() => calls.push("asset"));
+    renderPanel(data, "/", open, openAsset, noLines, { onAddStart });
+    await screen.findByRole("button", { name: /Cash/ });
+
+    await user.click(screen.getByRole("button", { name: "New account" }));
+    await user.click(screen.getByRole("button", { name: "New cash account" }));
+    await user.click(screen.getByRole("button", { name: "New property" }));
+    expect(calls).toEqual(["start", "open", "start", "open", "start", "asset"]);
+  });
+
+  it("hideArrowShowsOnlyWhenTheShellAsksForIt", async () => {
+    const user = userEvent.setup();
+    const onHide = vi.fn();
+    const first = renderPanel();
+    await screen.findByRole("button", { name: /Cash/ });
+    expect(screen.queryByRole("button", { name: "Hide accounts" })).toBeNull();
+    first.unmount();
+
+    renderPanel(data, "/", vi.fn(), vi.fn(), noLines, {
+      onHide,
+      hideControls: "side-panel",
+    });
+    const hide = await screen.findByRole("button", { name: "Hide accounts" });
+    expect(hide).toHaveAttribute("aria-expanded", "true");
+    expect(hide).toHaveAttribute("aria-controls", "side-panel");
+    await user.click(hide);
+    expect(onHide).toHaveBeenCalledTimes(1);
+  });
+
+  it("emptyStateOffersNewAccount", async () => {
+    const user = userEvent.setup();
+    const { open } = renderPanel({ ...data, groups: [] });
+    expect(await screen.findByText("No accounts yet")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "New account" }));
+    expect(open).toHaveBeenCalledWith(undefined, { chooseType: "all" });
+  });
+
+  it("emptyStateOffersNewAccountWhateverTheSavedTab", async () => {
     localStorage.setItem("accounts-panel-tab", "debts");
     renderPanel({ ...data, groups: [] });
     expect(await screen.findByText("No accounts yet")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add asset" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add debt" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "New account" })).toBeVisible();
   });
 
   it("storageThrowingFallsBackToDefaults", async () => {

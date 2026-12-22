@@ -33,6 +33,18 @@ describe("panel state", () => {
     expect(again.result.current[0].has("cash")).toBe(false);
   });
 
+  it("setAllOpensOrClosesEveryGivenGroupAndIsRemembered", () => {
+    const first = renderHook(() => useClosedGroups());
+    act(() => first.result.current[1]("cash"));
+    act(() => first.result.current[2](["cash", "loans"], false));
+    expect([...first.result.current[0]]).toEqual([]);
+    act(() => first.result.current[2](["cash", "loans"], true));
+    expect([...first.result.current[0]].sort()).toEqual(["cash", "loans"]);
+    first.unmount();
+    const again = renderHook(() => useClosedGroups());
+    expect([...again.result.current[0]].sort()).toEqual(["cash", "loans"]);
+  });
+
   it("storageThrowingFallsBackToDefaults", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("blocked");

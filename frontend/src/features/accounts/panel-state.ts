@@ -49,8 +49,15 @@ export function usePanelTab() {
   return [tab, setTab] as const;
 }
 
-/** The group keys the user collapsed, remembered in the browser; every group starts open. */
-export function useClosedGroups() {
+/**
+ * The group keys the user collapsed, remembered in the browser; every group starts open. Returns
+ * the set, a toggle for one group, and `setAll` to open or close several at once (Expand all).
+ */
+export function useClosedGroups(): [
+  Set<string>,
+  (key: string) => void,
+  (keys: string[], closed: boolean) => void,
+] {
   const [closed, setClosed] = useState<Set<string>>(readClosed);
   const toggle = useCallback((key: string) => {
     setClosed((now) => {
@@ -61,5 +68,16 @@ export function useClosedGroups() {
       return next;
     });
   }, []);
-  return [closed, toggle] as const;
+  const setAll = useCallback((keys: string[], close: boolean) => {
+    setClosed((now) => {
+      const next = new Set(now);
+      for (const key of keys) {
+        if (close) next.add(key);
+        else next.delete(key);
+      }
+      write(GROUPS_KEY, JSON.stringify([...next]));
+      return next;
+    });
+  }, []);
+  return [closed, toggle, setAll];
 }
