@@ -134,13 +134,8 @@ body {
     --color-debt: #b91c1c;
     --color-warn: #a16207;
   }
-  .recharts-wrapper,
-  .recharts-surface {
-    max-width: 100%;
-  }
-  .recharts-surface {
-    height: auto;
-  }
+  /* No size rules for the charts here: Recharts refits them to the page width itself, and
+     `height: auto` on its SVG made every chart print blank (Dec 22, 2026). */
 }
 
 /*
