@@ -220,6 +220,7 @@ describe("app shell", () => {
       expect(screen.getAllByRole("dialog")).toHaveLength(1);
       await user.keyboard("{Escape}");
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Accounts" })).toHaveFocus();
     }
   });
 
