@@ -3,13 +3,34 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Account } from "@/features/accounts/api";
 import { AccountDetailPage } from "@/features/accounts/AccountDetailPage";
 
-function renderAt(entries: string[]) {
-  // The account never loads: Back is on the loading screen too, and that's all these tests need.
+const baseAccount: Account = {
+  id: "a1",
+  source: "manual",
+  name: "Roth IRA",
+  kind: "retirement",
+  currency: "USD",
+  balance: "8950.00",
+  balanceAsOf: "2026-11-28",
+  updateReminder: "monthly",
+  hidden: false,
+  needsUpdate: false,
+  canDelete: true,
+};
+
+function renderAt(entries: string[], account?: Partial<Account>) {
+  // Without an account, nothing loads: Back is on the loading screen too, and that's all most
+  // tests need. With one, its own request answers and the rest return empty.
   vi.stubGlobal(
     "fetch",
-    vi.fn(() => new Promise(() => {})),
+    vi.fn((input: string) => {
+      if (!account) return new Promise(() => {});
+      if (String(input).endsWith("/api/v1/accounts/a1"))
+        return Promise.resolve(Response.json({ ...baseAccount, ...account }));
+      return Promise.resolve(Response.json({}));
+    }),
   );
   const router = createMemoryRouter(
     [
@@ -46,5 +67,49 @@ describe("AccountDetailPage", () => {
     await userEvent.click(screen.getByRole("link", { name: "Back" }));
 
     expect(await screen.findByText("Home page")).toBeInTheDocument();
+  });
+
+  it("detailHasTheAccountMenu", async () => {
+    renderAt(["/accounts/a1"], {});
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+
+    expect(
+      await screen.findByRole("menuitem", { name: "Rename" }),
+    ).toBeInTheDocument();
+  });
+
+  it("manualAccountShowsTheBalanceField", async () => {
+    renderAt(["/accounts/a1"], {});
+
+    expect(await screen.findByLabelText(/Balance today/)).toBeInTheDocument();
+  });
+
+  it("duplicateQuestionIsOnDetail", async () => {
+    renderAt(["/accounts/a1"], {
+      source: "provider",
+      possibleDuplicate: { id: "m1", name: "Old Roth" },
+    });
+
+    expect(
+      await screen.findByText("Is this the same as Old Roth?"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Yes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No" })).toBeInTheDocument();
+  });
+
+  it("noAccountSettingsLink", async () => {
+    renderAt(["/accounts/a1"], {});
+    await screen.findByRole("button", { name: "More actions for Roth IRA" });
+
+    expect(
+      screen
+        .queryAllByRole("link")
+        .filter((l) =>
+          l.getAttribute("href")?.startsWith("/accounts?account="),
+        ),
+    ).toHaveLength(0);
   });
 });

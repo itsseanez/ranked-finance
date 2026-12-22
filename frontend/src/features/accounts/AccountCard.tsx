@@ -1,24 +1,17 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
-import { Eye, EyeOff, TriangleAlert } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { EyeOff, TriangleAlert } from "lucide-react";
+import { useEffect, useId, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
-import { FormError } from "@/components/Field";
 import { KindSelect } from "@/components/KindSelect";
 import { badge, cardFrame, smallButton } from "@/components/styles";
-import { AccountMenu, type MenuAction } from "@/features/accounts/AccountMenu";
+import { AccountActions } from "@/features/accounts/AccountActions";
 import {
   useReopenAccount,
-  useSameAs,
   useUpdateAccount,
   type Account,
   type AccountGroup,
 } from "@/features/accounts/api";
-import { CloseAccountDialog } from "@/features/accounts/CloseAccountDialog";
-import { DeleteAccountDialog } from "@/features/accounts/DeleteAccountDialog";
-import { EditAccountDialog } from "@/features/accounts/EditAccountDialog";
-import { ManualBalanceForm } from "@/features/accounts/ManualBalanceForm";
 import { text } from "@/features/accounts/text";
-import { messageFor } from "@/lib/errors";
 import { formatDate, formatMoney } from "@/lib/money";
 import { relativeDay } from "@/lib/relative-date";
 
@@ -35,25 +28,6 @@ function updatedLine(account: Account): string {
 const isDimmed = (account: Account) =>
   account.hidden === true || account.closedOn != null;
 
-function menuActions(account: Account): MenuAction[] {
-  const actions: MenuAction[] =
-    account.closedOn != null
-      ? ["reopen"] // A closed account can't be changed until it's reopened.
-      : [
-          "rename",
-          "editDetails",
-          account.hidden ? "unhide" : "hide",
-          "markClosed",
-        ];
-  // A linked account is hidden or disconnected instead: deleting it would only bring it back at
-  // the next sync without its history.
-  if (account.canDelete && account.source !== "provider")
-    actions.push("delete");
-  return actions;
-}
-
-type Dialog = "rename" | "editDetails" | "apr" | "markClosed" | "delete" | null;
-
 /** The kind select inside a warning pill, for a kind the bank's data didn't settle. */
 const confirmTypeSelect =
   "h-8 rounded-full border border-warn bg-card px-3 text-xs font-medium text-warn focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -67,18 +41,13 @@ function AccountRow({
   label: string;
   showUpdatedLine: boolean;
 }) {
-  const [dialog, setDialog] = useState<Dialog>(null);
   const reopenHintId = useId();
-  const questionId = useId();
   const update = useUpdateAccount();
   const reopen = useReopenAccount();
-  const sameAs = useSameAs();
   const name = account.name ?? "";
   const closed = account.closedOn != null;
   const hidden = account.hidden === true;
   const editable = account.source === "manual" && !closed;
-  const duplicate = closed ? undefined : account.possibleDuplicate;
-  const error = update.error ?? reopen.error ?? sameAs.error;
   // Account detail's "Account settings" links here with ?account=<id>: focus that account's row,
   // which also scrolls it into view, and flash it once (animate-row-flash) so you can see where you
   // landed.
@@ -88,19 +57,6 @@ function AccountRow({
   useEffect(() => {
     if (targeted) nameLink.current?.focus();
   }, [targeted]);
-
-  const answerSame = (manualAccountId: string | null) =>
-    account.id && sameAs.mutate({ id: account.id, manualAccountId });
-
-  const setHidden = (value: boolean) =>
-    account.id && update.mutate({ id: account.id, changes: { hidden: value } });
-
-  const onSelect = (action: MenuAction) => {
-    if (!account.id) return;
-    if (action === "hide" || action === "unhide") setHidden(action === "hide");
-    else if (action === "reopen") reopen.mutate(account.id);
-    else setDialog(action);
-  };
 
   const balance = account.balance
     ? formatMoney(account.balance, account.currency ?? "USD", {
@@ -155,17 +111,6 @@ function AccountRow({
               }
             />
           )}
-          {account.needsApr && !closed && (
-            <button
-              type="button"
-              aria-label={text.card.enterAprFor(name)}
-              onClick={() => setDialog("apr")}
-              className={`${badge} border-warn bg-card text-warn hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
-            >
-              <TriangleAlert className="size-3" aria-hidden />
-              {text.card.enterApr}
-            </button>
-          )}
           {account.needsUpdate && !closed && !hidden && (
             <span className={`${badge} border-warn bg-card text-warn`}>
               <TriangleAlert className="size-3" aria-hidden />
@@ -175,31 +120,6 @@ function AccountRow({
         </div>
         {showUpdatedLine && (
           <p className="text-[13px] text-ink/70">{updatedLine(account)}</p>
-        )}
-        {duplicate && (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span id={questionId} className="text-[13px] font-medium text-warn">
-              {text.card.sameQuestion(duplicate.name ?? "")}
-            </span>
-            <button
-              type="button"
-              className={smallButton}
-              disabled={sameAs.isPending}
-              aria-describedby={questionId}
-              onClick={() => answerSame(duplicate.id ?? null)}
-            >
-              {text.card.yes}
-            </button>
-            <button
-              type="button"
-              className={smallButton}
-              disabled={sameAs.isPending}
-              aria-describedby={questionId}
-              onClick={() => answerSame(null)}
-            >
-              {text.card.no}
-            </button>
-          </div>
         )}
         {account.closedByProvider && closed && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -228,58 +148,7 @@ function AccountRow({
       >
         {balance}
       </span>
-      {editable && (
-        <div className="order-last basis-full min-[900px]:order-none min-[900px]:basis-auto">
-          <ManualBalanceForm account={account} />
-        </div>
-      )}
-      <div className="flex items-center gap-2">
-        {hidden && !closed && (
-          <button
-            type="button"
-            aria-label={text.card.unhideAccount(name)}
-            onClick={() => setHidden(false)}
-            className="grid size-11 place-items-center rounded-xl border border-line bg-card text-ink/70 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <Eye className="size-4" aria-hidden />
-          </button>
-        )}
-        <AccountMenu
-          accountName={name}
-          actions={menuActions(account)}
-          onSelect={onSelect}
-        />
-      </div>
-      {error && (
-        <div className="basis-full">
-          <FormError message={messageFor(error)} />
-        </div>
-      )}
-
-      {(dialog === "rename" ||
-        dialog === "editDetails" ||
-        dialog === "apr") && (
-        <EditAccountDialog
-          account={account}
-          mode={
-            dialog === "rename"
-              ? "rename"
-              : dialog === "apr"
-                ? "apr"
-                : "details"
-          }
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog === "markClosed" && (
-        <CloseAccountDialog account={account} onClose={() => setDialog(null)} />
-      )}
-      {dialog === "delete" && (
-        <DeleteAccountDialog
-          account={account}
-          onClose={() => setDialog(null)}
-        />
-      )}
+      <AccountActions account={account} />
     </li>
   );
 }

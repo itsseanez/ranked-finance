@@ -1,5 +1,5 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
-import { ChevronLeft, Search, Settings } from "lucide-react";
+import { ChevronLeft, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { FormError } from "@/components/Field";
@@ -10,6 +10,7 @@ import {
   useRevalue,
   type Account,
 } from "@/features/accounts/api";
+import { AccountActions } from "@/features/accounts/AccountActions";
 import { text } from "@/features/accounts/text";
 import { TransactionList } from "@/features/accounts/TransactionList";
 import type { components } from "@/lib/api-schema";
@@ -288,10 +289,7 @@ export function AccountDetailPage() {
             </div>
           </div>
         </div>
-        <Link to={`/accounts?account=${id}`} className={secondaryButton}>
-          <Settings className="mr-2 size-4" aria-hidden />
-          {t.settings}
-        </Link>
+        <AccountActions account={data} />
       </header>
 
       <div className="grid gap-6 min-[1100px]:grid-cols-[minmax(0,1fr)_436px] min-[1100px]:items-start">

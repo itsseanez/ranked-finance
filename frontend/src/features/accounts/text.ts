@@ -127,7 +127,6 @@ export const text = {
     },
     emergencyFund: "Emergency fund",
     updated: (relative: string) => `Updated ${relative}`,
-    settings: "Account settings",
     balance: "Balance",
     // Same group names as Home's cards.
     groups: {
