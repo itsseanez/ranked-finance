@@ -110,8 +110,12 @@ export function AccountsPanel({
   const currentId = useMatch("/accounts/:id")?.params.id;
   const netWorth = useNetWorth();
 
-  const showAssets = tab !== "debts";
-  const showDebts = tab !== "assets";
+  // With no accounts at all, both add buttons show, whatever tab was saved.
+  const isEmpty =
+    netWorth.isSuccess &&
+    (netWorth.data.groups ?? []).every((g) => !isVisible(g));
+  const showAssets = tab !== "debts" || isEmpty;
+  const showDebts = tab !== "assets" || isEmpty;
   const adds = (
     <div className="flex flex-wrap gap-2">
       {showAssets && (
@@ -164,21 +168,20 @@ export function AccountsPanel({
     const groups = all.filter(
       (group) => inTab(tab, group.key ?? "") && isVisible(group),
     );
-    body =
-      all.filter(isVisible).length === 0 ? (
-        <p className="px-4 text-sm text-ink/70">{text.panel.empty}</p>
-      ) : (
-        groups.map((group) => (
-          <PanelGroup
-            key={group.key}
-            group={group}
-            currency={currency}
-            closed={closed.has(group.key ?? "")}
-            onToggle={() => toggle(group.key ?? "")}
-            currentId={currentId}
-          />
-        ))
-      );
+    body = isEmpty ? (
+      <p className="px-4 text-sm text-ink/70">{text.panel.empty}</p>
+    ) : (
+      groups.map((group) => (
+        <PanelGroup
+          key={group.key}
+          group={group}
+          currency={currency}
+          closed={closed.has(group.key ?? "")}
+          onToggle={() => toggle(group.key ?? "")}
+          currentId={currentId}
+        />
+      ))
+    );
   }
 
   return (

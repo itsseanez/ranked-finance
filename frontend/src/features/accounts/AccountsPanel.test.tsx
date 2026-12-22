@@ -232,6 +232,14 @@ describe("AccountsPanel", () => {
     expect(screen.getByRole("button", { name: "Add debt" })).toBeVisible();
   });
 
+  it("emptyStateOffersBothAddsWhateverTheSavedTab", async () => {
+    localStorage.setItem("accounts-panel-tab", "debts");
+    renderPanel({ ...data, groups: [] });
+    expect(await screen.findByText("No accounts yet")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add asset" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add debt" })).toBeVisible();
+  });
+
   it("storageThrowingFallsBackToDefaults", async () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("blocked");
