@@ -7,7 +7,7 @@ import {
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
 import { accountsQueryKey, reportsQueryKey } from "@/lib/query-keys";
-import { toSearch, type ReportParams } from "@/features/reports/url-state";
+import { toApiSearch, type ReportParams } from "@/features/reports/url-state";
 
 export type Report = components["schemas"]["ReportResponse"];
 export type RankLine = components["schemas"]["RankLineView"];
@@ -41,9 +41,9 @@ const withQuery = (path: string, search: URLSearchParams) => {
   return query ? `${path}?${query}` : path;
 };
 
-/** The whole report for one range and filter. The last report stays on screen while the next loads. */
+/** The whole report for one period and filter. The last report stays on screen while the next loads. */
 export function useReport(params: ReportParams) {
-  const search = toSearch(params);
+  const search = toApiSearch(params);
   return useQuery({
     queryKey: [...reportsQueryKey, "report", search.toString()],
     queryFn: () => apiFetch<Report>(withQuery(BASE, search)),
@@ -58,7 +58,7 @@ export function useReportTransactions(
   params: ReportParams,
   target: DrillTarget,
 ) {
-  const search = toSearch(params);
+  const search = toApiSearch(params);
   if (target.groupKey) search.set("groupKey", target.groupKey);
   if (target.month) search.set("month", target.month);
   if (target.flow) search.set("flow", target.flow);
@@ -118,10 +118,10 @@ export function useAccountOptions() {
   });
 }
 
-/** The CSV download for one section, with the page's range and filters. */
+/** The CSV download for one section, with the page's period and filters. */
 export function reportCsvUrl(
   section: ReportSection,
   params: ReportParams,
 ): string {
-  return withQuery(`${BASE}/${section}.csv`, toSearch(params));
+  return withQuery(`${BASE}/${section}.csv`, toApiSearch(params));
 }

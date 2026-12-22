@@ -201,6 +201,7 @@ public class ReportService {
                 range.key(),
                 range.from(),
                 range.to(),
+                today,
                 currency,
                 rank,
                 ReportResponse.CashFlowView.of(cashFlow),

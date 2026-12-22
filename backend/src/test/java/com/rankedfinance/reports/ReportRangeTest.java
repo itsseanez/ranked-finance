@@ -53,6 +53,65 @@ class ReportRangeTest {
     }
 
     @Test
+    void aMonthIsTheWholeCalendarMonth() {
+        ReportRange past = ReportRange.parse("month:2026-02", TODAY);
+        assertThat(past.from()).isEqualTo(LocalDate.of(2026, 2, 1));
+        assertThat(past.to()).isEqualTo(LocalDate.of(2026, 2, 28));
+
+        // The current month ends today, like this_month.
+        ReportRange current = ReportRange.parse("month:2026-12", TODAY);
+        assertThat(current.from()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(current.to()).isEqualTo(TODAY);
+    }
+
+    @Test
+    void aQuarterIsTheWholeCalendarQuarter() {
+        ReportRange q1 = ReportRange.parse("quarter:2026-Q1", TODAY);
+        assertThat(q1.from()).isEqualTo(LocalDate.of(2026, 1, 1));
+        assertThat(q1.to()).isEqualTo(LocalDate.of(2026, 3, 31));
+
+        ReportRange q3 = ReportRange.parse("quarter:2025-Q3", TODAY);
+        assertThat(q3.from()).isEqualTo(LocalDate.of(2025, 7, 1));
+        assertThat(q3.to()).isEqualTo(LocalDate.of(2025, 9, 30));
+
+        ReportRange current = ReportRange.parse("quarter:2026-Q4", TODAY);
+        assertThat(current.from()).isEqualTo(LocalDate.of(2026, 10, 1));
+        assertThat(current.to()).isEqualTo(TODAY);
+
+        ReportRange thisQuarter = ReportRange.parse("this_quarter", TODAY);
+        assertThat(thisQuarter.from()).isEqualTo(LocalDate.of(2026, 10, 1));
+        assertThat(thisQuarter.to()).isEqualTo(TODAY);
+    }
+
+    @Test
+    void futureEarlyAndMalformedPeriodsAreRejected() {
+        for (String bad :
+                new String[] {
+                    "month:2027-01",
+                    "month:1899-12",
+                    "month:2026-13",
+                    "month:2026-1",
+                    "month:",
+                    "quarter:2027-Q1",
+                    "quarter:1899-Q4",
+                    "quarter:2026-Q5",
+                    "quarter:2026-Q0",
+                    "quarter:2026-4",
+                    "quarter:+1000000000-Q1"
+                }) {
+            assertThatThrownBy(() -> ReportRange.parse(bad, TODAY))
+                    .as(bad)
+                    .isInstanceOfSatisfying(
+                            ApiException.class,
+                            e -> assertThat(e.fieldErrors().get(0).field()).isEqualTo("range"));
+        }
+        assertThat(ReportRange.parse("month:1900-01", TODAY).from())
+                .isEqualTo(LocalDate.of(1900, 1, 1));
+        assertThat(ReportRange.parse("quarter:1900-Q1", TODAY).from())
+                .isEqualTo(LocalDate.of(1900, 1, 1));
+    }
+
+    @Test
     void customValidates() {
         ReportRange ok = ReportRange.parse("custom:2026-03-01..2026-03-05", TODAY);
         assertThat(ok.from()).isEqualTo(LocalDate.of(2026, 3, 1));

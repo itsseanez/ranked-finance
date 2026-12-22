@@ -1,18 +1,22 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router";
+import {
+  AT_PATTERN,
+  CURRENT_MONTH,
+  PERIOD_UNITS,
+  rangeOf,
+  type Period,
+} from "@/features/reports/period";
 
-/** The report's range and filters, kept in the URL so a view can be bookmarked and reloaded. */
+/** The report's period and filters, kept in the URL so a view can be bookmarked and reloaded. */
 export type ReportParams = {
-  range: string;
+  period: Period;
   accountIds: string[];
   categoryKeys: string[];
   merchantKeys: string[];
 };
 
-/** The backend's default; left out of the URL so a plain /reports means Last 12 months. */
-export const DEFAULT_RANGE = "last_12_months";
-
-/** The URL keys, the same names the report API takes. Each list key repeats. */
+/** The URL keys for the filters, the same names the report API takes. Each list key repeats. */
 const LIST_KEYS = {
   accountIds: "accountId",
   categoryKeys: "categoryKey",
@@ -24,27 +28,94 @@ const values = (search: URLSearchParams, key: string) => [
   ...new Set(search.getAll(key).filter((v) => v.trim() !== "")),
 ];
 
-/** Reads range and filters; any other parameter is ignored. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const custom = (from: string, to: string): Period | null =>
+  ISO_DATE.test(from) && ISO_DATE.test(to)
+    ? { kind: "custom", from, to }
+    : null;
+
+/** A link from before the period stepper (`range=...`), on the closest period. */
+function fromOldRange(range: string): Period | null {
+  if (range === "this_month") return CURRENT_MONTH;
+  if (range === "ytd") return { kind: "period", unit: "year", at: null };
+  if (range === "last_month" || range === "last_12_months")
+    return { kind: "legacy", range };
+  if (range.startsWith("year:")) {
+    const at = range.slice(5);
+    return AT_PATTERN.year.test(at)
+      ? { kind: "period", unit: "year", at }
+      : null;
+  }
+  if (range.startsWith("custom:")) {
+    const [from = "", to = ""] = range.slice(7).split("..");
+    return custom(from, to);
+  }
+  return null;
+}
+
+/**
+ * The period from `?period=month&at=2026-12`, `?from=...&to=...` (custom), or an old `?range=`.
+ * Anything it can't read is the current month; a bad `at` keeps its unit and means the current one.
+ */
+function parsePeriod(search: URLSearchParams): Period {
+  const from = search.get("from");
+  const to = search.get("to");
+  if (from !== null || to !== null)
+    return custom(from ?? "", to ?? "") ?? CURRENT_MONTH;
+  const unit = PERIOD_UNITS.find((u) => u === search.get("period"));
+  if (unit) {
+    const at = search.get("at");
+    return {
+      kind: "period",
+      unit,
+      at: at !== null && AT_PATTERN[unit].test(at) ? at : null,
+    };
+  }
+  if (search.has("period")) return CURRENT_MONTH;
+  const range = search.get("range")?.trim();
+  return (range && fromOldRange(range)) || CURRENT_MONTH;
+}
+
+/** Reads the period and filters; any other parameter is ignored. */
 export function parseReportParams(search: URLSearchParams): ReportParams {
   return {
-    range: search.get("range")?.trim() || DEFAULT_RANGE,
+    period: parsePeriod(search),
     accountIds: values(search, LIST_KEYS.accountIds),
     categoryKeys: values(search, LIST_KEYS.categoryKeys),
     merchantKeys: values(search, LIST_KEYS.merchantKeys),
   };
 }
 
-/** The query string for both the page URL and the report API. */
-export function toSearch(params: ReportParams): URLSearchParams {
-  const search = new URLSearchParams();
-  if (params.range && params.range !== DEFAULT_RANGE) {
-    search.set("range", params.range);
-  }
+function appendFilters(search: URLSearchParams, params: ReportParams) {
   for (const [field, key] of Object.entries(LIST_KEYS)) {
     for (const value of params[field as keyof typeof LIST_KEYS]) {
       if (value.trim() !== "") search.append(key, value);
     }
   }
+}
+
+/** The page's query string. The current month, the default, is left out. */
+export function toSearch(params: ReportParams): URLSearchParams {
+  const search = new URLSearchParams();
+  const { period } = params;
+  if (period.kind === "custom") {
+    search.set("from", period.from);
+    search.set("to", period.to);
+  } else if (period.kind === "legacy") {
+    search.set("range", period.range);
+  } else if (period.unit !== "month" || period.at !== null) {
+    search.set("period", period.unit);
+    if (period.at !== null) search.set("at", period.at);
+  }
+  appendFilters(search, params);
+  return search;
+}
+
+/** The report API's query string: the period as one `range` value, then the filters. */
+export function toApiSearch(params: ReportParams): URLSearchParams {
+  const search = new URLSearchParams({ range: rangeOf(params.period) });
+  appendFilters(search, params);
   return search;
 }
 
@@ -81,7 +152,7 @@ export function withSpendingView(
   return next;
 }
 
-/** The Spending view from the URL, and a setter that keeps the range and filters. */
+/** The Spending view from the URL, and a setter that keeps the period and filters. */
 export function useSpendingView() {
   const [search, setSearch] = useSearchParams();
   const view = parseSpendingView(search);
@@ -102,7 +173,7 @@ export function useReportParams() {
     [key],
   );
   const setParams = useCallback(
-    // The Spending view rides along, so changing the range keeps it.
+    // The Spending view rides along, so changing the period keeps it.
     (next: ReportParams) =>
       setSearch(
         (now) => withSpendingView(toSearch(next), parseSpendingView(now)),

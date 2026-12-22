@@ -1,6 +1,7 @@
 package com.rankedfinance.reports;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
@@ -12,13 +13,16 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -189,6 +193,38 @@ class ReportServiceTest {
 
         assertThat(range.from()).isEqualTo(LocalDate.of(2026, 11, 1));
         assertThat(range.to()).isEqualTo(LocalDate.of(2026, 11, 30));
+    }
+
+    @Test
+    void lateOnNewYearsEveInVancouverIsStillDecemberAndQ4() {
+        users.updateTimeZone(ownerId, "America/Vancouver");
+        // Built from the local time, not a UTC instant: the zone's offset rules can change (the
+        // JDK's time zone data decides it), but 23:30 on Dec 31 in Vancouver is already Jan 1 in
+        // UTC.
+        Instant lateNewYearsEve =
+                ZonedDateTime.of(2026, 12, 31, 23, 30, 0, 0, ZoneId.of("America/Vancouver"))
+                        .toInstant();
+        assertThat(LocalDate.ofInstant(lateNewYearsEve, ZoneOffset.UTC))
+                .isEqualTo(LocalDate.of(2027, 1, 1));
+        Clock newYearUtc = Clock.fixed(lateNewYearsEve, ZoneOffset.UTC);
+        ReportService atThatMoment =
+                new ReportService(null, null, null, null, null, null, users, newYearUtc);
+
+        assertThat(atThatMoment.today(ownerId)).isEqualTo(LocalDate.of(2026, 12, 31));
+
+        ReportRange month = atThatMoment.range(ownerId, "this_month");
+        assertThat(month.from()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(month.to()).isEqualTo(LocalDate.of(2026, 12, 31));
+
+        ReportRange quarter = atThatMoment.range(ownerId, "this_quarter");
+        assertThat(quarter.from()).isEqualTo(LocalDate.of(2026, 10, 1));
+        assertThat(quarter.to()).isEqualTo(LocalDate.of(2026, 12, 31));
+
+        // January is still the future there.
+        assertThatThrownBy(() -> atThatMoment.range(ownerId, "month:2027-01"))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> atThatMoment.range(ownerId, "quarter:2027-Q1"))
+                .isInstanceOf(ApiException.class);
     }
 
     @Test

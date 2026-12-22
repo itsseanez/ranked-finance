@@ -11,12 +11,15 @@ import java.util.TreeMap;
 
 /**
  * The whole Reports page for one range and filter. Money is a decimal string (ADR 0017); percents
- * are whole numbers. Net worth ignores the filter: it always covers every counted account.
+ * are whole numbers. Net worth ignores the filter: it always covers every counted account. {@code
+ * today} is the owner's date in their time zone, so the page knows which period is the current one
+ * without reading the browser's clock.
  */
 public record ReportResponse(
         String range,
         LocalDate from,
         LocalDate to,
+        LocalDate today,
         String currency,
         RankLineView rank,
         CashFlowView cashFlow,

@@ -22,16 +22,28 @@ export const text = {
     dropped: (name: string | null, date: string) =>
       name ? `Dropped to ${name} on ${date}` : `Dropped below Iron on ${date}`,
   },
-  range: {
-    label: "Date range",
-    presets: {
-      this_month: "This month",
-      last_month: "Last month",
-      ytd: "Year to date",
-      last_12_months: "Last 12 months",
-    } as Record<string, string>,
-    years: "Calendar year",
-    custom: "Custom dates",
+  period: {
+    units: "Period",
+    month: "Month",
+    quarter: "Quarter",
+    year: "Year",
+    previous: {
+      month: "Previous month",
+      quarter: "Previous quarter",
+      year: "Previous year",
+    },
+    next: {
+      month: "Next month",
+      quarter: "Next quarter",
+      year: "Next year",
+    },
+    /** "Q4 2026"; the year is already formatted. */
+    quarterLabel: (quarter: number, year: string) => `Q${quarter} ${year}`,
+    custom: "Custom…",
+    customDates: "Custom dates",
+    /** The custom range's chip, dates already formatted. */
+    customRange: (from: string, to: string) => `${from} – ${to}`,
+    clearCustom: "Clear custom dates",
     from: "From",
     to: "To",
   },

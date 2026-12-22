@@ -9,7 +9,7 @@ import {
 import type { ReportParams } from "@/features/reports/url-state";
 
 const params: ReportParams = {
-  range: "ytd",
+  period: { kind: "period", unit: "year", at: null },
   accountIds: ["a1"],
   categoryKeys: ["food"],
   merchantKeys: [],

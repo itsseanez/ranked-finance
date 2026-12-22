@@ -77,6 +77,17 @@ class ReportControllerTest {
     }
 
     @Test
+    void theReportCarriesTheOwnersToday() throws Exception {
+        users.updateTimeZone(ownerId, "America/Los_Angeles");
+        // FixedClock's 04:30 UTC on Nov 28 is still Nov 27 in Los Angeles.
+        mvc.perform(get("/api/v1/reports").param("range", "month:2026-10").with(owner()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.today").value("2026-11-27"))
+                .andExpect(jsonPath("$.from").value("2026-10-01"))
+                .andExpect(jsonPath("$.to").value("2026-10-31"));
+    }
+
+    @Test
     void unknownAccountIs400() throws Exception {
         mvc.perform(
                         get("/api/v1/reports")

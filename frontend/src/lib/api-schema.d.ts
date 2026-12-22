@@ -1047,6 +1047,8 @@ export interface components {
             from?: string;
             /** Format: date */
             to?: string;
+            /** Format: date */
+            today?: string;
             currency?: string;
             rank?: components["schemas"]["RankLineView"];
             cashFlow?: components["schemas"]["CashFlowView"];

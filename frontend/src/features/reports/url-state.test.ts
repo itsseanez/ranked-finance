@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
+import { CURRENT_MONTH } from "@/features/reports/period";
 import {
-  DEFAULT_RANGE,
   parseReportParams,
+  toApiSearch,
   toSearch,
   type ReportParams,
 } from "@/features/reports/url-state";
 
+const parse = (query: string) => parseReportParams(new URLSearchParams(query));
+const periodOf = (query: string) => parse(query).period;
+
 describe("report url state", () => {
   it("roundTripsEveryFilter", () => {
     const params: ReportParams = {
-      range: "custom:2026-01-05..2026-03-10",
+      period: { kind: "custom", from: "2026-01-05", to: "2026-03-10" },
       accountIds: ["a1", "a2"],
       categoryKeys: ["food", "food.groceries"],
       merchantKeys: ["costco"],
@@ -17,33 +21,106 @@ describe("report url state", () => {
 
     const search = toSearch(params);
 
+    expect(search.get("from")).toBe("2026-01-05");
+    expect(search.get("to")).toBe("2026-03-10");
     expect(search.getAll("accountId")).toEqual(["a1", "a2"]);
     expect(search.getAll("categoryKey")).toEqual(["food", "food.groceries"]);
     expect(search.getAll("merchantKey")).toEqual(["costco"]);
-    expect(parseReportParams(new URLSearchParams(search.toString()))).toEqual(
-      params,
-    );
+    expect(parse(search.toString())).toEqual(params);
   });
 
-  it("defaultRangeIsOmitted", () => {
-    const search = toSearch({
-      range: DEFAULT_RANGE,
-      accountIds: [],
+  it("roundTripsEachPeriod", () => {
+    for (const query of [
+      "period=month&at=2026-11",
+      "period=quarter&at=2026-Q4",
+      "period=year&at=2026",
+      "period=quarter",
+      "period=year",
+    ]) {
+      const params = parse(query);
+      expect(toSearch(params).toString()).toBe(query);
+    }
+  });
+
+  it("theCurrentMonthIsTheDefaultAndIsLeftOut", () => {
+    expect(periodOf("")).toEqual(CURRENT_MONTH);
+    expect(
+      toSearch({
+        period: CURRENT_MONTH,
+        accountIds: [],
+        categoryKeys: [],
+        merchantKeys: [],
+      }).toString(),
+    ).toBe("");
+  });
+
+  it("theApiGetsTheRangeKey", () => {
+    const search = toApiSearch({
+      period: { kind: "period", unit: "quarter", at: "2026-Q3" },
+      accountIds: ["a1"],
       categoryKeys: [],
       merchantKeys: [],
     });
+    expect(search.toString()).toBe("range=quarter%3A2026-Q3&accountId=a1");
+    expect(
+      toApiSearch(parse("")).get("range"),
+      "the current month is sent, not left to the server's default",
+    ).toBe("this_month");
+  });
 
-    expect(search.toString()).toBe("");
-    expect(parseReportParams(new URLSearchParams()).range).toBe(DEFAULT_RANGE);
+  it("oldLinksMapOntoTheNewPeriods", () => {
+    expect(periodOf("range=this_month")).toEqual(CURRENT_MONTH);
+    expect(periodOf("range=ytd")).toEqual({
+      kind: "period",
+      unit: "year",
+      at: null,
+    });
+    expect(periodOf("range=year:2024")).toEqual({
+      kind: "period",
+      unit: "year",
+      at: "2024",
+    });
+    expect(periodOf("range=custom:2026-01-05..2026-03-10")).toEqual({
+      kind: "custom",
+      from: "2026-01-05",
+      to: "2026-03-10",
+    });
+    // These two depend on today, which only the server knows: they're sent as they are, and the
+    // page swaps in the period the server resolved.
+    expect(periodOf("range=last_month")).toEqual({
+      kind: "legacy",
+      range: "last_month",
+    });
+    expect(periodOf("range=last_12_months")).toEqual({
+      kind: "legacy",
+      range: "last_12_months",
+    });
+  });
+
+  it("invalidValuesFallBackToTheCurrentMonth", () => {
+    for (const query of [
+      "range=foo",
+      "range=year:abc",
+      "range=custom:nonsense",
+      "period=week",
+      "period=month&at=2026-13",
+      "period=month&at=2026-Q4",
+      "from=2026-01-01",
+      "from=yesterday&to=today",
+    ]) {
+      expect(periodOf(query), query).toEqual(CURRENT_MONTH);
+    }
+    // A bad anchor keeps the unit and means its current period.
+    expect(periodOf("period=quarter&at=2026-Q9")).toEqual({
+      kind: "period",
+      unit: "quarter",
+      at: null,
+    });
   });
 
   it("unknownParamsAreIgnored", () => {
-    const parsed = parseReportParams(
-      new URLSearchParams("range=ytd&foo=bar&accountId=&accountId=a1&tab=x"),
-    );
-
-    expect(parsed).toEqual({
-      range: "ytd",
+    expect(parse("range=ytd&foo=bar&accountId=&accountId=a1&tab=x")).toEqual({
+      period: { kind: "period", unit: "year", at: null },
       accountIds: ["a1"],
       categoryKeys: [],
       merchantKeys: [],

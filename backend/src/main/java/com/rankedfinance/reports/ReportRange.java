@@ -8,6 +8,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The dates a report covers, both ends included. Built from the {@code range} query value and the
@@ -20,6 +22,12 @@ public record ReportRange(String key, LocalDate from, LocalDate to) {
     /** No report starts before this; older dates are typos, not history. */
     static final LocalDate EARLIEST = LocalDate.of(1900, 1, 1);
 
+    /** {@code month:2026-12}: a calendar month. */
+    private static final Pattern MONTH = Pattern.compile("month:(\\d{4})-(\\d{2})");
+
+    /** {@code quarter:2026-Q4}: a calendar quarter (Q1 is January to March). */
+    private static final Pattern QUARTER = Pattern.compile("quarter:(\\d{4})-Q([1-4])");
+
     private static final String BAD_RANGE =
             "Pick a start date on or before the end date, and no later than today.";
 
@@ -30,6 +38,8 @@ public record ReportRange(String key, LocalDate from, LocalDate to) {
             switch (v) {
                 case "this_month":
                     return new ReportRange(v, thisMonth.atDay(1), today);
+                case "this_quarter":
+                    return new ReportRange(v, quarterStart(today), today);
                 case "last_month":
                     YearMonth last = thisMonth.minusMonths(1);
                     return new ReportRange(v, last.atDay(1), last.atEndOfMonth());
@@ -42,6 +52,21 @@ public record ReportRange(String key, LocalDate from, LocalDate to) {
                             thisMonth.minusMonths(1).atEndOfMonth());
                 default:
                     break;
+            }
+            // A Matcher holds one match attempt; matches() asks whether the whole string fits.
+            Matcher month = MONTH.matcher(v);
+            if (month.matches()) {
+                YearMonth ym =
+                        YearMonth.of(
+                                Integer.parseInt(month.group(1)), Integer.parseInt(month.group(2)));
+                return period(v, ym.atDay(1), ym.atEndOfMonth(), today);
+            }
+            Matcher quarter = QUARTER.matcher(v);
+            if (quarter.matches()) {
+                int year = Integer.parseInt(quarter.group(1));
+                int firstMonth = (Integer.parseInt(quarter.group(2)) - 1) * 3 + 1;
+                YearMonth start = YearMonth.of(year, firstMonth);
+                return period(v, start.atDay(1), start.plusMonths(2).atEndOfMonth(), today);
             }
             if (v.startsWith("year:")) {
                 int year = Integer.parseInt(v.substring(5));
@@ -69,6 +94,23 @@ public record ReportRange(String key, LocalDate from, LocalDate to) {
             throw bad();
         }
         throw bad();
+    }
+
+    /**
+     * A whole calendar period, cut off at today so future-dated rows don't count. One that starts
+     * after today or before 1900 is refused.
+     */
+    private static ReportRange period(String key, LocalDate from, LocalDate end, LocalDate today) {
+        if (from.isAfter(today) || from.isBefore(EARLIEST)) {
+            throw bad();
+        }
+        return new ReportRange(key, from, end.isAfter(today) ? today : end);
+    }
+
+    /** The first day of the calendar quarter holding {@code day}. */
+    private static LocalDate quarterStart(LocalDate day) {
+        int firstMonth = (day.getMonthValue() - 1) / 3 * 3 + 1;
+        return LocalDate.of(day.getYear(), firstMonth, 1);
     }
 
     private static ApiException bad() {

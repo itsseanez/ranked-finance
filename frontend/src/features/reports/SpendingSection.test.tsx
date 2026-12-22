@@ -11,7 +11,7 @@ import {
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Report } from "@/features/reports/api";
 import { SpendingSection } from "@/features/reports/SpendingSection";
-import { DEFAULT_RANGE } from "@/features/reports/url-state";
+import { CURRENT_MONTH } from "@/features/reports/period";
 
 beforeAll(() => {
   // Recharts' ResponsiveContainer measures its box; jsdom has no layout.
@@ -60,7 +60,7 @@ function renderSection(onDrill = vi.fn()) {
       <SpendingSection
         report={report}
         params={{
-          range: DEFAULT_RANGE,
+          period: CURRENT_MONTH,
           accountIds: [],
           categoryKeys: [],
           merchantKeys: [],
@@ -149,7 +149,7 @@ describe("SpendingSection scroll", () => {
                 <SpendingSection
                   report={report}
                   params={{
-                    range: DEFAULT_RANGE,
+                    period: CURRENT_MONTH,
                     accountIds: [],
                     categoryKeys: [],
                     merchantKeys: [],

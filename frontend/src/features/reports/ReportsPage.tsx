@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 import { CashFlowSection } from "@/features/reports/CashFlowSection";
@@ -6,11 +6,16 @@ import { DrillDown } from "@/features/reports/DrillDown";
 import { FilterBar } from "@/features/reports/FilterBar";
 import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection";
 import { NetWorthSection } from "@/features/reports/NetWorthSection";
-import { RangePicker } from "@/features/reports/RangePicker";
+import { PeriodPicker } from "@/features/reports/PeriodPicker";
 import { RankLine } from "@/features/reports/RankLine";
 import { SpendingSection } from "@/features/reports/SpendingSection";
 import { useReport } from "@/features/reports/api";
 import type { Drill } from "@/features/reports/drill";
+import {
+  CURRENT_MONTH,
+  rangeOf,
+  resolveLegacy,
+} from "@/features/reports/period";
 import { text } from "@/features/reports/text";
 import { useReportParams } from "@/features/reports/url-state";
 import { useCategories } from "@/lib/categories";
@@ -26,6 +31,22 @@ export function ReportsPage() {
   const errors = fieldErrors(report.error);
   const { range: rangeError, ...otherErrors } = errors;
   const otherMessages = Object.values(otherErrors);
+
+  // An old link's preset (last month, last 12 months) depends on today, which only the server
+  // knows: once its report arrives, the URL switches to the period the server resolved.
+  const { period } = params;
+  const legacy =
+    period.kind === "legacy" &&
+    data?.range === rangeOf(period) &&
+    data.from &&
+    data.to
+      ? resolveLegacy(period, data.from, data.to)
+      : null;
+  useEffect(() => {
+    if (legacy) setParams({ ...params, period: legacy });
+  }, [legacy, params, setParams]);
+  const shownPeriod =
+    period.kind === "legacy" ? (legacy ?? CURRENT_MONTH) : period;
 
   const names = new Map<string, string>();
   for (const g of categories.data ?? []) {
@@ -64,12 +85,13 @@ export function ReportsPage() {
       {data?.rank && <RankLine line={data.rank} />}
 
       <div className="flex flex-col gap-4">
-        <RangePicker
-          range={params.range}
+        <PeriodPicker
+          period={shownPeriod}
           from={data?.from}
           to={data?.to}
+          today={data?.today}
           error={rangeError}
-          onChange={(range) => setParams({ ...params, range })}
+          onChange={(next) => setParams({ ...params, period: next })}
         />
         <FilterBar
           params={params}
@@ -81,7 +103,7 @@ export function ReportsPage() {
       {report.isPending ? (
         <p className="text-sm text-ink/70">{text.page.loading}</p>
       ) : report.isError ? (
-        // A refused range is already explained beside the picker.
+        // A refused period is already explained beside the picker.
         rangeError && otherMessages.length === 0 ? null : (
           <div role="alert" className="text-sm text-warn">
             {otherMessages.length > 0 ? (
