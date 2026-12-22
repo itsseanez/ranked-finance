@@ -12,6 +12,13 @@ const isoToday = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
+/**
+ * A date the report can use right away: whole (a date input gives "" until it is) and from 1900 on.
+ * While a year is typed, the input passes through dates like 0002-03-01; those wait for blur or Enter.
+ */
+const isWholeDate = (value: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(value) && Number(value.slice(0, 4)) >= 1900;
+
 /** "custom:2026-01-01..2026-03-31" as its two dates, or null for any other range. */
 function customDates(range: string): [string, string] | null {
   if (!range.startsWith("custom:")) return null;
@@ -71,12 +78,19 @@ export function RangePicker({
     onChange(`custom:${start[0]}..${start[1]}`);
   };
 
+  /** Sends the two dates as the range, unless one is missing or nothing changed. */
+  const apply = (dates: [string, string]) => {
+    if (!dates[0] || !dates[1]) return;
+    const next = `custom:${dates[0]}..${dates[1]}`;
+    if (next !== range) onChange(next);
+  };
+
   const editDate = (index: 0 | 1, value: string) => {
     const next: [string, string] =
       index === 0 ? [value, draft[1]] : [draft[0], value];
     setDraft(next);
-    // A cleared or half-typed date sends nothing; the report waits for two whole dates.
-    if (next[0] && next[1]) onChange(`custom:${next[0]}..${next[1]}`);
+    // Not on every keystroke: a half-typed year would send (and refuse) a range per digit.
+    if (isWholeDate(next[0]) && isWholeDate(next[1])) apply(next);
   };
 
   const describedBy = error ? errorId : undefined;
@@ -129,6 +143,10 @@ export function RangePicker({
                   value={draft[index]}
                   max={today}
                   onChange={(e) => editDate(index, e.target.value)}
+                  onBlur={() => apply(draft)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") apply(draft);
+                  }}
                   aria-invalid={Boolean(error)}
                   aria-describedby={describedBy}
                   className={inputClass}
