@@ -22,7 +22,43 @@ function Stacked({ onCloseBottom }: { onCloseBottom: () => void }) {
   );
 }
 
+function Swapping({ focusTitleOnChange }: { focusTitleOnChange?: boolean }) {
+  const [step, setStep] = useState(1);
+  return (
+    <Modal
+      title={`Step ${step}`}
+      onClose={() => {}}
+      focusTitleOnChange={focusTitleOnChange}
+    >
+      <button type="button" onClick={() => setStep(2)}>
+        Next
+      </button>
+      <button type="button">Last</button>
+    </Modal>
+  );
+}
+
 describe("Modal", () => {
+  it("shiftTabFromTheHeadingStaysInTheModal", async () => {
+    const user = userEvent.setup();
+    render(<Swapping focusTitleOnChange />);
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("heading", { name: "Step 2" })).toHaveFocus();
+    await user.tab({ shift: true });
+
+    expect(screen.getByRole("button", { name: "Last" })).toHaveFocus();
+  });
+
+  it("titleChangeKeepsFocusUnlessAskedToMoveIt", async () => {
+    const user = userEvent.setup();
+    render(<Swapping />);
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(screen.getByRole("heading", { name: "Step 2" })).not.toHaveFocus();
+  });
+
   it("onlyTheTopModalHandlesTabAndEscape", async () => {
     const user = userEvent.setup();
     const onCloseBottom = vi.fn();

@@ -27,10 +27,13 @@ type Errors = Record<string, string>;
  */
 export function AddManualAccountDialog({
   onClose,
+  onBack,
   initialKind = "cash",
   initialDebtType = "",
 }: {
   onClose: () => void;
+  /** Set when a type list came first: the form offers a Back button to it. */
+  onBack?: () => void;
   /** The kind the form opens on, e.g. "debt" when it was opened from the Liabilities sections on Accounts. */
   initialKind?: string;
   /** The debt type the form opens on, e.g. "card" from the credit cards section's Add button. */
@@ -317,6 +320,11 @@ export function AddManualAccountDialog({
         </Field>
         <FormError message={requestError} />
         <div className="mt-2 flex justify-end gap-3">
+          {onBack && (
+            <button type="button" className={secondaryButton} onClick={onBack}>
+              {text.form.back}
+            </button>
+          )}
           <button type="button" className={secondaryButton} onClick={onClose}>
             {text.form.cancel}
           </button>

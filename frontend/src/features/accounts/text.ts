@@ -52,6 +52,7 @@ export const text = {
     minimumPayment: "Minimum payment (optional)",
     reminder: "Remind me to update it",
     cancel: "Cancel",
+    back: "Back",
     save: "Save",
     saving: "Saving…",
     nameRequired: "Enter a name.",

@@ -162,7 +162,11 @@ export function AddAccountDialog({
   if (step === "type") {
     const side = chooseType ?? "all";
     return (
-      <Modal title={text.chooseTitle[side]} onClose={onClose}>
+      <Modal
+        title={text.chooseTitle[side]}
+        onClose={onClose}
+        focusTitleOnChange
+      >
         <div className="flex flex-col gap-3">
           {typeRows
             .filter((row) => side === "all" || row.side === side)
@@ -180,7 +184,7 @@ export function AddAccountDialog({
     );
   }
   return (
-    <Modal title={text.methodTitle} onClose={onClose}>
+    <Modal title={text.methodTitle} onClose={onClose} focusTitleOnChange>
       <div className="flex flex-col gap-3">
         {kind && (
           <p className="text-sm text-muted">{text.title(kind, liability)}</p>

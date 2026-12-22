@@ -16,6 +16,8 @@ type ModalProps = {
   children: ReactNode;
   /** A wider panel, for a dialog with a row per account. */
   wide?: boolean;
+  /** Move focus to the heading when the title changes (a dialog that swaps steps in place). */
+  focusTitleOnChange?: boolean;
 };
 
 /**
@@ -23,7 +25,13 @@ type ModalProps = {
  * focus goes back to whatever opened it. With one modal over another, only the top one takes the
  * keys.
  */
-export function Modal({ title, onClose, children, wide = false }: ModalProps) {
+export function Modal({
+  title,
+  onClose,
+  children,
+  wide = false,
+  focusTitleOnChange = false,
+}: ModalProps) {
   useScrollLock(true);
   const titleId = useId();
   const panel = useRef<HTMLDialogElement>(null);
@@ -32,14 +40,14 @@ export function Modal({ title, onClose, children, wide = false }: ModalProps) {
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  // A dialog that swaps steps in place changes its title; focus follows to the new heading.
+  // A dialog that swaps steps in place changes its title; when asked, focus follows to it.
   const heading = useRef<HTMLHeadingElement>(null);
   const shownTitle = useRef(title);
   useEffect(() => {
     if (shownTitle.current === title) return;
     shownTitle.current = title;
-    heading.current?.focus();
-  }, [title]);
+    if (focusTitleOnChange) heading.current?.focus();
+  }, [title, focusTitleOnChange]);
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
@@ -65,7 +73,11 @@ export function Modal({ title, onClose, children, wide = false }: ModalProps) {
       if (!panel.current.contains(document.activeElement)) {
         event.preventDefault();
         (event.shiftKey ? lastItem : firstItem).focus();
-      } else if (event.shiftKey && document.activeElement === firstItem) {
+      } else if (
+        event.shiftKey &&
+        (document.activeElement === firstItem ||
+          document.activeElement === heading.current)
+      ) {
         event.preventDefault();
         lastItem.focus();
       } else if (!event.shiftKey && document.activeElement === lastItem) {

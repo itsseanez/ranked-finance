@@ -333,6 +333,18 @@ describe("the type list", () => {
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
+  it("withoutPlaidTheManualFormStillOffersBack", async () => {
+    stubFetch({ plaidConfigured: false });
+    await renderAndOpen(undefined, { chooseType: "all" });
+
+    await userEvent.click(await screen.findByRole("button", { name: /^Cash/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Back" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "New account" }),
+    ).toBeInTheDocument();
+  });
+
   it("creditCardPresetsTheCardFromTheList", async () => {
     stubFetch();
     await renderAndOpen(undefined, { chooseType: "all" });

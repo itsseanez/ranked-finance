@@ -72,6 +72,9 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
       step: "method",
     }));
   };
+  const goBack = state.chooseType
+    ? () => setState((s) => ({ ...s, step: "type", manual: false }))
+    : undefined;
   const close = () => {
     clearError();
     setState(CLOSED);
@@ -113,6 +116,7 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
         <AddManualAccountDialog
           initialKind={state.kind ?? "cash"}
           initialDebtType={state.liability === "card" ? "card" : ""}
+          onBack={goBack}
           onClose={close}
         />
       )}
@@ -131,11 +135,7 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
           }
           error={bankLink.error}
           onChoose={choose}
-          onBack={
-            state.chooseType
-              ? () => setState((s) => ({ ...s, step: "type" }))
-              : undefined
-          }
+          onBack={goBack}
           onPlaid={onPlaid}
           onManual={() => setState((s) => ({ ...s, manual: true }))}
           onClose={close}
