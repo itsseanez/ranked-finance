@@ -51,7 +51,7 @@ const typeRows: TypeRow[] = [
     key: "vehicle",
     icon: Car,
     side: "asset",
-    choice: { asset: { tab: "other", namePlaceholder: "Car" } },
+    choice: { asset: { tab: "other", namePlaceholder: text.carPlaceholder } },
   },
   {
     key: "otherAsset",
@@ -106,9 +106,9 @@ function Option({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{label}</span>
-          <span className="block text-sm text-muted">{description}</span>
+          <span className="block text-sm text-ink/70">{description}</span>
         </span>
-        <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+        <ChevronRight className="size-4 shrink-0 text-ink/70" aria-hidden />
       </button>
       {note && (
         <p id={noteId} className="mt-1 px-3 text-sm text-warn">
@@ -187,7 +187,7 @@ export function AddAccountDialog({
     <Modal title={text.methodTitle} onClose={onClose} focusTitleOnChange>
       <div className="flex flex-col gap-3">
         {kind && (
-          <p className="text-sm text-muted">{text.title(kind, liability)}</p>
+          <p className="text-sm text-ink/70">{text.title(kind, liability)}</p>
         )}
         <Option
           icon={Landmark}

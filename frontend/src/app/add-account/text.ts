@@ -14,6 +14,7 @@ export const text = {
             : kind === "debt"
               ? "Add a liability"
               : "Add an account",
+  carPlaceholder: "Car",
   methodTitle: "How would you like to add it?",
   back: "Back",
   chooseTitle: {
