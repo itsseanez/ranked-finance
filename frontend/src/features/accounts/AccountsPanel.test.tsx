@@ -98,6 +98,9 @@ describe("AccountsPanel", () => {
     await screen.findByRole("button", { name: /Cash/ });
     // All shows every group.
     expect(screen.getByRole("button", { name: /Credit cards/ })).toBeVisible();
+    // Group headers sit under the shell's landmark: no region or h2 per group.
+    expect(screen.queryAllByRole("region")).toHaveLength(0);
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(5);
 
     await user.click(screen.getByRole("radio", { name: "Assets" }));
     expect(

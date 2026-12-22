@@ -55,8 +55,8 @@ function PanelGroup({
   const name = text.typeGroups[key] ?? key;
   const accounts = group.accounts ?? [];
   return (
-    <section aria-label={text.panel.groupAccounts(name)}>
-      <h2>
+    <div>
+      <h3>
         <button
           type="button"
           aria-expanded={!closed}
@@ -75,7 +75,7 @@ function PanelGroup({
             {formatMoney(group.total ?? "0", currency)}
           </span>
         </button>
-      </h2>
+      </h3>
       <ul id={bodyId} hidden={closed}>
         {accounts.map((account) => (
           <AccountRow
@@ -86,7 +86,7 @@ function PanelGroup({
           />
         ))}
       </ul>
-    </section>
+    </div>
   );
 }
 
