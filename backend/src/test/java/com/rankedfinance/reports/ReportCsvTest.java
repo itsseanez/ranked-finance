@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rankedfinance.reports.ReportResponse.CashFlowItem;
 import com.rankedfinance.reports.ReportResponse.CashFlowView;
 import com.rankedfinance.reports.ReportResponse.MerchantSpending;
+import com.rankedfinance.reports.ReportResponse.NetWorthTypePoint;
+import com.rankedfinance.reports.ReportResponse.NetWorthView;
 import com.rankedfinance.reports.ReportResponse.SpendingLine;
 import com.rankedfinance.reports.ReportResponse.SpendingView;
 import java.time.LocalDate;
@@ -118,5 +120,41 @@ class ReportCsvTest {
                                 + "food,Food & dining,,,,40.00,30.00,35.00\r\n"
                                 + "food,Food & dining,food.groceries,Groceries,,40.00,30.00,\r\n"
                                 + ",,,,Kroger,40.00,,\r\n");
+    }
+
+    @Test
+    void netWorthHasAColumnPerPanelGroupWithDebtsNegative() {
+        NetWorthView netWorth =
+                new NetWorthView(
+                        List.of(
+                                new NetWorthTypePoint(
+                                        LocalDate.of(2026, 11, 30),
+                                        Map.of(
+                                                "cash", "1000.00",
+                                                "investments", "5000.00",
+                                                "credit_cards", "-300.00",
+                                                "loans", "-2000.00"),
+                                        "3700.00")),
+                        Map.of());
+        ReportResponse report =
+                new ReportResponse(
+                        "custom",
+                        LocalDate.of(2026, 11, 1),
+                        LocalDate.of(2026, 11, 30),
+                        "USD",
+                        null,
+                        null,
+                        null,
+                        null,
+                        netWorth);
+
+        String csv = ReportCsv.of(ReportCsv.NET_WORTH, report, NAMES);
+
+        // A group with no accounts that day (property here) is 0.00, so every row has every column.
+        assertThat(csv)
+                .isEqualTo(
+                        "\uFEFF"
+                                + "date,cash,investments,credit_cards,loans,property,total\r\n"
+                                + "2026-11-30,1000.00,5000.00,-300.00,-2000.00,0.00,3700.00\r\n");
     }
 }

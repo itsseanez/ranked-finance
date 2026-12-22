@@ -167,7 +167,7 @@ export const text = {
     total: "Total",
     change: "Change in this range",
     chartLabel:
-      "Stacked area chart of net worth by type, with liabilities below zero",
+      "Stacked area chart of net worth by type, with credit cards and loans below zero",
     debtPaidDown: (amount: string) => `Debt paid down ${amount}`,
     newDebt: (amount: string) => `New debt ${amount}`,
     noDebtChange: "No change in debt",
@@ -189,12 +189,6 @@ export const text = {
     net_refunds: "Refunds beyond purchases",
     income_reversed: "Income reversed",
     uncategorized: "Uncategorized",
-  } as Record<string, string>,
-  netWorthGroups: {
-    cash: "Cash",
-    investments: "Investments",
-    liabilities: "Liabilities",
-    property: "Property",
   } as Record<string, string>,
   percent: (n: number) => `${n}%`,
 };

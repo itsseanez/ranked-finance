@@ -591,23 +591,30 @@ class NetWorthRepositoryTest {
     }
 
     @Test
-    void byTypeMatchesHomesGroups() {
+    void byTypeUsesThePanelsGroupsWithDebtsNegative() {
         for (AccountKind kind : AccountKind.values()) {
-            UUID id = account(kind.name(), kind, "USD");
-            snap(id, dec(6), "100.00");
+            if (kind != AccountKind.DEBT) {
+                snap(account(kind.name(), kind, "USD"), dec(6), "100.00");
+            }
         }
+        snap(debt("Card", "card"), dec(6), "100.00");
+        snap(debt("Mortgage", "mortgage"), dec(6), "250.00");
+        snap(debt("Student", "student"), dec(6), "50.00");
 
         List<NetWorthRepository.TypeDay> rows =
                 repository.byTypeBetween(owner, "USD", dec(1), dec(6), false);
 
         NetWorthResponse home = service.netWorth(owner);
         java.util.Map<String, BigDecimal> last = on(rows, dec(6));
-        assertThat(last).hasSize(4);
+        assertThat(last).containsOnlyKeys(AccountGroups.KEYS);
         for (NetWorthGroup g : home.groups()) {
             assertThat(last.get(g.key())).isEqualByComparingTo(g.total());
         }
-        assertThat(last.get("liabilities")).isEqualByComparingTo("-100.00");
+        assertThat(last.get("cash")).isEqualByComparingTo("100.00");
         assertThat(last.get("investments")).isEqualByComparingTo("400.00");
+        assertThat(last.get("credit_cards")).isEqualByComparingTo("-100.00");
+        assertThat(last.get("loans")).isEqualByComparingTo("-300.00");
+        assertThat(last.get("property")).isEqualByComparingTo("200.00");
     }
 
     @Test

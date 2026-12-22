@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { netWorthCardText } from "@/components/net-worth-card-text";
 import { ChartLegend } from "@/features/reports/ChartLegend";
 import {
   ACCENT,
@@ -15,6 +16,7 @@ import {
   GAIN,
   INK,
   LINE,
+  MUTED,
   WARN,
   tick,
   tooltipStyle,
@@ -30,20 +32,26 @@ import {
   formatMoneyCompact,
   formatShortMonth,
 } from "@/lib/money";
+import { accountGroupKeys, liabilityGroupKeys } from "@/lib/net-worth-filter";
 
-/** Home's four cards, in Home's order; liabilities are negative, so they stack below zero. */
-const GROUPS = ["cash", "investments", "property", "liabilities"] as const;
+/**
+ * The accounts panel's groups, in its order and with its names. Credit cards and loans are
+ * negative; the chart stacks by sign, so they sit below zero.
+ */
+const GROUPS = accountGroupKeys;
+const groupName = (key: string) => netWorthCardText.typeGroups[key] ?? key;
 const COLORS: Record<string, string> = {
   cash: GAIN,
   investments: ACCENT,
+  credit_cards: DEBT,
+  loans: MUTED,
   property: WARN,
-  liabilities: DEBT,
 };
 
-/** How one group moved over the range. Liabilities read as debt paid down or new debt. */
+/** How one group moved over the range. Debts read as debt paid down or new debt. */
 function changeText(group: string, change: string, currency: string): string {
   const value = Number(change);
-  if (group === "liabilities") {
+  if (liabilityGroupKeys.includes(group)) {
     // The group is negative, so a rise means debt fell.
     const amount = formatMoney(change.replace(/^-/, ""), currency);
     if (value > 0) return text.netWorth.debtPaidDown(amount);
@@ -84,7 +92,7 @@ export function NetWorthSection({ report, params }: SectionProps) {
           <div className="flex flex-col gap-4">
             <ChartLegend
               items={present.map((g) => ({
-                label: text.netWorthGroups[g],
+                label: groupName(g),
                 color: COLORS[g],
               }))}
             />
@@ -122,7 +130,7 @@ export function NetWorthSection({ report, params }: SectionProps) {
                       const shown = (
                         item.payload as { shown: Record<string, string> }
                       ).shown;
-                      return [shown[key], text.netWorthGroups[key] ?? key];
+                      return [shown[key], groupName(key)];
                     }}
                   />
                   {present.map((g) => (
@@ -146,7 +154,7 @@ export function NetWorthSection({ report, params }: SectionProps) {
               <h3 className="text-sm font-medium text-ink/70">
                 {text.netWorth.change}
               </h3>
-              <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+              <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
                 {present.map((g) => (
                   <div key={g} className="min-w-0">
                     <dt className="flex items-center gap-2 text-sm text-ink/70">
@@ -155,7 +163,7 @@ export function NetWorthSection({ report, params }: SectionProps) {
                         className="size-2.5 rounded-sm"
                         style={{ background: COLORS[g] }}
                       />
-                      {text.netWorthGroups[g]}
+                      {groupName(g)}
                     </dt>
                     <dd className="mt-0.5 text-[15px] font-semibold tabular-nums">
                       {changeText(g, nw.change?.[g] ?? "0", currency)}
@@ -173,7 +181,7 @@ export function NetWorthSection({ report, params }: SectionProps) {
           head={[
             { value: text.netWorth.date },
             ...present.map((g) => ({
-              value: text.netWorthGroups[g],
+              value: groupName(g),
               numeric: true,
             })),
             { value: text.netWorth.total, numeric: true },

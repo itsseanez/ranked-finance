@@ -1,5 +1,6 @@
 package com.rankedfinance.reports;
 
+import com.rankedfinance.accounts.AccountGroups;
 import com.rankedfinance.reports.ReportResponse.CashFlowItem;
 import com.rankedfinance.reports.ReportResponse.IncomeSpendingMonth;
 import com.rankedfinance.reports.ReportResponse.MerchantSpending;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * One report section as CSV (RFC 4180: CRLF line ends, quotes around cells with a comma, quote or
@@ -52,10 +54,12 @@ public final class ReportCsv {
 
     static final List<String> INCOME_SPENDING_HEADER =
             List.of("month", "income", "spending", "saved", "savings_rate");
-    static final List<String> NET_WORTH_GROUPS =
-            List.of("cash", "investments", "liabilities", "property");
+    // One column per panel group, in the panel's order (AccountGroups is the one list).
+    // Stream.of(...).flatMap(List::stream) joins the lists, like [...a, ...b, ...c] in JavaScript.
     static final List<String> NET_WORTH_HEADER =
-            List.of("date", "cash", "investments", "liabilities", "property", "total");
+            Stream.of(List.of("date"), AccountGroups.KEYS, List.of("total"))
+                    .flatMap(List::stream)
+                    .toList();
 
     private static final Pattern NUMBER = Pattern.compile("[+-]?\\d+(\\.\\d+)?");
 
@@ -125,7 +129,7 @@ public final class ReportCsv {
                 for (NetWorthTypePoint p : report.netWorth().points()) {
                     List<String> cells = new ArrayList<>();
                     cells.add(p.date().toString());
-                    for (String group : NET_WORTH_GROUPS) {
+                    for (String group : AccountGroups.KEYS) {
                         cells.add(p.byGroup().getOrDefault(group, "0.00"));
                     }
                     cells.add(p.total());

@@ -143,10 +143,13 @@ public record ReportResponse(
         }
     }
 
-    /** One day's value per Home group (liabilities negative), and their sum. */
+    /** One day's value per panel group (credit cards and loans negative), and their sum. */
     public record NetWorthTypePoint(LocalDate date, Map<String, String> byGroup, String total) {}
 
-    /** {@code change} is last minus first per group; for liabilities, positive means debt fell. */
+    /**
+     * {@code change} is last minus first per group; for credit cards and loans, positive means debt
+     * fell.
+     */
     public record NetWorthView(List<NetWorthTypePoint> points, Map<String, String> change) {
 
         static NetWorthView of(NetWorthByType.NetWorthView n) {

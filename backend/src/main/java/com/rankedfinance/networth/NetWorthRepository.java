@@ -1,6 +1,5 @@
 package com.rankedfinance.networth;
 
-import com.rankedfinance.accounts.AccountKind;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -55,11 +54,12 @@ public class NetWorthRepository {
             """
                     .formatted(GROUP_SQL);
 
-    // Same counting rules as HISTORY, one row per day and account kind. The month-end filter keeps
-    // each calendar month's last day, plus the range's end.
+    // Same counting rules as HISTORY, one row per day and group (GROUP_SQL, the panel's groups),
+    // debts negated. The month-end filter keeps each calendar month's last day, plus the range's
+    // end.
     private static final String BY_TYPE =
             """
-            select s.date, a.kind,
+            select s.date, %s as group_key,
                    sum(case when a.kind = 'debt' then -s.balance else s.balance end) as value
             from balance_snapshots s
             join counted_accounts a on a.id = s.account_id
@@ -72,9 +72,10 @@ public class NetWorthRepository {
               and (not :monthEnds
                    or s.date = cast(:to as date)
                    or s.date = cast(date_trunc('month', s.date) + interval '1 month - 1 day' as date))
-            group by s.date, a.kind
-            order by s.date, a.kind
-            """;
+            group by s.date, group_key
+            order by s.date, group_key
+            """
+                    .formatted(GROUP_SQL);
 
     // Raw (unsigned) balances: the service decides which accounts count today and applies the debt
     // sign, so both sides of "this week" use the same set.
@@ -216,18 +217,16 @@ public class NetWorthRepository {
         return result;
     }
 
-    /** One day's value for one Home group (cash, investments, liabilities, property). */
+    /** One day's value for one AccountGroups key (debts negative). */
     public record TypeDay(LocalDate date, String group, BigDecimal value) {}
 
     /**
-     * Net worth per Home group from {@code from} through {@code to}, debts negative. With {@code
-     * monthEnds}, only each month's last day with data and {@code to} are returned.
+     * Net worth per AccountGroups key from {@code from} through {@code to}, debts negative. With
+     * {@code monthEnds}, only each month's last day with data and {@code to} are returned.
      */
     public List<TypeDay> byTypeBetween(
             UUID userId, String currency, LocalDate from, LocalDate to, boolean monthEnds) {
-        record Row(LocalDate date, AccountKind kind, BigDecimal value) {}
-        Map<LocalDate, Map<String, BigDecimal>> byDay = new java.util.TreeMap<>();
-        jdbcClient
+        return jdbcClient
                 .sql(BY_TYPE)
                 .param("userId", userId)
                 .param("currency", currency)
@@ -236,20 +235,11 @@ public class NetWorthRepository {
                 .param("monthEnds", monthEnds)
                 .query(
                         (rs, i) ->
-                                new Row(
+                                new TypeDay(
                                         rs.getDate("date").toLocalDate(),
-                                        AccountKind.valueOf(
-                                                rs.getString("kind")
-                                                        .toUpperCase(java.util.Locale.ROOT)),
+                                        rs.getString("group_key"),
                                         rs.getBigDecimal("value")))
-                .list()
-                .forEach(
-                        r ->
-                                byDay.computeIfAbsent(r.date(), d -> new java.util.TreeMap<>())
-                                        .merge(r.kind().group(), r.value(), BigDecimal::add));
-        List<TypeDay> out = new java.util.ArrayList<>();
-        byDay.forEach((date, groups) -> groups.forEach((g, v) -> out.add(new TypeDay(date, g, v))));
-        return out;
+                .list();
     }
 
     /** Each account's balance on one day (raw, debts positive), for the accounts with a row. */

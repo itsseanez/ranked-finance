@@ -27,11 +27,11 @@ class NetWorthByTypeTest {
                 NetWorthByType.of(
                         List.of(
                                 day(D1, "cash", "1000"),
-                                day(D1, "liabilities", "-10000"),
+                                day(D1, "loans", "-10000"),
                                 day(D2, "cash", "1500"),
-                                day(D2, "liabilities", "-8000")));
+                                day(D2, "loans", "-8000")));
 
-        assertThat(view.change().get("liabilities")).isEqualByComparingTo("2000");
+        assertThat(view.change().get("loans")).isEqualByComparingTo("2000");
         assertThat(view.change().get("cash")).isEqualByComparingTo("500");
         assertThat(view.change()).doesNotContainKey("property");
         assertThat(view.points()).hasSize(2);

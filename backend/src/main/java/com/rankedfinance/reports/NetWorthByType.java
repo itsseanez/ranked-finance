@@ -7,14 +7,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Net worth per Home group over time, and how each group changed from first day to last. */
+/**
+ * Net worth per panel group (AccountGroups) over time, and how each group changed from first day to
+ * last.
+ */
 public final class NetWorthByType {
 
     private NetWorthByType() {}
 
     public record Point(LocalDate date, Map<String, BigDecimal> byGroup, BigDecimal total) {}
 
-    /** {@code change} is last minus first per group; for liabilities, positive means debt fell. */
+    /**
+     * {@code change} is last minus first per group; for credit cards and loans, positive means debt
+     * fell.
+     */
     public record NetWorthView(List<Point> points, Map<String, BigDecimal> change) {}
 
     public static NetWorthView of(List<TypeDay> rows) {
