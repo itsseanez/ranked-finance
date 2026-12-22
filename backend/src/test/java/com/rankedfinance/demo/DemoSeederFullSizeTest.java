@@ -7,6 +7,7 @@ import com.rankedfinance.categories.AccountTransactionsProbe;
 import com.rankedfinance.categories.CategorizationService;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.CategoryRuleRepository;
+import com.rankedfinance.categories.TransactionPage;
 import com.rankedfinance.networth.NetWorthRange;
 import com.rankedfinance.networth.NetWorthService;
 import com.rankedfinance.networth.SnapshotFill;
@@ -15,6 +16,11 @@ import com.rankedfinance.ranks.RankDaily;
 import com.rankedfinance.ranks.RankService;
 import com.rankedfinance.ranks.RankView;
 import com.rankedfinance.ranks.RanksResponse;
+import com.rankedfinance.reports.ReportFilter;
+import com.rankedfinance.reports.ReportRange;
+import com.rankedfinance.reports.ReportService;
+import com.rankedfinance.reports.ReportTransactionsRepository;
+import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
 import com.rankedfinance.user.UserRepository;
 import java.sql.Date;
 import java.sql.DriverManager;
@@ -26,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.assertj.core.api.SoftAssertions;
@@ -62,7 +69,7 @@ class DemoSeederFullSizeTest {
     private static final String ACCOUNT_REPOSITORY = "com.rankedfinance.accounts.AccountRepository";
     private static final String NET_WORTH_REPOSITORY =
             "com.rankedfinance.networth.NetWorthRepository";
-    private static final String REVIEW_REPOSITORY = "com.rankedfinance.categories.ReviewRepository";
+    private static final String REVIEW_REPOSITORY = "com.rankedfinance.categories.TransactionRows";
 
     // The where clause of AccountTransactionsRepository.rows, after ReviewRepository.SELECT; the
     // first page asks for the default 50 + 1.
@@ -125,6 +132,8 @@ class DemoSeederFullSizeTest {
     @Autowired RankDaily rankDaily;
     @Autowired RankService rankService;
     @Autowired PlanService planService;
+    @Autowired ReportService reportService;
+    @Autowired ReportTransactionsRepository reportTransactions;
     @Autowired ApplicationContext context;
     @Autowired Clock clock;
     @Autowired JdbcClient jdbc;
@@ -338,6 +347,7 @@ class DemoSeederFullSizeTest {
         // The Plan page reads the same facts, then the goals, routes, and projections on top.
         timings.add(
                 time("PlanService.plan (GET /api/v1/plan)", 150, () -> planService.plan(owner)));
+        addReportTimings(timings, owner, today, firstDay, checking);
         // Taking today's stored day away makes today a new day for the job, every run.
         timings.add(
                 timeEach(
@@ -430,6 +440,13 @@ class DemoSeederFullSizeTest {
         for (Timing t : timings) {
             soft.assertThat(t.medianMillis()).as(t.name()).isLessThan(t.budgetMillis());
         }
+        timings.stream()
+                .filter(t -> t.name().equals("Reports last 12 months, unfiltered"))
+                .forEach(
+                        t ->
+                                soft.assertThat(String.join("\n", t.plans()))
+                                        .as("last 12 months reads monthly_totals")
+                                        .contains("monthly_totals"));
         // The demo person's story: Iron from the first day, Bronze, then Silver on the day the
         // balance transfer clears the old card (promotion is immediate), and nothing higher, ever.
         soft.assertThat(rankHistory).as("rank history").hasSize(3);
@@ -447,6 +464,156 @@ class DemoSeederFullSizeTest {
                 .as("a second replay writes the same history")
                 .isEqualTo(rankHistory);
         soft.assertAll();
+    }
+
+    private static final String REPORTS = "com.rankedfinance.reports.";
+
+    /**
+     * The Reports page: each timing runs what the endpoint runs, and explains the SQL it builds.
+     */
+    private void addReportTimings(
+            List<Timing> timings, UUID owner, LocalDate today, LocalDate firstDay, UUID checking) {
+        ReportFilter none = new ReportFilter(Set.of(), Set.of(), Set.of());
+        ReportFilter checkingOnly = new ReportFilter(Set.of(checking), Set.of(), Set.of());
+        ReportFilter starbucks = new ReportFilter(Set.of(), Set.of(), Set.of("STARBUCKS"));
+        ReportRange last12 = reportService.range(owner, "last_12_months");
+        ReportRange allYears = reportService.range(owner, "custom:" + firstDay + ".." + today);
+        Map<String, Object> last12Params = reportParams(owner, last12, checkingOnly);
+
+        timings.add(
+                time(
+                        "Reports last 12 months, unfiltered",
+                        300,
+                        () -> reportService.report(owner, last12, none),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "monthlyTotalsSql", none),
+                                monthlyParams(owner, last12)),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "merchantsSql", none),
+                                reportParams(owner, last12, none, "limit", 10))));
+        timings.add(
+                time(
+                        "Reports all 10 years, unfiltered",
+                        500,
+                        () -> reportService.report(owner, allYears, none),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "monthlyTotalsSql", none),
+                                monthlyParams(owner, allYears)),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "merchantsSql", none),
+                                reportParams(owner, allYears, none, "limit", 10))));
+        timings.add(
+                time(
+                        "Reports 10 years filtered to one merchant (STARBUCKS)",
+                        500,
+                        () -> reportService.report(owner, allYears, starbucks),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "transactionsSql", starbucks),
+                                reportParams(owner, allYears, starbucks)),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "merchantsSql", starbucks),
+                                reportParams(owner, allYears, starbucks, "limit", 10))));
+        timings.add(
+                time(
+                        "Reports last 12 months filtered to checking",
+                        300,
+                        () -> reportService.report(owner, last12, checkingOnly),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "transactionsSql", checkingOnly),
+                                last12Params),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "merchantsSql", checkingOnly),
+                                reportParams(owner, last12, checkingOnly, "limit", 10))));
+
+        DrillDown groceries = new DrillDown("food.groceries", null, null, null, null);
+        timings.add(
+                time(
+                        "Drill-down first page, groceries, 10 years",
+                        100,
+                        () -> reportTransactions.page(owner, allYears, none, groceries, null, 50),
+                        explain(
+                                builtSql(
+                                        REPORTS + "ReportTransactionsRepository",
+                                        "pageSql",
+                                        none,
+                                        groceries,
+                                        true),
+                                reportParams(
+                                        owner,
+                                        allYears,
+                                        none,
+                                        "limit",
+                                        51,
+                                        "drillCategory",
+                                        "food.groceries"))));
+        timings.add(
+                time(
+                        "Drill-down third page, groceries, 10 years",
+                        100,
+                        () -> {
+                            TransactionPage first =
+                                    reportTransactions.page(
+                                            owner, allYears, none, groceries, null, 50);
+                            TransactionPage second =
+                                    reportTransactions.page(
+                                            owner, allYears, none, groceries, first.next(), 50);
+                            return second.next();
+                        },
+                        List.of()));
+        timings.add(
+                time(
+                        "Merchant search q=STAR",
+                        100,
+                        () -> reportTransactions.merchants(owner, "STAR", 20),
+                        explain(
+                                builtSql(
+                                        REPORTS + "ReportTransactionsRepository",
+                                        "merchantsSql",
+                                        true),
+                                Map.of("userId", owner, "limit", 20, "pattern", "%STAR%"))));
+    }
+
+    private static Map<String, Object> monthlyParams(UUID owner, ReportRange range) {
+        return Map.of(
+                "userId",
+                owner,
+                "from",
+                Date.valueOf(YearMonth.from(range.from()).atDay(1)),
+                "to",
+                Date.valueOf(YearMonth.from(range.to()).atDay(1)));
+    }
+
+    private static Map<String, Object> reportParams(
+            UUID owner, ReportRange range, ReportFilter filter, Object... extra) {
+        Map<String, Object> params = new java.util.HashMap<>();
+        params.put("userId", owner);
+        params.put("from", range.from());
+        params.put("to", range.to());
+        if (!filter.accountIds().isEmpty()) {
+            params.put("accountIds", filter.accountIds());
+        }
+        if (!filter.merchantKeys().isEmpty()) {
+            params.put("merchantKeys", filter.merchantKeys());
+        }
+        for (int i = 0; i < extra.length; i += 2) {
+            params.put((String) extra[i], extra[i + 1]);
+        }
+        return params;
+    }
+
+    /** The SQL a package-private static builder returns, so the plan is of the query that runs. */
+    private static String builtSql(String className, String method, Object... args) {
+        try {
+            for (var m : Class.forName(className).getDeclaredMethods()) {
+                if (m.getName().equals(method) && m.getParameterCount() == args.length) {
+                    m.setAccessible(true);
+                    return (String) m.invoke(null, args);
+                }
+            }
+            throw new IllegalStateException("no builder " + className + "." + method);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Each rank change as "date kind rank", oldest first. */
