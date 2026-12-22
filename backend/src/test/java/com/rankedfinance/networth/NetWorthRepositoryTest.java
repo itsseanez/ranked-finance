@@ -188,8 +188,8 @@ class NetWorthRepositoryTest {
         jdbc.sql("update accounts set debt_type = 'mortgage' where id = :id")
                 .param("id", mortgage)
                 .update();
-        UUID untyped = account("Untyped debt", AccountKind.DEBT, "USD");
-        snap(untyped, dec(2), "100.00");
+        UUID otherDebt = account("Default-type debt", AccountKind.DEBT, "USD");
+        snap(otherDebt, dec(2), "100.00");
 
         NetWorthResponse r = service.netWorth(owner);
 
@@ -200,7 +200,7 @@ class NetWorthRepositoryTest {
         assertThat(group(r, "loans").total()).isEqualTo("-5100.00");
         assertThat(group(r, "loans").accounts())
                 .extracting(NetWorthAccount::name)
-                .containsExactlyInAnyOrder("Mortgage", "Untyped debt");
+                .containsExactlyInAnyOrder("Mortgage", "Default-type debt");
         assertThat(r.total()).isEqualTo("-4400.00");
     }
 
@@ -412,6 +412,11 @@ class NetWorthRepositoryTest {
         assertThat(repository.history(owner, "USD", dec(1), dec(6), 1, null)).hasSize(1);
     }
 
+    /**
+     * A debt of the given type, or of the type the account helper gives by default when null. A
+     * debt with no type at all is impossible in the database (accounts_debt_has_type); that case is
+     * covered in AccountGroupsTest.
+     */
     private UUID debt(String name, String debtType) {
         UUID id = account(name, AccountKind.DEBT, "USD");
         if (debtType != null) {
@@ -435,26 +440,26 @@ class NetWorthRepositoryTest {
         UUID checking = cash("Checking");
         UUID card = debt("Card", "card");
         UUID mortgage = debt("Mortgage", "mortgage");
-        UUID untyped = debt("Untyped", null);
+        UUID otherDebt = debt("Default-type debt", null);
         for (int d = 1; d <= 3; d++) {
             snap(checking, dec(d), "1000.00");
             snap(card, dec(d), "300.00");
             snap(mortgage, dec(d), "5000.00");
-            snap(untyped, dec(d), "100.00");
+            snap(otherDebt, dec(d), "100.00");
         }
 
         assertThat(values("credit_cards")).containsExactly("-300.00", "-300.00", "-300.00");
     }
 
     @Test
-    void historyForLoansIncludesDebtWithNoType() {
+    void historyForLoansIncludesDebtOfTheDefaultType() {
         UUID card = debt("Card", "card");
         UUID mortgage = debt("Mortgage", "mortgage");
-        UUID untyped = debt("Untyped", null);
+        UUID otherDebt = debt("Default-type debt", null);
         for (int d = 1; d <= 3; d++) {
             snap(card, dec(d), "300.00");
             snap(mortgage, dec(d), "5000.00");
-            snap(untyped, dec(d), "100.00");
+            snap(otherDebt, dec(d), "100.00");
         }
 
         assertThat(values("loans")).containsExactly("-5100.00", "-5100.00", "-5100.00");
@@ -464,11 +469,11 @@ class NetWorthRepositoryTest {
     void historyWithNoGroupIsUnchanged() {
         UUID checking = cash("Checking");
         UUID card = debt("Card", "card");
-        UUID untyped = debt("Untyped", null);
+        UUID otherDebt = debt("Default-type debt", null);
         for (int d = 1; d <= 3; d++) {
             snap(checking, dec(d), "1000.00");
             snap(card, dec(d), "300.00");
-            snap(untyped, dec(d), "100.00");
+            snap(otherDebt, dec(d), "100.00");
         }
 
         assertThat(values(null)).containsExactly("600.00", "600.00", "600.00");

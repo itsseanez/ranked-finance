@@ -61,7 +61,7 @@ class NetWorthControllerTest {
     }
 
     @Test
-    void anEmptyInstallHasFourEmptyGroups() throws Exception {
+    void anEmptyInstallHasFiveEmptyGroups() throws Exception {
         mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value("0.00"))
