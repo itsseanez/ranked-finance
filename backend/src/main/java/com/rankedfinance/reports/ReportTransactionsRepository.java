@@ -75,6 +75,38 @@ public class ReportTransactionsRepository {
         }
         ReportRange effective = new ReportRange(range.key(), from, to);
 
+        String sql = pageSql(filter, target, cursor.isFirst());
+        var spec = ReportTotals.bind(jdbcClient.sql(sql), userId, effective, filter);
+        spec = spec.param("limit", size + 1);
+        if (target.categoryKey() != null) {
+            spec = spec.param("drillCategory", target.categoryKey());
+        }
+        if (target.groupKey() != null) {
+            spec = spec.param("drillGroup", target.groupKey());
+        }
+        if (target.merchantKey() != null) {
+            spec = spec.param("drillMerchant", target.merchantKey());
+        }
+        if (!cursor.isFirst()) {
+            spec =
+                    spec.param("beforeDate", Date.valueOf(cursor.date()))
+                            .param("beforeId", cursor.id());
+        }
+        // One row more than asked for, to know whether another page follows.
+        List<TransactionRow> rows = spec.query(TransactionRows.ROW_MAPPER).list();
+        boolean more = rows.size() > size;
+        List<TransactionRow> items = more ? List.copyOf(rows.subList(0, size)) : rows;
+        String next = null;
+        if (more) {
+            TransactionRow last = items.getLast();
+            next = new PageCursor(last.date(), last.id()).encode();
+        }
+        return new TransactionPage(items, next);
+    }
+
+    /** The SQL of one page; a builder so the speed test can explain the query that runs. */
+    static String pageSql(ReportFilter filter, DrillDown target, boolean firstPage) {
+        String flow = target.flow();
         String inner = "";
         String outer = "";
         if ("income".equals(flow)) {
@@ -104,34 +136,9 @@ public class ReportTransactionsRepository {
                         + ReportTotals.countedRows(filter, inner)
                         + outer
                         + ")"
-                        + (cursor.isFirst() ? "" : " and (t.date, t.id) < (:beforeDate, :beforeId)")
+                        + (firstPage ? "" : " and (t.date, t.id) < (:beforeDate, :beforeId)")
                         + " order by t.date desc, t.id desc limit :limit";
-        var spec = ReportTotals.bind(jdbcClient.sql(sql), userId, effective, filter);
-        spec = spec.param("limit", size + 1);
-        if (target.categoryKey() != null) {
-            spec = spec.param("drillCategory", target.categoryKey());
-        }
-        if (target.groupKey() != null) {
-            spec = spec.param("drillGroup", target.groupKey());
-        }
-        if (target.merchantKey() != null) {
-            spec = spec.param("drillMerchant", target.merchantKey());
-        }
-        if (!cursor.isFirst()) {
-            spec =
-                    spec.param("beforeDate", Date.valueOf(cursor.date()))
-                            .param("beforeId", cursor.id());
-        }
-        // One row more than asked for, to know whether another page follows.
-        List<TransactionRow> rows = spec.query(TransactionRows.ROW_MAPPER).list();
-        boolean more = rows.size() > size;
-        List<TransactionRow> items = more ? List.copyOf(rows.subList(0, size)) : rows;
-        String next = null;
-        if (more) {
-            TransactionRow last = items.getLast();
-            next = new PageCursor(last.date(), last.id()).encode();
-        }
-        return new TransactionPage(items, next);
+        return sql;
     }
 
     /**
@@ -142,23 +149,7 @@ public class ReportTransactionsRepository {
         int size = Math.max(1, Math.min(limit, MAX_MERCHANTS));
         boolean search = q != null && !q.isBlank();
         var spec =
-                jdbcClient
-                        .sql(
-                                """
-                                select t.merchant_key,
-                                       (array_agg(t.merchant order by t.date desc, t.id desc))[1]
-                                           as merchant,
-                                       count(*) as n
-                                from transactions t
-                                where t.user_id = :userId and t.merchant_key is not null
-                                """
-                                        + (search
-                                                ? " and t.merchant_key like :pattern escape '\\'"
-                                                : "")
-                                        + " group by t.merchant_key"
-                                        + " order by n desc, t.merchant_key limit :limit")
-                        .param("userId", userId)
-                        .param("limit", size);
+                jdbcClient.sql(merchantsSql(search)).param("userId", userId).param("limit", size);
         if (search) {
             spec = spec.param("pattern", "%" + escapeLike(q.strip().toUpperCase()) + "%");
         }
@@ -169,6 +160,20 @@ public class ReportTransactionsRepository {
                                         rs.getString("merchant"),
                                         rs.getInt("n")))
                 .list();
+    }
+
+    /** The SQL of the merchant search; a builder so the speed test can explain it. */
+    static String merchantsSql(boolean search) {
+        return """
+                select t.merchant_key,
+                       (array_agg(t.merchant order by t.date desc, t.id desc))[1] as merchant,
+                       count(*) as n
+                from transactions t
+                where t.user_id = :userId and t.merchant_key is not null
+                """
+                + (search ? " and t.merchant_key like :pattern escape '\\'" : "")
+                + " group by t.merchant_key"
+                + " order by n desc, t.merchant_key limit :limit";
     }
 
     /** The keys in {@code keys} that at least one of the user's transactions has. */

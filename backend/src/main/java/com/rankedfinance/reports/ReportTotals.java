@@ -50,16 +50,7 @@ public class ReportTotals {
 
     private List<MonthCategoryTotal> fromMonthlyTotals(
             UUID userId, ReportRange range, ReportFilter filter) {
-        var sql =
-                jdbcClient.sql(
-                        """
-                        select m.month, c.key, c.kind, m.amount
-                        from monthly_totals m
-                        join categories c on c.id = m.category_id
-                        where m.user_id = :userId and m.month >= :from and m.month <= :to
-                        """
-                                + (filter.categoryKeys().isEmpty() ? "" : " and c.key in (:cats)")
-                                + " order by m.month, c.position, c.key");
+        var sql = jdbcClient.sql(monthlyTotalsSql(filter));
         sql =
                 sql.param("userId", userId)
                         .param("from", Date.valueOf(YearMonth.from(range.from()).atDay(1)))
@@ -70,17 +61,44 @@ public class ReportTotals {
         return sql.query(ReportTotals::monthCategory).list();
     }
 
+    /** The SQL of the {@code monthly_totals} read; a builder so the speed test can explain it. */
+    static String monthlyTotalsSql(ReportFilter filter) {
+        return """
+                select m.month, c.key, c.kind, m.amount
+                from monthly_totals m
+                join categories c on c.id = m.category_id
+                where m.user_id = :userId and m.month >= :from and m.month <= :to
+                """
+                + (filter.categoryKeys().isEmpty() ? "" : " and c.key in (:cats)")
+                + " order by m.month, c.position, c.key";
+    }
+
+    /** The SQL of the transactions path, for the same reason. */
+    static String transactionsSql(ReportFilter filter) {
+        return """
+                select date_trunc('month', r.date)::date as month, c.key, c.kind,
+                       sum(r.amount) as amount
+                """
+                + countedRows(filter, "")
+                + " group by 1, c.key, c.kind, c.position"
+                + " order by 1, c.position, c.key";
+    }
+
+    /** The SQL of the top-merchants read, for the same reason. */
+    static String merchantsSql(ReportFilter filter) {
+        return """
+                select r.merchant_key, max(r.merchant) as merchant,
+                       (-sum(r.amount))::numeric(14,2) as spending, count(*) as n
+                """
+                + countedRows(filter, "")
+                + " and r.merchant_key is not null and c.kind = 'spending'"
+                + " group by r.merchant_key"
+                + " order by spending desc, r.merchant_key limit :limit";
+    }
+
     /** The transactions path on its own, so a test can check it agrees with the totals table. */
     List<MonthCategoryTotal> fromTransactions(UUID userId, ReportRange range, ReportFilter filter) {
-        var sql =
-                jdbcClient.sql(
-                        """
-                        select date_trunc('month', r.date)::date as month, c.key, c.kind,
-                               sum(r.amount) as amount
-                        """
-                                + countedRows(filter, "")
-                                + " group by 1, c.key, c.kind, c.position"
-                                + " order by 1, c.position, c.key");
+        var sql = jdbcClient.sql(transactionsSql(filter));
         return bind(sql, userId, range, filter).query(ReportTotals::monthCategory).list();
     }
 
@@ -91,16 +109,7 @@ public class ReportTotals {
     public List<MerchantTotal> topMerchants(
             UUID userId, ReportRange range, ReportFilter filter, int limit) {
         int size = Math.max(1, Math.min(limit, MAX_MERCHANTS));
-        var sql =
-                jdbcClient.sql(
-                        """
-                        select r.merchant_key, max(r.merchant) as merchant,
-                               (-sum(r.amount))::numeric(14,2) as spending, count(*) as n
-                        """
-                                + countedRows(filter, "")
-                                + " and r.merchant_key is not null and c.kind = 'spending'"
-                                + " group by r.merchant_key"
-                                + " order by spending desc, r.merchant_key limit :limit");
+        var sql = jdbcClient.sql(merchantsSql(filter));
         return bind(sql, userId, range, filter)
                 .param("limit", size)
                 .query(
