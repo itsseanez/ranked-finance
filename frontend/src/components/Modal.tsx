@@ -4,6 +4,12 @@ import { useScrollLock } from "@/lib/use-scroll-lock";
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/**
+ * The open modals, oldest first. Each listens for keys on the document, so only the newest (the
+ * one on top) acts on Tab and Escape; otherwise two focus traps fight and one Escape closes both.
+ */
+const openModals: object[] = [];
+
 type ModalProps = {
   title: string;
   onClose: () => void;
@@ -14,7 +20,8 @@ type ModalProps = {
 
 /**
  * A modal dialog: focus moves into it, Tab stays inside, Escape or the backdrop closes it, and
- * focus goes back to whatever opened it.
+ * focus goes back to whatever opened it. With one modal over another, only the top one takes the
+ * keys.
  */
 export function Modal({ title, onClose, children, wide = false }: ModalProps) {
   useScrollLock(true);
@@ -29,8 +36,11 @@ export function Modal({ title, onClose, children, wide = false }: ModalProps) {
     const opener = document.activeElement as HTMLElement | null;
     const first = panel.current?.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? panel.current)?.focus();
+    const token = {};
+    openModals.push(token);
 
     const onKey = (event: KeyboardEvent) => {
+      if (openModals[openModals.length - 1] !== token) return;
       if (event.key === "Escape") {
         event.stopPropagation();
         onCloseRef.current();
@@ -57,6 +67,7 @@ export function Modal({ title, onClose, children, wide = false }: ModalProps) {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
+      openModals.splice(openModals.indexOf(token), 1);
       opener?.focus?.();
     };
   }, []);
