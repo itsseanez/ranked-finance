@@ -32,11 +32,6 @@ type ModalProps = {
   back?: { label: string; onClick: () => void; disabled?: boolean };
   /** The keys listed at the bottom: only Escape unless the dialog says more work. */
   hints?: KeyHintSet;
-  /**
-   * Where focus starts: the first control in the content (the default), or the X, for a
-   * destructive confirm whose first control would otherwise be its Delete button.
-   */
-  initialFocus?: "content" | "close";
 };
 
 /**
@@ -52,14 +47,11 @@ export function Modal({
   focusTitleOnChange = false,
   back,
   hints = "close",
-  initialFocus = "content",
 }: ModalProps) {
   useScrollLock(true);
   const titleId = useId();
   const panel = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const focusClose = useRef(initialFocus === "close");
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -76,12 +68,14 @@ export function Modal({
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    // First focus goes into the content, not to the back arrow in the header (or to the X when
-    // asked).
-    const first = focusClose.current
-      ? closeButton.current
-      : (body.current?.querySelector<HTMLElement>(FOCUSABLE) ??
-        panel.current?.querySelector<HTMLElement>(FOCUSABLE));
+    // First focus goes into the content, not to the back arrow or the X in the header: to the
+    // control marked `data-autofocus` (a confirm dialog's button, as in Sure), else the first one.
+    const first =
+      body.current?.querySelector<HTMLElement>(
+        "[data-autofocus]:not([disabled])",
+      ) ??
+      body.current?.querySelector<HTMLElement>(FOCUSABLE) ??
+      panel.current?.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? panel.current)?.focus();
     const token = {};
     openModals.push(token);
@@ -174,7 +168,6 @@ export function Modal({
           {/* Every pop-up closes with this X (or Escape); none has a Cancel button. */}
           <button
             type="button"
-            ref={closeButton}
             aria-label={modalText.close}
             title={modalText.close}
             onClick={onClose}

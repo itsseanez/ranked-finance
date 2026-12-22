@@ -75,7 +75,7 @@ describe("account dialogs close with the X", () => {
       (onClose: () => void) => (
         <DeleteAccountDialog account={account} onClose={onClose} />
       ),
-      ["Esc to close"],
+      ["Enter to delete", "Esc to close"],
     ],
   ])("%s", async (_, dialog, keys) => {
     const onClose = renderWith(dialog);
@@ -89,16 +89,17 @@ describe("account dialogs close with the X", () => {
   });
 });
 
-it("deleteAccountOpensWithFocusOnTheXNotOnDelete", () => {
+// Like Sure's confirm dialogs: focus starts on the confirm button.
+it("deleteAccountOpensWithFocusOnDelete", () => {
   renderWith((onClose) => (
     <DeleteAccountDialog account={account} onClose={onClose} />
   ));
-  expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Delete" })).toHaveFocus();
 });
 
-it("closeAccountOpensWithFocusOnTheX", () => {
+it("closeAccountOpensWithFocusOnMarkClosed", () => {
   renderWith((onClose) => (
     <CloseAccountDialog account={account} onClose={onClose} />
   ));
-  expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Mark closed" })).toHaveFocus();
 });

@@ -35,14 +35,15 @@ export function DeleteAccountDialog({
     <Modal
       title={text.remove.title(account.name ?? "")}
       onClose={onClose}
-      initialFocus="close"
+      hints={{ enter: text.remove.enterHint }}
     >
       <p className="text-sm text-ink/70">{text.remove.body}</p>
       <FormError message={error} />
-      <div className="mt-6 flex justify-end gap-3">
+      <div className="mt-6">
         <button
           type="button"
-          className={dangerButton}
+          className={`${dangerButton} w-full`}
+          data-autofocus
           disabled={remove.isPending}
           onClick={onConfirm}
         >

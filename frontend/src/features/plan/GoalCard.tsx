@@ -34,13 +34,18 @@ function DeleteGoalDialog({
   const remove = useDeleteGoal();
   const t = text.goals.remove;
   return (
-    <Modal title={t.title(title)} onClose={onClose} initialFocus="close">
+    <Modal
+      title={t.title(title)}
+      onClose={onClose}
+      hints={{ enter: t.enterHint }}
+    >
       <p className="text-sm text-ink/70">{t.body}</p>
       <FormError message={error} />
-      <div className="mt-6 flex justify-end gap-3">
+      <div className="mt-6">
         <button
           type="button"
-          className={dangerButton}
+          className={`${dangerButton} w-full`}
+          data-autofocus
           disabled={remove.isPending}
           onClick={() =>
             step.id &&

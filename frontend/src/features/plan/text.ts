@@ -197,6 +197,8 @@ export const text = {
       title: (name: string) => `Delete ${name}?`,
       body: "The goal leaves your plan. Your accounts and their money stay as they are.",
       confirm: "Delete goal",
+      /** The hint row's Enter key, with focus on Delete goal: "Enter to delete". */
+      enterHint: "to delete",
     },
     dialog: {
       addTitle: "Add a personal goal",

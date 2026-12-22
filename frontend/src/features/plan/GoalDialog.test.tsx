@@ -276,8 +276,15 @@ describe("GoalCard menu", () => {
     );
 
     const dialog = screen.getByRole("dialog");
-    // A destructive confirm opens on the X, so Enter can't delete by accident.
-    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+    // Like Sure's confirm dialogs: focus starts on the confirm button.
+    expect(
+      within(dialog).getByRole("button", { name: "Delete goal" }),
+    ).toHaveFocus();
+    expect(
+      within(dialog).getByText(
+        (_, el) => el?.tagName === "LI" && el.textContent === "Enter to delete",
+      ),
+    ).toBeInTheDocument();
     expect(
       within(dialog).queryByRole("button", { name: "Cancel" }),
     ).not.toBeInTheDocument();

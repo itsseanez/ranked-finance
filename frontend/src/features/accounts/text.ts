@@ -155,6 +155,8 @@ export const text = {
     title: (name: string) => `Delete ${name}?`,
     body: "This removes the account and its balance. It can't be undone.",
     confirm: "Delete",
+    /** The hint row's Enter key, with focus on Delete: "Enter to delete". */
+    enterHint: "to delete",
   },
   hiddenAndClosed: {
     title: "Hidden and closed",

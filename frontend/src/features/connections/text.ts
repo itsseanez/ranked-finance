@@ -54,7 +54,6 @@ export const text = {
     skippedTitle: "Not added yet",
     skipped: (currency: string) =>
       `Accounts in ${currency} arrive with currency support.`,
-    done: "Done",
   },
   limit: {
     title: "Bank connections",

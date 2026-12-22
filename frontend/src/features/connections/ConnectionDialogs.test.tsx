@@ -71,17 +71,26 @@ describe("connection dialogs close with the X", () => {
     ).toBeInTheDocument();
   });
 
-  it("disconnectOpensOnTheXAndHintsEnterToDisconnect", () => {
+  it("disconnectOpensOnDisconnectAndHintsEnterToDisconnect", () => {
     renderWith((onClose) => (
       <DisconnectDialog connection={connection} onClose={onClose} />
     ));
-    // Enter on the "Keep" radio submits, so focus must not start there.
-    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    // Like Sure's confirm dialogs: focus starts on the confirm button.
+    expect(screen.getByRole("button", { name: "Disconnect" })).toHaveFocus();
     expect(
       screen
         .getAllByRole("listitem")
         .filter((li) => li.querySelector("kbd"))
         .map((li) => li.textContent),
     ).toEqual(["Enter to disconnect", "Esc to close"]);
+  });
+
+  it("reviewHasOnlyTheX", () => {
+    renderWith((onClose) => (
+      <ReviewLinkedAccountsDialog linked={linked} onClose={onClose} />
+    ));
+    expect(
+      screen.queryByRole("button", { name: "Done" }),
+    ).not.toBeInTheDocument();
   });
 });

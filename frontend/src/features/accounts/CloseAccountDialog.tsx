@@ -48,8 +48,6 @@ export function CloseAccountDialog({
       title={text.close.title(account.name ?? "")}
       onClose={onClose}
       hints={{ enter: text.close.enterHint }}
-      // Enter in the date field marks the account closed, so focus starts on the X.
-      initialFocus="close"
     >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <p className="text-sm text-ink/70">{text.close.body}</p>
@@ -67,10 +65,11 @@ export function CloseAccountDialog({
           )}
         </Field>
         <FormError message={requestError} />
-        <div className="mt-2 flex justify-end gap-3">
+        <div className="mt-2">
           <button
             type="submit"
-            className={primaryButton}
+            className={`${primaryButton} w-full`}
+            data-autofocus
             disabled={close.isPending || !closedOn}
           >
             {text.close.confirm}

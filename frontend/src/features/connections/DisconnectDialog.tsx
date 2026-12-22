@@ -49,8 +49,6 @@ export function DisconnectDialog({
       title={text.disconnect.title(connection.institutionName ?? "")}
       onClose={onClose}
       hints={{ enter: text.disconnect.enterHint }}
-      // Enter on the first radio submits the form, so focus starts on the X.
-      initialFocus="close"
     >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <p className="text-sm text-ink/70">{text.disconnect.body}</p>
@@ -89,10 +87,11 @@ export function DisconnectDialog({
           ))}
         </fieldset>
         <FormError message={error} />
-        <div className="mt-2 flex justify-end gap-3">
+        <div className="mt-2">
           <button
             type="submit"
-            className={dangerButton}
+            className={`${dangerButton} w-full`}
+            data-autofocus
             disabled={disconnect.isPending}
           >
             {text.disconnect.confirm}

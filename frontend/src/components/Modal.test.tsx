@@ -200,4 +200,16 @@ describe("Modal", () => {
 
     expect(screen.getByRole("button", { name: "Two" })).toHaveFocus();
   });
+
+  it("focusStartsOnTheControlMarkedDataAutofocus", () => {
+    render(
+      <Modal title="Confirm" onClose={() => {}}>
+        <input aria-label="Field" />
+        <button type="button" data-autofocus>
+          Confirm
+        </button>
+      </Modal>,
+    );
+    expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
+  });
 });
