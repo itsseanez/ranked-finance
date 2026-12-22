@@ -1,13 +1,22 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CategorySelect } from "@/components/CategorySelect";
-import { text } from "@/features/accounts/text";
 import {
   useSetCategory,
   type CategoryGroup,
   type TransactionRow,
 } from "@/lib/categories";
 import { messageFor } from "@/lib/errors";
+
+const text = {
+  categoryFor: (name: string) => `Category for ${name}`,
+  uncategorized: "Uncategorized",
+  alwaysPrompt: (name: string) => `Do this for every “${name}”?`,
+  always: "Always do this",
+  dismiss: "Dismiss",
+  alwaysDone: (name: string, category: string) =>
+    `Done: every “${name}” is now ${category}.`,
+};
 
 type TransactionCategoryProps = {
   row: TransactionRow;
@@ -26,7 +35,7 @@ const linkButton =
   "rounded px-1 font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60";
 
 /**
- * A row's category on Account detail: the picker, then, after a change, an offer to file every
+ * A transaction's category (Account detail, Reports drill-downs): the picker, then, after a change, an offer to file every
  * transaction from the same merchant the same way ("Always do this", which saves a rule).
  */
 export function TransactionCategory({
@@ -93,11 +102,11 @@ export function TransactionCategory({
     <>
       <CategorySelect
         ref={picker}
-        aria-label={text.transactions.categoryFor(name)}
+        aria-label={text.categoryFor(name)}
         className="-ml-1 max-w-full rounded-md bg-transparent px-1 py-0.5 text-[13px] text-ink/70 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
         categories={categories}
         value={row.categoryKey ?? ""}
-        placeholder={text.transactions.uncategorized}
+        placeholder={text.uncategorized}
         disabled={setCategory.isPending}
         onChange={change}
       />
@@ -105,21 +114,21 @@ export function TransactionCategory({
         // <output> is announced as a status message, so screen readers hear the offer.
         <output className="flex flex-wrap items-center gap-x-2 text-[13px] text-ink/70">
           {done ? (
-            text.transactions.alwaysDone(name, picked.name)
+            text.alwaysDone(name, picked.name)
           ) : (
             <>
-              <span>{text.transactions.alwaysPrompt(name)}</span>
+              <span>{text.alwaysPrompt(name)}</span>
               <button
                 type="button"
                 className={linkButton}
                 disabled={setCategory.isPending}
                 onClick={always}
               >
-                {text.transactions.always}
+                {text.always}
               </button>
               <button
                 type="button"
-                aria-label={text.transactions.dismiss}
+                aria-label={text.dismiss}
                 className="grid size-6 place-items-center rounded text-ink/60 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-accent"
                 onClick={dismiss}
               >

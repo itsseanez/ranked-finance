@@ -129,14 +129,6 @@ export const text = {
     empty: "No transactions yet.",
     noMatches: (q: string) => `No transactions match “${q}”.`,
     monthFlow: { in: "In", out: "Out", separator: " · " },
-    pending: "Pending",
-    uncategorized: "Uncategorized",
-    categoryFor: (name: string) => `Category for ${name}`,
-    alwaysPrompt: (name: string) => `Do this for every “${name}”?`,
-    always: "Always do this",
-    dismiss: "Dismiss",
-    alwaysDone: (name: string, category: string) =>
-      `Done: every “${name}” is now ${category}.`,
   },
   rename: { title: "Rename account" },
   edit: {
