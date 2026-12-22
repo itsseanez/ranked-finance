@@ -257,7 +257,7 @@ describe("Ladder", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Reconnect Chase" }),
-    ).toHaveAttribute("href", "/accounts#connection-c1");
+    ).toHaveAttribute("href", "/settings#connection-c1");
     expect(container.textContent).not.toMatch(/Day \d+ of \d+/);
   });
 });

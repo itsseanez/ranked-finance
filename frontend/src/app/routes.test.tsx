@@ -57,12 +57,11 @@ describe("accounts and settings routes", () => {
     await waitFor(() => expect(router.state.location.search).toBe(""));
   });
 
-  it("settingsHashRedirects", async () => {
+  it("settingsHashStaysOnSettings", async () => {
     const router = renderAt("/settings#connection-c1");
 
-    await screen.findByRole("heading", { name: /Accounts/ });
-    expect(router.state.location.pathname).toBe("/accounts");
-    expect(router.state.location.hash).toBe("#connection-c1");
+    await screen.findByRole("heading", { name: "Settings" });
+    expect(router.state.location.pathname).toBe("/settings");
   });
 
   it("settingsShowsTheSettingsPage", async () => {
@@ -71,10 +70,6 @@ describe("accounts and settings routes", () => {
     expect(
       await screen.findByRole("heading", { name: "Settings" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Accounts page" })).toHaveAttribute(
-      "href",
-      "/accounts",
-    );
   });
 
   it("accountsIsInTheNav", async () => {
