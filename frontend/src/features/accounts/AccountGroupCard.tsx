@@ -1,7 +1,6 @@
-import { InstitutionMark } from "@/components/InstitutionMark";
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { useId, useState } from "react";
-import { Link } from "react-router";
+import { AccountRow } from "@/features/accounts/AccountRow";
 import {
   useAddAccount,
   type AddAccountKind,
@@ -10,10 +9,7 @@ import {
 import { accentButton, card, cardDashed } from "@/components/styles";
 import { text } from "@/features/accounts/text";
 import { formatMoney } from "@/lib/money";
-import type { NetWorthAccount, NetWorthGroup } from "@/lib/net-worth";
-import { relativeDay } from "@/lib/relative-date";
-
-const warning = "text-warn";
+import type { NetWorthGroup } from "@/lib/net-worth";
 
 /** Which kind the add-account form opens on for each card, and which liability it is titled for. */
 const addKinds: Record<
@@ -25,79 +21,6 @@ const addKinds: Record<
   credit_cards: { kind: "debt", preset: { liability: "card" } },
   loans: { kind: "debt", preset: { liability: "loan" } },
 };
-
-/** The small line under an account name, and whether it is a warning (never color alone: it has words). */
-function statusLine(
-  account: NetWorthAccount,
-  currency: string,
-): { message: string; warn: boolean } {
-  const when = account.balanceAsOf ? relativeDay(account.balanceAsOf) : "";
-  if (account.inNetWorth === false)
-    return {
-      message:
-        account.notCountedReason === "duplicate"
-          ? text.typeCard.notInNetWorth.duplicate
-          : text.typeCard.notInNetWorth.currency,
-      warn: true,
-    };
-  if (account.connectionStatus === "needs_reconnect")
-    return { message: text.typeCard.needsReconnect, warn: true };
-  if (account.needsUpdate)
-    return { message: text.typeCard.enteredByHand(when), warn: true };
-  if (account.equity != null)
-    return {
-      message: text.typeCard.equity(formatMoney(account.equity, currency)),
-      warn: false,
-    };
-  return { message: when ? text.typeCard.updated(when) : "", warn: false };
-}
-
-function AccountRow({ account }: { account: NetWorthAccount }) {
-  const currency = account.currency ?? "USD";
-  const status = statusLine(account, currency);
-  const isDebt = account.kind === "debt";
-  const institution = account.institutionName?.trim();
-  return (
-    <li className="border-t border-line first:border-t-0">
-      <Link
-        to={`/accounts/${account.id}`}
-        className="flex items-center gap-3 px-4 py-3 hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-      >
-        <InstitutionMark
-          connectionId={account.connectionId}
-          name={institution || account.name || ""}
-        />
-        {/* Left: the account, with its bank under it; long names wrap to two lines rather than being
-            cut off. Right: the balance, with its status under it. */}
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-[15px] break-words">
-            {account.name}
-          </span>
-          {institution && (
-            <span className="line-clamp-2 text-xs break-words text-ink/70">
-              {institution}
-            </span>
-          )}
-        </span>
-        <span className="flex max-w-[9.5rem] shrink-0 flex-col items-end text-right">
-          <span className="text-[15px] font-semibold tabular-nums">
-            {account.balance
-              ? formatMoney(account.balance, currency, { debt: isDebt })
-              : ""}
-          </span>
-          {status.message && (
-            <span
-              className={`text-xs ${status.warn ? `font-medium ${warning}` : "text-ink/70"}`}
-            >
-              {status.message}
-            </span>
-          )}
-        </span>
-        <ChevronRight className="size-4 text-ink/70" aria-hidden />
-      </Link>
-    </li>
-  );
-}
 
 type Props = {
   group: NetWorthGroup;
@@ -191,7 +114,11 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
         ) : (
           <ul>
             {accounts.map((account) => (
-              <AccountRow key={account.id} account={account} />
+              <AccountRow
+                key={account.id}
+                account={account}
+                currency={account.currency ?? currency}
+              />
             ))}
           </ul>
         )}

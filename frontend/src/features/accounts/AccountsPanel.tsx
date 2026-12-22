@@ -1,0 +1,189 @@
+import { ChevronDown, Plus } from "lucide-react";
+import { useId, useState } from "react";
+import { useMatch } from "react-router";
+import { FormError } from "@/components/Field";
+import { Menu } from "@/components/Menu";
+import { SegmentedControl } from "@/components/SegmentedControl";
+import { accentButton } from "@/components/styles";
+import { AccountRow } from "@/features/accounts/AccountRow";
+import { AddAssetDialog } from "@/features/accounts/AddAssetDialog";
+import {
+  useClosedGroups,
+  usePanelTab,
+  type PanelTab,
+} from "@/features/accounts/panel-state";
+import { text } from "@/features/accounts/text";
+import { useAddAccount } from "@/lib/add-account";
+import { messageFor } from "@/lib/errors";
+import { formatMoney } from "@/lib/money";
+import { useNetWorth, type NetWorthGroup } from "@/lib/net-worth";
+import { assetGroupKeys, liabilityGroupKeys } from "@/lib/net-worth-filter";
+
+const tabOptions = (["all", "assets", "debts"] as const).map((value) => ({
+  value,
+  label: text.panel.tabs[value],
+}));
+
+function inTab(tab: PanelTab, key: string): boolean {
+  if (tab === "assets") return assetGroupKeys.includes(key);
+  if (tab === "debts") return liabilityGroupKeys.includes(key);
+  return true;
+}
+
+/** Shown when it has accounts, or when the server's total is non-zero (hidden accounts count). */
+function isVisible(group: NetWorthGroup): boolean {
+  return (
+    (group.accounts?.length ?? 0) > 0 ||
+    (group.total !== undefined && Number(group.total) !== 0)
+  );
+}
+
+function PanelGroup({
+  group,
+  currency,
+  closed,
+  onToggle,
+  currentId,
+}: {
+  group: NetWorthGroup;
+  currency: string;
+  closed: boolean;
+  onToggle: () => void;
+  currentId?: string;
+}) {
+  const bodyId = useId();
+  const key = group.key ?? "";
+  const name = text.typeGroups[key] ?? key;
+  const accounts = group.accounts ?? [];
+  return (
+    <section aria-label={text.panel.groupAccounts(name)}>
+      <h2>
+        <button
+          type="button"
+          aria-expanded={!closed}
+          aria-controls={bodyId}
+          onClick={onToggle}
+          className="flex w-full items-center gap-2 px-4 py-2 text-left hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        >
+          <ChevronDown
+            className={`size-4 shrink-0 text-ink/70 transition-transform motion-reduce:transition-none ${
+              closed ? "-rotate-90" : ""
+            }`}
+            aria-hidden
+          />
+          <span className="min-w-0 flex-1 text-sm font-semibold">{name}</span>{" "}
+          <span className="text-sm font-semibold tabular-nums">
+            {formatMoney(group.total ?? "0", currency)}
+          </span>
+        </button>
+      </h2>
+      <ul id={bodyId} hidden={closed}>
+        {accounts.map((account) => (
+          <AccountRow
+            key={account.id}
+            account={account}
+            currency={account.currency ?? currency}
+            current={account.id === currentId}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The accounts beside the page: tabs (All, Assets, Debts), one collapsible group per account type
+ * with the server's subtotal, a row per account, and the add buttons. Every number is the server's.
+ * `id` is what the shell's hide button points `aria-controls` at.
+ */
+export function AccountsPanel({ id }: { id: string }) {
+  const openAddAccount = useAddAccount();
+  const [tab, setTab] = usePanelTab();
+  const [closed, toggle] = useClosedGroups();
+  const [addingAsset, setAddingAsset] = useState(false);
+  const currentId = useMatch("/accounts/:id")?.params.id;
+  const netWorth = useNetWorth();
+
+  const showAssets = tab !== "debts";
+  const showDebts = tab !== "assets";
+  const adds = (
+    <div className="flex flex-wrap gap-2">
+      {showAssets && (
+        <Menu
+          label={text.panel.addAssetMenu}
+          items={[
+            { id: "cash", label: text.panel.addCash },
+            { id: "investment", label: text.panel.addInvestment },
+            { id: "other", label: text.panel.addOther },
+          ]}
+          onSelect={(kind) => {
+            if (kind === "other") setAddingAsset(true);
+            else openAddAccount(kind);
+          }}
+          buttonClassName={accentButton}
+        >
+          <Plus className="size-4" aria-hidden />
+          {text.panel.addAsset}
+        </Menu>
+      )}
+      {showDebts && (
+        <button
+          type="button"
+          onClick={() => openAddAccount("debt")}
+          className={accentButton}
+        >
+          <Plus className="size-4" aria-hidden />
+          {text.panel.addDebt}
+        </button>
+      )}
+    </div>
+  );
+
+  let body;
+  if (netWorth.isPending)
+    body = <p className="px-4 text-sm text-ink/70">{text.panel.loading}</p>;
+  else if (netWorth.isError)
+    body = (
+      <div className="px-4">
+        <FormError message={messageFor(netWorth.error)} />
+      </div>
+    );
+  else {
+    const currency = netWorth.data.currency ?? "USD";
+    const all = netWorth.data.groups ?? [];
+    const groups = all.filter(
+      (group) => inTab(tab, group.key ?? "") && isVisible(group),
+    );
+    body =
+      all.filter(isVisible).length === 0 ? (
+        <p className="px-4 text-sm text-ink/70">{text.panel.empty}</p>
+      ) : (
+        groups.map((group) => (
+          <PanelGroup
+            key={group.key}
+            group={group}
+            currency={currency}
+            closed={closed.has(group.key ?? "")}
+            onToggle={() => toggle(group.key ?? "")}
+            currentId={currentId}
+          />
+        ))
+      );
+  }
+
+  return (
+    <div id={id} className="flex flex-col gap-3 py-4">
+      <div className="flex flex-col gap-3 px-4">
+        <SegmentedControl
+          legend={text.panel.tabsLegend}
+          options={tabOptions}
+          value={tab}
+          onChange={setTab}
+        />
+        {adds}
+      </div>
+      {body}
+      {addingAsset && <AddAssetDialog onClose={() => setAddingAsset(false)} />}
+    </div>
+  );
+}

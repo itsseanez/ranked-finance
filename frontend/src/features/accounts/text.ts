@@ -195,6 +195,20 @@ export const text = {
     closed: "Closed",
   },
   typeGroups: netWorthCardText.typeGroups,
+  panel: {
+    tabsLegend: "Account type",
+    tabs: { all: "All", assets: "Assets", debts: "Debts" },
+    addAsset: "Add asset",
+    addDebt: "Add debt",
+    addAssetMenu: "Kind of asset",
+    addCash: "Cash account",
+    addInvestment: "Investment",
+    addOther: "Home, car, or other",
+    empty: "No accounts yet",
+    loading: "Loading accounts…",
+    loadFailed: "Your accounts couldn't be loaded.",
+    groupAccounts: (name: string) => `${name} accounts`,
+  },
   typeCard: {
     count: (n: number, group: string) =>
       group === "property"
