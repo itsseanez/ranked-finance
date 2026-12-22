@@ -3,7 +3,7 @@ import {
   parseAccountsFilter,
   withAccountsFilter,
   withoutAdd,
-} from "@/features/accounts/accounts-filter";
+} from "@/lib/net-worth-filter";
 
 describe("accounts type filter in the URL", () => {
   it("defaultsToNull", () => {

@@ -8,12 +8,9 @@ import {
   type AddAccountPreset,
 } from "@/lib/add-account";
 import { accentButton, card, cardDashed } from "@/components/styles";
-import {
-  type NetWorthAccount,
-  type NetWorthGroup,
-} from "@/features/accounts/api";
 import { text } from "@/features/accounts/text";
 import { formatMoney } from "@/lib/money";
+import type { NetWorthAccount, NetWorthGroup } from "@/lib/net-worth";
 import { relativeDay } from "@/lib/relative-date";
 
 const warning = "text-warn";

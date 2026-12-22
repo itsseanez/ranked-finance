@@ -66,7 +66,4 @@ export const text = {
     atYourPace: (phrase: string) => `${phrase} on current pace`,
   },
   page: { title: "Home" },
-  netWorth: {
-    loading: "Loading…",
-  },
 };

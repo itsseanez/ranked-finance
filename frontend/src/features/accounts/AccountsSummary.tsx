@@ -1,15 +1,9 @@
 import { useId } from "react";
 import { card } from "@/components/styles";
-import {
-  assetGroupKeys,
-  liabilityGroupKeys,
-} from "@/features/accounts/accounts-filter";
-import {
-  useNetWorthSummary,
-  type NetWorthGroup,
-} from "@/features/accounts/api";
+import { assetGroupKeys, liabilityGroupKeys } from "@/lib/net-worth-filter";
 import { text } from "@/features/accounts/text";
 import { formatMoney } from "@/lib/money";
+import { useNetWorth, type NetWorthGroup } from "@/lib/net-worth";
 
 function SummaryList({
   title,
@@ -59,7 +53,7 @@ function SummaryList({
  */
 export function AccountsSummary() {
   const titleId = useId();
-  const netWorth = useNetWorthSummary();
+  const netWorth = useNetWorth();
   if (!netWorth.data) return null;
   const currency = netWorth.data.currency ?? "USD";
   // The server's count leaves hidden accounts out but its total includes them, so a group stays

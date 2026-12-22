@@ -1,3 +1,4 @@
+import { netWorthCardText } from "@/components/net-worth-card-text";
 import { debtTypeLabels, kindLabels } from "@/lib/account-kinds";
 
 /** Every piece of UI text for the accounts feature and the Accounts page. */
@@ -182,14 +183,6 @@ export const text = {
     body: "This removes the account and its balance. It can't be undone.",
     confirm: "Delete",
   },
-  filter: {
-    legend: "Account type",
-    all: "All",
-  },
-  netWorth: {
-    label: "Net worth",
-    loading: "Loading…",
-  },
   summary: {
     title: "Summary",
     assets: "Assets",
@@ -201,13 +194,7 @@ export const text = {
     hidden: "Hidden",
     closed: "Closed",
   },
-  typeGroups: {
-    cash: "Cash",
-    investments: "Investments",
-    credit_cards: "Credit cards",
-    loans: "Loans",
-    property: "Property & other",
-  } as Record<string, string>,
+  typeGroups: netWorthCardText.typeGroups,
   typeCard: {
     count: (n: number, group: string) =>
       group === "property"

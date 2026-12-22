@@ -4,17 +4,13 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { FormError } from "@/components/Field";
 import { badge, card, inputClass, secondaryButton } from "@/components/styles";
-import {
-  useAccount,
-  useNetWorthSummary,
-  useRevalue,
-  type Account,
-} from "@/features/accounts/api";
+import { useAccount, useRevalue, type Account } from "@/features/accounts/api";
 import { AccountActions } from "@/features/accounts/AccountActions";
 import { text } from "@/features/accounts/text";
 import { TransactionList } from "@/features/accounts/TransactionList";
 import type { components } from "@/lib/api-schema";
 import { rankName, stepTitle } from "@/lib/plan-text";
+import { useNetWorth } from "@/lib/net-worth";
 import { usePlan, type PlanStep } from "@/lib/plan";
 import { useRanks } from "@/lib/ranks";
 import { messageFor } from "@/lib/errors";
@@ -207,7 +203,7 @@ function useDebounced(value: string) {
 export function AccountDetailPage() {
   const { id = "" } = useParams();
   const account = useAccount(id);
-  const netWorth = useNetWorthSummary();
+  const netWorth = useNetWorth();
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim());
   const t = text.detail;

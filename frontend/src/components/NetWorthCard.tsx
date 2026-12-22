@@ -1,18 +1,18 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { FormError } from "@/components/Field";
 import { NetWorthChart } from "@/components/NetWorthChart";
+import { netWorthCardText as text } from "@/components/net-worth-card-text";
 import { netWorthChartText } from "@/components/net-worth-chart-text";
 import { NetWorthHeader } from "@/components/NetWorthHeader";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { card, inputClass } from "@/components/styles";
-import {
-  accountGroupKeys,
-  useAccountsFilter,
-} from "@/features/accounts/accounts-filter";
-import { useNetWorthSummary } from "@/features/accounts/api";
-import { text } from "@/features/accounts/text";
 import { messageFor } from "@/lib/errors";
-import { useNetWorthHistory, type HistoryRange } from "@/lib/net-worth";
+import {
+  useNetWorth,
+  useNetWorthHistory,
+  type HistoryRange,
+} from "@/lib/net-worth";
+import { accountGroupKeys, useAccountsFilter } from "@/lib/net-worth-filter";
 
 const ALL = "all";
 const filterOptions = [
@@ -68,23 +68,20 @@ function TypeFilter({
 }
 
 /**
- * The top of Accounts: the live net worth and this week's change, the type filter, and the chart
- * for the chosen range and type. The range is this page's own state, like Home's; the type is in
- * the URL (`?type=`), so a filtered view can be linked to and survives a refresh.
+ * The live net worth and this week's change, the type filter, and the chart for the chosen range
+ * and type. The range is the card's own state; the type is in the URL (`?type=`), so a filtered
+ * view can be linked to and survives a refresh. `badge` is drawn beside the number (Home's rank).
  */
-export function AccountsNetWorth() {
+export function NetWorthCard({ badge }: { badge?: ReactNode }) {
   const [range, setRange] = useState<HistoryRange>("30d");
   const [group, setGroup] = useAccountsFilter();
-  const netWorth = useNetWorthSummary();
+  const netWorth = useNetWorth();
   const history = useNetWorthHistory(range, group ?? undefined);
   const currency = netWorth.data?.currency ?? "USD";
   return (
-    <section
-      aria-label={text.netWorth.label}
-      className={`${card} @container p-6`}
-    >
+    <section aria-label={text.label} className={`${card} @container p-6`}>
       {netWorth.isPending ? (
-        <p className="text-sm text-ink/70">{text.netWorth.loading}</p>
+        <p className="text-sm text-ink/70">{text.loading}</p>
       ) : netWorth.isError ? (
         <FormError message={messageFor(netWorth.error)} />
       ) : (
@@ -92,6 +89,7 @@ export function AccountsNetWorth() {
           total={netWorth.data.total ?? "0"}
           changeThisWeek={netWorth.data.changeThisWeek}
           currency={currency}
+          badge={badge}
         />
       )}
       <div className="mt-5">

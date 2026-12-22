@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { FormError } from "@/components/Field";
 import { AccountGroupCard } from "@/features/accounts/AccountGroupCard";
-import { useAccountsFilter } from "@/features/accounts/accounts-filter";
+import { useAccountsFilter } from "@/lib/net-worth-filter";
 import { AddAssetDialog } from "@/features/accounts/AddAssetDialog";
-import { useNetWorthSummary } from "@/features/accounts/api";
 import { text } from "@/features/accounts/text";
 import { messageFor } from "@/lib/errors";
+import { useNetWorth } from "@/lib/net-worth";
 
 /**
  * The Accounts list: one collapsible section per type (Cash, Investments, Credit cards, Loans,
@@ -15,7 +15,7 @@ import { messageFor } from "@/lib/errors";
 export function AccountSections() {
   const [addingAsset, setAddingAsset] = useState(false);
   const [filter] = useAccountsFilter();
-  const netWorth = useNetWorthSummary();
+  const netWorth = useNetWorth();
   if (netWorth.isPending)
     return <p className="text-sm text-ink/70">{text.list.loading}</p>;
   if (netWorth.isError)

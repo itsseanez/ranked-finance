@@ -2,10 +2,10 @@ import { Plus } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Navigate, useLocation, useSearchParams } from "react-router";
 import { AccountSections } from "@/features/accounts/AccountSections";
-import { AccountsNetWorth } from "@/features/accounts/AccountsNetWorth";
+import { NetWorthCard } from "@/components/NetWorthCard";
 import { AccountsSummary } from "@/features/accounts/AccountsSummary";
 import { HiddenAndClosed } from "@/features/accounts/HiddenAndClosed";
-import { withoutAdd } from "@/features/accounts/accounts-filter";
+import { withoutAdd } from "@/lib/net-worth-filter";
 import { text } from "@/features/accounts/text";
 import { text as connectionText } from "@/features/connections/text";
 import { useAddAccount, type AddAccountKind } from "@/lib/add-account";
@@ -82,7 +82,7 @@ export function AccountsPage() {
         </button>
       </header>
       <div className="mt-6 flex flex-col gap-6">
-        <AccountsNetWorth />
+        <NetWorthCard />
         {/* Two columns once the summary fits beside the list; one below that, summary last. */}
         <div className="grid items-start gap-6 min-[1200px]:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-4">

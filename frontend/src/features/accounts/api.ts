@@ -25,9 +25,6 @@ export type UpdateAccount = components["schemas"]["UpdateAccountRequest"];
 export type AccountTransactionPage =
   components["schemas"]["AccountTransactionPage"];
 export type MonthFlow = components["schemas"]["MonthFlow"];
-type NetWorth = components["schemas"]["NetWorthResponse"];
-export type NetWorthGroup = components["schemas"]["NetWorthGroup"];
-export type NetWorthAccount = components["schemas"]["NetWorthAccount"];
 
 const BASE = "/api/v1/accounts";
 
@@ -59,17 +56,6 @@ export function useAccount(id: string) {
   return useQuery({
     queryKey: [...accountsQueryKey, id],
     queryFn: () => apiFetch<Account>(`${BASE}/${id}`),
-  });
-}
-
-/**
- * The live net worth (Home reads the same key, so the two share one request), for "part of your
- * $X net worth" and the account's group.
- */
-export function useNetWorthSummary() {
-  return useQuery({
-    queryKey: netWorthQueryKey,
-    queryFn: () => apiFetch<NetWorth>("/api/v1/net-worth"),
   });
 }
 
