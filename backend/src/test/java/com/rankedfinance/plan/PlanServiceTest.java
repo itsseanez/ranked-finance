@@ -287,9 +287,13 @@ class PlanServiceTest {
 
     @Test
     void planDatesAssumeSevenPercentGrowth() {
-        // 100,000.00 invested, then 1,000.00 a month once the emergency fund is full: Legend (25 x
-        // 24,000.00 = 600,000.00) comes 185 months out at 7% a year after inflation. By hand that
-        // is about 15 years of 1.07 growth plus 1,000.00 a month; 5% or 9% would move it by years.
+        // Legend is 25 x 24,000.00 = 600,000.00. Worked by hand, apart from the code:
+        // - The emergency fund goes from 1,500.00 to 6,000.00 at 1,000.00 a month, so it fills in
+        //   5 months (4.5 rounded up).
+        // - After that, 1,000.00 a month plus the 100,000.00 invested compound monthly at
+        //   1.07^(1/12) - 1, and about 6,500.00 of cash (checking plus the full fund) counts toward
+        //   the target without growing.
+        // - The target is first met at month 185. At 5% it would be month 222, and at 9%, month 159.
         silverPerson(3);
         account("Brokerage", AccountKind.INVESTMENT, "100000.00");
 
