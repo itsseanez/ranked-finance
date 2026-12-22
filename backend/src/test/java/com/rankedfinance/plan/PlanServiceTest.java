@@ -293,7 +293,8 @@ class PlanServiceTest {
         // - After that, 1,000.00 a month plus the 100,000.00 invested compound monthly at
         //   1.07^(1/12) - 1, and about 6,500.00 of cash (checking plus the full fund) counts toward
         //   the target without growing.
-        // - The target is first met at month 185. At 5% it would be month 222, and at 9%, month 159.
+        // - The target is first met at month 185. At 5% it would be month 222, and at 9%, month
+        // 159.
         silverPerson(3);
         account("Brokerage", AccountKind.INVESTMENT, "100000.00");
 
