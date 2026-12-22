@@ -182,10 +182,24 @@ export const text = {
     body: "This removes the account and its balance. It can't be undone.",
     confirm: "Delete",
   },
-  views: {
-    label: "Show accounts",
-    byType: "By type",
-    byBank: "By bank",
+  filter: {
+    legend: "Account type",
+    all: "All",
+  },
+  netWorth: {
+    label: "Net worth",
+    loading: "Loading…",
+  },
+  summary: {
+    title: "Summary",
+    assets: "Assets",
+    liabilities: "Liabilities",
+  },
+  hiddenAndClosed: {
+    title: "Hidden and closed",
+    count: (n: number) => `${n} ${n === 1 ? "account" : "accounts"}`,
+    hidden: "Hidden",
+    closed: "Closed",
   },
   typeGroups: {
     cash: "Cash",
@@ -211,8 +225,7 @@ export const text = {
     equity: (amount: string) => `Equity ${amount}`,
     emptyProperty:
       "Your car, home, or valuables. They count toward net worth; a rental or second home also counts toward your rank.",
-    /** The link at the foot of each card, by group key. */
-    /** The add button beside each card's name: a short label, and the full one for screen readers. */
+    /** The add button beside each section's name: a short label, and the full one for screen readers. */
     addShort: "Add",
     add: {
       cash: "Add a cash account",

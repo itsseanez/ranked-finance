@@ -1,5 +1,6 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { useId, useState } from "react";
 import { Link } from "react-router";
 import { useAddAccount, type AddAccountKind } from "@/lib/add-account";
 import { accentButton, card, cardDashed } from "@/components/styles";
@@ -97,13 +98,19 @@ function AccountRow({ account }: { account: NetWorthAccount }) {
 type Props = {
   group: NetWorthGroup;
   currency: string;
-  /** Opens "Add an asset"; only the Property & other card shows the button. */
+  /** Opens "Add an asset"; only the Property & other section shows the button. */
   onAddAsset?: () => void;
 };
 
-/** One of the four cards in Accounts, By type: the group's name, count, and server-computed subtotal, then a row per account. Every card is the same height. */
+/**
+ * One section of the Accounts list: a header button that opens and closes it (the group's name,
+ * count, and server-computed subtotal), an Add button beside it, then a row per account. Every
+ * section starts open.
+ */
 export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
   const openAddAccount = useAddAccount();
+  const [open, setOpen] = useState(true);
+  const bodyId = useId();
   const key = group.key ?? "";
   const accounts = group.accounts ?? [];
   const empty = accounts.length === 0;
@@ -113,56 +120,73 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
   const onAdd = isProperty
     ? onAddAsset
     : () => openAddAccount(addKinds[key] ?? "cash");
-  const addButton = onAdd && (
-    <button
-      type="button"
-      onClick={onAdd}
-      aria-label={text.typeCard.add[key]}
-      className={accentButton}
-    >
-      <Plus className="size-3.5" aria-hidden />
-      {text.typeCard.addShort}
-    </button>
-  );
 
   return (
     <section
       aria-label={name}
-      className={`flex h-72 flex-col overflow-hidden ${
-        empty && isProperty ? cardDashed : card
-      }`}
+      className={`overflow-hidden ${empty && isProperty ? cardDashed : card}`}
     >
-      <div className="flex items-start justify-between gap-2 border-b border-line px-4 py-3">
-        {/* The add button sits to the right of the name and count, centered on the two lines. */}
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold">{name}</h2>
-            <p className="text-xs text-ink/70">
-              {text.typeCard.count(group.accountCount ?? accounts.length, key)}
-            </p>
-          </div>
-          {addButton}
-        </div>
-        <span
-          className={`text-lg font-semibold tabular-nums ${
-            empty ? "text-ink/70" : ""
-          }`}
-        >
-          {formatMoney(total, currency)}
-        </span>
+      <div className="flex items-center gap-2 pr-4">
+        <h2 className="min-w-0 flex-1">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            onClick={() => setOpen((v) => !v)}
+            className="flex w-full items-center gap-3 rounded-tl-2xl py-3 pl-4 text-left hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          >
+            <ChevronDown
+              className={`size-4 shrink-0 text-ink/70 transition-transform motion-reduce:transition-none ${
+                open ? "" : "-rotate-90"
+              }`}
+              aria-hidden
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold">{name}</span>
+              {/* Spaces keep the button's accessible name readable: "Cash 1 account $300". */}{" "}
+              <span className="block text-xs text-ink/70">
+                {text.typeCard.count(
+                  group.accountCount ?? accounts.length,
+                  key,
+                )}
+              </span>
+            </span>{" "}
+            <span
+              className={`pr-2 text-lg font-semibold tabular-nums ${
+                empty ? "text-ink/70" : ""
+              }`}
+            >
+              {formatMoney(total, currency)}
+            </span>
+          </button>
+        </h2>
+        {onAdd && (
+          <button
+            type="button"
+            onClick={onAdd}
+            aria-label={text.typeCard.add[key]}
+            className={accentButton}
+          >
+            <Plus className="size-3.5" aria-hidden />
+            {text.typeCard.addShort}
+          </button>
+        )}
       </div>
-      {empty ? (
-        <p className="flex flex-1 items-center justify-center px-4 py-6 text-center text-sm text-ink/70">
-          {isProperty ? text.typeCard.emptyProperty : text.typeCard.noAccounts}
-        </p>
-      ) : (
-        // The card keeps its height; a long list scrolls inside it.
-        <ul className="min-h-0 flex-1 overflow-y-auto">
-          {accounts.map((account) => (
-            <AccountRow key={account.id} account={account} />
-          ))}
-        </ul>
-      )}
+      <div id={bodyId} hidden={!open} className="border-t border-line">
+        {empty ? (
+          <p className="px-4 py-6 text-center text-sm text-ink/70">
+            {isProperty
+              ? text.typeCard.emptyProperty
+              : text.typeCard.noAccounts}
+          </p>
+        ) : (
+          <ul>
+            {accounts.map((account) => (
+              <AccountRow key={account.id} account={account} />
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }

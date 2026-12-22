@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { NetWorthChart } from "@/features/home/NetWorthChart";
+import { NetWorthChart } from "@/components/NetWorthChart";
 import { formatDate, formatMoney } from "@/lib/money";
 
 // jsdom has no layout, so Recharts' ResponsiveContainer measures 0 x 0 and draws nothing. The table,

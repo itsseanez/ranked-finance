@@ -1,16 +1,14 @@
 import { useState } from "react";
 import { FormError } from "@/components/Field";
-import {
-  useNetWorth,
-  useNetWorthHistory,
-  type HistoryRange,
-} from "@/features/home/api";
-import { NetWorthChart } from "@/features/home/NetWorthChart";
+import { NetWorthChart } from "@/components/NetWorthChart";
+import { netWorthChartText } from "@/components/net-worth-chart-text";
+import { NetWorthHeader } from "@/components/NetWorthHeader";
+import { useNetWorth } from "@/features/home/api";
 import { RankBadge } from "@/features/home/RankBadge";
 import { RoadToLegend } from "@/features/home/RoadToLegend";
-import { NetWorthHeader } from "@/features/home/NetWorthHeader";
 import { text } from "@/features/home/text";
 import { messageFor } from "@/lib/errors";
+import { useNetWorthHistory, type HistoryRange } from "@/lib/net-worth";
 import { useRanks } from "@/lib/ranks";
 import { card } from "@/components/styles";
 
@@ -38,10 +36,10 @@ export function HomePage() {
         )}
         {history.isPending || netWorth.isPending ? (
           <p className="mt-4 text-sm text-ink/70">
-            {text.chart.loadingHistory}
+            {netWorthChartText.loadingHistory}
           </p>
         ) : history.isError ? (
-          <FormError message={text.chart.historyFailed} />
+          <FormError message={netWorthChartText.historyFailed} />
         ) : netWorth.data ? (
           <NetWorthChart
             points={history.data.points ?? []}
