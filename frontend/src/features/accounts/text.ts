@@ -128,7 +128,7 @@ export const text = {
     emergencyFund: "Emergency fund",
     updated: (relative: string) => `Updated ${relative}`,
     balance: "Balance",
-    // Same group names as Home's cards.
+    // Same group names as the sections on Accounts.
     groups: {
       cash: "Cash",
       investments: "Investments",
@@ -142,7 +142,7 @@ export const text = {
       currency: "Not in net worth until currency support",
       duplicate:
         "Not in net worth until you answer whether it's the same as another account.",
-      answer: "Answer on the Accounts page",
+      answer: "Answer the question above.",
     },
     range: (low: string, high: string) => `Range ${low} to ${high}`,
     valued: (date: string) => `valued ${date}`,

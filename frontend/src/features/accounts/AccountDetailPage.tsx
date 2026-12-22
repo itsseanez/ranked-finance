@@ -30,7 +30,7 @@ type Status = keyof typeof text.detail.status;
 
 function status(account: Account): Status {
   if (account.closedOn != null) return "closed";
-  // A revoked login is fixed the same way, with Reconnect on its card on the Accounts page.
+  // A revoked login is fixed the same way, with Reconnect on its card in Settings.
   if (
     account.connectionStatus === "needs_reconnect" ||
     account.connectionStatus === "revoked"
@@ -91,13 +91,7 @@ function BalanceCard({
       </p>
       {account.notCountedReason === "duplicate" ? (
         <p className="mt-2 text-sm font-medium text-warn">
-          {t.notInNetWorth.duplicate}{" "}
-          <Link
-            to="/accounts"
-            className="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            {t.notInNetWorth.answer}
-          </Link>
+          {t.notInNetWorth.duplicate} {t.notInNetWorth.answer}
         </p>
       ) : account.notCountedReason === "currency" ? (
         <p className="mt-2 text-sm font-medium text-warn">

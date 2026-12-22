@@ -103,6 +103,21 @@ describe("AccountDetailPage", () => {
     expect(screen.getByRole("button", { name: "No" })).toBeInTheDocument();
   });
 
+  it("duplicateNoteHasNoLinkAndTheAnswerIsOnThePage", async () => {
+    renderAt(["/accounts/a1"], {
+      source: "provider",
+      inNetWorth: false,
+      notCountedReason: "duplicate",
+      possibleDuplicate: { id: "m1", name: "Old Roth" },
+    });
+
+    const note = await screen.findByText(/Not in net worth until you answer/);
+    expect(note).toHaveTextContent("Answer the question above.");
+    expect(within(note).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Yes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No" })).toBeInTheDocument();
+  });
+
   it("noAccountSettingsLink", async () => {
     renderAt(["/accounts/a1"], {});
     await screen.findByRole("button", { name: "More actions for Roth IRA" });
