@@ -86,12 +86,14 @@ function ShellLayout() {
               />
             </div>
           )}
+          {/* A container: page layouts split into columns by the width they actually get (the window
+              minus the rail and the accounts panel), not by the window's width. */}
           <main
-            className={
+            className={`@container ${
               isDesktop
                 ? "px-8 pb-8 print:p-0"
                 : "py-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] print:p-0"
-            }
+            }`}
           >
             <Outlet />
           </main>

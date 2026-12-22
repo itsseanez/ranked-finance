@@ -99,7 +99,7 @@ export function RanksPage() {
       ) : (
         <>
           <YourRank view={view} />
-          <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
+          <div className="grid items-start gap-6 @min-[52rem]:grid-cols-[3fr_2fr]">
             <Ladder view={view} />
             <div className="flex flex-col gap-6">
               <section
