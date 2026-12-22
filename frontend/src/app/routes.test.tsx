@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "@/app/App";
@@ -64,19 +64,9 @@ describe("accounts and settings routes", () => {
   it("settingsHashGoesToInstitutions", async () => {
     const router = renderAt("/settings#connection-c1");
 
-    await screen.findByRole("heading", { name: "Home" });
-    const nav = screen.getAllByRole("navigation")[0];
-    const links = within(nav).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual([
-      "Home",
-      "Plan",
-      "Reports",
-      "Money",
-      "Accounts",
-      "Ranks",
-    ]);
-    expect(links[2]).toHaveAttribute("href", "/reports");
-    expect(links[4]).toHaveAttribute("href", "/accounts");
+    await screen.findByRole("heading", { level: 1, name: "Institutions" });
+    expect(router.state.location.pathname).toBe("/settings/institutions");
+    expect(router.state.location.hash).toBe("#connection-c1");
   });
 
   it("settingsShowsSettingsAccounts", async () => {
@@ -95,5 +85,21 @@ describe("accounts and settings routes", () => {
       await screen.findByRole("heading", { level: 1, name: "Accounts" }),
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/settings/accounts");
+  });
+
+  it("reportsIsInTheNavBetweenPlanAndMoney", async () => {
+    renderAt("/");
+
+    await screen.findByRole("heading", { name: "Home" });
+    const nav = screen.getAllByRole("navigation")[0];
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((l) => l.textContent)).toEqual([
+      "Home",
+      "Plan",
+      "Reports",
+      "Money",
+      "Ranks",
+    ]);
+    expect(links[2]).toHaveAttribute("href", "/reports");
   });
 });

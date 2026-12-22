@@ -164,6 +164,58 @@ public class NetWorthRepository {
                 .list();
     }
 
+    /**
+     * Each of the user's accounts' snapshots from {@code from} through {@code to}, plus its last
+     * snapshot before {@code from} (the value carried into the first day). Raw balances, own
+     * currency.
+     */
+    public Map<UUID, NavigableMap<LocalDate, BigDecimal>> accountSnapshots(
+            UUID userId, LocalDate from, LocalDate to) {
+        Map<UUID, NavigableMap<LocalDate, BigDecimal>> result = new HashMap<>();
+        jdbcClient
+                .sql(ACCOUNT_SNAPSHOTS)
+                .param("userId", userId)
+                .param("from", from)
+                .param("to", to)
+                .query(
+                        (rs, i) -> {
+                            result.computeIfAbsent(
+                                            rs.getObject("account_id", UUID.class),
+                                            id -> new TreeMap<>())
+                                    .put(
+                                            rs.getDate("date").toLocalDate(),
+                                            rs.getBigDecimal("balance"));
+                            return null;
+                        })
+                .list();
+        return result;
+    }
+
+    /**
+     * Per group key, per day from {@code from} through {@code to}: the sum of the raw balances
+     * (debts positive) of the accounts history counts. A day with no rows is absent.
+     */
+    public Map<String, NavigableMap<LocalDate, BigDecimal>> groupDays(
+            UUID userId, String currency, LocalDate from, LocalDate to) {
+        Map<String, NavigableMap<LocalDate, BigDecimal>> result = new HashMap<>();
+        jdbcClient
+                .sql(GROUP_DAYS)
+                .param("userId", userId)
+                .param("currency", currency)
+                .param("from", from)
+                .param("to", to)
+                .query(
+                        (rs, i) -> {
+                            result.computeIfAbsent(rs.getString("group_key"), k -> new TreeMap<>())
+                                    .put(
+                                            rs.getDate("date").toLocalDate(),
+                                            rs.getBigDecimal("value"));
+                            return null;
+                        })
+                .list();
+        return result;
+    }
+
     /** One day's value for one Home group (cash, investments, liabilities, property). */
     public record TypeDay(LocalDate date, String group, BigDecimal value) {}
 

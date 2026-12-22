@@ -31,6 +31,15 @@ type ModalProps = {
   side?: boolean;
   /** A line under the title, inside the dialog's header. */
   subtitle?: ReactNode;
+  /** Move focus to the heading when the title changes (a dialog that swaps steps in place). */
+  focusTitleOnChange?: boolean;
+  /**
+   * An icon-only back arrow before the title, for a step that can return to the one before it.
+   * `label` is its accessible name (the caller owns the text).
+   */
+  back?: { label: string; onClick: () => void; disabled?: boolean };
+  /** The keys listed at the bottom: only Escape unless the dialog says more work. */
+  hints?: KeyHintSet;
 };
 
 /**
@@ -45,6 +54,9 @@ export function Modal({
   wide = false,
   side = false,
   subtitle,
+  focusTitleOnChange = false,
+  back,
+  hints = "close",
 }: ModalProps) {
   useScrollLock(true);
   const titleId = useId();
@@ -148,15 +160,46 @@ export function Modal({
           aria-hidden
           className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink/20 sm:hidden"
         />
-        <h2 id={titleId} className="text-lg font-semibold">
-          {title}
-        </h2>
+        <div className="flex items-center gap-2">
+          {back && (
+            <button
+              type="button"
+              aria-label={back.label}
+              title={back.label}
+              disabled={back.disabled}
+              onClick={back.onClick}
+              className={`-ml-2 ${headerButton}`}
+            >
+              <ArrowLeft className="size-5" aria-hidden />
+            </button>
+          )}
+          <h2
+            id={titleId}
+            ref={heading}
+            tabIndex={-1}
+            className="min-w-0 flex-1 text-lg font-semibold focus:outline-none"
+          >
+            {title}
+          </h2>
+          {/* Every pop-up closes with this X (or Escape); none has a Cancel button. */}
+          <button
+            type="button"
+            aria-label={modalText.close}
+            title={modalText.close}
+            onClick={onClose}
+            className={`-mr-2 ${headerButton}`}
+          >
+            <X className="size-5" aria-hidden />
+          </button>
+        </div>
         {subtitle}
         <div
+          ref={body}
           className={`mt-4 ${side ? "sm:flex sm:min-h-0 sm:flex-1 sm:flex-col" : ""}`}
         >
           {children}
         </div>
+        <KeyHints hints={hints} />
       </dialog>
     </div>
   );
