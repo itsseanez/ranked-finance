@@ -34,6 +34,6 @@ Each milestone ends with software you can run, and each gets its own step-by-ste
 
 **Real accounts.** Stay on Plaid Sandbox until Milestone 10, since the Trial plan's 10 Items are lifetime and removing one doesn't free the slot. From Milestone 8 you can use your own data through SimpleFIN or file import, since those don't use up Plaid connections.
 
-**After 1.0 (v2 and later, from the design doc):** several users per install; "Why it moved" on Home (its numbers come from Milestone 6b); the Money screen with budget, bills, and set-asides; progress notifications; How you compare, with offline SIPP/CPS processing; and the per-rank peer percentages.
+**After 1.0 (v2 and later, from the design doc):** several users per install; "Why it moved" on Home (its numbers come from Milestone 6b); the Money screen with budget, bills, and set-asides; progress notifications; a customizable Home like Monarch's dashboard (reorder or hide every card, including net worth and Road to Legend; separate web and phone layouts), worth building once Home has more cards than net worth and Road to Legend; How you compare, with offline SIPP/CPS processing; and the per-rank peer percentages.
 
 **Technical highlights by milestone.** Spring Security and WebAuthn (1), webhooks, idempotency, and encryption (2), rules engines, matching logic, and BigDecimal money math (3), a rules engine with tests (4), domain modeling (5), LLM integration with guardrails (6), the adapter pattern and file parsing (8), and shipping a self-hostable Docker image (9).
