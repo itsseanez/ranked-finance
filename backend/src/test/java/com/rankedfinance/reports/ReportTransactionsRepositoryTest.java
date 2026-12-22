@@ -20,6 +20,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -291,6 +292,31 @@ class ReportTransactionsRepositoryTest {
                     .isInstanceOfSatisfying(
                             com.rankedfinance.errors.ApiException.class,
                             e -> assertThat(e.fieldErrors().getFirst().field()).isEqualTo("flow"));
+        }
+    }
+
+    @Test
+    void pagesNeverShowAnotherUsersRows() {
+        // v1 allows one user row (users_single_owner), so "another user" is an id with no rows,
+        // asking for exactly the owner's category, merchant and date.
+        add(checking, 10, "-1.00", "food.groceries", false, "KROGER");
+        UUID stranger = UUID.randomUUID();
+        ReportFilter groceries = new ReportFilter(null, Set.of("food.groceries"), null);
+        ReportFilter kroger = new ReportFilter(null, null, Set.of("KROGER"));
+
+        for (DrillDown d :
+                List.of(
+                        ALL,
+                        new DrillDown("food.groceries", null, null, null, null),
+                        new DrillDown(null, "food", null, NOV, null),
+                        new DrillDown(null, null, "KROGER", null, null),
+                        new DrillDown(null, null, null, null, "spending"))) {
+            for (ReportFilter f : List.of(NONE, groceries, kroger)) {
+                assertThat(repo.page(stranger, NOV_RANGE, f, d, null, 50).items())
+                        .as(d + " " + f)
+                        .isEmpty();
+                assertThat(everyPage(NOV_RANGE, f, d)).as("owner " + d + " " + f).hasSize(1);
+            }
         }
     }
 }
