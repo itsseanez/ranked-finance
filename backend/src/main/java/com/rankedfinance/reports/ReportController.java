@@ -7,6 +7,7 @@ import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
 import com.rankedfinance.reports.ReportTransactionsRepository.MerchantOption;
 import com.rankedfinance.user.CurrentUser;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -48,9 +49,10 @@ class ReportController {
             @RequestParam(required = false) List<String> accountId,
             @RequestParam(required = false) List<String> categoryKey,
             @RequestParam(required = false) List<String> merchantKey) {
-        ReportRange parsed = service.range(user.id(), range);
+        LocalDate today = service.today(user.id());
+        ReportRange parsed = ReportRange.parse(range, today);
         ReportFilter filter = service.filter(user.id(), accountId, categoryKey, merchantKey);
-        return service.report(user.id(), parsed, filter);
+        return service.report(user.id(), parsed, filter, today);
     }
 
     /**
@@ -69,9 +71,10 @@ class ReportController {
         if (!ReportCsv.SECTIONS.contains(section)) {
             throw new ApiException(ErrorCode.NOT_FOUND, "There's no report section by that name.");
         }
-        ReportRange parsed = service.range(user.id(), range);
+        LocalDate today = service.today(user.id());
+        ReportRange parsed = ReportRange.parse(range, today);
         ReportFilter filter = service.filter(user.id(), accountId, categoryKey, merchantKey);
-        ReportResponse report = service.report(user.id(), parsed, filter);
+        ReportResponse report = service.report(user.id(), parsed, filter, today);
         String filename =
                 "ranked-finance-" + section + "-" + parsed.from() + "-" + parsed.to() + ".csv";
         return ResponseEntity.ok()

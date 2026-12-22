@@ -15,8 +15,10 @@ import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -173,5 +175,35 @@ class ReportServiceTest {
         assertThat(all.spending().monthlyAverage()).isEqualTo("1710.35");
         assertThat(all.incomeSpending().months()).hasSize(12);
         assertThat(all.netWorth().points()).isEmpty(); // snapshots are today, after the range
+    }
+
+    @Test
+    void thisMonthIsTheOwnersMonthNotTheServers() {
+        users.updateTimeZone(ownerId, "America/Los_Angeles");
+        // 03:00 UTC on Dec 1 is still 19:00 on Nov 30 in Los Angeles.
+        Clock earlyDecemberUtc = Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneOffset.UTC);
+        ReportService atThatMoment =
+                new ReportService(null, null, null, null, null, null, users, earlyDecemberUtc);
+
+        ReportRange range = atThatMoment.range(ownerId, "this_month");
+
+        assertThat(range.from()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(range.to()).isEqualTo(LocalDate.of(2026, 11, 30));
+    }
+
+    @Test
+    void aPartialFirstMonthOfHistoryIsLeftOutOfTheAverage() {
+        threeMonths();
+        // History starts mid-month four months ago: that month only has a few days of data.
+        YearMonth partial = YearMonth.from(today()).minusMonths(4);
+        add(card, partial.atDay(20), "-90.00", "food.groceries", "Safeway");
+        monthlyTotals.recompute(ownerId, Set.of(partial));
+        ReportRange range = ReportRange.parse("last_12_months", today());
+
+        ReportResponse report = service.report(ownerId, range, NONE);
+
+        // Still the three full months' average, not (5131.05 + 90.00) / 4.
+        assertThat(report.spending().monthlyAverage()).isEqualTo("1710.35");
+        assertThat(report.spending().averageMonths()).isEqualTo(3);
     }
 }

@@ -347,7 +347,8 @@ class DemoSeederFullSizeTest {
         // The Plan page reads the same facts, then the goals, routes, and projections on top.
         timings.add(
                 time("PlanService.plan (GET /api/v1/plan)", 150, () -> planService.plan(owner)));
-        addReportTimings(timings, owner, today, firstDay, checking);
+        Map<String, Boolean> reportPaths = new java.util.LinkedHashMap<>();
+        addReportTimings(timings, reportPaths, owner, today, firstDay, checking);
         // Taking today's stored day away makes today a new day for the job, every run.
         timings.add(
                 timeEach(
@@ -440,12 +441,13 @@ class DemoSeederFullSizeTest {
         for (Timing t : timings) {
             soft.assertThat(t.medianMillis()).as(t.name()).isLessThan(t.budgetMillis());
         }
+        reportPaths.forEach((name, ok) -> soft.assertThat(ok).as(name).isTrue());
         timings.stream()
-                .filter(t -> t.name().equals("Reports last 12 months, unfiltered"))
+                .filter(t -> t.name().startsWith("Reports") && t.name().endsWith("unfiltered"))
                 .forEach(
                         t ->
                                 soft.assertThat(String.join("\n", t.plans()))
-                                        .as("last 12 months reads monthly_totals")
+                                        .as(t.name() + " reads monthly_totals")
                                         .contains("monthly_totals"));
         // The demo person's story: Iron from the first day, Bronze, then Silver on the day the
         // balance transfer clears the old card (promotion is immediate), and nothing higher, ever.
@@ -472,22 +474,35 @@ class DemoSeederFullSizeTest {
      * The Reports page: each timing runs what the endpoint runs, and explains the SQL it builds.
      */
     private void addReportTimings(
-            List<Timing> timings, UUID owner, LocalDate today, LocalDate firstDay, UUID checking) {
+            List<Timing> timings,
+            Map<String, Boolean> paths,
+            UUID owner,
+            LocalDate today,
+            LocalDate firstDay,
+            UUID checking) {
         ReportFilter none = new ReportFilter(Set.of(), Set.of(), Set.of());
         ReportFilter checkingOnly = new ReportFilter(Set.of(checking), Set.of(), Set.of());
         ReportFilter starbucks = new ReportFilter(Set.of(), Set.of(), Set.of("STARBUCKS"));
         ReportRange last12 = reportService.range(owner, "last_12_months");
         ReportRange allYears = reportService.range(owner, "custom:" + firstDay + ".." + today);
         Map<String, Object> last12Params = reportParams(owner, last12, checkingOnly);
+        // The path ReportTotals.byMonthAndCategory takes, checked on its inputs rather than on the
+        // explained text (which names whatever SQL this test chose to explain).
+        paths.put(
+                "last 12 months unfiltered reads only monthly_totals",
+                none.readsMonthlyTotals()
+                        && last12.wholeMonthPart().equals(java.util.Optional.of(last12))
+                        && last12.edgeParts().isEmpty());
+        paths.put(
+                "all 10 years unfiltered reads monthly_totals for its whole months",
+                none.readsMonthlyTotals() && allYears.wholeMonthPart().isPresent());
 
         timings.add(
                 time(
                         "Reports last 12 months, unfiltered",
                         300,
                         () -> reportService.report(owner, last12, none),
-                        explain(
-                                builtSql(REPORTS + "ReportTotals", "monthlyTotalsSql", none),
-                                monthlyParams(owner, last12)),
+                        splitPlans(owner, last12, none),
                         explain(
                                 builtSql(REPORTS + "ReportTotals", "merchantsSql", none),
                                 reportParams(owner, last12, none, "limit", 10))));
@@ -496,9 +511,7 @@ class DemoSeederFullSizeTest {
                         "Reports all 10 years, unfiltered",
                         500,
                         () -> reportService.report(owner, allYears, none),
-                        explain(
-                                builtSql(REPORTS + "ReportTotals", "transactionsSql", none),
-                                reportParams(owner, allYears, none)),
+                        splitPlans(owner, allYears, none),
                         explain(
                                 builtSql(REPORTS + "ReportTotals", "merchantsSql", none),
                                 reportParams(owner, allYears, none, "limit", 10))));
@@ -599,6 +612,31 @@ class DemoSeederFullSizeTest {
                                         "merchantsSql",
                                         true),
                                 Map.of("userId", owner, "limit", 20, "pattern", "%STAR%"))));
+    }
+
+    /**
+     * The plans of the statements an unfiltered byMonthAndCategory runs: monthly_totals for the
+     * whole months, transactions for each partly covered edge month's days.
+     */
+    private List<String> splitPlans(UUID owner, ReportRange range, ReportFilter filter) {
+        List<String> plans = new ArrayList<>();
+        range.wholeMonthPart()
+                .ifPresent(
+                        whole ->
+                                plans.addAll(
+                                        explain(
+                                                builtSql(
+                                                        REPORTS + "ReportTotals",
+                                                        "monthlyTotalsSql",
+                                                        filter),
+                                                monthlyParams(owner, whole))));
+        for (ReportRange edge : range.edgeParts()) {
+            plans.addAll(
+                    explain(
+                            builtSql(REPORTS + "ReportTotals", "transactionsSql", filter),
+                            reportParams(owner, edge, filter)));
+        }
+        return plans;
     }
 
     private static Map<String, Object> monthlyParams(UUID owner, ReportRange range) {

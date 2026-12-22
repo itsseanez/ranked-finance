@@ -90,13 +90,95 @@ class ReportRangeTest {
     }
 
     @Test
-    void wholeMonthsDetectsPartialRanges() {
-        assertThat(ReportRange.parse("custom:2026-03-05..2026-04-30", TODAY).wholeMonths())
-                .isFalse();
-        assertThat(ReportRange.parse("custom:2026-03-01..2026-04-30", TODAY).wholeMonths())
-                .isTrue();
-        assertThat(ReportRange.parse("this_month", TODAY).wholeMonths()).isTrue();
-        assertThat(ReportRange.parse("ytd", TODAY).wholeMonths()).isTrue();
-        assertThat(ReportRange.parse("last_12_months", TODAY).wholeMonths()).isTrue();
+    void outOfRangeYearsAndEarlyDatesAreRejected() {
+        for (String bad :
+                new String[] {
+                    "year:1000000000",
+                    "year:-1000000000",
+                    "year:1899",
+                    "year:2027",
+                    "custom:1899-12-31..2026-01-01",
+                    "custom:+1000000000-01-01..2026-01-01"
+                }) {
+            assertThatThrownBy(() -> ReportRange.parse(bad, TODAY))
+                    .as(bad)
+                    .isInstanceOfSatisfying(
+                            ApiException.class,
+                            e -> {
+                                assertThat(e.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+                                assertThat(e.fieldErrors().get(0).field()).isEqualTo("range");
+                            });
+        }
+        assertThat(ReportRange.parse("year:1900", TODAY).from())
+                .isEqualTo(LocalDate.of(1900, 1, 1));
+        assertThat(ReportRange.parse("custom:1900-01-01..1900-01-02", TODAY).from())
+                .isEqualTo(LocalDate.of(1900, 1, 1));
+    }
+
+    @Test
+    void aCustomRangeMayEndToday() {
+        ReportRange range = ReportRange.parse("custom:2026-12-01..2026-12-13", TODAY);
+        assertThat(range.to()).isEqualTo(TODAY);
+    }
+
+    @Test
+    void previousCrossesAYearBoundary() {
+        ReportRange previous = ReportRange.parse("custom:2026-01-01..2026-01-31", TODAY).previous();
+        assertThat(previous.from()).isEqualTo(LocalDate.of(2025, 12, 1));
+        assertThat(previous.to()).isEqualTo(LocalDate.of(2025, 12, 31));
+    }
+
+    @Test
+    void previousCountsLeapDays() {
+        // March 2024 is 31 days, so the previous 31 days end on Feb 29 (2024 is a leap year).
+        ReportRange previous = ReportRange.parse("custom:2024-03-01..2024-03-31", TODAY).previous();
+        assertThat(previous.from()).isEqualTo(LocalDate.of(2024, 1, 30));
+        assertThat(previous.to()).isEqualTo(LocalDate.of(2024, 2, 29));
+    }
+
+    @Test
+    void splitsIntoWholeMonthsAndEdgeDays() {
+        ReportRange mid = ReportRange.parse("custom:2026-03-05..2026-06-10", TODAY);
+        assertThat(mid.wholeMonthPart())
+                .contains(new ReportRange(mid.key(), day(2026, 4, 1), day(2026, 5, 31)));
+        assertThat(mid.edgeParts())
+                .containsExactly(
+                        new ReportRange(mid.key(), day(2026, 3, 5), day(2026, 3, 31)),
+                        new ReportRange(mid.key(), day(2026, 6, 1), day(2026, 6, 10)));
+
+        ReportRange whole = ReportRange.parse("last_12_months", TODAY);
+        assertThat(whole.wholeMonthPart()).contains(whole);
+        assertThat(whole.edgeParts()).isEmpty();
+
+        // The current month ends today, so it is an edge.
+        ReportRange ytd = ReportRange.parse("ytd", TODAY);
+        assertThat(ytd.wholeMonthPart())
+                .contains(new ReportRange("ytd", day(2026, 1, 1), day(2026, 11, 30)));
+        assertThat(ytd.edgeParts())
+                .containsExactly(new ReportRange("ytd", day(2026, 12, 1), TODAY));
+
+        // Inside one month: no whole month, one edge.
+        for (String value :
+                new String[] {
+                    "custom:2026-03-05..2026-03-20",
+                    "custom:2026-03-01..2026-03-20",
+                    "custom:2026-03-05..2026-03-31"
+                }) {
+            ReportRange r = ReportRange.parse(value, TODAY);
+            assertThat(r.wholeMonthPart()).as(value).isEmpty();
+            assertThat(r.edgeParts()).as(value).containsExactly(r);
+        }
+
+        // Two adjacent partial months, no whole month between.
+        ReportRange two = ReportRange.parse("custom:2026-03-05..2026-04-10", TODAY);
+        assertThat(two.wholeMonthPart()).isEmpty();
+        assertThat(two.edgeParts())
+                .containsExactly(
+                        new ReportRange(two.key(), day(2026, 3, 5), day(2026, 3, 31)),
+                        new ReportRange(two.key(), day(2026, 4, 1), day(2026, 4, 10)));
+    }
+
+    private static LocalDate day(int y, int m, int d) {
+        return LocalDate.of(y, m, d);
     }
 }

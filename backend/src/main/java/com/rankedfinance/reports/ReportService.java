@@ -156,7 +156,14 @@ public class ReportService {
 
     /** Every section of the report. Net worth ignores the filter. */
     public ReportResponse report(UUID userId, ReportRange range, ReportFilter filter) {
-        LocalDate today = today(userId);
+        return report(userId, range, filter, today(userId));
+    }
+
+    /**
+     * The same, with the owner's today already known (the controller reads it once per request and
+     * parses the range against it, so both use the same date even across midnight).
+     */
+    ReportResponse report(UUID userId, ReportRange range, ReportFilter filter, LocalDate today) {
         String currency = users.homeCurrency(userId);
         Map<String, String> groupOfCategory = groupOfCategory();
 
@@ -204,7 +211,9 @@ public class ReportService {
 
     /**
      * The 12 complete months (months that ended before today) ending with the last complete month
-     * on or before {@code to}, cut at the user's first transaction. Empty when no month qualifies.
+     * on or before {@code to}, cut at the user's first transaction. A first month of history that
+     * starts after its 1st holds only part of a month's spending, so it is left out too. Empty when
+     * no month qualifies.
      */
     private Optional<ReportRange> averageWindow(UUID userId, LocalDate to, LocalDate today) {
         YearMonth last = YearMonth.from(to);
@@ -215,12 +224,19 @@ public class ReportService {
             last = last.minusMonths(1);
         }
         YearMonth first = last.minusMonths(AVERAGE_WINDOW - 1);
-        Optional<YearMonth> firstData = totals.firstMonth(userId);
-        if (firstData.isEmpty() || firstData.get().isAfter(last)) {
+        Optional<LocalDate> firstDate = totals.firstDate(userId);
+        if (firstDate.isEmpty()) {
             return Optional.empty();
         }
-        if (firstData.get().isAfter(first)) {
-            first = firstData.get();
+        YearMonth firstFull = YearMonth.from(firstDate.get());
+        if (firstDate.get().getDayOfMonth() != 1) {
+            firstFull = firstFull.plusMonths(1);
+        }
+        if (firstFull.isAfter(last)) {
+            return Optional.empty();
+        }
+        if (firstFull.isAfter(first)) {
+            first = firstFull;
         }
         return Optional.of(new ReportRange("average", first.atDay(1), last.atEndOfMonth()));
     }

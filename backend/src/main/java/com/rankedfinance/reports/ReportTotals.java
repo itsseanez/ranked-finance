@@ -4,7 +4,9 @@ import com.rankedfinance.categories.CategoryKind;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import java.math.BigDecimal;
 import java.sql.Date;
+import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -14,9 +16,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * The sums the Reports page is built from (ADR 0028). Unfiltered or category-only views over whole
- * months read {@code monthly_totals}; account and merchant filters and partial-month ranges sum
- * {@code transactions} over an indexed date range. Both count the same rows.
+ * The sums the Reports page is built from (ADR 0028). Unfiltered or category-only views read the
+ * months wholly inside the range from {@code monthly_totals} and sum {@code transactions} only for
+ * the days of a partly covered month at either end; account and merchant filters sum {@code
+ * transactions} over the whole range. Every path counts the same rows, through an indexed date
+ * range.
  */
 @Repository
 public class ReportTotals {
@@ -40,12 +44,28 @@ public class ReportTotals {
         this.jdbcClient = jdbcClient;
     }
 
+    /**
+     * One total per month and category, in month order. With no account or merchant filter, whole
+     * months come from {@code monthly_totals} and partly covered edge months from {@code
+     * transactions} over just their in-range days; the months don't overlap, so the parts join
+     * without merging.
+     */
     public List<MonthCategoryTotal> byMonthAndCategory(
             UUID userId, ReportRange range, ReportFilter filter) {
-        if (range.wholeMonths() && filter.readsMonthlyTotals()) {
-            return fromMonthlyTotals(userId, range, filter);
+        if (!filter.readsMonthlyTotals()) {
+            return fromTransactions(userId, range, filter);
         }
-        return fromTransactions(userId, range, filter);
+        List<MonthCategoryTotal> out = new ArrayList<>();
+        Optional<ReportRange> whole = range.wholeMonthPart();
+        for (ReportRange edge : range.edgeParts()) {
+            if (whole.isPresent() && edge.from().isAfter(whole.get().to())) {
+                out.addAll(fromMonthlyTotals(userId, whole.get(), filter));
+                whole = Optional.empty();
+            }
+            out.addAll(fromTransactions(userId, edge, filter));
+        }
+        whole.ifPresent(w -> out.addAll(fromMonthlyTotals(userId, w, filter)));
+        return out;
     }
 
     private List<MonthCategoryTotal> fromMonthlyTotals(
@@ -150,18 +170,17 @@ public class ReportTotals {
     }
 
     /**
-     * The month of the user's first posted transaction, or empty with none. It bounds the 12-month
+     * The date of the user's first posted transaction, or empty with none. It bounds the 12-month
      * average when history is shorter. The (user_id, date) index answers it.
      */
-    public Optional<YearMonth> firstMonth(UUID userId) {
+    public Optional<LocalDate> firstDate(UUID userId) {
         return jdbcClient
                 .sql(
                         "select min(date) from transactions"
                                 + " where user_id = :userId and pending = false")
                 .param("userId", userId)
-                .query(java.time.LocalDate.class)
-                .optional()
-                .map(YearMonth::from);
+                .query(LocalDate.class)
+                .optional();
     }
 
     /**

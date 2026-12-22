@@ -266,6 +266,50 @@ class ReportTotalsTest {
     }
 
     @Test
+    void midMonthRangeSplitAgreesWithTransactions() {
+        YearMonth sep = YearMonth.of(2026, 9);
+        add(card, LocalDate.of(2026, 9, 10), "-1.00", "food.groceries", false, null); // before
+        add(card, LocalDate.of(2026, 9, 15), "-10.00", "food.groceries", false, null);
+        add(card, LocalDate.of(2026, 9, 30), "-20.00", "shopping.clothing", false, null);
+        add(checking, LocalDate.of(2026, 10, 1), "2000.00", "income.paycheck", false, null);
+        add(card, LocalDate.of(2026, 10, 18), "-40.00", "food.groceries", false, null);
+        add(card, LocalDate.of(2026, 11, 1), "-80.00", "food.groceries", false, null);
+        add(card, LocalDate.of(2026, 11, 20), "-160.00", "food.restaurants", false, null);
+        add(card, LocalDate.of(2026, 11, 21), "-320.00", "food.groceries", false, null); // after
+        add(checking, LocalDate.of(2026, 11, 5), "-12.00", null, false, null); // uncategorized
+        totals.recompute(owner, Set.of(sep, OCT, NOV));
+        ReportRange range = ReportRange.parse("custom:2026-09-15..2026-11-20", NOV.atEndOfMonth());
+
+        for (ReportFilter filter :
+                List.of(NONE, new ReportFilter(null, Set.of("food.groceries"), null))) {
+            var split = reports.byMonthAndCategory(owner, range, filter);
+            var slow = reports.fromTransactions(owner, range, filter);
+            assertThat(split).hasSameSizeAs(byCategory(split).keySet()); // one row per key
+            assertThat(byCategory(split)).isEqualTo(byCategory(slow));
+        }
+        var all = reports.byMonthAndCategory(owner, range, NONE);
+        assertThat(spending(all)).isEqualByComparingTo("322.00");
+        assertThat(all).extracting(MonthCategoryTotal::month).isSorted();
+    }
+
+    @Test
+    void splitReadsTotalsForWholeMonthsAndTransactionsForEdges() {
+        add(card, LocalDate.of(2026, 10, 18), "-40.00", "food.groceries", false, null);
+        add(card, LocalDate.of(2026, 11, 2), "-80.00", "food.groceries", false, null);
+        totals.recompute(owner, Set.of(OCT, NOV));
+        // Rows added after the recompute: only a transactions read sees them.
+        add(card, LocalDate.of(2026, 10, 20), "-5.00", "food.groceries", false, null);
+        add(card, LocalDate.of(2026, 11, 3), "-7.00", "food.groceries", false, null);
+        // October is whole (monthly_totals); November 1..10 is an edge (transactions).
+        ReportRange range = ReportRange.parse("custom:2026-10-01..2026-11-10", NOV.atEndOfMonth());
+
+        var rows = byCategory(reports.byMonthAndCategory(owner, range, NONE));
+
+        assertThat(rows.get("2026-10/food.groceries")).isEqualByComparingTo("-40.00");
+        assertThat(rows.get("2026-11/food.groceries")).isEqualByComparingTo("-87.00");
+    }
+
+    @Test
     void investedCountsOnlyMovesFromNonInvestmentAccounts() {
         UUID brokerage = account("Brokerage", AccountKind.INVESTMENT, "USD");
         UUID ira = account("IRA", AccountKind.RETIREMENT, "USD");

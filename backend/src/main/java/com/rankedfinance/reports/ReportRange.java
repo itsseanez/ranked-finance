@@ -1,12 +1,13 @@
 package com.rankedfinance.reports;
 
 import com.rankedfinance.errors.ApiException;
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The dates a report covers, both ends included. Built from the {@code range} query value and the
@@ -15,6 +16,10 @@ import java.util.List;
 public record ReportRange(String key, LocalDate from, LocalDate to) {
 
     private static final String DEFAULT_KEY = "last_12_months";
+
+    /** No report starts before this; older dates are typos, not history. */
+    static final LocalDate EARLIEST = LocalDate.of(1900, 1, 1);
+
     private static final String BAD_RANGE =
             "Pick a start date on or before the end date, and no later than today.";
 
@@ -42,7 +47,7 @@ public record ReportRange(String key, LocalDate from, LocalDate to) {
                 int year = Integer.parseInt(v.substring(5));
                 LocalDate from = LocalDate.of(year, 1, 1);
                 LocalDate end = LocalDate.of(year, 12, 31);
-                if (from.isAfter(today)) {
+                if (from.isAfter(today) || from.isBefore(EARLIEST)) {
                     throw bad();
                 }
                 return new ReportRange(v, from, end.isAfter(today) ? today : end);
@@ -54,12 +59,13 @@ public record ReportRange(String key, LocalDate from, LocalDate to) {
                 }
                 LocalDate from = LocalDate.parse(parts[0]);
                 LocalDate to = LocalDate.parse(parts[1]);
-                if (from.isAfter(to) || to.isAfter(today)) {
+                if (from.isAfter(to) || to.isAfter(today) || from.isBefore(EARLIEST)) {
                     throw bad();
                 }
                 return new ReportRange(v, from, to);
             }
-        } catch (DateTimeParseException | NumberFormatException e) {
+        } catch (DateTimeException | NumberFormatException e) {
+            // DateTimeException covers parse errors and years LocalDate can't hold.
             throw bad();
         }
         throw bad();
@@ -77,18 +83,44 @@ public record ReportRange(String key, LocalDate from, LocalDate to) {
     }
 
     /**
-     * True when {@code from} is a 1st and {@code to} is a month's last day, or the range runs up to
-     * today (this month, year to date, or the current year), which the key tells us because this
-     * record doesn't hold today.
+     * The calendar months wholly inside the range (from a 1st to a month's last day), as one range,
+     * or empty when no month is. Unfiltered reports read these from {@code monthly_totals}.
      */
-    public boolean wholeMonths() {
+    public Optional<ReportRange> wholeMonthPart() {
+        YearMonth first = YearMonth.from(from);
         if (from.getDayOfMonth() != 1) {
-            return false;
+            first = first.plusMonths(1);
         }
-        if (to.equals(YearMonth.from(to).atEndOfMonth())) {
-            return true;
+        YearMonth last = YearMonth.from(to);
+        if (!to.equals(last.atEndOfMonth())) {
+            last = last.minusMonths(1);
         }
-        return key.equals("this_month") || key.equals("ytd") || key.startsWith("year:");
+        if (first.isAfter(last)) {
+            return Optional.empty();
+        }
+        return Optional.of(new ReportRange(key, first.atDay(1), last.atEndOfMonth()));
+    }
+
+    /**
+     * The days of partly covered months at either end (a start month that doesn't begin on the 1st,
+     * an end month that stops before its last day, such as the current month ending today), in date
+     * order. Together with {@link #wholeMonthPart} they cover the range exactly once.
+     */
+    public List<ReportRange> edgeParts() {
+        List<ReportRange> edges = new ArrayList<>();
+        YearMonth start = YearMonth.from(from);
+        YearMonth end = YearMonth.from(to);
+        boolean startPartial = from.getDayOfMonth() != 1;
+        boolean endPartial = !to.equals(end.atEndOfMonth());
+        if (startPartial) {
+            LocalDate startEnd = start.equals(end) ? to : start.atEndOfMonth();
+            edges.add(new ReportRange(key, from, startEnd));
+        }
+        if (endPartial && !(startPartial && start.equals(end))) {
+            LocalDate endStart = start.equals(end) ? from : end.atDay(1);
+            edges.add(new ReportRange(key, endStart, to));
+        }
+        return edges;
     }
 
     /** The calendar months the range touches; a partial month counts as one. */
