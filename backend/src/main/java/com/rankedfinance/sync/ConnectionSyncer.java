@@ -152,7 +152,18 @@ public class ConnectionSyncer {
     private record SavedAccounts(Map<String, UUID> ids, List<SkippedAccount> skipped) {}
 
     private SavedAccounts saveAccounts(
-            UUID userId, Connection connection, List<ProviderAccount> incoming, LocalDate today) {
+            UUID userId, Connection connection, List<ProviderAccount> listed, LocalDate today) {
+        // An account the owner deleted is tombstoned, and the provider may still list it. Checked
+        // here, inside the connection lock that a delete also takes, so a delete that committed
+        // before this sync got the lock is always seen. Dropped before planning, it gets no row
+        // or snapshot, and with no id in the map below its transactions are skipped too.
+        List<ProviderAccount> incoming =
+                listed.stream()
+                        .filter(
+                                a ->
+                                        !accounts.isTombstoned(
+                                                userId, connection.id(), a.providerAccountId()))
+                        .toList();
         List<Account> onConnection = accounts.findByConnection(userId, connection.id());
         List<Account> openManual =
                 accounts.findAll(userId).stream()
@@ -231,7 +242,8 @@ public class ConnectionSyncer {
                 toDelete.add(t.replacesPendingId());
             }
             UUID accountId = accountIds.get(t.providerAccountId());
-            // No id means the account was skipped (another currency), so its rows are too.
+            // No id means the account was skipped (another currency) or deleted by the owner
+            // (tombstoned), so its rows are too.
             if (accountId == null) {
                 continue;
             }

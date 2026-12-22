@@ -75,6 +75,7 @@ class ConnectionControllerTest {
     @Autowired FakeDataProvider fake;
     @Autowired ConnectionRepository connections;
     @Autowired AccountRepository accounts;
+    @Autowired ConnectionSyncer syncer;
     @Autowired TokenCipher cipher;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
@@ -536,12 +537,90 @@ class ConnectionControllerTest {
     }
 
     @Test
-    void disconnectRejectsAnUnknownChoice() throws Exception {
+    void disconnectWithDeleteRemovesEveryAccount() throws Exception {
         UUID id = connection("active");
+        fake.accounts =
+                List.of(
+                        providerAccount("acc-1", "Plaid Checking", "USD"),
+                        providerAccount("acc-2", "Plaid Saving", "USD"));
+        fake.batch =
+                new TransactionBatch(
+                        List.of(transaction("t-1", "acc-1"), transaction("t-2", "acc-2")),
+                        List.of(),
+                        List.of(),
+                        "c1");
+        assertThat(syncer.sync(ownerId, id)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(rows("transactions")).isEqualTo(2);
+        assertThat(rows("balance_snapshots")).isPositive();
+        assertThat(rows("monthly_totals")).isPositive();
 
         send(delete("/api/v1/connections/" + id + "?accounts=delete"), "")
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNoContent());
+
+        assertThat(fake.disconnected).containsExactly(SECRET);
+        assertThat(reload(id).status()).isEqualTo("removed");
+        assertThat(accounts.findByConnection(ownerId, id)).isEmpty();
+        assertThat(rows("accounts")).isZero();
+        assertThat(rows("transactions")).isZero();
+        assertThat(rows("balance_snapshots")).isZero();
+        // Recomputed in the same transaction: the months that held only these rows are empty.
+        assertThat(rows("monthly_totals")).isZero();
+        assertThat(accounts.isTombstoned(ownerId, id, "acc-1")).isTrue();
+        assertThat(accounts.isTombstoned(ownerId, id, "acc-2")).isTrue();
+        mvc.perform(get("/api/v1/connections").with(owner))
+                .andExpect(jsonPath("$.connections.length()").value(0))
+                .andExpect(jsonPath("$.itemsUsed").value(1));
+    }
+
+    @Test
+    void disconnectWithDeleteChangesNothingWhenPlaidIsDown() throws Exception {
+        UUID id = connection("active");
+        UUID account = linkedAccount(id, "Plaid Checking", "0000");
+        fake.disconnectFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
+
+        send(delete("/api/v1/connections/" + id + "?accounts=delete"), "")
+                .andExpect(status().isServiceUnavailable());
+
+        assertThat(reload(id).status()).isEqualTo("active");
+        assertThat(accounts.findById(ownerId, account)).isPresent();
+    }
+
+    @Test
+    void unknownAccountsModeIsValidationFailed() throws Exception {
+        UUID id = connection("active");
+        UUID account = linkedAccount(id, "Plaid Checking", "0000");
+
+        send(delete("/api/v1/connections/" + id + "?accounts=purge"), "")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("accounts"))
+                .andExpect(jsonPath("$.errors[0].message").value("Use keep, close, or delete."));
 
         assertThat(fake.disconnected).isEmpty();
+        assertThat(reload(id).status()).isEqualTo("active");
+        assertThat(accounts.findById(ownerId, account)).isPresent();
+    }
+
+    private static ProviderTransaction transaction(String id, String accountId) {
+        return new ProviderTransaction(
+                id,
+                accountId,
+                LocalDate.of(2026, 11, 20),
+                null,
+                new BigDecimal("-12.34"),
+                "USD",
+                false,
+                null,
+                "Coffee",
+                "Cafe",
+                "FOOD_AND_DRINK/COFFEE",
+                null);
+    }
+
+    private int rows(String table) {
+        return jdbc.sql("select count(*) from " + table + " where user_id = :u")
+                .param("u", ownerId)
+                .query(Integer.class)
+                .single();
     }
 }
