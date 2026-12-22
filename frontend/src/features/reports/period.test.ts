@@ -1,18 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   CURRENT_MONTH,
+  isAfterToday,
   isCurrentPeriod,
   periodLabel,
   rangeOf,
   resolveLegacy,
   stepPeriod,
   switchUnit,
-  type Period,
+  type ShownPeriod,
 } from "@/features/reports/period";
 
 const TODAY = "2026-12-22";
 const at = (unit: "month" | "quarter" | "year", value: string | null) =>
-  ({ kind: "period", unit, at: value }) as Period;
+  ({ kind: "period", unit, at: value }) as ShownPeriod;
 
 describe("report periods", () => {
   it("sendsTheServerARangeKeyForEachPeriod", () => {
@@ -66,6 +67,20 @@ describe("report periods", () => {
     expect(isCurrentPeriod(at("year", "2025"), TODAY)).toBe(false);
   });
 
+  it("knowsAPeriodAfterToday", () => {
+    expect(isAfterToday(at("month", "2027-01"), TODAY)).toBe(true);
+    expect(isAfterToday(at("year", "2099"), TODAY)).toBe(true);
+    expect(isAfterToday(at("month", "2026-12"), TODAY)).toBe(false);
+    expect(isAfterToday(at("quarter", "2026-Q4"), TODAY)).toBe(false);
+    expect(isAfterToday(CURRENT_MONTH, TODAY)).toBe(false);
+    expect(
+      isAfterToday(
+        { kind: "custom", from: "2026-01-01", to: "2026-02-01" },
+        TODAY,
+      ),
+    ).toBe(false);
+  });
+
   it("switchingUnitsKeepsThePeriodHoldingTheStart", () => {
     // December 2026 → Q4 2026 → 2026 → back to the current month.
     const quarter = switchUnit(CURRENT_MONTH, "quarter", TODAY);
@@ -106,7 +121,7 @@ describe("report periods", () => {
   });
 
   it("aCustomRangeSwitchesToThePeriodHoldingItsStart", () => {
-    const custom: Period = {
+    const custom: ShownPeriod = {
       kind: "custom",
       from: "2026-03-15",
       to: "2026-05-01",

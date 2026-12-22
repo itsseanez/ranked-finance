@@ -44,6 +44,7 @@ export const text = {
     /** The custom range's chip, dates already formatted. */
     customRange: (from: string, to: string) => `${from} – ${to}`,
     clearCustom: "Clear custom dates",
+    backToCurrent: "Back to the current month",
     from: "From",
     to: "To",
   },

@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import {
   AT_PATTERN,
   CURRENT_MONTH,
+  EARLIEST_YEAR,
   PERIOD_UNITS,
   rangeOf,
   type Period,
@@ -30,8 +31,12 @@ const values = (search: URLSearchParams, key: string) => [
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** True when a date or period ("2026-12-01", "2026-Q4", "2026") starts in 1900 or later. */
+const fromEarliest = (value: string) =>
+  Number(value.slice(0, 4)) >= EARLIEST_YEAR;
+
 const custom = (from: string, to: string): Period | null =>
-  ISO_DATE.test(from) && ISO_DATE.test(to)
+  ISO_DATE.test(from) && ISO_DATE.test(to) && fromEarliest(from)
     ? { kind: "custom", from, to }
     : null;
 
@@ -43,7 +48,7 @@ function fromOldRange(range: string): Period | null {
     return { kind: "legacy", range };
   if (range.startsWith("year:")) {
     const at = range.slice(5);
-    return AT_PATTERN.year.test(at)
+    return AT_PATTERN.year.test(at) && fromEarliest(at)
       ? { kind: "period", unit: "year", at }
       : null;
   }
@@ -56,7 +61,8 @@ function fromOldRange(range: string): Period | null {
 
 /**
  * The period from `?period=month&at=2026-12`, `?from=...&to=...` (custom), or an old `?range=`.
- * Anything it can't read is the current month; a bad `at` keeps its unit and means the current one.
+ * Anything it can't read, or that starts before 1900, is the current month; a malformed `at` keeps its
+ * unit and means the current one.
  */
 function parsePeriod(search: URLSearchParams): Period {
   const from = search.get("from");
@@ -66,11 +72,10 @@ function parsePeriod(search: URLSearchParams): Period {
   const unit = PERIOD_UNITS.find((u) => u === search.get("period"));
   if (unit) {
     const at = search.get("at");
-    return {
-      kind: "period",
-      unit,
-      at: at !== null && AT_PATTERN[unit].test(at) ? at : null,
-    };
+    if (at === null || !AT_PATTERN[unit].test(at))
+      return { kind: "period", unit, at: null };
+    // Before 1900 the server refuses it, and nothing earlier can be stepped back out of.
+    return fromEarliest(at) ? { kind: "period", unit, at } : CURRENT_MONTH;
   }
   if (search.has("period")) return CURRENT_MONTH;
   const range = search.get("range")?.trim();

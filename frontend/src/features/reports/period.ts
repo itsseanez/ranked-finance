@@ -16,9 +16,15 @@ export type Period =
 
 export type LegacyRange = "last_month" | "last_12_months";
 
+/** What the control shows: the page swaps an old preset for a real period before it gets here. */
+export type ShownPeriod = Exclude<Period, { kind: "legacy" }>;
+
+/** The server refuses anything earlier, so a link from before then is read as no period at all. */
+export const EARLIEST_YEAR = 1900;
+
 export const PERIOD_UNITS: PeriodUnit[] = ["month", "quarter", "year"];
 
-export const CURRENT_MONTH: Period = {
+export const CURRENT_MONTH: ShownPeriod = {
   kind: "period",
   unit: "month",
   at: null,
@@ -89,7 +95,7 @@ function monthsOf(unit: PeriodUnit, at: string): [string, string] {
 }
 
 /** The current period is written as null, so a bookmark of it keeps following today. */
-function normalize(unit: PeriodUnit, at: string, today?: string): Period {
+function normalize(unit: PeriodUnit, at: string, today?: string): ShownPeriod {
   const current = today ? periodOf(unit, today) : null;
   return { kind: "period", unit, at: at === current ? null : at };
 }
@@ -105,12 +111,21 @@ export function isCurrentPeriod(period: Period, today?: string): boolean {
   );
 }
 
+/** True for a period that starts after today, which the server refuses. */
+export function isAfterToday(period: Period, today: string): boolean {
+  if (period.kind !== "period" || period.at === null) return false;
+  return (
+    toIndex(period.unit, period.at) >
+    toIndex(period.unit, periodOf(period.unit, today))
+  );
+}
+
 /** The period one step before (-1) or after (1). Needs today when the period is the current one. */
 export function stepPeriod(
-  period: Period,
+  period: ShownPeriod,
   direction: -1 | 1,
   today: string,
-): Period {
+): ShownPeriod {
   if (period.kind !== "period") return period;
   const at = period.at ?? periodOf(period.unit, today);
   const next = fromIndex(period.unit, toIndex(period.unit, at) + direction);
@@ -124,13 +139,12 @@ export function stepPeriod(
  * period holding its start date.
  */
 export function switchUnit(
-  period: Period,
+  period: ShownPeriod,
   unit: PeriodUnit,
   today?: string,
-): Period {
+): ShownPeriod {
   if (period.kind === "custom")
     return normalize(unit, periodOf(unit, period.from), today);
-  if (period.kind === "legacy") return { kind: "period", unit, at: null };
   // The current period of any unit holds today, so it stays the current one.
   if (period.at === null) return { kind: "period", unit, at: null };
   const [firstMonth, lastMonth] = monthsOf(period.unit, period.at);

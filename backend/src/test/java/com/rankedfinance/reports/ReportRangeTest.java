@@ -58,6 +58,10 @@ class ReportRangeTest {
         assertThat(past.from()).isEqualTo(LocalDate.of(2026, 2, 1));
         assertThat(past.to()).isEqualTo(LocalDate.of(2026, 2, 28));
 
+        ReportRange leap = ReportRange.parse("month:2024-02", TODAY);
+        assertThat(leap.from()).isEqualTo(LocalDate.of(2024, 2, 1));
+        assertThat(leap.to()).isEqualTo(LocalDate.of(2024, 2, 29));
+
         // The current month ends today, like this_month.
         ReportRange current = ReportRange.parse("month:2026-12", TODAY);
         assertThat(current.from()).isEqualTo(LocalDate.of(2026, 12, 1));
@@ -69,6 +73,10 @@ class ReportRangeTest {
         ReportRange q1 = ReportRange.parse("quarter:2026-Q1", TODAY);
         assertThat(q1.from()).isEqualTo(LocalDate.of(2026, 1, 1));
         assertThat(q1.to()).isEqualTo(LocalDate.of(2026, 3, 31));
+
+        ReportRange q2 = ReportRange.parse("quarter:2026-Q2", TODAY);
+        assertThat(q2.from()).isEqualTo(LocalDate.of(2026, 4, 1));
+        assertThat(q2.to()).isEqualTo(LocalDate.of(2026, 6, 30));
 
         ReportRange q3 = ReportRange.parse("quarter:2025-Q3", TODAY);
         assertThat(q3.from()).isEqualTo(LocalDate.of(2025, 7, 1));

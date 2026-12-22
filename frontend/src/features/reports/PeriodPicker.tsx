@@ -1,15 +1,16 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { ghostButton, inputClass } from "@/components/styles";
+import { ghostButton, inputClass, textLink } from "@/components/styles";
 import {
   CURRENT_MONTH,
   describePeriod,
+  isAfterToday,
   isCurrentPeriod,
   stepPeriod,
   switchUnit,
-  type Period,
   type PeriodUnit,
+  type ShownPeriod,
 } from "@/features/reports/period";
 import { text } from "@/features/reports/text";
 
@@ -35,13 +36,13 @@ export function PeriodPicker({
   error,
   onChange,
 }: {
-  period: Period;
+  period: ShownPeriod;
   from?: string;
   to?: string;
   today?: string;
   /** The server's message when it refused the period. */
   error?: string;
-  onChange: (period: Period) => void;
+  onChange: (period: ShownPeriod) => void;
 }) {
   const id = useId();
   const errorId = `${id}-error`;
@@ -54,12 +55,29 @@ export function PeriodPicker({
     { value: "year", label: text.period.year },
   ];
 
+  // A link to a period after today can't be stepped out of (› stops at today): once the server's
+  // today shows it, go to the current month.
+  useEffect(() => {
+    if (today && isAfterToday(period, today)) onChange(CURRENT_MONTH);
+  }, [today, period, onChange]);
+
+  const words = describePeriod(period, today);
+  // After a refusal there may be no today to step from, so there's always this way back.
+  const showBack =
+    Boolean(error) &&
+    period.kind === "period" &&
+    !(period.unit === "month" && period.at === null);
+
   const startCustom = () => {
     if (from && to) onChange({ kind: "custom", from, to });
   };
 
   return (
     <div className="flex flex-col gap-3">
+      {/* One live region for every change, whichever label is on screen (each is aria-hidden). */}
+      <span data-testid="period-live" aria-live="polite" className="sr-only">
+        {words}
+      </span>
       <div className="flex flex-wrap items-center gap-3">
         <SegmentedControl
           legend={text.period.units}
@@ -82,10 +100,10 @@ export function PeriodPicker({
             </button>
             <span
               data-testid="period-label"
-              aria-live="polite"
+              aria-hidden
               className="min-w-36 text-center text-[15px] font-semibold tabular-nums"
             >
-              {describePeriod(period, today)}
+              {words}
             </span>
             <button
               type="button"
@@ -99,8 +117,8 @@ export function PeriodPicker({
           </div>
         ) : (
           <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-accent/40 bg-accent-tint pr-1 pl-3 text-[13px] font-medium text-accent">
-            <span data-testid="period-label" aria-live="polite">
-              {describePeriod(period, today)}
+            <span data-testid="period-label" aria-hidden>
+              {words}
             </span>
             <button
               type="button"
@@ -132,9 +150,20 @@ export function PeriodPicker({
         />
       )}
       {error && (
-        <p id={errorId} role="alert" className="text-sm text-debt">
-          {error}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p id={errorId} role="alert" className="text-sm text-debt">
+            {error}
+          </p>
+          {showBack && (
+            <button
+              type="button"
+              onClick={() => onChange(CURRENT_MONTH)}
+              className={textLink}
+            >
+              {text.period.backToCurrent}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -147,10 +176,10 @@ function CustomDates({
   errorId,
   onChange,
 }: {
-  period: Period & { kind: "custom" };
+  period: ShownPeriod & { kind: "custom" };
   today?: string;
   errorId?: string;
-  onChange: (period: Period) => void;
+  onChange: (period: ShownPeriod) => void;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<[string, string]>([

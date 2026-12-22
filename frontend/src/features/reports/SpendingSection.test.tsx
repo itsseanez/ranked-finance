@@ -83,6 +83,7 @@ describe("SpendingSection views", () => {
     expect(rows[0]).toHaveTextContent("Home$90075%");
     expect(rows[1]).toHaveTextContent("Food$30025%");
     // The only tables are the print copy that follows the chart.
+    expect(screen.getAllByRole("table").length).toBeGreaterThan(0);
     for (const table of screen.getAllByRole("table"))
       expect(table.closest("[data-print-table]")).not.toBeNull();
   });

@@ -1,5 +1,5 @@
 import { Printer } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 import { ghostButton } from "@/components/styles";
@@ -16,8 +16,9 @@ import type { Drill } from "@/features/reports/drill";
 import {
   CURRENT_MONTH,
   describePeriod,
-  rangeOf,
   resolveLegacy,
+  type Period,
+  type ShownPeriod,
 } from "@/features/reports/period";
 import { text } from "@/features/reports/text";
 import {
@@ -41,18 +42,30 @@ export function ReportsPage() {
   // An old link's preset (last month, last 12 months) depends on today, which only the server
   // knows: once its report arrives, the URL switches to the period the server resolved.
   const { period } = params;
-  const legacy =
-    period.kind === "legacy" &&
-    data?.range === rangeOf(period) &&
-    data.from &&
-    data.to
-      ? resolveLegacy(period, data.from, data.to)
-      : null;
+  const legacyRange = period.kind === "legacy" ? period.range : null;
+  const resolvedRange = data?.range;
+  const resolvedFrom = data?.from;
+  const resolvedTo = data?.to;
   useEffect(() => {
-    if (legacy) setParams({ ...params, period: legacy });
-  }, [legacy, params, setParams]);
-  const shownPeriod =
-    period.kind === "legacy" ? (legacy ?? CURRENT_MONTH) : period;
+    if (!legacyRange || resolvedRange !== legacyRange) return;
+    if (!resolvedFrom || !resolvedTo) return;
+    setParams({
+      ...params,
+      period: resolveLegacy(
+        { kind: "legacy", range: legacyRange },
+        resolvedFrom,
+        resolvedTo,
+      ),
+    });
+  }, [legacyRange, resolvedRange, resolvedFrom, resolvedTo, params, setParams]);
+  const shownPeriod: ShownPeriod =
+    period.kind === "legacy" ? CURRENT_MONTH : period;
+
+  // Stable, so the picker's effect (a period after today → the current month) runs only on change.
+  const setPeriod = useCallback(
+    (next: Period) => setParams({ ...params, period: next }),
+    [params, setParams],
+  );
 
   const names = new Map<string, string>();
   for (const g of categories.data ?? []) {
@@ -130,7 +143,7 @@ export function ReportsPage() {
           to={data?.to}
           today={data?.today}
           error={rangeError}
-          onChange={(next) => setParams({ ...params, period: next })}
+          onChange={setPeriod}
         />
         <FilterBar
           params={params}

@@ -118,6 +118,25 @@ describe("report url state", () => {
     });
   });
 
+  it("periodsBefore1900FallBackToTheCurrentMonth", () => {
+    // The server refuses these, and the control could never step out of them.
+    for (const query of [
+      "period=year&at=0000",
+      "period=month&at=1899-12",
+      "period=quarter&at=1899-Q4",
+      "range=year:1899",
+      "range=custom:1899-12-31..2026-01-01",
+      "from=0002-03-01&to=2026-01-01",
+    ]) {
+      expect(periodOf(query), query).toEqual(CURRENT_MONTH);
+    }
+    expect(periodOf("period=year&at=1900")).toEqual({
+      kind: "period",
+      unit: "year",
+      at: "1900",
+    });
+  });
+
   it("unknownParamsAreIgnored", () => {
     expect(parse("range=ytd&foo=bar&accountId=&accountId=a1&tab=x")).toEqual({
       period: { kind: "period", unit: "year", at: null },
