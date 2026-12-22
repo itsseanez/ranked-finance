@@ -128,6 +128,23 @@ export const text = {
     trend: "Monthly total",
     trendLabel: "Line chart of total spending per month",
     monthsTable: "Spending by month",
+    bars: "Bars",
+    donut: "Donut",
+    /** A group's share of spending; under half a percent reads "<1%". */
+    share: (share: number) =>
+      share > 0 && share < 0.005 ? "<1%" : `${Math.round(share * 100)}%`,
+    barsLabel: "Spending by category group, largest first",
+    barsKey: "Solid bar: this period. Light bar: the previous period.",
+    netRefund: "More refunds than purchases",
+    merchantsLabel: "Top merchants by spending",
+    donutLabel: "Donut chart of each category group's share of spending",
+    donutTotal: "Spent",
+    other: "Other",
+    otherGroups: (names: string) => `Other: ${names}`,
+    leftOut: (count: number) =>
+      count === 1
+        ? "One group had more refunds than purchases, so it isn't a slice. Bars and Table show it."
+        : `${count} groups had more refunds than purchases, so they aren't slices. Bars and Table show them.`,
   },
   incomeSpending: {
     title: "Income vs spending",

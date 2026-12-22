@@ -54,6 +54,39 @@ export const hasFilters = (params: ReportParams) =>
     params.merchantKeys.length >
   0;
 
+/** How the Spending section is drawn. Kept out of ReportParams: it changes no numbers or API call. */
+export type SpendingView = "bars" | "donut" | "table";
+const SPENDING_VIEWS: SpendingView[] = ["bars", "donut", "table"];
+const SPENDING_VIEW_KEY = "spendingView";
+
+export function parseSpendingView(search: URLSearchParams): SpendingView {
+  const value = search.get(SPENDING_VIEW_KEY);
+  return SPENDING_VIEWS.find((v) => v === value) ?? "bars";
+}
+
+/** A copy of `search` with the view set; bars, the default, is left out. */
+export function withSpendingView(
+  search: URLSearchParams,
+  view: SpendingView,
+): URLSearchParams {
+  const next = new URLSearchParams(search);
+  next.delete(SPENDING_VIEW_KEY);
+  if (view !== "bars") next.set(SPENDING_VIEW_KEY, view);
+  return next;
+}
+
+/** The Spending view from the URL, and a setter that keeps the range and filters. */
+export function useSpendingView() {
+  const [search, setSearch] = useSearchParams();
+  const view = parseSpendingView(search);
+  const setView = useCallback(
+    (next: SpendingView) =>
+      setSearch((now) => withSpendingView(now, next), { replace: true }),
+    [setSearch],
+  );
+  return [view, setView] as const;
+}
+
 /** The page's params from the URL, and a setter that writes them back (replacing, not pushing). */
 export function useReportParams() {
   const [search, setSearch] = useSearchParams();
@@ -63,7 +96,12 @@ export function useReportParams() {
     [key],
   );
   const setParams = useCallback(
-    (next: ReportParams) => setSearch(toSearch(next), { replace: true }),
+    // The Spending view rides along, so changing the range keeps it.
+    (next: ReportParams) =>
+      setSearch(
+        (now) => withSpendingView(toSearch(next), parseSpendingView(now)),
+        { replace: true },
+      ),
     [setSearch],
   );
   return [params, setParams] as const;

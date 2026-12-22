@@ -6,28 +6,42 @@ import { reportCsvUrl, type ReportSection } from "@/features/reports/api";
 import { useReportParams } from "@/features/reports/url-state";
 import { text } from "@/features/reports/text";
 
-type View = "chart" | "table";
+export type SectionView = { value: string; label: string; content: ReactNode };
 
 /**
- * One report section: a heading, a Chart / Table switch, and an Export CSV link. The table is the
- * chart's data in rows, so every chart has a table behind it.
+ * One report section: a heading, a view switch, and an Export CSV link. By default the switch is
+ * Chart / Table; a section can pass its own `views` instead (Spending: Bars / Donut / Table), and
+ * may control which one shows. Every section keeps a table, so every chart has its data in rows.
  */
 export function SectionCard({
   title,
   chart,
   table,
+  views,
+  view: controlled,
+  onViewChange,
   csvSection,
   note,
 }: {
   title: string;
-  chart: ReactNode;
-  table: ReactNode;
+  chart?: ReactNode;
+  table?: ReactNode;
+  views?: SectionView[];
+  view?: string;
+  onViewChange?: (view: string) => void;
   csvSection: ReportSection;
   /** A line under the content, e.g. that filters don't apply. */
   note?: ReactNode;
 }) {
   const headingId = useId();
-  const [view, setView] = useState<View>("chart");
+  const options = views ?? [
+    { value: "chart", label: text.section.chart, content: chart },
+    { value: "table", label: text.section.table, content: table },
+  ];
+  const [local, setLocal] = useState(options[0].value);
+  const view = controlled ?? local;
+  const setView = onViewChange ?? setLocal;
+  const shown = options.find((o) => o.value === view) ?? options[0];
   const [params] = useReportParams();
   return (
     <section
@@ -44,10 +58,7 @@ export function SectionCard({
             legend={text.section.view(title)}
             value={view}
             onChange={setView}
-            options={[
-              { value: "chart", label: text.section.chart },
-              { value: "table", label: text.section.table },
-            ]}
+            options={options.map(({ value, label }) => ({ value, label }))}
           />
           <a
             href={reportCsvUrl(csvSection, params)}
@@ -60,7 +71,7 @@ export function SectionCard({
           </a>
         </div>
       </div>
-      <div className="min-w-0">{view === "chart" ? chart : table}</div>
+      <div className="min-w-0">{shown.content}</div>
       {note && <p className="text-sm text-ink/70">{note}</p>}
     </section>
   );
