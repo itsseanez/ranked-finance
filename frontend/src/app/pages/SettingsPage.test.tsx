@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsRoute } from "@/app/pages/SettingsRoute";
+import { AddAccountContext } from "@/lib/add-account";
 import { connectionHref } from "@/lib/connection-link";
 
 const connections = {
@@ -32,29 +34,40 @@ const accounts = [
   },
 ];
 
-function renderAt(path: string) {
+type Overrides = { connections?: unknown; accounts?: unknown | "fail" };
+
+function renderAt(path: string, overrides: Overrides = {}) {
+  const open = vi.fn();
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) =>
-      Response.json(
+    vi.fn(async (url: string) => {
+      if (url === "/api/v1/accounts" && overrides.accounts === "fail")
+        return Response.json({ error: "internal_error" }, { status: 500 });
+      return Response.json(
         url === "/api/v1/connections"
-          ? connections
+          ? (overrides.connections ?? connections)
           : url === "/api/v1/accounts"
-            ? accounts
+            ? (overrides.accounts ?? accounts)
             : [],
-      ),
-    ),
+      );
+    }),
   );
   const router = createMemoryRouter(
     [{ path: "/settings", element: <SettingsRoute /> }],
     { initialEntries: [path] },
   );
   render(
-    <QueryClientProvider client={new QueryClient()}>
-      <RouterProvider router={router} />
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <AddAccountContext.Provider value={open}>
+        <RouterProvider router={router} />
+      </AddAccountContext.Provider>
     </QueryClientProvider>,
   );
-  return { router };
+  return { router, open };
 }
 
 afterEach(() => {
@@ -93,6 +106,39 @@ describe("SettingsPage institutions", () => {
     expect(
       await screen.findByText(/No accounts in your home currency yet/i),
     ).toBeInTheDocument();
+  });
+
+  it("cardsStillRenderWhenTheAccountsFail", async () => {
+    renderAt("/settings", { accounts: "fail" });
+
+    const section = await screen.findByRole("region", {
+      name: "Institutions",
+    });
+    const chase = (await within(section).findByText("Chase")).closest(
+      "section",
+    ) as HTMLElement;
+    expect(
+      within(chase).getAllByRole("button", { name: "Reconnect" }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      within(section).getAllByText(/Couldn't load the accounts/i).length,
+    ).toBeGreaterThan(0);
+    expect(
+      within(section).queryByText(/No accounts in your home currency yet/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("noConnectionsShowsAConnectPrompt", async () => {
+    const { open } = renderAt("/settings", {
+      connections: { connections: [], itemsUsed: 0 },
+      accounts: [],
+    });
+
+    expect(await screen.findByText("No banks linked yet.")).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Connect an account" }),
+    );
+    expect(open).toHaveBeenCalled();
   });
 
   it("connectionHrefPointsAtSettings", () => {
