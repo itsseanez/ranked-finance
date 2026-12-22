@@ -54,17 +54,22 @@ function SummaryList({
 
 /**
  * The summary beside the list (below it on a phone): Assets (cash, investments, property) and
- * Liabilities (credit cards, loans), each type with its server subtotal. Types with no accounts
- * are left out; nothing is added up here.
+ * Liabilities (credit cards, loans), each type with its server subtotal. Types with nothing in
+ * them are left out, and so is the whole card on a new install; nothing is added up here.
  */
 export function AccountsSummary() {
   const titleId = useId();
   const netWorth = useNetWorthSummary();
   if (!netWorth.data) return null;
   const currency = netWorth.data.currency ?? "USD";
+  // The server's count leaves hidden accounts out but its total includes them, so a group stays
+  // when it has a visible account or a total other than zero (a check on the string, no adding).
   const withAccounts = (netWorth.data.groups ?? []).filter(
-    (group) => (group.accountCount ?? group.accounts?.length ?? 0) > 0,
+    (group) =>
+      (group.accountCount ?? group.accounts?.length ?? 0) > 0 ||
+      /[1-9]/.test(group.total ?? ""),
   );
+  if (withAccounts.length === 0) return null;
   const pick = (keys: readonly string[]) =>
     withAccounts.filter((group) => keys.includes(group.key ?? ""));
   return (

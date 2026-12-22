@@ -97,7 +97,11 @@ export function AccountsNetWorth() {
       <div className="mt-5">
         <TypeFilter value={group} onChange={setGroup} />
       </div>
-      <div className="mt-5">
+      {/* While the new type's history loads, the old line stays up, dimmed and marked busy. */}
+      <div
+        className={`mt-5 transition-opacity ${history.isPlaceholderData ? "opacity-50" : ""}`}
+        aria-busy={history.isPlaceholderData}
+      >
         {history.isPending || netWorth.isPending ? (
           <p className="text-sm text-ink/70">
             {netWorthChartText.loadingHistory}
