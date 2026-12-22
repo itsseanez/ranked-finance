@@ -105,7 +105,12 @@ export function TransactionCategory({
         aria-label={text.categoryFor(name)}
         className="-ml-1 max-w-full rounded-md bg-transparent px-1 py-0.5 text-[13px] text-ink/70 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
         categories={categories}
-        value={row.categoryKey ?? ""}
+        // A list that isn't refetched after the change (a Reports drill-down) still shows the pick.
+        value={
+          picked !== null && picked.rowId === row.id
+            ? picked.key
+            : (row.categoryKey ?? "")
+        }
         placeholder={text.uncategorized}
         disabled={setCategory.isPending}
         onChange={change}

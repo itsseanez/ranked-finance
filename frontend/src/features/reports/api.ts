@@ -27,6 +27,13 @@ export type DrillTarget = {
 };
 
 const BASE = "/api/v1/reports";
+
+/**
+ * Drill-down lists sit outside `reportsQueryKey` on purpose: a category change made in an open
+ * drill-down refreshes the report behind it but not the list itself, so the changed row, its
+ * "Always do this" offer, and keyboard focus stay put until the panel closes.
+ */
+const drillQueryKey = ["report-drill"] as const;
 const DRILL_PAGE_SIZE = 50;
 
 const withQuery = (path: string, search: URLSearchParams) => {
@@ -57,8 +64,12 @@ export function useReportTransactions(
   if (target.flow) search.set("flow", target.flow);
   search.set("limit", String(DRILL_PAGE_SIZE));
   return useInfiniteQuery({
-    queryKey: [...reportsQueryKey, "transactions", search.toString()],
+    queryKey: [...drillQueryKey, search.toString()],
     initialPageParam: undefined as string | undefined,
+    // Never refetched while open (not even on window focus); dropped as soon as the panel closes,
+    // so opening it again, or opening another number, loads a fresh list.
+    staleTime: Infinity,
+    gcTime: 0,
     queryFn: ({ pageParam }) => {
       const page = new URLSearchParams(search);
       if (pageParam) page.set("cursor", pageParam);

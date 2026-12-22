@@ -135,7 +135,8 @@ function TransactionsBehind({ drill }: { drill: Drill }) {
 /**
  * The transactions behind one report number, in a panel at the right edge (a bottom sheet on
  * phones). Changing a category here refreshes the report behind it, since every category change
- * refreshes the reports' queries.
+ * refreshes the reports' queries; the open list keeps its rows (and the changed row's offer and
+ * focus) until the panel closes or opens on another number.
  */
 export function DrillDown({
   drill,
