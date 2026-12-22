@@ -6,7 +6,8 @@ import java.util.List;
 /**
  * The Ranks page. rank is the held rank's key and since the day it began; both are null while
  * unranked. atRisk is null unless a held rank has started to slip. ladder has every rank, lowest
- * first; history is the newest change first. estimates is the growth rate the dates assume.
+ * first; history is the newest change first. The growth projected dates assume is Legend's "growth"
+ * param.
  */
 public record RanksResponse(
         String rank,
@@ -14,5 +15,4 @@ public record RanksResponse(
         String currency,
         AtRiskView atRisk,
         List<RankView> ladder,
-        List<RankHistoryEntry> history,
-        EstimatesView estimates) {}
+        List<RankHistoryEntry> history) {}

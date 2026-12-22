@@ -8,7 +8,6 @@ import {
   nextRank,
   percentTo,
   type ProgressView,
-  type EstimatesView,
   type RankView,
   type RanksView,
   useProjectionClock,
@@ -38,22 +37,15 @@ function paceLine(
   today: Date,
   timeZone: string,
   ladder: RankView[],
-  estimates: EstimatesView | undefined,
 ): string {
   if (target.projection === "no_pace" || target.unlocksWith || !requirement) {
-    const sentence = text.ranks.projection(
-      target,
-      today,
-      timeZone,
-      ladder,
-      estimates,
-    );
+    const sentence = text.ranks.projection(target, today, timeZone, ladder);
     if (!sentence) return "";
     return requirement ? `· ${sentence}` : sentence;
   }
   const phrase = text.ranks.projectionPhrase(target, today, timeZone);
   if (!phrase) return "";
-  const note = text.ranks.growthNote(target, estimates);
+  const note = text.ranks.growthNote(target, ladder);
   return [text.ranks.atYourPace(phrase), note].filter(Boolean).join(" · ");
 }
 
@@ -89,7 +81,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
   // An at-risk band leads with the fix to keep the rank, so it shows no date to reach it.
   const pace =
     target && !riskRank
-      ? paceLine(target, requirement, today, timeZone, ladder, view.estimates)
+      ? paceLine(target, requirement, today, timeZone, ladder)
       : "";
   const detail = [requirement, pace].filter(Boolean).join(" ");
   const fix =
@@ -97,7 +89,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
       ? text.ranks.fix(risk, ladder, currency)
       : { text: "", links: [], hasDays: true };
   const afterLine = after
-    ? text.ranks.projection(after, today, timeZone, ladder, view.estimates)
+    ? text.ranks.projection(after, today, timeZone, ladder)
     : null;
 
   return (

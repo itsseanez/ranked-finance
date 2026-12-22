@@ -1,11 +1,6 @@
 import { connectionHref } from "@/lib/connection-link";
 import { formatMoney } from "@/lib/money";
-import type {
-  AtRiskView,
-  EstimatesView,
-  ProgressView,
-  RankView,
-} from "@/lib/ranks";
+import type { AtRiskView, ProgressView, RankView } from "@/lib/ranks";
 
 /** "8.000" -> "8", "0.15" -> "15" (as a share), so the numbers read like words. */
 export const plain = (value: string | undefined) => String(Number(value ?? 0));
@@ -203,15 +198,14 @@ export const onCurrentPace = "on current pace";
 
 /**
  * The projection line for a rank, starting a sentence: "Around April, 2027 on current pace",
- * "Unlocks with Platinum", "Not at your current pace", or null (reached, or too little history to say). Diamond and up add the growth they assume,
- * from the chosen estimate view in `estimates`.
+ * "Unlocks with Platinum", "Not at your current pace", or null (reached, or too little history to say). Diamond and up add the growth they assume;
+ * `ladder` supplies Legend's `growth`, which the other ranks don't carry.
  */
 export function projectionText(
   rank: RankView,
   today: Date,
   timeZone: string,
   ladder: RankView[] = [],
-  estimates?: EstimatesView,
 ): string | null {
   // A rank whose own rule is already met comes with a lower rank: name that rank, not a date.
   if (rank.unlocksWith) {
@@ -221,22 +215,25 @@ export function projectionText(
   if (rank.projection === "no_pace") return "Not at your current pace";
   const phrase = projectionPhrase(rank, today, timeZone);
   if (!phrase) return null;
-  const note = growthNote(rank, estimates);
+  const note = growthNote(rank, ladder);
   const sentence = `${capital(phrase)} ${onCurrentPace}`;
   return note ? `${sentence} · ${note}` : sentence;
 }
 
 /**
- * The growth a Diamond-to-Legend date assumes under the chosen estimate view, "assumes 7% a year
- * investment return, after inflation (standard)", or null for the other ranks.
+ * The growth a Diamond-to-Legend date assumes, "assumes 7% a year investment return, after
+ * inflation", or null for the other ranks. The rate is Legend's `growth` from the server's rank
+ * data; `ladder` supplies it, since the other ranks don't carry it.
  */
 export function growthNote(
   rank: RankView,
-  estimates?: EstimatesView,
+  ladder: RankView[] = [],
 ): string | null {
-  const chosen = estimates?.options?.find((o) => o.view === estimates.chosen);
-  return growthRanks.has(rank.key ?? "") && chosen?.annualGrowth
-    ? `assumes ${percentOf(chosen.annualGrowth)}% a year investment return, after inflation (${chosen.view})`
+  const growth =
+    rank.params?.growth ??
+    ladder.find((r) => r.key === "legend")?.params?.growth;
+  return growthRanks.has(rank.key ?? "") && growth
+    ? `assumes ${percentOf(growth)}% a year investment return, after inflation`
     : null;
 }
 

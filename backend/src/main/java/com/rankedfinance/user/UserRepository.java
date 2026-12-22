@@ -115,25 +115,6 @@ public class UserRepository {
                 .update();
     }
 
-    /** Which growth rate the user's projected dates assume; standard until they choose. */
-    public EstimateView estimateView(UUID userId) {
-        return jdbcClient
-                .sql("select estimate_view from users where id = :id")
-                .param("id", userId)
-                .query(String.class)
-                .optional()
-                .flatMap(EstimateView::of)
-                .orElse(EstimateView.STANDARD);
-    }
-
-    public void updateEstimateView(UUID userId, EstimateView view) {
-        jdbcClient
-                .sql("update users set estimate_view = :view where id = :id")
-                .param("view", view.key())
-                .param("id", userId)
-                .update();
-    }
-
     /** True when the owner said they don't own the home they live in. */
     public boolean ownsNoHome(UUID userId) {
         return jdbcClient

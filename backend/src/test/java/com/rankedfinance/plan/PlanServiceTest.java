@@ -15,7 +15,6 @@ import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.ranks.Rank;
 import com.rankedfinance.ranks.RankRepository;
 import com.rankedfinance.ranks.RankService;
-import com.rankedfinance.user.EstimateView;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -287,21 +286,16 @@ class PlanServiceTest {
     }
 
     @Test
-    void planDatesFollowTheChosenView() {
-        // 100,000.00 invested and no money free after Gold's step: Legend (25 x 24,000.00) is
-        // reached by growth alone, so its date moves with the view's rate.
+    void planDatesAssumeSevenPercentGrowth() {
+        // 100,000.00 invested, then 1,000.00 a month once the emergency fund is full: Legend (25 x
+        // 24,000.00 = 600,000.00) comes 185 months out at 7% a year after inflation. By hand that
+        // is about 15 years of 1.07 growth plus 1,000.00 a month; 5% or 9% would move it by years.
         silverPerson(3);
         account("Brokerage", AccountKind.INVESTMENT, "100000.00");
 
-        LocalDate standard = step(service.plan(ownerId), "legend:reach_livable").projectedOn();
-        users.updateEstimateView(ownerId, EstimateView.CONSERVATIVE);
-        LocalDate conservative = step(service.plan(ownerId), "legend:reach_livable").projectedOn();
-        users.updateEstimateView(ownerId, EstimateView.GENEROUS);
-        LocalDate generous = step(service.plan(ownerId), "legend:reach_livable").projectedOn();
+        LocalDate legend = step(service.plan(ownerId), "legend:reach_livable").projectedOn();
 
-        assertThat(standard).isNotNull();
-        assertThat(conservative).isAfter(standard);
-        assertThat(generous).isBefore(standard);
+        assertThat(legend).isEqualTo(today().plusMonths(185));
         // The Ranks page reads the same plan dates.
         assertThat(
                         rankService.ranks(ownerId).ladder().stream()
@@ -309,7 +303,7 @@ class PlanServiceTest {
                                 .findFirst()
                                 .orElseThrow()
                                 .projectedOn())
-                .isEqualTo(generous);
+                .isEqualTo(legend);
     }
 
     @Test

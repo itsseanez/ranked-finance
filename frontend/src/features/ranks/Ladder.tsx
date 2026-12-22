@@ -6,7 +6,6 @@ import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
 import { messageFor } from "@/lib/errors";
 import {
-  type EstimatesView,
   type RankView,
   type RanksView,
   useAnswerNoHome,
@@ -133,17 +132,9 @@ function State({ rank }: { rank: RankView }) {
 }
 
 /** When this rank would be reached at the current pace; nothing when the server can't say. */
-function Projection({
-  rank,
-  ladder,
-  estimates,
-}: {
-  rank: RankView;
-  ladder: RankView[];
-  estimates: EstimatesView | undefined;
-}) {
+function Projection({ rank, ladder }: { rank: RankView; ladder: RankView[] }) {
   const { today, timeZone } = useProjectionClock();
-  const line = text.ladder.projection(rank, today, timeZone, ladder, estimates);
+  const line = text.ladder.projection(rank, today, timeZone, ladder);
   return line ? <p className="text-sm text-ink/70">{line}</p> : null;
 }
 
@@ -187,11 +178,7 @@ export function Ladder({ view }: { view: RanksView }) {
                   {text.ladder.describe(rank, currency)}
                 </p>
                 {rank.state !== "reached" && (
-                  <Projection
-                    rank={rank}
-                    ladder={ladder}
-                    estimates={view.estimates}
-                  />
+                  <Projection rank={rank} ladder={ladder} />
                 )}
                 {inProgress && text.requirement(rank, currency) && (
                   <p className="mt-1 text-sm">

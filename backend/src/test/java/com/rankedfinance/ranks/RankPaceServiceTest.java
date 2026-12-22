@@ -283,8 +283,8 @@ class RankPaceServiceTest {
     }
 
     @Test
-    void datesOrderByView() {
-        // The same 50,000.00 invested at each view's rate: a hopeful rate is never later. Master
+    void aHigherGrowthRateIsNeverLater() {
+        // The same 50,000.00 invested at each rate: a hopeful rate is never later. Master
         // (108,000.00) is about ten years out, inside the 50-year horizon at every rate.
         emergencyFund("2026-10-31", "9000.00", "2026-11-30", "9000.00");
         UUID brokerage = account(AccountKind.INVESTMENT);
@@ -299,21 +299,21 @@ class RankPaceServiceTest {
                         .build();
         RankResult result = RankEvaluator.evaluate(today, definitions.rules());
 
-        LocalDate conservative =
+        LocalDate lower =
                 pace.project(owner, today, result, TODAY, new BigDecimal("0.05"))
                         .get(Rank.MASTER)
                         .projectedOn();
-        LocalDate standard =
+        LocalDate seven =
                 pace.project(owner, today, result, TODAY, new BigDecimal("0.07"))
                         .get(Rank.MASTER)
                         .projectedOn();
-        LocalDate generous =
+        LocalDate higher =
                 pace.project(owner, today, result, TODAY, new BigDecimal("0.09"))
                         .get(Rank.MASTER)
                         .projectedOn();
 
-        assertThat(generous).isBefore(standard);
-        assertThat(standard).isBefore(conservative);
+        assertThat(higher).isBefore(seven);
+        assertThat(seven).isBefore(lower);
     }
 
     @Test

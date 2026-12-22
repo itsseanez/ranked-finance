@@ -9,7 +9,6 @@ import com.rankedfinance.ranks.RankResult;
 import com.rankedfinance.ranks.RankRules;
 import com.rankedfinance.ranks.RankToday;
 import com.rankedfinance.ranks.TestRankRules;
-import com.rankedfinance.user.EstimateView;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -108,8 +107,7 @@ final class PlanInputsBuilder {
                 atRisk,
                 droppedFrom,
                 "USD",
-                RankToday.Flows.none(),
-                EstimateView.STANDARD);
+                RankToday.Flows.none());
     }
 
     PlanLayout build() {

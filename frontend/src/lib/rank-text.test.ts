@@ -405,25 +405,19 @@ describe("projection wording", () => {
   });
 
   it("diamondNamesTheAssumption", () => {
-    const estimates = {
-      chosen: "conservative",
-      options: [
-        { view: "conservative", annualGrowth: "0.05" },
-        { view: "standard", annualGrowth: "0.07" },
-        { view: "generous", annualGrowth: "0.09" },
-      ],
-    };
+    // The rate is Legend's "growth" param from the server, not a number written here.
+    const legend: RankView = { key: "legend", params: { growth: "0.07" } };
     const rank = projected("diamond", "2027-06-29");
-    expect(projectionText(rank, today, zone, [rank], estimates)).toBe(
-      "Around June, 2027 on current pace · assumes 5% a year investment return, after inflation (conservative)",
+    expect(projectionText(rank, today, zone, [rank, legend])).toBe(
+      "Around June, 2027 on current pace · assumes 7% a year investment return, after inflation",
     );
     expect(
-      projectionText(rank, today, zone, [rank], {
-        ...estimates,
-        chosen: "generous",
-      }),
+      projectionText(rank, today, zone, [
+        rank,
+        { key: "legend", params: { growth: "0.06" } },
+      ]),
     ).toBe(
-      "Around June, 2027 on current pace · assumes 9% a year investment return, after inflation (generous)",
+      "Around June, 2027 on current pace · assumes 6% a year investment return, after inflation",
     );
     expect(
       projectionText(projected("gold", "2027-06-29"), today, zone),
