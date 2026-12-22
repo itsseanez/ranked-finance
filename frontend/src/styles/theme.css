@@ -112,8 +112,7 @@ body {
 }
 
 /*
- * Print (Reports' Print button): white paper and dark text even in dark mode, and charts shrink to
- * the page's width (Recharts draws at the screen's width and keeps its viewBox, so it scales).
+ * Print (Reports' Print button): white paper and dark text even in dark mode.
  */
 @media print {
   :root,
