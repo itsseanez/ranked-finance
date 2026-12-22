@@ -1,0 +1,124 @@
+import { Plus } from "lucide-react";
+import { useEffect, useId, useRef } from "react";
+import { useSearchParams } from "react-router";
+import { text } from "@/app/pages/text";
+import { FormError } from "@/components/Field";
+import { PageSubtitle } from "@/components/PageSubtitle";
+import { PageTitle } from "@/components/PageTitle";
+import { card } from "@/components/styles";
+import { AccountRow } from "@/features/accounts/AccountRow";
+import { HiddenAndClosed } from "@/features/accounts/HiddenAndClosed";
+import { text as accountText } from "@/features/accounts/text";
+import { text as connectionText } from "@/features/connections/text";
+import { useAddAccount, type AddAccountKind } from "@/lib/add-account";
+import { messageFor } from "@/lib/errors";
+import { useNetWorth, type NetWorthGroup } from "@/lib/net-worth";
+import { withoutAdd } from "@/lib/net-worth-filter";
+
+const kinds: AddAccountKind[] = ["cash", "investment", "debt"];
+
+const connectButtonClass =
+  "inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-accent-fill px-5 text-[15px] font-semibold text-white hover:bg-accent-fill/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+/**
+ * Old links (`/accounts?add=<kind>`, `/settings?add=<kind>`) arrive here with `?add=`. Open the
+ * pop-up on that kind once, then drop the param so a refresh doesn't reopen it. The ref keeps
+ * React StrictMode's second effect run from opening it twice.
+ */
+function useAddParam() {
+  const openAddAccount = useAddAccount();
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("add");
+  const handled = useRef(false);
+  useEffect(() => {
+    if (requested === null) {
+      handled.current = false;
+      return;
+    }
+    if (handled.current) return;
+    handled.current = true;
+    if (kinds.includes(requested as AddAccountKind))
+      openAddAccount(requested as AddAccountKind);
+    setParams(withoutAdd(params), { replace: true, preventScrollReset: true });
+  }, [requested, openAddAccount, params, setParams]);
+}
+
+function TypeGroup({
+  group,
+  currency,
+}: {
+  group: NetWorthGroup;
+  currency: string;
+}) {
+  const headingId = useId();
+  const key = group.key ?? "";
+  return (
+    <section aria-labelledby={headingId} className={card}>
+      <h2 id={headingId} className="px-4 pt-3 pb-2 text-[15px] font-semibold">
+        {accountText.typeGroups[key] ?? key}
+      </h2>
+      <ul className="border-t border-line">
+        {(group.accounts ?? []).map((account) => (
+          <AccountRow
+            key={account.id}
+            account={account}
+            currency={account.currency ?? currency}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Settings, Accounts: every account in one plain list grouped by type (the server's groups, in
+ * its order), then hidden and closed accounts in their own group at the end. Each row opens
+ * Account detail, where the account's actions live. One Connect button adds an account.
+ */
+export function SettingsAccountsPage() {
+  const openAddAccount = useAddAccount();
+  useAddParam();
+  const netWorth = useNetWorth();
+  const groups = (netWorth.data?.groups ?? []).filter(
+    (group) => (group.accounts?.length ?? 0) > 0,
+  );
+  const currency = netWorth.data?.currency ?? "USD";
+
+  return (
+    <div className="mx-auto max-w-[720px]">
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <PageTitle>{text.accounts.title}</PageTitle>
+          <PageSubtitle>{text.accounts.subtitle}</PageSubtitle>
+        </div>
+        <button
+          type="button"
+          onClick={() => openAddAccount()}
+          aria-label={connectionText.connect.button}
+          className={connectButtonClass}
+        >
+          <Plus className="size-4" aria-hidden />
+          <span className="min-[900px]:hidden" aria-hidden>
+            {connectionText.connect.phoneButton}
+          </span>
+          <span className="max-[899px]:hidden" aria-hidden>
+            {connectionText.connect.button}
+          </span>
+        </button>
+      </header>
+      <div className="mt-6 flex flex-col gap-4">
+        {netWorth.isPending && (
+          <p className="text-sm text-ink/70">{text.accounts.loading}</p>
+        )}
+        {netWorth.isError && <FormError message={messageFor(netWorth.error)} />}
+        {netWorth.isSuccess && groups.length === 0 && (
+          <p className="text-[15px] text-ink/70">{text.accounts.empty}</p>
+        )}
+        {groups.map((group) => (
+          <TypeGroup key={group.key} group={group} currency={currency} />
+        ))}
+        <HiddenAndClosed />
+      </div>
+    </div>
+  );
+}

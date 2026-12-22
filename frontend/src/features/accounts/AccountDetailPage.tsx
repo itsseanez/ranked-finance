@@ -281,7 +281,7 @@ export function AccountDetailPage() {
         </div>
         <AccountActions
           account={data}
-          onDeleted={() => navigate("/accounts", { replace: true })}
+          onDeleted={() => navigate("/settings/accounts", { replace: true })}
         />
       </header>
 

@@ -37,7 +37,7 @@ function renderAt(entries: string[], account?: Partial<Account>) {
   const router = createMemoryRouter(
     [
       { path: "/", element: <p>Home page</p> },
-      { path: "/accounts", element: <p>Accounts page</p> },
+      { path: "/settings/accounts", element: <p>Settings accounts</p> },
       { path: "/ranks", element: <p>Ranks page</p> },
       { path: "/accounts/:id", element: <AccountDetailPage /> },
     ],
@@ -131,7 +131,7 @@ describe("AccountDetailPage", () => {
     ).toHaveLength(0);
   });
 
-  it("deletingFromDetailLandsOnTheAccountsPage", async () => {
+  it("deletingFromDetailLandsOnSettingsAccounts", async () => {
     document.cookie = "XSRF-TOKEN=test-token";
     renderAt(["/accounts/a1"], {});
 
@@ -147,7 +147,7 @@ describe("AccountDetailPage", () => {
       }),
     );
 
-    expect(await screen.findByText("Accounts page")).toBeInTheDocument();
+    expect(await screen.findByText("Settings accounts")).toBeInTheDocument();
   });
 
   it("closedAccountOffersReopenInTheMenu", async () => {

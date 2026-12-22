@@ -1,20 +1,8 @@
 import { netWorthCardText } from "@/components/net-worth-card-text";
 import { debtTypeLabels, kindLabels } from "@/lib/account-kinds";
 
-/** Every piece of UI text for the accounts feature and the Accounts page. */
+/** Every piece of UI text for the accounts feature. */
 export const text = {
-  page: {
-    title: "Accounts",
-    subtitle:
-      "Connections, hand-entered balances, and which goal each account funds.",
-    connect: "Connect an account",
-    phoneConnect: "Connect",
-  },
-  list: {
-    loading: "Loading accounts…",
-    empty:
-      "No accounts yet. Connect one, or enter a balance by hand, to start counting your net worth.",
-  },
   card: {
     enteredByHand: "Entered by hand",
     updated: (relative: string) => `updated ${relative}`,
@@ -129,7 +117,7 @@ export const text = {
     emergencyFund: "Emergency fund",
     updated: (relative: string) => `Updated ${relative}`,
     balance: "Balance",
-    // Same group names as the sections on Accounts.
+    // Same group names as the side panel and Settings, Accounts.
     groups: {
       cash: "Cash",
       investments: "Investments",
@@ -183,11 +171,6 @@ export const text = {
     body: "This removes the account and its balance. It can't be undone.",
     confirm: "Delete",
   },
-  summary: {
-    title: "Summary",
-    assets: "Assets",
-    liabilities: "Liabilities",
-  },
   hiddenAndClosed: {
     title: "Hidden and closed",
     count: (n: number) => `${n} ${n === 1 ? "account" : "accounts"}`,
@@ -209,13 +192,8 @@ export const text = {
     loadFailed: "Your accounts couldn't be loaded.",
     groupAccounts: (name: string) => `${name} accounts`,
   },
+  /** An account row's warning line (AccountRow). */
   typeCard: {
-    count: (n: number, group: string) =>
-      group === "property"
-        ? `${n} ${n === 1 ? "asset" : "assets"}`
-        : `${n} ${n === 1 ? "account" : "accounts"}`,
-    noAccounts: "No accounts yet",
-    updated: (when: string) => `Updated ${when}`,
     enteredByHand: (when: string) => `Entered by hand · ${when}`,
     needsReconnect: "Needs reconnect",
     notInNetWorth: {
@@ -223,19 +201,6 @@ export const text = {
       duplicate:
         "Not in net worth until you answer whether it's the same as another account",
     },
-    equity: (amount: string) => `Equity ${amount}`,
-    emptyProperty:
-      "Your car, home, or valuables. They count toward net worth; a rental or second home also counts toward your rank.",
-    /** The add button beside each section's name: a short label, and the full one for screen readers. */
-    addShort: "Add",
-    add: {
-      cash: "Add a cash account",
-      investments: "Add an investment",
-      credit_cards: "Add a credit card",
-      loans: "Add a loan",
-      property: "Add an asset",
-    } as Record<string, string>,
-    loadFailed: "Your accounts couldn't be loaded.",
   },
   asset: {
     title: "Add an asset",

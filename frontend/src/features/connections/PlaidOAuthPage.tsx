@@ -17,13 +17,13 @@ import { ReviewLinkedAccountsDialog } from "@/features/connections/ReviewLinkedA
 import { text } from "@/features/connections/text";
 import { errorMessages, messageFor } from "@/lib/errors";
 
-/** Where a new link ends up (the Accounts list); a reconnect goes back to Settings instead. */
-const NEW_LINK_RETURN_TO = "/accounts";
-const RECONNECT_RETURN_TO = "/settings#institutions";
+/** Where a new link ends up (Settings, Accounts); a reconnect goes back to Settings, Institutions. */
+const NEW_LINK_RETURN_TO = "/settings/accounts";
+const RECONNECT_RETURN_TO = "/settings/institutions";
 
 /**
  * Where an OAuth bank sends the browser back (PLAID_REDIRECT_URI). It resumes the Link session
- * saved before Link opened, then finishes the same way as on the Accounts page.
+ * saved before Link opened, then finishes the same way as the add-account pop-up.
  */
 export function PlaidOAuthPage() {
   const navigate = useNavigate();

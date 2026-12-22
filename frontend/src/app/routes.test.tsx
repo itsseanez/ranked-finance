@@ -45,38 +45,44 @@ afterEach(() => {
 });
 
 describe("accounts and settings routes", () => {
-  it("settingsAddRedirects", async () => {
+  it("settingsAddOpensThePopUpOnSettingsAccounts", async () => {
     const router = renderAt("/settings?add=debt");
 
-    await screen.findByRole("heading", { name: /Accounts/ });
-    expect(router.state.location.pathname).toBe("/accounts");
+    await screen.findByRole("heading", { level: 1, name: "Accounts" });
     // The kind survived the redirect: the pop-up opened on Liabilities, then the param was removed.
     expect(
       await screen.findByRole("dialog", { name: "Add a liability" }),
     ).toBeInTheDocument();
-    await waitFor(() => expect(router.state.location.search).toBe(""));
+    await waitFor(() =>
+      expect(
+        router.state.location.pathname + router.state.location.search,
+      ).toBe("/settings/accounts"),
+    );
   });
 
-  it("settingsHashStaysOnSettings", async () => {
+  it("settingsHashGoesToInstitutions", async () => {
     const router = renderAt("/settings#connection-c1");
 
-    await screen.findByRole("heading", { name: "Settings" });
-    expect(router.state.location.pathname).toBe("/settings");
+    await screen.findByRole("heading", { level: 1, name: "Institutions" });
+    expect(router.state.location.pathname).toBe("/settings/institutions");
+    expect(router.state.location.hash).toBe("#connection-c1");
   });
 
-  it("settingsShowsTheSettingsPage", async () => {
-    renderAt("/settings");
+  it("settingsShowsSettingsAccounts", async () => {
+    const router = renderAt("/settings");
 
     expect(
-      await screen.findByRole("heading", { name: "Settings" }),
+      await screen.findByRole("heading", { level: 1, name: "Accounts" }),
     ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/settings/accounts");
   });
 
-  it("accountsShowsTheAccountsPage", async () => {
-    renderAt("/accounts");
+  it("accountsGoesToSettingsAccounts", async () => {
+    const router = renderAt("/accounts");
 
     expect(
-      await screen.findByRole("heading", { name: /Accounts/ }),
+      await screen.findByRole("heading", { level: 1, name: "Accounts" }),
     ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/settings/accounts");
   });
 });

@@ -3,9 +3,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SettingsRoute } from "@/app/pages/SettingsRoute";
+import { SettingsInstitutionsPage } from "@/app/pages/SettingsInstitutionsPage";
 import { AddAccountContext } from "@/lib/add-account";
-import { connectionHref } from "@/lib/connection-link";
 
 const connections = {
   connections: [
@@ -53,7 +52,12 @@ function renderAt(path: string, overrides: Overrides = {}) {
     }),
   );
   const router = createMemoryRouter(
-    [{ path: "/settings", element: <SettingsRoute /> }],
+    [
+      {
+        path: "/settings/institutions",
+        element: <SettingsInstitutionsPage />,
+      },
+    ],
     { initialEntries: [path] },
   );
   render(
@@ -74,9 +78,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("SettingsPage institutions", () => {
-  it("settingsListsEachBankLogin", async () => {
-    renderAt("/settings");
+describe("SettingsInstitutionsPage", () => {
+  it("institutionsKeepsReconnectAndErrors", async () => {
+    renderAt("/settings/institutions");
 
     const section = await screen.findByRole("region", {
       name: "Institutions",
@@ -100,7 +104,7 @@ describe("SettingsPage institutions", () => {
   });
 
   it("connectionWithNoAccountsStillHasACard", async () => {
-    renderAt("/settings");
+    renderAt("/settings/institutions");
 
     expect(await screen.findByText("Ally")).toBeInTheDocument();
     expect(
@@ -109,7 +113,7 @@ describe("SettingsPage institutions", () => {
   });
 
   it("cardsStillRenderWhenTheAccountsFail", async () => {
-    renderAt("/settings", { accounts: "fail" });
+    renderAt("/settings/institutions", { accounts: "fail" });
 
     const section = await screen.findByRole("region", {
       name: "Institutions",
@@ -129,7 +133,7 @@ describe("SettingsPage institutions", () => {
   });
 
   it("noConnectionsShowsAConnectPrompt", async () => {
-    const { open } = renderAt("/settings", {
+    const { open } = renderAt("/settings/institutions", {
       connections: { connections: [], itemsUsed: 0 },
       accounts: [],
     });
@@ -141,16 +145,17 @@ describe("SettingsPage institutions", () => {
     expect(open).toHaveBeenCalled();
   });
 
-  it("connectionHrefPointsAtSettings", () => {
-    expect(connectionHref("c1")).toBe("/settings#connection-c1");
-  });
+  it("connectionAnchorFocusesItsCard", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderAt("/settings/institutions#connection-c1");
 
-  it("settingsAnchorStaysOnSettings", async () => {
-    const { router } = renderAt("/settings#connection-c1");
-
-    expect(
-      await screen.findByRole("heading", { name: "Settings" }),
-    ).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/settings");
+    const chase = (await screen.findByText("Chase")).closest(
+      "section",
+    ) as HTMLElement;
+    await vi.waitFor(() => expect(chase).toHaveFocus());
+    expect(scrollIntoView).toHaveBeenCalled();
+    // jsdom has no scrollIntoView; take the stand-in away again.
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 });

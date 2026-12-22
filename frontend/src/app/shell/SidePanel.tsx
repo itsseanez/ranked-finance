@@ -90,6 +90,11 @@ export function SidePanelProvider({ children }: { children: ReactNode }) {
  * Put into the shell's side panel in place of the accounts panel while this is mounted (Settings
  * puts its section list here). Renders nothing where it sits. `label` names the panel's landmark
  * and the phone button that opens it.
+ *
+ * The component that renders this must not call `useSidePanel()` (or read SidePanelContext), nor
+ * be re-rendered by something that does: the effect re-runs when `children` changes, so that loops
+ * forever. Pass stable `children` (a module-level element), and remember they render in the
+ * shell's tree, so they can read the router but not contexts the page provides.
  */
 export function SidePanelContent({
   label,
