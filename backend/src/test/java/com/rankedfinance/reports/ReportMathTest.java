@@ -119,6 +119,10 @@ class ReportMathTest {
                         GROUPS);
         assertThat(cf.income()).isEqualByComparingTo("4700");
         assertThat(cf.sources().stream().map(CashFlow.Flow::key)).containsExactly("income.salary");
+        assertThat(cf.keptInCash()).isEqualByComparingTo("3700");
+        assertThat(cf.uses().stream().map(CashFlow.Flow::key))
+                .containsExactly("food", "kept_in_cash", "income_reversed");
+        assertThat(cf.uses().get(2).amount()).isEqualByComparingTo("300");
         assertBalanced(cf);
     }
 
@@ -136,12 +140,16 @@ class ReportMathTest {
         // income 700, spending 700, invested 100: from savings 100
         assertThat(cf.fromSavings()).isEqualByComparingTo("100");
         assertThat(cf.keptInCash()).isEqualByComparingTo("0");
-        assertThat(
-                        cf.saved()
-                                .subtract(cf.invested())
-                                .subtract(cf.keptInCash())
-                                .add(cf.fromSavings()))
-                .isEqualByComparingTo(cf.saved().subtract(cf.invested()).add(cf.fromSavings()));
+        assertThat(cf.sources().stream().map(CashFlow.Flow::key))
+                .containsExactly("income.salary", "net_refunds", "from_savings");
+        assertThat(cf.sources().stream().map(CashFlow.Flow::amount))
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(d("1000"), d("200"), d("100"));
+        assertThat(cf.uses().stream().map(CashFlow.Flow::key))
+                .containsExactly("food", "invested", "income_reversed");
+        assertThat(cf.uses().stream().map(CashFlow.Flow::amount))
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(d("900"), d("100"), d("300"));
         assertBalanced(cf);
     }
 
