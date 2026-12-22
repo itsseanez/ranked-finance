@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -297,13 +297,16 @@ describe("AccountsPanel", () => {
 
   it("newAccountShowsNoLine", async () => {
     renderPanel(data, "/", vi.fn(), vi.fn(), {
-      accounts: [{ accountId: "a1", points: ["100.00"], percent: undefined }],
+      accounts: [
+        { accountId: "a1", points: ["100.00"], percent: undefined },
+        { accountId: "a2", points: line, percent: "4.0" },
+      ],
       groups: [],
     });
-    const link = await screen.findByRole("link", { name: /Checking/ });
-    await waitFor(() =>
-      expect(screen.getByRole("link", { name: /Checking/ })).toBe(link),
-    );
+    // Savings' percent appearing proves the sparklines landed.
+    const savings = await screen.findByRole("link", { name: /Savings/ });
+    expect(await within(savings).findByText("4.0%")).toBeVisible();
+    const link = screen.getByRole("link", { name: /Checking/ });
     expect(link.querySelector("svg")).toBeNull();
     expect(within(link).queryByText(/%/)).toBeNull();
   });
@@ -328,6 +331,10 @@ describe("AccountsPanel", () => {
         expect.anything(),
       ),
     );
+    // Let the failed request settle before asserting nothing was drawn.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
     expect(screen.queryByText(/%/)).toBeNull();
   });
 

@@ -27,4 +27,18 @@ describe("Sparkline", () => {
     const points = container.querySelector("polyline")?.getAttribute("points");
     expect(points).toBe("1,10 31,10");
   });
+
+  it("underTwoPointsDrawsNothing", () => {
+    const { container } = render(
+      <Sparkline points={["1.00"]} percent={null} debt={false} />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("zeroIsMuted", () => {
+    const { getByText } = render(
+      <Sparkline points={["1.00", "1.00"]} percent="0.0" debt={false} />,
+    );
+    expect(getByText("0.0%")).toHaveClass("text-ink/70");
+  });
 });
