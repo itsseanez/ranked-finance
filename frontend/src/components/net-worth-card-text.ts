@@ -1,4 +1,4 @@
-/** NetWorthCard's text, shared by Home and the accounts views. */
+/** NetWorthCard's text; its group names are shared by the accounts panel, Settings, Accounts, and Account detail. */
 export const netWorthCardText = {
   label: "Net worth",
   loading: "Loading…",

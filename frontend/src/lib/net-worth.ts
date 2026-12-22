@@ -21,8 +21,8 @@ export function useNetWorth() {
 
 /**
  * One point per day; the last point is the live total. With a group (an account type key such as
- * "loans"), the line is that group's total instead of the whole net worth. Home and Accounts both
- * read it.
+ * "loans"), the line is that group's total instead of the whole net worth. NetWorthCard (on Home)
+ * reads it.
  */
 export function useNetWorthHistory(range: HistoryRange, group?: string) {
   const params = new URLSearchParams({ range });

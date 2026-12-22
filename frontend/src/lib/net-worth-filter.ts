@@ -10,7 +10,7 @@ export const accountGroupKeys = [
   "property",
 ] as const;
 
-/** Which groups the summary lists under Assets and under Liabilities. */
+/** Which groups count as assets and which as debts (the accounts panel's Assets and Debts tabs). */
 export const assetGroupKeys: readonly string[] = [
   "cash",
   "investments",
