@@ -33,4 +33,9 @@ class NetWorthController {
         }
         return service.history(user.id(), NetWorthRange.parse(range), group);
     }
+
+    @GetMapping("/sparklines")
+    SparklinesResponse sparklines(CurrentUser user) {
+        return service.sparklines(user.id());
+    }
 }

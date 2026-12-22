@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -62,6 +64,47 @@ public class NetWorthRepository {
               and s.date = :date
             """;
 
+    // The range for every account, then one carry-in row per account: the latest snapshot before
+    // :from. "cross join lateral" runs the subquery once per account (like a map over accounts),
+    // so each carry-in is one step down the (account_id, date) primary key, not a scan of history.
+    private static final String ACCOUNT_SNAPSHOTS =
+            """
+            select s.account_id, s.date, s.balance
+            from balance_snapshots s
+            where s.user_id = :userId
+              and s.date >= cast(:from as date)
+              and s.date <= cast(:to as date)
+            union all
+            select a.id, prior.date, prior.balance
+            from accounts a
+            cross join lateral (
+                select p.date, p.balance
+                from balance_snapshots p
+                where p.account_id = a.id
+                  and p.user_id = :userId
+                  and p.date < cast(:from as date)
+                order by p.date desc
+                limit 1
+            ) prior
+            where a.user_id = :userId
+            """;
+
+    // Raw balances (debts stay positive), with history's counting rules, every group in one pass.
+    private static final String GROUP_DAYS =
+            """
+            select s.date, %s as group_key, sum(s.balance) as value
+            from balance_snapshots s
+            join counted_accounts a on a.id = s.account_id
+            where s.user_id = :userId
+              and a.user_id = :userId
+              and a.currency = :currency
+              and (a.closed_on is null or s.date < a.closed_on)
+              and s.date >= cast(:from as date)
+              and s.date <= cast(:to as date)
+            group by s.date, group_key
+            """
+                    .formatted(GROUP_SQL);
+
     private final JdbcClient jdbcClient;
 
     public NetWorthRepository(JdbcClient jdbcClient) {
@@ -97,6 +140,58 @@ public class NetWorthRepository {
                                         rs.getBigDecimal("value"),
                                         rs.getBoolean("derived")))
                 .list();
+    }
+
+    /**
+     * Each of the user's accounts' snapshots from {@code from} through {@code to}, plus its last
+     * snapshot before {@code from} (the value carried into the first day). Raw balances, own
+     * currency.
+     */
+    public Map<UUID, NavigableMap<LocalDate, BigDecimal>> accountSnapshots(
+            UUID userId, LocalDate from, LocalDate to) {
+        Map<UUID, NavigableMap<LocalDate, BigDecimal>> result = new HashMap<>();
+        jdbcClient
+                .sql(ACCOUNT_SNAPSHOTS)
+                .param("userId", userId)
+                .param("from", from)
+                .param("to", to)
+                .query(
+                        (rs, i) -> {
+                            result.computeIfAbsent(
+                                            rs.getObject("account_id", UUID.class),
+                                            id -> new TreeMap<>())
+                                    .put(
+                                            rs.getDate("date").toLocalDate(),
+                                            rs.getBigDecimal("balance"));
+                            return null;
+                        })
+                .list();
+        return result;
+    }
+
+    /**
+     * Per group key, per day from {@code from} through {@code to}: the sum of the raw balances
+     * (debts positive) of the accounts history counts. A day with no rows is absent.
+     */
+    public Map<String, NavigableMap<LocalDate, BigDecimal>> groupDays(
+            UUID userId, String currency, LocalDate from, LocalDate to) {
+        Map<String, NavigableMap<LocalDate, BigDecimal>> result = new HashMap<>();
+        jdbcClient
+                .sql(GROUP_DAYS)
+                .param("userId", userId)
+                .param("currency", currency)
+                .param("from", from)
+                .param("to", to)
+                .query(
+                        (rs, i) -> {
+                            result.computeIfAbsent(rs.getString("group_key"), k -> new TreeMap<>())
+                                    .put(
+                                            rs.getDate("date").toLocalDate(),
+                                            rs.getBigDecimal("value"));
+                            return null;
+                        })
+                .list();
+        return result;
     }
 
     /** Each account's balance on one day (raw, debts positive), for the accounts with a row. */

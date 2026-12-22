@@ -214,6 +214,21 @@ class DemoSeederFullSizeTest {
                         1,
                         100));
         timings.add(
+                time(
+                        "NetWorthService.sparklines",
+                        100,
+                        () -> netWorth.sparklines(owner),
+                        explain(
+                                constant(NET_WORTH_REPOSITORY, "ACCOUNT_SNAPSHOTS"),
+                                Map.of("userId", owner, "from", today.minusDays(30), "to", today)),
+                        explain(
+                                constant(NET_WORTH_REPOSITORY, "GROUP_DAYS"),
+                                Map.of(
+                                        "userId", owner,
+                                        "currency", home,
+                                        "from", today.minusDays(30),
+                                        "to", yesterday))));
+        timings.add(
                 historyTiming(
                         owner,
                         home,
@@ -455,18 +470,21 @@ class DemoSeederFullSizeTest {
             LocalDate anchor,
             int step,
             long budget) {
-        return time(
-                "history " + range.key(),
-                budget,
-                () -> netWorth.history(owner, range),
-                explain(
-                        constant(NET_WORTH_REPOSITORY, "HISTORY"),
+        // Map.of refuses nulls, and HISTORY needs :group (null means every group).
+        Map<String, Object> historyParams =
+                new java.util.HashMap<>(
                         Map.of(
                                 "userId", owner,
                                 "currency", home,
                                 "from", from,
                                 "anchor", anchor,
-                                "step", step)));
+                                "step", step));
+        historyParams.put("group", null);
+        return time(
+                "history " + range.key(),
+                budget,
+                () -> netWorth.history(owner, range),
+                explain(constant(NET_WORTH_REPOSITORY, "HISTORY"), historyParams));
     }
 
     @SafeVarargs

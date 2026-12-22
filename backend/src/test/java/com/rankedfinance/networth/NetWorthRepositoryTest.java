@@ -492,6 +492,54 @@ class NetWorthRepositoryTest {
         assertThat(points.get(points.size() - 1).value()).isEqualTo("-300.00");
     }
 
+    static LocalDate nov(int day) {
+        return LocalDate.of(2026, 11, day);
+    }
+
+    @Test
+    void accountSnapshotsReadsTheRangeAndOneCarryIn() {
+        UUID checking = cash("Checking");
+        snap(checking, nov(1), "900.00");
+        snap(checking, nov(20), "1000.00");
+        snap(checking, dec(5), "1100.00");
+
+        var snapshots = repository.accountSnapshots(owner, nov(22), dec(22));
+
+        assertThat(snapshots).containsOnlyKeys(checking);
+        // v1 allows one user (users_single_owner), so another user is a random id, as elsewhere.
+        assertThat(repository.accountSnapshots(UUID.randomUUID(), nov(22), dec(22))).isEmpty();
+        assertThat(snapshots.get(checking))
+                .containsExactly(
+                        java.util.Map.entry(nov(20), new BigDecimal("1000.00")),
+                        java.util.Map.entry(dec(5), new BigDecimal("1100.00")));
+    }
+
+    @Test
+    void groupDaysSumsRawBalancesPerGroup() {
+        UUID card = debt("Card", "card");
+        UUID otherCard = debt("Other card", "card");
+        snap(card, dec(1), "3000.00");
+        snap(otherCard, dec(1), "1000.00");
+        UUID cad = account("CAD cash", AccountKind.CASH, "CAD");
+        UUID old = cash("Old");
+        for (int d = 1; d <= 5; d++) {
+            snap(cad, dec(d), "1000.00");
+            snap(old, dec(d), "100.00");
+        }
+        accounts.setClosedOn(owner, old, dec(3));
+
+        var days = repository.groupDays(owner, "USD", nov(22), dec(22));
+
+        assertThat(days).containsOnlyKeys("credit_cards", "cash");
+        assertThat(days.get("credit_cards"))
+                .containsExactly(java.util.Map.entry(dec(1), new BigDecimal("4000.00")));
+        assertThat(days.get("cash"))
+                .containsExactly(
+                        java.util.Map.entry(dec(1), new BigDecimal("100.00")),
+                        java.util.Map.entry(dec(2), new BigDecimal("100.00")));
+        assertThat(repository.groupDays(UUID.randomUUID(), "USD", nov(22), dec(22))).isEmpty();
+    }
+
     // The SQL group expression and AccountGroups.of are two copies of one rule; this keeps them
     // equal.
     @Test

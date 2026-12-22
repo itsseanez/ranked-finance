@@ -16,6 +16,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -24,6 +26,8 @@ public class NetWorthService {
 
     private static final List<String> GROUP_KEYS = AccountGroups.KEYS;
     private static final LocalDate EARLIEST = LocalDate.of(1900, 1, 1);
+    // 30 days back plus today: 31 daily points.
+    private static final int SPARKLINE_DAYS = 30;
 
     private final AccountRepository accounts;
     private final NetWorthRepository repository;
@@ -52,6 +56,15 @@ public class NetWorthService {
 
     private static boolean counted(Account a, String home, LocalDate today) {
         return NetWorthCounting.counted(a, home, today);
+    }
+
+    /** Shown in the panel and in /net-worth's groups: open on the day and not hidden. */
+    private static boolean listed(Account a, LocalDate today) {
+        return open(a, today) && !a.hidden();
+    }
+
+    private static String group(Account a) {
+        return AccountGroups.of(a.kind(), a.debtType());
     }
 
     private static String money(BigDecimal value) {
@@ -99,17 +112,12 @@ public class NetWorthService {
                 continue;
             }
             String kind = kind(a);
-            String group =
-                    NetWorthMath.group(
-                            kind,
-                            a.debtType() == null
-                                    ? null
-                                    : a.debtType().name().toLowerCase(Locale.ROOT));
+            String group = group(a);
             boolean counted = counted(a, home, today);
             if (counted && a.balance() != null) {
                 totals.merge(group, NetWorthMath.signed(kind, a.balance()), BigDecimal::add);
             }
-            if (!a.hidden()) {
+            if (listed(a, today)) {
                 listed.get(group)
                         .add(
                                 new NetWorthAccount(
@@ -200,5 +208,64 @@ public class NetWorthService {
                                 .orElse(money(BigDecimal.ZERO));
         points.add(new NetWorthPoint(today, liveTotal, false));
         return new NetWorthHistoryResponse(range.key(), points);
+    }
+
+    /**
+     * The last 30 days in the owner's time zone, ending with today's live balances: a line per
+     * account /net-worth lists, and a line per group that has a counted account today.
+     */
+    public SparklinesResponse sparklines(UUID userId) {
+        LocalDate today = today(userId);
+        LocalDate from = today.minusDays(SPARKLINE_DAYS);
+        String home = users.homeCurrency(userId);
+        List<Account> all = accounts.findAll(userId);
+
+        Map<UUID, NavigableMap<LocalDate, BigDecimal>> snapshots =
+                repository.accountSnapshots(userId, from, today);
+        List<SparklinesResponse.AccountSparkline> lines = new ArrayList<>();
+        for (Account a : all) {
+            if (!listed(a, today)) {
+                continue;
+            }
+            List<BigDecimal> points =
+                    Sparklines.fill(
+                            from,
+                            today,
+                            snapshots.getOrDefault(a.id(), new TreeMap<>()),
+                            a.balance());
+            lines.add(
+                    new SparklinesResponse.AccountSparkline(
+                            a.id(), strings(points), Sparklines.percent(points)));
+        }
+
+        // Today's live sum per group, raw (debts positive), over the accounts that count today.
+        Map<String, BigDecimal> live = new LinkedHashMap<>();
+        for (Account a : all) {
+            if (counted(a, home, today)) {
+                live.merge(
+                        group(a),
+                        a.balance() == null ? BigDecimal.ZERO.setScale(2) : a.balance(),
+                        BigDecimal::add);
+            }
+        }
+        Map<String, NavigableMap<LocalDate, BigDecimal>> days =
+                repository.groupDays(userId, home, from, today.minusDays(1));
+        List<SparklinesResponse.GroupSparkline> groups = new ArrayList<>();
+        for (String key : GROUP_KEYS) {
+            if (!live.containsKey(key)) {
+                continue;
+            }
+            List<BigDecimal> points =
+                    Sparklines.fill(
+                            from, today, days.getOrDefault(key, new TreeMap<>()), live.get(key));
+            groups.add(
+                    new SparklinesResponse.GroupSparkline(
+                            key, strings(points), Sparklines.percent(points)));
+        }
+        return new SparklinesResponse(from, today, lines, groups);
+    }
+
+    private static List<String> strings(List<BigDecimal> points) {
+        return points.stream().map(NetWorthService::money).toList();
     }
 }
