@@ -134,9 +134,8 @@ export function ReportsPage() {
         </button>
       </div>
 
-      {data?.rank && <RankLine line={data.rank} />}
-
-      <div className="flex flex-col gap-4 print:hidden">
+      {/* The period sets what every section shows, so it comes first, right under the title. */}
+      <div className="print:hidden">
         <PeriodPicker
           period={shownPeriod}
           from={data?.from}
@@ -145,6 +144,11 @@ export function ReportsPage() {
           error={rangeError}
           onChange={setPeriod}
         />
+      </div>
+
+      {data?.rank && <RankLine line={data.rank} />}
+
+      <div className="print:hidden">
         <FilterBar
           params={params}
           onChange={setParams}
