@@ -1,6 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router";
+import {
+  MemoryRouter,
+  Outlet,
+  RouterProvider,
+  ScrollRestoration,
+  createMemoryRouter,
+  useLocation,
+} from "react-router";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Report } from "@/features/reports/api";
 import { SpendingSection } from "@/features/reports/SpendingSection";
@@ -117,5 +124,52 @@ describe("SpendingSection views", () => {
         target: { groupKey: "food", flow: "spending", month: undefined },
       }),
     );
+  });
+});
+
+describe("SpendingSection scroll", () => {
+  it("keeps the page where it is when the view changes", async () => {
+    const user = userEvent.setup();
+    const scrollTo = vi.fn();
+    window.scrollTo = scrollTo as typeof window.scrollTo;
+    const router = createMemoryRouter(
+      [
+        {
+          // The app shell's ScrollRestoration scrolls to the top on a navigation.
+          element: (
+            <>
+              <ScrollRestoration />
+              <Outlet />
+            </>
+          ),
+          children: [
+            {
+              path: "/reports",
+              element: (
+                <SpendingSection
+                  report={report}
+                  params={{
+                    range: DEFAULT_RANGE,
+                    accountIds: [],
+                    categoryKeys: [],
+                    merchantKeys: [],
+                  }}
+                  nameOf={(key) => key ?? ""}
+                  onDrill={vi.fn()}
+                />
+              ),
+            },
+          ],
+        },
+      ],
+      { initialEntries: ["/reports"] },
+    );
+    render(<RouterProvider router={router} />);
+    scrollTo.mockClear();
+
+    await user.click(screen.getByRole("radio", { name: "Donut" }));
+
+    expect(router.state.location.search).toBe("?spendingView=donut");
+    expect(scrollTo).not.toHaveBeenCalledWith(0, 0);
   });
 });

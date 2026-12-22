@@ -54,6 +54,12 @@ export const hasFilters = (params: ReportParams) =>
     params.merchantKeys.length >
   0;
 
+/**
+ * How the page writes its own URL: replace the entry (no back-button step per click) and keep the
+ * scroll position, since the app shell's ScrollRestoration otherwise jumps to the top.
+ */
+const IN_PAGE = { replace: true, preventScrollReset: true } as const;
+
 /** How the Spending section is drawn. Kept out of ReportParams: it changes no numbers or API call. */
 export type SpendingView = "bars" | "donut" | "table";
 const SPENDING_VIEWS: SpendingView[] = ["bars", "donut", "table"];
@@ -81,7 +87,7 @@ export function useSpendingView() {
   const view = parseSpendingView(search);
   const setView = useCallback(
     (next: SpendingView) =>
-      setSearch((now) => withSpendingView(now, next), { replace: true }),
+      setSearch((now) => withSpendingView(now, next), IN_PAGE),
     [setSearch],
   );
   return [view, setView] as const;
@@ -100,7 +106,7 @@ export function useReportParams() {
     (next: ReportParams) =>
       setSearch(
         (now) => withSpendingView(toSearch(next), parseSpendingView(now)),
-        { replace: true },
+        IN_PAGE,
       ),
     [setSearch],
   );
