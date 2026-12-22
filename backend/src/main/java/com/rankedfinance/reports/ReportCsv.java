@@ -8,13 +8,16 @@ import com.rankedfinance.reports.ReportResponse.SpendingLine;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
  * One report section as CSV (RFC 4180: CRLF line ends, quotes around cells with a comma, quote or
- * line break). Amounts are plain decimals, never formatted. A text cell that a spreadsheet would
- * run as a formula gets a leading {@code '}. Pure: it formats a {@link ReportResponse}.
+ * line break), starting with a UTF-8 byte order mark so spreadsheet apps read accented names right.
+ * Amounts are plain decimals, never formatted. Every key column has a readable name column beside
+ * it. A text cell that a spreadsheet would run as a formula gets a leading {@code '}. Pure: it
+ * formats a {@link ReportResponse} with the category names it is given.
  */
 public final class ReportCsv {
 
@@ -24,9 +27,29 @@ public final class ReportCsv {
     static final String NET_WORTH = "net-worth";
     static final Set<String> SECTIONS = Set.of(CASH_FLOW, SPENDING, INCOME_SPENDING, NET_WORTH);
 
-    static final List<String> CASH_FLOW_HEADER = List.of("side", "key", "amount");
+    static final String BOM = "\uFEFF";
+
+    static final List<String> CASH_FLOW_HEADER = List.of("side", "key", "name", "amount");
     static final List<String> SPENDING_HEADER =
-            List.of("group", "category", "merchant", "amount", "previous", "monthly_average");
+            List.of(
+                    "group",
+                    "group_name",
+                    "category",
+                    "category_name",
+                    "merchant",
+                    "amount",
+                    "previous",
+                    "monthly_average");
+
+    /** Names of the cash-flow lines that aren't categories (ReportMath's flow keys). */
+    static final Map<String, String> FLOW_NAMES =
+            Map.of(
+                    ReportMath.NET_REFUNDS, "Refunds beyond purchases",
+                    ReportMath.FROM_SAVINGS, "From savings",
+                    ReportMath.INCOME_REVERSED, "Income reversed",
+                    ReportMath.INVESTED, "Invested",
+                    ReportMath.KEPT_IN_CASH, "Kept in cash");
+
     static final List<String> INCOME_SPENDING_HEADER =
             List.of("month", "income", "spending", "saved", "savings_rate");
     static final List<String> NET_WORTH_GROUPS =
@@ -38,28 +61,43 @@ public final class ReportCsv {
 
     private ReportCsv() {}
 
-    /** The section's CSV, header row first. {@code section} must be one of {@link #SECTIONS}. */
-    static String of(String section, ReportResponse report) {
-        StringBuilder out = new StringBuilder();
+    /**
+     * The section's CSV, header row first. {@code section} must be one of {@link #SECTIONS}; {@code
+     * categoryNames} maps category and group keys to their names (an unknown key names itself).
+     */
+    static String of(String section, ReportResponse report, Map<String, String> categoryNames) {
+        StringBuilder out = new StringBuilder(BOM);
         switch (section) {
             case CASH_FLOW -> {
                 out.append(row(CASH_FLOW_HEADER));
                 for (CashFlowItem f : report.cashFlow().sources()) {
-                    out.append(row("source", f.key(), f.amount()));
+                    out.append(row("source", f.key(), name(f.key(), categoryNames), f.amount()));
                 }
                 for (CashFlowItem f : report.cashFlow().uses()) {
-                    out.append(row("use", f.key(), f.amount()));
+                    out.append(row("use", f.key(), name(f.key(), categoryNames), f.amount()));
                 }
             }
             case SPENDING -> {
                 out.append(row(SPENDING_HEADER));
                 for (SpendingLine g : report.spending().groups()) {
-                    out.append(row(g.key(), "", "", g.amount(), g.previous(), g.monthlyAverage()));
+                    String groupName = name(g.key(), categoryNames);
+                    out.append(
+                            row(
+                                    g.key(),
+                                    groupName,
+                                    "",
+                                    "",
+                                    "",
+                                    g.amount(),
+                                    g.previous(),
+                                    g.monthlyAverage()));
                     for (SpendingLine c : g.categories()) {
                         out.append(
                                 row(
                                         g.key(),
+                                        groupName,
                                         c.key(),
+                                        name(c.key(), categoryNames),
                                         "",
                                         c.amount(),
                                         c.previous(),
@@ -67,7 +105,7 @@ public final class ReportCsv {
                     }
                 }
                 for (MerchantSpending m : report.spending().topMerchants()) {
-                    out.append(row("", "", m.merchant(), m.spending(), "", ""));
+                    out.append(row("", "", "", "", m.merchant(), m.spending(), "", ""));
                 }
             }
             case INCOME_SPENDING -> {
@@ -97,6 +135,14 @@ public final class ReportCsv {
             default -> throw new IllegalArgumentException("unknown section " + section);
         }
         return out.toString();
+    }
+
+    private static String name(String key, Map<String, String> categoryNames) {
+        String flow = FLOW_NAMES.get(key);
+        if (flow != null) {
+            return flow;
+        }
+        return categoryNames.getOrDefault(key, key);
     }
 
     static String row(String... cells) {

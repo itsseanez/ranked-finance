@@ -82,7 +82,7 @@ class ReportController {
                 .header(
                         HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename(filename).build().toString())
-                .body(ReportCsv.of(section, report));
+                .body(ReportCsv.of(section, report, service.categoryNames()));
     }
 
     /**

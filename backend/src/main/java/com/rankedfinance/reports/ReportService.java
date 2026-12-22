@@ -241,6 +241,15 @@ public class ReportService {
         return Optional.of(new ReportRange("average", first.atDay(1), last.atEndOfMonth()));
     }
 
+    /** Every category's and group's name by key, for the CSV's name columns. */
+    Map<String, String> categoryNames() {
+        Map<String, String> names = new HashMap<>();
+        for (Category c : categories.findAll()) {
+            names.put(c.key(), c.name());
+        }
+        return names;
+    }
+
     /** Each category's group key; groups are the rows with no parent. */
     private Map<String, String> groupOfCategory() {
         List<Category> all = categories.findAll();

@@ -136,8 +136,29 @@ class ReportControllerTest {
                         content()
                                 .string(
                                         startsWith(
-                                                "month,income,spending,saved,savings_rate\r\n"
+                                                "\uFEFF"
+                                                        + "month,income,spending,saved,savings_rate\r\n"
                                                         + "2026-10,0.00,0.00,0.00,\r\n")));
+    }
+
+    @Test
+    void spendingCsvHasNameColumns() throws Exception {
+        mvc.perform(get("/api/v1/reports/spending.csv").with(owner()))
+                .andExpect(status().isOk())
+                .andExpect(
+                        content()
+                                .string(
+                                        startsWith(
+                                                "\uFEFFgroup,group_name,category,category_name,"
+                                                        + "merchant,amount,previous,"
+                                                        + "monthly_average\r\n")));
+    }
+
+    @Test
+    void aHugeYearIs400NotA500() throws Exception {
+        mvc.perform(get("/api/v1/reports").param("range", "year:1000000000").with(owner()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("range"));
     }
 
     @Test
