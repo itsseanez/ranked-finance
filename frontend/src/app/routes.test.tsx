@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "@/app/App";
@@ -45,59 +45,45 @@ afterEach(() => {
 });
 
 describe("accounts and settings routes", () => {
-  it("settingsAddRedirects", async () => {
+  it("settingsAddOpensThePopUpOnSettingsAccounts", async () => {
     const router = renderAt("/settings?add=debt");
 
-    await screen.findByRole("heading", { name: /Accounts/ });
-    expect(router.state.location.pathname).toBe("/accounts");
+    await screen.findByRole("heading", { level: 1, name: "Accounts" });
     // The kind survived the redirect: the pop-up opened on Liabilities, then the param was removed.
-    expect(
-      await screen.findByRole("dialog", { name: "Add a liability" }),
-    ).toBeInTheDocument();
-    await waitFor(() => expect(router.state.location.search).toBe(""));
-  });
-
-  it("settingsHashRedirects", async () => {
-    const router = renderAt("/settings#connection-c1");
-
-    await screen.findByRole("heading", { name: /Accounts/ });
-    expect(router.state.location.pathname).toBe("/accounts");
-    expect(router.state.location.hash).toBe("#connection-c1");
-  });
-
-  it("settingsShowsTheSettingsPage", async () => {
-    renderAt("/settings");
-
-    expect(
-      await screen.findByRole("heading", { name: "Settings" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Accounts page" })).toHaveAttribute(
-      "href",
-      "/accounts",
+    const dialog = await screen.findByRole("dialog", {
+      name: "How would you like to add it?",
+    });
+    expect(dialog).toHaveTextContent("Add a liability");
+    await waitFor(() =>
+      expect(
+        router.state.location.pathname + router.state.location.search,
+      ).toBe("/settings/accounts"),
     );
   });
 
-  it("accountsIsInTheNav", async () => {
-    renderAt("/");
+  it("settingsHashGoesToInstitutions", async () => {
+    const router = renderAt("/settings#connection-c1");
 
-    await screen.findByRole("heading", { name: "Home" });
-    const nav = screen.getAllByRole("navigation")[0];
-    const links = within(nav).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual([
-      "Home",
-      "Plan",
-      "Money",
-      "Accounts",
-      "Ranks",
-    ]);
-    expect(links[3]).toHaveAttribute("href", "/accounts");
+    await screen.findByRole("heading", { level: 1, name: "Institutions" });
+    expect(router.state.location.pathname).toBe("/settings/institutions");
+    expect(router.state.location.hash).toBe("#connection-c1");
   });
 
-  it("accountsShowsTheAccountsPage", async () => {
-    renderAt("/accounts");
+  it("settingsShowsSettingsAccounts", async () => {
+    const router = renderAt("/settings");
 
     expect(
-      await screen.findByRole("heading", { name: /Accounts/ }),
+      await screen.findByRole("heading", { level: 1, name: "Accounts" }),
     ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/settings/accounts");
+  });
+
+  it("accountsGoesToSettingsAccounts", async () => {
+    const router = renderAt("/accounts");
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Accounts" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/settings/accounts");
   });
 });

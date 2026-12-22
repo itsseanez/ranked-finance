@@ -1,11 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useCloseAccount, type Account } from "@/features/accounts/api";
 import { Field, FormError } from "@/components/Field";
-import {
-  inputClass,
-  primaryButton,
-  secondaryButton,
-} from "@/components/styles";
+import { inputClass, primaryButton } from "@/components/styles";
 import { Modal } from "@/components/Modal";
 import { text } from "@/features/accounts/text";
 import { fieldErrors, messageFor } from "@/lib/errors";
@@ -48,7 +44,11 @@ export function CloseAccountDialog({
   };
 
   return (
-    <Modal title={text.close.title(account.name ?? "")} onClose={onClose}>
+    <Modal
+      title={text.close.title(account.name ?? "")}
+      onClose={onClose}
+      hints={{ enter: text.close.enterHint }}
+    >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <p className="text-sm text-ink/70">{text.close.body}</p>
         <Field label={text.close.date} error={errors.closedOn}>
@@ -65,13 +65,11 @@ export function CloseAccountDialog({
           )}
         </Field>
         <FormError message={requestError} />
-        <div className="mt-2 flex justify-end gap-3">
-          <button type="button" className={secondaryButton} onClick={onClose}>
-            {text.form.cancel}
-          </button>
+        <div className="mt-2">
           <button
             type="submit"
-            className={primaryButton}
+            className={`${primaryButton} w-full`}
+            data-autofocus
             disabled={close.isPending || !closedOn}
           >
             {text.close.confirm}

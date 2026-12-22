@@ -546,7 +546,7 @@ public class AccountService {
                 money(a.valueHigh()),
                 a.valuedOn(),
                 a.linkedLoanId(),
-                a.kind().group(),
+                AccountGroups.of(a.kind(), a.debtType()),
                 NetWorthCounting.counted(a, homeCurrency, today),
                 NetWorthCounting.open(a, today)
                         ? NetWorthCounting.notCountedReason(a, homeCurrency)

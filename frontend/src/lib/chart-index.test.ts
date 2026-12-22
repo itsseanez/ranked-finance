@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pointIndexAt } from "@/features/home/chart-index";
+import { pointIndexAt } from "@/lib/chart-index";
 
 describe("pointIndexAt", () => {
   // A 216px-wide chart with 8px of plot margin each side: three points at x = 8, 108, 208.

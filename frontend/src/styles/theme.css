@@ -14,6 +14,8 @@
   /* A text link in the accent color darkens to this on hover. */
   --color-accent-dark: #3f2aa3;
   --color-gain: #15803d;
+  /* Gain text on the accent tint (the current account row): 6.2:1 where --color-gain is 4.4:1. */
+  --color-gain-strong: #166534;
   --color-debt: #b91c1c;
   /* Behind white text (Delete, the unread badge); stays saturated in dark mode like accent-fill. */
   --color-debt-fill: #b91c1c;
@@ -23,7 +25,9 @@
   --color-card: #ffffff;
   --color-line: #e3e3e3;
 
-  --font-sans: Inter, system-ui, sans-serif;
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  /* The wordmark only (components/Wordmark.tsx); Sora 800 is self-hosted via @fontsource. */
+  --font-logo: Sora, "Inter Variable", Inter, system-ui, sans-serif;
 
   /* Menus open with a fade, an 8px slide, and a small scale-up from the side they open on; their contents
      cross-fade when the menu changes step. Reduced motion turns these off where they're used. */
@@ -92,6 +96,7 @@ body {
   --color-accent-track: #2e2754;
   --color-medal-iron: #8a857f;
   --color-gain: #4ade80;
+  --color-gain-strong: #4ade80;
   --color-debt: #f87171;
   --color-warn: #facc15;
 }

@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
-import { dangerButton, secondaryButton } from "@/components/styles";
+import { dangerButton } from "@/components/styles";
 import { useDisconnect, type Connection } from "@/features/connections/api";
 import { text } from "@/features/connections/text";
 import { messageFor } from "@/lib/errors";
@@ -48,6 +48,7 @@ export function DisconnectDialog({
     <Modal
       title={text.disconnect.title(connection.institutionName ?? "")}
       onClose={onClose}
+      hints={{ enter: text.disconnect.enterHint }}
     >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <p className="text-sm text-ink/70">{text.disconnect.body}</p>
@@ -86,13 +87,11 @@ export function DisconnectDialog({
           ))}
         </fieldset>
         <FormError message={error} />
-        <div className="mt-2 flex justify-end gap-3">
-          <button type="button" className={secondaryButton} onClick={onClose}>
-            {text.disconnect.cancel}
-          </button>
+        <div className="mt-2">
           <button
             type="submit"
-            className={dangerButton}
+            className={`${dangerButton} w-full`}
+            data-autofocus
             disabled={disconnect.isPending}
           >
             {text.disconnect.confirm}

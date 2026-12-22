@@ -1,11 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Field, FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
-import {
-  inputClass,
-  primaryButton,
-  secondaryButton,
-} from "@/components/styles";
+import { inputClass, primaryButton } from "@/components/styles";
 import {
   useAssetOptions,
   useCreateAsset,
@@ -13,8 +9,8 @@ import {
   useOpenLoans,
   type CreateAsset,
   type PropertyEstimate,
-} from "@/features/home/api";
-import { text } from "@/features/home/text";
+} from "@/features/accounts/api";
+import { text } from "@/features/accounts/text";
 import { ApiError } from "@/lib/api-client";
 import { messageFor } from "@/lib/errors";
 import { formatMoney, parseMoneyInput } from "@/lib/money";
@@ -38,8 +34,16 @@ const tabClass = (active: boolean) =>
   }`;
 
 /** Adds a home (with an estimate when this install can look one up) or a car or other asset. */
-export function AddAssetDialog({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>("home");
+export function AddAssetDialog({
+  initialTab = "home",
+  namePlaceholder,
+  onClose,
+}: {
+  initialTab?: Tab;
+  namePlaceholder?: string;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [address, setAddress] = useState("");
   const [estimate, setEstimate] = useState<PropertyEstimate | null>(null);
   const [estimateMessage, setEstimateMessage] = useState<string | null>(null);
@@ -146,7 +150,11 @@ export function AddAssetDialog({ onClose }: { onClose: () => void }) {
   const showValueField = tab === "other" || !lookup || estimate === null;
 
   return (
-    <Modal title={text.asset.title} onClose={onClose}>
+    <Modal
+      title={text.asset.title}
+      onClose={onClose}
+      hints={{ enter: text.asset.enterHint }}
+    >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <fieldset className="flex w-fit gap-1 rounded-full bg-ink/5 p-1">
           <legend className="sr-only">{text.asset.tabs}</legend>
@@ -258,6 +266,7 @@ export function AddAssetDialog({ onClose }: { onClose: () => void }) {
                   {...props}
                   className={inputClass}
                   value={name}
+                  placeholder={namePlaceholder}
                   onChange={(e) => setName(e.target.value)}
                   autoComplete="off"
                 />
@@ -281,9 +290,6 @@ export function AddAssetDialog({ onClose }: { onClose: () => void }) {
         <p className="text-xs text-ink/70">{text.asset.footer}</p>
         <FormError message={requestError} />
         <div className="flex justify-end gap-3">
-          <button type="button" className={secondaryButton} onClick={onClose}>
-            {text.asset.cancel}
-          </button>
           <button type="submit" className={primaryButton} disabled={busy}>
             {busy
               ? text.asset.saving

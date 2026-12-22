@@ -241,11 +241,6 @@ export function ReviewLinkedAccountsDialog({
         ))}
       </ul>
       {skipped.length > 0 && <SkippedAccounts skipped={skipped} />}
-      <div className="mt-6 flex justify-end">
-        <button type="button" className={primaryButton} onClick={onClose}>
-          {text.review.done}
-        </button>
-      </div>
     </Modal>
   );
 }

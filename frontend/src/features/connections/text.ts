@@ -30,8 +30,9 @@ export const text = {
     keepHint: "They stay as hand-entered accounts you can update yourself.",
     close: "Close the accounts",
     closeHint: "They count as zero from today. Their history stays.",
-    cancel: "Cancel",
     confirm: "Disconnect",
+    /** The hint row's Enter key: "Enter to disconnect". */
+    enterHint: "to disconnect",
   },
   review: {
     title: (institution: string) => `Accounts from ${institution}`,
@@ -53,7 +54,6 @@ export const text = {
     skippedTitle: "Not added yet",
     skipped: (currency: string) =>
       `Accounts in ${currency} arrive with currency support.`,
-    done: "Done",
   },
   limit: {
     title: "Bank connections",
@@ -65,7 +65,7 @@ export const text = {
   oauth: {
     finishing: "Finishing your bank connection…",
     expired:
-      "This bank connection can't be resumed. Start again from the Accounts page.",
-    back: "Back to Accounts",
+      "This bank connection can't be resumed. Start again from Settings.",
+    back: "Back to Settings",
   },
 };

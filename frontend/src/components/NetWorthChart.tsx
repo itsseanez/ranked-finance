@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { pointIndexAt } from "@/features/home/chart-index";
+import { pointIndexAt } from "@/lib/chart-index";
 import {
   Line,
   LineChart,
@@ -18,9 +18,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { HistoryRange, NetWorthPoint } from "@/features/home/api";
-import { text } from "@/features/home/text";
 import { formatDate, formatMoney } from "@/lib/money";
+import type { HistoryRange, NetWorthPoint } from "@/lib/net-worth";
+import { netWorthChartText } from "@/components/net-worth-chart-text";
 
 const RANGES: HistoryRange[] = ["30d", "ytd", "1y", "all"];
 /** The plot's margin inside the chart box, on every side; touch scrubbing measures from it. */
@@ -33,20 +33,24 @@ const CARD = "var(--color-card)";
 const PointsTable = memo(function PointsTable({
   points,
   currency,
+  series,
 }: {
   points: NetWorthPoint[];
   currency: string;
+  series: string;
 }) {
   return (
     <table className="w-full text-left text-sm">
-      <caption className="sr-only">{text.chart.tableCaption}</caption>
+      <caption className="sr-only">
+        {netWorthChartText.tableCaption(series)}
+      </caption>
       <thead>
         <tr className="border-b border-line">
           <th scope="col" className="px-3 py-2 font-medium">
-            {text.chart.dateColumn}
+            {netWorthChartText.dateColumn}
           </th>
           <th scope="col" className="px-3 py-2 text-right font-medium">
-            {text.chart.valueColumn}
+            {series}
           </th>
         </tr>
       </thead>
@@ -57,7 +61,10 @@ const PointsTable = memo(function PointsTable({
             <td className="px-3 py-1.5 text-right">
               {formatMoney(p.value ?? "0", currency)}
               {p.derived && (
-                <span className="text-ink/70"> ({text.chart.derivedNote})</span>
+                <span className="text-ink/70">
+                  {" "}
+                  ({netWorthChartText.derivedNote})
+                </span>
               )}
             </td>
           </tr>
@@ -72,6 +79,8 @@ type NetWorthChartProps = {
   range: HistoryRange;
   currency: string;
   onRangeChange: (range: HistoryRange) => void;
+  /** What the line measures, for the slider's name and the table: "Net worth" unless filtered. */
+  series?: string;
 };
 
 /**
@@ -84,6 +93,7 @@ export function NetWorthChart({
   range,
   currency,
   onRangeChange,
+  series = netWorthChartText.netWorth,
 }: NetWorthChartProps) {
   // null means "no point picked": show the latest one (today's live total).
   const [picked, setPicked] = useState<number | null>(null);
@@ -148,13 +158,15 @@ export function NetWorthChart({
                 {formatMoney(active.value ?? "0", currency)}
               </span>
               <span>{formatDate(active.date ?? "")}</span>
-              {active.derived && <span> · {text.chart.derivedNote}</span>}
+              {active.derived && (
+                <span> · {netWorthChartText.derivedNote}</span>
+              )}
             </>
           )}
         </output>
         <div
           role="group"
-          aria-label={text.chart.rangeGroup}
+          aria-label={netWorthChartText.rangeGroup}
           className="flex gap-1.5 min-[400px]:gap-2"
         >
           {RANGES.map((r) => (
@@ -172,7 +184,7 @@ export function NetWorthChart({
                   : "border-line bg-card hover:bg-ink/5"
               }`}
             >
-              {text.chart.ranges[r]}
+              {netWorthChartText.ranges[r]}
             </button>
           ))}
         </div>
@@ -180,7 +192,7 @@ export function NetWorthChart({
 
       {points.length === 0 ? (
         <p className="py-16 text-center text-sm text-ink/70">
-          {text.chart.empty}
+          {netWorthChartText.empty}
         </p>
       ) : (
         <>
@@ -188,7 +200,7 @@ export function NetWorthChart({
           <div
             role="slider"
             tabIndex={0}
-            aria-label={text.chart.label}
+            aria-label={netWorthChartText.label(series)}
             aria-describedby={hintId}
             aria-valuemin={0}
             aria-valuemax={last}
@@ -251,7 +263,7 @@ export function NetWorthChart({
             </ResponsiveContainer>
           </div>
           <p id={hintId} className="sr-only">
-            {text.chart.scrubHint}
+            {netWorthChartText.scrubHint}
           </p>
           <div className="mt-1 flex justify-between text-sm text-ink/70">
             <span>{formatDate(points[0].date ?? "")}</span>
@@ -266,7 +278,7 @@ export function NetWorthChart({
         onClick={() => setShowTable((v) => !v)}
         className="mt-3 text-sm font-medium text-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        {showTable ? text.chart.hideTable : text.chart.showTable}
+        {showTable ? netWorthChartText.hideTable : netWorthChartText.showTable}
       </button>
       <div
         className={
@@ -275,7 +287,7 @@ export function NetWorthChart({
             : "sr-only"
         }
       >
-        <PointsTable points={points} currency={currency} />
+        <PointsTable points={points} currency={currency} series={series} />
       </div>
     </div>
   );

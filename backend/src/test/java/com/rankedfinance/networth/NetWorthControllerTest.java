@@ -1,6 +1,7 @@
 package com.rankedfinance.networth;
 
 import static com.rankedfinance.TestOwner.asOwner;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -8,7 +9,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NewManualAccount;
+import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +55,7 @@ class NetWorthControllerTest {
         mvc.perform(get("/api/v1/net-worth")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/net-worth/history").param("range", "30d"))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/net-worth/sparklines")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -61,10 +69,72 @@ class NetWorthControllerTest {
     }
 
     @Test
-    void anEmptyInstallHasFourEmptyGroups() throws Exception {
+    void anEmptyInstallHasFiveEmptyGroups() throws Exception {
         mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value("0.00"))
-                .andExpect(jsonPath("$.groups.length()").value(4));
+                .andExpect(jsonPath("$.groups.length()").value(5));
+    }
+
+    @Test
+    void unknownGroupIsValidationFailed() throws Exception {
+        mvc.perform(
+                        get("/api/v1/net-worth/history")
+                                .param("range", "30d")
+                                .param("group", "liabilities")
+                                .with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("group"));
+    }
+
+    @Autowired AccountRepository accounts;
+
+    @Test
+    void sparklinesReturnsTheShape() throws Exception {
+        LocalDate today = LocalDate.now(users.timeZone(ownerId));
+        UUID checking =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Checking",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.NEVER));
+        accounts.upsertSnapshot(ownerId, checking, today.minusDays(30), new BigDecimal("1000.00"));
+        accounts.upsertSnapshot(ownerId, checking, today, new BigDecimal("760.00"));
+        UUID card =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                "Card",
+                                null,
+                                null,
+                                AccountKind.DEBT,
+                                "USD",
+                                new BigDecimal("20"),
+                                null,
+                                UpdateReminder.NEVER));
+        jdbc.sql("update accounts set debt_type = 'card' where id = :id")
+                .param("id", card)
+                .update();
+        accounts.upsertSnapshot(ownerId, card, today, new BigDecimal("300.00"));
+
+        mvc.perform(get("/api/v1/net-worth/sparklines").with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.to").value(today.toString()))
+                .andExpect(jsonPath("$.from").value(today.minusDays(30).toString()))
+                .andExpect(
+                        jsonPath("$.accounts[?(@.accountId == '%s')].percent", checking)
+                                .value("-24.0"))
+                .andExpect(
+                        jsonPath("$.accounts[?(@.accountId == '%s')].points.length()", checking)
+                                .value(31))
+                .andExpect(jsonPath("$.groups[*].key").value(contains("cash", "credit_cards")))
+                .andExpect(jsonPath("$.groups[1].points[0]").value("300.00"));
     }
 }

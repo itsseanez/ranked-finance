@@ -500,6 +500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/net-worth/sparklines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sparklines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/net-worth/history": {
         parameters: {
             query?: never;
@@ -1052,6 +1068,25 @@ export interface components {
             changeThisWeek?: string;
             currency?: string;
             groups?: components["schemas"]["NetWorthGroup"][];
+        };
+        AccountSparkline: {
+            /** Format: uuid */
+            accountId?: string;
+            points?: string[];
+            percent?: string;
+        };
+        GroupSparkline: {
+            key?: string;
+            points?: string[];
+            percent?: string;
+        };
+        SparklinesResponse: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            accounts?: components["schemas"]["AccountSparkline"][];
+            groups?: components["schemas"]["GroupSparkline"][];
         };
         NetWorthHistoryResponse: {
             range?: string;
@@ -2561,10 +2596,49 @@ export interface operations {
             };
         };
     };
+    sparklines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SparklinesResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     history: {
         parameters: {
             query: {
                 range: string;
+                group?: string;
             };
             header?: never;
             path?: never;
