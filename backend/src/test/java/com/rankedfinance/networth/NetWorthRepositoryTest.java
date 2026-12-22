@@ -1,6 +1,7 @@
 package com.rankedfinance.networth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
@@ -653,28 +654,32 @@ class NetWorthRepositoryTest {
     }
 
     @Test
-    void monthEndPointSurvivesLaterRowsOfUncountedAccounts() {
+    void monthEndPointsCountOnlyCountedHomeCurrencyOpenAccounts() {
+        LocalDate monthEnd = LocalDate.of(2026, 10, 31);
+        LocalDate to = LocalDate.of(2026, 11, 2);
         UUID counted = cash("Counted");
         UUID cad = account("CAD cash", AccountKind.CASH, "CAD");
         UUID closed = cash("Closed");
-        for (LocalDate d : List.of(LocalDate.of(2026, 10, 30), LocalDate.of(2026, 10, 31))) {
-            snap(counted, d, "100.00");
-        }
-        snap(cad, LocalDate.of(2026, 11, 1), "900.00");
-        snap(closed, LocalDate.of(2026, 10, 31), "50.00");
+        UUID duplicate = cash("Duplicate");
         accounts.setClosedOn(owner, closed, LocalDate.of(2026, 10, 15));
-        snap(counted, LocalDate.of(2026, 11, 2), "100.00");
+        jdbc.sql("update accounts set possible_duplicate_of = :of where id = :id")
+                .param("of", counted)
+                .param("id", duplicate)
+                .update();
+        for (LocalDate d : List.of(monthEnd, to)) {
+            snap(counted, d, "100.00");
+            snap(cad, d, "900.00");
+            snap(closed, d, "50.00");
+            snap(duplicate, d, "70.00");
+        }
 
         List<NetWorthRepository.TypeDay> rows =
-                repository.byTypeBetween(
-                        owner, "USD", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 2), true);
+                repository.byTypeBetween(owner, "USD", LocalDate.of(2026, 10, 1), to, true);
 
         assertThat(rows)
                 .extracting(NetWorthRepository.TypeDay::date, NetWorthRepository.TypeDay::value)
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(
-                                LocalDate.of(2026, 10, 31), new BigDecimal("100.00")),
-                        org.assertj.core.groups.Tuple.tuple(
-                                LocalDate.of(2026, 11, 2), new BigDecimal("100.00")));
+                        tuple(monthEnd, new BigDecimal("100.00")),
+                        tuple(to, new BigDecimal("100.00")));
     }
 }
