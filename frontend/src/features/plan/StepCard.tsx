@@ -171,10 +171,7 @@ function Hint({ step }: { step: PlanStep }) {
       <p className="text-warn">{hint.text}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {step.hintAccountId && (
-          <Link
-            to={`/accounts?account=${step.hintAccountId}`}
-            className={accentButton}
-          >
+          <Link to={`/accounts/${step.hintAccountId}`} className={accentButton}>
             {hint.linkLabel}
           </Link>
         )}

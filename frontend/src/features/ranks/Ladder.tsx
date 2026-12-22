@@ -75,10 +75,7 @@ function Hint({ rank }: { rank: RankView }) {
       <p className="text-warn">{hint.text}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {rank.hintAccountId && (
-          <Link
-            to={`/accounts?account=${rank.hintAccountId}`}
-            className={accentButton}
-          >
+          <Link to={`/accounts/${rank.hintAccountId}`} className={accentButton}>
             {hint.linkLabel}
           </Link>
         )}

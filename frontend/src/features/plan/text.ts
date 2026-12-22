@@ -28,7 +28,9 @@ function facts(step: PlanStep, currency: string): string[] {
     case "add_account":
       return ["Link a bank or add an account by hand"];
     case "choose_emergency_fund":
-      return ["Mark the savings account that holds it on Accounts"];
+      return [
+        "Mark the savings account that holds it: on its page, choose Edit details",
+      ];
     case "save_emergency_fund":
     case "build_cover": {
       if (!step.current) return [];

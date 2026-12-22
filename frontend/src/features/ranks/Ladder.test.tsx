@@ -101,7 +101,7 @@ describe("Ladder", () => {
     renderLadder(withLegendHint("link_rental_loan", "r1"));
     expect(screen.getByRole("link", { name: "Link a loan" })).toHaveAttribute(
       "href",
-      "/accounts?account=r1",
+      "/accounts/r1",
     );
     expect(
       screen.queryByRole("button", { name: "I don't own my home" }),
@@ -113,7 +113,7 @@ describe("Ladder", () => {
     expect(screen.getByText(chooseText)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Choose your home" }),
-    ).toHaveAttribute("href", "/accounts?account=p1");
+    ).toHaveAttribute("href", "/accounts/p1");
   });
 
   it("iDontOwnMyHomeSendsTheAnswer", async () => {
