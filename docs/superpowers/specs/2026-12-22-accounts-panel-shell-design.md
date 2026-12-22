@@ -1,4 +1,4 @@
-# Sure-Style App Shell: Design
+# Accounts Panel Shell: Design
 
 **Date:** Dec 22, 2026
 **Status:** Approved approach (A). This document is waiting for the maintainer's review.
@@ -6,14 +6,14 @@
 
 ## Intent and why
 
-The maintainer wants Ranked Finance to feel like **Sure** (sure.am, the community fork of Maybe Finance) for everyday money, and to combine that with **Keeping Up**'s "where do you stand". Ranks and the plan stay on top of both. The first step is Sure's layout:
+The maintainer wants Ranked Finance to work as an everyday money app and to combine that with **Keeping Up**'s "where do you stand". Ranks and the plan stay on top of both. The first step is the layout:
 - a fixed icon rail;
 - accounts in their own panel beside it, always one glance away;
 - Settings as its own area with its own section list, where account management lives.
 
-The maintainer liked this setup in Sure. Today's version, a collapsible sidebar with Accounts as one page among six, makes accounts a destination. In this design they become a constant reference.
+Today's version, a collapsible sidebar with Accounts as one page among six, makes accounts a destination. In this design they become a constant reference.
 
-Sure's layout, from its source (`we-promise/sure`, `app/views/layouts/application.html.erb`, `accounts/_account_sidebar_tabs`, `settings/_settings_nav`):
+The layout:
 - An 84px rail of icons with their labels underneath, and no expand button.
 - A left panel that can be hidden and resized (at most 320px), with All / Assets / Debts tabs. Accounts are grouped by type in collapsible groups with balances, and each tab has a "+ New asset" or "+ New debt" button.
 - A right sidebar for the AI assistant.
@@ -30,8 +30,8 @@ Sure's layout, from its source (`we-promise/sure`, `app/views/layouts/applicatio
 
 ## Non-goals
 
-- Resizing the panel by dragging (Sure has it; not now).
-- Sorting accounts by hand in the panel (Sure has a sort mode; not now).
+- Resizing the panel by dragging (not now).
+- Sorting accounts by hand in the panel (not now).
 - The AI assistant becoming a docked right sidebar. Ask keeps its current slide-in panel, which already sits on the right.
 - New Settings sections. Only Accounts and Institutions exist, because both have content. Others come with the Settings milestone. **Nothing ships as a placeholder.**
 - "How you compare", and comparing by city or industry. That's the next project, brainstormed separately after this one.
@@ -55,17 +55,17 @@ Sure's layout, from its source (`we-promise/sure`, `app/views/layouts/applicatio
 
 ## Approaches
 
-- **A. One shell with a side-panel slot (picked).** The shell renders the rail, the side panel and the page. Ordinary routes get the accounts panel. Routes under `/settings` sit under a Settings layout route that fills the slot with the Settings section list instead. This matches how Sure lets a page replace its default sidebar. It's one rail, one top bar and one phone menu, and a new Settings section is just a new child route.
+- **A. One shell with a side-panel slot (picked).** The shell renders the rail, the side panel and the page. Ordinary routes get the accounts panel. Routes under `/settings` sit under a Settings layout route that fills the slot with the Settings section list instead. It's one rail, one top bar and one phone menu, and a new Settings section is just a new child route.
 - **B. Two shells** (the app and Settings), each with its own rail and top bar. Simpler at first, but everything shared gets built twice and drifts apart. Not picked.
 - **C. The panel as a drawer over the page.** Saves width, but an always-open drawer covers content, which works against "open on every page". Dropped.
 
 ## What the maintainer decided (Dec 22, 2026)
 
-1. Like Sure: accounts get their own panel, Settings gets its own sidebar, and the expand/collapse sidebar goes away.
+1. Accounts get their own panel, Settings gets its own sidebar, and the expand/collapse sidebar goes away.
 2. Option A for the full Accounts page: the panel replaces it. Settings → Accounts becomes a management list, and the type-filter chart moves to Home.
 3. The panel starts open on every page and can be hidden when you want room.
 4. Layout first, then "How you compare" moved earlier, with city and industry.
-5. Ranked Finance is essentially a combination of Sure and Keeping Up. This goes into `docs/design.md`.
+5. Ranked Finance combines an everyday money app with Keeping Up. This goes into `docs/design.md`.
 
 ## The design
 
@@ -107,11 +107,11 @@ Sure's layout, from its source (`we-promise/sure`, `app/views/layouts/applicatio
 ### Settings
 
 - `/settings` redirects to `/settings/accounts`.
-- The Settings layout route fills the slot with the section list. The headings follow Sure's pattern; only the sections that exist are shown:
+- The Settings layout route fills the slot with the section list. Only the sections that exist are shown:
   - **General:** Accounts (`/settings/accounts`), Institutions (`/settings/institutions`).
 - **Settings → Accounts:** every account in one list grouped by type, with hidden and closed accounts in their own group at the end and labeled. Each row links to its Account detail page, where the actions live. The page has the Connect / add button. Permanent delete comes from that plan, through Account detail.
 - **Settings → Institutions:** today's Institutions section (bank login cards, Reconnect and Disconnect, the Plaid connection count, the empty and error states), moved to its own route. `connectionHref` becomes `/settings/institutions#connection-<id>`.
-- The phone version of the Settings list is builder's call: a list page at `/settings`, or a sheet. Sure uses a list.
+- The phone version of the Settings list is builder's call: a list page at `/settings`, or a sheet.
 
 ### Home
 
@@ -172,6 +172,6 @@ Net worth (the total and this week's change) comes first. Then the chart, with t
 - Test structure: shell behavior (hide/show is remembered, `aria-expanded`, the Settings slot swap), the old-link redirects, and that panel subtotals are the server's strings.
 - `docs/design.md`:
   - rewrite **Navigation** and Screens 1 and 5;
-  - add the Dec 22 positioning line (Sure + Keeping Up + ranks and plan);
+  - add the Dec 22 positioning line (everyday money app + Keeping Up + ranks and plan);
   - mark the Dec 11 collapse decision as replaced.
 - `ROADMAP.md`: move "How you compare" from after 1.0 to right after 5R. Its milestone design comes from the next brainstorm.

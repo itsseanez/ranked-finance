@@ -6,7 +6,7 @@ import { shellHeaderRow } from "@/lib/shell-layout";
 
 /**
  * Desktop navigation (≥900px): a fixed 72px rail where each page's icon sits above its name in
- * small text (like Sure's), the compact wordmark at the top and the theme button at the foot. The
+ * small text, the compact wordmark at the top and the theme button at the foot. The
  * column runs the full height of the page, so its background and border never end partway down a
  * long page; its contents stay pinned to the window as the page scrolls.
  */

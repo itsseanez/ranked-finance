@@ -1,8 +1,8 @@
-# Sure-Style App Shell Implementation Plan
+# Accounts Panel Shell Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** The app gets Sure's layout:
+**Goal:** The app gets a rail, an accounts panel, and a page column:
 - a fixed icon rail with labels under the icons;
 - an accounts panel beside it on every page, open by default and hideable;
 - Settings with its own section list (Accounts and Institutions);
@@ -15,7 +15,7 @@
 
 **Tech Stack:** React 19, TypeScript, React Router (data router), TanStack Query, Tailwind v4, Vitest + Testing Library, Oxlint.
 
-**Spec:** `docs/superpowers/specs/2026-12-22-sure-style-shell-design.md`, approved Dec 22, 2026. Read it, including "Calls made after the builder check", before any task.
+**Spec:** `docs/superpowers/specs/2026-12-22-accounts-panel-shell-design.md`, approved Dec 22, 2026. Read it, including "Calls made after the builder check", before any task.
 
 ## Global Constraints
 
@@ -59,7 +59,7 @@
   - `features/home/api.ts` (delete it if empty);
   - `features/accounts/api.ts`, where `useNetWorthSummary` becomes a re-export of `useNetWorth` or is replaced at its call sites;
   - every importer.
-- Modify: `docs/design.md`. Screen 1 (Home) gets the type filter. Add the Dec 22 positioning line ("Ranked Finance combines Sure's everyday money app with Keeping Up's 'where do you stand', with ranks and the plan on top"). Move "How you compare" in `ROADMAP.md` from "After 1.0" to a new row right after 5R ("Its design comes from its own brainstorm").
+- Modify: `docs/design.md`. Screen 1 (Home) gets the type filter. Add the Dec 22 positioning line ("Ranked Finance combines an everyday money app with Keeping Up's 'where do you stand', with ranks and the plan on top"). Move "How you compare" in `ROADMAP.md` from "After 1.0" to a new row right after 5R ("Its design comes from its own brainstorm").
 - Test: `components/NetWorthCard.test.tsx` (moved from today's Accounts page tests), `lib/net-worth-filter.test.ts`, `features/home/HomePage.test.tsx` (new or existing).
 
 **Interfaces:**
@@ -74,7 +74,7 @@
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Move the files and update the importers.** The Accounts page keeps working: it imports the card from `components/` until Task 4 removes the page.
 - [ ] **Step 4: Run the verify command.** Expected: pass.
-- [ ] **Step 5: Commit** as `feat(web): add the type filter to home's net worth chart` and `docs(plan): record the sure and keeping up direction`.
+- [ ] **Step 5: Commit** as `feat(web): add the type filter to home's net worth chart` and `docs(plan): record the keeping up direction`.
 
 ### Task 2: Account rows and the accounts panel
 

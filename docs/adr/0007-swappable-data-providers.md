@@ -4,7 +4,7 @@
 - **Date:** 2026-11-19
 
 ## Context
-The app has to be easy to self-host. Plaid works for the hosted version, but a self-hoster would need their own Plaid developer account. Self-hosted finance apps in North America mostly use SimpleFIN Bridge instead, which the user pays for directly (about $15 a year) and which needs no developer keys. Aggregators also come and go: GoCardless stopped taking new accounts for its free European bank data in 2025, which broke the setups of many self-hosters. Some people won't link a bank at all and want to import their bank's CSV, OFX, or QIF exports. Actual Budget and Sure both send several providers into one normalized data format.
+The app has to be easy to self-host. Plaid works for the hosted version, but a self-hoster would need their own Plaid developer account. Self-hosted finance apps in North America mostly use SimpleFIN Bridge instead, which the user pays for directly (about $15 a year) and which needs no developer keys. Aggregators also come and go: GoCardless stopped taking new accounts for its free European bank data in 2025, which broke the setups of many self-hosters. Some people won't link a bank at all and want to import their bank's CSV, OFX, or QIF exports. Actual Budget also sends several providers into one normalized data format.
 
 ## Decision
 - Every bank-data source implements one `DataProvider` interface: connect, list accounts, sync balances and transactions, report connection status, and reconnect.

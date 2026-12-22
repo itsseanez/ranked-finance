@@ -1,8 +1,8 @@
-# Accounts Panel Like Sure Implementation Plan
+# Accounts Panel Details Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** The accounts panel gets Sure's details: a sliding hide arrow, a 30-day line and percent on every account and group, a "+ New account" button with Expand all / Collapse all, a "+ New …" button per group, and a two-step add pop-up.
+**Goal:** The accounts panel gets more detail: a sliding hide arrow, a 30-day line and percent on every account and group, a "+ New account" button with Expand all / Collapse all, a "+ New …" button per group, and a two-step add pop-up.
 
 **Architecture:**
 - A new `GET /api/v1/net-worth/sparklines` in the `networth` package returns 31 daily points and a server-computed percent per visible account and per group. The percent and series-filling logic are pure classes; two SQL reads on `balance_snapshots` feed them.
@@ -10,7 +10,7 @@
 
 **Tech Stack:** Java 25, Spring Boot 4, `JdbcClient`, JUnit + Testcontainers (`@JdbcTest`, `@WebMvcTest`); React 19, TypeScript, TanStack Query, Tailwind v4, Vitest + Testing Library.
 
-**Spec:** `docs/superpowers/specs/2026-12-22-panel-like-sure-design.md`, approved Dec 22, 2026. Read it, including "Calls made after the builder check", before any task. It builds on `docs/superpowers/specs/2026-12-22-sure-style-shell-design.md`.
+**Spec:** `docs/superpowers/specs/2026-12-22-accounts-panel-details-design.md`, approved Dec 22, 2026. Read it, including "Calls made after the builder check", before any task. It builds on `docs/superpowers/specs/2026-12-22-accounts-panel-shell-design.md`.
 
 ## Global Constraints
 
@@ -173,7 +173,7 @@
 - [ ] **Step 2: Run** `npx vitest run src/features/accounts src/app/shell`. Expected: FAIL.
 - [ ] **Step 3: Implement.** The panel column stays mounted and animates width (`overflow-hidden`, `inert` when hidden); the arrow icon rotates 180° with `transition-transform duration-200 motion-reduce:transition-none`. Remove "Add asset" menu and "Add debt" button. Update `docs/design.md`.
 - [ ] **Step 4: Run** the frontend verify. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(web): new account button, expand all, and per-group add like sure` and `docs(plan): record the sure-like panel`.
+- [ ] **Step 5: Commit** `feat(web): new account button, expand all, and per-group add` and `docs(plan): record the panel details`.
 
 ### Task 6: Browser check with the maintainer
 

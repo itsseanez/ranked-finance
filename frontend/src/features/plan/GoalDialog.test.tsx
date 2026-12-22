@@ -276,7 +276,7 @@ describe("GoalCard menu", () => {
     );
 
     const dialog = screen.getByRole("dialog");
-    // Like Sure's confirm dialogs: focus starts on the confirm button.
+    // Confirm dialogs: focus starts on the confirm button.
     expect(
       within(dialog).getByRole("button", { name: "Delete goal" }),
     ).toHaveFocus();
