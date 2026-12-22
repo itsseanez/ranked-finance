@@ -3,8 +3,11 @@ import { ChevronRight, Plus } from "lucide-react";
 import { Link } from "react-router";
 import { useAddAccount, type AddAccountKind } from "@/lib/add-account";
 import { accentButton, card, cardDashed } from "@/components/styles";
-import { type NetWorthAccount, type NetWorthGroup } from "@/features/home/api";
-import { text } from "@/features/home/text";
+import {
+  type NetWorthAccount,
+  type NetWorthGroup,
+} from "@/features/accounts/api";
+import { text } from "@/features/accounts/text";
 import { formatMoney } from "@/lib/money";
 import { relativeDay } from "@/lib/relative-date";
 
@@ -27,20 +30,20 @@ function statusLine(
     return {
       message:
         account.notCountedReason === "duplicate"
-          ? text.card.notInNetWorth.duplicate
-          : text.card.notInNetWorth.currency,
+          ? text.typeCard.notInNetWorth.duplicate
+          : text.typeCard.notInNetWorth.currency,
       warn: true,
     };
   if (account.connectionStatus === "needs_reconnect")
-    return { message: text.card.needsReconnect, warn: true };
+    return { message: text.typeCard.needsReconnect, warn: true };
   if (account.needsUpdate)
-    return { message: text.card.enteredByHand(when), warn: true };
+    return { message: text.typeCard.enteredByHand(when), warn: true };
   if (account.equity != null)
     return {
-      message: text.card.equity(formatMoney(account.equity, currency)),
+      message: text.typeCard.equity(formatMoney(account.equity, currency)),
       warn: false,
     };
-  return { message: when ? text.card.updated(when) : "", warn: false };
+  return { message: when ? text.typeCard.updated(when) : "", warn: false };
 }
 
 function AccountRow({ account }: { account: NetWorthAccount }) {
@@ -97,14 +100,14 @@ type Props = {
   onAddAsset?: () => void;
 };
 
-/** One of the four cards on Home: the group's name, count, and server-computed subtotal, then a row per account. Every card is the same height. */
+/** One of the four cards in Accounts, By type: the group's name, count, and server-computed subtotal, then a row per account. Every card is the same height. */
 export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
   const openAddAccount = useAddAccount();
   const key = group.key ?? "";
   const accounts = group.accounts ?? [];
   const empty = accounts.length === 0;
   const isProperty = key === "property";
-  const name = text.groups[key] ?? key;
+  const name = text.typeGroups[key] ?? key;
   const total = group.total ?? "0";
   const onAdd = isProperty
     ? onAddAsset
@@ -113,11 +116,11 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
     <button
       type="button"
       onClick={onAdd}
-      aria-label={text.card.add[key]}
+      aria-label={text.typeCard.add[key]}
       className={accentButton}
     >
       <Plus className="size-3.5" aria-hidden />
-      {text.card.addShort}
+      {text.typeCard.addShort}
     </button>
   );
 
@@ -134,7 +137,7 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
           <div className="min-w-0">
             <h2 className="text-sm font-semibold">{name}</h2>
             <p className="text-xs text-ink/70">
-              {text.card.count(group.accountCount ?? accounts.length, key)}
+              {text.typeCard.count(group.accountCount ?? accounts.length, key)}
             </p>
           </div>
           {addButton}
@@ -149,7 +152,7 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
       </div>
       {empty ? (
         <p className="flex flex-1 items-center justify-center px-4 py-6 text-center text-sm text-ink/70">
-          {isProperty ? text.card.emptyProperty : text.card.noAccounts}
+          {isProperty ? text.typeCard.emptyProperty : text.typeCard.noAccounts}
         </p>
       ) : (
         // The card keeps its height; a long list scrolls inside it.

@@ -13,8 +13,8 @@ import {
   useOpenLoans,
   type CreateAsset,
   type PropertyEstimate,
-} from "@/features/home/api";
-import { text } from "@/features/home/text";
+} from "@/features/accounts/api";
+import { text } from "@/features/accounts/text";
 import { ApiError } from "@/lib/api-client";
 import { messageFor } from "@/lib/errors";
 import { formatMoney, parseMoneyInput } from "@/lib/money";

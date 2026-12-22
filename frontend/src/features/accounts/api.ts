@@ -26,6 +26,8 @@ export type AccountTransactionPage =
   components["schemas"]["AccountTransactionPage"];
 export type MonthFlow = components["schemas"]["MonthFlow"];
 type NetWorth = components["schemas"]["NetWorthResponse"];
+export type NetWorthGroup = components["schemas"]["NetWorthGroup"];
+export type NetWorthAccount = components["schemas"]["NetWorthAccount"];
 
 const BASE = "/api/v1/accounts";
 
@@ -244,4 +246,72 @@ export function groupAccounts(accounts: Account[]): AccountGroup[] {
     (a, b) =>
       Number(allClosed(a)) - Number(allClosed(b)) || byName(a.title, b.title),
   );
+}
+
+// Adding a home, car, or other asset (the By type view's Property & other card).
+
+export type CreateAsset = components["schemas"]["CreateAssetRequest"];
+export type PropertyEstimate =
+  components["schemas"]["PropertyEstimateResponse"];
+
+/** Whether this install can look up a home's value from its address. */
+export function useAssetOptions() {
+  return useQuery({
+    queryKey: [...accountsQueryKey, "asset-options"],
+    queryFn: () =>
+      apiFetch<components["schemas"]["AssetOptionsResponse"]>(
+        "/api/v1/accounts/assets/options",
+      ),
+  });
+}
+
+/** Asks the server for an estimate; reads only, changes nothing. */
+export function useEstimateHome() {
+  return useMutation({
+    mutationFn: (address: string) =>
+      apiFetch<PropertyEstimate>("/api/v1/accounts/assets/estimate", {
+        method: "POST",
+        body: JSON.stringify({ address }),
+      }),
+  });
+}
+
+/** Open debt accounts, for "Link a loan". */
+export function useOpenLoans() {
+  return useQuery({
+    queryKey: accountsQueryKey,
+    queryFn: () => apiFetch<Account[]>("/api/v1/accounts"),
+    // A loan can back only one open property, so loans an open account links are left out. A card
+    // can't be a mortgage.
+    select: (accounts) =>
+      accounts.filter(
+        (a) =>
+          a.kind === "debt" &&
+          a.debtType !== "card" &&
+          a.closedOn == null &&
+          !accounts.some(
+            (other) => other.closedOn == null && other.linkedLoanId === a.id,
+          ),
+      ),
+  });
+}
+
+export function useCreateAsset() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: CreateAsset) =>
+      apiFetch<Account>("/api/v1/accounts/assets", {
+        method: "POST",
+        body: JSON.stringify(request),
+      }),
+    // Net worth keys cover the totals and the history; the accounts key covers the account list.
+    // An asset counts toward net worth, so the ranks are read again too.
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: netWorthQueryKey }),
+        client.invalidateQueries({ queryKey: accountsQueryKey }),
+        client.invalidateQueries({ queryKey: ranksQueryKey }),
+        client.invalidateQueries({ queryKey: planQueryKey }),
+      ]),
+  });
 }

@@ -6,11 +6,32 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountsPage } from "@/app/pages/AccountsPage";
 import { AddAccountContext } from "@/lib/add-account";
 
+const netWorth = {
+  total: "300.00",
+  currency: "USD",
+  groups: [
+    {
+      key: "cash",
+      total: "300.00",
+      accountCount: 1,
+      accounts: [
+        { id: "a1", name: "Checking", kind: "cash", balance: "300.00" },
+      ],
+    },
+  ],
+};
+
 function renderAt(path: string, accounts: unknown[] = []) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) =>
-      Response.json(url === "/api/v1/accounts" ? accounts : []),
+      Response.json(
+        url === "/api/v1/accounts"
+          ? accounts
+          : url === "/api/v1/net-worth"
+            ? netWorth
+            : [],
+      ),
     ),
   );
   const open = vi.fn();
@@ -88,5 +109,42 @@ describe("AccountsPage", () => {
     const savings = await screen.findByRole("link", { name: "Savings" });
 
     await waitFor(() => expect(savings).toHaveFocus());
+  });
+
+  it("showsAccountsByTypeFirstAndSwitchesToByBank", async () => {
+    const user = userEvent.setup();
+    const { router } = renderAt("/accounts", [
+      {
+        id: "a1",
+        name: "Checking",
+        kind: "cash",
+        source: "manual",
+        institutionName: "Ally",
+        balance: "300.00",
+        currency: "USD",
+      },
+    ]);
+
+    expect(
+      await screen.findByRole("button", { name: "Add a cash account" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "By bank" }));
+
+    expect(router.state.location.search).toBe("?view=bank");
+    expect(
+      screen.queryByRole("button", { name: "Add a cash account" }),
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: "Checking" }),
+    ).toBeInTheDocument();
+  });
+
+  it("addParamKeepsTheView", async () => {
+    const { router } = renderAt("/accounts?view=bank&add=cash");
+
+    await screen.findByRole("button", { name: "Connect an account" });
+
+    expect(router.state.location.search).toBe("?view=bank");
   });
 });

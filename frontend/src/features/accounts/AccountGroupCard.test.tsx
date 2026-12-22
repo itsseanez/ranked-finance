@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { AddAccountContext } from "@/lib/add-account";
-import { AccountGroupCard } from "@/features/home/AccountGroupCard";
+import { AccountGroupCard } from "@/features/accounts/AccountGroupCard";
 
 function renderCard(key: string) {
   const open = vi.fn();
