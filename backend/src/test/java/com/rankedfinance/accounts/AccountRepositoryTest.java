@@ -91,6 +91,40 @@ class AccountRepositoryTest {
         assertThat(accounts.findAll(owner).getFirst().snapshotCount()).isEqualTo(2);
     }
 
+    // The balance reads the newest row of any kind; "as of" and the count read real rows only, so
+    // newer filled and derived days never look like an update.
+    @Test
+    void filledAndDerivedDaysSetTheBalanceButNotAsOfOrTheCount() {
+        UUID id = cashAccount();
+        UUID onlyFilled = cashAccount();
+        accounts.upsertSnapshot(owner, id, LocalDate.of(2026, 11, 1), new BigDecimal("100.00"));
+        insertSnapshot(id, LocalDate.of(2026, 11, 2), "150.00", "derived");
+        insertSnapshot(id, LocalDate.of(2026, 11, 3), "175.00", "filled");
+        insertSnapshot(onlyFilled, LocalDate.of(2026, 11, 3), "50.00", "filled");
+
+        Account account = accounts.findById(owner, id).orElseThrow();
+        assertThat(account.balance()).isEqualByComparingTo("175.00");
+        assertThat(account.balanceAsOf()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(account.snapshotCount()).isEqualTo(1);
+
+        Account filled = accounts.findById(owner, onlyFilled).orElseThrow();
+        assertThat(filled.balance()).isEqualByComparingTo("50.00");
+        assertThat(filled.balanceAsOf()).isNull();
+        assertThat(filled.snapshotCount()).isZero();
+    }
+
+    private void insertSnapshot(UUID accountId, LocalDate date, String balance, String flag) {
+        jdbc.sql(
+                        "insert into balance_snapshots (account_id, user_id, date, balance, "
+                                + flag
+                                + ") values (:id, :userId, :date, :balance, true)")
+                .param("id", accountId)
+                .param("userId", owner)
+                .param("date", date)
+                .param("balance", new BigDecimal(balance))
+                .update();
+    }
+
     @Test
     void sameDaySnapshotOverwrites() {
         UUID id = cashAccount();

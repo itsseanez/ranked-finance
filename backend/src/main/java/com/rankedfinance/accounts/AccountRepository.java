@@ -37,17 +37,7 @@ public class AccountRepository {
                    a.primary_residence,
                    a.monthly_contribution, a.last_statement_balance, a.last_payment_amount,
                    a.last_statement_interest, a.tax_treatment,
-                   latest.balance,
-                   (select max(s.date) from balance_snapshots s
-                    where s.account_id = a.id and s.user_id = :userId
-                      and not s.derived and not s.filled) as balance_as_of,
-                   -- Capped at 2: delete only needs 0, 1, or more, so never count all history.
-                   (select count(*) from (
-                       select 1 from balance_snapshots s
-                       where s.account_id = a.id and s.user_id = :userId
-                         and not s.derived and not s.filled
-                       limit 2
-                   ) x) as snapshot_count
+                   latest.balance, recent.balance_as_of, recent.snapshot_count
             from accounts a
             left join connections c on c.id = a.connection_id
             left join accounts dup on dup.id = a.possible_duplicate_of and dup.user_id = :userId
@@ -57,6 +47,20 @@ public class AccountRepository {
                 order by s.date desc
                 limit 1
             ) latest on true
+            -- The two newest real rows, read newest first by index (account_id, date): the newer
+            -- one is "as of", and the count is capped at 2 because delete only needs 0, 1, or
+            -- more. Without the "order by", Postgres sequentially scanned the whole table.
+            -- An aggregate with no "group by" always returns one row, so no rows gives null and 0.
+            cross join lateral (
+                select max(r.date) as balance_as_of, count(*) as snapshot_count
+                from (
+                    select s.date from balance_snapshots s
+                    where s.account_id = a.id and s.user_id = :userId
+                      and not s.derived and not s.filled
+                    order by s.date desc
+                    limit 2
+                ) r
+            ) recent
             where a.user_id = :userId
             """;
 
