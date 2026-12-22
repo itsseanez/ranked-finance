@@ -138,4 +138,51 @@ class ReportSetupControllerTest {
         mvc.perform(delete("/api/v1/reports/saved/" + id).with(owner()).with(csrf()))
                 .andExpect(status().isNoContent());
     }
+
+    @Test
+    void putRenamesAndReturnsTheSummary() throws Exception {
+        String created = save("Monthly");
+        String id = created.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+
+        mvc.perform(
+                        put("/api/v1/reports/saved/" + id)
+                                .with(owner())
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Yearly\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.name").value("Yearly"));
+        mvc.perform(get("/api/v1/reports/saved/" + id).with(owner()))
+                .andExpect(jsonPath("$.name").value("Yearly"))
+                .andExpect(jsonPath("$.setup.sections.length()").value(4));
+    }
+
+    @Test
+    void validationFailuresAreProblemDetails() throws Exception {
+        mvc.perform(
+                        post("/api/v1/reports/saved")
+                                .with(owner())
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\""
+                                                + "x".repeat(61)
+                                                + "\",\"setup\":{\"sections\":"
+                                                + SECTIONS
+                                                + "}}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("name"));
+        mvc.perform(
+                        put("/api/v1/reports/layout")
+                                .with(owner())
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"setup\":{\"sections\":[{\"key\":\"bogus\","
+                                                + "\"hidden\":false,\"view\":\"chart\"}]}}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"));
+    }
 }

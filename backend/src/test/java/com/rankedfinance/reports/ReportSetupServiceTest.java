@@ -48,6 +48,7 @@ class ReportSetupServiceTest {
     @Autowired AccountRepository accounts;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
+    @Autowired java.time.Clock clock;
 
     UUID owner;
     UUID other = UUID.randomUUID();
@@ -202,5 +203,40 @@ class ReportSetupServiceTest {
         assertThat(thrown(() -> service.delete(other, saved.id())).code())
                 .isEqualTo(ErrorCode.NOT_FOUND);
         assertThat(service.list(other)).isEmpty();
+    }
+
+    // A repository that never sees a clash in nameTaken, like two saves racing past the check.
+    // Only the unique index can catch the second one, and Spring turns that into
+    // DuplicateKeyException.
+    private ReportSetupService racing() {
+        ReportSetupRepository blind =
+                new ReportSetupRepository(jdbc) {
+                    @Override
+                    public boolean nameTaken(UUID userId, String name, UUID exceptId) {
+                        return false;
+                    }
+                };
+        return new ReportSetupService(blind, accounts, users, clock);
+    }
+
+    @Test
+    void aNameRaceOnCreateIsAConflictNotAServerError() {
+        service.create(owner, "Monthly", ReportSetups.defaultLayout());
+
+        ApiException e =
+                thrown(() -> racing().create(owner, "MONTHLY", ReportSetups.defaultLayout()));
+
+        assertThat(e.code()).isEqualTo(ErrorCode.CONFLICT);
+        assertThat(e.getMessage()).isEqualTo("You already have a report called 'MONTHLY'");
+    }
+
+    @Test
+    void aNameRaceOnRenameIsAConflictNotAServerError() {
+        service.create(owner, "Monthly", ReportSetups.defaultLayout());
+        SavedSummary b = service.create(owner, "Yearly", ReportSetups.defaultLayout());
+
+        ApiException e = thrown(() -> racing().update(owner, b.id(), "monthly", null));
+
+        assertThat(e.code()).isEqualTo(ErrorCode.CONFLICT);
     }
 }
