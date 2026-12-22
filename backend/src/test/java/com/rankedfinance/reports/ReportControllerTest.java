@@ -102,13 +102,21 @@ class ReportControllerTest {
     }
 
     @Test
-    void unknownCategoryOrMerchantIs400() throws Exception {
+    void unknownCategoryIs400() throws Exception {
         mvc.perform(get("/api/v1/reports").param("categoryKey", "food.caviar").with(owner()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("categoryKey"));
+    }
+
+    @Test
+    void aMerchantNoTransactionHasIsAnEmptyReport() throws Exception {
+        // A saved report keeps its merchant filter even after that merchant's transactions are
+        // gone, so the report shows nothing rather than failing.
         mvc.perform(get("/api/v1/reports").param("merchantKey", "NOWHERE").with(owner()))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("merchantKey"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cashFlow.spending").value("0.00"))
+                .andExpect(jsonPath("$.spending.groups.length()").value(0))
+                .andExpect(jsonPath("$.spending.topMerchants.length()").value(0));
     }
 
     @Test

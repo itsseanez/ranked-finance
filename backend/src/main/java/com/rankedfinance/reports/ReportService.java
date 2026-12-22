@@ -121,13 +121,11 @@ public class ReportService {
             }
         }
 
+        // A merchant no transaction has is an empty match, not an error: a saved report keeps its
+        // merchant filter after that merchant's transactions are gone.
         Set<String> merchantSet = new LinkedHashSet<>();
         if (merchantKeys != null) {
             merchantKeys.forEach(k -> merchantSet.add(k.strip()));
-        }
-        if (!merchantSet.isEmpty()
-                && !transactions.knownMerchants(userId, merchantSet).containsAll(merchantSet)) {
-            throw unknown("merchantKey", "Pick a merchant from your transactions.");
         }
         return new ReportFilter(accountSet, categorySet, merchantSet);
     }

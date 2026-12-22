@@ -9,7 +9,6 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -174,22 +173,6 @@ public class ReportTransactionsRepository {
                 + (search ? " and t.merchant_key like :pattern escape '\\'" : "")
                 + " group by t.merchant_key"
                 + " order by n desc, t.merchant_key limit :limit";
-    }
-
-    /** The keys in {@code keys} that at least one of the user's transactions has. */
-    public Set<String> knownMerchants(UUID userId, Set<String> keys) {
-        if (keys.isEmpty()) {
-            return Set.of();
-        }
-        return Set.copyOf(
-                jdbcClient
-                        .sql(
-                                "select distinct merchant_key from transactions"
-                                        + " where user_id = :userId and merchant_key in (:keys)")
-                        .param("userId", userId)
-                        .param("keys", keys)
-                        .query(String.class)
-                        .list());
     }
 
     /** The text is matched literally: %, _ and the escape character itself lose their meaning. */

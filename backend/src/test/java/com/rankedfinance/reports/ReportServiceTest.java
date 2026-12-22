@@ -24,6 +24,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -179,6 +180,23 @@ class ReportServiceTest {
         assertThat(all.spending().monthlyAverage()).isEqualTo("1710.35");
         assertThat(all.incomeSpending().months()).hasSize(12);
         assertThat(all.netWorth().points()).isEmpty(); // snapshots are today, after the range
+    }
+
+    @Test
+    void aMerchantFilterThatNoLongerMatchesIsAnEmptyReportNotAnError() {
+        // A saved report can keep a merchant whose transactions are gone (its account deleted).
+        threeMonths();
+        ReportRange range = ReportRange.parse("last_12_months", today());
+
+        ReportFilter filter = service.filter(ownerId, null, null, List.of(" GONE "));
+        ReportResponse report = service.report(ownerId, range, filter);
+
+        assertThat(filter.merchantKeys()).containsExactly("GONE");
+        assertThat(report.cashFlow().spending()).isEqualTo("0.00");
+        assertThat(report.cashFlow().income()).isEqualTo("0.00");
+        assertThat(report.spending().groups()).isEmpty();
+        assertThat(report.spending().topMerchants()).isEmpty();
+        assertThat(report.spending().total()).isEqualTo("0.00");
     }
 
     @Test
