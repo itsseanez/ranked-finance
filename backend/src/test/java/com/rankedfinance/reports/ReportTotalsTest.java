@@ -1,0 +1,298 @@
+package com.rankedfinance.reports;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NewManualAccount;
+import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.categories.CategoryKind;
+import com.rankedfinance.categories.CategoryRepository;
+import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.categories.StarterData;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+@JdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({
+    com.rankedfinance.common.UserWriteLock.class,
+    TestcontainersConfiguration.class,
+    MonthlyTotalsRepository.class,
+    CategoryRepository.class,
+    StarterData.class,
+    AccountRepository.class,
+    UserRepository.class,
+    ReportTotals.class
+})
+class ReportTotalsTest {
+
+    static final YearMonth OCT = YearMonth.of(2026, 10);
+    static final YearMonth NOV = YearMonth.of(2026, 11);
+    static final LocalDate NOV_10 = LocalDate.of(2026, 11, 10);
+    static final ReportRange NOV_RANGE =
+            new ReportRange("last_month", NOV.atDay(1), NOV.atEndOfMonth());
+    static final ReportFilter NONE = new ReportFilter(null, null, null);
+
+    @Autowired ReportTotals reports;
+    @Autowired MonthlyTotalsRepository totals;
+    @Autowired CategoryRepository categories;
+    @Autowired StarterData starterData;
+    @Autowired AccountRepository accounts;
+    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
+
+    UUID owner;
+    UUID checking;
+    UUID card;
+
+    @BeforeEach
+    void setUp() {
+        starterData.load();
+        owner = TestOwner.create(users);
+        checking = account("Checking", AccountKind.CASH, "USD");
+        card = account("Card", AccountKind.DEBT, "USD");
+    }
+
+    private UUID account(String name, AccountKind kind, String currency) {
+        return accounts.insertManual(
+                owner,
+                new NewManualAccount(
+                        name,
+                        null,
+                        null,
+                        kind,
+                        currency,
+                        kind == AccountKind.DEBT ? new BigDecimal("5.000") : null,
+                        null,
+                        UpdateReminder.MONTHLY));
+    }
+
+    private UUID add(
+            UUID accountId,
+            LocalDate date,
+            String amount,
+            String categoryKey,
+            boolean pending,
+            String merchantKey) {
+        UUID id = UUID.randomUUID();
+        UUID categoryId =
+                categoryKey == null ? null : categories.findByKey(categoryKey).orElseThrow().id();
+        jdbc.sql(
+                        """
+                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                          date, amount, currency, pending, description, category_id,
+                          merchant, merchant_key)
+                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, 'x', :c,
+                          :merchant, :mk)
+                        """)
+                .param("id", id)
+                .param("u", owner)
+                .param("a", accountId)
+                .param("p", id.toString())
+                .param("date", date)
+                .param("amount", new BigDecimal(amount))
+                .param("pending", pending)
+                .param("c", categoryId)
+                .param("merchant", merchantKey == null ? null : merchantKey.toUpperCase())
+                .param("mk", merchantKey)
+                .update();
+        return id;
+    }
+
+    private UUID add(UUID accountId, String amount, String categoryKey) {
+        return add(accountId, NOV_10, amount, categoryKey, false, null);
+    }
+
+    private UUID add(UUID accountId, String amount, String categoryKey, String merchantKey) {
+        return add(accountId, NOV_10, amount, categoryKey, false, merchantKey);
+    }
+
+    private void recompute() {
+        totals.recompute(owner, Set.of(OCT, NOV));
+    }
+
+    private static Map<String, BigDecimal> byCategory(List<MonthCategoryTotal> rows) {
+        return rows.stream()
+                .collect(Collectors.toMap(r -> r.month() + "/" + r.categoryKey(), r -> r.amount()));
+    }
+
+    private BigDecimal spending(List<MonthCategoryTotal> rows) {
+        return rows.stream()
+                .filter(r -> r.kind() == CategoryKind.SPENDING)
+                .map(MonthCategoryTotal::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .negate();
+    }
+
+    private BigDecimal income(List<MonthCategoryTotal> rows) {
+        return rows.stream()
+                .filter(r -> r.kind() == CategoryKind.INCOME)
+                .map(MonthCategoryTotal::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    @Test
+    void bothPathsAgreeOnWholeMonths() {
+        UUID cad = account("CAD card", AccountKind.DEBT, "CAD");
+        UUID savings = account("Savings", AccountKind.CASH, "USD");
+        add(card, "-40.00", "food.groceries");
+        add(card, LocalDate.of(2026, 10, 3), "-25.00", "food.restaurants", false, null);
+        add(card, "-80.00", "shopping.clothing");
+        add(card, "30.00", "shopping.clothing"); // refund
+        add(checking, "2000.00", "income.paycheck");
+        add(card, NOV_10, "-99.00", "food.groceries", true, null); // pending
+        UUID parent = add(checking, "-100.00", "food.groceries");
+        for (String[] line :
+                new String[][] {{"-70.00", "food.groceries"}, {"-30.00", "shopping.home"}}) {
+            UUID child = add(checking, line[0], line[1]);
+            jdbc.sql("update transactions set parent_transaction_id = :p where id = :id")
+                    .param("p", parent)
+                    .param("id", child)
+                    .update();
+        }
+        add(checking, "-12.00", null); // uncategorized
+        add(checking, "-500.00", "transfer.between_accounts");
+        add(savings, "500.00", "transfer.between_accounts");
+        add(cad, "-900.00", "food.groceries");
+        recompute();
+        ReportRange range = new ReportRange("custom", OCT.atDay(1), NOV.atEndOfMonth());
+
+        for (ReportFilter filter :
+                List.of(
+                        NONE,
+                        new ReportFilter(null, Set.of("food.groceries", "uncategorized"), null))) {
+            var fast = reports.byMonthAndCategory(owner, range, filter);
+            var slow = reports.fromTransactions(owner, range, filter);
+            assertThat(byCategory(slow)).isEqualTo(byCategory(fast));
+            assertThat(fast).isNotEmpty();
+        }
+        var all = reports.byMonthAndCategory(owner, range, NONE);
+        assertThat(byCategory(all)).containsKey("2026-11/uncategorized");
+        assertThat(spending(all)).isEqualByComparingTo("227.00"); // CAD and pending left out
+        assertThat(income(all)).isEqualByComparingTo("2000.00");
+    }
+
+    @Test
+    void accountFilterCountsOnlyThatAccount() {
+        add(checking, "-40.00", "food.groceries");
+        add(card, "-60.00", "food.groceries");
+        add(checking, "1000.00", "income.paycheck");
+        recompute();
+
+        var rows =
+                reports.byMonthAndCategory(
+                        owner, NOV_RANGE, new ReportFilter(Set.of(checking), null, null));
+
+        assertThat(spending(rows)).isEqualByComparingTo("40.00");
+        assertThat(income(rows)).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
+    void transfersStayOutWhenOneSideIsFilteredOut() {
+        UUID savings = account("Savings", AccountKind.CASH, "USD");
+        add(checking, "-500.00", "transfer.between_accounts");
+        add(savings, "500.00", "transfer.between_accounts");
+        add(checking, "-10.00", "food.groceries");
+        recompute();
+
+        var rows =
+                reports.byMonthAndCategory(
+                        owner, NOV_RANGE, new ReportFilter(Set.of(checking), null, null));
+
+        assertThat(spending(rows)).isEqualByComparingTo("10.00");
+        assertThat(income(rows)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void merchantFilterAndTopMerchants() {
+        add(card, "-50.00", "food.groceries", "kroger");
+        add(card, "-30.00", "food.groceries", "kroger");
+        add(card, "-70.00", "shopping.clothing", "target");
+        add(card, "-100.00", "shopping.clothing", "amazon");
+        add(card, "60.00", "shopping.clothing", "amazon"); // refund
+        add(checking, "1000.00", "income.paycheck", "employer");
+        recompute();
+
+        var top = reports.topMerchants(owner, NOV_RANGE, NONE, 2);
+
+        assertThat(top)
+                .extracting(MerchantTotal::merchantKey, MerchantTotal::count)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("kroger", 2),
+                        org.assertj.core.groups.Tuple.tuple("target", 1));
+        assertThat(top.get(0).spending()).isEqualByComparingTo("80.00");
+        assertThat(top.get(0).merchant()).isEqualTo("KROGER");
+        var all = reports.topMerchants(owner, NOV_RANGE, NONE, 10);
+        assertThat(all.get(2).merchantKey()).isEqualTo("amazon");
+        assertThat(all.get(2).spending()).isEqualByComparingTo("40.00");
+
+        var rows =
+                reports.byMonthAndCategory(
+                        owner, NOV_RANGE, new ReportFilter(null, null, Set.of("target")));
+        assertThat(spending(rows)).isEqualByComparingTo("70.00");
+        assertThat(income(rows)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void partialMonthRangeReadsTransactions() {
+        add(card, LocalDate.of(2026, 11, 4), "-1.00", "food.groceries", false, null);
+        add(card, LocalDate.of(2026, 11, 5), "-10.00", "food.groceries", false, null);
+        add(card, LocalDate.of(2026, 11, 20), "-20.00", "food.groceries", false, null);
+        add(card, LocalDate.of(2026, 11, 21), "-100.00", "food.groceries", false, null);
+        // monthly_totals is deliberately left stale (never recomputed): only the transactions
+        // path can see these rows.
+        ReportRange range = ReportRange.parse("custom:2026-11-05..2026-11-20", NOV.atEndOfMonth());
+
+        var rows = reports.byMonthAndCategory(owner, range, NONE);
+
+        assertThat(spending(rows)).isEqualByComparingTo("30.00");
+    }
+
+    @Test
+    void investedCountsOnlyMovesFromNonInvestmentAccounts() {
+        UUID brokerage = account("Brokerage", AccountKind.INVESTMENT, "USD");
+        UUID ira = account("IRA", AccountKind.RETIREMENT, "USD");
+        add(checking, "-300.00", "transfer.investment");
+        add(brokerage, "-900.00", "transfer.investment");
+        add(ira, "900.00", "transfer.investment");
+        add(checking, "300.00", "transfer.investment"); // money in is not invested
+        add(checking, LocalDate.of(2026, 10, 2), "-50.00", "transfer.investment", false, null);
+        ReportRange range = new ReportRange("custom", OCT.atDay(1), NOV.atEndOfMonth());
+
+        var invested = reports.investedByMonth(owner, range, NONE);
+
+        assertThat(invested).containsOnlyKeys(OCT, NOV);
+        assertThat(invested.get(NOV)).isEqualByComparingTo("300.00");
+        assertThat(invested.get(OCT)).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void anotherUsersRowsAreInvisible() {
+        add(card, "-40.00", "food.groceries", "kroger");
+        add(checking, "-30.00", "transfer.investment");
+        recompute();
+        UUID stranger = UUID.randomUUID();
+
+        assertThat(reports.byMonthAndCategory(stranger, NOV_RANGE, NONE)).isEmpty();
+        assertThat(reports.fromTransactions(stranger, NOV_RANGE, NONE)).isEmpty();
+        assertThat(reports.topMerchants(stranger, NOV_RANGE, NONE, 5)).isEmpty();
+        assertThat(reports.investedByMonth(stranger, NOV_RANGE, NONE)).isEmpty();
+    }
+}

@@ -33,3 +33,4 @@ To add one, copy [template.md](template.md) to the next number. Don't rewrite an
 | [0025](0025-store-merchant-logos-on-the-server.md) | Store merchant logos on the server | Accepted |
 | [0026](0026-generate-rank-steps-on-read.md) | Generate rank steps on every read; store only goals, payoff order, and loan routes | Accepted |
 | [0027](0027-drag-and-drop-with-dnd-kit.md) | Drag and drop with dnd-kit | Accepted |
+| [0028](0028-reports-read-totals-or-filtered-ranges.md) | Reports read monthly totals or a filtered range | Accepted |
