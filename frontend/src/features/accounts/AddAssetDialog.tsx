@@ -150,7 +150,11 @@ export function AddAssetDialog({
   const showValueField = tab === "other" || !lookup || estimate === null;
 
   return (
-    <Modal title={text.asset.title} onClose={onClose} showClose>
+    <Modal
+      title={text.asset.title}
+      onClose={onClose}
+      hints={{ enter: text.asset.enterHint }}
+    >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <fieldset className="flex w-fit gap-1 rounded-full bg-ink/5 p-1">
           <legend className="sr-only">{text.asset.tabs}</legend>

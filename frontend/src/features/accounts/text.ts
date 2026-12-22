@@ -52,9 +52,10 @@ export const text = {
     apr: "Interest rate (APR %)",
     minimumPayment: "Minimum payment (optional)",
     reminder: "Remind me to update it",
-    cancel: "Cancel",
     back: "Back",
     save: "Save",
+    /** The hint row's Enter key: "Enter to save". */
+    enterHint: "to save",
     saving: "Saving…",
     nameRequired: "Enter a name.",
     invalidAmount: "Enter an amount like 1,250.00.",
@@ -85,6 +86,7 @@ export const text = {
     title: "Add an account by hand",
     submit: "Add account",
     checking: "Checking…",
+    enterHint: "to add",
     duplicateQuestion: (name: string) => `Is this the same as ${name}?`,
     duplicateHint:
       "If it is, its balance is updated instead, so nothing is counted twice.",
@@ -218,6 +220,7 @@ export const text = {
     valueRequired: "Enter a value, like 18000.",
     footer:
       "Counts toward your net worth, and toward your rank if it's a rental or second home. You can override the estimate any time. Cars and other assets are entered by hand.",
+    enterHint: "to add",
     addHome: "Add home",
     addOther: "Add asset",
     saving: "Adding…",

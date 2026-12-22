@@ -30,7 +30,6 @@ export const text = {
     keepHint: "They stay as hand-entered accounts you can update yourself.",
     close: "Close the accounts",
     closeHint: "They count as zero from today. Their history stays.",
-    cancel: "Cancel",
     confirm: "Disconnect",
   },
   review: {

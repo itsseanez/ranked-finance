@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -68,6 +68,12 @@ describe("Modal", () => {
     await user.tab();
     expect(screen.getByRole("textbox", { name: "Top two" })).toHaveFocus();
     await user.tab();
+    expect(
+      within(screen.getByRole("dialog", { name: "Top" })).getByRole("button", {
+        name: "Close",
+      }),
+    ).toHaveFocus();
+    await user.tab();
     expect(screen.getByRole("textbox", { name: "Top one" })).toHaveFocus();
 
     await user.keyboard("{Escape}");
@@ -93,6 +99,8 @@ describe("Modal", () => {
     );
     expect(screen.getByRole("button", { name: "One" })).toHaveFocus();
     await user.tab();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: "One" })).toHaveFocus();
     await user.keyboard("{Escape}");
@@ -130,7 +138,7 @@ describe("Modal", () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     render(
-      <Modal title="With X" onClose={onClose} showClose>
+      <Modal title="With X" onClose={onClose}>
         <button type="button">One</button>
       </Modal>,
     );
@@ -144,12 +152,37 @@ describe("Modal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("noXUnlessAsked", () => {
+  it("theHintRowShowsTheKeysItIsGiven", () => {
+    const hints = () =>
+      screen
+        .getAllByRole("listitem")
+        .filter((li) => li.querySelector("kbd"))
+        .map((li) => li.textContent);
+    const { unmount } = render(
+      <Modal title="List" onClose={() => {}} hints="list">
+        <button type="button">One</button>
+      </Modal>,
+    );
+    expect(hints()).toEqual([
+      "↑ ↓ to navigate",
+      "Enter to select",
+      "Esc to close",
+    ]);
+    unmount();
+
+    const form = render(
+      <Modal title="Form" onClose={() => {}} hints={{ enter: "to save" }}>
+        <button type="button">One</button>
+      </Modal>,
+    );
+    expect(hints()).toEqual(["Enter to save", "Esc to close"]);
+    form.unmount();
+
     render(
       <Modal title="Plain" onClose={() => {}}>
         <button type="button">One</button>
       </Modal>,
     );
-    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    expect(hints()).toEqual(["Esc to close"]);
   });
 });

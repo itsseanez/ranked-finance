@@ -205,6 +205,21 @@ describe("app shell", () => {
     expect(button).toHaveFocus();
     expect(button).toHaveAttribute("aria-expanded", "false");
   });
+
+  it("phoneSheetClosesWithTheX", async () => {
+    const user = userEvent.setup();
+    renderAt("/", false);
+    await user.click(await screen.findByRole("button", { name: "Accounts" }));
+    const sheet = screen.getByRole("dialog", { name: "Accounts" });
+    await within(sheet).findByRole("link", { name: /Checking/ });
+
+    await user.click(within(sheet).getByRole("button", { name: "Close" }));
+
+    expect(
+      screen.queryByRole("dialog", { name: "Accounts" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("addButtonsCloseThePhoneSheetFirst", async () => {
     const user = userEvent.setup();
     renderAt("/", false);

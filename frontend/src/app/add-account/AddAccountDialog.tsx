@@ -120,30 +120,6 @@ function Option({
   );
 }
 
-/** The keys that work in the pop-up. Hidden at phone width, where there are no arrow keys. */
-function KeyHints() {
-  return (
-    <ul
-      aria-label={text.keys.label}
-      className="mt-5 hidden flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-xs text-ink/70 sm:flex"
-    >
-      {text.keys.hints.map((hint) => (
-        <li key={hint.label}>
-          {hint.keys.map((key, i) => (
-            <span key={key}>
-              {i > 0 && " "}
-              <kbd className="rounded border border-line bg-page px-1.5 py-0.5 font-mono text-xs">
-                {key}
-              </kbd>
-            </span>
-          ))}{" "}
-          {hint.label}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /**
  * Adding an account. Step 1 (only when opened with `chooseType`) lists the types; step 2 offers
  * to link a bank with Plaid or enter it by hand. Both steps live in one modal.
@@ -188,7 +164,7 @@ export function AddAccountDialog({
         title={text.chooseTitle[side]}
         onClose={onClose}
         focusTitleOnChange
-        showClose
+        hints="list"
       >
         <OptionList className="flex flex-col gap-3">
           {typeRows
@@ -203,7 +179,6 @@ export function AddAccountDialog({
               />
             ))}
         </OptionList>
-        <KeyHints />
       </Modal>
     );
   }
@@ -212,7 +187,7 @@ export function AddAccountDialog({
       title={text.methodTitle}
       onClose={onClose}
       focusTitleOnChange
-      showClose
+      hints="list"
       back={
         onBack && {
           label: text.back,
@@ -246,7 +221,6 @@ export function AddAccountDialog({
         />
         <FormError message={error} />
       </OptionList>
-      <KeyHints />
     </Modal>
   );
 }

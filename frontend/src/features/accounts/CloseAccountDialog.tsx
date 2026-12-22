@@ -1,11 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useCloseAccount, type Account } from "@/features/accounts/api";
 import { Field, FormError } from "@/components/Field";
-import {
-  inputClass,
-  primaryButton,
-  secondaryButton,
-} from "@/components/styles";
+import { inputClass, primaryButton } from "@/components/styles";
 import { Modal } from "@/components/Modal";
 import { text } from "@/features/accounts/text";
 import { fieldErrors, messageFor } from "@/lib/errors";
@@ -66,9 +62,6 @@ export function CloseAccountDialog({
         </Field>
         <FormError message={requestError} />
         <div className="mt-2 flex justify-end gap-3">
-          <button type="button" className={secondaryButton} onClick={onClose}>
-            {text.form.cancel}
-          </button>
           <button
             type="submit"
             className={primaryButton}

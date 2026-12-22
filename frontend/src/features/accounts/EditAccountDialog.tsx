@@ -7,11 +7,7 @@ import {
 } from "@/features/accounts/api";
 import { CheckboxField, Field, FormError } from "@/components/Field";
 import { KindSelect } from "@/components/KindSelect";
-import {
-  inputClass,
-  primaryButton,
-  secondaryButton,
-} from "@/components/styles";
+import { inputClass, primaryButton } from "@/components/styles";
 import { cleanApr, REMINDERS } from "@/features/accounts/form";
 import { Modal } from "@/components/Modal";
 import { text } from "@/features/accounts/text";
@@ -359,6 +355,7 @@ export function EditAccountDialog({
             : text.edit.title
       }
       onClose={onClose}
+      hints={{ enter: text.form.enterHint }}
     >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         {mode === "rename" ? (
@@ -465,9 +462,6 @@ export function EditAccountDialog({
         )}
         <FormError message={requestError} />
         <div className="mt-2 flex justify-end gap-3">
-          <button type="button" className={secondaryButton} onClick={onClose}>
-            {text.form.cancel}
-          </button>
           <button
             type="submit"
             className={primaryButton}

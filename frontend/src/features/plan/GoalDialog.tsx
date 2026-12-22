@@ -1,11 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Field, FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
-import {
-  inputClass,
-  primaryButton,
-  secondaryButton,
-} from "@/components/styles";
+import { inputClass, primaryButton } from "@/components/styles";
 import { text } from "@/features/plan/text";
 import { fieldErrors, messageFor } from "@/lib/errors";
 import { parseMoneyInput } from "@/lib/money";
@@ -142,7 +138,11 @@ export function GoalDialog({
 
   const t = text.goals.dialog;
   return (
-    <Modal title={step ? t.editTitle : t.addTitle} onClose={onClose}>
+    <Modal
+      title={step ? t.editTitle : t.addTitle}
+      onClose={onClose}
+      hints={{ enter: t.enterHint }}
+    >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <Field label={t.name} error={errors.name}>
           {(props) => (
@@ -219,9 +219,6 @@ export function GoalDialog({
         </Field>
         <FormError message={requestError} />
         <div className="mt-2 flex justify-end gap-3">
-          <button type="button" className={secondaryButton} onClick={onClose}>
-            {t.cancel}
-          </button>
           <button type="submit" className={primaryButton} disabled={busy}>
             {step ? t.save : t.add}
           </button>

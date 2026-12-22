@@ -197,7 +197,6 @@ export const text = {
       title: (name: string) => `Delete ${name}?`,
       body: "The goal leaves your plan. Your accounts and their money stay as they are.",
       confirm: "Delete goal",
-      cancel: "Cancel",
     },
     dialog: {
       addTitle: "Add a personal goal",
@@ -214,7 +213,8 @@ export const text = {
       after: (rankName: string) => `After ${rankName}`,
       add: "Add goal",
       save: "Save",
-      cancel: "Cancel",
+      /** The hint row's Enter key: "Enter to save". */
+      enterHint: "to save",
       nameRequired: "Enter a name.",
       amountRequired: "Enter an amount, like 5,000.",
     },

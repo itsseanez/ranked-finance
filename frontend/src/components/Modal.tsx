@@ -1,5 +1,6 @@
 import { ArrowLeft, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { KeyHints, type KeyHintSet } from "@/components/KeyHints";
 import { modalText } from "@/components/modal-text";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 
@@ -29,8 +30,13 @@ type ModalProps = {
    * `label` is its accessible name (the caller owns the text).
    */
   back?: { label: string; onClick: () => void; disabled?: boolean };
-  /** An icon-only X at the top right that calls `onClose`, in place of a Cancel button. */
-  showClose?: boolean;
+  /** The keys listed at the bottom: only Escape unless the dialog says more work. */
+  hints?: KeyHintSet;
+  /**
+   * Where focus starts: the first control in the content (the default), or the X, for a
+   * destructive confirm whose first control would otherwise be its Delete button.
+   */
+  initialFocus?: "content" | "close";
 };
 
 /**
@@ -45,12 +51,15 @@ export function Modal({
   wide = false,
   focusTitleOnChange = false,
   back,
-  showClose = false,
+  hints = "close",
+  initialFocus = "content",
 }: ModalProps) {
   useScrollLock(true);
   const titleId = useId();
   const panel = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const focusClose = useRef(initialFocus === "close");
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -67,10 +76,12 @@ export function Modal({
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    // First focus goes into the content, not to the back arrow in the header.
-    const first =
-      body.current?.querySelector<HTMLElement>(FOCUSABLE) ??
-      panel.current?.querySelector<HTMLElement>(FOCUSABLE);
+    // First focus goes into the content, not to the back arrow in the header (or to the X when
+    // asked).
+    const first = focusClose.current
+      ? closeButton.current
+      : (body.current?.querySelector<HTMLElement>(FOCUSABLE) ??
+        panel.current?.querySelector<HTMLElement>(FOCUSABLE));
     (first ?? panel.current)?.focus();
     const token = {};
     openModals.push(token);
@@ -160,21 +171,22 @@ export function Modal({
           >
             {title}
           </h2>
-          {showClose && (
-            <button
-              type="button"
-              aria-label={modalText.close}
-              title={modalText.close}
-              onClick={onClose}
-              className={`-mr-2 ${headerButton}`}
-            >
-              <X className="size-5" aria-hidden />
-            </button>
-          )}
+          {/* Every pop-up closes with this X (or Escape); none has a Cancel button. */}
+          <button
+            type="button"
+            ref={closeButton}
+            aria-label={modalText.close}
+            title={modalText.close}
+            onClick={onClose}
+            className={`-mr-2 ${headerButton}`}
+          >
+            <X className="size-5" aria-hidden />
+          </button>
         </div>
         <div ref={body} className="mt-4">
           {children}
         </div>
+        <KeyHints hints={hints} />
       </dialog>
     </div>
   );

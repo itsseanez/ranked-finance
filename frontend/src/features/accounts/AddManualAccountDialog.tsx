@@ -151,7 +151,6 @@ export function AddManualAccountDialog({
         key="question"
         title={text.add.duplicateQuestion(pending.match.name ?? "")}
         onClose={onClose}
-        showClose
       >
         <p className="text-sm text-ink/70">{text.add.duplicateHint}</p>
         <FormError message={requestError} />
@@ -182,7 +181,7 @@ export function AddManualAccountDialog({
       key="form"
       title={text.add.title}
       onClose={onClose}
-      showClose
+      hints={{ enter: text.add.enterHint }}
       back={onBack && { label: text.form.back, onClick: onBack }}
     >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">

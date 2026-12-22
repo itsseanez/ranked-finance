@@ -17,15 +17,7 @@ export const text = {
   carPlaceholder: "Car",
   methodTitle: "How would you like to add it?",
   back: "Back",
-  /** The keyboard hints at the bottom of the pop-up; each reads "keys label", e.g. "↑ ↓ to navigate". */
-  keys: {
-    label: "Keyboard shortcuts",
-    hints: [
-      { keys: ["↑", "↓"], label: "to navigate" },
-      { keys: ["Enter"], label: "to select" },
-      { keys: ["Esc"], label: "to close" },
-    ],
-  },
+
   chooseTitle: {
     all: "New account",
     asset: "New asset",
