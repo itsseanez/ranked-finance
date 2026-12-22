@@ -16,7 +16,7 @@ Sure's behavior below was read from its source (`we-promise/sure`, main: `views/
 
 ## Goals
 
-- **Hide arrow.** A `ChevronsLeft` button at the top right of the panel hides it; the icon turns 180° and the panel's width slides from 300px to 0 over 200ms ease-out (`transition-[width]`, `motion-reduce:transition-none`), as the old sidebar did (commit 19a30ec, `app/shell/Sidebar.tsx`). While the panel is hidden, a `ChevronsRight` button at the left of the top bar shows it again. Both carry `aria-expanded` and `aria-controls`, with labels "Hide accounts" and "Show accounts". The top bar's current hide/show button goes away. The choice is still stored under `accounts-panel-open`.
+- **Hide arrow (an edge tab).** One `ChevronsLeft` button, a tab attached to the outside of the panel's right edge, level with the panel's header, hides and shows it. The tab shares the panel's border color and card background, has rounded outer corners and no border on the side touching the panel, so it reads as a drawer handle. The panel's width slides from 300px to 0 over 200ms ease-out (`transition-[width]`, `motion-reduce:transition-none`), as the old sidebar did (commit 19a30ec, `app/shell/Sidebar.tsx`); the tab slides with it and ends up against the rail, and its icon turns 180° on the same timing. The tab sits outside the panel's column, so it's never clipped or made inert with it, and focus stays on it after each press. Its label is "Hide accounts" while the panel is open and "Show accounts" while it's hidden, with `aria-expanded` and `aria-controls`. The top bar has no hide/show button. The choice is still stored under `accounts-panel-open`. (The maintainer's change on Dec 22, 2026, after the build: the first build had the hide arrow inside the panel's header and a separate "Show accounts" arrow in the top bar; one tab on the edge makes it one consistent animation.)
 - **Sparklines.** Every visible account row and every group header shows a 32×20px line of the last 30 days and the percent change beside it.
 - **Button row.** At the top of each tab: one ghost "+" button and an "Expand all" / "Collapse all" button.
 - **Per-group add.** Each open group ends with a full-width ghost "+ New …" button.
@@ -108,7 +108,7 @@ The same panel in the sheet. The "+" and per-group buttons close the sheet befor
 ## What changes from the shell build
 
 - `AccountsPanel`: "Add asset" menu and "Add debt" button → the button row; groups gain the bottom button; rows and headers gain lines.
-- `TopBar` hide/show button → the show arrow only while hidden; the hide arrow moves into the panel.
+- `TopBar` hide/show button → removed; one edge tab on the panel's right edge, rendered by the shell outside the panel's column, hides and shows it (Dec 22, 2026, the maintainer's change; first built as a hide arrow inside the panel plus a show arrow in the top bar).
 - `AppShell`/`SidePanel`: the panel column animates its width instead of unmounting at once. Hidden, it's `w-0` with `overflow-hidden` and `inert`, so nothing in it can take focus.
 - `lib/add-account.ts`: the open function accepts "no kind" and a side.
 - `docs/design.md`: the panel section and Screen 5 get the new buttons, lines and pop-up.
