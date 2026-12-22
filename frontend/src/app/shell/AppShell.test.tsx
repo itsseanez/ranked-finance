@@ -105,43 +105,44 @@ describe("app shell", () => {
     expect(
       await within(panel).findByRole("link", { name: /Checking/ }),
     ).toBeInTheDocument();
-    const toggle = screen.getByRole("button", { name: "Hide accounts" });
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(toggle).toHaveAttribute("aria-controls", panel.id);
+    const tab = screen.getByRole("button", { name: "Hide accounts" });
+    expect(tab).toHaveAttribute("aria-expanded", "true");
+    expect(tab).toHaveAttribute("aria-controls", panel.id);
   });
 
-  it("hideArrowSlidesThePanelAway", async () => {
+  it("edgeTabHidesAndShowsThePanel", async () => {
     const user = userEvent.setup();
     const first = renderAt("/");
     const panel = await screen.findByRole("complementary", {
       name: "Accounts",
     });
+    await within(panel).findByRole("link", { name: /Checking/ });
+    const tab = screen.getByRole("button", { name: "Hide accounts" });
+    // The tab sits outside the column, so it isn't clipped or made inert with it.
+    expect(panel).not.toContainElement(tab);
     expect(screen.queryByRole("button", { name: "Show accounts" })).toBeNull();
 
-    await user.click(
-      within(panel).getByRole("button", { name: "Hide accounts" }),
-    );
+    await user.click(tab);
 
     expect(panel).toHaveClass("w-0");
     expect(panel).toHaveAttribute("inert");
-    const show = screen.getByRole("button", { name: "Show accounts" });
-    expect(show).toHaveAttribute("aria-expanded", "false");
-    expect(show).toHaveAttribute("aria-controls", panel.id);
-    // Focus doesn't fall to the page when the panel it was in goes away.
-    expect(show).toHaveFocus();
+    // The same button now shows the panel, and focus stays on it.
+    expect(tab).toHaveAccessibleName("Show accounts");
+    expect(tab).toHaveAttribute("aria-expanded", "false");
+    expect(tab).toHaveAttribute("aria-controls", panel.id);
+    expect(tab).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Hide accounts" })).toBeNull();
 
-    await user.click(show);
+    await user.click(tab);
     expect(panel).toHaveClass("w-[300px]");
     expect(panel).not.toHaveAttribute("inert");
+    expect(tab).toHaveAccessibleName("Hide accounts");
+    expect(tab).toHaveAttribute("aria-expanded", "true");
+    expect(tab).toHaveFocus();
     expect(screen.queryByRole("button", { name: "Show accounts" })).toBeNull();
-    expect(
-      within(panel).getByRole("button", { name: "Hide accounts" }),
-    ).toHaveFocus();
 
     // Hidden again, a remount (a reload) still has it hidden…
-    await user.click(
-      within(panel).getByRole("button", { name: "Hide accounts" }),
-    );
+    await user.click(tab);
     first.view.unmount();
     const { router } = renderAt("/");
     await screen.findByRole("heading", { name: "Home" });
@@ -171,14 +172,14 @@ describe("app shell", () => {
     expect(panel).toHaveClass("w-0", "overflow-hidden");
   });
 
-  it("theHideArrowIsntInThePhoneSheet", async () => {
+  it("thereIsNoEdgeTabAtPhoneWidth", async () => {
     const user = userEvent.setup();
     renderAt("/", false);
     await user.click(await screen.findByRole("button", { name: "Accounts" }));
     const sheet = screen.getByRole("dialog", { name: "Accounts" });
     await within(sheet).findByRole("link", { name: /Checking/ });
     expect(
-      within(sheet).queryByRole("button", { name: "Hide accounts" }),
+      screen.queryByRole("button", { name: /(Hide|Show) accounts/ }),
     ).toBeNull();
   });
 

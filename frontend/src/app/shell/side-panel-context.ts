@@ -2,8 +2,6 @@ import { createContext, useContext, type ReactNode } from "react";
 
 /** The element id of the slot's landmark (desktop) or sheet body (phones); toggles point at it. */
 export const SIDE_PANEL_ID = "side-panel";
-/** The top bar's "Show accounts" button, so focus can move to it when the panel hides. */
-export const SHOW_ACCOUNTS_ID = "show-accounts";
 
 export type Override = { owner: string; label: string; children: ReactNode };
 

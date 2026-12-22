@@ -294,23 +294,13 @@ describe("AccountsPanel", () => {
     expect(calls).toEqual(["start", "open", "start", "open", "start", "asset"]);
   });
 
-  it("hideArrowShowsOnlyWhenTheShellAsksForIt", async () => {
-    const user = userEvent.setup();
-    const onHide = vi.fn();
-    const first = renderPanel();
+  it("panelHasNoHideArrowOfItsOwn", async () => {
+    renderPanel();
     await screen.findByRole("button", { name: /Cash/ });
-    expect(screen.queryByRole("button", { name: "Hide accounts" })).toBeNull();
-    first.unmount();
-
-    renderPanel(data, "/", vi.fn(), vi.fn(), noLines, {
-      onHide,
-      hideControls: "side-panel",
-    });
-    const hide = await screen.findByRole("button", { name: "Hide accounts" });
-    expect(hide).toHaveAttribute("aria-expanded", "true");
-    expect(hide).toHaveAttribute("aria-controls", "side-panel");
-    await user.click(hide);
-    expect(onHide).toHaveBeenCalledTimes(1);
+    // The shell's edge tab hides the panel; the panel itself has no arrow.
+    expect(
+      screen.queryByRole("button", { name: /(Hide|Show) accounts/ }),
+    ).toBeNull();
   });
 
   it("emptyStateOffersNewAccount", async () => {

@@ -19,5 +19,6 @@ export const navItems: NavItem[] = [
 /** The side panel's own words: its default label, and the top bar's show button. */
 export const panelText = {
   accounts: "Accounts",
+  hide: "Hide accounts",
   show: "Show accounts",
 };

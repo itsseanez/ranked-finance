@@ -166,7 +166,6 @@ export const text = {
     newAccount: { all: "New account", assets: "New asset", debts: "New debt" },
     expandAll: "Expand all",
     collapseAll: "Collapse all",
-    hide: "Hide accounts",
     /** The button at the foot of each open group, by group key. */
     newInGroup: {
       cash: "New cash account",

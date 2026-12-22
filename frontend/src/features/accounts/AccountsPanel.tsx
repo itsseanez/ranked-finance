@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronsLeft, Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { useId } from "react";
 import { useMatch } from "react-router";
 import { FormError } from "@/components/Field";
@@ -183,21 +183,14 @@ function PanelGroup({
  * collapsible group per account type with the server's subtotal, a row per account, and an add
  * button at the foot of each open group. Every number is the server's. `id` names the panel's own
  * element. `onAddStart` runs just before an add pop-up opens (the phone sheet closes itself, so two
- * dialogs never stack). `onHide` shows the hide arrow (desktop only; the sheet has its own close):
- * `hideControls` is the id of the column it hides, and `collapsed` turns the arrow while it slides.
+ * dialogs never stack). The shell's edge tab hides it on desktop; the panel has no arrow of its own.
  */
 export function AccountsPanel({
   id,
   onAddStart,
-  onHide,
-  hideControls,
-  collapsed = false,
 }: {
   id: string;
   onAddStart?: () => void;
-  onHide?: () => void;
-  hideControls?: string;
-  collapsed?: boolean;
 }) {
   const openAddAccount = useAddAccount();
   const groupAdd = useGroupAdd();
@@ -259,34 +252,12 @@ export function AccountsPanel({
   return (
     <div id={id} className="flex flex-col gap-3 py-4">
       <div className="flex flex-col gap-3 px-4">
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <SegmentedControl
-              legend={text.panel.tabsLegend}
-              options={tabOptions}
-              value={tab}
-              onChange={setTab}
-            />
-          </div>
-          {onHide && (
-            <button
-              type="button"
-              aria-label={text.panel.hide}
-              title={text.panel.hide}
-              aria-expanded={!collapsed}
-              aria-controls={hideControls}
-              onClick={onHide}
-              className="-mr-2 grid size-10 shrink-0 place-items-center rounded-full text-ink/70 hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              <ChevronsLeft
-                aria-hidden
-                className={`size-5 transition-transform duration-200 motion-reduce:transition-none ${
-                  collapsed ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-          )}
-        </div>
+        <SegmentedControl
+          legend={text.panel.tabsLegend}
+          options={tabOptions}
+          value={tab}
+          onChange={setTab}
+        />
         <div className="-mx-2 flex items-center justify-between gap-2">
           <button
             type="button"
