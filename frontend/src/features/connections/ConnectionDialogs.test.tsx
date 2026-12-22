@@ -70,4 +70,18 @@ describe("connection dialogs close with the X", () => {
       screen.getByRole("button", { name: "Disconnect" }),
     ).toBeInTheDocument();
   });
+
+  it("disconnectOpensOnTheXAndHintsEnterToDisconnect", () => {
+    renderWith((onClose) => (
+      <DisconnectDialog connection={connection} onClose={onClose} />
+    ));
+    // Enter on the "Keep" radio submits, so focus must not start there.
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    expect(
+      screen
+        .getAllByRole("listitem")
+        .filter((li) => li.querySelector("kbd"))
+        .map((li) => li.textContent),
+    ).toEqual(["Enter to disconnect", "Esc to close"]);
+  });
 });

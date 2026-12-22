@@ -31,6 +31,8 @@ export const text = {
     close: "Close the accounts",
     closeHint: "They count as zero from today. Their history stays.",
     confirm: "Disconnect",
+    /** The hint row's Enter key: "Enter to disconnect". */
+    enterHint: "to disconnect",
   },
   review: {
     title: (institution: string) => `Accounts from ${institution}`,

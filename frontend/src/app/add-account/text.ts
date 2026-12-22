@@ -17,7 +17,6 @@ export const text = {
   carPlaceholder: "Car",
   methodTitle: "How would you like to add it?",
   back: "Back",
-
   chooseTitle: {
     all: "New account",
     asset: "New asset",

@@ -185,4 +185,19 @@ describe("Modal", () => {
     );
     expect(hints()).toEqual(["Esc to close"]);
   });
+
+  it("shiftTabFromTheHeadingWithoutABackArrowWrapsToTheLastItem", async () => {
+    const user = userEvent.setup();
+    render(
+      <Modal title="No back" onClose={() => {}}>
+        <button type="button">One</button>
+        <button type="button">Two</button>
+      </Modal>,
+    );
+    screen.getByRole("heading", { name: "No back" }).focus();
+
+    await user.tab({ shift: true });
+
+    expect(screen.getByRole("button", { name: "Two" })).toHaveFocus();
+  });
 });

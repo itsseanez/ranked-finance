@@ -148,6 +148,8 @@ export const text = {
     body: "A closed account counts as zero from the day it closes. Its history stays, and you can reopen it.",
     date: "Closed on",
     confirm: "Mark closed",
+    /** The hint row's Enter key: "Enter to mark closed". */
+    enterHint: "to mark closed",
   },
   remove: {
     title: (name: string) => `Delete ${name}?`,

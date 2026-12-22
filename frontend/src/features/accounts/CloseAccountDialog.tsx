@@ -44,7 +44,13 @@ export function CloseAccountDialog({
   };
 
   return (
-    <Modal title={text.close.title(account.name ?? "")} onClose={onClose}>
+    <Modal
+      title={text.close.title(account.name ?? "")}
+      onClose={onClose}
+      hints={{ enter: text.close.enterHint }}
+      // Enter in the date field marks the account closed, so focus starts on the X.
+      initialFocus="close"
+    >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <p className="text-sm text-ink/70">{text.close.body}</p>
         <Field label={text.close.date} error={errors.closedOn}>

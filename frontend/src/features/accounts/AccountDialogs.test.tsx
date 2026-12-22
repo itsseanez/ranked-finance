@@ -68,7 +68,7 @@ describe("account dialogs close with the X", () => {
       (onClose: () => void) => (
         <CloseAccountDialog account={account} onClose={onClose} />
       ),
-      ["Esc to close"],
+      ["Enter to mark closed", "Esc to close"],
     ],
     [
       "delete account",
@@ -92,6 +92,13 @@ describe("account dialogs close with the X", () => {
 it("deleteAccountOpensWithFocusOnTheXNotOnDelete", () => {
   renderWith((onClose) => (
     <DeleteAccountDialog account={account} onClose={onClose} />
+  ));
+  expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+});
+
+it("closeAccountOpensWithFocusOnTheX", () => {
+  renderWith((onClose) => (
+    <CloseAccountDialog account={account} onClose={onClose} />
   ));
   expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
 });

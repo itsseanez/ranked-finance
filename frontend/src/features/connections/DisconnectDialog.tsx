@@ -48,6 +48,9 @@ export function DisconnectDialog({
     <Modal
       title={text.disconnect.title(connection.institutionName ?? "")}
       onClose={onClose}
+      hints={{ enter: text.disconnect.enterHint }}
+      // Enter on the first radio submits the form, so focus starts on the X.
+      initialFocus="close"
     >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <p className="text-sm text-ink/70">{text.disconnect.body}</p>
