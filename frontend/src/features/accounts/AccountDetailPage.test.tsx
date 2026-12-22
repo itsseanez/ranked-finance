@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -25,8 +25,10 @@ function renderAt(entries: string[], account?: Partial<Account>) {
   // tests need. With one, its own request answers and the rest return empty.
   vi.stubGlobal(
     "fetch",
-    vi.fn((input: string) => {
+    vi.fn((input: string, init?: RequestInit) => {
       if (!account) return new Promise(() => {});
+      if (init?.method === "DELETE")
+        return Promise.resolve(new Response(null, { status: 204 }));
       if (String(input).endsWith("/api/v1/accounts/a1"))
         return Promise.resolve(Response.json({ ...baseAccount, ...account }));
       return Promise.resolve(Response.json({}));
@@ -35,6 +37,7 @@ function renderAt(entries: string[], account?: Partial<Account>) {
   const router = createMemoryRouter(
     [
       { path: "/", element: <p>Home page</p> },
+      { path: "/accounts", element: <p>Accounts page</p> },
       { path: "/ranks", element: <p>Ranks page</p> },
       { path: "/accounts/:id", element: <AccountDetailPage /> },
     ],
@@ -111,5 +114,44 @@ describe("AccountDetailPage", () => {
           l.getAttribute("href")?.startsWith("/accounts?account="),
         ),
     ).toHaveLength(0);
+  });
+
+  it("deletingFromDetailLandsOnTheAccountsPage", async () => {
+    document.cookie = "XSRF-TOKEN=test-token";
+    renderAt(["/accounts/a1"], {});
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Delete" }),
+    );
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+
+    expect(await screen.findByText("Accounts page")).toBeInTheDocument();
+  });
+
+  it("closedAccountOffersReopenInTheMenu", async () => {
+    renderAt(["/accounts/a1"], { closedOn: "2026-10-01" });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+
+    expect(
+      await screen.findByRole("menuitem", { name: "Reopen" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hiddenAccountOffersShow", async () => {
+    renderAt(["/accounts/a1"], { hidden: true });
+
+    expect(
+      await screen.findByRole("button", { name: "Unhide Roth IRA" }),
+    ).toBeInTheDocument();
   });
 });

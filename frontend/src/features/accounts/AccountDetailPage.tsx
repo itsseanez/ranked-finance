@@ -289,7 +289,10 @@ export function AccountDetailPage() {
             </div>
           </div>
         </div>
-        <AccountActions account={data} />
+        <AccountActions
+          account={data}
+          onDeleted={() => navigate("/accounts", { replace: true })}
+        />
       </header>
 
       <div className="grid gap-6 min-[1100px]:grid-cols-[minmax(0,1fr)_436px] min-[1100px]:items-start">

@@ -10,9 +10,12 @@ import { messageFor } from "@/lib/errors";
 export function DeleteAccountDialog({
   account,
   onClose,
+  onDeleted,
 }: {
   account: Account;
   onClose: () => void;
+  /** Called after a successful delete, for a page that only existed for this account. */
+  onDeleted?: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const remove = useDeleteAccount();
@@ -20,7 +23,10 @@ export function DeleteAccountDialog({
   const onConfirm = () => {
     if (!account.id) return;
     remove.mutate(account.id, {
-      onSuccess: onClose,
+      onSuccess: () => {
+        onClose();
+        onDeleted?.();
+      },
       onError: (e) => setError(messageFor(e)),
     });
   };

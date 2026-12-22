@@ -39,7 +39,14 @@ type Dialog = "rename" | "editDetails" | "apr" | "markClosed" | "delete" | null;
  * Everything you can do to one account: its ··· menu, the balance form of a hand-entered account,
  * the "same account?" question, the APR prompt, and the dialogs they open.
  */
-export function AccountActions({ account }: { account: Account }) {
+export function AccountActions({
+  account,
+  onDeleted,
+}: {
+  account: Account;
+  /** Called after the account is deleted: a page about this account has nothing left to show. */
+  onDeleted?: () => void;
+}) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const questionId = useId();
   const update = useUpdateAccount();
@@ -149,6 +156,7 @@ export function AccountActions({ account }: { account: Account }) {
         <DeleteAccountDialog
           account={account}
           onClose={() => setDialog(null)}
+          onDeleted={onDeleted}
         />
       )}
     </div>
