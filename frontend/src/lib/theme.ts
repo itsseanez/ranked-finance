@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 /** What the user picked. "system" follows the OS setting, and keeps following it. */
 export type ThemeChoice = "light" | "dark" | "system";
@@ -61,4 +61,23 @@ export function useThemeChoice(): [ThemeChoice, (choice: ThemeChoice) => void] {
     setChoice(next);
   };
   return [choice, choose];
+}
+
+function subscribeToTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+  return () => observer.disconnect();
+}
+
+/**
+ * The theme on screen right now, for colors computed in code (a heatmap cell's shade and the text
+ * color that contrasts with it). Follows every change of data-theme on <html>.
+ */
+export function useAppliedTheme(): "light" | "dark" {
+  return useSyncExternalStore(subscribeToTheme, () =>
+    document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+  );
 }

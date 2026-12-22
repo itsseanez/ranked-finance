@@ -1,0 +1,193 @@
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { ChartLegend } from "@/features/reports/ChartLegend";
+import {
+  ACCENT,
+  DEBT,
+  GAIN,
+  INK,
+  LINE,
+  WARN,
+  tick,
+  tooltipStyle,
+} from "@/features/reports/chart-style";
+import { DataTable } from "@/features/reports/DataTable";
+import { SectionCard } from "@/features/reports/SectionCard";
+import type { SectionProps } from "@/features/reports/drill";
+import { text } from "@/features/reports/text";
+import { hasFilters } from "@/features/reports/url-state";
+import {
+  formatDate,
+  formatMoney,
+  formatMoneyCompact,
+  formatShortMonth,
+} from "@/lib/money";
+
+/** Home's four cards, in Home's order; liabilities are negative, so they stack below zero. */
+const GROUPS = ["cash", "investments", "property", "liabilities"] as const;
+const COLORS: Record<string, string> = {
+  cash: GAIN,
+  investments: ACCENT,
+  property: WARN,
+  liabilities: DEBT,
+};
+
+/** How one group moved over the range. Liabilities read as debt paid down or new debt. */
+function changeText(group: string, change: string, currency: string): string {
+  const value = Number(change);
+  if (group === "liabilities") {
+    // The group is negative, so a rise means debt fell.
+    const amount = formatMoney(change.replace(/^-/, ""), currency);
+    if (value > 0) return text.netWorth.debtPaidDown(amount);
+    if (value < 0) return text.netWorth.newDebt(amount);
+    return text.netWorth.noDebtChange;
+  }
+  return formatMoney(change, currency, { signed: true });
+}
+
+/** Net worth by type over the range, stacked, with each type's change below. Filters never apply. */
+export function NetWorthSection({ report, params }: SectionProps) {
+  const currency = report.currency ?? "USD";
+  const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
+  const nw = report.netWorth ?? {};
+  const points = nw.points ?? [];
+  const present = GROUPS.filter(
+    (g) => nw.change?.[g] != null || points.some((p) => p.byGroup?.[g] != null),
+  );
+  const data = points.map((p) => ({
+    date: p.date ?? "",
+    shown: Object.fromEntries(
+      present.map((g) => [g, money(p.byGroup?.[g])]),
+    ) as Record<string, string>,
+    total: money(p.total),
+    // For drawing only; every amount shown is the server's string.
+    ...Object.fromEntries(present.map((g) => [g, Number(p.byGroup?.[g] ?? 0)])),
+  }));
+
+  return (
+    <SectionCard
+      title={text.netWorth.title}
+      csvSection="net-worth"
+      note={hasFilters(params) ? text.page.netWorthIgnoresFilters : undefined}
+      chart={
+        data.length === 0 ? (
+          <p className="text-sm text-ink/70">{text.section.empty}</p>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <ChartLegend
+              items={present.map((g) => ({
+                label: text.netWorthGroups[g],
+                color: COLORS[g],
+              }))}
+            />
+            <figure aria-label={text.netWorth.chartLabel} className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={data}
+                  stackOffset="sign"
+                  margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+                >
+                  <CartesianGrid vertical={false} stroke={LINE} />
+                  <XAxis
+                    dataKey="date"
+                    tickFormatter={(d: string) =>
+                      d ? formatShortMonth(d.slice(0, 7)) : ""
+                    }
+                    tick={tick}
+                    stroke={LINE}
+                    minTickGap={24}
+                  />
+                  <YAxis
+                    tickFormatter={(v: number) =>
+                      formatMoneyCompact(v, currency)
+                    }
+                    tick={tick}
+                    stroke={LINE}
+                    width={64}
+                  />
+                  <ReferenceLine y={0} stroke={INK} strokeOpacity={0.4} />
+                  <Tooltip
+                    {...tooltipStyle}
+                    labelFormatter={(d) => formatDate(String(d))}
+                    formatter={(_value, name, item) => {
+                      const key = String(name);
+                      const shown = (
+                        item.payload as { shown: Record<string, string> }
+                      ).shown;
+                      return [shown[key], text.netWorthGroups[key] ?? key];
+                    }}
+                  />
+                  {present.map((g) => (
+                    <Area
+                      key={g}
+                      dataKey={g}
+                      name={g}
+                      stackId="worth"
+                      type="linear"
+                      stroke={COLORS[g]}
+                      fill={COLORS[g]}
+                      fillOpacity={0.25}
+                      strokeWidth={1.5}
+                      isAnimationActive={false}
+                    />
+                  ))}
+                </AreaChart>
+              </ResponsiveContainer>
+            </figure>
+            <div>
+              <h3 className="text-sm font-medium text-ink/70">
+                {text.netWorth.change}
+              </h3>
+              <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+                {present.map((g) => (
+                  <div key={g} className="min-w-0">
+                    <dt className="flex items-center gap-2 text-sm text-ink/70">
+                      <span
+                        aria-hidden
+                        className="size-2.5 rounded-sm"
+                        style={{ background: COLORS[g] }}
+                      />
+                      {text.netWorthGroups[g]}
+                    </dt>
+                    <dd className="mt-0.5 text-[15px] font-semibold tabular-nums">
+                      {changeText(g, nw.change?.[g] ?? "0", currency)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
+        )
+      }
+      table={
+        <DataTable
+          caption={text.netWorth.title}
+          head={[
+            { value: text.netWorth.date },
+            ...present.map((g) => ({
+              value: text.netWorthGroups[g],
+              numeric: true,
+            })),
+            { value: text.netWorth.total, numeric: true },
+          ]}
+          rows={points.map((p) => [
+            { value: p.date ? formatDate(p.date) : "" },
+            ...present.map((g) => ({
+              value: money(p.byGroup?.[g]),
+              numeric: true,
+            })),
+            { value: money(p.total), numeric: true },
+          ])}
+        />
+      }
+    />
+  );
+}

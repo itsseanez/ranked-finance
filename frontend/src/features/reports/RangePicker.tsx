@@ -62,9 +62,13 @@ export function RangePicker({
       onChange(value);
       return;
     }
-    const start: [string, string] = [from ?? "", to ?? ""];
+    // Start where the report is; before it has loaded (or after a refused range), this month so far.
+    const start: [string, string] = [
+      from ?? `${today.slice(0, 8)}01`,
+      to ?? today,
+    ];
     setDraft(start);
-    if (start[0] && start[1]) onChange(`custom:${start[0]}..${start[1]}`);
+    onChange(`custom:${start[0]}..${start[1]}`);
   };
 
   const editDate = (index: 0 | 1, value: string) => {

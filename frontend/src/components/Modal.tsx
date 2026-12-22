@@ -23,15 +23,14 @@ type ModalProps = {
   children: ReactNode;
   /** A wider panel, for a dialog with a row per account. */
   wide?: boolean;
-  /** Move focus to the heading when the title changes (a dialog that swaps steps in place). */
-  focusTitleOnChange?: boolean;
   /**
-   * An icon-only back arrow before the title, for a step that can return to the one before it.
-   * `label` is its accessible name (the caller owns the text).
+   * From 640px, a full-height panel at the window's right edge instead of a centered dialog, for a
+   * long list beside the page (the Reports drill-down). Its content fills the height below the
+   * title. Phones still get the bottom sheet.
    */
-  back?: { label: string; onClick: () => void; disabled?: boolean };
-  /** The keys listed at the bottom: only Escape unless the dialog says more work. */
-  hints?: KeyHintSet;
+  side?: boolean;
+  /** A line under the title, inside the dialog's header. */
+  subtitle?: ReactNode;
 };
 
 /**
@@ -44,9 +43,8 @@ export function Modal({
   onClose,
   children,
   wide = false,
-  focusTitleOnChange = false,
-  back,
-  hints = "close",
+  side = false,
+  subtitle,
 }: ModalProps) {
   useScrollLock(true);
   const titleId = useId();
@@ -126,7 +124,9 @@ export function Modal({
   return (
     // Phones (below 640px): a bottom sheet that rises from the screen's edge, with its own scroll
     // and room above the home indicator. Wider screens: a centered dialog that fades and scales in.
-    <div className="fixed inset-0 z-30 grid items-end sm:place-items-center sm:p-4">
+    <div
+      className={`fixed inset-0 z-30 grid items-end ${side ? "sm:justify-items-end" : "sm:place-items-center sm:p-4"}`}
+    >
       <div
         className="absolute inset-0 animate-fade-in bg-black/40 motion-reduce:animate-none"
         aria-hidden
@@ -138,48 +138,25 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative max-h-[85dvh] w-full overflow-y-auto overscroll-contain motion-safe:animate-sheet-up rounded-t-2xl border-t border-line bg-card px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink shadow-xl focus:outline-none sm:max-h-full sm:origin-center sm:motion-safe:animate-menu-down sm:rounded-2xl sm:border sm:pt-6 sm:pb-6 ${wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]"}`}
+        className={`relative max-h-[85dvh] w-full overflow-y-auto overscroll-contain motion-safe:animate-sheet-up rounded-t-2xl border-t border-line bg-card px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink shadow-xl focus:outline-none ${
+          side
+            ? "sm:m-0 sm:flex sm:h-dvh sm:max-h-dvh sm:max-w-[480px] sm:flex-col sm:overflow-hidden sm:rounded-none sm:border-t-0 sm:border-l sm:pt-6 sm:pb-0 sm:motion-safe:animate-drawer-in-right"
+            : `sm:max-h-full sm:origin-center sm:motion-safe:animate-menu-down sm:rounded-2xl sm:border sm:pt-6 sm:pb-6 ${wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]"}`
+        }`}
       >
         <div
           aria-hidden
           className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink/20 sm:hidden"
         />
-        <div className="flex items-center gap-2">
-          {back && (
-            <button
-              type="button"
-              aria-label={back.label}
-              title={back.label}
-              disabled={back.disabled}
-              onClick={back.onClick}
-              className={`-ml-2 ${headerButton}`}
-            >
-              <ArrowLeft className="size-5" aria-hidden />
-            </button>
-          )}
-          <h2
-            id={titleId}
-            ref={heading}
-            tabIndex={-1}
-            className="min-w-0 flex-1 text-lg font-semibold focus:outline-none"
-          >
-            {title}
-          </h2>
-          {/* Every pop-up closes with this X (or Escape); none has a Cancel button. */}
-          <button
-            type="button"
-            aria-label={modalText.close}
-            title={modalText.close}
-            onClick={onClose}
-            className={`-mr-2 ${headerButton}`}
-          >
-            <X className="size-5" aria-hidden />
-          </button>
-        </div>
-        <div ref={body} className="mt-4">
+        <h2 id={titleId} className="text-lg font-semibold">
+          {title}
+        </h2>
+        {subtitle}
+        <div
+          className={`mt-4 ${side ? "sm:flex sm:min-h-0 sm:flex-1 sm:flex-col" : ""}`}
+        >
           {children}
         </div>
-        <KeyHints hints={hints} />
       </dialog>
     </div>
   );

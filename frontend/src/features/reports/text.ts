@@ -10,8 +10,7 @@ export const text = {
     loadFailed: "Your report couldn't be loaded.",
     /** The dates the report covers, already formatted. */
     covers: (from: string, to: string) => `${from} – ${to}`,
-    netWorthIgnoresFilters:
-      "Net worth always shows every account. Filters don't apply to it.",
+    netWorthIgnoresFilters: "Net worth always covers all your accounts.",
   },
   rank: {
     label: "Your rank",
@@ -82,6 +81,27 @@ export const text = {
     fromSavings: "From savings",
     savingsRate: "Savings rate",
     noIncome: "No income matches these filters.",
+    /** The middle node every flow passes through. */
+    total: "Total",
+    chartLabel:
+      "Cash flow diagram: money in on the left, where it went on the right",
+    /** "You saved $2,000 (33%): $1,500 invested, $500 kept in cash". */
+    savedLine: (saved: string, rate: string, invested: string, kept: string) =>
+      `You saved ${saved} (${rate}): ${invested} invested, ${kept} kept in cash`,
+    savedFromSavings: (
+      saved: string,
+      rate: string,
+      invested: string,
+      fromSavings: string,
+    ) =>
+      `You saved ${saved} (${rate}) and invested ${invested}, ${fromSavings} of it from savings`,
+    overspent: (over: string, rate: string, fromSavings: string) =>
+      `You spent ${over} more than came in (${rate}): ${fromSavings} came from savings`,
+    payrollNote:
+      "Payroll contributions, like a 401(k) taken from your pay, aren't shown: they never pass through your bank.",
+    nodeAmount: (name: string, amount: string) => `${name}, ${amount}`,
+    nodeDrill: (name: string, amount: string) =>
+      `${name}, ${amount}. Show these transactions`,
   },
   spending: {
     title: "Spending",
@@ -92,6 +112,21 @@ export const text = {
     total: "Total",
     topMerchants: "Top merchants",
     merchant: "Merchant",
+    change: "Change",
+    count: "Transactions",
+    groups: "By category group",
+    expand: (name: string) => `Show the categories in ${name}`,
+    collapse: (name: string) => `Hide the categories in ${name}`,
+    drill: (name: string) => `Show the transactions for ${name}`,
+    heatmap: "Month by month",
+    heatmapLabel: "Spending by category group and month",
+    heatmapCell: (group: string, month: string, amount: string) =>
+      `${group}, ${month}: ${amount}. Show these transactions`,
+    heatmapNote:
+      "Darker cells spent more. A dashed cell had more refunds than purchases.",
+    trend: "Monthly total",
+    trendLabel: "Line chart of total spending per month",
+    monthsTable: "Spending by month",
   },
   incomeSpending: {
     title: "Income vs spending",
@@ -102,19 +137,35 @@ export const text = {
     savingsRate: "Savings rate",
     noRate: "—",
     noIncome: "No income matches these filters.",
+    chartLabel:
+      "Bar chart of income and spending per month, with the savings rate as a line",
   },
   netWorth: {
     title: "Net worth",
     date: "Date",
     total: "Total",
     change: "Change in this range",
+    chartLabel:
+      "Stacked area chart of net worth by type, with liabilities below zero",
+    debtPaidDown: (amount: string) => `Debt paid down ${amount}`,
+    newDebt: (amount: string) => `New debt ${amount}`,
+    noDebtChange: "No change in debt",
+  },
+  drill: {
+    loading: "Loading transactions…",
+    loadingMore: "Loading more…",
+    empty: "No transactions are behind this number.",
+    failed: "These transactions couldn't be loaded.",
+    total: "Total",
+    close: "Close",
+    inMonth: (name: string, month: string) => `${name}, ${month}`,
   },
   /** Keys the report sends that aren't categories. */
   flowNames: {
     invested: "Invested",
     kept_in_cash: "Kept in cash",
     from_savings: "From savings",
-    net_refunds: "Net refunds",
+    net_refunds: "Refunds beyond purchases",
     income_reversed: "Income reversed",
     uncategorized: "Uncategorized",
   } as Record<string, string>,
