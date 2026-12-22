@@ -1,10 +1,14 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AddAccountProvider } from "@/app/add-account/AddAccountProvider";
 import { text as connectionsText } from "@/features/connections/text";
-import { useAddAccount } from "@/lib/add-account";
+import {
+  useAddAccount,
+  type AddAccountKind,
+  type AddAccountPreset,
+} from "@/lib/add-account";
 
 // Link itself isn't under test: it is ready only when a test says so, and never really opens.
 let linkOptions: { onExit: (error: unknown) => void } | null = null;
@@ -54,24 +58,29 @@ function stubFetch({
         linkTokenPosts += 1;
         return linkToken();
       }
+      if (path === "/api/v1/accounts/assets/options" && method === "GET") {
+        return Response.json({ addressLookup: false });
+      }
+      if (path === "/api/v1/accounts" && method === "GET") {
+        return Response.json([]);
+      }
       throw new Error(`Unexpected fetch: ${method} ${path}`);
     }),
   );
 }
 
-function Opener({ liability }: { liability?: "card" | "loan" }) {
+type OpenArgs = [kind?: AddAccountKind, preset?: AddAccountPreset];
+
+function Opener({ args }: { args: OpenArgs }) {
   const open = useAddAccount();
   return (
-    <button
-      type="button"
-      onClick={() => open("debt", liability ? { liability } : undefined)}
-    >
+    <button type="button" onClick={() => open(...args)}>
       open
     </button>
   );
 }
 
-async function renderAndOpen(liability?: "card" | "loan") {
+async function renderAndOpen(...args: OpenArgs) {
   render(
     <QueryClientProvider
       client={
@@ -79,7 +88,7 @@ async function renderAndOpen(liability?: "card" | "loan") {
       }
     >
       <AddAccountProvider>
-        <Opener liability={liability} />
+        <Opener args={args} />
       </AddAccountProvider>
     </QueryClientProvider>,
   );
@@ -102,12 +111,14 @@ const plaidButton = () =>
   screen.findByRole("button", { name: /Link with Plaid/ });
 
 describe("AddAccountProvider", () => {
-  it("opensTitledForTheKind", async () => {
+  it("opensOnTheMethodStepForTheKind", async () => {
     stubFetch();
-    await renderAndOpen();
+    await renderAndOpen("debt");
 
     expect(
-      await screen.findByRole("heading", { name: "Add a liability" }),
+      await screen.findByRole("heading", {
+        name: "How would you like to add it?",
+      }),
     ).toBeInTheDocument();
     expect(await plaidButton()).toBeInTheDocument();
     expect(
@@ -115,12 +126,14 @@ describe("AddAccountProvider", () => {
     ).toBeInTheDocument();
   });
 
-  it("creditCardTitleAndPreset", async () => {
+  it("creditCardPresetsTheCard", async () => {
     stubFetch();
-    await renderAndOpen("card");
+    await renderAndOpen("debt", { liability: "card" });
 
     expect(
-      await screen.findByRole("heading", { name: "Add a credit card" }),
+      await screen.findByRole("heading", {
+        name: "How would you like to add it?",
+      }),
     ).toBeInTheDocument();
     await userEvent.click(
       await screen.findByRole("button", { name: /Add manually/ }),
@@ -129,12 +142,14 @@ describe("AddAccountProvider", () => {
     expect(screen.getByLabelText("Type of debt")).toHaveValue("card");
   });
 
-  it("loanTitleLeavesTheDebtTypeToChoose", async () => {
+  it("loanLeavesTheDebtTypeToChoose", async () => {
     stubFetch();
-    await renderAndOpen("loan");
+    await renderAndOpen("debt", { liability: "loan" });
 
     expect(
-      await screen.findByRole("heading", { name: "Add a loan" }),
+      await screen.findByRole("heading", {
+        name: "How would you like to add it?",
+      }),
     ).toBeInTheDocument();
     await userEvent.click(
       await screen.findByRole("button", { name: /Add manually/ }),
@@ -144,7 +159,7 @@ describe("AddAccountProvider", () => {
 
   it("manualOpensTheFormOnTheKind", async () => {
     stubFetch();
-    await renderAndOpen();
+    await renderAndOpen("debt");
 
     await userEvent.click(
       await screen.findByRole("button", { name: /Add manually/ }),
@@ -158,7 +173,7 @@ describe("AddAccountProvider", () => {
 
   it("withoutPlaidOpensTheManualForm", async () => {
     stubFetch({ plaidConfigured: false });
-    await renderAndOpen();
+    await renderAndOpen("debt");
 
     expect(await screen.findByLabelText("Type")).toHaveValue("debt");
     expect(
@@ -169,7 +184,7 @@ describe("AddAccountProvider", () => {
 
   it("linkTokenErrorShowsInThePopUp", async () => {
     stubFetch({ linkToken: () => new Response("{}", { status: 503 }) });
-    await renderAndOpen();
+    await renderAndOpen("debt");
 
     await userEvent.click(await plaidButton());
 
@@ -181,7 +196,7 @@ describe("AddAccountProvider", () => {
 
   it("plaidOptionDisabledWhileLinking", async () => {
     stubFetch({ linkToken: () => new Promise<Response>(() => {}) });
-    await renderAndOpen();
+    await renderAndOpen("debt");
 
     await userEvent.click(await plaidButton());
 
@@ -195,7 +210,7 @@ describe("AddAccountProvider", () => {
 
   it("manualDisabledWhileLinking", async () => {
     stubFetch({ linkToken: () => new Promise<Response>(() => {}) });
-    await renderAndOpen();
+    await renderAndOpen("debt");
 
     await userEvent.click(await plaidButton());
 
@@ -208,7 +223,7 @@ describe("AddAccountProvider", () => {
 
   it("plaidDisabledAtTheItemLimit", async () => {
     stubFetch({ itemLimit: 10, itemsUsed: 10 });
-    await renderAndOpen();
+    await renderAndOpen("debt");
 
     await waitFor(async () => expect(await plaidButton()).toBeDisabled());
     expect(screen.getByText(connectionsText.limit.used(10, 10))).toBeVisible();
@@ -218,7 +233,7 @@ describe("AddAccountProvider", () => {
   it("linkErrorBringsThePopUpBack", async () => {
     linkReady = true;
     stubFetch();
-    await renderAndOpen();
+    await renderAndOpen("debt");
 
     await userEvent.click(await plaidButton());
     await waitFor(() =>
@@ -229,18 +244,176 @@ describe("AddAccountProvider", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(
-      screen.getByRole("heading", { name: "Add a liability" }),
+      screen.getByRole("heading", { name: "How would you like to add it?" }),
     ).toBeInTheDocument();
     expect(dialog).toContainElement(screen.getByRole("alert"));
   });
 
   it("escapeCloses", async () => {
     stubFetch();
-    await renderAndOpen();
+    await renderAndOpen("debt");
     await plaidButton();
 
     await userEvent.keyboard("{Escape}");
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("the type list", () => {
+  const rows = (names: string[]) =>
+    names.forEach((n) =>
+      expect(screen.getByRole("button", { name: new RegExp(`^${n}`) })),
+    );
+
+  it("chooseTypeAllListsSevenTypesInOrder", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "all" });
+
+    expect(
+      await screen.findByRole("heading", { name: "New account" }),
+    ).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog");
+    const names = within(dialog)
+      .getAllByRole("button")
+      .map((b) => b.querySelector(".font-semibold")?.textContent);
+    expect(names).toEqual([
+      "Cash",
+      "Investment",
+      "Property",
+      "Vehicle",
+      "Other asset",
+      "Credit card",
+      "Loan",
+    ]);
+  });
+
+  it("chooseTypeAssetListsOnlyAssets", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "asset" });
+
+    expect(
+      await screen.findByRole("heading", { name: "New asset" }),
+    ).toBeInTheDocument();
+    rows(["Cash", "Investment", "Property", "Vehicle", "Other asset"]);
+    expect(
+      screen.queryByRole("button", { name: /^Loan/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("chooseTypeDebtListsOnlyDebts", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "debt" });
+
+    expect(
+      await screen.findByRole("heading", { name: "New debt" }),
+    ).toBeInTheDocument();
+    rows(["Credit card", "Loan"]);
+    expect(
+      screen.queryByRole("button", { name: /^Cash/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("cashGoesToHowWouldYouLikeToAddItWithBack", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "all" });
+
+    await userEvent.click(await screen.findByRole("button", { name: /^Cash/ }));
+
+    const heading = await screen.findByRole("heading", {
+      name: "How would you like to add it?",
+    });
+    expect(heading).toHaveFocus();
+    expect(await plaidButton()).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    const list = await screen.findByRole("heading", { name: "New account" });
+    expect(list).toHaveFocus();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("creditCardPresetsTheCardFromTheList", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "all" });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Credit card/ }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Add manually/ }),
+    );
+
+    expect(await screen.findByLabelText("Type")).toHaveValue("debt");
+    expect(screen.getByLabelText("Type of debt")).toHaveValue("card");
+  });
+
+  it("vehicleOpensTheOtherTabWithCarPlaceholder", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "all" });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Vehicle/ }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Add an asset" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.getByLabelText("Name")).toHaveAttribute("placeholder", "Car");
+  });
+
+  it("propertyOpensTheHomeTab", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "all" });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Property/ }),
+    );
+
+    expect(await screen.findByLabelText("Address")).toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("otherAssetOpensTheOtherTabWithoutAPlaceholder", async () => {
+    stubFetch();
+    await renderAndOpen(undefined, { chooseType: "all" });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Other asset/ }),
+    );
+
+    expect(await screen.findByLabelText("Name")).not.toHaveAttribute(
+      "placeholder",
+    );
+  });
+
+  it("addParamStillOpensStepTwoWithoutBack", async () => {
+    stubFetch();
+    await renderAndOpen("cash");
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "How would you like to add it?",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Back" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("institutionsButtonStillOpensStepTwo", async () => {
+    stubFetch();
+    await renderAndOpen();
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "How would you like to add it?",
+      }),
+    ).toBeInTheDocument();
+    expect(await plaidButton()).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Back" }),
+    ).not.toBeInTheDocument();
   });
 });

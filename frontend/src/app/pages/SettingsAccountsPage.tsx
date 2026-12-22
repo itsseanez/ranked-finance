@@ -99,7 +99,7 @@ export function SettingsAccountsPage() {
         </div>
         <button
           type="button"
-          onClick={() => openAddAccount()}
+          onClick={() => openAddAccount(undefined, { chooseType: "all" })}
           aria-label={connectionText.connect.button}
           className={connectButtonClass}
         >

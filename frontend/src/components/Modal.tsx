@@ -32,6 +32,15 @@ export function Modal({ title, onClose, children, wide = false }: ModalProps) {
     onCloseRef.current = onClose;
   }, [onClose]);
 
+  // A dialog that swaps steps in place changes its title; focus follows to the new heading.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shownTitle = useRef(title);
+  useEffect(() => {
+    if (shownTitle.current === title) return;
+    shownTitle.current = title;
+    heading.current?.focus();
+  }, [title]);
+
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const first = panel.current?.querySelector<HTMLElement>(FOCUSABLE);
@@ -93,7 +102,12 @@ export function Modal({ title, onClose, children, wide = false }: ModalProps) {
           aria-hidden
           className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink/20 sm:hidden"
         />
-        <h2 id={titleId} className="text-lg font-semibold">
+        <h2
+          id={titleId}
+          ref={heading}
+          tabIndex={-1}
+          className="text-lg font-semibold focus:outline-none"
+        >
           {title}
         </h2>
         <div className="mt-4">{children}</div>

@@ -14,6 +14,34 @@ export const text = {
             : kind === "debt"
               ? "Add a liability"
               : "Add an account",
+  methodTitle: "How would you like to add it?",
+  back: "Back",
+  chooseTitle: {
+    all: "New account",
+    asset: "New asset",
+    debt: "New debt",
+  },
+  types: {
+    cash: { label: "Cash", description: "Checking and savings accounts." },
+    investment: {
+      label: "Investment",
+      description: "Brokerage, retirement and other investment accounts.",
+    },
+    property: {
+      label: "Property",
+      description: "A home or other real estate.",
+    },
+    vehicle: { label: "Vehicle", description: "A car or other vehicle." },
+    otherAsset: {
+      label: "Other asset",
+      description: "Anything else you own that has a value.",
+    },
+    card: { label: "Credit card", description: "A card with a balance owed." },
+    loan: {
+      label: "Loan",
+      description: "A mortgage, car, student or other loan.",
+    },
+  },
   plaid: {
     label: "Link with Plaid",
     description:

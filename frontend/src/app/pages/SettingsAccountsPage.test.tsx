@@ -116,7 +116,7 @@ describe("SettingsAccountsPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("oneConnectButtonOpensThePopUp", async () => {
+  it("settingsAccountsButtonOpensTheTypeList", async () => {
     const user = userEvent.setup();
     const { open } = renderPage();
     await screen.findByRole("region", { name: "Cash" });
@@ -128,7 +128,7 @@ describe("SettingsAccountsPage", () => {
     await user.click(connect[0]);
 
     expect(open).toHaveBeenCalledTimes(1);
-    expect(open).toHaveBeenCalledWith();
+    expect(open).toHaveBeenCalledWith(undefined, { chooseType: "all" });
   });
 
   it("noAccountsSaysSo", async () => {

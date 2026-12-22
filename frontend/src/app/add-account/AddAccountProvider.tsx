@@ -1,5 +1,8 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { AddAccountDialog } from "@/app/add-account/AddAccountDialog";
+import {
+  AddAccountDialog,
+  type TypeChoice,
+} from "@/app/add-account/AddAccountDialog";
 import { AddAssetDialog } from "@/features/accounts/AddAssetDialog";
 import { AddManualAccountDialog } from "@/features/accounts/AddManualAccountDialog";
 import { useConnections } from "@/features/connections/api";
@@ -9,6 +12,7 @@ import {
   AddAssetContext,
   type AddAccountKind,
   type AddAccountPreset,
+  type AddAssetOptions,
 } from "@/lib/add-account";
 
 type State = {
@@ -16,9 +20,12 @@ type State = {
   kind?: AddAccountKind;
   liability?: AddAccountPreset["liability"];
   manual: boolean;
+  /** Set when the type list (step 1) is part of this flow, so step 2 can go back to it. */
+  chooseType?: AddAccountPreset["chooseType"];
+  step: "type" | "method";
 };
 
-const CLOSED: State = { open: false, manual: false };
+const CLOSED: State = { open: false, manual: false, step: "method" };
 
 /**
  * Owns the add-account pop-up and the one Plaid flow behind it, so any page can call
@@ -29,8 +36,11 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
   const connections = useConnections();
   const bankLink = useBankLink();
   const [state, setState] = useState<State>(CLOSED);
-  const [addingAsset, setAddingAsset] = useState(false);
-  const openAddAsset = useCallback(() => setAddingAsset(true), []);
+  const [asset, setAsset] = useState<AddAssetOptions | null>(null);
+  const openAddAsset = useCallback(
+    (options?: AddAssetOptions) => setAsset(options ?? {}),
+    [],
+  );
   const { clearError } = bankLink;
 
   const openAddAccount = useCallback(
@@ -41,10 +51,27 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
         kind,
         liability: preset?.liability,
         manual: false,
+        chooseType: preset?.chooseType,
+        step: preset?.chooseType ? "type" : "method",
       });
     },
     [clearError],
   );
+  const choose = (choice: TypeChoice) => {
+    if ("asset" in choice) {
+      // One modal at a time: the list closes, then the asset dialog opens.
+      setState(CLOSED);
+      setAsset(choice.asset);
+      return;
+    }
+    setState((s) => ({
+      ...s,
+      kind: choice.account,
+      liability: choice.liability,
+      manual: false,
+      step: "method",
+    }));
+  };
   const close = () => {
     clearError();
     setState(CLOSED);
@@ -64,7 +91,8 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
   const { itemLimit, itemsUsed } = connections.data ?? {};
   const atLimit =
     itemLimit != null && itemsUsed != null && itemsUsed >= itemLimit;
-  const showManual = state.manual || plaidConfigured === false;
+  const showManual =
+    state.step === "method" && (state.manual || plaidConfigured === false);
 
   const onPlaid = () => {
     if (plaidConfigured !== true || atLimit) return;
@@ -74,7 +102,13 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
   return (
     <AddAccountContext value={openAddAccount}>
       <AddAssetContext value={openAddAsset}>{children}</AddAssetContext>
-      {addingAsset && <AddAssetDialog onClose={() => setAddingAsset(false)} />}
+      {asset && (
+        <AddAssetDialog
+          initialTab={asset.tab}
+          namePlaceholder={asset.namePlaceholder}
+          onClose={() => setAsset(null)}
+        />
+      )}
       {state.open && showManual && (
         <AddManualAccountDialog
           initialKind={state.kind ?? "cash"}
@@ -84,6 +118,8 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
       )}
       {state.open && !showManual && (
         <AddAccountDialog
+          step={state.step}
+          chooseType={state.chooseType}
           kind={state.kind}
           liability={state.liability}
           plaidDisabled={plaidConfigured !== true || atLimit || bankLink.busy}
@@ -94,6 +130,12 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
               : null
           }
           error={bankLink.error}
+          onChoose={choose}
+          onBack={
+            state.chooseType
+              ? () => setState((s) => ({ ...s, step: "type" }))
+              : undefined
+          }
           onPlaid={onPlaid}
           onManual={() => setState((s) => ({ ...s, manual: true }))}
           onClose={close}

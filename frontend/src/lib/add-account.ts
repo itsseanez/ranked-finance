@@ -2,8 +2,14 @@ import { createContext, useContext } from "react";
 
 export type AddAccountKind = "cash" | "investment" | "debt";
 
-/** Which liability the pop-up is for: titles it, and a card also presets the debt type. */
-export type AddAccountPreset = { liability?: "card" | "loan" };
+/**
+ * Which liability the pop-up is for (a card also presets the debt type), or `chooseType` to open
+ * on the type list first, limited to a side or showing every type.
+ */
+export type AddAccountPreset = {
+  liability?: "card" | "loan";
+  chooseType?: "all" | "asset" | "debt";
+};
 
 export type OpenAddAccount = (
   kind?: AddAccountKind,
@@ -23,9 +29,18 @@ export function useAddAccount(): OpenAddAccount {
  * Opens the add-asset pop-up (a home, car, or other). The shell owns it, like the add-account
  * pop-up, so it survives whatever opened it closing (the phone accounts sheet closes first).
  */
-export const AddAssetContext = createContext<(() => void) | null>(null);
+export type AddAssetOptions = {
+  /** Which tab the dialog opens on; the home tab by default. */
+  tab?: "home" | "other";
+  /** A placeholder for the name field on the "other" tab (for example "Car"). */
+  namePlaceholder?: string;
+};
 
-export function useAddAsset(): () => void {
+export const AddAssetContext = createContext<
+  ((options?: AddAssetOptions) => void) | null
+>(null);
+
+export function useAddAsset(): (options?: AddAssetOptions) => void {
   const open = useContext(AddAssetContext);
   if (!open) throw new Error("useAddAsset needs an AddAccountProvider");
   return open;

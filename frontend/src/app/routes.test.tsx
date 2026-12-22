@@ -50,9 +50,10 @@ describe("accounts and settings routes", () => {
 
     await screen.findByRole("heading", { level: 1, name: "Accounts" });
     // The kind survived the redirect: the pop-up opened on Liabilities, then the param was removed.
-    expect(
-      await screen.findByRole("dialog", { name: "Add a liability" }),
-    ).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", {
+      name: "How would you like to add it?",
+    });
+    expect(dialog).toHaveTextContent("Add a liability");
     await waitFor(() =>
       expect(
         router.state.location.pathname + router.state.location.search,

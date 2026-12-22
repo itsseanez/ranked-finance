@@ -38,8 +38,16 @@ const tabClass = (active: boolean) =>
   }`;
 
 /** Adds a home (with an estimate when this install can look one up) or a car or other asset. */
-export function AddAssetDialog({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>("home");
+export function AddAssetDialog({
+  initialTab = "home",
+  namePlaceholder,
+  onClose,
+}: {
+  initialTab?: Tab;
+  namePlaceholder?: string;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [address, setAddress] = useState("");
   const [estimate, setEstimate] = useState<PropertyEstimate | null>(null);
   const [estimateMessage, setEstimateMessage] = useState<string | null>(null);
@@ -258,6 +266,7 @@ export function AddAssetDialog({ onClose }: { onClose: () => void }) {
                   {...props}
                   className={inputClass}
                   value={name}
+                  placeholder={namePlaceholder}
                   onChange={(e) => setName(e.target.value)}
                   autoComplete="off"
                 />

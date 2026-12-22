@@ -1,10 +1,77 @@
-import { ChevronRight, Landmark, PencilLine } from "lucide-react";
+import {
+  Banknote,
+  Car,
+  ChevronRight,
+  CreditCard,
+  Home,
+  Landmark,
+  PencilLine,
+  PiggyBank,
+  Shapes,
+  TrendingUp,
+} from "lucide-react";
 import { useId, type ComponentType } from "react";
 import { FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
 import { text } from "@/app/add-account/text";
 import { text as connectionsText } from "@/features/connections/text";
-import type { AddAccountKind, AddAccountPreset } from "@/lib/add-account";
+import type {
+  AddAccountKind,
+  AddAccountPreset,
+  AddAssetOptions,
+} from "@/lib/add-account";
+
+/** What a row in the type list does: go on to step 2 for an account, or open the asset dialog. */
+export type TypeChoice =
+  | { account: AddAccountKind; liability?: AddAccountPreset["liability"] }
+  | { asset: AddAssetOptions };
+
+type TypeRow = {
+  key: keyof typeof text.types;
+  icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  side: "asset" | "debt";
+  choice: TypeChoice;
+};
+
+const typeRows: TypeRow[] = [
+  { key: "cash", icon: PiggyBank, side: "asset", choice: { account: "cash" } },
+  {
+    key: "investment",
+    icon: TrendingUp,
+    side: "asset",
+    choice: { account: "investment" },
+  },
+  {
+    key: "property",
+    icon: Home,
+    side: "asset",
+    choice: { asset: { tab: "home" } },
+  },
+  {
+    key: "vehicle",
+    icon: Car,
+    side: "asset",
+    choice: { asset: { tab: "other", namePlaceholder: "Car" } },
+  },
+  {
+    key: "otherAsset",
+    icon: Shapes,
+    side: "asset",
+    choice: { asset: { tab: "other" } },
+  },
+  {
+    key: "card",
+    icon: CreditCard,
+    side: "debt",
+    choice: { account: "debt", liability: "card" },
+  },
+  {
+    key: "loan",
+    icon: Banknote,
+    side: "debt",
+    choice: { account: "debt", liability: "loan" },
+  },
+];
 
 const optionClass =
   "flex w-full items-center gap-3 rounded-xl border border-line bg-card p-3 text-left hover:bg-accent-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-card";
@@ -52,18 +119,31 @@ function Option({
   );
 }
 
-/** The first step of adding an account: link a bank with Plaid, or enter it by hand. */
+const backButton =
+  "mt-3 rounded-lg px-2 py-1 text-sm font-medium text-accent hover:bg-accent-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+/**
+ * Adding an account. Step 1 (only when opened with `chooseType`) lists the types; step 2 offers
+ * to link a bank with Plaid or enter it by hand. Both steps live in one modal.
+ */
 export function AddAccountDialog({
+  step,
+  chooseType,
   kind,
   liability,
   plaidDisabled,
   manualDisabled,
   limit,
   error,
+  onChoose,
+  onBack,
   onPlaid,
   onManual,
   onClose,
 }: {
+  step: "type" | "method";
+  /** Which side the type list shows (step 1). */
+  chooseType?: "all" | "asset" | "debt";
   kind?: AddAccountKind;
   liability?: AddAccountPreset["liability"];
   plaidDisabled: boolean;
@@ -72,13 +152,39 @@ export function AddAccountDialog({
   /** Set when every bank connection slot is used. */
   limit: { used: number; limit: number } | null;
   error: string | null;
+  onChoose: (choice: TypeChoice) => void;
+  /** Set when step 1 was shown, so step 2 can return to it. */
+  onBack?: () => void;
   onPlaid: () => void;
   onManual: () => void;
   onClose: () => void;
 }) {
+  if (step === "type") {
+    const side = chooseType ?? "all";
+    return (
+      <Modal title={text.chooseTitle[side]} onClose={onClose}>
+        <div className="flex flex-col gap-3">
+          {typeRows
+            .filter((row) => side === "all" || row.side === side)
+            .map((row) => (
+              <Option
+                key={row.key}
+                icon={row.icon}
+                label={text.types[row.key].label}
+                description={text.types[row.key].description}
+                onClick={() => onChoose(row.choice)}
+              />
+            ))}
+        </div>
+      </Modal>
+    );
+  }
   return (
-    <Modal title={text.title(kind, liability)} onClose={onClose}>
+    <Modal title={text.methodTitle} onClose={onClose}>
       <div className="flex flex-col gap-3">
+        {kind && (
+          <p className="text-sm text-muted">{text.title(kind, liability)}</p>
+        )}
         <Option
           icon={Landmark}
           label={text.plaid.label}
@@ -100,6 +206,16 @@ export function AddAccountDialog({
         />
         <FormError message={error} />
       </div>
+      {onBack && (
+        <button
+          type="button"
+          className={backButton}
+          disabled={manualDisabled}
+          onClick={onBack}
+        >
+          {text.back}
+        </button>
+      )}
     </Modal>
   );
 }
