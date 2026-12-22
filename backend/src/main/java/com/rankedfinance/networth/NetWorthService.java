@@ -169,6 +169,11 @@ public class NetWorthService {
 
     /** Daily (or weekly) closing totals, ending with today's live total. */
     public NetWorthHistoryResponse history(UUID userId, NetWorthRange range) {
+        return history(userId, range, null);
+    }
+
+    /** Same, for one account group (an AccountGroups key); a null group is everything. */
+    public NetWorthHistoryResponse history(UUID userId, NetWorthRange range, String group) {
         LocalDate today = today(userId);
         String home = users.homeCurrency(userId);
         LocalDate yesterday = today.minusDays(1);
@@ -180,10 +185,20 @@ public class NetWorthService {
                         home,
                         from == null ? EARLIEST : from,
                         yesterday,
-                        range.stepDays())) {
+                        range.stepDays(),
+                        group)) {
             points.add(new NetWorthPoint(day.date(), money(day.value()), day.derived()));
         }
-        points.add(new NetWorthPoint(today, netWorth(userId).total(), false));
+        NetWorthResponse live = netWorth(userId);
+        String liveTotal =
+                group == null
+                        ? live.total()
+                        : live.groups().stream()
+                                .filter(g -> g.key().equals(group))
+                                .findFirst()
+                                .map(NetWorthGroup::total)
+                                .orElse(money(BigDecimal.ZERO));
+        points.add(new NetWorthPoint(today, liveTotal, false));
         return new NetWorthHistoryResponse(range.key(), points);
     }
 }

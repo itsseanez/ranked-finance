@@ -67,4 +67,16 @@ class NetWorthControllerTest {
                 .andExpect(jsonPath("$.total").value("0.00"))
                 .andExpect(jsonPath("$.groups.length()").value(5));
     }
+
+    @Test
+    void unknownGroupIsValidationFailed() throws Exception {
+        mvc.perform(
+                        get("/api/v1/net-worth/history")
+                                .param("range", "30d")
+                                .param("group", "liabilities")
+                                .with(asOwner(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("group"));
+    }
 }

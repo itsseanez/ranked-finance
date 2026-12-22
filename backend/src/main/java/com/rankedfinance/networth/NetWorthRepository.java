@@ -18,6 +18,20 @@ public class NetWorthRepository {
 
     // Debts are negated in SQL so the sum is the net worth. The date filter keeps every
     // "step"-th day counting back from :anchor (step 1 is every day).
+    // The same rule as AccountGroups.of (a test keeps the two equal): a debt with no type is a
+    // loan.
+    private static final String GROUP_SQL =
+            """
+            case a.kind
+                when 'cash' then 'cash'
+                when 'investment' then 'investments'
+                when 'retirement' then 'investments'
+                when 'hsa' then 'investments'
+                when 'crypto' then 'investments'
+                when 'debt' then case when a.debt_type = 'card' then 'credit_cards' else 'loans' end
+                else 'property'
+            end""";
+
     private static final String HISTORY =
             """
             select s.date,
@@ -32,9 +46,11 @@ public class NetWorthRepository {
               and s.date >= cast(:from as date)
               and s.date <= cast(:anchor as date)
               and mod(cast(:anchor as date) - s.date, :step) = 0
+              and (cast(:group as text) is null or %s = :group)
             group by s.date
             order by s.date
-            """;
+            """
+                    .formatted(GROUP_SQL);
 
     // Raw (unsigned) balances: the service decides which accounts count today and applies the debt
     // sign, so both sides of "this week" use the same set.
@@ -55,9 +71,17 @@ public class NetWorthRepository {
     /** One day of history: the date, the net worth that day, and whether any of it was derived. */
     public record Day(LocalDate date, BigDecimal value, boolean derived) {}
 
-    /** Days from {@code from} through {@code anchor}, every {@code step} days back from anchor. */
+    /**
+     * Days from {@code from} through {@code anchor}, every {@code step} days back from anchor;
+     * {@code group} (an AccountGroups key) limits it to one group, null means all.
+     */
     public List<Day> history(
-            UUID userId, String currency, LocalDate from, LocalDate anchor, int step) {
+            UUID userId,
+            String currency,
+            LocalDate from,
+            LocalDate anchor,
+            int step,
+            String group) {
         return jdbcClient
                 .sql(HISTORY)
                 .param("userId", userId)
@@ -65,6 +89,7 @@ public class NetWorthRepository {
                 .param("from", from)
                 .param("anchor", anchor)
                 .param("step", step)
+                .param("group", group, java.sql.Types.VARCHAR)
                 .query(
                         (rs, i) ->
                                 new Day(

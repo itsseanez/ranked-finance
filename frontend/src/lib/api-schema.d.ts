@@ -2565,6 +2565,7 @@ export interface operations {
         parameters: {
             query: {
                 range: string;
+                group?: string;
             };
             header?: never;
             path?: never;
