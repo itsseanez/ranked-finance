@@ -1,5 +1,6 @@
 import { netWorthCardText } from "@/components/net-worth-card-text";
 import { debtTypeLabels, kindLabels } from "@/lib/account-kinds";
+import { formatPercent } from "@/lib/percent";
 
 /** Every piece of UI text for the accounts feature. */
 export const text = {
@@ -224,3 +225,11 @@ export const text = {
     saving: "Adding…",
   },
 };
+
+/** "up 12.3% in 30 days": the direction is the sign of the server's percent, for debts too. */
+export function trendPhrase(percent: string): string {
+  const n = Number(percent);
+  if (n === 0) return text.row.trend.none;
+  const change = formatPercent(percent.replace(/^-/, ""));
+  return n > 0 ? text.row.trend.up(change) : text.row.trend.down(change);
+}

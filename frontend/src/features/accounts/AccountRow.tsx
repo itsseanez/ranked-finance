@@ -1,10 +1,9 @@
 import { Link } from "react-router";
 import { InstitutionMark } from "@/components/InstitutionMark";
 import { Sparkline } from "@/components/Sparkline";
-import { text } from "@/features/accounts/text";
+import { text, trendPhrase } from "@/features/accounts/text";
 import { formatMoney } from "@/lib/money";
 import type { NetWorthAccount } from "@/lib/net-worth";
-import { formatPercent } from "@/lib/percent";
 import { relativeDay } from "@/lib/relative-date";
 
 /**
@@ -24,14 +23,6 @@ function statusLine(account: NetWorthAccount): string {
 }
 
 export type Trend = { points: string[]; percent: string | null };
-
-/** "up 12.3% in 30 days": the direction is the sign of the server's percent, for debts too. */
-function trendPhrase(percent: string): string {
-  const n = Number(percent);
-  if (n === 0) return text.row.trend.none;
-  const change = formatPercent(percent.replace(/^-/, ""));
-  return n > 0 ? text.row.trend.up(change) : text.row.trend.down(change);
-}
 
 /** One account as a link to its page: name, bank, balance, and a warning line when there is one. */
 export function AccountRow({
@@ -54,7 +45,7 @@ export function AccountRow({
     : "";
   // Spelled out so a screen reader doesn't read a bare "-24.0%". Only when there is a percent.
   const label = trend?.percent
-    ? [account.name, balance, trendPhrase(trend.percent), status]
+    ? [account.name, institution, balance, trendPhrase(trend.percent), status]
         .filter(Boolean)
         .join(", ")
     : undefined;
@@ -96,6 +87,7 @@ export function AccountRow({
               points={trend.points}
               percent={trend.percent}
               debt={isDebt}
+              onTint={current}
             />
           )}
         </span>

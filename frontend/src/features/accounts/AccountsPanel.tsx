@@ -11,7 +11,7 @@ import {
   usePanelTab,
   type PanelTab,
 } from "@/features/accounts/panel-state";
-import { text } from "@/features/accounts/text";
+import { text, trendPhrase } from "@/features/accounts/text";
 import {
   useAddAccount,
   useAddAsset,
@@ -117,6 +117,10 @@ function PanelGroup({
   const name = text.typeGroups[key] ?? key;
   const accounts = group.accounts ?? [];
   const groupTrend = trends.groups.get(key);
+  const total = formatMoney(group.total ?? "0", currency);
+  const label = groupTrend?.percent
+    ? [name, total, trendPhrase(groupTrend.percent)].join(", ")
+    : undefined;
   return (
     <div>
       <h3>
@@ -124,6 +128,7 @@ function PanelGroup({
           type="button"
           aria-expanded={!closed}
           aria-controls={bodyId}
+          aria-label={label}
           onClick={onToggle}
           className="flex w-full items-center gap-2 px-4 py-2 text-left hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
         >
@@ -135,9 +140,7 @@ function PanelGroup({
           />
           <span className="min-w-0 flex-1 text-sm font-semibold">{name}</span>{" "}
           <span className="flex flex-col items-end">
-            <span className="text-sm font-semibold tabular-nums">
-              {formatMoney(group.total ?? "0", currency)}
-            </span>
+            <span className="text-sm font-semibold tabular-nums">{total}</span>
             {groupTrend && (
               <Sparkline
                 points={groupTrend.points}

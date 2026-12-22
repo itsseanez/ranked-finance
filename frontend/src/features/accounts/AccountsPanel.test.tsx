@@ -391,6 +391,27 @@ describe("AccountsPanel", () => {
     });
     const header = await screen.findByRole("button", { name: /Credit cards/ });
     expect(await within(header).findByText("5.0%")).toBeVisible();
+    // The name spells the trend out like a row's, not a bare "5.0%".
+    expect(header).toHaveAccessibleName(
+      "Credit cards, $500, up 5.0% in 30 days",
+    );
+  });
+
+  it("rowNameKeepsTheBankWithAPercent", async () => {
+    const priced = structuredClone(data);
+    Object.assign(priced.groups![0].accounts![0], {
+      balance: "3100.50",
+      institutionName: "First Bank",
+    });
+    renderPanel(priced, "/", vi.fn(), vi.fn(), {
+      accounts: [{ accountId: "a1", points: line, percent: "-24.0" }],
+      groups: [],
+    });
+    expect(
+      await screen.findByRole("link", {
+        name: "Checking, First Bank, $3,100.50, down 24.0% in 30 days",
+      }),
+    ).toBeVisible();
   });
 
   it("sparklinesFailingLeavesBalances", async () => {
