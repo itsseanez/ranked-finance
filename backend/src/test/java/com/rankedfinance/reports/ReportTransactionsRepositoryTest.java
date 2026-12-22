@@ -275,4 +275,22 @@ class ReportTransactionsRepositoryTest {
         ReportFilter costco = new ReportFilter(null, null, java.util.Set.of("COSTCO"));
         assertThat(everyPage(NOV_RANGE, costco, ALL)).hasSize(1);
     }
+
+    @Test
+    void unknownFlowIsRejected() {
+        for (String bad : List.of("spend", "Income")) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                            () ->
+                                    repo.page(
+                                            owner,
+                                            NOV_RANGE,
+                                            NONE,
+                                            new DrillDown(null, null, null, null, bad),
+                                            null,
+                                            10))
+                    .isInstanceOfSatisfying(
+                            com.rankedfinance.errors.ApiException.class,
+                            e -> assertThat(e.fieldErrors().getFirst().field()).isEqualTo("flow"));
+        }
+    }
 }

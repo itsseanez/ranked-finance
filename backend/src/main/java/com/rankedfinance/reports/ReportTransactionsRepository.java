@@ -4,6 +4,7 @@ import com.rankedfinance.categories.PageCursor;
 import com.rankedfinance.categories.TransactionPage;
 import com.rankedfinance.categories.TransactionRow;
 import com.rankedfinance.categories.TransactionRows;
+import com.rankedfinance.errors.ApiException;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -52,6 +53,13 @@ public class ReportTransactionsRepository {
             DrillDown target,
             String cursorText,
             int limit) {
+        String flow = target.flow();
+        if (flow != null
+                && !flow.equals("income")
+                && !flow.equals("spending")
+                && !flow.equals("invested")) {
+            throw ApiException.invalidField("flow", "Pick income, spending, or invested.");
+        }
         PageCursor cursor = PageCursor.parse("cursor", cursorText);
         int size = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
 
@@ -66,7 +74,6 @@ public class ReportTransactionsRepository {
         }
         ReportRange effective = new ReportRange(range.key(), from, to);
 
-        String flow = target.flow();
         String inner = "";
         String outer = "";
         if ("income".equals(flow)) {
