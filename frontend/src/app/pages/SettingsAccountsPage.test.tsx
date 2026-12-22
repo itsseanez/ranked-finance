@@ -142,4 +142,23 @@ describe("SettingsAccountsPage", () => {
       screen.getAllByRole("button", { name: "Connect an account" }),
     ).toHaveLength(1);
   });
+
+  it("everyAccountHiddenOrClosedDoesNotSayNoAccounts", async () => {
+    renderPage({
+      netWorth: {
+        total: "0",
+        currency: "USD",
+        groups: [group("cash", "0")],
+      },
+      accounts: [
+        { id: "a3", name: "Old savings", kind: "cash", hidden: true },
+        { id: "a4", name: "Closed card", kind: "debt", closedOn: "2026-10-01" },
+      ],
+    });
+
+    expect(
+      await screen.findByRole("region", { name: "Hidden and closed" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No accounts yet")).not.toBeInTheDocument();
+  });
 });

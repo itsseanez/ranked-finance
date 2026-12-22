@@ -7,6 +7,7 @@ import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 import { card } from "@/components/styles";
 import { AccountRow } from "@/features/accounts/AccountRow";
+import { useAccounts } from "@/features/accounts/api";
 import { HiddenAndClosed } from "@/features/accounts/HiddenAndClosed";
 import { text as accountText } from "@/features/accounts/text";
 import { text as connectionText } from "@/features/connections/text";
@@ -83,6 +84,11 @@ export function SettingsAccountsPage() {
     (group) => (group.accounts?.length ?? 0) > 0,
   );
   const currency = netWorth.data?.currency ?? "USD";
+  // "No accounts yet" only when there are none at all: hidden and closed ones list below.
+  const accounts = useAccounts();
+  const anyHiddenOrClosed = (accounts.data ?? []).some(
+    (account) => account.hidden || account.closedOn,
+  );
 
   return (
     <div className="mx-auto max-w-[720px]">
@@ -111,9 +117,12 @@ export function SettingsAccountsPage() {
           <p className="text-sm text-ink/70">{text.accounts.loading}</p>
         )}
         {netWorth.isError && <FormError message={messageFor(netWorth.error)} />}
-        {netWorth.isSuccess && groups.length === 0 && (
-          <p className="text-[15px] text-ink/70">{text.accounts.empty}</p>
-        )}
+        {netWorth.isSuccess &&
+          accounts.isSuccess &&
+          groups.length === 0 &&
+          !anyHiddenOrClosed && (
+            <p className="text-[15px] text-ink/70">{text.accounts.empty}</p>
+          )}
         {groups.map((group) => (
           <TypeGroup key={group.key} group={group} currency={currency} />
         ))}
