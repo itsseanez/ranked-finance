@@ -1,4 +1,3 @@
-import { X } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/Modal";
@@ -151,22 +150,12 @@ export function DrillDown({
       onClose={onClose}
       side
       subtitle={
-        <>
-          <p className="mt-1 text-sm text-ink/70">
-            {text.drill.total}{" "}
-            <span className="text-base font-semibold text-ink tabular-nums">
-              {drill.total}
-            </span>
-          </p>
-          <button
-            type="button"
-            aria-label={text.drill.close}
-            onClick={onClose}
-            className="absolute top-4 right-4 grid size-9 place-items-center rounded-lg text-ink/70 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-accent sm:top-5"
-          >
-            <X aria-hidden className="size-5" />
-          </button>
-        </>
+        <p className="mt-1 text-sm text-ink/70">
+          {text.drill.total}{" "}
+          <span className="text-base font-semibold text-ink tabular-nums">
+            {drill.total}
+          </span>
+        </p>
       }
     >
       <TransactionsBehind

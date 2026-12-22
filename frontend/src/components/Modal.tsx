@@ -25,11 +25,12 @@ type ModalProps = {
   wide?: boolean;
   /**
    * From 640px, a full-height panel at the window's right edge instead of a centered dialog, for a
-   * long list beside the page (the Reports drill-down). Its content fills the height below the
-   * title. Phones still get the bottom sheet.
+   * long list beside the page (the Reports drill-down). It has the same header (back arrow, title,
+   * X); its content fills the height between the header and the key hints. Phones still get the
+   * bottom sheet.
    */
   side?: boolean;
-  /** A line under the title, inside the dialog's header. */
+  /** A line under the title row (title and X), above the content. */
   subtitle?: ReactNode;
   /** Move focus to the heading when the title changes (a dialog that swaps steps in place). */
   focusTitleOnChange?: boolean;
@@ -152,7 +153,7 @@ export function Modal({
         tabIndex={-1}
         className={`relative max-h-[85dvh] w-full overflow-y-auto overscroll-contain motion-safe:animate-sheet-up rounded-t-2xl border-t border-line bg-card px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink shadow-xl focus:outline-none ${
           side
-            ? "sm:m-0 sm:flex sm:h-dvh sm:max-h-dvh sm:max-w-[480px] sm:flex-col sm:overflow-hidden sm:rounded-none sm:border-t-0 sm:border-l sm:pt-6 sm:pb-0 sm:motion-safe:animate-drawer-in-right"
+            ? "sm:m-0 sm:flex sm:h-dvh sm:max-h-dvh sm:max-w-[480px] sm:flex-col sm:overflow-hidden sm:rounded-none sm:border-t-0 sm:border-l sm:pt-6 sm:pb-4 sm:motion-safe:animate-drawer-in-right"
             : `sm:max-h-full sm:origin-center sm:motion-safe:animate-menu-down sm:rounded-2xl sm:border sm:pt-6 sm:pb-6 ${wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]"}`
         }`}
       >

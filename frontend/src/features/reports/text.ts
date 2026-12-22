@@ -178,7 +178,6 @@ export const text = {
     empty: "No transactions are behind this number.",
     failed: "These transactions couldn't be loaded.",
     total: "Total",
-    close: "Close",
     inMonth: (name: string, month: string) => `${name}, ${month}`,
   },
   /** Keys the report sends that aren't categories. */
