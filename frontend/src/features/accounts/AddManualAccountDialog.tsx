@@ -28,17 +28,20 @@ type Errors = Record<string, string>;
 export function AddManualAccountDialog({
   onClose,
   initialKind = "cash",
+  initialDebtType = "",
 }: {
   onClose: () => void;
-  /** The kind the form opens on, e.g. "debt" when it was opened from Home's Liabilities card. */
+  /** The kind the form opens on, e.g. "debt" when it was opened from the Liabilities sections on Accounts. */
   initialKind?: string;
+  /** The debt type the form opens on, e.g. "card" from the credit cards section's Add button. */
+  initialDebtType?: string;
 }) {
   const [name, setName] = useState("");
   const [institution, setInstitution] = useState("");
   const [kind, setKind] = useState(initialKind);
   const [balance, setBalance] = useState("");
   const [mask, setMask] = useState("");
-  const [debtType, setDebtType] = useState("");
+  const [debtType, setDebtType] = useState(initialDebtType);
   const [apr, setApr] = useState("");
   const [minimumPayment, setMinimumPayment] = useState("");
   const [reminder, setReminder] = useState("monthly");

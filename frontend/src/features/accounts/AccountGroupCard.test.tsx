@@ -26,7 +26,7 @@ describe("AccountGroupCard", () => {
 
     const cardOpen = renderCard("credit_cards");
     await user.click(screen.getByRole("button", { name: "Add a credit card" }));
-    expect(cardOpen).toHaveBeenCalledWith("debt");
+    expect(cardOpen).toHaveBeenCalledWith("debt", { liability: "card" });
     expect(
       screen.queryByRole("link", { name: "Add a credit card" }),
     ).not.toBeInTheDocument();
@@ -37,7 +37,7 @@ describe("AccountGroupCard", () => {
 
     const loanOpen = renderCard("loans");
     await user.click(screen.getByRole("button", { name: "Add a loan" }));
-    expect(loanOpen).toHaveBeenCalledWith("debt");
+    expect(loanOpen).toHaveBeenCalledWith("debt", { liability: "loan" });
   });
 
   it("cashCardOpensOnCash", async () => {

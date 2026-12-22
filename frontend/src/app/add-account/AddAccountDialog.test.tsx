@@ -59,16 +59,19 @@ function stubFetch({
   );
 }
 
-function Opener() {
+function Opener({ liability }: { liability?: "card" | "loan" }) {
   const open = useAddAccount();
   return (
-    <button type="button" onClick={() => open("debt")}>
+    <button
+      type="button"
+      onClick={() => open("debt", liability ? { liability } : undefined)}
+    >
       open
     </button>
   );
 }
 
-async function renderAndOpen() {
+async function renderAndOpen(liability?: "card" | "loan") {
   render(
     <QueryClientProvider
       client={
@@ -76,7 +79,7 @@ async function renderAndOpen() {
       }
     >
       <AddAccountProvider>
-        <Opener />
+        <Opener liability={liability} />
       </AddAccountProvider>
     </QueryClientProvider>,
   );
@@ -110,6 +113,33 @@ describe("AddAccountProvider", () => {
     expect(
       screen.getByRole("button", { name: /Add manually/ }),
     ).toBeInTheDocument();
+  });
+
+  it("creditCardTitleAndPreset", async () => {
+    stubFetch();
+    await renderAndOpen("card");
+
+    expect(
+      await screen.findByRole("heading", { name: "Add a credit card" }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Add manually/ }),
+    );
+    expect(await screen.findByLabelText("Type")).toHaveValue("debt");
+    expect(screen.getByLabelText("Type of debt")).toHaveValue("card");
+  });
+
+  it("loanTitleLeavesTheDebtTypeToChoose", async () => {
+    stubFetch();
+    await renderAndOpen("loan");
+
+    expect(
+      await screen.findByRole("heading", { name: "Add a loan" }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Add manually/ }),
+    );
+    expect(await screen.findByLabelText("Type of debt")).toHaveValue("");
   });
 
   it("manualOpensTheFormOnTheKind", async () => {

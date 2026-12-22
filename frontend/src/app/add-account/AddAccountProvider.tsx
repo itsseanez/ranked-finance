@@ -3,9 +3,18 @@ import { AddAccountDialog } from "@/app/add-account/AddAccountDialog";
 import { AddManualAccountDialog } from "@/features/accounts/AddManualAccountDialog";
 import { useConnections } from "@/features/connections/api";
 import { useBankLink } from "@/features/connections/use-bank-link";
-import { AddAccountContext, type AddAccountKind } from "@/lib/add-account";
+import {
+  AddAccountContext,
+  type AddAccountKind,
+  type AddAccountPreset,
+} from "@/lib/add-account";
 
-type State = { open: boolean; kind?: AddAccountKind; manual: boolean };
+type State = {
+  open: boolean;
+  kind?: AddAccountKind;
+  liability?: AddAccountPreset["liability"];
+  manual: boolean;
+};
 
 const CLOSED: State = { open: false, manual: false };
 
@@ -20,9 +29,14 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
   const { clearError } = bankLink;
 
   const openAddAccount = useCallback(
-    (kind?: AddAccountKind) => {
+    (kind?: AddAccountKind, preset?: AddAccountPreset) => {
       clearError();
-      setState({ open: true, kind, manual: false });
+      setState({
+        open: true,
+        kind,
+        liability: preset?.liability,
+        manual: false,
+      });
     },
     [clearError],
   );
@@ -33,12 +47,12 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
 
   // Plaid Link took over: the pop-up's job is done.
   if (state.open && bankLink.linkOpen) {
-    setState({ open: false, kind: state.kind, manual: false });
+    setState({ ...state, open: false, manual: false });
   }
   // A failure after Link opened (Link error, failed exchange): bring the pop-up back to show it.
   // Closing clears the error, so this can't loop.
   if (!state.open && bankLink.error) {
-    setState({ open: true, kind: state.kind, manual: false });
+    setState({ ...state, open: true, manual: false });
   }
 
   const plaidConfigured = connections.data?.plaidConfigured;
@@ -58,12 +72,14 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
       {state.open && showManual && (
         <AddManualAccountDialog
           initialKind={state.kind ?? "cash"}
+          initialDebtType={state.liability === "card" ? "card" : ""}
           onClose={close}
         />
       )}
       {state.open && !showManual && (
         <AddAccountDialog
           kind={state.kind}
+          liability={state.liability}
           plaidDisabled={plaidConfigured !== true || atLimit || bankLink.busy}
           manualDisabled={bankLink.busy}
           limit={

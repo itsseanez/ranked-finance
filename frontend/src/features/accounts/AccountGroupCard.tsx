@@ -2,7 +2,11 @@ import { InstitutionMark } from "@/components/InstitutionMark";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router";
-import { useAddAccount, type AddAccountKind } from "@/lib/add-account";
+import {
+  useAddAccount,
+  type AddAccountKind,
+  type AddAccountPreset,
+} from "@/lib/add-account";
 import { accentButton, card, cardDashed } from "@/components/styles";
 import {
   type NetWorthAccount,
@@ -14,12 +18,15 @@ import { relativeDay } from "@/lib/relative-date";
 
 const warning = "text-warn";
 
-/** Which kind the add-account form opens on for each card. */
-const addKinds: Record<string, AddAccountKind> = {
-  cash: "cash",
-  investments: "investment",
-  credit_cards: "debt",
-  loans: "debt",
+/** Which kind the add-account form opens on for each card, and which liability it is titled for. */
+const addKinds: Record<
+  string,
+  { kind: AddAccountKind; preset?: AddAccountPreset }
+> = {
+  cash: { kind: "cash" },
+  investments: { kind: "investment" },
+  credit_cards: { kind: "debt", preset: { liability: "card" } },
+  loans: { kind: "debt", preset: { liability: "loan" } },
 };
 
 /** The small line under an account name, and whether it is a warning (never color alone: it has words). */
@@ -119,7 +126,12 @@ export function AccountGroupCard({ group, currency, onAddAsset }: Props) {
   const total = group.total ?? "0";
   const onAdd = isProperty
     ? onAddAsset
-    : () => openAddAccount(addKinds[key] ?? "cash");
+    : () => {
+        const add = addKinds[key] ?? addKinds.cash;
+        // Cash and investments pass no preset, so their call stays `open(kind)`.
+        if (add.preset) openAddAccount(add.kind, add.preset);
+        else openAddAccount(add.kind);
+      };
 
   return (
     <section

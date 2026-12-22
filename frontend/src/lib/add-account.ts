@@ -2,12 +2,18 @@ import { createContext, useContext } from "react";
 
 export type AddAccountKind = "cash" | "investment" | "debt";
 
-/** Opens the add-account pop-up, optionally titled and preset for one kind of account. */
-export const AddAccountContext = createContext<
-  ((kind?: AddAccountKind) => void) | null
->(null);
+/** Which liability the pop-up is for: titles it, and a card also presets the debt type. */
+export type AddAccountPreset = { liability?: "card" | "loan" };
 
-export function useAddAccount(): (kind?: AddAccountKind) => void {
+export type OpenAddAccount = (
+  kind?: AddAccountKind,
+  preset?: AddAccountPreset,
+) => void;
+
+/** Opens the add-account pop-up, optionally titled and preset for one kind of account. */
+export const AddAccountContext = createContext<OpenAddAccount | null>(null);
+
+export function useAddAccount(): OpenAddAccount {
   const open = useContext(AddAccountContext);
   if (!open) throw new Error("useAddAccount needs an AddAccountProvider");
   return open;

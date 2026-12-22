@@ -4,7 +4,7 @@ import { FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
 import { text } from "@/app/add-account/text";
 import { text as connectionsText } from "@/features/connections/text";
-import type { AddAccountKind } from "@/lib/add-account";
+import type { AddAccountKind, AddAccountPreset } from "@/lib/add-account";
 
 const optionClass =
   "flex w-full items-center gap-3 rounded-xl border border-line bg-card p-3 text-left hover:bg-accent-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-card";
@@ -55,6 +55,7 @@ function Option({
 /** The first step of adding an account: link a bank with Plaid, or enter it by hand. */
 export function AddAccountDialog({
   kind,
+  liability,
   plaidDisabled,
   manualDisabled,
   limit,
@@ -64,6 +65,7 @@ export function AddAccountDialog({
   onClose,
 }: {
   kind?: AddAccountKind;
+  liability?: AddAccountPreset["liability"];
   plaidDisabled: boolean;
   /** True while a Plaid link is on its way, so the manual form can't be swapped out from under it. */
   manualDisabled: boolean;
@@ -75,7 +77,7 @@ export function AddAccountDialog({
   onClose: () => void;
 }) {
   return (
-    <Modal title={text.title(kind)} onClose={onClose}>
+    <Modal title={text.title(kind, liability)} onClose={onClose}>
       <div className="flex flex-col gap-3">
         <Option
           icon={Landmark}
