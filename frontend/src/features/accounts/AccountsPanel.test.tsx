@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountsPanel } from "@/features/accounts/AccountsPanel";
 import { AddAccountContext, AddAssetContext } from "@/lib/add-account";
+import type { components } from "@/lib/api-schema";
 import type { NetWorth } from "@/lib/net-worth";
+import { netWorthQueryKey } from "@/lib/query-keys";
 
 afterEach(() => {
   localStorage.clear();
@@ -62,16 +64,26 @@ const data: NetWorth = {
   ],
 };
 
+type Sparklines = components["schemas"]["SparklinesResponse"];
+
+const noLines: Sparklines = { accounts: [], groups: [] };
+const line = ["1.00", "2.00", "3.00"];
+
 function renderPanel(
   netWorth: NetWorth = data,
   path = "/",
   open = vi.fn(),
   openAsset = vi.fn(),
+  sparklines: Sparklines | number = noLines,
 ) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => Response.json(netWorth)),
-  );
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input).includes("/sparklines"))
+      return typeof sparklines === "number"
+        ? new Response("{}", { status: sparklines })
+        : Response.json(sparklines);
+    return Response.json(netWorth);
+  });
+  vi.stubGlobal("fetch", fetchMock);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -88,7 +100,7 @@ function renderPanel(
       </AddAccountContext.Provider>
     </QueryClientProvider>
   );
-  return { open, openAsset, ...render(view), view };
+  return { open, openAsset, client, fetchMock, ...render(view), view };
 }
 
 describe("AccountsPanel", () => {
@@ -254,5 +266,79 @@ describe("AccountsPanel", () => {
     const header = await screen.findByRole("button", { name: /Cash/ });
     expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
     expect(header).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("rowShowsTheServersPercent", async () => {
+    const priced = structuredClone(data);
+    priced.groups![0].accounts![0].balance = "3100.50";
+    renderPanel(priced, "/", vi.fn(), vi.fn(), {
+      accounts: [{ accountId: "a1", points: line, percent: "-24.0" }],
+      groups: [],
+    });
+    const link = await screen.findByRole("link", {
+      name: "Checking, $3,100.50, down 24.0% in 30 days",
+    });
+    expect(within(link).getByText("-24.0%")).toBeVisible();
+  });
+
+  it("debtDownIsGain", async () => {
+    renderPanel(data, "/", vi.fn(), vi.fn(), {
+      accounts: [
+        { accountId: "a1", points: line, percent: "-33.3" },
+        { accountId: "a4", points: line, percent: "-33.3" },
+      ],
+      groups: [],
+    });
+    const card = await screen.findByRole("link", { name: /Visa.*down 33.3%/ });
+    expect(within(card).getByText("-33.3%")).toHaveClass("text-gain");
+    const cash = screen.getByRole("link", { name: /Checking.*down 33.3%/ });
+    expect(within(cash).getByText("-33.3%")).toHaveClass("text-debt");
+  });
+
+  it("newAccountShowsNoLine", async () => {
+    renderPanel(data, "/", vi.fn(), vi.fn(), {
+      accounts: [{ accountId: "a1", points: ["100.00"], percent: undefined }],
+      groups: [],
+    });
+    const link = await screen.findByRole("link", { name: /Checking/ });
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: /Checking/ })).toBe(link),
+    );
+    expect(link.querySelector("svg")).toBeNull();
+    expect(within(link).queryByText(/%/)).toBeNull();
+  });
+
+  it("groupHeaderShowsItsLine", async () => {
+    renderPanel(data, "/", vi.fn(), vi.fn(), {
+      accounts: [],
+      groups: [{ key: "credit_cards", points: line, percent: "5.0" }],
+    });
+    const header = await screen.findByRole("button", { name: /Credit cards/ });
+    expect(await within(header).findByText("5.0%")).toBeVisible();
+  });
+
+  it("sparklinesFailingLeavesBalances", async () => {
+    const { fetchMock } = renderPanel(data, "/", vi.fn(), vi.fn(), 500);
+    expect(
+      await screen.findByRole("link", { name: /Checking/ }),
+    ).toHaveTextContent("$100");
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("/sparklines"),
+        expect.anything(),
+      ),
+    );
+    expect(screen.queryByText(/%/)).toBeNull();
+  });
+
+  it("panelAndSparklinesShareTheNetWorthKey", async () => {
+    const { client, fetchMock } = renderPanel();
+    await screen.findByRole("link", { name: /Checking/ });
+    const count = () =>
+      fetchMock.mock.calls.filter(([u]) => String(u).includes("/sparklines"))
+        .length;
+    await waitFor(() => expect(count()).toBe(1));
+    await client.invalidateQueries({ queryKey: netWorthQueryKey });
+    await waitFor(() => expect(count()).toBe(2));
   });
 });

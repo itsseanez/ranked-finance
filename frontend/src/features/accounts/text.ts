@@ -173,6 +173,12 @@ export const text = {
   row: {
     enteredByHand: (when: string) => `Entered by hand · ${when}`,
     needsReconnect: "Needs reconnect",
+    /** The link's name: "Checking, $3,100.00, down 24.0% in 30 days". `change` is formatted. */
+    trend: {
+      up: (change: string) => `up ${change} in 30 days`,
+      down: (change: string) => `down ${change} in 30 days`,
+      none: "no change in 30 days",
+    },
     notInNetWorth: {
       currency: "Not in net worth until currency support",
       duplicate:

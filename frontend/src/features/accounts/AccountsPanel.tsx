@@ -4,8 +4,9 @@ import { useMatch } from "react-router";
 import { FormError } from "@/components/Field";
 import { Menu } from "@/components/Menu";
 import { SegmentedControl } from "@/components/SegmentedControl";
+import { Sparkline } from "@/components/Sparkline";
 import { accentButton } from "@/components/styles";
-import { AccountRow } from "@/features/accounts/AccountRow";
+import { AccountRow, type Trend } from "@/features/accounts/AccountRow";
 import {
   useClosedGroups,
   usePanelTab,
@@ -15,7 +16,11 @@ import { text } from "@/features/accounts/text";
 import { useAddAccount, useAddAsset } from "@/lib/add-account";
 import { messageFor } from "@/lib/errors";
 import { formatMoney } from "@/lib/money";
-import { useNetWorth, type NetWorthGroup } from "@/lib/net-worth";
+import {
+  useNetWorth,
+  useSparklines,
+  type NetWorthGroup,
+} from "@/lib/net-worth";
 import { assetGroupKeys, liabilityGroupKeys } from "@/lib/net-worth-filter";
 
 const tabOptions = (["all", "assets", "debts"] as const).map((value) => ({
@@ -37,23 +42,46 @@ function isVisible(group: NetWorthGroup): boolean {
   );
 }
 
+type Trends = { accounts: Map<string, Trend>; groups: Map<string, Trend> };
+
+/** The sparklines response as lookups by account id and group key; empty until it arrives. */
+function useTrends(): Trends {
+  const { data } = useSparklines();
+  const toTrend = (s: {
+    points?: string[];
+    percent?: string | null;
+  }): Trend => ({
+    points: s.points ?? [],
+    percent: s.percent ?? null,
+  });
+  return {
+    accounts: new Map(
+      (data?.accounts ?? []).map((a) => [a.accountId ?? "", toTrend(a)]),
+    ),
+    groups: new Map((data?.groups ?? []).map((g) => [g.key ?? "", toTrend(g)])),
+  };
+}
+
 function PanelGroup({
   group,
   currency,
   closed,
   onToggle,
   currentId,
+  trends,
 }: {
   group: NetWorthGroup;
   currency: string;
   closed: boolean;
   onToggle: () => void;
   currentId?: string;
+  trends: Trends;
 }) {
   const bodyId = useId();
   const key = group.key ?? "";
   const name = text.typeGroups[key] ?? key;
   const accounts = group.accounts ?? [];
+  const groupTrend = trends.groups.get(key);
   return (
     <div>
       <h3>
@@ -71,8 +99,17 @@ function PanelGroup({
             aria-hidden
           />
           <span className="min-w-0 flex-1 text-sm font-semibold">{name}</span>{" "}
-          <span className="text-sm font-semibold tabular-nums">
-            {formatMoney(group.total ?? "0", currency)}
+          <span className="flex flex-col items-end">
+            <span className="text-sm font-semibold tabular-nums">
+              {formatMoney(group.total ?? "0", currency)}
+            </span>
+            {groupTrend && (
+              <Sparkline
+                points={groupTrend.points}
+                percent={groupTrend.percent}
+                debt={liabilityGroupKeys.includes(key)}
+              />
+            )}
           </span>
         </button>
       </h3>
@@ -83,6 +120,7 @@ function PanelGroup({
             account={account}
             currency={account.currency ?? currency}
             current={account.id === currentId}
+            trend={trends.accounts.get(account.id ?? "")}
           />
         ))}
       </ul>
@@ -109,6 +147,7 @@ export function AccountsPanel({
   const [closed, toggle] = useClosedGroups();
   const currentId = useMatch("/accounts/:id")?.params.id;
   const netWorth = useNetWorth();
+  const trends = useTrends();
 
   // With no accounts at all, both add buttons show, whatever tab was saved.
   const isEmpty =
@@ -179,6 +218,7 @@ export function AccountsPanel({
           closed={closed.has(group.key ?? "")}
           onToggle={() => toggle(group.key ?? "")}
           currentId={currentId}
+          trends={trends}
         />
       ))
     );
