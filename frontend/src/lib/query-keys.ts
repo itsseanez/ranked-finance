@@ -17,3 +17,5 @@ export const accountTransactionsQueryKey = ["account-transactions"] as const;
 export const ranksQueryKey = ["ranks"] as const;
 /** The plan's steps and dates. Anything that changes a rank fact changes the plan too. */
 export const planQueryKey = ["plan"] as const;
+/** The Reports page: the report, its drill-down lists, and merchant search. */
+export const reportsQueryKey = ["reports"] as const;

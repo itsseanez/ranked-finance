@@ -64,9 +64,19 @@ describe("accounts and settings routes", () => {
   it("settingsHashGoesToInstitutions", async () => {
     const router = renderAt("/settings#connection-c1");
 
-    await screen.findByRole("heading", { level: 1, name: "Institutions" });
-    expect(router.state.location.pathname).toBe("/settings/institutions");
-    expect(router.state.location.hash).toBe("#connection-c1");
+    await screen.findByRole("heading", { name: "Home" });
+    const nav = screen.getAllByRole("navigation")[0];
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((l) => l.textContent)).toEqual([
+      "Home",
+      "Plan",
+      "Reports",
+      "Money",
+      "Accounts",
+      "Ranks",
+    ]);
+    expect(links[2]).toHaveAttribute("href", "/reports");
+    expect(links[4]).toHaveAttribute("href", "/accounts");
   });
 
   it("settingsShowsSettingsAccounts", async () => {

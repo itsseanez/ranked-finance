@@ -14,6 +14,7 @@ import { MoneyPage } from "@/features/money/MoneyPage";
 import { NotificationsPage } from "@/features/notifications/NotificationsPage";
 import { PlanPage } from "@/features/plan/PlanPage";
 import { RanksPage } from "@/features/ranks/RanksPage";
+import { ReportsPage } from "@/features/reports/ReportsPage";
 
 /** The old Accounts page's address: every link to it forwards to where that thing lives now. */
 export const accountsRoute: RouteObject = {
@@ -44,6 +45,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <HomePage /> },
       { path: "accounts/:id", element: <AccountDetailPage /> },
       { path: "plan", element: <PlanPage /> },
+      { path: "reports", element: <ReportsPage /> },
       { path: "money", element: <MoneyPage /> },
       { path: "ranks", element: <RanksPage /> },
       accountsRoute,
