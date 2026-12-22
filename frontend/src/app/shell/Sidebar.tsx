@@ -25,10 +25,10 @@ function saveCollapsed(value: boolean) {
 }
 
 /**
- * Desktop navigation (≥900px): 220px wide, or 72px of icons when collapsed. The column runs the
- * full height of the page, so its background and border never end partway down a long page; its
- * contents stay pinned to the window as the page scrolls. Collapsed, the labels stay in the page
- * for screen readers and show as tooltips.
+ * Desktop navigation (≥900px): 220px wide, or 72px when collapsed, where each page's icon sits
+ * above its name in small text (like Sure's sidebar), so the pages stay readable. The column runs
+ * the full height of the page, so its background and border never end partway down a long page;
+ * its contents stay pinned to the window as the page scrolls.
  */
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -38,7 +38,6 @@ export function Sidebar() {
       return !was;
     });
   };
-  const hidden = collapsed ? "sr-only" : "";
 
   return (
     <aside
@@ -78,15 +77,23 @@ export function Sidebar() {
             <Wordmark className="text-[17px]" />
           </span>
         </div>
-        <nav aria-label="Main" className="flex flex-col gap-1 px-4">
+        {/* Collapsed, each link is a 60px column (6px either side of 72px): the icon centered over
+            its name, so the icons stay lined up with the toggle above (both centered at 36px). */}
+        <nav
+          aria-label="Main"
+          className={`flex flex-col gap-1 ${collapsed ? "px-1.5" : "px-4"}`}
+        >
           {navItems.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
               end={to === "/"}
-              title={collapsed ? label : undefined}
               className={({ isActive }) =>
-                `flex h-11 items-center gap-3 rounded-[10px] px-[11px] text-[15px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                `flex rounded-[10px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  collapsed
+                    ? "h-14 flex-col items-center justify-center gap-1 text-[11px] leading-none"
+                    : "h-11 items-center gap-3 px-[11px] text-[15px]"
+                } ${
                   isActive
                     ? "bg-accent-tint font-semibold text-accent"
                     : "hover:bg-ink/5"
@@ -94,7 +101,7 @@ export function Sidebar() {
               }
             >
               <Icon className="size-[18px] shrink-0" aria-hidden />
-              <span className={hidden}>{label}</span>
+              <span>{label}</span>
             </NavLink>
           ))}
         </nav>
