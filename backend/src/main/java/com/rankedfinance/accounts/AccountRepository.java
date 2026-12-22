@@ -3,10 +3,13 @@ package com.rankedfinance.accounts;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -48,8 +51,8 @@ public class AccountRepository {
                 limit 1
             ) latest on true
             -- The two newest real rows, read newest first by index (account_id, date): the newer
-            -- one is "as of", and the count is capped at 2 because delete only needs 0, 1, or
-            -- more. Without the "order by", Postgres sequentially scanned the whole table.
+            -- one is "as of", and the count is capped at 2 (delete needed only 0, 1, or more
+            -- until Dec 22, 2026; nothing reads it now). Without the "order by", Postgres sequentially scanned the whole table.
             -- An aggregate with no "group by" always returns one row, so no rows gives null and 0.
             cross join lateral (
                 select max(r.date) as balance_as_of, count(*) as snapshot_count
@@ -735,7 +738,91 @@ public class AccountRepository {
                 .update();
     }
 
-    /** Snapshots go with it (on delete cascade). */
+    /**
+     * The months this account has transactions in, so a delete can recompute just those months'
+     * totals. One step per distinct month down the (account_id, date) index, not a read of every
+     * row.
+     */
+    public Set<YearMonth> transactionMonths(UUID userId, UUID accountId) {
+        return new HashSet<>(
+                jdbcClient
+                        .sql(
+                                """
+                                select distinct date_trunc('month', date)::date as month
+                                from transactions
+                                where account_id = :accountId and user_id = :userId
+                                """)
+                        .param("accountId", accountId)
+                        .param("userId", userId)
+                        .query((rs, i) -> YearMonth.from(rs.getDate("month").toLocalDate()))
+                        .list());
+    }
+
+    /**
+     * Remembers a deleted linked account by its provider id on its connection, so a later sync
+     * skips it. Deleting the same one twice is harmless.
+     */
+    public void tombstone(UUID userId, UUID connectionId, String providerAccountId) {
+        jdbcClient
+                .sql(
+                        """
+                        insert into deleted_provider_accounts (user_id, connection_id,
+                                                               provider_account_id)
+                        select :userId, c.id, :providerAccountId
+                        from connections c
+                        where c.id = :connectionId and c.user_id = :userId
+                        on conflict (connection_id, provider_account_id) do nothing
+                        """)
+                .param("userId", userId)
+                .param("connectionId", connectionId)
+                .param("providerAccountId", providerAccountId)
+                .update();
+    }
+
+    /** Whether the owner deleted this provider account permanently (see {@link #tombstone}). */
+    public boolean isTombstoned(UUID userId, UUID connectionId, String providerAccountId) {
+        return jdbcClient
+                .sql(
+                        """
+                        select exists (
+                          select 1 from deleted_provider_accounts
+                          where connection_id = :connectionId
+                            and provider_account_id = :providerAccountId
+                            and user_id = :userId)
+                        """)
+                .param("userId", userId)
+                .param("connectionId", connectionId)
+                .param("providerAccountId", providerAccountId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /**
+     * Locks the connection's row for the rest of the transaction with the same lock a sync of it
+     * takes ("for no key update", see the sync package's lockForSync), so a delete and a sync of
+     * that connection run one after the other. This is SQL on the shared table rather than a call
+     * into the sync package, which already depends on this one. False when it isn't the owner's.
+     */
+    public boolean lockConnection(UUID userId, UUID connectionId) {
+        return jdbcClient
+                .sql(
+                        """
+                        select id from connections
+                        where user_id = :userId and id = :connectionId
+                        for no key update
+                        """)
+                .param("userId", userId)
+                .param("connectionId", connectionId)
+                .query(UUID.class)
+                .optional()
+                .isPresent();
+    }
+
+    /**
+     * Deletes the row. Its snapshots, transactions (and their splits and transfer suggestions) and
+     * loan routes go with it (on delete cascade); a goal, a property's linked loan, a possible
+     * duplicate, or the other half of a matched transfer that pointed at it is set to null.
+     */
     public void delete(UUID userId, UUID id) {
         jdbcClient
                 .sql("delete from accounts where id = :id and user_id = :userId")

@@ -6,10 +6,10 @@ import java.util.UUID;
 
 /**
  * An account with its latest snapshot. balance and balanceAsOf are null until one exists.
- * snapshotCount is capped at 2 (0, 1, or "2 or more"), which is all delete needs to know. debtType
- * is set on debts only, emergencyFund on cash only, primaryResidence on property only,
- * monthlyContribution on investment kinds only, taxTreatment on retirement accounts only (null
- * means the default; see {@link #effectiveTaxTreatment}).
+ * snapshotCount is capped at 2 (0, 1, or "2 or more"); delete read it until Dec 22, 2026, and
+ * nothing in the app reads it now. debtType is set on debts only, emergencyFund on cash only,
+ * primaryResidence on property only, monthlyContribution on investment kinds only, taxTreatment on
+ * retirement accounts only (null means the default; see {@link #effectiveTaxTreatment}).
  */
 public record Account(
         UUID id,

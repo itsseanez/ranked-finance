@@ -9,6 +9,7 @@ import com.rankedfinance.sync.ConnectionRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -740,6 +741,66 @@ class AccountRepositoryTest {
 
         accounts.setClosedOn(owner, b, java.time.LocalDate.of(2026, 1, 1));
         assertThat(accounts.findPropertyLinkedTo(owner, loan, a)).isEmpty();
+    }
+
+    private void transaction(UUID userId, UUID accountId, LocalDate date) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                          date, amount, currency, pending, description)
+                        values (:id, :u, :a, :p, :date, -1.00, 'USD', false, 'x')
+                        """)
+                .param("id", id)
+                .param("u", userId)
+                .param("a", accountId)
+                .param("p", id.toString())
+                .param("date", date)
+                .update();
+    }
+
+    @Test
+    void transactionMonthsListsEachMonthOnce() {
+        UUID id = cashAccount();
+        UUID other = cashAccount();
+        transaction(owner, id, LocalDate.of(2026, 10, 31));
+        transaction(owner, id, LocalDate.of(2026, 11, 1));
+        transaction(owner, id, LocalDate.of(2026, 11, 30));
+        transaction(owner, other, LocalDate.of(2026, 9, 15));
+
+        assertThat(accounts.transactionMonths(owner, id))
+                .containsExactlyInAnyOrder(YearMonth.of(2026, 10), YearMonth.of(2026, 11));
+        assertThat(accounts.transactionMonths(owner, cashAccount())).isEmpty();
+        UUID stranger = UUID.randomUUID();
+        assertThat(accounts.transactionMonths(stranger, id)).isEmpty();
+    }
+
+    @Test
+    void aTombstoneIsPerConnectionAndUser() {
+        UUID connectionId =
+                connections.insert(owner, "plaid", "item-t", "ins_1", "Bank", new byte[] {1});
+        UUID otherConnection =
+                connections.insert(owner, "plaid", "item-u", "ins_1", "Bank", new byte[] {1});
+
+        assertThat(accounts.isTombstoned(owner, connectionId, "acc-1")).isFalse();
+        accounts.tombstone(owner, connectionId, "acc-1");
+        accounts.tombstone(owner, connectionId, "acc-1");
+
+        assertThat(accounts.isTombstoned(owner, connectionId, "acc-1")).isTrue();
+        assertThat(accounts.isTombstoned(owner, connectionId, "acc-2")).isFalse();
+        assertThat(accounts.isTombstoned(owner, otherConnection, "acc-1")).isFalse();
+        UUID stranger = UUID.randomUUID();
+        assertThat(accounts.isTombstoned(stranger, connectionId, "acc-1")).isFalse();
+    }
+
+    @Test
+    void lockingAConnectionFindsOnlyTheOwnersRow() {
+        UUID connectionId =
+                connections.insert(owner, "plaid", "item-l", "ins_1", "Bank", new byte[] {1});
+
+        assertThat(accounts.lockConnection(owner, connectionId)).isTrue();
+        UUID stranger = UUID.randomUUID();
+        assertThat(accounts.lockConnection(stranger, connectionId)).isFalse();
     }
 
     private UUID debtAccount(UUID userId, String name) {

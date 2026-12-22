@@ -13,6 +13,8 @@ import java.util.UUID;
  * otherwise), by the same rule as Home. debtType is set on debts only, emergencyFund is true only
  * on a cash account, and monthlyContribution is set on investment kinds only. taxTreatment is the
  * effective value ("pre_tax" or "roth") on a retirement account and null on every other kind.
+ * canDelete is always true since Dec 22, 2026 (any account can be deleted permanently); it stays so
+ * v1 clients that read it keep working.
  */
 public record AccountResponse(
         UUID id,

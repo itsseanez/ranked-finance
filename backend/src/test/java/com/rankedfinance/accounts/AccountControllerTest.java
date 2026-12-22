@@ -721,30 +721,27 @@ class AccountControllerTest {
     }
 
     @Test
-    void deleteIsRefusedOnceThereIsHistory() throws Exception {
+    void anAccountWithHistoryIsDeleted() throws Exception {
         UUID id = create("Savings", "cash", "10");
         accounts.upsertSnapshot(
                 ownerId, id, LocalDate.of(2026, 11, 1), new java.math.BigDecimal("5"));
+        mvc.perform(get("/api/v1/accounts").with(owner))
+                .andExpect(jsonPath("$[?(@.id=='%s')].canDelete", id).value(true));
         mvc.perform(delete("/api/v1/accounts/" + id).with(owner).with(csrf()))
-                .andExpect(status().isConflict());
-        UUID fresh = create("Fresh", "cash", "1");
-        mvc.perform(delete("/api/v1/accounts/" + fresh).with(owner).with(csrf()))
                 .andExpect(status().isNoContent());
+        assertThat(accounts.findById(ownerId, id)).isEmpty();
     }
 
-    // A linked account has one snapshot on its first day, but deleting it would only bring it back
-    // at the next sync without its history: it is hidden or disconnected instead.
+    // Deleting a linked account is permanent: the next sync skips it (see the tombstone).
     @Test
-    void linkedAccountCannotBeDeleted() throws Exception {
+    void aLinkedAccountIsDeleted() throws Exception {
         UUID linked = linked(AccountKind.CASH, null);
-        assertThat(snapshotCount(linked)).isEqualTo(1);
 
         mvc.perform(get("/api/v1/accounts").with(owner))
-                .andExpect(jsonPath("$[?(@.id=='%s')].canDelete", linked).value(false));
+                .andExpect(jsonPath("$[?(@.id=='%s')].canDelete", linked).value(true));
         mvc.perform(delete("/api/v1/accounts/" + linked).with(owner).with(csrf()))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("conflict"));
-        assertThat(accounts.findById(ownerId, linked)).isPresent();
+                .andExpect(status().isNoContent());
+        assertThat(accounts.findById(ownerId, linked)).isEmpty();
     }
 
     @Test
