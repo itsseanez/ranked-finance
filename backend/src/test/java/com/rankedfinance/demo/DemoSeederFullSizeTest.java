@@ -497,8 +497,8 @@ class DemoSeederFullSizeTest {
                         500,
                         () -> reportService.report(owner, allYears, none),
                         explain(
-                                builtSql(REPORTS + "ReportTotals", "monthlyTotalsSql", none),
-                                monthlyParams(owner, allYears)),
+                                builtSql(REPORTS + "ReportTotals", "transactionsSql", none),
+                                reportParams(owner, allYears, none)),
                         explain(
                                 builtSql(REPORTS + "ReportTotals", "merchantsSql", none),
                                 reportParams(owner, allYears, none, "limit", 10))));
@@ -546,6 +546,15 @@ class DemoSeederFullSizeTest {
                                         51,
                                         "drillCategory",
                                         "food.groceries"))));
+        TransactionPage secondPage =
+                reportTransactions.page(
+                        owner,
+                        allYears,
+                        none,
+                        groceries,
+                        reportTransactions.page(owner, allYears, none, groceries, null, 50).next(),
+                        50);
+        var cursorRow = secondPage.items().getLast();
         timings.add(
                 time(
                         "Drill-down third page, groceries, 10 years",
@@ -557,9 +566,28 @@ class DemoSeederFullSizeTest {
                             TransactionPage second =
                                     reportTransactions.page(
                                             owner, allYears, none, groceries, first.next(), 50);
-                            return second.next();
+                            return reportTransactions.page(
+                                    owner, allYears, none, groceries, second.next(), 50);
                         },
-                        List.of()));
+                        explain(
+                                builtSql(
+                                        REPORTS + "ReportTransactionsRepository",
+                                        "pageSql",
+                                        none,
+                                        groceries,
+                                        false),
+                                reportParams(
+                                        owner,
+                                        allYears,
+                                        none,
+                                        "limit",
+                                        51,
+                                        "drillCategory",
+                                        "food.groceries",
+                                        "beforeDate",
+                                        Date.valueOf(cursorRow.date()),
+                                        "beforeId",
+                                        cursorRow.id()))));
         timings.add(
                 time(
                         "Merchant search q=STAR",
