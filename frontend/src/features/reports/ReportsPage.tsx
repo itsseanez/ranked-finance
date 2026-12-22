@@ -225,10 +225,7 @@ export function ReportsPage() {
         current={current}
         today={data?.today}
         onOpen={openReport}
-        onSaved={(id) => {
-          opened.reset();
-          showReport(id, params, spendingViewOf(current.sections));
-        }}
+        onSaved={openReport}
       />
 
       {reportId !== null && opened.detail.isError && (

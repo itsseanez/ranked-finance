@@ -50,8 +50,11 @@ export function SavedReportsHeader({
   today?: string;
   /** Show a report from the menu (null is your layout). */
   onOpen: (report: SavedDetail | null) => void;
-  /** A new report was saved from what the page shows; it is now the open one. */
-  onSaved: (id: string) => void;
+  /**
+   * A new report was saved from what the page shows; it opens as stored, so a period saved as
+   * relative opens to the current one.
+   */
+  onSaved: (report: SavedDetail) => void;
 }) {
   const t = text.saved;
   const client = useQueryClient();
@@ -216,20 +219,18 @@ export function SavedReportsHeader({
           pending={create.isPending}
           error={create.error}
           onClose={() => setDialog(null)}
-          onSave={(newName, relative) =>
+          onSave={(newName, relative) => {
+            const setup = toSetup(current, { today, relative });
             create.mutate(
-              {
-                name: newName,
-                setup: toSetup(current, { today, relative }),
-              },
+              { name: newName, setup },
               {
                 onSuccess: (summary) => {
                   setDialog(null);
-                  if (summary.id) onSaved(summary.id);
+                  if (summary.id) onSaved({ ...summary, setup });
                 },
               },
-            )
-          }
+            );
+          }}
         />
       )}
       {dialog === "rename" && openId && name !== null && (

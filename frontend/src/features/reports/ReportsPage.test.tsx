@@ -546,6 +546,31 @@ describe("ReportsPage saved reports", () => {
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   });
 
+  it("savingAPastPeriodAsRelativeOpensItAsSaved", async () => {
+    const { calls, search } = renderAt("/reports?period=month&at=2026-11");
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(
+      within(dialog).getByRole("checkbox", { name: "Keep the current period" }),
+    );
+    expect(
+      within(dialog).getByText("Opens to the current month"),
+    ).toBeInTheDocument();
+    await userEvent.type(
+      within(dialog).getByRole("textbox", { name: "Name" }),
+      "This month{Enter}",
+    );
+
+    await vi.waitFor(() => expect(search().get("report")).toBe("r1"));
+    expect(calls("POST")[0].body.setup.period).toEqual(relativeMonth);
+    // It opens to the current month, as stored, so nothing is unsaved.
+    expect(search().get("at")).toBeNull();
+    expect(await screen.findByText("This month")).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
   it("openingASavedReportAppliesEverything", async () => {
     const { search, fetch, puts } = renderAt("/reports", {
       saved: {
