@@ -4,7 +4,7 @@ Status: approved Nov 18, 2026
 
 ## Intent
 
-A personal finance app built as a ranked game for money: you climb from Iron to Legend (financial independence) by following your own plan. Net worth comes first on Home, the plan is built from your real accounts, and an AI that knows your plan and rank answers questions on every page.
+A personal finance app built as a ranked game for money: you climb from Iron to Legend (financial independence) by following your own plan. Ranked Finance combines Sure's everyday money app with Keeping Up's "where do you stand", with ranks and the plan on top (Dec 22, 2026). Net worth comes first on Home, the plan is built from your real accounts, and an AI that knows your plan and rank answers questions on every page.
 
 **Why:** People ask AI chatbots the same money questions over and over: what to do next with a dollar, how much is enough, when they'll hit a goal, keep or switch. Each time they re-enter balances and re-explain their plan, and nothing keeps a record of their net worth over time. An app that already holds the numbers and the plan answers those questions with less friction than a chat that starts cold.
 
@@ -263,7 +263,7 @@ V1 is a desktop web app with seven pages (Home, Plan, Ranks, Accounts, Account d
 
 ### Screens
 
-1. **Home:** top to bottom: **net worth** first (one large number, the change this week, and a rank badge, "Silver · 82% to Gold"), with a clean line chart you drag across to see the amount and date on the line, start and end dates underneath, and 30D / YTD / 1Y / All (YTD added Dec 11, 2026: daily points from January 1 in your time zone). Then the full-width **Road to Legend** band (rank track, what the next rank needs, and what comes after). Then **This month** (v2 budget summary).
+1. **Home:** top to bottom: **net worth** first (one large number, the change this week, and a rank badge, "Silver · 82% to Gold"), with a clean line chart you drag across to see the amount and date on the line, start and end dates underneath, and 30D / YTD / 1Y / All (YTD added Dec 11, 2026: daily points from January 1 in your time zone). Under the chart sits the account-type filter (All, Cash, Investments, Credit cards, Loans, Property & other), which narrows the chart to that group; it is the same card the Accounts page used to carry, and the type is kept in the URL (`?type=`), moved to Home on Dec 22, 2026. Then the full-width **Road to Legend** band (rank track, what the next rank needs, and what comes after). Then **This month** (v2 budget summary).
 2. **Plan:** your route up the ladder. Rank steps are generated from your accounts, grouped under their rank, locked in ladder order, and tagged with what they unlock. Personal goals have a dashed border and a drag handle and can sit between rank steps. A notes box for the AI, and suggested-change cards you accept or dismiss.
 3. **Ranks:** two tabs. **Ladder** shows all nine ranks (Reached, In progress, Next, Locked), how ranks work, and your rank history. **How you compare** is the peer comparison (v2 data).
 4. **Account detail:** balance, status, last update, the goal or rule it funds, a search box, and transactions grouped by month with money in and out; recurring charges are tagged.
