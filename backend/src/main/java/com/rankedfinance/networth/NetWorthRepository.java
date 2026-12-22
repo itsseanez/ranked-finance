@@ -1,5 +1,6 @@
 package com.rankedfinance.networth;
 
+import com.rankedfinance.accounts.AccountKind;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -53,6 +54,36 @@ public class NetWorthRepository {
             order by s.date
             """
                     .formatted(GROUP_SQL);
+
+    // Same counting rules as HISTORY, one row per day and account kind. The month-end filter keeps
+    // each month's last day that has data, plus the range's end.
+    private static final String BY_TYPE =
+            """
+            with ends as (
+                select max(date) as date
+                from balance_snapshots
+                where :monthEnds
+                  and user_id = :userId
+                  and date >= cast(:from as date)
+                  and date <= cast(:to as date)
+                group by date_trunc('month', date)
+            )
+            select s.date, a.kind,
+                   sum(case when a.kind = 'debt' then -s.balance else s.balance end) as value
+            from balance_snapshots s
+            join counted_accounts a on a.id = s.account_id
+            where s.user_id = :userId
+              and a.user_id = :userId
+              and a.currency = :currency
+              and (a.closed_on is null or s.date < a.closed_on)
+              and s.date >= cast(:from as date)
+              and s.date <= cast(:to as date)
+              and (not :monthEnds
+                   or s.date = cast(:to as date)
+                   or s.date in (select date from ends))
+            group by s.date, a.kind
+            order by s.date, a.kind
+            """;
 
     // Raw (unsigned) balances: the service decides which accounts count today and applies the debt
     // sign, so both sides of "this week" use the same set.
@@ -142,56 +173,40 @@ public class NetWorthRepository {
                 .list();
     }
 
-    /**
-     * Each of the user's accounts' snapshots from {@code from} through {@code to}, plus its last
-     * snapshot before {@code from} (the value carried into the first day). Raw balances, own
-     * currency.
-     */
-    public Map<UUID, NavigableMap<LocalDate, BigDecimal>> accountSnapshots(
-            UUID userId, LocalDate from, LocalDate to) {
-        Map<UUID, NavigableMap<LocalDate, BigDecimal>> result = new HashMap<>();
-        jdbcClient
-                .sql(ACCOUNT_SNAPSHOTS)
-                .param("userId", userId)
-                .param("from", from)
-                .param("to", to)
-                .query(
-                        (rs, i) -> {
-                            result.computeIfAbsent(
-                                            rs.getObject("account_id", UUID.class),
-                                            id -> new TreeMap<>())
-                                    .put(
-                                            rs.getDate("date").toLocalDate(),
-                                            rs.getBigDecimal("balance"));
-                            return null;
-                        })
-                .list();
-        return result;
-    }
+    /** One day's value for one Home group (cash, investments, liabilities, property). */
+    public record TypeDay(LocalDate date, String group, BigDecimal value) {}
 
     /**
-     * Per group key, per day from {@code from} through {@code to}: the sum of the raw balances
-     * (debts positive) of the accounts history counts. A day with no rows is absent.
+     * Net worth per Home group from {@code from} through {@code to}, debts negative. With {@code
+     * monthEnds}, only each month's last day with data and {@code to} are returned.
      */
-    public Map<String, NavigableMap<LocalDate, BigDecimal>> groupDays(
-            UUID userId, String currency, LocalDate from, LocalDate to) {
-        Map<String, NavigableMap<LocalDate, BigDecimal>> result = new HashMap<>();
+    public List<TypeDay> byTypeBetween(
+            UUID userId, String currency, LocalDate from, LocalDate to, boolean monthEnds) {
+        record Row(LocalDate date, AccountKind kind, BigDecimal value) {}
+        Map<LocalDate, Map<String, BigDecimal>> byDay = new java.util.TreeMap<>();
         jdbcClient
-                .sql(GROUP_DAYS)
+                .sql(BY_TYPE)
                 .param("userId", userId)
                 .param("currency", currency)
                 .param("from", from)
                 .param("to", to)
+                .param("monthEnds", monthEnds)
                 .query(
-                        (rs, i) -> {
-                            result.computeIfAbsent(rs.getString("group_key"), k -> new TreeMap<>())
-                                    .put(
-                                            rs.getDate("date").toLocalDate(),
-                                            rs.getBigDecimal("value"));
-                            return null;
-                        })
-                .list();
-        return result;
+                        (rs, i) ->
+                                new Row(
+                                        rs.getDate("date").toLocalDate(),
+                                        AccountKind.valueOf(
+                                                rs.getString("kind")
+                                                        .toUpperCase(java.util.Locale.ROOT)),
+                                        rs.getBigDecimal("value")))
+                .list()
+                .forEach(
+                        r ->
+                                byDay.computeIfAbsent(r.date(), d -> new java.util.TreeMap<>())
+                                        .merge(r.kind().group(), r.value(), BigDecimal::add));
+        List<TypeDay> out = new java.util.ArrayList<>();
+        byDay.forEach((date, groups) -> groups.forEach((g, v) -> out.add(new TypeDay(date, g, v))));
+        return out;
     }
 
     /** Each account's balance on one day (raw, debts positive), for the accounts with a row. */

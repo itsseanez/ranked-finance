@@ -579,4 +579,76 @@ class NetWorthRepositoryTest {
             jdbc.sql("delete from accounts where id = :id").param("id", id).update();
         }
     }
+
+    private static java.util.Map<String, BigDecimal> on(
+            List<NetWorthRepository.TypeDay> rows, LocalDate date) {
+        java.util.Map<String, BigDecimal> out = new java.util.HashMap<>();
+        rows.stream()
+                .filter(r -> r.date().equals(date))
+                .forEach(r -> out.put(r.group(), r.value()));
+        return out;
+    }
+
+    @Test
+    void byTypeMatchesHomesGroups() {
+        for (AccountKind kind : AccountKind.values()) {
+            UUID id = account(kind.name(), kind, "USD");
+            snap(id, dec(6), "100.00");
+        }
+
+        List<NetWorthRepository.TypeDay> rows =
+                repository.byTypeBetween(owner, "USD", dec(1), dec(6), false);
+
+        NetWorthResponse home = service.netWorth(owner);
+        java.util.Map<String, BigDecimal> last = on(rows, dec(6));
+        assertThat(last).hasSize(4);
+        for (NetWorthGroup g : home.groups()) {
+            assertThat(last.get(g.key())).isEqualByComparingTo(g.total());
+        }
+        assertThat(last.get("liabilities")).isEqualByComparingTo("-100.00");
+        assertThat(last.get("investments")).isEqualByComparingTo("400.00");
+    }
+
+    @Test
+    void monthEndsKeepsLastDayOfEachMonthAndTheEnd() {
+        UUID a = cash("A");
+        for (LocalDate d :
+                List.of(
+                        LocalDate.of(2026, 9, 29),
+                        LocalDate.of(2026, 9, 30),
+                        LocalDate.of(2026, 10, 15),
+                        LocalDate.of(2026, 10, 30),
+                        LocalDate.of(2026, 11, 30),
+                        LocalDate.of(2026, 12, 2),
+                        LocalDate.of(2026, 12, 5))) {
+            snap(a, d, "100.00");
+        }
+
+        List<NetWorthRepository.TypeDay> rows =
+                repository.byTypeBetween(owner, "USD", LocalDate.of(2026, 9, 1), dec(5), true);
+
+        assertThat(rows)
+                .extracting(NetWorthRepository.TypeDay::date)
+                .containsExactly(
+                        LocalDate.of(2026, 9, 30),
+                        LocalDate.of(2026, 10, 30),
+                        LocalDate.of(2026, 11, 30),
+                        dec(5));
+    }
+
+    @Test
+    void closedAccountDropsAfterItsCloseDate() {
+        UUID id = cash("Old");
+        for (int d = 1; d <= 5; d++) {
+            snap(id, dec(d), "100.00");
+        }
+        accounts.setClosedOn(owner, id, dec(4));
+
+        List<NetWorthRepository.TypeDay> rows =
+                repository.byTypeBetween(owner, "USD", dec(1), dec(6), false);
+
+        assertThat(rows)
+                .extracting(NetWorthRepository.TypeDay::date)
+                .containsExactly(dec(1), dec(2), dec(3));
+    }
 }
