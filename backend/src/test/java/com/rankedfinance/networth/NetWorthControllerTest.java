@@ -65,6 +65,6 @@ class NetWorthControllerTest {
         mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value("0.00"))
-                .andExpect(jsonPath("$.groups.length()").value(4));
+                .andExpect(jsonPath("$.groups.length()").value(5));
     }
 }

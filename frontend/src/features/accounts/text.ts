@@ -133,7 +133,8 @@ export const text = {
     groups: {
       cash: "Cash",
       investments: "Investments",
-      liabilities: "Liabilities",
+      credit_cards: "Credit cards",
+      loans: "Loans",
       property: "Property & other",
     } as Record<string, string>,
     countedIn: (group: string, total: string) =>
@@ -190,7 +191,8 @@ export const text = {
   typeGroups: {
     cash: "Cash",
     investments: "Investments",
-    liabilities: "Liabilities",
+    credit_cards: "Credit cards",
+    loans: "Loans",
     property: "Property & other",
   } as Record<string, string>,
   typeCard: {
@@ -216,7 +218,8 @@ export const text = {
     add: {
       cash: "Add a cash account",
       investments: "Add an investment",
-      liabilities: "Add a liability",
+      credit_cards: "Add a credit card",
+      loans: "Add a loan",
       property: "Add an asset",
     } as Record<string, string>,
     loadFailed: "Your accounts couldn't be loaded.",

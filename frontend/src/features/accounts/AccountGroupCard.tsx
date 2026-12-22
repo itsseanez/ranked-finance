@@ -17,7 +17,8 @@ const warning = "text-warn";
 const addKinds: Record<string, AddAccountKind> = {
   cash: "cash",
   investments: "investment",
-  liabilities: "debt",
+  credit_cards: "debt",
+  loans: "debt",
 };
 
 /** The small line under an account name, and whether it is a warning (never color alone: it has words). */

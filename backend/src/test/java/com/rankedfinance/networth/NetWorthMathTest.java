@@ -18,13 +18,19 @@ class NetWorthMathTest {
         assertThat(NetWorthMath.signed("cash", new BigDecimal("5.00"))).isEqualByComparingTo("5");
         assertThat(NetWorthMath.signed("property", new BigDecimal("5.00")))
                 .isEqualByComparingTo("5");
-        assertThat(NetWorthMath.group("cash")).isEqualTo("cash");
-        assertThat(NetWorthMath.group("property")).isEqualTo("property");
-        assertThat(NetWorthMath.group("other_asset")).isEqualTo("property");
-        assertThat(NetWorthMath.group("hsa")).isEqualTo("investments");
-        assertThat(NetWorthMath.group("crypto")).isEqualTo("investments");
-        assertThat(NetWorthMath.group("investment")).isEqualTo("investments");
-        assertThat(NetWorthMath.group("retirement")).isEqualTo("investments");
-        assertThat(NetWorthMath.group("debt")).isEqualTo("liabilities");
+        assertThat(NetWorthMath.group("cash", null)).isEqualTo("cash");
+        assertThat(NetWorthMath.group("property", null)).isEqualTo("property");
+        assertThat(NetWorthMath.group("other_asset", null)).isEqualTo("property");
+        assertThat(NetWorthMath.group("hsa", null)).isEqualTo("investments");
+        assertThat(NetWorthMath.group("crypto", null)).isEqualTo("investments");
+        assertThat(NetWorthMath.group("investment", null)).isEqualTo("investments");
+        assertThat(NetWorthMath.group("retirement", null)).isEqualTo("investments");
+    }
+
+    @Test
+    void debtsSplitByType() {
+        assertThat(NetWorthMath.group("debt", "card")).isEqualTo("credit_cards");
+        assertThat(NetWorthMath.group("debt", "mortgage")).isEqualTo("loans");
+        assertThat(NetWorthMath.group("debt", null)).isEqualTo("loans");
     }
 }

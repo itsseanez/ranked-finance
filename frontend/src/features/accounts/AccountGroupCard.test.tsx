@@ -24,12 +24,20 @@ describe("AccountGroupCard", () => {
   it("cardLinkOpensThePopUpOnItsKind", async () => {
     const user = userEvent.setup();
 
-    const debtOpen = renderCard("liabilities");
-    await user.click(screen.getByRole("button", { name: "Add a liability" }));
-    expect(debtOpen).toHaveBeenCalledWith("debt");
+    const cardOpen = renderCard("credit_cards");
+    await user.click(screen.getByRole("button", { name: "Add a credit card" }));
+    expect(cardOpen).toHaveBeenCalledWith("debt");
     expect(
-      screen.queryByRole("link", { name: "Add a liability" }),
+      screen.queryByRole("link", { name: "Add a credit card" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("loansCardOpensOnDebt", async () => {
+    const user = userEvent.setup();
+
+    const loanOpen = renderCard("loans");
+    await user.click(screen.getByRole("button", { name: "Add a loan" }));
+    expect(loanOpen).toHaveBeenCalledWith("debt");
   });
 
   it("cashCardOpensOnCash", async () => {

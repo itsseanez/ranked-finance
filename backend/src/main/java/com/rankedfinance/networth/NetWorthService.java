@@ -1,6 +1,7 @@
 package com.rankedfinance.networth;
 
 import com.rankedfinance.accounts.Account;
+import com.rankedfinance.accounts.AccountGroups;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NetWorthCounting;
@@ -21,8 +22,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class NetWorthService {
 
-    private static final List<String> GROUP_KEYS =
-            List.of("cash", "investments", "liabilities", "property");
+    private static final List<String> GROUP_KEYS = AccountGroups.KEYS;
     private static final LocalDate EARLIEST = LocalDate.of(1900, 1, 1);
 
     private final AccountRepository accounts;
@@ -99,7 +99,12 @@ public class NetWorthService {
                 continue;
             }
             String kind = kind(a);
-            String group = NetWorthMath.group(kind);
+            String group =
+                    NetWorthMath.group(
+                            kind,
+                            a.debtType() == null
+                                    ? null
+                                    : a.debtType().name().toLowerCase(Locale.ROOT));
             boolean counted = counted(a, home, today);
             if (counted && a.balance() != null) {
                 totals.merge(group, NetWorthMath.signed(kind, a.balance()), BigDecimal::add);

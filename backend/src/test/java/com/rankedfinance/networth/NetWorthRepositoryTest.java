@@ -115,6 +115,9 @@ class NetWorthRepositoryTest {
         jdbc.sql("update accounts set hidden = true where id = :id").param("id", savings).update();
         UUID card = account("Card", AccountKind.DEBT, "USD");
         snap(card, dec(6), "300.00");
+        jdbc.sql("update accounts set debt_type = 'card' where id = :id")
+                .param("id", card)
+                .update();
         UUID duplicate = cash("Linked checking");
         snap(duplicate, dec(6), "2000.00");
         jdbc.sql("update accounts set possible_duplicate_of = :of where id = :id")
@@ -130,9 +133,10 @@ class NetWorthRepositoryTest {
         assertThat(r.currency()).isEqualTo("USD");
         assertThat(r.groups())
                 .extracting(NetWorthGroup::key)
-                .containsExactly("cash", "investments", "liabilities", "property");
+                .containsExactly("cash", "investments", "credit_cards", "loans", "property");
         assertThat(group(r, "cash").total()).isEqualTo("2500.00");
-        assertThat(group(r, "liabilities").total()).isEqualTo("-300.00");
+        assertThat(group(r, "credit_cards").total()).isEqualTo("-300.00");
+        assertThat(group(r, "loans").total()).isEqualTo("0.00");
         assertThat(group(r, "investments").total()).isEqualTo("0.00");
         NetWorthGroup cash = group(r, "cash");
         assertThat(cash.accounts())
@@ -165,7 +169,37 @@ class NetWorthRepositoryTest {
                             assertThat(a.notCountedReason()).isNull();
                             assertThat(a.balance()).isEqualTo("2000.00");
                         });
-        assertThat(group(r, "liabilities").accounts().get(0).balance()).isEqualTo("300.00");
+        assertThat(group(r, "credit_cards").accounts().get(0).balance()).isEqualTo("300.00");
+    }
+
+    @Test
+    void aCardAndAMortgageSitInSeparateGroupsAndTheTotalIsUnchanged() {
+        UUID checking = cash("Checking");
+        snap(checking, dec(2), "1000.00");
+        UUID card = account("Card", AccountKind.DEBT, "USD");
+        snap(card, dec(2), "300.00");
+        jdbc.sql("update accounts set debt_type = 'card' where id = :id")
+                .param("id", card)
+                .update();
+        UUID mortgage = account("Mortgage", AccountKind.DEBT, "USD");
+        snap(mortgage, dec(2), "5000.00");
+        jdbc.sql("update accounts set debt_type = 'mortgage' where id = :id")
+                .param("id", mortgage)
+                .update();
+        UUID untyped = account("Untyped debt", AccountKind.DEBT, "USD");
+        snap(untyped, dec(2), "100.00");
+
+        NetWorthResponse r = service.netWorth(owner);
+
+        assertThat(group(r, "credit_cards").total()).isEqualTo("-300.00");
+        assertThat(group(r, "credit_cards").accounts())
+                .extracting(NetWorthAccount::name)
+                .containsExactly("Card");
+        assertThat(group(r, "loans").total()).isEqualTo("-5100.00");
+        assertThat(group(r, "loans").accounts())
+                .extracting(NetWorthAccount::name)
+                .containsExactlyInAnyOrder("Mortgage", "Untyped debt");
+        assertThat(r.total()).isEqualTo("-4400.00");
     }
 
     private String equityOfHome() {
