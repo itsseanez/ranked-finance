@@ -18,7 +18,7 @@ This reverses design.md's Dec 5, 2026 decision "No shared accounts… no joint-a
 - **People join by invitation** and sign in with their own passkey. Roles are admin, member, and guest (see Roles).
 - **Each account has an owner** (the person who linked or added it) and is **shared** or **private**. Shared accounts count toward the household's totals, rank, and plan. A private account is seen only by its owner and counts toward nothing in the household.
 - **Money moving between a private and a shared account is a transfer,** never spending or income. Other people see it labeled "Moved to a private account" (or "From a private account"), with no account name or balance.
-- **When someone leaves or is removed,** the shared accounts they linked stay with the household (an admin becomes the owner) and their private accounts are deleted from the install.
+- **When someone leaves or is removed,** the shared accounts they linked stay with the household (an admin becomes the owner) and their private accounts are deleted from the install (superseded Dec 23, 2026: they move to a household of the person's own; see below).
 - **Household scoping is enforced twice:** in application code and by Postgres row-level security, so a forgotten `WHERE household_id = ?` returns nothing instead of another household's rows.
 - **The existing install becomes a household** with no data loss: today's owner becomes its first admin.
 - **Each account belongs to exactly one household** (maintainer, Dec 22, 2026). You pick the household when you link or add it, and its owner can move it to another household they're a member (or admin) of. An account never counts in two households at once.
@@ -121,7 +121,7 @@ This reverses design.md's Dec 5, 2026 decision "No shared accounts… no joint-a
 
 - A person can leave; an admin can remove anyone except the last admin.
 - **Shared accounts they own stay**, and the removing admin (or, when someone leaves, the longest-standing admin) becomes the owner. Their connections stay with the household too.
-- **Their private accounts in that household are deleted** with the permanent account delete that already exists (transactions, snapshots, provider items removed; Plaid item removed for a private-only connection), unless they first move them to another household they belong to; someone leaving is offered that move. The person is told before confirming.
+- **Superseded Dec 23, 2026:** their private accounts now move to a new household of their own (or to another household of theirs they choose), never deleted; demotion to guest moves them the same way. See design.md, Households. *Original:* Their private accounts in that household are deleted with the permanent account delete that already exists (transactions, snapshots, provider items removed; Plaid item removed for a private-only connection), unless they first move them to another household they belong to; someone leaving is offered that move. The person is told before confirming.
 - Their access to that household ends on their next request (their sessions move to another of their households, or to "Create a household"). In that household they show as "Former member" in the "linked by" history; their login and other households are untouched.
 - Household net worth history and rank history do not change on removal.
 

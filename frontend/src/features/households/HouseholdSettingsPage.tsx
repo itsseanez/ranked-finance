@@ -210,9 +210,59 @@ function RemoveDialog({
   );
 }
 
+/**
+ * Making someone a guest moves their private accounts to a new household of their own (the server
+ * does it only when they have any), so it asks first.
+ */
+function GuestDialog({
+  person,
+  onClose,
+}: {
+  person: Person;
+  onClose: () => void;
+}) {
+  const changeRole = useChangeRole();
+  const name = person.displayName ?? "";
+  return (
+    <Modal title={t.guestTitle(name)} onClose={onClose}>
+      <div className="flex flex-col gap-4">
+        <p className="text-[15px]">{t.guestBody(name)}</p>
+        {changeRole.isError && (
+          <FormError message={detailedMessageFor(changeRole.error)} />
+        )}
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            className={`${primaryButton} w-full`}
+            data-autofocus
+            disabled={changeRole.isPending}
+            onClick={() =>
+              person.id &&
+              changeRole.mutate(
+                { id: person.id, role: "guest" },
+                { onSuccess: onClose },
+              )
+            }
+          >
+            {t.guestConfirm}
+          </button>
+          <button
+            type="button"
+            className={`${secondaryButton} w-full`}
+            onClick={onClose}
+          >
+            {t.cancel}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function PersonRow({ person, isAdmin }: { person: Person; isAdmin: boolean }) {
   const changeRole = useChangeRole();
   const [removing, setRemoving] = useState(false);
+  const [makingGuest, setMakingGuest] = useState(false);
   const name = person.displayName ?? "";
   const role = person.role ?? "member";
   // Your own role and membership change through Leave, so the last-admin rule reads clearly.
@@ -232,10 +282,14 @@ function PersonRow({ person, isAdmin }: { person: Person; isAdmin: boolean }) {
             className={`${inputClass} h-9 w-auto`}
             value={role}
             disabled={changeRole.isPending}
-            onChange={(e) =>
-              person.id &&
-              changeRole.mutate({ id: person.id, role: e.target.value as Role })
-            }
+            onChange={(e) => {
+              const next = e.target.value as Role;
+              if (next === "guest") {
+                setMakingGuest(true);
+              } else if (person.id) {
+                changeRole.mutate({ id: person.id, role: next });
+              }
+            }}
           >
             {roles.map((r) => (
               <option key={r} value={r}>
@@ -264,6 +318,9 @@ function PersonRow({ person, isAdmin }: { person: Person; isAdmin: boolean }) {
       )}
       {removing && (
         <RemoveDialog person={person} onClose={() => setRemoving(false)} />
+      )}
+      {makingGuest && (
+        <GuestDialog person={person} onClose={() => setMakingGuest(false)} />
       )}
     </li>
   );

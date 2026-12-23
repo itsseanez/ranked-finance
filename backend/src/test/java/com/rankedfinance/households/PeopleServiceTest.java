@@ -365,49 +365,209 @@ class PeopleServiceTest {
         assertThat(users.currentHouseholdId(pat)).contains(patsOwn);
     }
 
+    // --- Private accounts go with their owner (Dec 23, 2026) ---
+
     @Test
-    void removalDeletesPrivateAccounts() throws Exception {
+    void leavingMovesPrivateAccountsToANewOwnHousehold() throws Exception {
+        jdbc.sql("update households set home_currency = 'CAD' where id = :h")
+                .param("h", household)
+                .update();
         UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
-        UUID hidden = cash(household, pat, "Stash", Visibility.PRIVATE);
-        transaction(household, hidden, LocalDate.of(2026, 10, 5), "-20.00");
-        // A bank with only Pat's private accounts on it: its Plaid item goes too.
+        UUID stash = cash(household, pat, "Stash", Visibility.PRIVATE);
+        transaction(household, stash, LocalDate.of(2026, 10, 5), "-20.00");
+        // A bank with only Pat's private accounts on it: it stays linked, by Pat.
         UUID privateBank = connection(pat, "access-sandbox-private", Visibility.PRIVATE);
         UUID privateChecking = linked(privateBank, pat, Visibility.PRIVATE, "Pat Private");
-        // A bank with a shared account and a private one: the bank stays; the private one goes.
+        String privateProviderId = account(household, privateChecking).providerAccountId();
+        // A bank with a shared account and a private one: the bank and the shared one stay with
+        // the household; the private one goes with Pat.
         UUID mixedBank = connection(pat, "access-sandbox-mixed", Visibility.SHARED);
         UUID mixedShared = linked(mixedBank, pat, Visibility.SHARED, "Mixed Shared");
         UUID mixedPrivate = linked(mixedBank, pat, Visibility.PRIVATE, "Mixed Private");
         String mixedPrivateProviderId = account(household, mixedPrivate).providerAccountId();
 
-        remove(asAnn, pat).andExpect(status().isNoContent());
+        leave(asPat, "{}").andExpect(status().isNoContent());
 
-        assertThat(account(household, hidden)).isNull();
-        assertThat(rowsOf(household, "transactions", hidden)).isZero();
-        assertThat(rowsOf(household, "balance_snapshots", hidden)).isZero();
-        assertThat(account(household, privateChecking)).isNull();
-        assertThat(account(household, mixedPrivate)).isNull();
-        assertThat(fake.disconnected).containsExactly("access-sandbox-private");
-        assertThat(connections.findById(household, privateBank).orElseThrow().status())
-                .isEqualTo("removed");
-        assertThat(connections.findById(household, mixedBank).orElseThrow().status())
-                .isEqualTo("active");
-        assertThat(accounts.isTombstoned(household, mixedBank, mixedPrivateProviderId)).isTrue();
+        UUID own = newHouseholdOf(pat);
+        var created = households.find(own).orElseThrow();
+        assertThat(created.name()).isEqualTo("Pat's household");
+        assertThat(created.homeCurrency()).isEqualTo("CAD");
+        assertThat(created.timeZone()).hasToString("America/Los_Angeles");
+        assertThat(memberships.role(own, pat)).contains(Role.ADMIN);
+        assertThat(memberships.members(own)).hasSize(1);
+        assertThat(users.currentHouseholdId(pat)).contains(own);
+        assertThat(memberships.role(household, pat)).isEmpty();
+
+        for (UUID id : List.of(stash, privateChecking, mixedPrivate)) {
+            assertThat(account(household, id)).isNull();
+            Account moved = account(own, id);
+            assertThat(moved.ownerUserId()).isEqualTo(pat);
+            assertThat(moved.visibility()).isEqualTo(Visibility.PRIVATE);
+        }
+        assertThat(rowsOf(own, "transactions", stash)).isEqualTo(1);
+        assertThat(rowsOf(own, "balance_snapshots", stash)).isEqualTo(2);
         assertThat(account(household, joint).ownerUserId()).isEqualTo(ann);
         assertThat(account(household, mixedShared).ownerUserId()).isEqualTo(ann);
+
+        // Nothing is removed at Plaid or remembered as deleted; the banks stay where they were
+        // linked, the private-only one still Pat's, so it brings no new accounts here.
+        assertThat(fake.disconnected).isEmpty();
+        assertThat(connections.findById(household, privateBank).orElseThrow().status())
+                .isEqualTo("active");
+        assertThat(connections.findById(household, privateBank).orElseThrow().linkedByUserId())
+                .isEqualTo(pat);
+        assertThat(connections.findById(household, mixedBank).orElseThrow().linkedByUserId())
+                .isEqualTo(ann);
+        assertThat(accounts.isTombstoned(household, mixedBank, mixedPrivateProviderId)).isFalse();
+
+        // The moved accounts keep syncing through their banks.
+        fake.accounts = List.of(providerAccount(privateProviderId, "Pat Private", "130.00"));
+        assertThat(syncer.sync(household, privateBank)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(account(own, privateChecking).balance()).isEqualByComparingTo("130.00");
+        fake.accounts = List.of(providerAccount(mixedPrivateProviderId, "Mixed Private", "140.00"));
+        assertThat(syncer.sync(household, mixedBank)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(account(own, mixedPrivate).balance()).isEqualByComparingTo("140.00");
     }
 
     @Test
-    void removalChangesNothingWhenPlaidIsDown() throws Exception {
+    void removalMovesPrivateAccountsToTheirOwnHousehold() throws Exception {
+        UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
+        UUID stash = cash(household, pat, "Stash", Visibility.PRIVATE);
+        transaction(household, stash, LocalDate.of(2026, 10, 5), "-20.00");
         UUID privateBank = connection(pat, "access-sandbox-private", Visibility.PRIVATE);
         UUID privateChecking = linked(privateBank, pat, Visibility.PRIVATE, "Pat Private");
+        // Plaid being down doesn't matter: nothing is removed there.
         fake.disconnectFailure =
                 new com.rankedfinance.sync.ProviderException(
                         com.rankedfinance.sync.ProviderException.Kind.UNAVAILABLE);
 
-        remove(asAnn, pat).andExpect(status().isServiceUnavailable());
+        remove(asAnn, pat).andExpect(status().isNoContent());
+
+        UUID own = newHouseholdOf(pat);
+        assertThat(households.find(own).orElseThrow().name()).isEqualTo("Pat's household");
+        assertThat(memberships.role(own, pat)).contains(Role.ADMIN);
+        assertThat(memberships.role(household, pat)).isEmpty();
+        assertThat(memberships.role(patsOwn, pat)).contains(Role.ADMIN);
+        // Pat was working in the household they were removed from: they land in the new one.
+        assertThat(users.currentHouseholdId(pat)).contains(own);
+        assertThat(account(household, stash)).isNull();
+        assertThat(account(own, stash).ownerUserId()).isEqualTo(pat);
+        assertThat(rowsOf(own, "transactions", stash)).isEqualTo(1);
+        assertThat(account(own, privateChecking).ownerUserId()).isEqualTo(pat);
+        assertThat(account(household, joint).ownerUserId()).isEqualTo(ann);
+        assertThat(fake.disconnected).isEmpty();
+        assertThat(connections.findById(household, privateBank).orElseThrow().linkedByUserId())
+                .isEqualTo(pat);
+    }
+
+    @Test
+    void demotionToGuestMovesPrivateAccounts() throws Exception {
+        UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
+        UUID stash = cash(household, pat, "Stash", Visibility.PRIVATE);
+        transaction(household, stash, LocalDate.of(2026, 10, 5), "-20.00");
+        String history = netWorthHistory();
+
+        setRole(asAnn, pat, "guest").andExpect(status().isNoContent());
+
+        assertThat(memberships.role(household, pat)).contains(Role.GUEST);
+        UUID own = newHouseholdOf(pat);
+        assertThat(households.find(own).orElseThrow().name()).isEqualTo("Pat's household");
+        assertThat(memberships.role(own, pat)).contains(Role.ADMIN);
+        assertThat(account(household, stash)).isNull();
+        Account moved = account(own, stash);
+        assertThat(moved.ownerUserId()).isEqualTo(pat);
+        assertThat(moved.visibility()).isEqualTo(Visibility.PRIVATE);
+        assertThat(rowsOf(own, "transactions", stash)).isEqualTo(1);
+        // Shared accounts stay where they are; Pat stays in the household, as a guest, working
+        // in it as before.
+        assertThat(account(household, joint).ownerUserId()).isEqualTo(pat);
+        assertThat(users.currentHouseholdId(pat)).contains(household);
+        assertThat(netWorthHistory()).isEqualTo(history);
+
+        // Already a guest, and back to member: no more households.
+        setRole(asAnn, pat, "guest").andExpect(status().isNoContent());
+        setRole(asAnn, pat, "member").andExpect(status().isNoContent());
+        assertThat(memberships.householdsOf(pat)).hasSize(3);
+    }
+
+    @Test
+    void noPrivateAccountsNoNewHousehold() throws Exception {
+        UUID sam = TestOwner.addMember(jdbc, household, "sam@example.com", "Sam");
+        cash(household, sam, "Sam's", Visibility.SHARED);
+        setRole(asAnn, sam, "guest").andExpect(status().isNoContent());
+        assertThat(memberships.householdsOf(sam)).hasSize(1);
+        remove(asAnn, sam).andExpect(status().isNoContent());
+        assertThat(memberships.householdsOf(sam)).isEmpty();
+
+        cash(household, pat, "Joint", Visibility.SHARED);
+        leave(asPat, "{}").andExpect(status().isNoContent());
+        assertThat(memberships.householdsOf(pat))
+                .extracting(MembershipRepository.Membership::householdId)
+                .containsExactly(patsOwn);
+        assertThat(users.currentHouseholdId(pat)).contains(patsOwn);
+    }
+
+    @Test
+    void movePrivateToStillWins() throws Exception {
+        UUID stash = cash(household, pat, "Stash", Visibility.PRIVATE);
+
+        leave(asPat, "{\"movePrivateTo\":\"" + patsOwn + "\"}").andExpect(status().isNoContent());
+
+        assertThat(memberships.householdsOf(pat))
+                .extracting(MembershipRepository.Membership::householdId)
+                .containsExactly(patsOwn);
+        assertThat(account(patsOwn, stash).ownerUserId()).isEqualTo(pat);
+        assertThat(users.currentHouseholdId(pat)).contains(patsOwn);
+    }
+
+    // A guest made so before Dec 23, 2026 kept their private accounts; leaving still takes them.
+    @Test
+    void guestWithPrivateAccountsCanStillLeave() throws Exception {
+        UUID stash = cash(household, pat, "Stash", Visibility.PRIVATE);
+        memberships.setRole(household, pat, Role.GUEST);
+
+        leave(TestOwner.asGuest(pat, PAT_EMAIL), "{}").andExpect(status().isNoContent());
+
+        UUID own = newHouseholdOf(pat);
+        assertThat(account(own, stash).ownerUserId()).isEqualTo(pat);
+        assertThat(memberships.role(household, pat)).isEmpty();
+    }
+
+    // A refused move fails the whole change, with the move's 409, and changes nothing.
+    @Test
+    void refusedMoveChangesNothing() throws Exception {
+        UUID stash = cash(household, pat, "Stash", Visibility.PRIVATE);
+        TestHousehold.run(
+                household,
+                () ->
+                        jdbc.sql("update accounts set emergency_fund = true where id = :id")
+                                .param("id", stash)
+                                .update());
+
+        leave(asPat, "{}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("account_in_use"));
+        remove(asAnn, pat)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("account_in_use"));
+        setRole(asAnn, pat, "guest")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("account_in_use"));
 
         assertThat(memberships.role(household, pat)).contains(Role.MEMBER);
-        assertThat(account(household, privateChecking)).isNotNull();
+        assertThat(memberships.householdsOf(pat)).hasSize(2);
+        assertThat(account(household, stash)).isNotNull();
+    }
+
+    /** The one household the person belongs to other than the two from setUp. */
+    private UUID newHouseholdOf(UUID person) {
+        List<UUID> others =
+                memberships.householdsOf(person).stream()
+                        .map(MembershipRepository.Membership::householdId)
+                        .filter(h -> !h.equals(household) && !h.equals(patsOwn))
+                        .toList();
+        assertThat(others).hasSize(1);
+        return others.getFirst();
     }
 
     @Test

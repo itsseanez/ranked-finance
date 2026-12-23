@@ -147,9 +147,10 @@ class HouseholdController {
     }
 
     /**
-     * Leaves the current household, optionally moving your private accounts to another of your
-     * households first. The session moves there (or to your oldest other household, or none).
-     * Anyone may leave, a guest included, except the last admin.
+     * Leaves the current household. Your private accounts move to another of your households
+     * ({@code movePrivateTo}), or else to a new household of your own. The session moves there (or,
+     * with no private accounts, to your oldest other household, or none). Anyone may leave, a guest
+     * included, except the last admin.
      */
     @PostMapping("/household/leave")
     @ResponseStatus(HttpStatus.NO_CONTENT)

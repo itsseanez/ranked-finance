@@ -75,6 +75,24 @@ public class AccountMove {
      */
     @Transactional
     public AccountResponse move(UUID householdId, UUID viewerId, UUID id, UUID toHouseholdId) {
+        return move(householdId, viewerId, id, toHouseholdId, false);
+    }
+
+    /**
+     * Moves a person's own private account out of a household they are leaving, being removed from,
+     * or being made a guest in (PeopleService), as {@link #move} does, with the same locks,
+     * recomputes, and refusals, except that being a guest in the household it leaves is allowed: a
+     * guest made so before Dec 23, 2026 kept their private accounts, and must still be able to
+     * leave with them. A guest in the target is still refused.
+     */
+    @Transactional
+    public AccountResponse moveWithOwner(
+            UUID householdId, UUID ownerId, UUID id, UUID toHouseholdId) {
+        return move(householdId, ownerId, id, toHouseholdId, true);
+    }
+
+    private AccountResponse move(
+            UUID householdId, UUID viewerId, UUID id, UUID toHouseholdId, boolean ownerLeaving) {
         Account account = ownAccount(householdId, viewerId, id);
         if (toHouseholdId.equals(householdId)) {
             throw ApiException.invalidField(
@@ -88,7 +106,7 @@ public class AccountMove {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND, "Household not found."));
         Role from = memberships.role(householdId, viewerId).orElse(Role.GUEST);
-        if (to == Role.GUEST || from == Role.GUEST) {
+        if (to == Role.GUEST || (from == Role.GUEST && !ownerLeaving)) {
             throw new ApiException(
                     ErrorCode.FORBIDDEN, "A guest can't move accounts between households.");
         }

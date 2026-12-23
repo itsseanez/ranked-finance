@@ -3,7 +3,6 @@ package com.rankedfinance.households;
 import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountMove;
 import com.rankedfinance.accounts.AccountRepository;
-import com.rankedfinance.accounts.AccountService;
 import com.rankedfinance.common.HouseholdSwitch;
 import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.errors.ApiException;
@@ -37,11 +36,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * last_admin otherwise).
  *
  * <p>When a person leaves or is removed, their shared accounts, and the banks they linked that have
- * a shared account here, stay with the household under an admin; their private accounts there are
- * deleted permanently (a bank with only those on it is removed at Plaid too) or, when leaving,
- * moved to another of their households. A bank whose accounts all moved with them stays theirs, and
- * brings no new accounts into the household (ConnectionSyncer). The household's net worth history
- * and rank history don't change.
+ * a shared account here, stay with the household under an admin. Nobody loses their own private
+ * accounts (Dec 23, 2026): on leaving, removal, or being made a guest, their private accounts there
+ * move to a new household of their own (or, when leaving, to another of their households they
+ * choose), as an account move does. A bank whose accounts all moved with them stays theirs, keeps
+ * syncing them, and brings no new accounts into the household (ConnectionSyncer). The household's
+ * net worth history and rank history don't change.
  *
  * <p>Membership changes take the household's write lock first, so two admins changing roles at once
  * run one after the other and can't both step down.
@@ -55,13 +55,13 @@ class PeopleService {
     private final MembershipRepository memberships;
     private final UserRepository users;
     private final AccountRepository accounts;
-    private final AccountService accountService;
     private final AccountMove accountMove;
     private final ConnectionRepository connections;
     private final ConnectionService connectionService;
     private final HouseholdDataRepository householdData;
     private final HouseholdWriteLock writeLock;
     private final HouseholdSwitch householdSwitch;
+    private final HouseholdService householdService;
     private final TransactionTemplate transaction;
 
     PeopleService(
@@ -69,25 +69,25 @@ class PeopleService {
             MembershipRepository memberships,
             UserRepository users,
             AccountRepository accounts,
-            AccountService accountService,
             AccountMove accountMove,
             ConnectionRepository connections,
             ConnectionService connectionService,
             HouseholdDataRepository householdData,
             HouseholdWriteLock writeLock,
             HouseholdSwitch householdSwitch,
+            HouseholdService householdService,
             PlatformTransactionManager transactionManager) {
         this.households = households;
         this.memberships = memberships;
         this.users = users;
         this.accounts = accounts;
-        this.accountService = accountService;
         this.accountMove = accountMove;
         this.connections = connections;
         this.connectionService = connectionService;
         this.householdData = householdData;
         this.writeLock = writeLock;
         this.householdSwitch = householdSwitch;
+        this.householdService = householdService;
         // TransactionTemplate runs a block in one transaction, for methods that also make provider
         // calls, which must stay outside any transaction (ConnectionService.disconnect).
         this.transaction = new TransactionTemplate(transactionManager);
@@ -135,12 +135,19 @@ class PeopleService {
         return details(current);
     }
 
-    /** Admin only. Someone not in the household: 404. Demoting the last admin: 409 last_admin. */
+    /**
+     * Admin only. Someone not in the household: 404. Demoting the last admin: 409 last_admin. Made
+     * a guest, the person keeps their private accounts: they move to a new household of their own,
+     * while the person stays here as a guest.
+     */
     void changeRole(CurrentUser current, UUID personId, Role role) {
         requireAdmin(current);
         UUID household = current.householdId();
         transaction.executeWithoutResult(
                 tx -> {
+                    if (role == Role.GUEST) {
+                        lockPrivateConnections(household, personId);
+                    }
                     writeLock.lock(household);
                     // Again under the lock: the caller may have been demoted meanwhile.
                     requireStillAdmin(household, current.id());
@@ -150,6 +157,10 @@ class PeopleService {
                             && memberships.adminCount(household) == 1) {
                         throw lastAdmin("Make someone else an admin first.");
                     }
+                    if (role == Role.GUEST && now != Role.GUEST) {
+                        // Before the role changes: a guest can't move accounts.
+                        movePrivateAccounts(household, personId, null);
+                    }
                     memberships.setRole(household, personId, role);
                 });
     }
@@ -157,7 +168,8 @@ class PeopleService {
     /**
      * Removes someone else from the household (removing yourself is leaving: {@link #leave}). Their
      * shared accounts (and the banks holding one) go to the admin removing them; their private
-     * accounts here are deleted. Their access ends on their next request (CurrentHouseholdFilter).
+     * accounts here move to a new household of their own, which becomes their current one if this
+     * was. Their access ends on their next request (CurrentHouseholdFilter).
      */
     void remove(CurrentUser current, UUID personId) {
         requireAdmin(current);
@@ -169,9 +181,10 @@ class PeopleService {
 
     /**
      * The person leaves their current household. The admin who joined first takes their shared
-     * accounts and banks. Their private accounts there are deleted, or moved to {@code
-     * movePrivateTo}, another household of theirs. The last admin can't leave (409 last_admin):
-     * they make someone else admin first, or, alone, delete the household.
+     * accounts and banks. Their private accounts there move to {@code movePrivateTo}, another
+     * household of theirs, or else to a new household of their own (only when they have any). A
+     * refused move (409 account_in_use) fails the whole leave. The last admin can't leave (409
+     * last_admin): they make someone else admin first, or, alone, delete the household.
      *
      * @return the household the person moves on to (also their last-used one now), if any
      */
@@ -189,14 +202,16 @@ class PeopleService {
         }
         refuseLastAdmin(household, person);
         UUID heir = firstAdminOtherThan(household, person);
-        endMembership(household, person, heir, movePrivateTo);
+        Optional<UUID> own = endMembership(household, person, heir, movePrivateTo);
         UUID next =
                 movePrivateTo != null
                         ? movePrivateTo
-                        : memberships.householdsOf(person).stream()
-                                .map(MembershipRepository.Membership::householdId)
-                                .findFirst()
-                                .orElse(null);
+                        : own.orElseGet(
+                                () ->
+                                        memberships.householdsOf(person).stream()
+                                                .map(MembershipRepository.Membership::householdId)
+                                                .findFirst()
+                                                .orElse(null));
         users.setCurrentHousehold(person, next);
         return Optional.ofNullable(next);
     }
@@ -296,27 +311,18 @@ class PeopleService {
     }
 
     /**
-     * Ends a person's membership: their banks with only their private accounts on them are removed
-     * at the provider first (when the accounts aren't moving), then, in one transaction, their
-     * private accounts are moved or deleted, their shared accounts (and the banks they linked that
-     * still have one here) go to {@code heir}, and their membership row is deleted.
+     * Ends a person's membership in one transaction: their private accounts move (see {@link
+     * #movePrivateAccounts}), their shared accounts (and the banks they linked that still have one
+     * here) go to {@code heir}, and their membership row is deleted. No provider calls: every bank
+     * stays linked where it was.
+     *
+     * @return the household of their own created for their private accounts, if one was
      */
-    private void endMembership(UUID household, UUID person, UUID heir, UUID movePrivateTo) {
-        if (movePrivateTo == null) {
-            for (Connection c : privateOnlyBanks(household, person)) {
-                connectionService.disconnect(
-                        household, person, false, c.id(), DisconnectAccounts.DELETE);
-            }
-        }
-        transaction.executeWithoutResult(
+    private Optional<UUID> endMembership(
+            UUID household, UUID person, UUID heir, UUID movePrivateTo) {
+        return transaction.execute(
                 tx -> {
-                    List<Account> privateAccounts = privateAccounts(household, person);
-                    // The order a sync locks in: the accounts' connections (each in its own
-                    // household), then the households, in id order.
-                    privateAccounts.stream()
-                            .filter(a -> a.connectionId() != null)
-                            .sorted(Comparator.comparing(a -> a.connectionId().toString()))
-                            .forEach(this::lockConnection);
+                    lockPrivateConnections(household, person);
                     List<UUID> locked = new ArrayList<>(List.of(household));
                     if (movePrivateTo != null) {
                         locked.add(movePrivateTo);
@@ -328,19 +334,60 @@ class PeopleService {
                     // The heir (the removing admin, or on leave the first admin) must still be
                     // an admin: the remover may have been demoted, the first admin may have left.
                     requireStillAdmin(household, heir);
-                    for (Account account : privateAccounts(household, person)) {
-                        if (movePrivateTo != null) {
-                            accountMove.move(household, person, account.id(), movePrivateTo);
-                        } else {
-                            accountService.delete(household, person, account.id());
-                        }
-                    }
+                    Optional<UUID> own = movePrivateAccounts(household, person, movePrivateTo);
                     accounts.reassignShared(household, person, heir);
                     // Only banks with a shared account left here; the rest stay the person's
                     // (ConnectionSyncer brings in no new accounts for a linker who left).
                     connections.reassignLinkerOfShared(household, person, heir);
                     memberships.remove(household, person);
+                    // Removed while working here: they land in their new household.
+                    own.ifPresent(
+                            h -> {
+                                Optional<UUID> working = users.currentHouseholdId(person);
+                                if (working.isEmpty() || working.get().equals(household)) {
+                                    users.setCurrentHousehold(person, h);
+                                }
+                            });
+                    return own;
                 });
+    }
+
+    /**
+     * Moves the person's own private accounts out of the household, as an account move does (same
+     * locks, recomputes, and refusals; rank history untouched): to {@code movePrivateTo}, or, when
+     * that is null, to a new household of their own, named as first-run setup names one, with this
+     * household's home currency and time zone and the person as its admin. Nothing to move: no
+     * household is created. A refused move throws, so the caller's transaction undoes everything.
+     * Call it under the household's write lock, while the person is still a member here.
+     *
+     * @return the household created, if one was
+     */
+    private Optional<UUID> movePrivateAccounts(UUID household, UUID person, UUID movePrivateTo) {
+        List<Account> own = privateAccounts(household, person);
+        if (own.isEmpty()) {
+            return Optional.empty();
+        }
+        UUID target = movePrivateTo;
+        if (target == null) {
+            Household from =
+                    households
+                            .find(household)
+                            .orElseThrow(
+                                    () ->
+                                            new ApiException(
+                                                    ErrorCode.NOT_FOUND, "Household not found."));
+            String displayName = users.findById(person).orElseThrow().displayName();
+            target =
+                    householdService.createWithAdmin(
+                            person,
+                            HouseholdService.defaultName(displayName),
+                            from.homeCurrency(),
+                            from.timeZone());
+        }
+        for (Account account : own) {
+            accountMove.moveWithOwner(household, person, account.id(), target);
+        }
+        return movePrivateTo == null ? Optional.of(target) : Optional.empty();
     }
 
     /** The person's own private accounts in the household. */
@@ -351,27 +398,14 @@ class PeopleService {
     }
 
     /**
-     * The live banks the person linked here whose every account is one of their private accounts in
-     * this household: deleting those accounts leaves the bank with nothing, so it is removed at the
-     * provider too. A bank with a shared account, or an account moved to another household, stays
-     * with the household.
+     * Locks the connection rows of the person's linked private accounts, in the order a sync locks
+     * in: before any household's write lock, each in its connection's own household, by id.
      */
-    private List<Connection> privateOnlyBanks(UUID household, UUID person) {
-        List<Connection> banks = new ArrayList<>();
-        for (Connection c : connections.findAll(household)) {
-            if (REMOVED.equals(c.status()) || !person.equals(c.linkedByUserId())) {
-                continue;
-            }
-            if (!accounts.connectionAccountHouseholds(c.id()).equals(List.of(household))) {
-                continue;
-            }
-            List<Account> on = accounts.findOnConnectionForJob(household, c.id());
-            if (!on.isEmpty()
-                    && on.stream().allMatch(a -> a.isPrivate() && person.equals(a.ownerUserId()))) {
-                banks.add(c);
-            }
-        }
-        return banks;
+    private void lockPrivateConnections(UUID household, UUID person) {
+        privateAccounts(household, person).stream()
+                .filter(a -> a.connectionId() != null)
+                .sorted(Comparator.comparing(a -> a.connectionId().toString()))
+                .forEach(this::lockConnection);
     }
 
     /** Locks a linked account's connection row as a sync does, in the connection's household. */

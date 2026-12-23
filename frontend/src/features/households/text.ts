@@ -98,8 +98,12 @@ export const text = {
     removeLabel: (name: string) => `Remove ${name}`,
     removeTitle: (name: string) => `Remove ${name}?`,
     removeBody: (name: string) =>
-      `${name} loses access to this household. Shared accounts they own stay, and you become their owner. Their private accounts here are deleted.`,
+      `${name} loses access to this household. Shared accounts they own stay, and you become their owner. Their private accounts move to a new household of their own.`,
     removeConfirm: "Remove",
+    guestTitle: (name: string) => `Make ${name} a guest?`,
+    guestBody: (name: string) =>
+      `${name} will see this household's money read-only. Their private accounts move to a new household of their own.`,
+    guestConfirm: "Make guest",
     invitesHeading: "Pending invites",
     noInvites: "No pending invites.",
     inviteFor: (name: string | undefined, role: string) =>
@@ -129,10 +133,9 @@ export const text = {
     button: "Leave household",
     title: (name: string) => `Leave ${name}?`,
     body: "You lose access to this household. Shared accounts you own stay with it.",
-    privateNote:
-      "Your private accounts here are deleted, unless you move them to another of your households.",
+    privateNote: "Your private accounts move to a new household of your own.",
     moveLabel: "Your private accounts",
-    deleteThem: "Delete them",
+    newHousehold: "Move them to a new household of your own",
     moveTo: (name: string) => `Move them to ${name}`,
     confirm: "Leave household",
     cancel: "Cancel",

@@ -11,7 +11,8 @@ const t = text.leave;
 
 /**
  * Leave the current household. Shared accounts you own stay with it; your private accounts here
- * are deleted unless you move them to another household where you're a member or admin.
+ * move to a new household of your own (the server makes one only when you have any), or to another
+ * household where you're a member or admin.
  */
 export function LeaveDialog({
   householdName,
@@ -41,7 +42,9 @@ export function LeaveDialog({
         <p className="text-[15px]">{t.body}</p>
         {ownsPrivate && (
           <>
-            <p className="text-[15px]">{t.privateNote}</p>
+            {targets.length === 0 && (
+              <p className="text-[15px]">{t.privateNote}</p>
+            )}
             {targets.length > 0 && (
               <Field label={t.moveLabel}>
                 {(props) => (
@@ -51,7 +54,7 @@ export function LeaveDialog({
                     value={moveTo}
                     onChange={(e) => setMoveTo(e.target.value)}
                   >
-                    <option value="">{t.deleteThem}</option>
+                    <option value="">{t.newHousehold}</option>
                     {targets.map((h) => (
                       <option key={h.id} value={h.id}>
                         {t.moveTo(h.name ?? "")}

@@ -33,10 +33,27 @@ class HouseholdService {
      */
     @Transactional
     public UUID create(UUID creatorId, String name, String homeCurrency, ZoneId timeZone) {
-        UUID id = households.create(name, homeCurrency);
-        households.setTimeZone(id, timeZone.getId());
-        memberships.add(id, creatorId, Role.ADMIN);
+        UUID id = createWithAdmin(creatorId, name, homeCurrency, timeZone);
         users.setCurrentHousehold(creatorId, id);
         return id;
+    }
+
+    /**
+     * Creates a household with {@code adminId} as its admin, in the caller's transaction, without
+     * making it anyone's last-used household. A null time zone stays unset, as a new install's
+     * household is until the first admin's browser sends one.
+     */
+    UUID createWithAdmin(UUID adminId, String name, String homeCurrency, ZoneId timeZone) {
+        UUID id = households.create(name, homeCurrency);
+        if (timeZone != null) {
+            households.setTimeZone(id, timeZone.getId());
+        }
+        memberships.add(id, adminId, Role.ADMIN);
+        return id;
+    }
+
+    /** The default name of a person's own household: "Sam's household". */
+    static String defaultName(String displayName) {
+        return displayName + "'s household";
     }
 }
