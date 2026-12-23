@@ -45,6 +45,13 @@ public class UserRepository {
      */
     @Transactional
     public Optional<User> findOrCreateOwner(String email, String displayName) {
+        // The database no longer allows only one user (households can have several), so this
+        // method keeps the rule: setup creates a user only on an empty install. The advisory lock
+        // (a named lock Postgres releases at commit) makes two setups at once take turns.
+        jdbcClient.sql("select pg_advisory_xact_lock(34001)").query().singleValue();
+        if (count() > 0) {
+            return findByEmail(email);
+        }
         jdbcClient
                 .sql(
                         """
@@ -95,10 +102,19 @@ public class UserRepository {
      */
     static final ZoneId UNSET_TIME_ZONE = ZoneId.of("America/New_York");
 
-    /** The user's time zone, which decides what "today" is for them. */
+    /**
+     * The time zone of the user's current household, which decides what "today" is for them. Until
+     * Task 16 drops the old column, a user with no household yet falls back to their own zone.
+     */
     public ZoneId timeZone(UUID userId) {
         return jdbcClient
-                .sql("select time_zone from users where id = :id")
+                .sql(
+                        """
+                        select coalesce(h.time_zone, u.time_zone)
+                        from users u
+                        left join households h on h.id = u.current_household_id
+                        where u.id = :id
+                        """)
                 .param("id", userId)
                 .query(String.class)
                 .optional()
@@ -106,11 +122,41 @@ public class UserRepository {
                 .orElse(UNSET_TIME_ZONE);
     }
 
-    /** Sets the user's time zone. The caller has already checked it's a valid zone id. */
+    /**
+     * Sets the time zone of the user's current household (and, until Task 16, their own column, so
+     * code that still reads it agrees). The caller has already checked it's a valid zone id.
+     */
+    @Transactional
     public void updateTimeZone(UUID userId, String timeZone) {
+        jdbcClient
+                .sql(
+                        """
+                        update households set time_zone = :timeZone
+                        where id = (select current_household_id from users where id = :id)
+                        """)
+                .param("timeZone", timeZone)
+                .param("id", userId)
+                .update();
         jdbcClient
                 .sql("update users set time_zone = :timeZone where id = :id")
                 .param("timeZone", timeZone)
+                .param("id", userId)
+                .update();
+    }
+
+    /** The household the user is currently working in; empty before setup creates one. */
+    public Optional<UUID> currentHouseholdId(UUID userId) {
+        return jdbcClient
+                .sql("select current_household_id from users where id = :id")
+                .param("id", userId)
+                .query(UUID.class)
+                .optional();
+    }
+
+    public void setCurrentHousehold(UUID userId, UUID householdId) {
+        jdbcClient
+                .sql("update users set current_household_id = :household where id = :id")
+                .param("household", householdId)
                 .param("id", userId)
                 .update();
     }
@@ -132,9 +178,16 @@ public class UserRepository {
                 .update();
     }
 
+    /** The home currency of the user's current household (their own column until Task 16). */
     public String homeCurrency(UUID userId) {
         return jdbcClient
-                .sql("select home_currency from users where id = :id")
+                .sql(
+                        """
+                        select coalesce(h.home_currency, u.home_currency)
+                        from users u
+                        left join households h on h.id = u.current_household_id
+                        where u.id = :id
+                        """)
                 .param("id", userId)
                 .query(String.class)
                 .single();

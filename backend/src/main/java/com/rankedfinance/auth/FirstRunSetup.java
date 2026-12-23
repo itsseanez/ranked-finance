@@ -1,8 +1,13 @@
 package com.rankedfinance.auth;
 
+import com.rankedfinance.households.HouseholdRepository;
+import com.rankedfinance.user.MembershipRepository;
+import com.rankedfinance.user.Role;
+import com.rankedfinance.user.User;
 import com.rankedfinance.user.UserRepository;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -41,10 +46,19 @@ public class FirstRunSetup {
     private final SetupCode setupCode;
     private final Passkeys passkeys;
     private final UserRepository users;
+    private final HouseholdRepository households;
+    private final MembershipRepository memberships;
     private final OwnerProperties owner;
 
     FirstRunSetup(
-            SetupCode setupCode, Passkeys passkeys, UserRepository users, OwnerProperties owner) {
+            SetupCode setupCode,
+            Passkeys passkeys,
+            UserRepository users,
+            HouseholdRepository households,
+            MembershipRepository memberships,
+            OwnerProperties owner) {
+        this.households = households;
+        this.memberships = memberships;
         this.setupCode = setupCode;
         this.passkeys = passkeys;
         this.users = users;
@@ -64,8 +78,29 @@ public class FirstRunSetup {
             return new WrongCode();
         }
         return users.findOrCreateOwner(owner.email(), owner.displayName())
-                .<Outcome>map(user -> new Opened(user.email()))
+                .<Outcome>map(
+                        user -> {
+                            ensureHousehold(user);
+                            return new Opened(user.email());
+                        })
                 .orElseGet(OwnerMismatch::new);
+    }
+
+    /**
+     * Gives the owner a household with them as admin, once. A retried setup finds the household and
+     * does nothing. The household starts with the owner's currency and time zone.
+     */
+    private void ensureHousehold(User user) {
+        if (users.currentHouseholdId(user.id()).isPresent()) {
+            return;
+        }
+        UUID household =
+                households.create(user.displayName() + "'s household", user.homeCurrency());
+        memberships.add(household, user.id(), Role.ADMIN);
+        users.setCurrentHousehold(user.id(), household);
+        if (user.timeZone() != null) {
+            households.setTimeZone(household, user.timeZone());
+        }
     }
 
     /**

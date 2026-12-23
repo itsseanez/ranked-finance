@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.households.HouseholdRepository;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 // v1 has exactly one user per install: the owner. A second owner would let a stranger in.
@@ -78,23 +78,35 @@ class UserRepositoryTest {
         assertThat(users.timeZone(owner.id())).isEqualTo(java.time.ZoneId.of("America/Vancouver"));
     }
 
-    // The Java check above can lose a race (two registrations at once both see zero users),
-    // so the database itself must refuse a second row, even when the check is bypassed.
+    // The database no longer allows only one user (households can have several), so the
+    // owner-only rule lives in the repository.
     @Test
-    void databaseRejectsASecondUserRow() {
-        insertUserRow("owner@example.com");
+    void findOrCreateOwnerNeverAddsASecondUserEvenWithTheIndexGone() {
+        users.findOrCreateOwner("owner@example.com", "Owner");
 
-        assertThatThrownBy(() -> insertUserRow("second@example.com"))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(users.findOrCreateOwner("second@example.com", "Second")).isEmpty();
+        assertThat(users.count()).isEqualTo(1);
     }
 
-    private void insertUserRow(String email) {
-        jdbcClient
-                .sql("insert into users (id, email, display_name) values (:id, :email, :name)")
-                .param("id", UUID.randomUUID())
-                .param("email", email)
-                .param("name", "Owner")
-                .update();
+    // The time zone and home currency live on the household the user is currently in.
+    @Test
+    void timeZoneIsReadAndWrittenOnTheCurrentHousehold() {
+        UUID owner = users.createOwner("owner@example.com", "Owner").id();
+        UUID household = new HouseholdRepository(jdbcClient).create("H", "CAD");
+        users.setCurrentHousehold(owner, household);
+
+        users.updateTimeZone(owner, "America/Vancouver");
+
+        assertThat(users.timeZone(owner)).isEqualTo(java.time.ZoneId.of("America/Vancouver"));
+        assertThat(users.homeCurrency(owner)).isEqualTo("CAD");
+        assertThat(users.currentHouseholdId(owner)).contains(household);
+        String stored =
+                jdbcClient
+                        .sql("select time_zone from households where id = :id")
+                        .param("id", household)
+                        .query(String.class)
+                        .single();
+        assertThat(stored).isEqualTo("America/Vancouver");
     }
 
     @Test
