@@ -50,11 +50,13 @@ function renderPage(
     if (init?.method === "DELETE") return new Response(null, { status: 204 });
     if (init?.method === "PATCH") return Response.json({});
     return Response.json(
-      url === "/api/v1/net-worth"
-        ? (overrides.netWorth ?? netWorth)
-        : url === "/api/v1/accounts"
-          ? (overrides.accounts ?? accounts)
-          : [],
+      url === "/api/v1/me"
+        ? { id: "u1", role: "member" }
+        : url === "/api/v1/net-worth"
+          ? (overrides.netWorth ?? netWorth)
+          : url === "/api/v1/accounts"
+            ? (overrides.accounts ?? accounts)
+            : [],
     );
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -173,7 +175,9 @@ describe("SettingsAccountsPage", () => {
     renderPage();
     const cash = await screen.findByRole("region", { name: "Cash" });
     await user.click(
-      within(cash).getByRole("button", { name: "More actions for Checking" }),
+      await within(cash).findByRole("button", {
+        name: "More actions for Checking",
+      }),
     );
     expect(
       screen.getAllByRole("menuitem").map((item) => item.textContent),
@@ -190,7 +194,7 @@ describe("SettingsAccountsPage", () => {
       within(hidden).getByRole("button", { name: /Hidden and closed/ }),
     );
     await user.click(
-      within(hidden).getByRole("button", {
+      await within(hidden).findByRole("button", {
         name: "More actions for Closed card",
       }),
     );
@@ -204,7 +208,9 @@ describe("SettingsAccountsPage", () => {
     const { calls, router } = renderPage();
     const cash = await screen.findByRole("region", { name: "Cash" });
     await user.click(
-      within(cash).getByRole("button", { name: "More actions for Checking" }),
+      await within(cash).findByRole("button", {
+        name: "More actions for Checking",
+      }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Rename" }));
     const dialog = await screen.findByRole("dialog");
@@ -227,7 +233,9 @@ describe("SettingsAccountsPage", () => {
     const { calls } = renderPage();
     const cash = await screen.findByRole("region", { name: "Cash" });
     await user.click(
-      within(cash).getByRole("button", { name: "More actions for Checking" }),
+      await within(cash).findByRole("button", {
+        name: "More actions for Checking",
+      }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Hide" }));
 
@@ -248,7 +256,7 @@ describe("SettingsAccountsPage", () => {
       within(hidden).getByRole("button", { name: /Hidden and closed/ }),
     );
     await user.click(
-      within(hidden).getByRole("button", {
+      await within(hidden).findByRole("button", {
         name: "More actions for Old savings",
       }),
     );
@@ -266,7 +274,9 @@ describe("SettingsAccountsPage", () => {
     const { calls, router } = renderPage();
     const loans = await screen.findByRole("region", { name: "Loans" });
     await user.click(
-      within(loans).getByRole("button", { name: "More actions for Car loan" }),
+      await within(loans).findByRole("button", {
+        name: "More actions for Car loan",
+      }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog");

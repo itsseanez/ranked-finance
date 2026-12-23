@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { Field, FormError } from "@/components/Field";
+import { CheckboxField, Field, FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
 import { inputClass, primaryButton } from "@/components/styles";
 import {
@@ -50,6 +50,7 @@ export function AddAssetDialog({
   const [loanId, setLoanId] = useState("");
   const [name, setName] = useState("");
   const [value, setValue] = useState("");
+  const [keepPrivate, setKeepPrivate] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [requestError, setRequestError] = useState<string | null>(null);
   // The address the current estimate (or failure) belongs to, so an unchanged address isn't looked up twice.
@@ -135,7 +136,10 @@ export function AddAssetDialog({
     setErrors(found);
     if (!request) return;
     try {
-      await create.mutateAsync(request);
+      await create.mutateAsync({
+        ...request,
+        visibility: keepPrivate ? "private" : "shared",
+      });
       onClose();
     } catch (error) {
       const byField = serverFieldErrors(error);
@@ -288,6 +292,12 @@ export function AddAssetDialog({
         )}
 
         <p className="text-xs text-ink/70">{text.asset.footer}</p>
+        <CheckboxField
+          label={text.keepPrivate.label}
+          hints={[text.keepPrivate.hint]}
+          checked={keepPrivate}
+          onChange={setKeepPrivate}
+        />
         <FormError message={requestError} />
         <div className="flex justify-end gap-3">
           <button type="submit" className={primaryButton} disabled={busy}>

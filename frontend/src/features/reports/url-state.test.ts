@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CURRENT_MONTH } from "@/features/reports/period";
 import {
   parseReportParams,
+  scopeFor,
   toApiSearch,
   toSearch,
   type ReportParams,
@@ -11,9 +12,42 @@ const parse = (query: string) => parseReportParams(new URLSearchParams(query));
 const periodOf = (query: string) => parse(query).period;
 
 describe("report url state", () => {
+  it("scopeRoundTripsInTheUrl", () => {
+    const params: ReportParams = { ...parse(""), scope: "me" };
+
+    const search = toSearch(params);
+
+    expect(search.get("scope")).toBe("me");
+    expect(parse(search.toString())).toEqual(params);
+    expect(toApiSearch(params).get("scope")).toBe("me");
+    expect(parse("").scope, "Household is the default").toBe("household");
+    expect(toSearch(parse("")).has("scope"), "the default is left out").toBe(
+      false,
+    );
+    expect(parse("scope=nonsense").scope).toBe("household");
+  });
+
+  it("aUrlWithoutAScopeOpensInTheRememberedOne", () => {
+    const remembered = (query: string) =>
+      parseReportParams(new URLSearchParams(query), "me").scope;
+    expect(remembered("")).toBe("me");
+    expect(remembered("scope=household")).toBe("household");
+    // Household written out, so a link chosen in Household opens there for someone who remembers Just me.
+    expect(
+      toSearch({ ...parse(""), scope: "household" }, "me").get("scope"),
+    ).toBe("household");
+  });
+
+  it("guestsAlwaysSeeTheHouseholdEvenFromASavedJustMeReport", () => {
+    const justMe: ReportParams = { ...parse(""), scope: "me" };
+    expect(scopeFor(justMe, false).scope).toBe("household");
+    expect(scopeFor(justMe, true).scope).toBe("me");
+  });
+
   it("roundTripsEveryFilter", () => {
     const params: ReportParams = {
       period: { kind: "custom", from: "2026-01-05", to: "2026-03-10" },
+      scope: "household",
       accountIds: ["a1", "a2"],
       categoryKeys: ["food", "food.groceries"],
       merchantKeys: ["costco"],
@@ -47,6 +81,7 @@ describe("report url state", () => {
     expect(
       toSearch({
         period: CURRENT_MONTH,
+        scope: "household",
         accountIds: [],
         categoryKeys: [],
         merchantKeys: [],
@@ -57,11 +92,14 @@ describe("report url state", () => {
   it("theApiGetsTheRangeKey", () => {
     const search = toApiSearch({
       period: { kind: "period", unit: "quarter", at: "2026-Q3" },
+      scope: "household",
       accountIds: ["a1"],
       categoryKeys: [],
       merchantKeys: [],
     });
-    expect(search.toString()).toBe("range=quarter%3A2026-Q3&accountId=a1");
+    expect(search.toString()).toBe(
+      "range=quarter%3A2026-Q3&scope=household&accountId=a1",
+    );
     expect(
       toApiSearch(parse("")).get("range"),
       "the current month is sent, not left to the server's default",
@@ -140,6 +178,7 @@ describe("report url state", () => {
   it("unknownParamsAreIgnored", () => {
     expect(parse("range=ytd&foo=bar&accountId=&accountId=a1&tab=x")).toEqual({
       period: { kind: "period", unit: "year", at: null },
+      scope: "household",
       accountIds: ["a1"],
       categoryKeys: [],
       merchantKeys: [],

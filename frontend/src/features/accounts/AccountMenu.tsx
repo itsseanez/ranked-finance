@@ -8,6 +8,9 @@ export type MenuAction =
   | "unhide"
   | "markClosed"
   | "reopen"
+  | "makePrivate"
+  | "share"
+  | "move"
   | "delete";
 
 /** The ··· menu on an account row. */

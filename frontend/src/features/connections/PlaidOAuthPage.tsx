@@ -53,10 +53,13 @@ export function PlaidOAuthPage() {
         onError,
       });
     } else {
-      exchange.mutate(toExchangeRequest(publicToken, metadata), {
-        onSuccess: setLinked,
-        onError,
-      });
+      exchange.mutate(
+        toExchangeRequest(publicToken, metadata, session?.visibility),
+        {
+          onSuccess: setLinked,
+          onError,
+        },
+      );
     }
   };
 

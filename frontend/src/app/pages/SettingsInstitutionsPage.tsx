@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { Link2 } from "lucide-react";
 import { useId } from "react";
 import { FormError } from "@/components/Field";
+import { useCanEdit } from "@/lib/can-edit";
 import { useLinkBank } from "@/lib/add-account";
 import { errorMessages, messageFor } from "@/lib/errors";
 import { text } from "@/app/pages/text";
@@ -27,6 +28,8 @@ export function SettingsInstitutionsPage() {
   const connections = useConnections();
   const accounts = useAccounts();
   const linkBank = useLinkBank();
+  // A guest sees the household's banks but links, reconnects, and disconnects none.
+  const canEdit = useCanEdit();
   const linkNoteId = useId();
   const itemLimit = connections.data?.itemLimit;
   const itemsUsed = connections.data?.itemsUsed;
@@ -51,24 +54,26 @@ export function SettingsInstitutionsPage() {
           <PageTitle>{text.institutions.title}</PageTitle>
           <PageSubtitle>{text.institutions.subtitle}</PageSubtitle>
         </div>
-        <button
-          type="button"
-          onClick={linkBank.start}
-          disabled={linkDisabled}
-          aria-describedby={linkNote ? linkNoteId : undefined}
-          aria-label={connectionText.link.button}
-          className={linkButtonClass}
-        >
-          <Link2 className="size-4" aria-hidden />
-          <span className="min-[900px]:hidden" aria-hidden>
-            {connectionText.link.phoneButton}
-          </span>
-          <span className="max-[899px]:hidden" aria-hidden>
-            {connectionText.link.button}
-          </span>
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={linkBank.start}
+            disabled={linkDisabled}
+            aria-describedby={linkNote ? linkNoteId : undefined}
+            aria-label={connectionText.link.button}
+            className={linkButtonClass}
+          >
+            <Link2 className="size-4" aria-hidden />
+            <span className="min-[900px]:hidden" aria-hidden>
+              {connectionText.link.phoneButton}
+            </span>
+            <span className="max-[899px]:hidden" aria-hidden>
+              {connectionText.link.button}
+            </span>
+          </button>
+        )}
       </header>
-      {linkNote && (
+      {canEdit && linkNote && (
         <p id={linkNoteId} className="mt-2 text-[13px] text-ink/70">
           {linkNote}
         </p>

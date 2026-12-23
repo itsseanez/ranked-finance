@@ -24,6 +24,7 @@ import {
 import { isDirty, toSetup, type ReportState } from "@/features/reports/saved";
 import { text } from "@/features/reports/text";
 import { parseReportId } from "@/features/reports/url-state";
+import { useCanEdit } from "@/lib/can-edit";
 import { messageFor } from "@/lib/errors";
 
 const reportOf = (search: string) => parseReportId(new URLSearchParams(search));
@@ -61,6 +62,8 @@ export function SavedReportsHeader({
 }) {
   const t = text.saved;
   const client = useQueryClient();
+  // A guest opens saved reports but can't save, update, rename, or delete them.
+  const canEdit = useCanEdit();
   const list = useSavedReports();
   const create = useCreateSavedReport();
   const update = useUpdateSavedReport();
@@ -76,7 +79,9 @@ export function SavedReportsHeader({
 
   const name = openId && detail?.id === openId ? (detail.name ?? "") : null;
   const stored = name !== null ? detail?.setup : undefined;
-  const dirty = stored !== undefined && isDirty(current, stored, today);
+  // A guest can't keep changes, so there is nothing unsaved to warn about.
+  const dirty =
+    canEdit && stored !== undefined && isDirty(current, stored, today);
 
   /**
    * The report this header is about to show itself (after its own prompt, or a new save), so the
@@ -209,18 +214,21 @@ export function SavedReportsHeader({
         <SavedReportsMenu
           reports={list.data ?? []}
           openId={openId}
+          canEdit={canEdit}
           onChoose={choose}
         />
-        <button
-          type="button"
-          className={secondaryButton}
-          onClick={() => {
-            create.reset();
-            setDialog("save");
-          }}
-        >
-          {t.save}
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className={secondaryButton}
+            onClick={() => {
+              create.reset();
+              setDialog("save");
+            }}
+          >
+            {t.save}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => window.print()}

@@ -5,6 +5,7 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { accentButton, badge, card } from "@/components/styles";
 import { text, type StepContext } from "@/features/plan/text";
 import { messageFor } from "@/lib/errors";
+import { useCanEdit } from "@/lib/can-edit";
 import { type LoanRoute, type PlanStep, useSetLoanRoute } from "@/lib/plan";
 import { rankText } from "@/lib/rank-text";
 import { rankColors, useAnswerNoHome, useProjectionClock } from "@/lib/ranks";
@@ -114,9 +115,12 @@ export function CardFrame({
 /** "Build the cover" or "Pay it off" for a low-rate loan. Shows the choice while it saves. */
 function RouteChoice({ step, title }: { step: PlanStep; title: string }) {
   const setRoute = useSetLoanRoute();
+  const canEdit = useCanEdit();
   const value = (
     setRoute.isPending ? setRoute.variables.route : step.route
   ) as LoanRoute;
+  // A guest sees the route the plan takes (in the step's words) but can't change it.
+  if (!canEdit) return null;
   return (
     <div className="mt-3">
       <SegmentedControl
@@ -143,6 +147,7 @@ function RouteChoice({ step, title }: { step: PlanStep; title: string }) {
 /** The button that tells Legend the user owns no home. */
 function NoHomeButton() {
   const answer = useAnswerNoHome();
+  if (!useCanEdit()) return null;
   return (
     <>
       <button

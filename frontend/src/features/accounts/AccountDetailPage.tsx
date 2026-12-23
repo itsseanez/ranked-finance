@@ -1,5 +1,5 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
-import { ChevronLeft, Search } from "lucide-react";
+import { ChevronLeft, Lock, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { FormError } from "@/components/Field";
@@ -9,6 +9,7 @@ import { AccountActions } from "@/features/accounts/AccountActions";
 import { text } from "@/features/accounts/text";
 import { TransactionList } from "@/features/accounts/TransactionList";
 import type { components } from "@/lib/api-schema";
+import { useCanEdit } from "@/lib/can-edit";
 import { rankName, stepTitle } from "@/lib/plan-text";
 import { useNetWorth } from "@/lib/net-worth";
 import { usePlan, type PlanStep } from "@/lib/plan";
@@ -60,6 +61,7 @@ function BalanceCard({
   netWorth: NetWorth | undefined;
 }) {
   const revalue = useRevalue();
+  const canEdit = useCanEdit();
   const t = text.detail;
   const currency = account.currency ?? "USD";
   const isDebt = account.kind === "debt";
@@ -67,6 +69,7 @@ function BalanceCard({
   const group = account.group ?? "";
   const isProperty = account.kind === "property";
   const canRevalue =
+    canEdit &&
     isProperty &&
     account.valuationSource === "manual" &&
     account.address != null &&
@@ -85,7 +88,11 @@ function BalanceCard({
           ? formatMoney(account.balance, currency, { debt: isDebt })
           : ""}
       </p>
-      {account.notCountedReason === "duplicate" ? (
+      {account.notCountedReason === "private" ? (
+        <p className="mt-2 text-sm font-medium text-warn">
+          {t.notInHouseholdTotals}
+        </p>
+      ) : account.notCountedReason === "duplicate" ? (
         <p className="mt-2 text-sm font-medium text-warn">
           {t.notInNetWorth.duplicate} {t.notInNetWorth.answer}
         </p>
@@ -208,6 +215,7 @@ export function AccountDetailPage() {
   const q = useDebounced(search.trim());
   const t = text.detail;
   const navigate = useNavigate();
+  const canEdit = useCanEdit();
   // "default" is the key of the first page this tab opened in the app: nothing to go back to, so
   // the link's own target (Home) is used instead.
   const canGoBack = useLocation().key !== "default";
@@ -266,6 +274,12 @@ export function AccountDetailPage() {
               <span className={`${badge} ${statusStyle[accountStatus]}`}>
                 {t.status[accountStatus]}
               </span>
+              {data.visibility === "private" && (
+                <span className={`${badge} border-line bg-card text-ink/70`}>
+                  <Lock className="size-3" aria-hidden />
+                  {t.private}
+                </span>
+              )}
               {data.kind === "cash" && data.emergencyFund && (
                 <span className={`${badge} border-line bg-card text-ink/70`}>
                   {t.emergencyFund}
@@ -276,13 +290,23 @@ export function AccountDetailPage() {
                   {t.updated(relativeDay(data.balanceAsOf))}
                 </span>
               )}
+              {data.visibility !== "private" && data.owner && (
+                <span className="text-sm text-ink/70">
+                  {data.owner.formerMember || !data.owner.displayName
+                    ? t.linkedByFormerMember
+                    : t.linkedBy(data.owner.displayName)}
+                </span>
+              )}
             </div>
           </div>
         </div>
-        <AccountActions
-          account={data}
-          onDeleted={() => navigate("/settings/accounts", { replace: true })}
-        />
+        {/* Everything in it changes the account, so a guest gets none of it. */}
+        {canEdit && (
+          <AccountActions
+            account={data}
+            onDeleted={() => navigate("/settings/accounts", { replace: true })}
+          />
+        )}
       </header>
 
       <div className="grid gap-6 @min-[61rem]:grid-cols-[minmax(0,1fr)_436px] @min-[61rem]:items-start">

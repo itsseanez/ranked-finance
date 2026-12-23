@@ -13,3 +13,15 @@ export function useMe() {
     queryFn: () => apiFetch<Me>("/api/v1/me"),
   });
 }
+
+export type HouseholdMembership = components["schemas"]["HouseholdMembership"];
+
+/**
+ * The households you can move an account to: your others where you're an admin or member (a guest
+ * can't bring accounts), never the current one.
+ */
+export const moveTargets = (me: Me | undefined): HouseholdMembership[] =>
+  (me?.households ?? []).filter(
+    (h) =>
+      h.id !== me?.household?.id && (h.role === "admin" || h.role === "member"),
+  );

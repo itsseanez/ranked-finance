@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Ladder } from "@/features/ranks/Ladder";
 import type { RankView, RanksView } from "@/lib/ranks";
+import { meQueryKey } from "@/lib/me";
 
 const reached = (key: string, name: string): RankView => ({
   key,
@@ -60,9 +61,18 @@ const withLegendHint = (hint: string, hintAccountId: string): RanksView => ({
   ),
 });
 
+/** A member's view; the role is seeded and the lookups never refetched, so the fetch stubs stay simple. */
+function memberClient() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  client.setQueryData(meQueryKey, { id: "u1", role: "member" });
+  return client;
+}
+
 const renderLadder = (view: RanksView) =>
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={memberClient()}>
       <MemoryRouter>
         <Ladder view={view} />
       </MemoryRouter>

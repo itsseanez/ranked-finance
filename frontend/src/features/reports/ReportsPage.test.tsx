@@ -169,6 +169,7 @@ function renderAt(
     saveStatus = 204,
     saved = {} as Record<string, StoredReport>,
     holdReport = false,
+    role = "member",
   } = {},
 ) {
   const savedRoutes = savedServer(saved);
@@ -192,14 +193,16 @@ function renderAt(
           : Response.json({ setup: { sections: layout }, droppedFilters: 0 })
         : url.startsWith("/api/v1/reports?")
           ? held.then(() => Response.json(report))
-          : url === "/api/v1/accounts"
-            ? Response.json([
-                { id: "a1", name: "Checking" },
-                { id: "a2", name: "Savings" },
-              ])
-            : url === "/api/v1/categories"
-              ? Response.json([{ key: "food", name: "Food", categories: [] }])
-              : Response.json([])),
+          : url === "/api/v1/me"
+            ? Response.json({ id: "u1", role })
+            : url === "/api/v1/accounts"
+              ? Response.json([
+                  { id: "a1", name: "Checking" },
+                  { id: "a2", name: "Savings" },
+                ])
+              : url === "/api/v1/categories"
+                ? Response.json([{ key: "food", name: "Food", categories: [] }])
+                : Response.json([])),
   );
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("ResizeObserver", NoResize);
@@ -611,7 +614,7 @@ describe("ReportsPage saving the period", () => {
     const { calls, releaseReport } = renderAt("/reports", {
       holdReport: true,
     });
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
     const dialog = screen.getByRole("dialog");
     const save = within(dialog).getByRole("button", { name: "Save" });
     expect(save).toBeDisabled();
@@ -654,6 +657,7 @@ describe("ReportsPage saved reports", () => {
       setup: {
         sections: defaultSections,
         period: relativeMonth,
+        scope: "household",
         filters: { accounts: ["a1"], categories: [], merchants: [] },
       },
     });
@@ -992,5 +996,48 @@ describe("ReportsPage saved reports", () => {
       screen.getByRole("dialog", { name: "Leave without saving?" }),
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/reports");
+  });
+});
+
+describe("ReportsPage household or just me", () => {
+  const reportCalls = (fetch: ReturnType<typeof renderAt>["fetch"]) =>
+    fetch.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.startsWith("/api/v1/reports?"));
+
+  it("justMeAsksForYourAccountsAndIsRemembered", async () => {
+    window.localStorage.removeItem("reports-scope");
+    const { fetch, search } = renderAt("/reports");
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    await userEvent.click(
+      await screen.findByRole("radio", { name: "Just me" }),
+    );
+
+    await vi.waitFor(() => expect(search().get("scope")).toBe("me"));
+    await vi.waitFor(() =>
+      expect(reportCalls(fetch).at(-1)).toContain("scope=me"),
+    );
+    expect(window.localStorage.getItem("reports-scope")).toBe("me");
+    window.localStorage.removeItem("reports-scope");
+  });
+
+  it("guestsSeeTheHouseholdWithNoSwitchAndNoSave", async () => {
+    const { fetch } = renderAt("/reports?scope=me", { role: "guest" });
+    await screen.findByRole("heading", { name: "Cash flow" });
+    await vi.waitFor(() =>
+      expect(reportCalls(fetch).at(-1)).toContain("scope=household"),
+    );
+
+    expect(
+      screen.queryByRole("radio", { name: "Just me" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Save" }),
+    ).not.toBeInTheDocument();
+    expect(
+      reportCalls(fetch).some((url) => url.includes("scope=me")),
+      "a guest never asks for Just me",
+    ).toBe(false);
   });
 });

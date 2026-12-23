@@ -57,6 +57,7 @@ function renderSection(view?: string) {
         report={report}
         params={{
           period: CURRENT_MONTH,
+          scope: "household",
           accountIds: [],
           categoryKeys: [],
           merchantKeys: [],

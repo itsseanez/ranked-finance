@@ -1,12 +1,20 @@
 import type { PlaidLinkOnSuccessMetadata } from "react-plaid-link";
-import type { ExchangeRequest } from "@/features/connections/api";
+import type {
+  ExchangeRequest,
+  LinkVisibility,
+} from "@/features/connections/api";
 
 /**
  * The Link session in progress. An OAuth bank sends the browser away and back to /plaid/oauth,
  * which reads this to resume the same Link token, and to know whether it was a new bank (no
  * connection id) or update mode on an existing connection.
  */
-export type LinkSession = { linkToken: string; connectionId?: string };
+export type LinkSession = {
+  linkToken: string;
+  connectionId?: string;
+  /** A new bank's chosen visibility, so an OAuth return still links it the way it was asked. */
+  visibility?: LinkVisibility;
+};
 
 const SESSION_KEY = "rankedfinance.plaidLink";
 
@@ -49,8 +57,10 @@ export function clearLinkSession() {
 export function toExchangeRequest(
   publicToken: string,
   metadata: PlaidLinkOnSuccessMetadata,
+  visibility?: LinkVisibility,
 ): ExchangeRequest {
   return {
+    ...(visibility && { visibility }),
     publicToken,
     institutionId: metadata.institution?.institution_id ?? "",
     accounts: metadata.accounts.map(({ name, mask }) => ({

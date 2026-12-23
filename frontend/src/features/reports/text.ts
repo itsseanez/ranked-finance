@@ -60,6 +60,13 @@ export const text = {
     categories: ["Category", "Categories"],
     merchants: ["Merchant", "Merchants"],
     separator: " · ",
+    /** Printed first in Just me, so a reader knows only your accounts are counted. */
+    justMe: "Just me",
+  },
+  scope: {
+    legend: "Whose accounts",
+    household: "Household",
+    me: "Just me",
   },
   filters: {
     label: "Filters",

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsInstitutionsPage } from "@/app/pages/SettingsInstitutionsPage";
 import { AddAccountProvider } from "@/app/add-account/AddAccountProvider";
 import { errorMessages } from "@/lib/errors";
+import { meQueryKey } from "@/lib/me";
 
 // Link itself isn't under test: it never really opens.
 vi.mock("react-plaid-link", () => ({
@@ -58,11 +59,13 @@ function renderAt(path: string, overrides: Overrides = {}) {
       if (url === "/api/v1/accounts" && overrides.accounts === "fail")
         return Response.json({ error: "internal_error" }, { status: 500 });
       return Response.json(
-        url === "/api/v1/connections"
-          ? (overrides.connections ?? connections)
-          : url === "/api/v1/accounts"
-            ? (overrides.accounts ?? accounts)
-            : [],
+        url === "/api/v1/me"
+          ? { id: "u1", role: "member" }
+          : url === "/api/v1/connections"
+            ? (overrides.connections ?? connections)
+            : url === "/api/v1/accounts"
+              ? (overrides.accounts ?? accounts)
+              : [],
       );
     }),
   );
@@ -77,9 +80,13 @@ function renderAt(path: string, overrides: Overrides = {}) {
   );
   render(
     <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
+      client={(() => {
+        const client = new QueryClient({
+          defaultOptions: { queries: { retry: false } },
+        });
+        client.setQueryData(meQueryKey, { id: "u1", role: "member" });
+        return client;
+      })()}
     >
       <AddAccountProvider>
         <RouterProvider router={router} />

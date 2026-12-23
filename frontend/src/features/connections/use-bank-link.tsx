@@ -4,6 +4,7 @@ import {
   useCreateLinkToken,
   useExchange,
   type LinkedConnection,
+  type LinkVisibility,
 } from "@/features/connections/api";
 import {
   clearLinkSession,
@@ -25,7 +26,8 @@ import { errorMessages, messageFor } from "@/lib/errors";
  * - `element` holds Link and the review dialog; render it exactly once.
  */
 export function useBankLink(): {
-  start: () => void;
+  /** Starts linking a new bank; its accounts are shared unless `visibility` says private. */
+  start: (visibility?: LinkVisibility) => void;
   busy: boolean;
   linkOpen: boolean;
   error: string | null;
@@ -37,21 +39,24 @@ export function useBankLink(): {
   const [token, setToken] = useState<string | null>(null);
   const [linked, setLinked] = useState<LinkedConnection | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Held from the token request to the exchange, which must send the same choice.
+  const visibilityRef = useRef<LinkVisibility | undefined>(undefined);
   // Set synchronously so two calls in one render can't both pass the busy check.
   const inFlight = useRef(false);
   const busy = linkToken.isPending || exchange.isPending || token != null;
 
   const clearError = useCallback(() => setError(null), []);
 
-  const start = () => {
+  const start = (visibility?: LinkVisibility) => {
     if (busy || inFlight.current) return; // Link is already on its way.
     inFlight.current = true;
     setError(null);
+    visibilityRef.current = visibility;
     linkToken.mutate(
-      {},
+      { visibility },
       {
         onSuccess: (newToken) => {
-          saveLinkSession({ linkToken: newToken });
+          saveLinkSession({ linkToken: newToken, visibility });
           setToken(newToken);
         },
         onError: (e) => {
@@ -72,16 +77,19 @@ export function useBankLink(): {
     metadata: PlaidLinkOnSuccessMetadata,
   ) => {
     finishLink();
-    exchange.mutate(toExchangeRequest(publicToken, metadata), {
-      onSuccess: (result) => {
-        inFlight.current = false;
-        setLinked(result);
+    exchange.mutate(
+      toExchangeRequest(publicToken, metadata, visibilityRef.current),
+      {
+        onSuccess: (result) => {
+          inFlight.current = false;
+          setLinked(result);
+        },
+        onError: (e) => {
+          inFlight.current = false;
+          setError(messageFor(e));
+        },
       },
-      onError: (e) => {
-        inFlight.current = false;
-        setError(messageFor(e));
-      },
-    });
+    );
   };
 
   const onExit = (failed: boolean) => {

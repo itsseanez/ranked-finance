@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { textLink } from "@/components/styles";
 import { CashFlowSection } from "@/features/reports/CashFlowSection";
 import { DrillDown } from "@/features/reports/DrillDown";
@@ -20,6 +21,7 @@ import {
 import { SortableSections } from "@/features/reports/SortableSections";
 import { SpendingSection } from "@/features/reports/SpendingSection";
 import {
+  accountsInScope,
   useAccountOptions,
   useReport,
   type SavedDetail,
@@ -45,22 +47,33 @@ import { useOpenReport } from "@/features/reports/useOpenReport";
 import {
   hasSpendingView,
   parseSpendingView,
+  rememberScope,
+  scopeFor,
   useReportId,
   useReportParams,
   useSpendingView,
   type ReportParams,
+  type ReportScope,
 } from "@/features/reports/url-state";
 import { useSearchParams } from "react-router";
+import { useCanEdit } from "@/lib/can-edit";
 import { useCategories } from "@/lib/categories";
 import { fieldErrors, messageFor } from "@/lib/errors";
 import { formatDate } from "@/lib/money";
 
 export function ReportsPage() {
-  const [params, setParams] = useReportParams();
+  const [urlParams, setParams] = useReportParams();
+  // Guests own no accounts: they see the household only, with no switch, whatever the link says.
+  const canEdit = useCanEdit();
+  const params = useMemo(
+    () => scopeFor(urlParams, canEdit),
+    [urlParams, canEdit],
+  );
   const report = useReport(params);
   const [reportId, showReport] = useReportId();
-  // With a saved report open, its sections are the page's and your layout is left alone.
-  const layout = useLayoutSections(reportId === null);
+  // With a saved report open, its sections are the page's and your layout is left alone. A guest's
+  // rearranging changes the page only: the server keeps no layout for them.
+  const layout = useLayoutSections(reportId === null && canEdit);
   const opened = useOpenReport(reportId);
   const reportOpen = reportId !== null && !opened.detail.isError;
   const { sections, setSections } = reportOpen ? opened : layout;
@@ -128,6 +141,20 @@ export function ReportsPage() {
     (accounts.data ?? []).map((a) => [a.id ?? "", a.name ?? ""]),
   );
 
+  // Switching keeps the account filter's picks that the new view offers; a private account
+  // counts for nothing in Household, and someone else's account is never in Just me.
+  const setScope = (scope: ReportScope) => {
+    rememberScope(scope);
+    const offered = new Set(
+      accountsInScope(accounts.data ?? [], scope).map((a) => a.id),
+    );
+    setParams({
+      ...params,
+      scope,
+      accountIds: params.accountIds.filter((id) => offered.has(id)),
+    });
+  };
+
   const sectionProps = data && {
     report: data,
     params,
@@ -160,6 +187,7 @@ export function ReportsPage() {
   // What the page shows now, for "Unsaved changes" and for saving: the Spending view on screen.
   const current: ReportState = {
     period,
+    scope: params.scope,
     filters: filtersOf(params),
     sections: sections.map((s) => ({ ...s, view: viewOf(s.key, s.view) })),
   };
@@ -173,6 +201,7 @@ export function ReportsPage() {
         null,
         {
           period: CURRENT_MONTH,
+          scope: params.scope,
           accountIds: [],
           categoryKeys: [],
           merchantKeys: [],
@@ -201,6 +230,9 @@ export function ReportsPage() {
         <p className="text-[15px]">
           {describePeriod(shownPeriod, data?.today)}
         </p>
+        {params.scope === "me" && (
+          <p className="text-sm">{text.print.justMe}</p>
+        )}
         <p className="text-sm">
           {filterWords(params, {
             accounts: (id) => accountNames.get(id) || id,
@@ -249,7 +281,19 @@ export function ReportsPage() {
 
       {data?.rank && <RankLine line={data.rank} />}
 
-      <div className="print:hidden">
+      <div className="flex flex-col gap-3 print:hidden">
+        {canEdit && (
+          <SegmentedControl<ReportScope>
+            legend={text.scope.legend}
+            options={[
+              { value: "household", label: text.scope.household },
+              { value: "me", label: text.scope.me },
+            ]}
+            value={params.scope}
+            onChange={setScope}
+            className="self-start"
+          />
+        )}
         <FilterBar
           params={params}
           onChange={setParams}

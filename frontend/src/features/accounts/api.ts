@@ -187,6 +187,53 @@ export function useDeleteAccount({
   });
 }
 
+/** Shared counts toward the household; private is seen only by its owner and counts toward nothing. */
+export type Visibility = "shared" | "private";
+
+/**
+ * Makes your account private or shares it with the household (owner only). A 409 `account_in_use`
+ * names what still relies on it there (the emergency fund, a goal, a payoff route…). Shared totals
+ * change either way, so the transaction lists and reports are read again too.
+ */
+export function useSetVisibility() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, visibility }: { id: string; visibility: Visibility }) =>
+      apiFetch<Account>(
+        `${BASE}/${id}/visibility`,
+        json("PATCH", { visibility }),
+      ),
+    onSuccess: () =>
+      Promise.all([
+        invalidateAccounts(client),
+        invalidateTransactionData(client),
+      ]),
+  });
+}
+
+/**
+ * Moves your account, with its transactions and balance history, to another household you belong
+ * to (not as a guest). It's gone from this one afterwards, so, like a delete, `onMoved` runs first
+ * and the account's own queries are removed rather than read again.
+ */
+export function useMoveAccount({ onMoved }: { onMoved?: () => void } = {}) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, householdId }: { id: string; householdId: string }) =>
+      apiFetch<null>(`${BASE}/${id}/move`, json("POST", { householdId })),
+    onSuccess: (_data, { id }) => {
+      onMoved?.();
+      client.removeQueries({ queryKey: [...accountsQueryKey, id] });
+      client.removeQueries({ queryKey: [...accountTransactionsQueryKey, id] });
+      return Promise.all([
+        invalidateAccounts(client),
+        invalidateTransactionData(client),
+        client.invalidateQueries({ queryKey: connectionsQueryKey }),
+      ]);
+    },
+  });
+}
+
 // Adding a home, car, or other asset (the By type view's Property & other card).
 
 export type CreateAsset = components["schemas"]["CreateAssetRequest"];

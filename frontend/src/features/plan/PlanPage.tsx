@@ -5,6 +5,7 @@ import { PlanRoute } from "@/features/plan/PlanRoute";
 import { ReachedLine } from "@/features/plan/ReachedLine";
 import { text, type StepContext } from "@/features/plan/text";
 import { offersPayoffOrder, usePlan, type PlanView } from "@/lib/plan";
+import { useCanEdit } from "@/lib/can-edit";
 import { useRanks } from "@/lib/ranks";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
@@ -55,6 +56,8 @@ export function PlanPage() {
   // Adding (no goal) or editing one; null when the dialog is closed.
   const [dialog, setDialog] = useState<{ goal?: EditedGoal } | null>(null);
   const ranks = useRanks();
+  // A guest reads the plan; adding, editing, and moving goals are for admins and members.
+  const canEdit = useCanEdit();
   const view = plan.data;
   const context: StepContext = {
     currency: view?.currency ?? "USD",
@@ -69,14 +72,16 @@ export function PlanPage() {
           <PageTitle>{text.title}</PageTitle>
           <PageSubtitle>{text.subtitle}</PageSubtitle>
         </div>
-        <button
-          type="button"
-          className={primaryButton}
-          disabled={!view || !ranks.data}
-          onClick={() => setDialog({})}
-        >
-          {text.addGoal}
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className={primaryButton}
+            disabled={!view || !ranks.data}
+            onClick={() => setDialog({})}
+          >
+            {text.addGoal}
+          </button>
+        )}
       </div>
       {plan.isPending ? (
         <p className="text-sm text-ink/70">{text.loading}</p>

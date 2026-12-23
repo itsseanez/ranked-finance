@@ -15,10 +15,13 @@ export type SavedMenuChoice =
 export function SavedReportsMenu({
   reports,
   openId,
+  canEdit,
   onChoose,
 }: {
   reports: SavedSummary[];
   openId: string | null;
+  /** False for a guest: only opening is offered. */
+  canEdit: boolean;
   onChoose: (choice: SavedMenuChoice) => void;
 }) {
   const t = text.saved;
@@ -35,7 +38,7 @@ export function SavedReportsMenu({
           ]
         : [],
     ),
-    ...(openId
+    ...(openId && canEdit
       ? [
           { id: "rename", label: t.rename },
           { id: "delete", label: t.delete, danger: true },

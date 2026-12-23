@@ -88,6 +88,7 @@ function renderSection(onDrill = vi.fn()) {
         report={report}
         params={{
           period: CURRENT_MONTH,
+          scope: "household",
           accountIds: [],
           categoryKeys: [],
           merchantKeys: [],
@@ -211,6 +212,7 @@ describe("SpendingSection scroll", () => {
                   report={report}
                   params={{
                     period: CURRENT_MONTH,
+                    scope: "household",
                     accountIds: [],
                     categoryKeys: [],
                     merchantKeys: [],

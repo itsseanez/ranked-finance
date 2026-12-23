@@ -5,6 +5,7 @@ import { inputClass, primaryButton } from "@/components/styles";
 import type { TransactionRow } from "@/features/money/api";
 import { formatAmount, formatDate } from "@/features/money/format";
 import { text } from "@/features/money/text";
+import { useCanEdit } from "@/lib/can-edit";
 import { useSetCategory, type CategoryGroup } from "@/lib/categories";
 import { messageFor } from "@/lib/errors";
 
@@ -19,6 +20,8 @@ export function UncategorizedRow({
   const [categoryKey, setCategoryKey] = useState("");
   const [always, setAlways] = useState(false);
   const setCategory = useSetCategory();
+  // A guest sees what's waiting for a category but can't file it.
+  const canEdit = useCanEdit();
   const checkId = useId();
   const merchant = row.merchant?.trim() || row.merchantKey?.trim() || "";
   const canAlways = Boolean(row.merchantKey?.trim());
@@ -40,58 +43,60 @@ export function UncategorizedRow({
           {formatAmount(row)}
         </p>
       </div>
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!categoryKey || !row.id) return;
-          setCategory.mutate({
-            id: row.id,
-            categoryKey,
-            alwaysForMerchant: canAlways && always,
-          });
-        }}
-      >
-        <CategorySelect
-          aria-label={text.uncategorized.categoryFor(description)}
-          className={inputClass}
-          categories={categories}
-          value={categoryKey}
-          onChange={setCategoryKey}
-          placeholder={text.uncategorized.choose}
-        />
-        {categoryKey && (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            {canAlways && (
-              <label
-                htmlFor={checkId}
-                className="flex items-center gap-2 text-sm"
+      {canEdit && (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!categoryKey || !row.id) return;
+            setCategory.mutate({
+              id: row.id,
+              categoryKey,
+              alwaysForMerchant: canAlways && always,
+            });
+          }}
+        >
+          <CategorySelect
+            aria-label={text.uncategorized.categoryFor(description)}
+            className={inputClass}
+            categories={categories}
+            value={categoryKey}
+            onChange={setCategoryKey}
+            placeholder={text.uncategorized.choose}
+          />
+          {categoryKey && (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              {canAlways && (
+                <label
+                  htmlFor={checkId}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <input
+                    id={checkId}
+                    type="checkbox"
+                    className="size-5 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    checked={always}
+                    onChange={(event) => setAlways(event.target.checked)}
+                  />
+                  {text.uncategorized.always(merchant)}
+                </label>
+              )}
+              <button
+                type="submit"
+                className={`${primaryButton} ml-auto`}
+                disabled={setCategory.isPending}
               >
-                <input
-                  id={checkId}
-                  type="checkbox"
-                  className="size-5 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  checked={always}
-                  onChange={(event) => setAlways(event.target.checked)}
-                />
-                {text.uncategorized.always(merchant)}
-              </label>
-            )}
-            <button
-              type="submit"
-              className={`${primaryButton} ml-auto`}
-              disabled={setCategory.isPending}
-            >
-              {setCategory.isPending
-                ? text.uncategorized.saving
-                : text.uncategorized.save}
-            </button>
-          </div>
-        )}
-        <FormError
-          message={setCategory.isError ? messageFor(setCategory.error) : null}
-        />
-      </form>
+                {setCategory.isPending
+                  ? text.uncategorized.saving
+                  : text.uncategorized.save}
+              </button>
+            </div>
+          )}
+          <FormError
+            message={setCategory.isError ? messageFor(setCategory.error) : null}
+          />
+        </form>
+      )}
     </li>
   );
 }

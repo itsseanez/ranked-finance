@@ -13,6 +13,7 @@ const TODAY = "2026-12-22";
 
 const state: ReportState = {
   period: { kind: "period", unit: "month", at: null },
+  scope: "household",
   filters: { accounts: ["a1"], categories: ["food"], merchants: ["starbucks"] },
   sections: [
     { key: "net_worth", hidden: false, view: "table" },
@@ -46,6 +47,19 @@ describe("saved report setups", () => {
       period: { kind: "period", unit: "quarter", at: "2025-Q3" },
     };
     expect(fromSetup(toSetup(quarter, { today: TODAY }))).toEqual(quarter);
+  });
+
+  it("savedReportRestoresScope", () => {
+    const justMe: ReportState = { ...state, scope: "me" };
+    const setup = toSetup(justMe, { today: TODAY });
+    expect(setup.scope).toBe("me");
+    expect(fromSetup(setup)).toEqual(justMe);
+    expect(isDirty({ ...justMe, scope: "household" }, setup, TODAY)).toBe(true);
+
+    const { scope: _old, ...beforeScopes } = toSetup(state, { today: TODAY });
+    expect(fromSetup(beforeScopes).scope, "older reports are Household").toBe(
+      "household",
+    );
   });
 
   it("keepingTheCurrentPeriodFixesItToTheConcreteDates", () => {

@@ -48,6 +48,10 @@ export const text = {
     description:
       "Connect your bank securely. Balances and transactions update on their own.",
   },
+  keepPrivate: {
+    label: "Keep this account private",
+    hint: "Only you will see it. It won't count toward the household's net worth, rank, or plan.",
+  },
   manual: {
     label: "Add manually",
     description:
