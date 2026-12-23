@@ -55,6 +55,23 @@ class ReportSetupsTest {
     }
 
     @Test
+    void netWorthAcceptsTheByTypeViewAndOtherChartSectionsRefuseIt() {
+        validate(withSections(List.of(s("net_worth", "by_type"))));
+        assertRefused(() -> validate(withSections(List.of(s("cash_flow", "by_type")))));
+        assertRefused(() -> validate(withSections(List.of(s("income_spending", "by_type")))));
+        assertRefused(() -> validate(withSections(List.of(s("spending", "by_type")))));
+    }
+
+    @Test
+    void reconcileKeepsByTypeForNetWorthButNotElsewhere() {
+        ReportSetup stored =
+                withSections(List.of(s("net_worth", "by_type"), s("cash_flow", "by_type")));
+        ReportSetup result = ReportSetups.reconcile(stored, Set.of()).setup();
+        assertThat(result.sections().get(0).view()).isEqualTo("by_type");
+        assertThat(result.sections().get(1).view()).isEqualTo("chart");
+    }
+
+    @Test
     void defaultLayoutListsTheFourSectionsShown() {
         ReportSetup layout = ReportSetups.defaultLayout();
         assertThat(keys(layout))

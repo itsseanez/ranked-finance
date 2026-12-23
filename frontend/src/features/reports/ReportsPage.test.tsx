@@ -413,6 +413,43 @@ describe("ReportsPage layout", () => {
     );
   });
 
+  it("theNetWorthViewIsKeptInYourLayoutAndInASavedReport", async () => {
+    const { puts, calls } = renderAt("/reports");
+    await screen.findByRole("heading", { name: "Cash flow" });
+    const netWorth = () =>
+      within(
+        document.querySelector(
+          'section[data-section="net-worth"]',
+        ) as HTMLElement,
+      );
+    expect(
+      netWorth()
+        .getAllByRole("radio")
+        .map((r) => (r as HTMLInputElement).labels?.[0]?.textContent),
+    ).toEqual(["Chart", "By type", "Table"]);
+    expect(netWorth().getByRole("radio", { name: "Chart" })).toBeChecked();
+
+    await userEvent.click(netWorth().getByRole("radio", { name: "By type" }));
+    await vi.waitFor(() => expect(puts()).toHaveLength(1), { timeout: 3000 });
+    expect(
+      puts()[0].setup.sections.find(
+        (s: { key: string }) => s.key === "net_worth",
+      ).view,
+    ).toBe("by_type");
+
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Name" }),
+      "Wealth{Enter}",
+    );
+    await vi.waitFor(() => expect(calls("POST")).toHaveLength(1));
+    expect(
+      calls("POST")[0].body.setup.sections.find(
+        (s: { key: string }) => s.key === "net_worth",
+      ).view,
+    ).toBe("by_type");
+  });
+
   it("aFailedLayoutSaveKeepsTheChangeAndOffersRetry", async () => {
     const { puts } = renderAt("/reports", { saveStatus: 500 });
     await screen.findByRole("heading", { name: "Cash flow" });

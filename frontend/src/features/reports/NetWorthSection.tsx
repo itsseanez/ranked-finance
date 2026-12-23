@@ -1,7 +1,8 @@
 import {
   Area,
-  AreaChart,
   CartesianGrid,
+  ComposedChart,
+  Line,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -24,7 +25,9 @@ import {
 import { DataTable } from "@/features/reports/DataTable";
 import { SectionCard } from "@/features/reports/SectionCard";
 import type { SectionProps } from "@/features/reports/drill";
+import type { SectionView } from "@/features/reports/SectionCard";
 import { text } from "@/features/reports/text";
+import { byStackedPosition } from "@/features/reports/tooltip-order";
 import { hasFilters } from "@/features/reports/url-state";
 import {
   formatDate,
@@ -39,7 +42,11 @@ import { accountGroupKeys, liabilityGroupKeys } from "@/lib/net-worth-filter";
  * negative; the chart stacks by sign, so they sit below zero.
  */
 const GROUPS = accountGroupKeys;
-const groupName = (key: string) => netWorthCardText.typeGroups[key] ?? key;
+const TOTAL = "total";
+const groupName = (key: string) =>
+  key === TOTAL
+    ? text.netWorth.title
+    : (netWorthCardText.typeGroups[key] ?? key);
 const COLORS: Record<string, string> = {
   cash: GAIN,
   investments: ACCENT,
@@ -61,7 +68,10 @@ function changeText(group: string, change: string, currency: string): string {
   return formatMoney(change, currency, { signed: true });
 }
 
-/** Net worth by type over the range, stacked, with each type's change below. Filters never apply. */
+/**
+ * Net worth over the range: the net worth line (Chart), or the types stacked with the line on top
+ * (By type), each type's change below, and a table. Filters never apply.
+ */
 export function NetWorthSection({ report, params, frame }: SectionProps) {
   const currency = report.currency ?? "USD";
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
@@ -78,7 +88,172 @@ export function NetWorthSection({ report, params, frame }: SectionProps) {
     total: money(p.total),
     // For drawing only; every amount shown is the server's string.
     ...Object.fromEntries(present.map((g) => [g, Number(p.byGroup?.[g] ?? 0)])),
+    value: Number(p.total ?? 0),
   }));
+
+  /** The line alone (Chart), or the stacked types under it (By type). */
+  const chartContent = (byType: boolean) =>
+    data.length === 0 ? (
+      <p className="text-sm text-ink/70">{text.section.empty}</p>
+    ) : (
+      <div className="flex flex-col gap-4">
+        <ChartLegend
+          items={[
+            ...(byType
+              ? present.map((g) => ({
+                  label: groupName(g),
+                  color: COLORS[g],
+                }))
+              : []),
+            {
+              label: text.netWorth.title,
+              color: byType ? INK : ACCENT,
+              line: true,
+            },
+          ]}
+        />
+        <figure
+          aria-label={
+            byType ? text.netWorth.chartLabel : text.netWorth.lineChartLabel
+          }
+          className="h-72"
+        >
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart
+              data={data}
+              stackOffset="sign"
+              margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+            >
+              <CartesianGrid vertical={false} stroke={LINE} />
+              <XAxis
+                dataKey="date"
+                tickFormatter={(d: string) =>
+                  d ? formatShortMonth(d.slice(0, 7)) : ""
+                }
+                tick={tick}
+                stroke={LINE}
+                minTickGap={24}
+              />
+              <YAxis
+                tickFormatter={(v: number) => formatMoneyCompact(v, currency)}
+                tick={tick}
+                stroke={LINE}
+                width={64}
+              />
+              <ReferenceLine y={0} stroke={INK} strokeOpacity={0.4} />
+              <Tooltip
+                {...tooltipStyle}
+                itemSorter={byStackedPosition(present, "value")}
+                labelFormatter={(d) => formatDate(String(d))}
+                formatter={(_value, name, item) => {
+                  const key = String(name);
+                  const row = item.payload as {
+                    shown: Record<string, string>;
+                    total: string;
+                  };
+                  return [
+                    key === TOTAL ? row.total : row.shown[key],
+                    groupName(key),
+                  ];
+                }}
+              />
+              {byType ? (
+                present.map((g) => (
+                  <Area
+                    key={g}
+                    dataKey={g}
+                    name={g}
+                    stackId="worth"
+                    type="linear"
+                    stroke={COLORS[g]}
+                    fill={COLORS[g]}
+                    fillOpacity={0.25}
+                    strokeWidth={1.5}
+                    isAnimationActive={false}
+                  />
+                ))
+              ) : (
+                <Area
+                  dataKey="value"
+                  name={TOTAL}
+                  type="linear"
+                  stroke={ACCENT}
+                  fill={ACCENT}
+                  fillOpacity={0.12}
+                  strokeWidth={2}
+                  isAnimationActive={false}
+                />
+              )}
+              {byType && (
+                <Line
+                  dataKey="value"
+                  name={TOTAL}
+                  type="linear"
+                  stroke={INK}
+                  strokeWidth={2.5}
+                  dot={false}
+                  isAnimationActive={false}
+                />
+              )}
+            </ComposedChart>
+          </ResponsiveContainer>
+        </figure>
+        <div>
+          <h3 className="text-sm font-medium text-ink/70">
+            {text.netWorth.change}
+          </h3>
+          <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
+            {present.map((g) => (
+              <div key={g} className="min-w-0">
+                <dt className="flex items-center gap-2 text-sm text-ink/70">
+                  <span
+                    aria-hidden
+                    className="size-2.5 rounded-sm"
+                    style={{ background: COLORS[g] }}
+                  />
+                  {groupName(g)}
+                </dt>
+                <dd className="mt-0.5 text-[15px] font-semibold tabular-nums">
+                  {changeText(g, nw.change?.[g] ?? "0", currency)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
+    );
+
+  const tableContent = (
+    <DataTable
+      caption={text.netWorth.title}
+      head={[
+        { value: text.netWorth.date },
+        ...present.map((g) => ({
+          value: groupName(g),
+          numeric: true,
+        })),
+        { value: text.netWorth.total, numeric: true },
+      ]}
+      rows={points.map((p) => [
+        { value: p.date ? formatDate(p.date) : "" },
+        ...present.map((g) => ({
+          value: money(p.byGroup?.[g]),
+          numeric: true,
+        })),
+        { value: money(p.total), numeric: true },
+      ])}
+    />
+  );
+
+  const views: SectionView[] = [
+    { value: "chart", label: text.section.chart, content: chartContent(false) },
+    {
+      value: "by_type",
+      label: text.section.byType,
+      content: chartContent(true),
+    },
+    { value: "table", label: text.section.table, content: tableContent },
+  ];
 
   return (
     <SectionCard
@@ -86,117 +261,7 @@ export function NetWorthSection({ report, params, frame }: SectionProps) {
       csvSection="net-worth"
       {...frame}
       note={hasFilters(params) ? text.page.netWorthIgnoresFilters : undefined}
-      chart={
-        data.length === 0 ? (
-          <p className="text-sm text-ink/70">{text.section.empty}</p>
-        ) : (
-          <div className="flex flex-col gap-4">
-            <ChartLegend
-              items={present.map((g) => ({
-                label: groupName(g),
-                color: COLORS[g],
-              }))}
-            />
-            <figure aria-label={text.netWorth.chartLabel} className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={data}
-                  stackOffset="sign"
-                  margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
-                >
-                  <CartesianGrid vertical={false} stroke={LINE} />
-                  <XAxis
-                    dataKey="date"
-                    tickFormatter={(d: string) =>
-                      d ? formatShortMonth(d.slice(0, 7)) : ""
-                    }
-                    tick={tick}
-                    stroke={LINE}
-                    minTickGap={24}
-                  />
-                  <YAxis
-                    tickFormatter={(v: number) =>
-                      formatMoneyCompact(v, currency)
-                    }
-                    tick={tick}
-                    stroke={LINE}
-                    width={64}
-                  />
-                  <ReferenceLine y={0} stroke={INK} strokeOpacity={0.4} />
-                  <Tooltip
-                    {...tooltipStyle}
-                    labelFormatter={(d) => formatDate(String(d))}
-                    formatter={(_value, name, item) => {
-                      const key = String(name);
-                      const shown = (
-                        item.payload as { shown: Record<string, string> }
-                      ).shown;
-                      return [shown[key], groupName(key)];
-                    }}
-                  />
-                  {present.map((g) => (
-                    <Area
-                      key={g}
-                      dataKey={g}
-                      name={g}
-                      stackId="worth"
-                      type="linear"
-                      stroke={COLORS[g]}
-                      fill={COLORS[g]}
-                      fillOpacity={0.25}
-                      strokeWidth={1.5}
-                      isAnimationActive={false}
-                    />
-                  ))}
-                </AreaChart>
-              </ResponsiveContainer>
-            </figure>
-            <div>
-              <h3 className="text-sm font-medium text-ink/70">
-                {text.netWorth.change}
-              </h3>
-              <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
-                {present.map((g) => (
-                  <div key={g} className="min-w-0">
-                    <dt className="flex items-center gap-2 text-sm text-ink/70">
-                      <span
-                        aria-hidden
-                        className="size-2.5 rounded-sm"
-                        style={{ background: COLORS[g] }}
-                      />
-                      {groupName(g)}
-                    </dt>
-                    <dd className="mt-0.5 text-[15px] font-semibold tabular-nums">
-                      {changeText(g, nw.change?.[g] ?? "0", currency)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          </div>
-        )
-      }
-      table={
-        <DataTable
-          caption={text.netWorth.title}
-          head={[
-            { value: text.netWorth.date },
-            ...present.map((g) => ({
-              value: groupName(g),
-              numeric: true,
-            })),
-            { value: text.netWorth.total, numeric: true },
-          ]}
-          rows={points.map((p) => [
-            { value: p.date ? formatDate(p.date) : "" },
-            ...present.map((g) => ({
-              value: money(p.byGroup?.[g]),
-              numeric: true,
-            })),
-            { value: money(p.total), numeric: true },
-          ])}
-        />
-      }
+      views={views}
     />
   );
 }

@@ -50,7 +50,7 @@ const report = {
   },
 } as Report;
 
-function renderSection() {
+function renderSection(view?: string) {
   render(
     <MemoryRouter>
       <NetWorthSection
@@ -61,6 +61,7 @@ function renderSection() {
           categoryKeys: [],
           merchantKeys: [],
         }}
+        frame={view ? { view, onViewChange: vi.fn() } : undefined}
         nameOf={(key) => key ?? ""}
         onDrill={vi.fn()}
       />
@@ -100,5 +101,39 @@ describe("NetWorthSection groups", () => {
     const rows = within(table).getAllByRole("row");
     expect(rows[2]).toHaveTextContent("-$700");
     expect(rows[2]).toHaveTextContent("-$19,000");
+  });
+});
+
+describe("NetWorthSection views", () => {
+  it("offers Chart, By type and Table, and starts on the net worth line", () => {
+    renderSection();
+
+    expect(
+      screen
+        .getAllByRole("radio")
+        .map((r) => (r as HTMLInputElement).labels?.[0]?.textContent),
+    ).toEqual(["Chart", "By type", "Table"]);
+    expect(screen.getByRole("radio", { name: "Chart" })).toBeChecked();
+    // The line view's key is Net worth alone, not the stacked groups.
+    const key = screen.getByRole("list");
+    expect(within(key).getByText("Net worth")).toBeInTheDocument();
+    expect(within(key).queryByText("Cash")).not.toBeInTheDocument();
+    // Change figures stay under the chart.
+    expect(screen.getByText("Cash", { selector: "dt" })).toBeInTheDocument();
+  });
+
+  it("By type lists the groups and Net worth in the legend, change figures kept", () => {
+    renderSection("by_type");
+
+    const key = screen.getByRole("list");
+    for (const name of [
+      "Cash",
+      "Investments",
+      "Credit cards",
+      "Loans",
+      "Net worth",
+    ])
+      expect(within(key).getByText(name)).toBeInTheDocument();
+    expect(screen.getByText("Loans", { selector: "dt" })).toBeInTheDocument();
   });
 });

@@ -87,6 +87,7 @@ export const text = {
   section: {
     view: (title: string) => `${title} view`,
     chart: "Chart",
+    byType: "By type",
     table: "Table",
     exportCsv: "Export CSV",
     exportCsvLabel: (title: string) => `Export ${title} as CSV`,
@@ -258,7 +259,8 @@ export const text = {
     total: "Total",
     change: "Change in this range",
     chartLabel:
-      "Stacked area chart of net worth by type, with credit cards and loans below zero",
+      "Stacked area chart of net worth by type, with credit cards and loans below zero, and a line for net worth",
+    lineChartLabel: "Line chart of net worth over the period",
     debtPaidDown: (amount: string) => `Debt paid down ${amount}`,
     newDebt: (amount: string) => `New debt ${amount}`,
     noDebtChange: "No change in debt",

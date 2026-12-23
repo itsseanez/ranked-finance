@@ -22,6 +22,7 @@ import { DataTable, drillButton } from "@/features/reports/DataTable";
 import { SectionCard } from "@/features/reports/SectionCard";
 import { monthFlowDrill, type SectionProps } from "@/features/reports/drill";
 import { text } from "@/features/reports/text";
+import { byPlottedValue } from "@/features/reports/tooltip-order";
 import { hasFilters } from "@/features/reports/url-state";
 import {
   formatMoney,
@@ -202,6 +203,12 @@ export function IncomeSpendingSection({
                   />
                   <Tooltip
                     {...tooltipStyle}
+                    itemSorter={(entry) =>
+                      // The rate has its own axis, so it goes last; the bars go by amount.
+                      entry.dataKey === "rate"
+                        ? Infinity
+                        : byPlottedValue()(entry)
+                    }
                     labelFormatter={(m) => formatMonth(String(m))}
                     formatter={(_value, name, item) => {
                       const shown = (item.payload as Point).shown;

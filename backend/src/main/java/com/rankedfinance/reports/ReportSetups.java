@@ -22,6 +22,7 @@ public final class ReportSetups {
             List.of("cash_flow", "spending", "income_spending", "net_worth");
 
     private static final List<String> CHART_VIEWS = List.of("chart", "table");
+    private static final List<String> NET_WORTH_VIEWS = List.of("chart", "by_type", "table");
     private static final List<String> SPENDING_VIEWS = List.of("bars", "donut", "table");
     private static final Set<String> UNITS = Set.of("month", "quarter", "year");
     private static final int MAX_KEY_LENGTH = 200;
@@ -44,7 +45,11 @@ public final class ReportSetups {
     }
 
     private static List<String> viewsFor(String key) {
-        return "spending".equals(key) ? SPENDING_VIEWS : CHART_VIEWS;
+        return switch (key) {
+            case "spending" -> SPENDING_VIEWS;
+            case "net_worth" -> NET_WORTH_VIEWS;
+            default -> CHART_VIEWS;
+        };
     }
 
     /**
