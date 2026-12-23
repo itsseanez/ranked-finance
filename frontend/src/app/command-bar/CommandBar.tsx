@@ -22,7 +22,10 @@ const isMac = () =>
 
 type Row = { item: ResultItem; group: number; reportsLink?: boolean };
 
-/** What the list says when it has no rows (or is still looking). */
+/**
+ * What the list says when it has no rows (or is still looking). With rows on screen, only the
+ * purchase search's state is said (a status line, never an option).
+ */
 function messageFor(
   parsed: ParsedInput,
   results: CommandResults,
@@ -101,7 +104,14 @@ export function CommandBar({
   const optionId = (index: number) => `${listboxId}-${index}`;
   // Nothing opens until something is typed: `/` for the commands, other text for the search.
   const open = focused && typed !== "" && !inviting;
-  const message = rows.length === 0 ? messageFor(parsed, results) : null;
+  const message =
+    rows.length === 0
+      ? messageFor(parsed, results)
+      : results.purchases?.failed
+        ? barText.purchasesFailed
+        : results.purchases?.loading
+          ? barText.purchasesLoading
+          : null;
 
   // The expected word, faint after the command, until typing starts.
   const chosen =
@@ -296,7 +306,11 @@ export function CommandBar({
         ))}
         {rows.map((row, index) =>
           row.reportsLink ? (
-            <div key="reports-link" className="border-t border-line pt-1">
+            <div
+              key="reports-link"
+              role="presentation"
+              className="border-t border-line pt-1"
+            >
               <Option
                 id={optionId(index)}
                 row={row}

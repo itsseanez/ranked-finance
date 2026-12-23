@@ -311,6 +311,9 @@ describe("CommandBar", () => {
     expect(rows[1]).not.toContain("Pending");
     expect(paths).toContain("/api/v1/search/transactions?q=amaz&limit=8");
 
+    // The link row's wrapper is only layout inside the listbox.
+    expect(link.parentElement).toHaveAttribute("role", "presentation");
+
     // Enter opens the purchase in its account.
     await user.keyboard("{Enter}");
     expect(router.state.location.pathname).toBe("/accounts/acc-2");
@@ -337,6 +340,68 @@ describe("CommandBar", () => {
 
     expect(router.state.location.pathname).toBe("/accounts/acc-2");
     expect(router.state.location.search).toBe("?tx=line-1");
+  });
+
+  it("aPendingSearchNeverRunsTheOlderPurchases", async () => {
+    const user = userEvent.setup();
+    const { router } = renderBar({
+      handler: (path) => {
+        if (path === "/api/v1/search/transactions?q=amazon&limit=8")
+          return Response.json({
+            hits: [amazonHit("tx-amazon")],
+            merchantKey: null,
+            merchantName: null,
+          });
+        // The new search never answers.
+        if (path.startsWith("/api/v1/search/transactions?q=starbucks"))
+          return new Promise<Response>(() => {});
+        return undefined;
+      },
+    });
+    await user.click(bar());
+    await user.keyboard("amazon");
+    await screen.findByRole("option", { name: /Amazon/ });
+
+    await user.clear(bar());
+    await user.keyboard("starbucks");
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(screen.queryByRole("option", { name: /Amazon/ })).toBeNull();
+    await user.keyboard("{Enter}");
+
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("purchaseStatusShowsBesideOtherGroups", async () => {
+    const user = userEvent.setup();
+    let fail = false;
+    renderBar({
+      handler: (path) => {
+        if (!path.startsWith("/api/v1/search/transactions")) return undefined;
+        if (fail)
+          return Response.json(
+            { type: "about:blank", title: "Boom", status: 500 },
+            {
+              status: 500,
+              headers: { "content-type": "application/problem+json" },
+            },
+          );
+        return new Promise<Response>(() => {});
+      },
+    });
+    await user.click(bar());
+    await user.keyboard("chase");
+
+    await screen.findByRole("option", { name: /Chase checking/ });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Searching purchases…",
+    );
+
+    fail = true;
+    await user.keyboard(" c");
+    expect(
+      await screen.findByText("Couldn't search purchases right now."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Chase checking/ })).toBeTruthy();
   });
 
   it("theReportsLinkOpensReportsForThatMerchant", async () => {

@@ -38,6 +38,8 @@ export type CommandResults = {
   groups: ResultGroup[];
   loading: boolean;
   failed: boolean;
+  /** Plain text's purchase search, which can still be loading (or have failed) beside other rows. */
+  purchases?: { loading: boolean; failed: boolean };
   reportsLink: { merchantKey: string; merchantName: string } | null;
 };
 
@@ -79,8 +81,11 @@ function usePurchases(q: string, enabled: boolean) {
     staleTime: 30_000,
   });
   const settled = typed === debounced && !query.isFetching;
+  // keepPreviousData keeps the last search's answer while the next one loads; those rows are for
+  // other text, so they never show (Enter would open a purchase from the older search).
+  const current = typed === debounced && !query.isPlaceholderData;
   return {
-    hits: on ? (query.data?.hits ?? []) : [],
+    hits: on && current ? (query.data?.hits ?? []) : [],
     merchant:
       on && settled && query.data?.merchantKey && query.data.merchantName
         ? {
@@ -94,9 +99,13 @@ function usePurchases(q: string, enabled: boolean) {
   };
 }
 
-/** Merchants for /merchant, from Reports' merchant list (the server's, so nothing private leaks). */
+/**
+ * Merchants for /merchant, from Reports' merchant list (the server's, so nothing private leaks).
+ * Like purchases, an older search's merchants never show while the next loads.
+ */
 function useMerchants(q: string, enabled: boolean, canEdit: boolean) {
-  const debounced = useDebounced(q.trim(), DEBOUNCE_MS);
+  const typed = q.trim();
+  const debounced = useDebounced(typed, DEBOUNCE_MS);
   // The scope Reports would open in; guests own no accounts and see the household only.
   const scope = canEdit ? rememberedScope() : "household";
   const query = useQuery({
@@ -110,9 +119,10 @@ function useMerchants(q: string, enabled: boolean, canEdit: boolean) {
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
+  const current = typed === debounced && !query.isPlaceholderData;
   return {
-    merchants: enabled ? (query.data ?? []) : [],
-    loading: enabled && (q.trim() !== debounced || query.isFetching),
+    merchants: enabled && current ? (query.data ?? []) : [],
+    loading: enabled && (typed !== debounced || query.isFetching),
     failed: enabled && query.isError,
   };
 }
@@ -232,6 +242,7 @@ export function useCommandResults(
       {
         loading: purchases.loading,
         failed: purchases.failed,
+        purchases: { loading: purchases.loading, failed: purchases.failed },
         reportsLink: purchases.merchant,
       },
     );

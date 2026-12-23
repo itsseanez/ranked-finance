@@ -32,6 +32,9 @@ export const barText = {
   keyHints: "↑ ↓ move · Tab complete · ↵ run · esc",
   loading: "Searching…",
   failed: "Couldn't search right now. Try again.",
+  /** Beside other results, while plain text's purchase search is still loading or has failed. */
+  purchasesLoading: "Searching purchases…",
+  purchasesFailed: "Couldn't search purchases right now.",
   groups: {
     commands: "Commands",
     pages: "Pages",
