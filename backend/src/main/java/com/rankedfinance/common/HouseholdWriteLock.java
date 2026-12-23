@@ -1,5 +1,7 @@
 package com.rankedfinance.common;
 
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -44,5 +46,19 @@ public class HouseholdWriteLock {
                 .param("householdId", householdId)
                 .query((rs, rowNum) -> 1)
                 .single();
+    }
+
+    /**
+     * Takes several households' locks, always in the same order (by id as text), for work that
+     * writes more than one household: an account move, a sync of a connection whose accounts were
+     * moved. Two such transactions then wait for each other instead of each holding one lock and
+     * waiting for the other's. MANDATORY, like {@link #lock}.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockAll(Collection<UUID> householdIds) {
+        householdIds.stream()
+                .distinct()
+                .sorted(Comparator.comparing(UUID::toString))
+                .forEach(this::lock);
     }
 }

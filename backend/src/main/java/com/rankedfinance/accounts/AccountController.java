@@ -21,9 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 class AccountController {
 
     private final AccountService service;
+    private final AccountMove move;
 
-    AccountController(AccountService service) {
+    AccountController(AccountService service, AccountMove move) {
         this.service = service;
+        this.move = move;
     }
 
     @GetMapping
@@ -74,6 +76,23 @@ class AccountController {
     @PostMapping("/{id}/same-as")
     AccountResponse sameAs(CurrentUser user, @PathVariable UUID id, @RequestBody SameAsRequest r) {
         return service.sameAs(user.householdId(), user.id(), id, r);
+    }
+
+    /** Owner only; anyone else gets 404. */
+    @PatchMapping("/{id}/visibility")
+    AccountResponse setVisibility(
+            CurrentUser user, @PathVariable UUID id, @Valid @RequestBody VisibilityRequest r) {
+        return service.setVisibility(user.householdId(), user.id(), id, r);
+    }
+
+    /**
+     * Owner only, into another household they belong to as a member or admin. Answers with the
+     * account as it now is in that household.
+     */
+    @PostMapping("/{id}/move")
+    AccountResponse move(
+            CurrentUser user, @PathVariable UUID id, @Valid @RequestBody MoveRequest r) {
+        return move.move(user.householdId(), user.id(), id, r.householdId());
     }
 
     @PostMapping("/{id}/close")

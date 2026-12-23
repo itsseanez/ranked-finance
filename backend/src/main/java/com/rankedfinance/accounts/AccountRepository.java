@@ -939,6 +939,97 @@ public class AccountRepository {
                 .isPresent();
     }
 
+    public void setVisibility(UUID householdId, UUID id, String visibility) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts set visibility = :visibility
+                        where id = :id and household_id = :householdId
+                        """)
+                .param("visibility", visibility)
+                .param("id", id)
+                .param("householdId", householdId)
+                .update();
+    }
+
+    /**
+     * Clears every "same as …?" question between this account and another where a shared account
+     * asks about a private one, after the account's visibility changed. A shared account never asks
+     * about a private one (everyone sees the question, and the private account counts in no
+     * household total, so nothing would be counted twice anyway).
+     */
+    public void clearSharedQuestionsAboutPrivate(UUID householdId, UUID id) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts a set possible_duplicate_of = null
+                        from accounts d
+                        where d.id = a.possible_duplicate_of
+                          and a.household_id = :householdId and d.household_id = :householdId
+                          and (a.id = :id or d.id = :id)
+                          and a.visibility = 'shared' and d.visibility = 'private'
+                        """)
+                .param("householdId", householdId)
+                .param("id", id)
+                .update();
+    }
+
+    /**
+     * Every property of the household (open or closed, whoever sees it) that links this loan,
+     * oldest first. Never answer a person's request with these rows: name a property only when the
+     * person may see it.
+     */
+    public List<Account> propertiesLinkingLoan(UUID householdId, UUID loanId) {
+        return jdbcClient
+                .sql(SELECT + " and a.linked_loan_id = :loanId order by a.created_at, a.id")
+                .param("householdId", householdId)
+                .param("viewerId", null, Types.OTHER)
+                .param("loanId", loanId)
+                .query(ROW_MAPPER)
+                .list();
+    }
+
+    /**
+     * Moves the account, its transactions, snapshots, and transfer suggestions to another
+     * household, through the definer function {@code move_account} (V39), which sees both
+     * households past row-level security and checks nothing itself: the caller has checked that the
+     * account is the person's own and that they belong to the target household.
+     */
+    public void move(UUID accountId, UUID toHouseholdId) {
+        jdbcClient
+                .sql("select move_account(:accountId, :to)")
+                .param("accountId", accountId)
+                .param("to", toHouseholdId)
+                .query((rs, i) -> 1)
+                .single();
+    }
+
+    /**
+     * The household of the connection this account syncs through (definer function, V39): a moved
+     * account's connection stays where it was linked. Empty for a hand-entered account.
+     */
+    public Optional<UUID> connectionHousehold(UUID accountId) {
+        return jdbcClient
+                .sql(
+                        "select h from (select account_connection_household(:accountId) h) x"
+                                + " where h is not null")
+                .param("accountId", accountId)
+                .query(UUID.class)
+                .optional();
+    }
+
+    /**
+     * The households holding this connection's accounts (definer function, V39): its own, plus any
+     * its accounts were moved to.
+     */
+    public List<UUID> connectionAccountHouseholds(UUID connectionId) {
+        return jdbcClient
+                .sql("select h from connection_account_households(:connectionId) h")
+                .param("connectionId", connectionId)
+                .query(UUID.class)
+                .list();
+    }
+
     /**
      * Deletes the row. Its snapshots, transactions (and their splits and transfer suggestions) and
      * loan routes go with it (on delete cascade); a goal, a property's linked loan, a possible

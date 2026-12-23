@@ -36,7 +36,10 @@ public enum ErrorCode {
     // An invite opened while signed in as a different person than the one joining.
     SIGN_OUT_FIRST(HttpStatus.CONFLICT, "sign_out_first"),
     // Too many failed attempts from this client; try again later.
-    TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "too_many_attempts");
+    TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "too_many_attempts"),
+    // The household relies on the account (its emergency fund, a goal, ...), so it can't be made
+    // private or moved until it is unlinked there; the detail names what holds it.
+    ACCOUNT_IN_USE(HttpStatus.CONFLICT, "account_in_use");
 
     private final HttpStatus status;
     private final String code;

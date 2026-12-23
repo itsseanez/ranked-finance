@@ -5,6 +5,7 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.AccountSource;
 import com.rankedfinance.accounts.AccountsChanged;
 import com.rankedfinance.accounts.NewLinkedAccount;
+import com.rankedfinance.common.HouseholdSwitch;
 import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.common.Visibility;
 import com.rankedfinance.user.HouseholdRepository;
@@ -16,6 +17,8 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -45,6 +48,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * household and connection, and new accounts belong to whoever linked the bank, with the visibility
  * they chose then. So it keeps working after that person leaves the household, or while they work
  * in another one.
+ *
+ * <p>An account its owner moved to another household (accounts.AccountMove) keeps syncing through
+ * the connection, which stays in the household it was linked in. The sync finds the connection's
+ * accounts in every household (a definer lookup, V39), takes all those households' write locks in
+ * id order, and writes each account's balances and transactions in the account's own household,
+ * switching the transaction's row-level security setting to it for those writes ({@link
+ * HouseholdSwitch}). New accounts always go to the connection's household.
  */
 @Service
 public class ConnectionSyncer {
@@ -54,6 +64,7 @@ public class ConnectionSyncer {
     private final TransactionRepository transactions;
     private final HouseholdRepository households;
     private final HouseholdWriteLock writeLock;
+    private final HouseholdSwitch householdSwitch;
     private final TokenCipher cipher;
     private final ObjectProvider<DataProvider> providers;
     private final TransactionTemplate transaction;
@@ -66,6 +77,7 @@ public class ConnectionSyncer {
             TransactionRepository transactions,
             HouseholdRepository households,
             HouseholdWriteLock writeLock,
+            HouseholdSwitch householdSwitch,
             TokenCipher cipher,
             ObjectProvider<DataProvider> providers,
             PlatformTransactionManager transactionManager,
@@ -76,6 +88,7 @@ public class ConnectionSyncer {
         this.transactions = transactions;
         this.households = households;
         this.writeLock = writeLock;
+        this.householdSwitch = householdSwitch;
         this.cipher = cipher;
         this.providers = providers;
         // TransactionTemplate is Spring's BEGIN ... COMMIT in code: execute(callback) runs the
@@ -123,7 +136,6 @@ public class ConnectionSyncer {
             return outcome(SyncOutcome.FAILED);
         }
         var credential = new ProviderCredential(cipher.decrypt(connection.encryptedCredential()));
-        LocalDate today = clock.instant().atZone(households.timeZone(householdId)).toLocalDate();
 
         // Every provider call first: a first history sync can page for many seconds, and the
         // household's own changes shouldn't wait for it.
@@ -135,17 +147,22 @@ public class ConnectionSyncer {
             updated = provider.lastSuccessfulUpdate(credential);
         }
 
-        // Then the household write lock, before the first row write, so this sync and a Review
+        // Then the household write locks, before the first row write, so this sync and a Review
         // change of the same household's rows run one after the other instead of locking rows in
-        // different orders and deadlocking. Order: connection row, then household lock. Nothing
-        // that takes the household lock first goes on to lock a connection row, so the order
-        // can't form a cycle.
-        writeLock.lock(householdId);
+        // different orders and deadlocking. Order: connection row, then household locks (in id
+        // order when the connection's accounts are in several households). Nothing that takes a
+        // household lock first goes on to lock a connection row, so the order can't form a cycle.
+        // The households are read under the connection lock, which a move of one of its accounts
+        // also takes first, so none moves away meanwhile.
+        Set<UUID> homes = new LinkedHashSet<>();
+        homes.add(householdId);
+        homes.addAll(accounts.connectionAccountHouseholds(connectionId));
+        writeLock.lockAll(homes);
         // Heard once this sync commits, so the rank is worked out from the new balances at once.
-        events.publishEvent(new AccountsChanged(householdId));
-        SavedAccounts saved = saveAccounts(householdId, connection, incoming, today);
+        homes.forEach(h -> events.publishEvent(new AccountsChanged(h)));
+        SavedAccounts saved = saveAccounts(householdId, homes, connection, incoming);
         if (withTransactions) {
-            saveTransactions(householdId, saved.ids(), batch);
+            saveTransactions(householdId, homes, saved, batch);
             connections.saveSyncResult(
                     householdId,
                     connectionId,
@@ -155,14 +172,24 @@ public class ConnectionSyncer {
         return new ImportResult(SyncOutcome.SYNCED, saved.skipped());
     }
 
-    /** Every known account's id by its provider id, and the new accounts the plan left out. */
-    private record SavedAccounts(Map<String, UUID> ids, List<SkippedAccount> skipped) {}
+    /**
+     * Every known account's id by its provider id, each account's household, and the new accounts
+     * the plan left out.
+     */
+    private record SavedAccounts(
+            Map<String, UUID> ids, Map<UUID, UUID> homes, List<SkippedAccount> skipped) {}
+
+    /** Today in the household's time zone, never the server's. */
+    private LocalDate today(UUID householdId) {
+        return clock.instant().atZone(households.timeZone(householdId)).toLocalDate();
+    }
 
     private SavedAccounts saveAccounts(
             UUID householdId,
+            Set<UUID> homes,
             Connection connection,
-            List<ProviderAccount> listed,
-            LocalDate today) {
+            List<ProviderAccount> listed) {
+        LocalDate today = today(householdId);
         // An account the owner deleted is tombstoned, and the provider may still list it. Checked
         // here, inside the connection lock that a delete also takes, so a delete that committed
         // before this sync got the lock is always seen. Dropped before planning, it gets no row
@@ -176,7 +203,17 @@ public class ConnectionSyncer {
                                                 connection.id(),
                                                 a.providerAccountId()))
                         .toList();
-        List<Account> onConnection = accounts.findOnConnectionForJob(householdId, connection.id());
+        // The connection's accounts in every household holding one, each read in its household.
+        List<Account> onConnection = new ArrayList<>();
+        Map<UUID, UUID> homeOf = new HashMap<>();
+        for (UUID home : homes) {
+            for (Account a :
+                    householdSwitch.call(
+                            home, () -> accounts.findOnConnectionForJob(home, connection.id()))) {
+                onConnection.add(a);
+                homeOf.put(a.id(), home);
+            }
+        }
         UUID owner = connection.linkedByUserId();
         String visibility = connection.defaultVisibility();
         // A new account asks "same as …?" only about an account everyone who sees it may see: a
@@ -228,23 +265,34 @@ public class ConnectionSyncer {
                                     a.lastStatementInterest(),
                                     insert.possibleDuplicateOf()));
             ids.put(a.providerAccountId(), id);
+            homeOf.put(id, householdId);
             snapshot(householdId, id, today, a.currentBalance());
         }
+        // Each existing account is written in its own household (a moved one's isn't this one).
         for (AccountPlan.Update update : plan.updates()) {
-            accounts.updateLinked(householdId, update.accountId(), update.change());
-            snapshot(householdId, update.accountId(), today, update.balance());
+            UUID home = homeOf.get(update.accountId());
+            householdSwitch.run(
+                    home,
+                    () -> {
+                        accounts.updateLinked(home, update.accountId(), update.change());
+                        snapshot(home, update.accountId(), today(home), update.balance());
+                    });
         }
         for (AccountPlan.Close close : plan.closes()) {
-            accounts.closeByProvider(householdId, close.accountId(), close.closedOn());
+            UUID home = homeOf.get(close.accountId());
+            householdSwitch.run(
+                    home,
+                    () -> accounts.closeByProvider(home, close.accountId(), close.closedOn()));
         }
         for (UUID id : plan.reopens()) {
-            accounts.reopenByProvider(householdId, id);
+            UUID home = homeOf.get(id);
+            householdSwitch.run(home, () -> accounts.reopenByProvider(home, id));
         }
         List<SkippedAccount> skipped =
                 plan.skipped().stream()
                         .map(s -> new SkippedAccount(s.name(), s.currency()))
                         .toList();
-        return new SavedAccounts(ids, skipped);
+        return new SavedAccounts(ids, homeOf, skipped);
     }
 
     private void snapshot(UUID householdId, UUID accountId, LocalDate today, BigDecimal balance) {
@@ -253,14 +301,25 @@ public class ConnectionSyncer {
         }
     }
 
+    /** What one household's share of a sync changed, for its TransactionsChanged event. */
+    private static final class Changes {
+        final Set<YearMonth> months = new HashSet<>();
+        final Set<UUID> saved = new HashSet<>();
+        final List<MerchantLogosOffered.OfferedLogo> logos = new ArrayList<>();
+    }
+
     private void saveTransactions(
-            UUID householdId, Map<String, UUID> accountIds, TransactionBatch batch) {
-        Set<YearMonth> months = new HashSet<>();
-        Set<UUID> saved = new HashSet<>();
-        List<MerchantLogosOffered.OfferedLogo> logos = new ArrayList<>();
+            UUID householdId,
+            Set<UUID> homes,
+            SavedAccounts accountsSaved,
+            TransactionBatch batch) {
+        Map<String, UUID> accountIds = accountsSaved.ids();
         // Rows are deleted only after the loop: Plaid lists a pending row's id in removed in the
         // same batch that adds its posted row, and the posted row must first carry its category.
         List<String> toDelete = new ArrayList<>(batch.removedIds());
+        // Grouped by the account's household, keeping the provider's order within each (a posted
+        // row and the pending row it replaces are on the same account, so in the same group).
+        Map<UUID, List<ProviderTransaction>> byHome = new LinkedHashMap<>();
         for (ProviderTransaction t :
                 Stream.concat(batch.added().stream(), batch.modified().stream()).toList()) {
             if (t.replacesPendingId() != null) {
@@ -272,30 +331,64 @@ public class ConnectionSyncer {
             if (accountId == null) {
                 continue;
             }
-            UpsertedTransaction upserted = transactions.upsert(householdId, accountId, t);
+            byHome.computeIfAbsent(accountsSaved.homes().get(accountId), h -> new ArrayList<>())
+                    .add(t);
+        }
+        Map<UUID, Changes> changes = new LinkedHashMap<>();
+        homes.forEach(h -> changes.put(h, new Changes()));
+        byHome.forEach(
+                (home, rows) ->
+                        householdSwitch.run(
+                                home, () -> save(home, accountIds, rows, changes.get(home))));
+        // A removed id may be on an account in any of the households; each deletes its own.
+        for (UUID home : homes) {
+            householdSwitch.run(
+                    home,
+                    () ->
+                            addMonths(
+                                    changes.get(home).months,
+                                    transactions.deleteByProviderIds(home, toDelete)));
+        }
+        // Still inside the sync's transaction: listeners run before it commits (ADR 0021), each
+        // in the event's household. The connection's own household always hears; another only
+        // when its rows changed.
+        changes.forEach(
+                (home, c) -> {
+                    if (home.equals(householdId) || !c.saved.isEmpty() || !c.months.isEmpty()) {
+                        events.publishEvent(new TransactionsChanged(home, c.saved, c.months));
+                    }
+                    if (!c.logos.isEmpty()) {
+                        events.publishEvent(new MerchantLogosOffered(home, c.logos));
+                    }
+                });
+    }
+
+    /** Saves one household's rows, in that household. */
+    private void save(
+            UUID home,
+            Map<String, UUID> accountIds,
+            List<ProviderTransaction> rows,
+            Changes changes) {
+        for (ProviderTransaction t : rows) {
+            UUID accountId = accountIds.get(t.providerAccountId());
+            UpsertedTransaction upserted = transactions.upsert(home, accountId, t);
             UUID id = upserted.id();
-            saved.add(id);
-            months.add(YearMonth.from(t.date()));
+            changes.saved.add(id);
+            changes.months.add(YearMonth.from(t.date()));
             if (t.merchantLogoUrl() != null) {
-                logos.add(
+                changes.logos.add(
                         new MerchantLogosOffered.OfferedLogo(
                                 t.merchant(), t.description(), t.merchantLogoUrl()));
             }
             // A modified row can move to another month; the month it left changed too.
             if (upserted.previousDateOrNull() != null) {
-                months.add(YearMonth.from(upserted.previousDateOrNull()));
+                changes.months.add(YearMonth.from(upserted.previousDateOrNull()));
             }
             // A posted row keeps the category you set on its pending row, so carry it over
             // before the pending row is deleted below (whether it came in removed or not).
             if (t.replacesPendingId() != null) {
-                transactions.carryCategory(householdId, t.replacesPendingId(), id);
+                transactions.carryCategory(home, t.replacesPendingId(), id);
             }
-        }
-        addMonths(months, transactions.deleteByProviderIds(householdId, toDelete));
-        // Still inside the sync's transaction: listeners run before it commits (ADR 0021).
-        events.publishEvent(new TransactionsChanged(householdId, saved, months));
-        if (!logos.isEmpty()) {
-            events.publishEvent(new MerchantLogosOffered(householdId, logos));
         }
     }
 

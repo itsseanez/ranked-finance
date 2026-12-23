@@ -47,6 +47,9 @@ import org.springframework.transaction.annotation.Transactional;
     AccountRepository.class,
     AccountService.class,
     AccountMerge.class,
+    com.rankedfinance.accounts.AccountMove.class,
+    com.rankedfinance.accounts.AccountInUse.class,
+    com.rankedfinance.common.HouseholdSwitch.class,
     UserRepository.class,
     com.rankedfinance.user.HouseholdRepository.class,
     com.rankedfinance.user.MembershipRepository.class

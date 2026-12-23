@@ -1,5 +1,6 @@
 package com.rankedfinance.networth;
 
+import com.rankedfinance.common.HouseholdSwitch;
 import com.rankedfinance.sync.TransactionsChanged;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -13,15 +14,20 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class DerivedHistoryListener {
 
     private final DerivedHistory history;
+    private final HouseholdSwitch householdSwitch;
 
-    public DerivedHistoryListener(DerivedHistory history) {
+    public DerivedHistoryListener(DerivedHistory history, HouseholdSwitch householdSwitch) {
         this.history = history;
+        this.householdSwitch = householdSwitch;
     }
 
     // Like categories.TransactionsChangedListener: held until just before COMMIT, on the
     // publisher's connection (and so under its HouseholdWriteLock).
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     void on(TransactionsChanged event) {
-        history.rebuildAffected(event.householdId(), event.months());
+        // In the event's household (see categories.TransactionsChangedListener).
+        householdSwitch.run(
+                event.householdId(),
+                () -> history.rebuildAffected(event.householdId(), event.months()));
     }
 }

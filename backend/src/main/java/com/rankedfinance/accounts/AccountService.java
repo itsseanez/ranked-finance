@@ -30,6 +30,8 @@ public class AccountService {
 
     private final AccountRepository accounts;
     private final AccountMerge merge;
+    private final AccountMove move;
+    private final AccountInUse inUse;
     private final UserRepository users;
     private final HouseholdRepository households;
     private final HouseholdWriteLock writeLock;
@@ -39,6 +41,8 @@ public class AccountService {
     public AccountService(
             AccountRepository accounts,
             AccountMerge merge,
+            AccountMove move,
+            AccountInUse inUse,
             UserRepository users,
             HouseholdRepository households,
             HouseholdWriteLock writeLock,
@@ -46,6 +50,8 @@ public class AccountService {
             Clock clock) {
         this.accounts = accounts;
         this.merge = merge;
+        this.move = move;
+        this.inUse = inUse;
         this.users = users;
         this.households = households;
         this.writeLock = writeLock;
@@ -508,6 +514,36 @@ public class AccountService {
         return respond(householdId, viewerId, manual.id());
     }
 
+    /**
+     * Makes the viewer's own account private or shares it again; anyone else gets 404, as for an
+     * account that doesn't exist. The account's whole history moves out of or into the household
+     * totals: the months it touches are recomputed before commit (AccountVisibilityChanged), and
+     * today's rank is re-evaluated after it (AccountsChanged). Stored rank days and rank history
+     * are never rewritten. An account the household relies on can't be made private (409
+     * account_in_use, naming what holds it); nothing is unlinked for the person.
+     */
+    @Transactional
+    public AccountResponse setVisibility(
+            UUID householdId, UUID viewerId, UUID id, VisibilityRequest request) {
+        String visibility = parseVisibility(request.visibility());
+        startWrite(householdId);
+        Account account = find(householdId, viewerId, id);
+        if (!account.ownerUserId().equals(viewerId)) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "Account not found.");
+        }
+        if (account.visibility().equals(visibility)) {
+            return respond(householdId, viewerId, id);
+        }
+        if (Visibility.PRIVATE.equals(visibility)) {
+            inUse.refuseMakingPrivate(householdId, viewerId, account);
+        }
+        Set<YearMonth> months = accounts.transactionMonths(householdId, id);
+        accounts.setVisibility(householdId, id, visibility);
+        accounts.clearSharedQuestionsAboutPrivate(householdId, id);
+        events.publishEvent(new AccountVisibilityChanged(householdId, months));
+        return respond(householdId, viewerId, id);
+    }
+
     @Transactional
     public AccountResponse close(UUID householdId, UUID viewerId, UUID id, LocalDate closedOn) {
         startWrite(householdId);
@@ -546,10 +582,10 @@ public class AccountService {
      */
     @Transactional
     public void delete(UUID householdId, UUID viewerId, UUID id) {
-        UUID connectionId = find(householdId, viewerId, id).connectionId();
-        if (connectionId != null) {
-            accounts.lockConnection(householdId, connectionId);
-        }
+        Account account = find(householdId, viewerId, id);
+        UUID connectionId = account.connectionId();
+        // In the connection's household, which a moved account has left (AccountMove).
+        move.lockConnection(account);
         writeLock.lock(householdId);
         // Read again under the locks; a merge that committed meanwhile may have changed it.
         UUID lockedConnection = find(householdId, viewerId, id).connectionId();
@@ -577,7 +613,8 @@ public class AccountService {
         Account account = find(householdId, viewerId, id);
         Set<YearMonth> months = accounts.transactionMonths(householdId, id);
         if (account.source() == AccountSource.PROVIDER) {
-            accounts.tombstone(householdId, account.connectionId(), account.providerAccountId());
+            // Recorded where a sync of the connection looks: the connection's household.
+            move.tombstone(account);
         }
         accounts.delete(householdId, id);
         events.publishEvent(new AccountDeleted(householdId, months));

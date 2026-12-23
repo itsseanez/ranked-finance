@@ -43,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     TestcontainersConfiguration.class,
     DerivedHistory.class,
     DerivedHistoryListener.class,
+    com.rankedfinance.common.HouseholdSwitch.class,
     AccountRepository.class,
     UserRepository.class
 })

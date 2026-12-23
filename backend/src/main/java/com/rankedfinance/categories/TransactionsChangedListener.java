@@ -1,5 +1,6 @@
 package com.rankedfinance.categories;
 
+import com.rankedfinance.common.HouseholdSwitch;
 import com.rankedfinance.sync.TransactionsChanged;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -16,14 +17,17 @@ public class TransactionsChangedListener {
     private final CategorizationService categorization;
     private final TransferService transfers;
     private final MonthlyTotalsRepository monthlyTotals;
+    private final HouseholdSwitch householdSwitch;
 
     public TransactionsChangedListener(
             CategorizationService categorization,
             TransferService transfers,
-            MonthlyTotalsRepository monthlyTotals) {
+            MonthlyTotalsRepository monthlyTotals,
+            HouseholdSwitch householdSwitch) {
         this.categorization = categorization;
         this.transfers = transfers;
         this.monthlyTotals = monthlyTotals;
+        this.householdSwitch = householdSwitch;
     }
 
     // @TransactionalEventListener subscribes to an event, but holds it until the publisher's
@@ -32,10 +36,16 @@ public class TransactionsChangedListener {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     void on(TransactionsChanged event) {
         UUID householdId = event.householdId();
-        categorization.categorize(householdId, event.transactionIds());
-        // Suggestions only propose pairs; nothing is paired until someone confirms, so the
-        // monthly totals below don't depend on them.
-        transfers.suggest(householdId, event.transactionIds());
-        monthlyTotals.recompute(householdId, event.months());
+        // In the event's household: a sync also writes the rows of accounts moved to another
+        // household (HouseholdSwitch is a no-op when it's the transaction's own).
+        householdSwitch.run(
+                householdId,
+                () -> {
+                    categorization.categorize(householdId, event.transactionIds());
+                    // Suggestions only propose pairs; nothing is paired until someone confirms,
+                    // so the monthly totals below don't depend on them.
+                    transfers.suggest(householdId, event.transactionIds());
+                    monthlyTotals.recompute(householdId, event.months());
+                });
     }
 }

@@ -70,6 +70,9 @@ import org.springframework.transaction.support.TransactionTemplate;
     AccountRepository.class,
     com.rankedfinance.accounts.AccountService.class,
     com.rankedfinance.accounts.AccountMerge.class,
+    com.rankedfinance.accounts.AccountMove.class,
+    com.rankedfinance.accounts.AccountInUse.class,
+    com.rankedfinance.common.HouseholdSwitch.class,
     com.rankedfinance.categories.AccountDeletedListener.class,
     UserRepository.class,
     CategorizationService.class,
@@ -288,6 +291,87 @@ class ConnectionSyncerTest {
         syncer.sync(household, connection);
 
         assertThat(onlyAccount().possibleDuplicateOf()).isEqualTo(manual);
+    }
+
+    @Test
+    void aMovedAccountKeepsSyncingInItsNewHousehold() {
+        fake.accounts = List.of(checking("110.00"), savings("500.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+        syncer.sync(household, connection);
+        UUID moved =
+                accounts.findByProviderAccount(household, connection, "acc-1").orElseThrow().id();
+        // The owner moves the checking account to a second household they belong to; the
+        // connection stays here, where it was linked.
+        UUID bob = TestOwner.createPerson(jdbc, "bob@example.com", "Bob");
+        UUID other = TestOwner.householdOf(jdbc, bob);
+        new com.rankedfinance.user.MembershipRepository(jdbc)
+                .add(other, owner, com.rankedfinance.user.Role.MEMBER);
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(s -> accounts.move(moved, other));
+
+        fake.accounts = List.of(checking("120.00"), savings("510.00"));
+        fake.batch =
+                new TransactionBatch(
+                        List.of(tx("t-2", "acc-1", false, null), tx("t-3", "acc-2", false, null)),
+                        List.of(tx("t-1", "acc-1", false, null)),
+                        List.of(),
+                        "c2");
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        // No second checking account appears here, and the savings account syncs as before.
+        assertThat(accounts.findOnConnectionForJob(household, connection))
+                .extracting(Account::providerAccountId)
+                .containsExactly("acc-2");
+        UUID savingsId =
+                accounts.findByProviderAccount(household, connection, "acc-2").orElseThrow().id();
+        assertThat(transactions.findByAccount(household, savingsId)).hasSize(1);
+        // The moved account gets its balance and new transactions in its new household, under that
+        // household's row-level security, and is categorized there.
+        TestHousehold.run(
+                other,
+                () -> {
+                    Account account = accounts.findForJob(other, moved).orElseThrow();
+                    assertThat(account.balance()).isEqualByComparingTo("120.00");
+                    assertThat(transactions.findByAccount(other, moved))
+                            .extracting(StoredTransaction::providerTransactionId)
+                            .containsExactlyInAnyOrder("t-1", "t-2");
+                    assertThat(
+                                    jdbc.sql(
+                                                    "select count(*) from transactions"
+                                                            + " where account_id = :a"
+                                                            + " and category_id is null")
+                                            .param("a", moved)
+                                            .query(Integer.class)
+                                            .single())
+                            .isZero();
+                });
+        assertThat(events.stream(TransactionsChanged.class).map(TransactionsChanged::householdId))
+                .contains(household, other);
+    }
+
+    @Test
+    void aMovedAccountDeletedInItsNewHouseholdStaysDeleted() {
+        fake.accounts = List.of(checking("110.00"));
+        syncer.sync(household, connection);
+        UUID moved = onlyAccount().id();
+        UUID bob = TestOwner.createPerson(jdbc, "bob@example.com", "Bob");
+        UUID other = TestOwner.householdOf(jdbc, bob);
+        new com.rankedfinance.user.MembershipRepository(jdbc)
+                .add(other, owner, com.rankedfinance.user.Role.MEMBER);
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(s -> accounts.move(moved, other));
+
+        // Deleted from its new household: the tombstone goes where a sync of the connection
+        // looks, in the connection's household, so the bank's next sync doesn't bring it back.
+        TestHousehold.run(other, () -> accountService.delete(other, owner, moved));
+        syncer.sync(household, connection);
+
+        assertThat(accounts.findOnConnectionForJob(household, connection)).isEmpty();
+        assertThat(accounts.isTombstoned(household, connection, "acc-1")).isTrue();
+    }
+
+    static ProviderAccount savings(String balance) {
+        return account("acc-2", "Plaid Saving", AccountKind.CASH, true, "USD", balance);
     }
 
     @Test
