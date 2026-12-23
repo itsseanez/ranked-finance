@@ -37,13 +37,39 @@ const report = {
         count: 4,
       },
     ],
-    months: [
-      {
-        month: "2026-11",
-        total: "1200.00",
-        byGroup: { food: "300.00", home: "900.00" },
-      },
-    ],
+    pace: {
+      period: "month",
+      granularity: "day",
+      points: [
+        {
+          position: 1,
+          date: "2026-12-01",
+          previousDate: "2026-11-01",
+          current: "900.00",
+          previous: "1000.00",
+        },
+        {
+          position: 2,
+          date: "2026-12-02",
+          previousDate: "2026-11-02",
+          current: "1200.00",
+          previous: "1380.00",
+        },
+        {
+          position: 3,
+          date: "2026-12-03",
+          previousDate: "2026-11-03",
+          previous: "1400.00",
+        },
+      ],
+      through: "2026-12-02",
+      currentToDate: "1200.00",
+      previousAtSamePoint: "1380.00",
+      difference: "-180.00",
+      previousFrom: "2026-11-01",
+      previousTo: "2026-11-30",
+      previousDays: 30,
+    },
   },
 } as Report;
 
@@ -112,6 +138,34 @@ describe("SpendingSection views", () => {
       screen.queryByRole("figure", { name: /Donut chart/ }),
     ).not.toBeInTheDocument();
     expect(search()).toBe("?spendingView=table");
+  });
+
+  it("shows the running total against last month, with its numbers in a table", async () => {
+    const user = userEvent.setup();
+    renderSection();
+    expect(
+      screen.getByRole("figure", {
+        name: /running total through this period, with the previous period as a dashed line/,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText(
+        "$1,200 by Dec 2, $180 less than November by then",
+      )[0],
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Last month")[0]).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Table" }));
+    const table = screen.getByRole("table", {
+      name: "Running total of spending, this period and the previous one",
+    });
+    const rows = within(table).getAllByRole("row");
+    expect(rows[0]).toHaveTextContent(
+      "DateThis monthDate in the previous periodLast month",
+    );
+    expect(rows[2]).toHaveTextContent("Dec 2$1,200Nov 2$1,380");
+    // After today only last month has a total.
+    expect(rows[3]).toHaveTextContent("Dec 3—Nov 3$1,400");
   });
 
   it("drills into a group from its bar's name", async () => {

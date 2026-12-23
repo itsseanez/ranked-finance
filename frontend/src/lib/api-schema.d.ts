@@ -1156,6 +1156,29 @@ export interface components {
             };
             total?: string;
         };
+        SpendingPacePoint: {
+            /** Format: int32 */
+            position?: number;
+            date?: string;
+            previousDate?: string;
+            current?: string;
+            previous?: string;
+        };
+        SpendingPaceView: {
+            period?: string;
+            granularity?: string;
+            points?: components["schemas"]["SpendingPacePoint"][];
+            through?: string;
+            currentToDate?: string;
+            previousAtSamePoint?: string;
+            difference?: string;
+            /** Format: date */
+            previousFrom?: string;
+            /** Format: date */
+            previousTo?: string;
+            /** Format: int64 */
+            previousDays?: number;
+        };
         SpendingView: {
             groups?: components["schemas"]["SpendingLine"][];
             months?: components["schemas"]["SpendingMonth"][];
@@ -1165,6 +1188,7 @@ export interface components {
             /** Format: int32 */
             averageMonths?: number;
             topMerchants?: components["schemas"]["MerchantSpending"][];
+            pace?: components["schemas"]["SpendingPaceView"];
         };
         SavedDetail: {
             /** Format: uuid */

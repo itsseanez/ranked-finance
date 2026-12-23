@@ -109,7 +109,8 @@ class ReportCsvTest {
                         "30.00",
                         "35.00",
                         2,
-                        List.of(new MerchantSpending("KROGER", "Kroger", "40.00", 2)));
+                        List.of(new MerchantSpending("KROGER", "Kroger", "40.00", 2)),
+                        null);
 
         String csv = ReportCsv.of(ReportCsv.SPENDING, report(null, spending), NAMES);
 

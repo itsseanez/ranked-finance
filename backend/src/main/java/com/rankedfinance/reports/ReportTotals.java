@@ -169,6 +169,34 @@ public class ReportTotals {
         return byMonth;
     }
 
+    /** The SQL of the per-day spending read, for the same reason as {@link #monthlyTotalsSql}. */
+    static String spendingByDaySql(ReportFilter filter) {
+        return """
+                select r.date, (-sum(r.amount))::numeric(14,2) as spending
+                """
+                + countedRows(filter, "")
+                + " and c.kind = 'spending'"
+                + " group by r.date order by r.date";
+    }
+
+    /**
+     * Spending per day (positive; a refund lowers it, so a day can be negative), counting exactly
+     * the rows Spending counts, with every filter. Days with no spending rows are left out. One
+     * grouped read over the (user_id, date) index's range, for the running-total chart.
+     */
+    public Map<LocalDate, BigDecimal> spendingByDay(
+            UUID userId, ReportRange range, ReportFilter filter) {
+        var sql = jdbcClient.sql(spendingByDaySql(filter));
+        Map<LocalDate, BigDecimal> byDay = new TreeMap<>();
+        bind(sql, userId, range, filter)
+                .query(
+                        rs -> {
+                            byDay.put(
+                                    rs.getDate("date").toLocalDate(), rs.getBigDecimal("spending"));
+                        });
+        return byDay;
+    }
+
     /**
      * The date of the user's first posted transaction, or empty with none. It bounds the 12-month
      * average when history is shorter. The (user_id, date) index answers it.

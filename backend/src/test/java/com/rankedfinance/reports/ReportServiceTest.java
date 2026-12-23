@@ -260,4 +260,68 @@ class ReportServiceTest {
         assertThat(report.spending().monthlyAverage()).isEqualTo("1710.35");
         assertThat(report.spending().averageMonths()).isEqualTo(3);
     }
+
+    @Test
+    void spendingPaceComparesWithTheWholePreviousMonthAndFollowsTheFilter() {
+        threeMonths(); // spending on days 5, 8, 9 (a refund) and 10 of the last three months
+        YearMonth thisMonth = YearMonth.from(today());
+        YearMonth lastMonth = thisMonth.minusMonths(1);
+
+        ReportResponse.SpendingPaceView pace =
+                service.report(ownerId, ReportRange.parse("this_month", today()), NONE)
+                        .spending()
+                        .pace();
+
+        assertThat(pace.period()).isEqualTo("month");
+        assertThat(pace.granularity()).isEqualTo("day");
+        assertThat(pace.previousFrom()).isEqualTo(lastMonth.atDay(1));
+        assertThat(pace.previousTo()).isEqualTo(lastMonth.atEndOfMonth());
+        assertThat(pace.points())
+                .hasSize(Math.max(thisMonth.lengthOfMonth(), lastMonth.lengthOfMonth()));
+        var day9 = pace.points().get(8);
+        assertThat(day9.date()).isEqualTo(thisMonth.atDay(9).toString());
+        assertThat(day9.previousDate()).isEqualTo(lastMonth.atDay(9).toString());
+        assertThat(day9.previous()).isEqualTo("510.35"); // 450.10 + 80.25 - 20.00
+        assertThat(day9.current()).isEqualTo("0.00");
+        assertThat(pace.through()).isEqualTo(today().toString());
+        assertThat(pace.currentToDate()).isEqualTo("0.00");
+        assertThat(pace.previousAtSamePoint()).isEqualTo("1710.35");
+        assertThat(pace.difference()).isEqualTo("-1710.35");
+
+        ReportResponse.SpendingPaceView cardOnly =
+                service.report(
+                                ownerId,
+                                ReportRange.parse("month:" + lastMonth, today()),
+                                new ReportFilter(Set.of(card), null, null))
+                        .spending()
+                        .pace();
+        assertThat(cardOnly.currentToDate()).isEqualTo("60.25");
+        assertThat(cardOnly.previousAtSamePoint()).isEqualTo("60.25");
+        assertThat(cardOnly.difference()).isEqualTo("0.00");
+    }
+
+    @Test
+    void spendingPaceForAYearIsMonthlyAndHasNoPreviousLineBeforeHistory() {
+        threeMonths();
+        YearMonth thisMonth = YearMonth.from(today());
+
+        ReportResponse.SpendingPaceView pace =
+                service.report(ownerId, ReportRange.parse("ytd", today()), NONE).spending().pace();
+
+        assertThat(pace.period()).isEqualTo("year");
+        assertThat(pace.granularity()).isEqualTo("month");
+        // With no previous line the points stop at this month.
+        assertThat(pace.points()).hasSize(thisMonth.getMonthValue());
+        assertThat(pace.points()).allSatisfy(p -> assertThat(p.previous()).isNull());
+        // Last year has no transactions at all, so there is nothing to compare with.
+        assertThat(pace.previousAtSamePoint()).isNull();
+        assertThat(pace.difference()).isNull();
+        assertThat(pace.through()).isEqualTo(thisMonth.toString());
+        assertThat(pace.currentToDate()).isEqualTo("5131.05");
+        assertThat(pace.currentToDate())
+                .isEqualTo(
+                        service.report(ownerId, ReportRange.parse("ytd", today()), NONE)
+                                .spending()
+                                .total());
+    }
 }

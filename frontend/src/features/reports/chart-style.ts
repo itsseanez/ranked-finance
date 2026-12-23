@@ -27,4 +27,12 @@ export const tooltipStyle = {
 };
 
 /** A key under or above a chart: a swatch and a name, so color is never the only signal. */
-export type LegendItem = { label: string; color: string; line?: boolean };
+export type LegendItem = {
+  label: string;
+  color: string;
+  line?: boolean;
+  /** A dashed line swatch, for a series drawn dashed. */
+  dashed?: boolean;
+  /** The swatch's opacity, for a series drawn faint. */
+  opacity?: number;
+};

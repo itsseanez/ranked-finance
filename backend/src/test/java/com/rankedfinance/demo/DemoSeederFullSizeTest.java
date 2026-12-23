@@ -538,6 +538,18 @@ class DemoSeederFullSizeTest {
                                 builtSql(REPORTS + "ReportTotals", "merchantsSql", checkingOnly),
                                 reportParams(owner, last12, checkingOnly, "limit", 10))));
 
+        // A quarter's running total reads spending per day for this quarter and the last one.
+        ReportRange quarter = reportService.range(owner, "this_quarter");
+        timings.add(
+                time(
+                        "Reports this quarter filtered to checking",
+                        300,
+                        () -> reportService.report(owner, quarter, checkingOnly),
+                        explain(
+                                builtSql(
+                                        REPORTS + "ReportTotals", "spendingByDaySql", checkingOnly),
+                                reportParams(owner, quarter, checkingOnly))));
+
         DrillDown groceries = new DrillDown("food.groceries", null, null, null, null);
         timings.add(
                 time(

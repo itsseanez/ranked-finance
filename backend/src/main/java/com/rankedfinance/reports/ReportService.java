@@ -172,7 +172,8 @@ public class ReportService {
 
         List<MonthCategoryTotal> previous =
                 totals.byMonthAndCategory(userId, range.previous(), filter);
-        Optional<ReportRange> window = averageWindow(userId, range.to(), today);
+        Optional<LocalDate> firstDate = totals.firstDate(userId);
+        Optional<ReportRange> window = averageWindow(firstDate, range.to(), today);
         List<MonthCategoryTotal> windowTotals =
                 window.map(w -> totals.byMonthAndCategory(userId, w, filter)).orElse(List.of());
         int averageMonths = window.map(w -> w.months().size()).orElse(0);
@@ -180,6 +181,7 @@ public class ReportService {
                 ReportMath.spending(
                         current, previous, windowTotals, averageMonths, groupOfCategory);
         List<MerchantTotal> merchants = totals.topMerchants(userId, range, filter, TOP_MERCHANTS);
+        SpendingPace.Pace pace = pace(userId, range, filter, current, previous, firstDate);
 
         IncomeSpending incomeSpending = ReportMath.incomeSpending(current, range.months());
 
@@ -203,7 +205,7 @@ public class ReportService {
                 currency,
                 rank,
                 ReportResponse.CashFlowView.of(cashFlow),
-                ReportResponse.SpendingView.of(spending, averageMonths, merchants),
+                ReportResponse.SpendingView.of(spending, averageMonths, merchants, pace),
                 ReportResponse.IncomeSpendingView.of(incomeSpending),
                 ReportResponse.NetWorthView.of(worth));
     }
@@ -214,7 +216,8 @@ public class ReportService {
      * starts after its 1st holds only part of a month's spending, so it is left out too. Empty when
      * no month qualifies.
      */
-    private Optional<ReportRange> averageWindow(UUID userId, LocalDate to, LocalDate today) {
+    private Optional<ReportRange> averageWindow(
+            Optional<LocalDate> firstDate, LocalDate to, LocalDate today) {
         YearMonth last = YearMonth.from(to);
         if (!to.equals(last.atEndOfMonth())) {
             last = last.minusMonths(1);
@@ -223,7 +226,6 @@ public class ReportService {
             last = last.minusMonths(1);
         }
         YearMonth first = last.minusMonths(AVERAGE_WINDOW - 1);
-        Optional<LocalDate> firstDate = totals.firstDate(userId);
         if (firstDate.isEmpty()) {
             return Optional.empty();
         }
@@ -238,6 +240,41 @@ public class ReportService {
             first = firstFull;
         }
         return Optional.of(new ReportRange("average", first.atDay(1), last.atEndOfMonth()));
+    }
+
+    /**
+     * Spending's running total against the previous period's. A daily chart sums spending per day
+     * over each period's indexed date range; a monthly one reuses the month totals already read for
+     * the range (and for a custom range, the previous range's, which is the same days), reading
+     * only the previous calendar year or 12 months when that differs. With no transaction on or
+     * before the previous period's end there is no previous line, and nothing is read for it.
+     */
+    private SpendingPace.Pace pace(
+            UUID userId,
+            ReportRange range,
+            ReportFilter filter,
+            List<MonthCategoryTotal> current,
+            List<MonthCategoryTotal> sameDaysBefore,
+            Optional<LocalDate> firstDate) {
+        ReportRange before = SpendingPace.previous(range);
+        boolean hasHistory = firstDate.map(d -> !d.isAfter(before.to())).orElse(false);
+        if (SpendingPace.granularity(range) == SpendingPace.Granularity.DAY) {
+            return SpendingPace.daily(
+                    range,
+                    totals.spendingByDay(userId, range, filter),
+                    hasHistory ? totals.spendingByDay(userId, before, filter) : null);
+        }
+        List<MonthCategoryTotal> previousMonths = null;
+        if (hasHistory) {
+            previousMonths =
+                    before.equals(range.previous())
+                            ? sameDaysBefore
+                            : totals.byMonthAndCategory(userId, before, filter);
+        }
+        return SpendingPace.monthly(
+                range,
+                SpendingPace.spendingByMonth(current),
+                previousMonths == null ? null : SpendingPace.spendingByMonth(previousMonths));
     }
 
     /** Every category's and group's name by key, for the CSV's name columns. */

@@ -328,6 +328,55 @@ class ReportTotalsTest {
     }
 
     @Test
+    void spendingByDayCountsWhatSpendingCountsPerDay() {
+        UUID savings = account("Savings", AccountKind.CASH, "USD");
+        UUID cad = account("CAD card", AccountKind.DEBT, "CAD");
+        LocalDate nov3 = LocalDate.of(2026, 11, 3);
+        LocalDate nov4 = LocalDate.of(2026, 11, 4);
+        add(card, LocalDate.of(2026, 10, 31), "-1.00", "food.groceries", false, null); // before
+        add(card, nov3, "-40.00", "food.groceries", false, "kroger");
+        add(card, nov3, "-10.50", "shopping.clothing", false, "target");
+        add(card, nov3, "-99.00", "food.groceries", true, null); // pending
+        add(checking, nov3, "2000.00", "income.paycheck", false, null);
+        add(checking, nov3, "-500.00", "transfer.between_accounts", false, null);
+        add(savings, nov3, "500.00", "transfer.between_accounts", false, null);
+        add(cad, nov3, "-70.00", "food.groceries", false, null); // another currency
+        add(card, nov4, "60.00", "shopping.clothing", false, "target"); // refund beats spending
+        add(checking, nov4, "-12.00", null, false, null); // uncategorized is spending
+        add(card, LocalDate.of(2026, 12, 1), "-1.00", "food.groceries", false, null); // after
+        ReportRange range = new ReportRange("this_month", NOV.atDay(1), NOV.atEndOfMonth());
+
+        var all = reports.spendingByDay(owner, range, NONE);
+
+        assertThat(all).containsOnlyKeys(nov3, nov4);
+        assertThat(all.get(nov3)).isEqualByComparingTo("50.50");
+        assertThat(all.get(nov4)).isEqualByComparingTo("-48.00");
+        // The day sums agree with the month total Spending reads.
+        assertThat(all.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add))
+                .isEqualByComparingTo(spending(reports.fromTransactions(owner, range, NONE)));
+
+        assertThat(
+                        reports.spendingByDay(
+                                owner, range, new ReportFilter(Set.of(checking), null, null)))
+                .containsOnlyKeys(nov4);
+        assertThat(
+                        reports.spendingByDay(
+                                        owner,
+                                        range,
+                                        new ReportFilter(null, Set.of("food.groceries"), null))
+                                .get(nov3))
+                .isEqualByComparingTo("40.00");
+        assertThat(
+                        reports.spendingByDay(
+                                        owner,
+                                        range,
+                                        new ReportFilter(null, null, Set.of("target")))
+                                .get(nov4))
+                .isEqualByComparingTo("-60.00");
+        assertThat(reports.spendingByDay(UUID.randomUUID(), range, NONE)).isEmpty();
+    }
+
+    @Test
     void anotherUsersRowsAreInvisible() {
         add(card, "-40.00", "food.groceries", "kroger");
         add(checking, "-30.00", "transfer.investment");

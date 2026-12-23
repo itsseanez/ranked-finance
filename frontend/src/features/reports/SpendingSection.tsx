@@ -18,7 +18,17 @@ import {
   LINE,
   tick,
   tooltipStyle,
+  type LegendItem,
 } from "@/features/reports/chart-style";
+import { ChartLegend } from "@/features/reports/ChartLegend";
+import {
+  paceNames,
+  paceRows,
+  paceSummary,
+  type Pace as PaceData,
+  type PaceRow,
+} from "@/features/reports/pace";
+import { byPlottedValue } from "@/features/reports/tooltip-order";
 import { DataTable, drillButton } from "@/features/reports/DataTable";
 import { SectionCard } from "@/features/reports/SectionCard";
 import { barRows, donutSlices } from "@/features/reports/spending-chart";
@@ -36,12 +46,7 @@ import {
   type ReportParams,
   type SpendingView,
 } from "@/features/reports/url-state";
-import {
-  formatMoney,
-  formatMoneyCompact,
-  formatMonth,
-  formatShortMonth,
-} from "@/lib/money";
+import { formatMoney, formatMoneyCompact } from "@/lib/money";
 
 type Spending = NonNullable<Report["spending"]>;
 type Line = NonNullable<Spending["groups"]>[number];
@@ -270,90 +275,116 @@ function MerchantsTable({
   );
 }
 
-function Trend({
-  spending,
-  currency,
-}: {
-  spending: Spending;
-  currency: string;
-}) {
-  const data = (spending.months ?? []).map((m) => ({
-    month: m.month ?? "",
-    // For drawing only; every amount shown is the server's string.
-    total: Number(m.total ?? 0),
-    shown: formatMoney(m.total ?? "0", currency),
-  }));
-  if (data.length === 0) return null;
+/** How faint the previous period's line is: the accent at low opacity, and dashed. */
+const PREVIOUS_OPACITY = 0.45;
+
+/**
+ * Spending's running total through the period, with the previous period's as a faint dashed line,
+ * lined up by position (day 1 with day 1, January with January), and the summary line above.
+ */
+function Pace({ pace, currency }: { pace: PaceData; currency: string }) {
+  const rows = paceRows(pace, currency);
+  if (rows.length === 0) return null;
+  const [thisName, previousName] = paceNames(pace.period);
+  const hasPrevious = rows.some((r) => r.previous != null);
+  const legend: LegendItem[] = [
+    { label: thisName, color: ACCENT, line: true },
+    ...(hasPrevious
+      ? [
+          {
+            label: previousName,
+            color: ACCENT,
+            dashed: true,
+            opacity: PREVIOUS_OPACITY,
+          },
+        ]
+      : []),
+  ];
   return (
-    <figure aria-label={text.spending.trendLabel} className="h-56">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart
-          data={data}
-          margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
-        >
-          <CartesianGrid vertical={false} stroke={LINE} />
-          <XAxis
-            dataKey="month"
-            tickFormatter={(m: string) => (m ? formatShortMonth(m) : "")}
-            tick={tick}
-            stroke={LINE}
-            minTickGap={16}
-          />
-          <YAxis
-            tickFormatter={(v: number) => formatMoneyCompact(v, currency)}
-            tick={tick}
-            stroke={LINE}
-            width={64}
-          />
-          <Tooltip
-            {...tooltipStyle}
-            labelFormatter={(m) => formatMonth(String(m))}
-            formatter={(_value, _name, item) => [
-              (item.payload as { shown: string }).shown,
-              text.spending.total,
-            ]}
-          />
-          <Line
-            type="monotone"
-            dataKey="total"
-            stroke={ACCENT}
-            strokeWidth={2}
-            dot={data.length <= 24 ? { r: 3, fill: ACCENT } : false}
-            isAnimationActive={false}
-          />
-        </LineChart>
-      </ResponsiveContainer>
-    </figure>
+    <div className="flex flex-col gap-3">
+      <p className="text-sm">{paceSummary(pace, currency)}</p>
+      <ChartLegend items={legend} />
+      <figure aria-label={text.spending.pace.chartLabel} className="h-56">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart
+            data={rows}
+            margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+          >
+            <CartesianGrid vertical={false} stroke={LINE} />
+            <XAxis
+              dataKey="axisLabel"
+              tick={tick}
+              stroke={LINE}
+              minTickGap={16}
+            />
+            <YAxis
+              tickFormatter={(v: number) => formatMoneyCompact(v, currency)}
+              tick={tick}
+              stroke={LINE}
+              width={64}
+            />
+            <Tooltip
+              {...tooltipStyle}
+              labelStyle={{ display: "none" }}
+              separator=": "
+              itemSorter={byPlottedValue()}
+              formatter={(_value, name, item) => {
+                const row = item.payload as PaceRow;
+                return name === "previous"
+                  ? [row.previousShown, row.previousDateLabel]
+                  : [row.currentShown, row.dateLabel];
+              }}
+            />
+            <Line
+              type="monotone"
+              dataKey="previous"
+              name="previous"
+              stroke={ACCENT}
+              strokeOpacity={PREVIOUS_OPACITY}
+              strokeWidth={2}
+              strokeDasharray="5 4"
+              dot={false}
+              isAnimationActive={false}
+            />
+            <Line
+              type="monotone"
+              dataKey="current"
+              name="current"
+              stroke={ACCENT}
+              strokeWidth={2}
+              dot={false}
+              isAnimationActive={false}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+      </figure>
+    </div>
   );
 }
 
-function MonthsTable({
-  spending,
-  currency,
-  nameOf,
-}: {
-  spending: Spending;
-  currency: string;
-  nameOf: (key: string | undefined) => string;
-}) {
-  const groups = (spending.groups ?? []).map((g) => g.key ?? "");
+/** The data behind the running-total chart: a row per position, both periods side by side. */
+function PaceTable({ pace, currency }: { pace: PaceData; currency: string }) {
+  const [thisName, previousName] = paceNames(pace.period);
+  const none = text.spending.pace.noValue;
   return (
-    <DataTable
-      caption={text.spending.monthsTable}
-      head={[
-        { value: text.incomeSpending.month },
-        ...groups.map((g) => ({ value: nameOf(g), numeric: true })),
-        { value: text.spending.total, numeric: true },
-      ]}
-      rows={(spending.months ?? []).map((m) => [
-        { value: m.month ? formatMonth(m.month) : "" },
-        ...groups.map((g) => ({
-          value: formatMoney(m.byGroup?.[g] ?? "0", currency),
-          numeric: true,
-        })),
-        { value: formatMoney(m.total ?? "0", currency), numeric: true },
-      ])}
-    />
+    <div className="flex flex-col gap-3">
+      <p className="text-sm">{paceSummary(pace, currency)}</p>
+      <DataTable
+        caption={text.spending.pace.tableCaption}
+        head={[
+          { value: text.spending.pace.date },
+          { value: thisName, numeric: true },
+          { value: text.spending.pace.previousDate },
+          { value: previousName, numeric: true },
+        ]}
+        rows={paceRows(pace, currency).map((r) => [
+          { value: r.dateLabel ?? none },
+          { value: r.currentShown ?? none, numeric: true },
+          { value: r.previousDateLabel ?? none },
+          { value: r.previousShown ?? none, numeric: true },
+        ])}
+      />
+    </div>
   );
 }
 
@@ -659,7 +690,7 @@ function Subheading({ children }: { children: string }) {
 }
 
 /**
- * Spending by group and category, top merchants, and the monthly trend.
+ * Spending by group and category, top merchants, and the running total against the previous period.
  * Bars and Donut draw the breakdown two ways; Table shows every number in rows.
  */
 export function SpendingSection({
@@ -678,8 +709,8 @@ export function SpendingSection({
   const overTime = (
     <>
       <div className="flex flex-col gap-3">
-        <Subheading>{text.spending.trend}</Subheading>
-        <Trend spending={sp} currency={currency} />
+        <Subheading>{text.spending.pace.heading}</Subheading>
+        {sp.pace && <Pace pace={sp.pace} currency={currency} />}
       </div>
     </>
   );
@@ -745,12 +776,8 @@ export function SpendingSection({
                 <MerchantsTable spending={sp} {...shared} />
               </div>
               <div className="flex flex-col gap-2">
-                <Subheading>{text.spending.monthsTable}</Subheading>
-                <MonthsTable
-                  spending={sp}
-                  currency={currency}
-                  nameOf={nameOf}
-                />
+                <Subheading>{text.spending.pace.heading}</Subheading>
+                {sp.pace && <PaceTable pace={sp.pace} currency={currency} />}
               </div>
             </div>
           ),

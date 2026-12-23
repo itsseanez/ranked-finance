@@ -85,7 +85,69 @@ public record ReportResponse(
             String merchantKey, String merchant, String spending, int count) {}
 
     /**
+     * One position of the running-total chart. {@code date} and {@code previousDate} are {@code
+     * YYYY-MM-DD} for a daily chart and {@code YYYY-MM} for a monthly one; {@code date} names the
+     * current period's day or month even after today (null past the period's end), {@code
+     * previousDate} the previous period's (null past its end). {@code current} is null after today
+     * or past the period's end; {@code previous} past the previous period's end or when there is no
+     * previous line.
+     */
+    public record SpendingPacePoint(
+            int position, String date, String previousDate, String current, String previous) {}
+
+    /**
+     * Spending's running total through the period against the previous period's, for the chart and
+     * the line above it. {@code period} is {@code month}, {@code quarter}, {@code year}, {@code
+     * last_12_months} or {@code custom}; {@code granularity} is {@code day} or {@code month}. The
+     * previous period is the whole previous calendar period of the same kind (custom: the same
+     * number of days just before, {@code previousDays}). {@code through} is the last counted day or
+     * month and {@code currentToDate} the running total then; {@code previousAtSamePoint} is the
+     * previous running total at the same position (its whole total when it is shorter), and {@code
+     * difference} is current minus previous. Both are null, and every point's {@code previous} too,
+     * when no transaction is that old.
+     */
+    public record SpendingPaceView(
+            String period,
+            String granularity,
+            List<SpendingPacePoint> points,
+            String through,
+            String currentToDate,
+            String previousAtSamePoint,
+            String difference,
+            LocalDate previousFrom,
+            LocalDate previousTo,
+            long previousDays) {
+
+        static SpendingPaceView of(SpendingPace.Pace p) {
+            return new SpendingPaceView(
+                    p.period() == SpendingPace.Period.TWELVE_MONTHS
+                            ? "last_12_months"
+                            : p.period().name().toLowerCase(java.util.Locale.ROOT),
+                    p.granularity().name().toLowerCase(java.util.Locale.ROOT),
+                    p.points().stream()
+                            .map(
+                                    x ->
+                                            new SpendingPacePoint(
+                                                    x.position(),
+                                                    x.date(),
+                                                    x.previousDate(),
+                                                    money(x.current()),
+                                                    money(x.previous())))
+                            .toList(),
+                    p.through(),
+                    money(p.currentToDate()),
+                    money(p.previousAtSamePoint()),
+                    money(p.difference()),
+                    p.previousRange().from(),
+                    p.previousRange().to(),
+                    p.previousDays());
+        }
+    }
+
+    /**
      * {@code monthlyAverage} is over {@code averageMonths} complete months, null with fewer than 2.
+     * {@code months} is no longer drawn (the running total in {@code pace} replaced it) but stays
+     * for v1 compatibility.
      */
     public record SpendingView(
             List<SpendingLine> groups,
@@ -94,10 +156,14 @@ public record ReportResponse(
             String previousTotal,
             String monthlyAverage,
             int averageMonths,
-            List<MerchantSpending> topMerchants) {
+            List<MerchantSpending> topMerchants,
+            SpendingPaceView pace) {
 
         static SpendingView of(
-                SpendingReport s, int averageMonths, List<MerchantTotal> topMerchants) {
+                SpendingReport s,
+                int averageMonths,
+                List<MerchantTotal> topMerchants,
+                SpendingPace.Pace pace) {
             return new SpendingView(
                     s.groups().stream().map(SpendingLine::of).toList(),
                     s.months().stream()
@@ -120,7 +186,8 @@ public record ReportResponse(
                                                     t.merchant(),
                                                     money(t.spending()),
                                                     t.count()))
-                            .toList());
+                            .toList(),
+                    SpendingPaceView.of(pace));
         }
     }
 

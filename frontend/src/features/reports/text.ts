@@ -211,9 +211,42 @@ export const text = {
     expand: (name: string) => `Show the categories in ${name}`,
     collapse: (name: string) => `Hide the categories in ${name}`,
     drill: (name: string) => `Show the transactions for ${name}`,
-    trend: "Monthly total",
-    trendLabel: "Line chart of total spending per month",
-    monthsTable: "Spending by month",
+    /** The running total of spending through the period against the previous period's. */
+    pace: {
+      heading: "Running total",
+      chartLabel:
+        "Line chart of spending's running total through this period, with the previous period as a dashed line",
+      tableCaption:
+        "Running total of spending, this period and the previous one",
+      date: "Date",
+      previousDate: "Date in the previous period",
+      noValue: "—",
+      /** Legend and table names: this period's line, then the previous one's. */
+      names: {
+        month: ["This month", "Last month"],
+        quarter: ["This quarter", "Last quarter"],
+        year: ["This year", "Last year"],
+        last_12_months: ["Last 12 months", "The 12 months before"],
+        custom: ["This period", "Previous period"],
+      } as Record<string, [string, string]>,
+      /** What the previous period is called in the summary: "November", "Q3", "2025". */
+      than: {
+        month: (monthName: string) => monthName,
+        quarter: (quarter: number) => `Q${quarter}`,
+        year: (year: number) => String(year),
+        last_12_months: () => "the 12 months before",
+        custom: (days: number) =>
+          days === 1 ? "the day before" : `the ${days} days before`,
+      },
+      /** "$1,240 by Dec 12, $180 less than November by then". */
+      summary: (total: string, by: string) => `${total} by ${by}`,
+      less: (total: string, by: string, amount: string, than: string) =>
+        `${total} by ${by}, ${amount} less than ${than} by then`,
+      more: (total: string, by: string, amount: string, than: string) =>
+        `${total} by ${by}, ${amount} more than ${than} by then`,
+      same: (total: string, by: string, than: string) =>
+        `${total} by ${by}, the same as ${than} by then`,
+    },
     bars: "Bars",
     donut: "Donut",
     /** A group's share of spending; under half a percent reads "<1%". */
