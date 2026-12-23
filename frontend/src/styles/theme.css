@@ -133,6 +133,12 @@ body {
     --color-debt: #b91c1c;
     --color-warn: #a16207;
   }
+  /* Browsers drop background colors when printing; the legend swatches are background colors,
+     so keep every color as shown (the print tokens above make the page and cards white). */
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
   /* A report section may split across pages when it's taller than what's left of one, so
      printing never leaves a blank page end. Charts and table rows still stay whole. */
   .recharts-wrapper,
