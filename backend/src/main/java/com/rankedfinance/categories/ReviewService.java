@@ -1,6 +1,6 @@
 package com.rankedfinance.categories;
 
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import java.time.YearMonth;
@@ -32,7 +32,7 @@ public class ReviewService {
     private final MonthlyTotalsRepository monthlyTotals;
     private final TransferSuggestionRepository suggestions;
     private final TransferService transfers;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
 
     ReviewService(
             ReviewRepository reviews,
@@ -42,7 +42,7 @@ public class ReviewService {
             MonthlyTotalsRepository monthlyTotals,
             TransferSuggestionRepository suggestions,
             TransferService transfers,
-            UserWriteLock userWriteLock) {
+            HouseholdWriteLock writeLock) {
         this.reviews = reviews;
         this.categories = categories;
         this.rules = rules;
@@ -50,7 +50,7 @@ public class ReviewService {
         this.monthlyTotals = monthlyTotals;
         this.suggestions = suggestions;
         this.transfers = transfers;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
     }
 
     /**
@@ -180,7 +180,7 @@ public class ReviewService {
     @Transactional
     public TransactionRow changeCategory(UUID userId, UUID id, CategoryChangeRequest request) {
         // First, so a sync writing the same user's rows runs before or after, never interleaved.
-        userWriteLock.lock(userId);
+        writeLock.lockForUser(userId);
         TransactionRow row =
                 reviews.find(userId, id)
                         .orElseThrow(

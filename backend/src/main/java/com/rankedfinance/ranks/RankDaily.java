@@ -1,10 +1,14 @@
 package com.rankedfinance.ranks;
 
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdContext;
+import com.rankedfinance.common.HouseholdWriteLock;
+import com.rankedfinance.households.HouseholdRepository;
 import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.Change;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
+import com.rankedfinance.user.MembershipRepository;
+import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -46,7 +50,9 @@ public class RankDaily {
     private final RankFactsService facts;
     private final RankRepository ranks;
     private final UserRepository users;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdRepository households;
+    private final MembershipRepository memberships;
+    private final HouseholdWriteLock writeLock;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
@@ -54,13 +60,17 @@ public class RankDaily {
             RankFactsService facts,
             RankRepository ranks,
             UserRepository users,
-            UserWriteLock userWriteLock,
+            HouseholdRepository households,
+            MembershipRepository memberships,
+            HouseholdWriteLock writeLock,
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.facts = facts;
         this.ranks = ranks;
         this.users = users;
-        this.userWriteLock = userWriteLock;
+        this.households = households;
+        this.memberships = memberships;
+        this.writeLock = writeLock;
         this.transaction = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -72,19 +82,20 @@ public class RankDaily {
         run();
     }
 
-    /** One user's failure never stops the others or the scheduler. */
+    /** Once per household. One household's failure never stops the others or the scheduler. */
     @Scheduled(cron = "0 5/15 * * * *")
     public void run() {
-        List<UUID> userIds;
+        List<UUID> householdIds;
         try {
-            userIds = users.allIds();
+            householdIds = households.allIds();
         } catch (RuntimeException e) {
-            log.warn("Could not list users for the daily rank evaluation");
+            log.warn("Could not list households for the daily rank evaluation");
             return;
         }
-        for (UUID userId : userIds) {
+        for (UUID householdId : householdIds) {
             try {
-                evaluate(userId);
+                HouseholdContext.run(
+                        householdId, () -> adminOf(householdId).ifPresent(this::evaluate));
             } catch (RuntimeException e) {
                 // Nothing from the exception is logged: it could carry ids.
                 log.warn("Could not evaluate the daily rank");
@@ -101,7 +112,7 @@ public class RankDaily {
     public void evaluate(UUID userId) {
         transaction.executeWithoutResult(
                 status -> {
-                    userWriteLock.lock(userId);
+                    writeLock.lockForUser(userId);
                     // Read once, after any wait for the lock, and passed to everything below, so
                     // a run near midnight has one "today". It is the owner's date, not the
                     // server's.
@@ -138,7 +149,7 @@ public class RankDaily {
     public void replay(UUID userId, LocalDate from, LocalDate to) {
         transaction.executeWithoutResult(
                 status -> {
-                    userWriteLock.lock(userId);
+                    writeLock.lockForUser(userId);
                     if (ranks.state(userId).isPresent()
                             || !ranks.history(userId, 1).isEmpty()
                             || ranks.hasDayOutside(userId, from, to)) {
@@ -240,6 +251,17 @@ public class RankDaily {
 
     private LocalDate today(UUID userId) {
         return LocalDate.now(clock.withZone(users.timeZone(userId)));
+    }
+
+    /**
+     * The household's first admin, whose rows the per-person body below still works on. Temporary:
+     * deleted when the rank evaluation moves to the household (its feature task).
+     */
+    private Optional<UUID> adminOf(UUID householdId) {
+        return memberships.members(householdId).stream()
+                .filter(m -> m.role() == Role.ADMIN)
+                .map(MembershipRepository.Member::userId)
+                .findFirst();
     }
 
     /** No rank at all is below Iron. */

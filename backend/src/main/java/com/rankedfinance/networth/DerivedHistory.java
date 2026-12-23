@@ -1,6 +1,6 @@
 package com.rankedfinance.networth;
 
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -23,8 +23,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * of their transactions.
  *
  * <p>{@link #rebuild} and {@link #rebuildAffected} write rows and expect the caller's transaction
- * to hold {@link UserWriteLock} already (the listener runs inside the publisher's; the backfill
- * takes it itself).
+ * to hold {@link HouseholdWriteLock} already (the listener runs inside the publisher's; the
+ * backfill takes it itself).
  */
 @Component
 public class DerivedHistory {
@@ -111,15 +111,15 @@ public class DerivedHistory {
             """;
 
     private final JdbcClient jdbcClient;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
     private final TransactionTemplate transaction;
 
     public DerivedHistory(
             JdbcClient jdbcClient,
-            UserWriteLock userWriteLock,
+            HouseholdWriteLock writeLock,
             PlatformTransactionManager transactionManager) {
         this.jdbcClient = jdbcClient;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -223,7 +223,7 @@ public class DerivedHistory {
         for (Pending p : pending) {
             transaction.executeWithoutResult(
                     status -> {
-                        userWriteLock.lock(p.userId());
+                        writeLock.lockForUser(p.userId());
                         rebuild(p.userId(), p.accountId());
                     });
         }

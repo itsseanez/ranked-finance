@@ -22,7 +22,7 @@ public class AccountsMergedListener {
     }
 
     // Like DerivedHistoryListener: held until just before COMMIT, on the merge's connection (and so
-    // under its UserWriteLock), so a failure here rolls the merge back too.
+    // under its HouseholdWriteLock), so a failure here rolls the merge back too.
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     void on(AccountsMerged event) {
         history.rebuild(event.userId(), event.accountId());

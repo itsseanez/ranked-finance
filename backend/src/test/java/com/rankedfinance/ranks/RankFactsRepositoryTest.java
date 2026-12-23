@@ -37,7 +37,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     StarterData.class,
     AccountRepository.class,
     UserRepository.class,
-    com.rankedfinance.common.UserWriteLock.class
+    com.rankedfinance.common.HouseholdWriteLock.class
 })
 class RankFactsRepositoryTest {
 

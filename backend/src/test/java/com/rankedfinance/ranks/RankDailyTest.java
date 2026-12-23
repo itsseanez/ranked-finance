@@ -13,11 +13,13 @@ import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
+import com.rankedfinance.households.HouseholdRepository;
 import com.rankedfinance.ranks.RankBuffer.AtRisk;
 import com.rankedfinance.ranks.RankRepository.Change;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
+import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -32,10 +34,13 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -61,7 +66,9 @@ import tools.jackson.databind.json.JsonMapper;
     MonthlyTotalsRepository.class,
     AccountRepository.class,
     UserRepository.class,
-    UserWriteLock.class
+    HouseholdWriteLock.class,
+    HouseholdRepository.class,
+    MembershipRepository.class
 })
 class RankDailyTest {
 
@@ -772,6 +779,30 @@ class RankDailyTest {
         daily.run();
 
         assertThat(held()).contains(Rank.IRON);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void rankDailyRunsOncePerHousehold(CapturedOutput output) {
+        UUID household = TestOwner.householdOf(jdbc, owner);
+        TestOwner.addMember(jdbc, household, "member@example.com", "Member");
+        balance(savings(false), 0, "500.00");
+        goTo(0);
+
+        daily.run();
+
+        assertThat(
+                        jdbc.sql(
+                                        "select count(*) from rank_days"
+                                                + " where household_id = :h and date = :d")
+                                .param("h", household)
+                                .param("d", day(0))
+                                .query(Long.class)
+                                .single())
+                .isEqualTo(1);
+        assertThat(held()).contains(Rank.IRON);
+        // A second run for the member would collide with the household's row for the day.
+        assertThat(output).doesNotContain("Could not evaluate the daily rank");
     }
 
     @Test

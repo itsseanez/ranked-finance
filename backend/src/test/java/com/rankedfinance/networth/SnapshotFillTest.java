@@ -12,7 +12,7 @@ import com.rankedfinance.accounts.AccountResponse;
 import com.rankedfinance.accounts.AccountService;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -39,14 +39,16 @@ import org.springframework.transaction.annotation.Transactional;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({
-    UserWriteLock.class,
+    HouseholdWriteLock.class,
     TestcontainersConfiguration.class,
     SnapshotFillTest.Config.class,
     SnapshotFill.class,
     AccountRepository.class,
     AccountService.class,
     AccountMerge.class,
-    UserRepository.class
+    UserRepository.class,
+    com.rankedfinance.households.HouseholdRepository.class,
+    com.rankedfinance.user.MembershipRepository.class
 })
 class SnapshotFillTest {
 

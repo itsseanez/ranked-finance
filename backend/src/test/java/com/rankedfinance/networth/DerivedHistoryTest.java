@@ -9,7 +9,7 @@ import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.sync.TransactionsChanged;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
@@ -38,7 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({
-    UserWriteLock.class,
+    HouseholdWriteLock.class,
     TestcontainersConfiguration.class,
     DerivedHistory.class,
     DerivedHistoryListener.class,

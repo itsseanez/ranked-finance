@@ -16,7 +16,7 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.StarterData;
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -46,7 +46,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     StarterData.class,
     AccountRepository.class,
     UserRepository.class,
-    UserWriteLock.class
+    HouseholdWriteLock.class
 })
 class RankPaceServiceTest {
 

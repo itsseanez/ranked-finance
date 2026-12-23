@@ -1,6 +1,6 @@
 package com.rankedfinance.categories;
 
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,19 +24,19 @@ public class CategoryBackfill {
     private final CategorizationService categorization;
     private final MonthlyTotalsRepository monthlyTotals;
     private final TransferService transfers;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
     private final TransactionTemplate transaction;
 
     public CategoryBackfill(
             CategorizationService categorization,
             MonthlyTotalsRepository monthlyTotals,
             TransferService transfers,
-            UserWriteLock userWriteLock,
+            HouseholdWriteLock writeLock,
             PlatformTransactionManager transactionManager) {
         this.categorization = categorization;
         this.monthlyTotals = monthlyTotals;
         this.transfers = transfers;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -56,7 +56,7 @@ public class CategoryBackfill {
         for (UUID userId : categorization.usersWithUncategorizedRows()) {
             transaction.executeWithoutResult(
                     status -> {
-                        userWriteLock.lock(userId);
+                        writeLock.lockForUser(userId);
                         CategorizationService.Changed changed =
                                 categorization.categorizeUncategorized(userId);
                         // Rows that had no category were never matched, so match them now.

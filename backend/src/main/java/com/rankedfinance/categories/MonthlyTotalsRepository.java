@@ -1,6 +1,6 @@
 package com.rankedfinance.categories;
 
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.YearMonth;
@@ -51,11 +51,11 @@ public class MonthlyTotalsRepository {
     public record SpendingAndIncome(BigDecimal spending, BigDecimal income) {}
 
     private final JdbcClient jdbcClient;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
 
-    public MonthlyTotalsRepository(JdbcClient jdbcClient, UserWriteLock userWriteLock) {
+    public MonthlyTotalsRepository(JdbcClient jdbcClient, HouseholdWriteLock writeLock) {
         this.jdbcClient = jdbcClient;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
     }
 
     /**
@@ -64,7 +64,7 @@ public class MonthlyTotalsRepository {
      * the delete and the insert always succeed or fail together.
      *
      * <p>Two transactions may recompute the same month at once (a Review change and a webhook
-     * sync). Each takes the per-user {@link UserWriteLock}, held until its transaction ends, so the
+     * sync). Each takes the {@link HouseholdWriteLock}, held until its transaction ends, so the
      * second waits for the first to commit and then rebuilds from what the first saved instead of
      * failing on the primary key. Writers take that lock first, so here it is usually a re-entrant
      * no-op.
@@ -74,7 +74,7 @@ public class MonthlyTotalsRepository {
         if (months.isEmpty()) {
             return;
         }
-        userWriteLock.lock(userId);
+        writeLock.lockForUser(userId);
         List<Date> firsts = months.stream().map(m -> Date.valueOf(m.atDay(1))).toList();
         jdbcClient
                 .sql("delete from monthly_totals where user_id = :userId and month in (:months)")

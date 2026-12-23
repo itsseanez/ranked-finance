@@ -28,7 +28,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({
-    com.rankedfinance.common.UserWriteLock.class,
+    com.rankedfinance.common.HouseholdWriteLock.class,
     TestcontainersConfiguration.class,
     MonthlyTotalsRepository.class,
     CategoryRepository.class,

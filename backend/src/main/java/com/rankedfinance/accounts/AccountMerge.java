@@ -1,6 +1,6 @@
 package com.rankedfinance.accounts;
 
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import java.math.BigDecimal;
@@ -36,13 +36,13 @@ public class AccountMerge {
 
     private final JdbcClient jdbcClient;
 
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
     private final ApplicationEventPublisher events;
 
     public AccountMerge(
-            JdbcClient jdbcClient, UserWriteLock userWriteLock, ApplicationEventPublisher events) {
+            JdbcClient jdbcClient, HouseholdWriteLock writeLock, ApplicationEventPublisher events) {
         this.jdbcClient = jdbcClient;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
         this.events = events;
     }
 
@@ -53,7 +53,7 @@ public class AccountMerge {
             throw new ApiException(ErrorCode.CONFLICT, "An account can't be merged into itself.");
         }
         // Moves the user's transactions, so it takes the user's write lock first, like a sync.
-        userWriteLock.lock(userId);
+        writeLock.lockForUser(userId);
         // Lock both rows for this user so the checks below still hold while we merge.
         List<String> sources =
                 jdbcClient

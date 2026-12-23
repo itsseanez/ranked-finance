@@ -4,7 +4,7 @@ import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NetWorthCounting;
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.plan.PlanWaterfall.WaterfallInputs;
@@ -40,25 +40,25 @@ public class PlanService {
     private final PlanRepository repository;
     private final AccountRepository accounts;
     private final RankDefinitions rankDefinitions;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
     private final RankService rankService;
 
     public PlanService(
             PlanRepository repository,
             AccountRepository accounts,
             RankDefinitions rankDefinitions,
-            UserWriteLock userWriteLock,
+            HouseholdWriteLock writeLock,
             RankService rankService) {
         this.repository = repository;
         this.accounts = accounts;
         this.rankDefinitions = rankDefinitions;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
         this.rankService = rankService;
     }
 
     @Transactional
     public UUID createGoal(UUID userId, GoalRequest request) {
-        userWriteLock.lock(userId);
+        writeLock.lockForUser(userId);
         String name = parseName(request.name());
         BigDecimal amount = parseAmount(request.targetAmount());
         checkGoalAccount(userId, request.accountId());
@@ -73,7 +73,7 @@ public class PlanService {
 
     @Transactional
     public void updateGoal(UUID userId, UUID id, GoalUpdateRequest request) {
-        userWriteLock.lock(userId);
+        writeLock.lockForUser(userId);
         PlanGoal goal = find(userId, id);
         String name = request.name() == null ? goal.name() : parseName(request.name());
         BigDecimal amount =
@@ -102,7 +102,7 @@ public class PlanService {
 
     @Transactional
     public void deleteGoal(UUID userId, UUID id) {
-        userWriteLock.lock(userId);
+        writeLock.lockForUser(userId);
         if (!repository.deleteGoal(userId, id)) {
             throw notFound();
         }
@@ -110,7 +110,7 @@ public class PlanService {
 
     @Transactional
     public void moveGoal(UUID userId, UUID id, GoalMoveRequest request) {
-        userWriteLock.lock(userId);
+        writeLock.lockForUser(userId);
         Rank afterRank = parseRank(request.afterRank());
         if (!repository.moveGoal(userId, id, afterRank, request.index())) {
             throw notFound();
@@ -119,7 +119,7 @@ public class PlanService {
 
     @Transactional
     public void setPayoffOrder(UUID userId, PayoffOrderRequest request) {
-        userWriteLock.lock(userId);
+        writeLock.lockForUser(userId);
         PayoffOrder order;
         try {
             order = PayoffOrder.of(request.payoffOrder());
@@ -131,7 +131,7 @@ public class PlanService {
 
     @Transactional
     public void setRoute(UUID userId, UUID accountId, LoanRouteRequest request) {
-        userWriteLock.lock(userId);
+        writeLock.lockForUser(userId);
         if (request.route() == null) {
             repository.clearRoute(userId, accountId);
             return;

@@ -1,6 +1,6 @@
 package com.rankedfinance.accounts;
 
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.user.UserRepository;
@@ -28,7 +28,7 @@ public class AssetService {
     private final AccountRepository accounts;
     private final AccountService accountService;
     private final UserRepository users;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
     private final TransactionTemplate transaction;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -39,7 +39,7 @@ public class AssetService {
             AccountRepository accounts,
             AccountService accountService,
             UserRepository users,
-            UserWriteLock userWriteLock,
+            HouseholdWriteLock writeLock,
             PlatformTransactionManager transactionManager,
             ApplicationEventPublisher events,
             Clock clock,
@@ -47,7 +47,7 @@ public class AssetService {
         this.accounts = accounts;
         this.accountService = accountService;
         this.users = users;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
         this.transaction = new TransactionTemplate(transactionManager);
         this.events = events;
         this.clock = clock;
@@ -122,7 +122,7 @@ public class AssetService {
         UUID id =
                 transaction.execute(
                         status -> {
-                            userWriteLock.lock(userId);
+                            writeLock.lockForUser(userId);
                             // Heard after the commit (the rank evaluation), never on a rollback.
                             events.publishEvent(new AccountsChanged(userId));
                             UUID created =
@@ -181,7 +181,7 @@ public class AssetService {
         LocalDate today = today(userId);
         transaction.executeWithoutResult(
                 status -> {
-                    userWriteLock.lock(userId);
+                    writeLock.lockForUser(userId);
                     accounts.setValuationAttempt(userId, id, today);
                 });
         Optional<PropertyEstimate> estimate = valuer.get().estimate(account.address());
@@ -199,7 +199,7 @@ public class AssetService {
         LocalDate today = today(userId);
         transaction.executeWithoutResult(
                 status -> {
-                    userWriteLock.lock(userId);
+                    writeLock.lockForUser(userId);
                     if (onlyIfStillEstimate
                             && accounts.valuationSource(userId, id) != ValuationSource.ESTIMATE) {
                         return;

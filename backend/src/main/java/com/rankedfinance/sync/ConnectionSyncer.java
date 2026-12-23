@@ -5,7 +5,7 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.AccountSource;
 import com.rankedfinance.accounts.AccountsChanged;
 import com.rankedfinance.accounts.NewLinkedAccount;
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -33,7 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Each run happens inside one database transaction that starts by locking the connection's row
  * ({@code select ... for no key update}), so a second sync of the same connection waits until the
  * first commits and then starts from the cursor the first one saved. After the provider calls and
- * before the first row write it takes the user's {@link UserWriteLock}, so a Review change of the
+ * before the first row write it takes the {@link HouseholdWriteLock}, so a Review change of the
  * same user's rows never interleaves with the writes. A {@link ProviderException} rolls the whole
  * run back; only then, in a fresh transaction, is the connection's status changed.
  *
@@ -47,7 +47,7 @@ public class ConnectionSyncer {
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
     private final UserRepository users;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
     private final TokenCipher cipher;
     private final ObjectProvider<DataProvider> providers;
     private final TransactionTemplate transaction;
@@ -59,7 +59,7 @@ public class ConnectionSyncer {
             AccountRepository accounts,
             TransactionRepository transactions,
             UserRepository users,
-            UserWriteLock userWriteLock,
+            HouseholdWriteLock writeLock,
             TokenCipher cipher,
             ObjectProvider<DataProvider> providers,
             PlatformTransactionManager transactionManager,
@@ -69,7 +69,7 @@ public class ConnectionSyncer {
         this.accounts = accounts;
         this.transactions = transactions;
         this.users = users;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
         this.cipher = cipher;
         this.providers = providers;
         // TransactionTemplate is Spring's BEGIN ... COMMIT in code: execute(callback) runs the
@@ -129,11 +129,13 @@ public class ConnectionSyncer {
             updated = provider.lastSuccessfulUpdate(credential);
         }
 
-        // Then the user's write lock, before the first row write, so this sync and a Review change
-        // of the same user's rows run one after the other instead of locking rows in different
-        // orders and deadlocking. Order: connection row, then user lock. Nothing that takes the
-        // user lock first goes on to lock a connection row, so the order can't form a cycle.
-        userWriteLock.lock(userId);
+        // Then the household write lock, before the first row write, so this sync and a Review
+        // change
+        // of the same household's rows run one after the other instead of locking rows in different
+        // orders and deadlocking. Order: connection row, then household lock. Nothing that takes
+        // the
+        // household lock first goes on to lock a connection row, so the order can't form a cycle.
+        writeLock.lockForUser(userId);
         // Heard once this sync commits, so the rank is worked out from the new balances at once.
         events.publishEvent(new AccountsChanged(userId));
         SavedAccounts saved = saveAccounts(userId, connection, incoming, today);

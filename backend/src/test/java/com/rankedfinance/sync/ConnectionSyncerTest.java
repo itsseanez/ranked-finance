@@ -60,7 +60,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @RecordApplicationEvents
 @Import({
-    com.rankedfinance.common.UserWriteLock.class,
+    com.rankedfinance.common.HouseholdWriteLock.class,
     TestcontainersConfiguration.class,
     ConnectionSyncerTest.Config.class,
     ConnectionSyncer.class,
@@ -121,7 +121,7 @@ class ConnectionSyncerTest {
     @Autowired CategoryRepository categories;
     @Autowired StarterData starterData;
     @Autowired ApplicationEvents events;
-    @Autowired com.rankedfinance.common.UserWriteLock userWriteLock;
+    @Autowired com.rankedfinance.common.HouseholdWriteLock writeLock;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     UUID owner;
@@ -830,7 +830,7 @@ class ConnectionSyncerTest {
                     .executeWithoutResult(
                             s -> {
                                 jdbc.sql("set local lock_timeout = '200ms'").update();
-                                userWriteLock.lock(owner);
+                                writeLock.lockForUser(owner);
                             });
 
             release.countDown();

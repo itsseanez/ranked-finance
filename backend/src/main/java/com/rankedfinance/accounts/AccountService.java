@@ -1,6 +1,6 @@
 package com.rankedfinance.accounts;
 
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.user.UserRepository;
@@ -28,7 +28,7 @@ public class AccountService {
     private final AccountRepository accounts;
     private final AccountMerge merge;
     private final UserRepository users;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -36,23 +36,23 @@ public class AccountService {
             AccountRepository accounts,
             AccountMerge merge,
             UserRepository users,
-            UserWriteLock userWriteLock,
+            HouseholdWriteLock writeLock,
             ApplicationEventPublisher events,
             Clock clock) {
         this.accounts = accounts;
         this.merge = merge;
         this.users = users;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
         this.events = events;
         this.clock = clock;
     }
 
     /**
-     * Starts a write: takes the owner's write lock (see UserWriteLock) and announces the change.
-     * The announcement reaches its after-commit listeners only if this transaction commits.
+     * Starts a write: takes the owner's write lock (see HouseholdWriteLock) and announces the
+     * change. The announcement reaches its after-commit listeners only if this transaction commits.
      */
     private void startWrite(UUID userId) {
-        userWriteLock.lock(userId);
+        writeLock.lockForUser(userId);
         events.publishEvent(new AccountsChanged(userId));
     }
 
@@ -125,7 +125,8 @@ public class AccountService {
 
     // @Transactional makes both writes commit together or not at all, like a DB transaction
     // wrapped around this method: an exception rolls everything back. Every write method takes the
-    // owner's write lock first (see UserWriteLock), so it never interleaves with a sync or refresh.
+    // owner's write lock first (see HouseholdWriteLock), so it never interleaves with a sync or
+    // refresh.
     @Transactional
     public AccountResponse createManual(UUID userId, CreateManualAccountRequest request) {
         startWrite(userId);
@@ -493,7 +494,7 @@ public class AccountService {
         if (connectionId != null) {
             accounts.lockConnection(userId, connectionId);
         }
-        userWriteLock.lock(userId);
+        writeLock.lockForUser(userId);
         // Read again under the locks; a merge that committed meanwhile may have changed it.
         UUID lockedConnection = find(userId, id).connectionId();
         if (lockedConnection != null && !lockedConnection.equals(connectionId)) {
@@ -506,7 +507,7 @@ public class AccountService {
      * The delete steps, for a caller that already holds the locks, such as a disconnect that
      * deletes its accounts. Contract: it joins the caller's transaction (MANDATORY throws when
      * there is none), and the caller has already locked the account's connection row the way a sync
-     * does (lockForSync) when the account is linked. It takes the owner's UserWriteLock itself
+     * does (lockForSync) when the account is linked. It takes the owner's HouseholdWriteLock itself
      * (re-entrant, and after the connection lock, as a sync does). Not the owner's: 404.
      *
      * <p>Recomputes the months the account's transactions were in (AccountDeleted, before commit)

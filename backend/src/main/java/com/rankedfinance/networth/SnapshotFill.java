@@ -1,10 +1,15 @@
 package com.rankedfinance.networth;
 
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdContext;
+import com.rankedfinance.common.HouseholdWriteLock;
+import com.rankedfinance.households.HouseholdRepository;
+import com.rankedfinance.user.MembershipRepository;
+import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,19 +72,25 @@ public class SnapshotFill {
 
     private final JdbcClient jdbcClient;
     private final UserRepository users;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdRepository households;
+    private final MembershipRepository memberships;
+    private final HouseholdWriteLock writeLock;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
     public SnapshotFill(
             JdbcClient jdbcClient,
             UserRepository users,
-            UserWriteLock userWriteLock,
+            HouseholdRepository households,
+            MembershipRepository memberships,
+            HouseholdWriteLock writeLock,
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.jdbcClient = jdbcClient;
         this.users = users;
-        this.userWriteLock = userWriteLock;
+        this.households = households;
+        this.memberships = memberships;
+        this.writeLock = writeLock;
         this.transaction = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -91,19 +102,20 @@ public class SnapshotFill {
         run();
     }
 
-    /** One user's failure never stops the others or the scheduler. */
+    /** Once per household. One household's failure never stops the others or the scheduler. */
     @Scheduled(cron = "0 */15 * * * *")
     public void run() {
-        List<UUID> userIds;
+        List<UUID> householdIds;
         try {
-            userIds = users.allIds();
+            householdIds = households.allIds();
         } catch (RuntimeException e) {
-            log.warn("Could not list users for the daily balance fill");
+            log.warn("Could not list households for the daily balance fill");
             return;
         }
-        for (UUID userId : userIds) {
+        for (UUID householdId : householdIds) {
             try {
-                fillToday(userId);
+                HouseholdContext.run(
+                        householdId, () -> adminOf(householdId).ifPresent(this::fillToday));
             } catch (RuntimeException e) {
                 // Nothing from the exception is logged: it could carry ids.
                 log.warn("Could not fill the daily balances");
@@ -126,7 +138,7 @@ public class SnapshotFill {
         Integer written =
                 transaction.execute(
                         status -> {
-                            userWriteLock.lock(userId);
+                            writeLock.lockForUser(userId);
                             return jdbcClient
                                     .sql(FILL)
                                     .param("userId", userId)
@@ -134,5 +146,16 @@ public class SnapshotFill {
                                     .update();
                         });
         return written == null ? 0 : written;
+    }
+
+    /**
+     * The household's first admin, whose rows the per-person body above still works on. Temporary:
+     * deleted when the fill moves to the household (its feature task).
+     */
+    private Optional<UUID> adminOf(UUID householdId) {
+        return memberships.members(householdId).stream()
+                .filter(m -> m.role() == Role.ADMIN)
+                .map(MembershipRepository.Member::userId)
+                .findFirst();
     }
 }

@@ -11,7 +11,7 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NewLinkedAccount;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.sync.ConnectionRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
@@ -43,7 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({
-    UserWriteLock.class,
+    HouseholdWriteLock.class,
     TestcontainersConfiguration.class,
     AccountsMergedListenerTest.Config.class,
     AccountMerge.class,
@@ -52,7 +52,9 @@ import org.springframework.transaction.annotation.Transactional;
     SnapshotFill.class,
     AccountRepository.class,
     ConnectionRepository.class,
-    UserRepository.class
+    UserRepository.class,
+    com.rankedfinance.households.HouseholdRepository.class,
+    com.rankedfinance.user.MembershipRepository.class
 })
 class AccountsMergedListenerTest {
 

@@ -1,5 +1,6 @@
 package com.rankedfinance.user;
 
+import com.rankedfinance.common.HouseholdContext;
 import com.rankedfinance.errors.ApiProblems;
 import com.rankedfinance.errors.ErrorCode;
 import jakarta.servlet.FilterChain;
@@ -38,7 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <ul>
  *   <li>A member: the request gets {@code ROLE_ADMIN}, {@code ROLE_MEMBER} or {@code ROLE_GUEST},
- *       and controllers get a {@link CurrentUser} with the household and role.
+ *       controllers get a {@link CurrentUser} with the household and role, and the rest of the
+ *       request runs in {@link HouseholdContext}, so its database connections carry the household.
  *   <li>Membership gone: the session (and the last-used household) moves to another of the person's
  *       households, or to none, and this request gets 403 {@code household_access_ended}.
  *   <li>No household at all: only the endpoints that create or join one, {@code GET /api/v1/me},
@@ -115,7 +117,7 @@ public class CurrentHouseholdFilter extends OncePerRequestFilter {
                 request.setAttribute(
                         CURRENT_USER_ATTRIBUTE,
                         new CurrentUser(person.id(), member.householdId(), member.role()));
-                chain.doFilter(request, response);
+                inHousehold(member.householdId(), () -> chain.doFilter(request, response));
             }
             case NoHousehold none -> {
                 signIn(authentication, List.of());
@@ -230,6 +232,43 @@ public class CurrentHouseholdFilter extends OncePerRequestFilter {
      */
     public static void remember(HttpSession session, UUID personId, UUID householdId) {
         session.setAttribute(SESSION_ATTRIBUTE, new Remembered(personId, householdId));
+    }
+
+    /** The rest of the chain, which may throw what a filter may. */
+    private interface ChainStep {
+        void run() throws IOException, ServletException;
+    }
+
+    /** Carries a checked exception out through {@link HouseholdContext#run}'s Runnable. */
+    private static final class Rethrow extends RuntimeException {
+        Rethrow(Exception cause) {
+            super(cause);
+        }
+    }
+
+    /**
+     * Runs the rest of the request in the household, so every database connection it borrows
+     * carries it (HouseholdDataSource). The connection is borrowed inside, so it gets the setting.
+     */
+    private static void inHousehold(UUID householdId, ChainStep rest)
+            throws IOException, ServletException {
+        try {
+            HouseholdContext.run(
+                    householdId,
+                    () -> {
+                        try {
+                            rest.run();
+                        } catch (IOException | ServletException e) {
+                            throw new Rethrow(e);
+                        }
+                    });
+        } catch (Rethrow e) {
+            switch (e.getCause()) {
+                case IOException io -> throw io;
+                case ServletException servlet -> throw servlet;
+                default -> throw e;
+            }
+        }
     }
 
     /** The session attribute's value. Serializable because the session stores it. */

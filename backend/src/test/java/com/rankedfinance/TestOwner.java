@@ -67,6 +67,23 @@ public final class TestOwner {
         return user.id();
     }
 
+    /**
+     * Creates a person who is only a member of {@code householdId} (their current one), with no
+     * household of their own, and returns their id.
+     */
+    public static UUID addMember(
+            JdbcClient jdbc, UUID householdId, String email, String displayName) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("insert into users (id, email, display_name) values (:id, :email, :name)")
+                .param("id", id)
+                .param("email", email)
+                .param("name", displayName)
+                .update();
+        new MembershipRepository(jdbc).add(householdId, id, Role.MEMBER);
+        new UserRepository(jdbc).setCurrentHousehold(id, householdId);
+        return id;
+    }
+
     /** The person's current household. */
     public static UUID householdOf(JdbcClient jdbc, UUID userId) {
         return new UserRepository(jdbc).currentHouseholdId(userId).orElseThrow();

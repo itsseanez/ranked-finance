@@ -14,7 +14,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.common.HouseholdContext;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,9 +27,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.json.JsonMapper;
 
 // Role and membership are read from the database on every request (spec, Roles), so a removal or
 // role change takes effect on the person's next request, in a tab that's still open.
@@ -40,10 +49,36 @@ class CurrentHouseholdFilterTest {
     @Autowired JdbcClient jdbc;
     @Autowired UserRepository users;
     @Autowired MembershipRepository memberships;
+    @Autowired JsonMapper json;
 
     @AfterEach
     void deleteEverything() {
         TestDatabase.deleteAllRows(jdbc);
+    }
+
+    // Every connection the request borrows carries its household (HouseholdDataSource), so the
+    // rest of the chain runs in HouseholdContext, and nothing is left on the thread afterwards.
+    @Test
+    void theRestOfTheRequestRunsInTheHousehold() throws Exception {
+        UUID owner = TestOwner.create(jdbc);
+        UUID household = TestOwner.householdOf(jdbc, owner);
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        UsernamePasswordAuthenticationToken.authenticated(
+                                new PersonPrincipal(owner, TestOwner.EMAIL), null, List.of()));
+        AtomicReference<Optional<UUID>> seen = new AtomicReference<>();
+        try {
+            new CurrentHouseholdFilter(users, memberships, json)
+                    .doFilter(
+                            new MockHttpServletRequest("GET", "/api/v1/accounts"),
+                            new MockHttpServletResponse(),
+                            (request, response) -> seen.set(HouseholdContext.current()));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        assertThat(seen.get()).contains(household);
+        assertThat(HouseholdContext.current()).isEmpty();
     }
 
     @Test

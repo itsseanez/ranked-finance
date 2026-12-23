@@ -7,7 +7,7 @@ import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.networth.NetWorthPoint;
@@ -52,7 +52,7 @@ class AccountServiceTest {
     @Autowired PlanRepository plan;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
-    @Autowired UserWriteLock userWriteLock;
+    @Autowired HouseholdWriteLock writeLock;
     @Autowired PlatformTransactionManager transactionManager;
 
     UUID owner;
@@ -195,7 +195,7 @@ class AccountServiceTest {
                             () ->
                                     tx.executeWithoutResult(
                                             s -> {
-                                                userWriteLock.lock(owner);
+                                                writeLock.lockForUser(owner);
                                                 jdbc.sql(
                                                                 "update accounts set connection_id"
                                                                         + " = :c where id = :id")

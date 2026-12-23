@@ -1,6 +1,6 @@
 package com.rankedfinance.categories;
 
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -33,18 +33,18 @@ public class MerchantKeyBackfill {
 
     private final JdbcClient jdbcClient;
     private final NamedParameterJdbcTemplate batchJdbc;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
     // Like a Node transaction callback wrapper: runs the lambda between BEGIN and COMMIT.
     private final TransactionTemplate transaction;
 
     public MerchantKeyBackfill(
             JdbcClient jdbcClient,
             NamedParameterJdbcTemplate batchJdbc,
-            UserWriteLock userWriteLock,
+            HouseholdWriteLock writeLock,
             PlatformTransactionManager transactionManager) {
         this.jdbcClient = jdbcClient;
         this.batchJdbc = batchJdbc;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -74,7 +74,7 @@ public class MerchantKeyBackfill {
 
     /** Fills up to one batch for the user; true when it filled any, so another may remain. */
     private boolean fillBatch(UUID userId) {
-        userWriteLock.lock(userId);
+        writeLock.lockForUser(userId);
         List<Pending> batch =
                 jdbcClient
                         .sql(

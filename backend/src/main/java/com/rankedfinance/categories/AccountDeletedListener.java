@@ -20,7 +20,7 @@ public class AccountDeletedListener {
     }
 
     // Like TransactionsChangedListener: held until just before COMMIT, on the delete's connection
-    // (and so under its UserWriteLock), so a failure here rolls the delete back too.
+    // (and so under its HouseholdWriteLock), so a failure here rolls the delete back too.
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     void on(AccountDeleted event) {
         monthlyTotals.recompute(event.userId(), event.months());

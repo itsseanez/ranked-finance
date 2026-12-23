@@ -19,7 +19,7 @@ public class DerivedHistoryListener {
     }
 
     // Like categories.TransactionsChangedListener: held until just before COMMIT, on the
-    // publisher's connection (and so under its UserWriteLock).
+    // publisher's connection (and so under its HouseholdWriteLock).
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     void on(TransactionsChanged event) {
         history.rebuildAffected(event.userId(), event.months());
