@@ -205,32 +205,48 @@ function FundsLines({ accountId }: { accountId: string }) {
   );
 }
 
-/** The search box's text, passed on once typing has paused for 300 ms. */
+/**
+ * The search box's text, passed on once typing has paused for 300 ms. The setter puts a value
+ * through at once (emptying the search when a purchase opens, so the later timer has nothing to
+ * change).
+ */
 function useDebounced(value: string) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(value), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [value]);
-  return debounced;
+  return [debounced, setDebounced] as const;
 }
 
 /**
  * `?tx=<id>` (the command bar's purchase result): the list opens at that row, which is marked for
  * two seconds. The id leaves the address at once (`replace`), so a reload or Back doesn't repeat it.
+ * The route keeps this page when only the account changes, so a new account drops the opened
+ * purchase; a new account or a newly opened purchase also calls `resetSearch`, since `around` only
+ * applies to the unsearched list.
  */
-function useOpenedPurchase() {
+function useOpenedPurchase(accountId: string, resetSearch: () => void) {
   const [params, setParams] = useSearchParams();
   const tx = params.get("tx");
   const [opened, setOpened] = useState<string | null>(null);
   const [highlightId, setHighlightId] = useState<string | undefined>();
   const [handled, setHandled] = useState<string | null>(null);
-  // Taken in during render, not in an effect, so the first request already carries `around`.
+  const [account, setAccount] = useState(accountId);
+  // Both taken in during render, not in an effect, so the first request already has the right
+  // `around` (or none). The account first: a purchase opened on the new account still opens.
+  if (accountId !== account) {
+    setAccount(accountId);
+    setOpened(null);
+    setHighlightId(undefined);
+    resetSearch();
+  }
   if (tx !== handled && (tx || handled)) {
     setHandled(tx);
     if (tx) {
       setOpened(tx);
       setHighlightId(tx);
+      resetSearch();
     }
   }
   useEffect(() => {
@@ -262,12 +278,19 @@ export function AccountDetailPage() {
   const account = useAccount(id);
   const netWorth = useNetWorth();
   const [search, setSearch] = useState("");
-  const q = useDebounced(search.trim());
-  const { opened, highlightId, clear, endHighlight } = useOpenedPurchase();
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [q, setQ] = useDebounced(search.trim());
   // A search that has taken effect (or been cleared) leaves the opened purchase behind, so
   // clearing it later shows the newest transactions, not the old page.
   const [appliedQ, setAppliedQ] = useState(q);
+  const { opened, highlightId, clear, endHighlight } = useOpenedPurchase(
+    id,
+    () => {
+      setSearch("");
+      setQ("");
+      setAppliedQ("");
+    },
+  );
+  const searchRef = useRef<HTMLInputElement>(null);
   if (q !== appliedQ) {
     setAppliedQ(q);
     clear();

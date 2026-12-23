@@ -40,6 +40,15 @@ function renderAt(
       }
       if (String(input) === "/api/v1/me")
         return Promise.resolve(Response.json(me));
+      if (String(input).endsWith("/api/v1/accounts/a2"))
+        return Promise.resolve(
+          Response.json({
+            ...baseAccount,
+            ...account,
+            id: "a2",
+            name: "Savings",
+          }),
+        );
       if (String(input).endsWith("/api/v1/accounts/a1"))
         return Promise.resolve(
           deleted
@@ -412,6 +421,62 @@ describe("AccountDetailPage", () => {
         expect(urls.at(-1)).not.toContain("q=cafe");
         expect(urls.at(-1)).not.toContain("around=");
       });
+    });
+
+    it("anOpenedPurchaseStaysWithItsAccount", async () => {
+      const urls: string[] = [];
+      const router = renderAt(["/accounts/a1?tx=t2"], {}, undefined, (url) => {
+        urls.push(url);
+        return Response.json(page);
+      });
+      await screen.findByText("Hardware Store");
+
+      await router.navigate("/accounts/a2");
+      await screen.findByRole("heading", { name: "Savings" });
+      await waitFor(() =>
+        expect(urls.some((u) => u.includes("/accounts/a2/"))).toBe(true),
+      );
+      await screen.findByText("Hardware Store");
+
+      const a2 = urls.filter((u) => u.includes("/accounts/a2/"));
+      expect(a2.some((u) => u.includes("around="))).toBe(false);
+      expect(
+        screen.queryByRole("button", { name: "Show latest transactions" }),
+      ).not.toBeInTheDocument();
+      expect(document.querySelector("[aria-current]")).toBeNull();
+
+      // Back on the first account, the old purchase doesn't open again.
+      const before = urls.length;
+      await router.navigate("/accounts/a1");
+      await screen.findByRole("heading", { name: "Roth IRA" });
+      await screen.findByText("Hardware Store");
+      expect(urls.slice(before).some((u) => u.includes("around="))).toBe(false);
+      expect(
+        screen.queryByRole("button", { name: "Show latest transactions" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("openingAPurchaseClearsTheAccountSearch", async () => {
+      const urls: string[] = [];
+      const router = renderAt(["/accounts/a1"], {}, undefined, (url) => {
+        urls.push(url);
+        return Response.json(page);
+      });
+      const box = await screen.findByRole("searchbox");
+      await userEvent.type(box, "cafe");
+      await waitFor(() => expect(urls.at(-1)).toContain("q=cafe"));
+
+      await router.navigate("/accounts/a1?tx=t2");
+
+      await waitFor(() => expect(urls.at(-1)).toContain("around=t2"));
+      expect(urls.at(-1)).not.toContain("q=");
+      expect(screen.getByRole("searchbox")).toHaveValue("");
+      // The search debounce mustn't drop the purchase once it fires.
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(urls.at(-1)).toContain("around=t2");
+      expect(
+        (await screen.findByText("Hardware Store")).closest("[aria-current]"),
+      ).toHaveAttribute("aria-current", "true");
     });
 
     it("showLatestMovesFocusToTheSearchBox", async () => {
