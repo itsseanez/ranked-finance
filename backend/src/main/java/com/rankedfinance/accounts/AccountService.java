@@ -408,6 +408,9 @@ public class AccountService {
             throw ApiException.invalidField(
                     "primaryResidence", "Only a property can be your primary residence.");
         }
+        if (Boolean.TRUE.equals(r.primaryResidence()) && a.isPrivate()) {
+            throw ApiException.invalidField("primaryResidence", PRIVATE_RESIDENCE);
+        }
         BigDecimal contribution = a.monthlyContribution();
         if (r.monthlyContribution() != null) {
             if (!INVESTING_KINDS.contains(a.kind())) {
@@ -443,6 +446,10 @@ public class AccountService {
         }
     }
 
+    // The residence is the household's, and a private account counts toward none of its totals.
+    private static final String PRIVATE_RESIDENCE =
+            "A private property can't be the household's primary residence. Share it first.";
+
     /**
      * Answers "which property do you live in?". An open property the viewer sees becomes the
      * primary residence; ownsNoHome true means "I don't own my home", which clears the flag.
@@ -465,6 +472,9 @@ public class AccountService {
         Account a = accounts.findById(householdId, viewerId, id).orElse(null);
         if (a == null || a.kind() != AccountKind.PROPERTY || a.closedOn() != null) {
             throw ApiException.invalidField("accountId", "Choose one of your open properties.");
+        }
+        if (a.isPrivate()) {
+            throw ApiException.invalidField("accountId", PRIVATE_RESIDENCE);
         }
         accounts.setPrimaryResidence(householdId, id, true);
         households.setOwnsNoHome(householdId, false);

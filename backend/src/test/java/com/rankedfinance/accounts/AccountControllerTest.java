@@ -450,6 +450,56 @@ class AccountControllerTest {
         assertThat(flagged(closed)).isFalse();
     }
 
+    private UUID createPrivateProperty(String name) throws Exception {
+        String body =
+                send(
+                                post("/api/v1/accounts/manual"),
+                                "{\"name\":\""
+                                        + name
+                                        + "\",\"kind\":\"property\",\"balance\":\"300000\","
+                                        + "\"visibility\":\"private\"}")
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        return UUID.fromString(com.jayway.jsonpath.JsonPath.<String>read(body, "$.id"));
+    }
+
+    // The residence is the household's, and a private account counts toward none of its totals.
+    @Test
+    void aPrivatePropertyCantBeChosenAsTheResidence() throws Exception {
+        UUID home = createPrivateProperty("My flat");
+
+        send(put("/api/v1/accounts/residence"), "{\"accountId\":\"" + home + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("accountId"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value(
+                                        "A private property can't be the household's primary"
+                                                + " residence. Share it first."));
+
+        assertThat(flagged(home)).isFalse();
+    }
+
+    @Test
+    void aPrivatePropertyCantBeTickedAsTheResidence() throws Exception {
+        UUID home = createPrivateProperty("My flat");
+
+        send(patch("/api/v1/accounts/" + home), "{\"primaryResidence\":true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("primaryResidence"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value(
+                                        "A private property can't be the household's primary"
+                                                + " residence. Share it first."));
+
+        assertThat(flagged(home)).isFalse();
+    }
+
     @Test
     void untickingTheResidenceClearsIt() throws Exception {
         UUID home = create("Home", "property", "300000");
