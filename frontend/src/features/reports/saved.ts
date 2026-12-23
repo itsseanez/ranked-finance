@@ -16,7 +16,12 @@ import {
   type PeriodUnit,
 } from "@/features/reports/period";
 import { text } from "@/features/reports/text";
+import type { SavedDetail } from "@/features/reports/api";
 import {
+  parseSpendingView,
+  rememberedScope,
+  toSearch,
+  withSpendingView,
   scopeOf,
   type ReportParams,
   type ReportScope,
@@ -202,3 +207,23 @@ export function nameError(error: unknown): string | null {
 
 export const requestError = (error: unknown): string | null =>
   error && !nameError(error) ? messageFor(error) : null;
+
+/**
+ * The Reports address that opens a saved report as the Saved reports menu does: its id, period,
+ * filters, and Spending view (for links from outside the page, such as the command bar).
+ */
+export function savedReportPath(saved: SavedDetail): string {
+  const state = fromSetup(saved.setup);
+  const view = parseSpendingView(
+    new URLSearchParams({
+      spendingView:
+        state.sections.find((s) => s.key === "spending")?.view ?? "",
+    }),
+  );
+  const search = withSpendingView(
+    toSearch(paramsOf(state), rememberedScope()),
+    view,
+  );
+  if (saved.id) search.set("report", saved.id);
+  return `/reports?${search.toString()}`;
+}

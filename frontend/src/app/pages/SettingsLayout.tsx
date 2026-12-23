@@ -1,49 +1,13 @@
-import {
-  ChevronLeft,
-  House,
-  Landmark,
-  UserRound,
-  Wallet,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { useId } from "react";
 import { Link, NavLink, Outlet, useMatch } from "react-router";
+import {
+  settingsGroups as groups,
+  type SettingsGroup as Group,
+} from "@/app/pages/settings-sections";
 import { text } from "@/app/pages/text";
 import { SidePanelContent } from "@/app/shell/SidePanel";
 import { useMediaQuery } from "@/lib/use-media-query";
-
-type Section = { to: string; label: string; icon: LucideIcon };
-type Group = { heading: string; sections: Section[] };
-
-/** Settings' sections, under section headings. Only sections with content are listed. */
-const groups: Group[] = [
-  {
-    heading: text.settings.general,
-    sections: [
-      { to: "/settings/accounts", label: text.settings.accounts, icon: Wallet },
-      {
-        to: "/settings/institutions",
-        label: text.settings.institutions,
-        icon: Landmark,
-      },
-      {
-        to: "/settings/household",
-        label: text.settings.household,
-        icon: House,
-      },
-    ],
-  },
-  {
-    heading: text.settings.you,
-    sections: [
-      {
-        to: "/settings/profile",
-        label: text.settings.profile,
-        icon: UserRound,
-      },
-    ],
-  },
-];
 
 function SectionGroup({ heading, sections }: Group) {
   const headingId = useId();

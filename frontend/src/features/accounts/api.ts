@@ -46,10 +46,11 @@ function invalidateAccounts(client: QueryClient) {
   ]);
 }
 
-export function useAccounts() {
+export function useAccounts(enabled = true) {
   return useQuery({
     queryKey: accountsQueryKey,
     queryFn: () => apiFetch<Account[]>(BASE),
+    enabled,
   });
 }
 

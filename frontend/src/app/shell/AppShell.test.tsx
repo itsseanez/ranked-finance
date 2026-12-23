@@ -243,21 +243,57 @@ describe("app shell", () => {
     }
   });
 
-  it("topBarHasOnlyAsk", async () => {
+  it("topBarHasOnlyTheSearchBar", async () => {
     renderAt("/");
     await screen.findByRole("heading", { name: "Home" });
 
     const header = screen.getByRole("banner");
-    expect(
-      within(header)
-        .getAllByRole("button")
-        .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Ask"]);
+    expect(within(header).getByRole("combobox")).toHaveAccessibleName(
+      "Search or run a command",
+    );
+    expect(within(header).queryAllByRole("button")).toHaveLength(0);
     expect(within(header).queryAllByRole("link")).toHaveLength(0);
+    // Nothing mentions Ask any more.
+    expect(screen.queryByRole("button", { name: /Ask/ })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Ask" })).toBeNull();
     // No theme button left at the rail's foot either: the theme lives in the profile menu.
     expect(
       screen.queryByRole("button", { name: /Change theme/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("phoneBarHasASearchButtonAndNoAsk", async () => {
+    const user = userEvent.setup();
+    renderAt("/", false);
+    await screen.findByRole("heading", { name: "Home" });
+    const header = screen.getByRole("banner");
+    expect(within(header).queryByRole("button", { name: /Ask/ })).toBeNull();
+    expect(
+      within(header).queryByRole("combobox", {
+        name: "Search or run a command",
+      }),
+    ).toBeNull();
+    const search = within(header).getByRole("button", { name: "Search" });
+
+    await user.click(search);
+
+    const input = screen.getByRole("combobox", {
+      name: "Search or run a command",
+    });
+    expect(input).toHaveFocus();
+    await user.keyboard("/go");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("combobox", { name: "Search or run a command" }),
+    ).toBeNull();
+    expect(search).toHaveFocus();
+
+    // The phone menu has no Ask either.
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    const menu = screen.getByRole("navigation", { name: "Main" });
+    expect(within(menu).queryByText(/Ask/)).toBeNull();
   });
 
   it("profileMenuOpensWithSettingsNotificationsThemeAndSignOut", async () => {
@@ -336,11 +372,8 @@ describe("app shell", () => {
     renderAt("/", false);
     await screen.findByRole("heading", { name: "Home" });
     const header = screen.getByRole("banner");
-    // The bar's right side holds only Ask: no bell or gear.
+    // The bar's right side holds only Search: no bell or gear.
     expect(within(header).queryAllByRole("link")).toHaveLength(0);
-    expect(
-      within(header).getByRole("button", { name: "Ask" }),
-    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Menu" }));
 

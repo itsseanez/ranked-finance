@@ -1,25 +1,35 @@
-import { Menu, MessageCircle, PanelLeftOpen, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Menu, PanelLeftOpen, Search, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router";
+import { CommandBar } from "@/app/command-bar/CommandBar";
+import { useBarShortcut } from "@/app/command-bar/shortcut";
+import { barText } from "@/app/command-bar/text";
 import { navItems } from "@/app/shell/nav";
 import { ProfileBlock } from "@/app/shell/ProfileMenu";
 import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
-import { shellText } from "@/app/shell/text";
 import { Modal } from "@/components/Modal";
 import { Wordmark } from "@/components/Wordmark";
 import { HouseholdSwitcher } from "@/features/households/HouseholdSwitcher";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 
-type PhoneBarProps = { unreadCount: number; onAsk: () => void };
+type PhoneBarProps = { unreadCount: number };
 
 /**
  * Phone navigation (<900px): a top bar whose Menu button opens the nav list, and a button that
- * opens the side panel's content (the accounts panel, or Settings' sections) as a sheet, and Ask
- * alone at the right. The menu ends with your profile block (Notifications, Settings, the theme,
- * Sign out). Never bottom tabs.
+ * opens the side panel's content (the accounts panel, or Settings' sections) as a sheet, and a
+ * search button alone at the right that opens the search and command bar full width (so do `/`
+ * and ⌘K). The menu ends with your profile block (Notifications, Settings, the theme, Sign out).
+ * Never bottom tabs.
  */
-export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
+export function PhoneBar({ unreadCount }: PhoneBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  useBarShortcut(
+    useCallback(() => {
+      setMenuOpen(false);
+      setSearchOpen(true);
+    }, []),
+  );
   const panel = useSidePanel();
   const { sheetOpen, setSheetOpen } = panel;
   const close = () => setMenuOpen(false);
@@ -89,14 +99,16 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
           <div className="flex items-center justify-end">
             <button
               type="button"
-              aria-label={shellText.ask}
+              aria-label={barText.open}
+              aria-haspopup="dialog"
+              aria-expanded={searchOpen}
               onClick={() => {
                 close();
-                onAsk();
+                setSearchOpen(true);
               }}
               className="grid size-10 place-items-center rounded-full hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              <MessageCircle className="size-5" aria-hidden />
+              <Search className="size-5" aria-hidden />
             </button>
           </div>
         </header>
@@ -140,7 +152,10 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
           </div>
         )}
       </div>
-      {/* Outside the sticky bar, so the bar's stacking context doesn't cap the sheet's z-index. */}
+      {/* Outside the sticky bar, so the bar's stacking context doesn't cap these sheets' z-index. */}
+      {searchOpen && (
+        <CommandBar variant="sheet" onClose={() => setSearchOpen(false)} />
+      )}
       {sheetOpen && (
         // The same bottom sheet as other phone dialogs: focus moves in, Escape or the backdrop
         // closes it, and focus returns to the button. Following any link in it closes it too, even

@@ -19,7 +19,7 @@ export function Sidebar({ unreadCount }: { unreadCount: number }) {
           the scroll container and stop this column sticking to the window. */}
       {/* No overflow clipping: the household switcher's menu opens past the rail's edge. Sticky
           makes this column its own stacking context, so the z-index that lifts the menu above the
-          side panel (sticky, z-10) goes here (the profile menu relies on it too); the Ask drawer (fixed, z-20, later) still covers it. */}
+          side panel (sticky, z-10) goes here (the profile menu relies on it too). */}
       <div className="sticky top-0 z-20 flex h-screen flex-col">
         <div className={`${shellHeaderRow} justify-center`}>
           <Wordmark compact className="text-[24px] leading-none" />

@@ -1,4 +1,4 @@
-/** The shell's own words: the profile menu (rail and phone menu) and the phone bar's Ask button. */
+/** The shell's own words: the profile menu (rail and phone menu). */
 export const shellText = {
   openAccountMenu: (unread: number) =>
     unread > 0
@@ -11,5 +11,4 @@ export const shellText = {
   theme: "Theme",
   signOut: "Sign out",
   signingOut: "Signing out…",
-  ask: "Ask",
 };

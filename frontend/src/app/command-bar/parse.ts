@@ -1,4 +1,4 @@
-import { commands } from "./commands";
+import { commands, matchCommands } from "./commands";
 import type { CommandContext, CommandId } from "./commands";
 
 export type ParsedInput =
@@ -46,18 +46,22 @@ export function parse(input: string, ctx?: CommandContext): ParsedInput {
   return { kind: "command", command: command.id, arg: input.slice(space + 1) };
 }
 
-/** Tab: finish the command name, or the argument from the highlighted suggestion; else leave the input alone. */
+/**
+ * Tab: finish the command name, or the argument from the highlighted suggestion; else leave the input
+ * alone. With `ctx`, a command hidden from this person is never the one completed to.
+ */
 export function complete(
   input: string,
   highlighted: Suggestion | null,
+  ctx?: CommandContext,
 ): string {
-  const parsed = parse(input);
+  const parsed = parse(input, ctx);
   if (parsed.kind === "commandPrefix") {
+    const candidates = ctx
+      ? matchCommands(parsed.prefix, ctx)
+      : commands.filter((c) => c.name.startsWith(parsed.prefix.toLowerCase()));
     const name =
-      highlighted?.kind === "command"
-        ? highlighted.label
-        : commands.find((c) => c.name.startsWith(parsed.prefix.toLowerCase()))
-            ?.name;
+      highlighted?.kind === "command" ? highlighted.label : candidates[0]?.name;
     return name ? `${name} ` : input;
   }
   if (

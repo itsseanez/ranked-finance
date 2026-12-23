@@ -676,6 +676,22 @@ export interface paths {
         patch: operations["setVisibility"];
         trace?: never;
     };
+    "/api/v1/search/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/review/uncategorized": {
         parameters: {
             query?: never;
@@ -1417,6 +1433,27 @@ export interface components {
         };
         VisibilityRequest: {
             visibility: string;
+        };
+        TransactionHit: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            accountId?: string;
+            accountName?: string;
+            accountMask?: string;
+            /** Format: date */
+            date?: string;
+            merchantName?: string;
+            description?: string;
+            categoryName?: string;
+            amount?: string;
+            currency?: string;
+            pending?: boolean;
+        };
+        TransactionSearchResult: {
+            hits?: components["schemas"]["TransactionHit"][];
+            merchantKey?: string;
+            merchantName?: string;
         };
         TransactionPage: {
             items?: components["schemas"]["TransactionRow"][];
@@ -4127,6 +4164,47 @@ export interface operations {
             };
         };
     };
+    search: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TransactionSearchResult"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     uncategorized: {
         parameters: {
             query?: {
@@ -4829,6 +4907,7 @@ export interface operations {
                 cursor?: string;
                 q?: string;
                 limit?: number;
+                around?: string;
             };
             header?: never;
             path: {

@@ -18,3 +18,38 @@ export const commandText = {
   household: { arg: "household", description: "Switch households" },
   theme: { arg: "light, dark, or system", description: "Change the theme" },
 } as const;
+
+// All user-facing copy for the bar itself, in one place.
+export const barText = {
+  label: "Search or run a command",
+  placeholder: "Search or type /",
+  /** The phone top bar's button that opens the bar full width. */
+  open: "Search",
+  close: "Close search",
+  keyHints: "↑ ↓ move · Tab complete · ↵ run · esc",
+  loading: "Searching…",
+  failed: "Couldn't search right now. Try again.",
+  groups: {
+    commands: "Commands",
+    pages: "Pages",
+    accounts: "Accounts",
+    reports: "Saved reports",
+    purchases: "Purchases",
+    merchants: "Merchants",
+    categories: "Categories",
+    households: "Households",
+    themes: "Themes",
+    add: "Add",
+  },
+  pending: "Pending",
+  /** A Settings section, as /go lists it. */
+  settingsSection: (section: string) => `${section} settings`,
+  mask: (mask: string) => `··${mask}`,
+  reportsLink: (merchant: string) => `Show '${merchant}' in Reports →`,
+  noCommands: (typed: string) => `No commands match '${typed}'`,
+  noPurchases: (typed: string) => `No purchases match '${typed}'`,
+  noMatches: (typed: string) => `Nothing matches '${typed}'`,
+  typeMore: "Type at least 2 letters to search purchases",
+  themes: { light: "Light", dark: "Dark", system: "System" },
+  addKinds: { account: "Account", bank: "Bank", asset: "Asset" },
+};

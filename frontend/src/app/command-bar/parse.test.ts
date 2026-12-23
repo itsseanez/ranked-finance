@@ -85,4 +85,13 @@ describe("complete", () => {
     expect(complete("/accounts ch", null)).toBe("/accounts ch");
     expect(complete("/zzz", null)).toBe("/zzz");
   });
+
+  it("tabNeverCompletesToACommandHiddenFromThePerson", () => {
+    const guest = { role: "guest", householdCount: 1 } as const;
+    expect(complete("/in", null, guest)).toBe("/in");
+    expect(complete("/a", null, guest)).toBe("/accounts ");
+    expect(complete("/in", null, { role: "admin", householdCount: 1 })).toBe(
+      "/invite ",
+    );
+  });
 });

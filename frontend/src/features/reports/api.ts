@@ -186,10 +186,11 @@ const savedQueryKey = [...reportsQueryKey, "saved"] as const;
 const savedDetailKey = (id: string) => [...savedQueryKey, "detail", id];
 
 /** Your saved reports, by name. */
-export function useSavedReports() {
+export function useSavedReports(enabled = true) {
   return useQuery({
     queryKey: savedQueryKey,
     queryFn: () => apiFetch<SavedSummary[]>(`${BASE}/saved`),
+    enabled,
   });
 }
 
