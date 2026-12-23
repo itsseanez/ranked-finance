@@ -569,6 +569,10 @@ The How you compare tab on the Ranks page, plus the per-rank "X% have reached th
 - A line tying it to the plan: the projected percentile once the next goal is done.
 - **Never multiply separate percentages,** and never combine two surveys into one figure. Use the public microdata (IPUMS makes Census files easier) with the survey's weights.
 - Open question: how SIPP counts adults who live with their parents. Check its documentation before relying on it.
+- **Candidate for the 5C brainstorm: spending by category compared with peers** (suggested Dec 22, 2026; not decided):
+  - **Data:** the federal Consumer Expenditure Survey (BLS) is the likely source, the only one of these that records spending by category. Check its group sizes first: narrow groups (for example, unmarried men under 35) may have too few records, which would mean falling back to a broader group and naming it, as the per-rank shares do. It stays a separate figure from SIPP, CPS, and SCF, under the never-combine rule above. Its categories need a fixed mapping to the app's categories, done in the offline pipeline.
+  - **Spending more than peers in a category:** show what cutting back would do to your next rank date (computed by the plan code, never by the AI).
+  - **Spending less:** show the progress it's buying you. Never say "you have room to spend."
 
 **How the comparison data stays current**
 
