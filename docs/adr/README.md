@@ -34,4 +34,6 @@ To add one, copy [template.md](template.md) to the next number. Don't rewrite an
 | [0026](0026-generate-rank-steps-on-read.md) | Generate rank steps on every read; store only goals, payoff order, and loan routes | Accepted |
 | [0027](0027-drag-and-drop-with-dnd-kit.md) | Drag and drop with dnd-kit | Accepted |
 | [0028](0028-reports-read-totals-or-filtered-ranges.md) | Reports read monthly totals or a filtered range | Accepted |
+| [0029](0029-report-setups-as-json.md) | Report setups are stored as one JSON document | Accepted |
+| [0030](0030-households-own-the-data-with-row-level-security.md) | Households own the data, guarded by row-level security | Accepted |
 | [0031](0031-profile-photos-in-postgres.md) | Profile photos live in Postgres | Accepted |
