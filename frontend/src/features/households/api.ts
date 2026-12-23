@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
 import { startOverInHousehold } from "@/lib/household-session";
+import { accountsQueryKey } from "@/lib/query-keys";
 
 export type HouseholdDetails =
   components["schemas"]["HouseholdDetailsResponse"];
@@ -167,4 +168,19 @@ export function acceptInvite(body: AcceptInviteRequest) {
 /** Ends the session (Spring Security's logout answers 204). */
 export function signOut() {
   return apiFetch<void>("/logout", { method: "POST" });
+}
+
+type Account = components["schemas"]["AccountResponse"];
+
+/**
+ * Whether you own a private account in the current household: leaving moves them to a household of
+ * your own. Same request and key as the account list, so it shares that cache entry.
+ */
+export function useOwnsPrivateAccounts() {
+  return useQuery({
+    queryKey: accountsQueryKey,
+    queryFn: () => apiFetch<Account[]>("/api/v1/accounts"),
+    select: (accounts) =>
+      accounts.some((a) => a.ownedByYou && a.visibility === "private"),
+  });
 }

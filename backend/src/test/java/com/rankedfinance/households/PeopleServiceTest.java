@@ -43,6 +43,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -531,6 +533,100 @@ class PeopleServiceTest {
         UUID own = newHouseholdOf(pat);
         assertThat(account(own, stash).ownerUserId()).isEqualTo(pat);
         assertThat(memberships.role(household, pat)).isEmpty();
+    }
+
+    // A private home and its private loan move together, whichever way the person goes, and stay
+    // linked in the new household.
+    @ParameterizedTest
+    @ValueSource(strings = {"leave", "removal", "demotion"})
+    void privateHomeAndItsLoanMoveTogether(String how) throws Exception {
+        UUID loan = account(household, pat, "Mortgage", AccountKind.DEBT, Visibility.PRIVATE);
+        UUID home = account(household, pat, "Cabin", AccountKind.PROPERTY, Visibility.PRIVATE);
+        TestHousehold.run(household, () -> accounts.setLinkedLoan(household, home, loan));
+
+        switch (how) {
+            case "leave" -> leave(asPat, "{}").andExpect(status().isNoContent());
+            case "removal" -> remove(asAnn, pat).andExpect(status().isNoContent());
+            default -> setRole(asAnn, pat, "guest").andExpect(status().isNoContent());
+        }
+
+        UUID own = newHouseholdOf(pat);
+        assertThat(account(household, home)).isNull();
+        assertThat(account(household, loan)).isNull();
+        assertThat(account(own, loan).ownerUserId()).isEqualTo(pat);
+        // Read as Pat: only the owner sees a private loan named on their home.
+        Account movedHome =
+                TestHousehold.call(own, () -> accounts.findById(own, pat, home)).orElseThrow();
+        assertThat(movedHome.linkedLoanId()).isEqualTo(loan);
+    }
+
+    // A private home on a shared loan: the loan stays with the household, the home goes with its
+    // owner, no longer linked. Moving the home alone, from Account detail, is still refused.
+    @Test
+    void privateHomeLinkedToSharedLoanMovesUnlinked() throws Exception {
+        UUID loan = account(household, pat, "Mortgage", AccountKind.DEBT, Visibility.SHARED);
+        UUID home = account(household, pat, "Cabin", AccountKind.PROPERTY, Visibility.PRIVATE);
+        TestHousehold.run(household, () -> accounts.setLinkedLoan(household, home, loan));
+
+        send(
+                        asPat,
+                        post("/api/v1/accounts/" + home + "/move"),
+                        "{\"householdId\":\"" + patsOwn + "\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("account_in_use"));
+        send(
+                        asPat,
+                        post("/api/v1/accounts/" + loan + "/move"),
+                        "{\"householdId\":\"" + patsOwn + "\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("account_in_use"));
+
+        leave(asPat, "{}").andExpect(status().isNoContent());
+
+        UUID own = newHouseholdOf(pat);
+        Account moved = account(own, home);
+        assertThat(moved.ownerUserId()).isEqualTo(pat);
+        // The column itself, not just what a viewer sees.
+        assertThat(
+                        TestHousehold.call(
+                                own,
+                                () ->
+                                        jdbc.sql(
+                                                        "select linked_loan_id from accounts"
+                                                                + " where id = :id")
+                                                .param("id", home)
+                                                .query(UUID.class)
+                                                .optional()))
+                .isEmpty();
+        assertThat(account(household, loan).ownerUserId()).isEqualTo(ann);
+        assertThat(account(household, loan).visibility()).isEqualTo(Visibility.SHARED);
+    }
+
+    private UUID account(
+            UUID inHousehold, UUID owner, String name, AccountKind kind, String visibility) {
+        return TestHousehold.call(
+                inHousehold,
+                () -> {
+                    UUID id =
+                            accounts.insertManual(
+                                    inHousehold,
+                                    owner,
+                                    new NewManualAccount(
+                                            name,
+                                            null,
+                                            null,
+                                            kind,
+                                            "USD",
+                                            null,
+                                            null,
+                                            UpdateReminder.MONTHLY,
+                                            kind == AccountKind.DEBT
+                                                    ? com.rankedfinance.accounts.DebtType.MORTGAGE
+                                                    : null,
+                                            visibility));
+                    accounts.upsertSnapshot(inHousehold, id, TODAY, new BigDecimal("1000.00"));
+                    return id;
+                });
     }
 
     // A refused move fails the whole change, with the move's 409, and changes nothing.

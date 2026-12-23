@@ -2,7 +2,10 @@ import { useState, type FormEvent } from "react";
 import { Field, FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
 import { dangerButton, inputClass } from "@/components/styles";
-import { useLeaveHousehold } from "@/features/households/api";
+import {
+  useLeaveHousehold,
+  useOwnsPrivateAccounts,
+} from "@/features/households/api";
 import { text } from "@/features/households/text";
 import { detailedMessageFor } from "@/lib/errors";
 import { useMe } from "@/lib/me";
@@ -25,8 +28,9 @@ export function LeaveDialog({
   const leave = useLeaveHousehold();
   const [moveTo, setMoveTo] = useState("");
   const currentId = me.data?.household?.id;
-  // A guest owns no private accounts, so has nothing to move.
-  const ownsPrivate = me.data?.role !== "guest";
+  // Only someone who owns private accounts here has anything to move (a guest made so before
+  // Dec 23, 2026 may still).
+  const ownsPrivate = useOwnsPrivateAccounts().data === true;
   const targets = (me.data?.households ?? []).filter(
     (h) => h.id !== currentId && h.role !== "guest",
   );

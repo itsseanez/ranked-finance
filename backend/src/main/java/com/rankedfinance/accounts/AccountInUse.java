@@ -4,6 +4,7 @@ import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -39,12 +40,18 @@ public class AccountInUse {
         refuse(holds, "made private");
     }
 
-    void refuseMoving(UUID householdId, UUID viewerId, Account account) {
+    /**
+     * @param together accounts moving with this one in the same change: a home and its loan that
+     *     both move keep their link, so neither holds the other
+     */
+    void refuseMoving(UUID householdId, UUID viewerId, Account account, Set<UUID> together) {
         List<String> holds = common(householdId, account);
         for (Account home : accounts.propertiesLinkingLoan(householdId, account.id())) {
-            holds.add("the loan on " + named(home, viewerId));
+            if (!together.contains(home.id())) {
+                holds.add("the loan on " + named(home, viewerId));
+            }
         }
-        if (account.linkedLoanId() != null) {
+        if (account.linkedLoanId() != null && !together.contains(account.linkedLoanId())) {
             holds.add("linked to its loan");
         }
         refuse(holds, "moved");

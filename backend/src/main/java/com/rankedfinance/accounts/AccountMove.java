@@ -10,6 +10,7 @@ import com.rankedfinance.user.Role;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -75,24 +76,38 @@ public class AccountMove {
      */
     @Transactional
     public AccountResponse move(UUID householdId, UUID viewerId, UUID id, UUID toHouseholdId) {
-        return move(householdId, viewerId, id, toHouseholdId, false);
+        return move(householdId, viewerId, id, toHouseholdId, null);
     }
 
     /**
-     * Moves a person's own private account out of a household they are leaving, being removed from,
-     * or being made a guest in (PeopleService), as {@link #move} does, with the same locks,
-     * recomputes, and refusals, except that being a guest in the household it leaves is allowed: a
-     * guest made so before Dec 23, 2026 kept their private accounts, and must still be able to
-     * leave with them. A guest in the target is still refused.
+     * Moves a person's own private accounts, together, out of a household they are leaving, being
+     * removed from, or being made a guest in (PeopleService), each as {@link #move} does, with the
+     * same locks, recomputes, and refusals, except:
+     *
+     * <ul>
+     *   <li>Being a guest in the household they leave is allowed: a guest made so before Dec 23,
+     *       2026 kept their private accounts, and must still be able to leave with them. A guest in
+     *       the target is still refused.
+     *   <li>A home and its loan that both move stay linked, so neither holds the other back. A home
+     *       whose loan stays behind (a shared loan) is unlinked from it as it goes.
+     * </ul>
      */
     @Transactional
-    public AccountResponse moveWithOwner(
-            UUID householdId, UUID ownerId, UUID id, UUID toHouseholdId) {
-        return move(householdId, ownerId, id, toHouseholdId, true);
+    public void moveAllWithOwner(
+            UUID householdId, UUID ownerId, Collection<UUID> ids, UUID toHouseholdId) {
+        Set<UUID> together = Set.copyOf(ids);
+        for (UUID id : ids) {
+            move(householdId, ownerId, id, toHouseholdId, together);
+        }
     }
 
+    /**
+     * @param together the accounts moving with this one as their owner leaves (see {@link
+     *     #moveAllWithOwner}); null for a single move, which keeps every refusal
+     */
     private AccountResponse move(
-            UUID householdId, UUID viewerId, UUID id, UUID toHouseholdId, boolean ownerLeaving) {
+            UUID householdId, UUID viewerId, UUID id, UUID toHouseholdId, Set<UUID> together) {
+        boolean ownerLeaving = together != null;
         Account account = ownAccount(householdId, viewerId, id);
         if (toHouseholdId.equals(householdId)) {
             throw ApiException.invalidField(
@@ -114,7 +129,15 @@ public class AccountMove {
         writeLock.lockAll(List.of(householdId, toHouseholdId));
         // Read again under the locks: a change that committed meanwhile may have changed it.
         account = ownAccount(householdId, viewerId, id);
-        inUse.refuseMoving(householdId, viewerId, account);
+        if (ownerLeaving
+                && account.linkedLoanId() != null
+                && !together.contains(account.linkedLoanId())) {
+            // The loan stays (it's shared, so not the owner's to take), and a link can't cross
+            // households, so the home goes without it.
+            accounts.setLinkedLoan(householdId, id, null);
+            account = ownAccount(householdId, viewerId, id);
+        }
+        inUse.refuseMoving(householdId, viewerId, account, ownerLeaving ? together : Set.of());
         Set<YearMonth> months = accounts.transactionMonths(householdId, id);
         try {
             accounts.move(id, toHouseholdId);

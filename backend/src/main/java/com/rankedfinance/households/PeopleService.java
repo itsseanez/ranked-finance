@@ -384,9 +384,9 @@ class PeopleService {
                             from.homeCurrency(),
                             from.timeZone());
         }
-        for (Account account : own) {
-            accountMove.moveWithOwner(household, person, account.id(), target);
-        }
+        // Together, so a home and its loan move as one (AccountMove.moveAllWithOwner).
+        accountMove.moveAllWithOwner(
+                household, person, own.stream().map(Account::id).toList(), target);
         return movePrivateTo == null ? Optional.of(target) : Optional.empty();
     }
 
