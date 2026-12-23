@@ -49,7 +49,8 @@ public class TransferService {
     }
 
     /** A stored row with its category, as the matcher and confirm need it. */
-    private record Row(Candidate candidate, boolean paired, boolean pending) {}
+    /** {@code split}: a split's parent (it has lines) or one of its lines. */
+    private record Row(Candidate candidate, boolean paired, boolean pending, boolean split) {}
 
     /** Looks for matches for the changed rows among the unpaired settled rows near them. */
     public void suggest(UUID householdId, Set<UUID> changedIds) {
@@ -178,8 +179,8 @@ public class TransferService {
     /**
      * Pairs two rows the viewer picked as one transfer, however far apart their dates or whatever
      * their categories. Both must be rows the viewer sees, so a private side must be their own
-     * (otherwise 404, as if it didn't exist); both settled and unpaired (409); and the outflow and
-     * inflow of one amount on two accounts (400).
+     * (otherwise 404, as if it didn't exist); both settled and unpaired (409); neither a split nor
+     * a split's line (400); and the outflow and inflow of one amount on two accounts (400).
      */
     @Transactional
     public void pairByHand(UUID householdId, UUID viewerId, UUID outId, UUID inId) {
@@ -197,6 +198,11 @@ public class TransferService {
         if (outRow.pending() || inRow.pending()) {
             throw new ApiException(
                     ErrorCode.CONFLICT, "A pending transaction can't be part of a transfer.");
+        }
+        if (outRow.split() || inRow.split()) {
+            throw ApiException.invalidField(
+                    outRow.split() ? "outTransactionId" : "inTransactionId",
+                    "A split transaction can't be part of a transfer.");
         }
         Candidate o = outRow.candidate();
         Candidate i = inRow.candidate();
@@ -229,7 +235,7 @@ public class TransferService {
         List<UUID> locked = List.of(out, in).stream().sorted().toList();
         return jdbcClient
                 .sql(
-                        SELECT_PAIRED
+                        SELECT_LOCKED
                                 + " join accounts a on a.id = t.account_id"
                                 + " where t.household_id = :householdId and t.id in (:ids) and "
                                 + Visibility.VISIBLE_TO_VIEWER
@@ -242,7 +248,8 @@ public class TransferService {
                                 new Row(
                                         candidate(rs, n),
                                         rs.getBoolean("paired"),
-                                        rs.getBoolean("pending")))
+                                        rs.getBoolean("pending"),
+                                        rs.getBoolean("split")))
                 .list();
     }
 
@@ -329,6 +336,20 @@ public class TransferService {
             """
             select t.id, t.account_id, t.date, t.amount, c.kind, c.key,
                    t.transfer_pair_id is not null as paired, t.pending
+            from transactions t
+            join categories c on c.id = coalesce(t.category_id,
+                (select id from categories where key = 'uncategorized'))
+            """;
+
+    // As SELECT_PAIRED, plus whether the row is a split's parent (it has lines) or one of its
+    // lines.
+    private static final String SELECT_LOCKED =
+            """
+            select t.id, t.account_id, t.date, t.amount, c.kind, c.key,
+                   t.transfer_pair_id is not null as paired, t.pending,
+                   (t.parent_transaction_id is not null
+                    or exists (select 1 from transactions l where l.parent_transaction_id = t.id))
+                     as split
             from transactions t
             join categories c on c.id = coalesce(t.category_id,
                 (select id from categories where key = 'uncategorized'))

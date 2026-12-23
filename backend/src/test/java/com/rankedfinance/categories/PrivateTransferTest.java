@@ -326,23 +326,130 @@ class PrivateTransferTest {
                 .isEqualTo("private");
     }
 
+    private org.springframework.test.web.servlet.ResultActions pairByHand(
+            RequestPostProcessor viewer, UUID out, UUID in) throws Exception {
+        return mvc.perform(
+                post("/api/v1/transfers/pair")
+                        .with(viewer)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"outTransactionId":"%s","inTransactionId":"%s"}
+                                """
+                                        .formatted(out, in)));
+    }
+
+    /** A line of a split: a child row of {@code parent}, on the parent's account. */
+    private UUID addLine(UUID parent, UUID accountId, String amount) {
+        UUID id = add(accountId, admin, amount, "shopping.general");
+        jdbc.sql("update transactions set parent_transaction_id = :p where id = :id")
+                .param("p", parent)
+                .param("id", id)
+                .update();
+        return id;
+    }
+
     @Test
-    void handPairingNeedsAmountsThatCancelAndUnpairedRows() throws Exception {
+    void handPairingNeedsAmountsThatCancel() throws Exception {
         UUID out = add(joint, admin, "-80.00", "shopping.general");
         UUID in = add(stash, member, "79.00", Category.UNCATEGORIZED_KEY);
 
-        mvc.perform(
-                        post("/api/v1/transfers/pair")
-                                .with(asMember)
-                                .with(csrf())
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                        {"outTransactionId":"%s","inTransactionId":"%s"}
-                                        """
-                                                .formatted(out, in)))
+        pairByHand(asMember, out, in)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("validation_failed"));
         assertThat(pairOf(out)).isNull();
+    }
+
+    @Test
+    void handPairingRefusesARowAlreadyPaired() throws Exception {
+        UUID savings = account(admin, "Savings", Visibility.SHARED);
+        UUID out = add(joint, admin, "-80.00", "shopping.general");
+        UUID in = add(savings, admin, "80.00", Category.UNCATEGORIZED_KEY);
+        pairByHand(asAdmin, out, in).andExpect(status().isNoContent());
+        UUID other = add(joint, admin, "-80.00", "shopping.general");
+
+        pairByHand(asAdmin, other, in)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("conflict"));
+        assertThat(pairOf(in)).isEqualTo(out);
+        assertThat(pairOf(other)).isNull();
+    }
+
+    @Test
+    void handPairingRefusesAPendingRow() throws Exception {
+        UUID savings = account(admin, "Savings", Visibility.SHARED);
+        UUID out = add(joint, admin, "-80.00", "shopping.general");
+        UUID in = add(savings, admin, "80.00", Category.UNCATEGORIZED_KEY);
+        jdbc.sql("update transactions set pending = true where id = :id").param("id", in).update();
+
+        pairByHand(asAdmin, out, in)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("conflict"));
+        assertThat(pairOf(out)).isNull();
+    }
+
+    @Test
+    void handPairingNeedsTwoAccounts() throws Exception {
+        UUID out = add(joint, admin, "-80.00", "shopping.general");
+        UUID in = add(joint, admin, "80.00", Category.UNCATEGORIZED_KEY);
+
+        pairByHand(asAdmin, out, in)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("A transfer moves money between two accounts."));
+        assertThat(pairOf(out)).isNull();
+    }
+
+    @Test
+    void handPairingNeedsTwoTransactions() throws Exception {
+        UUID out = add(joint, admin, "-80.00", "shopping.general");
+
+        pairByHand(asAdmin, out, out)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(
+                        jsonPath("$.errors[0].message").value("Pick two different transactions."));
+        assertThat(pairOf(out)).isNull();
+    }
+
+    // A split's parent is replaced by its lines in every total, and a line is part of its parent:
+    // neither stands alone as one side of a transfer.
+    @Test
+    void handPairingRefusesASplitTransaction() throws Exception {
+        UUID savings = account(admin, "Savings", Visibility.SHARED);
+        UUID parent = add(joint, admin, "-100.00", "shopping.general");
+        addLine(parent, joint, "-60.00");
+        addLine(parent, joint, "-40.00");
+        UUID in = add(savings, admin, "100.00", Category.UNCATEGORIZED_KEY);
+
+        pairByHand(asAdmin, parent, in)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("A split transaction can't be part of a transfer."));
+        assertThat(pairOf(parent)).isNull();
+        assertThat(pairOf(in)).isNull();
+    }
+
+    @Test
+    void handPairingRefusesALineOfASplit() throws Exception {
+        UUID savings = account(admin, "Savings", Visibility.SHARED);
+        UUID parent = add(joint, admin, "-150.00", "shopping.general");
+        UUID line = addLine(parent, joint, "-100.00");
+        addLine(parent, joint, "-50.00");
+        UUID in = add(savings, admin, "100.00", Category.UNCATEGORIZED_KEY);
+
+        pairByHand(asAdmin, line, in)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("A split transaction can't be part of a transfer."));
+        assertThat(pairOf(line)).isNull();
+        assertThat(pairOf(in)).isNull();
     }
 }
