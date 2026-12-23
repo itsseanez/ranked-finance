@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -33,14 +34,14 @@ class TransactionRepositoryTest {
     @Autowired TransactionRepository transactions;
     @Autowired ConnectionRepository connections;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
 
     UUID owner;
     UUID accountId;
 
     @BeforeEach
     void setUp() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         UUID connectionId =
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
         accountId =

@@ -45,7 +45,6 @@ class MonthlyTotalsRepositoryTest {
     @Autowired CategoryRepository categories;
     @Autowired StarterData starterData;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -54,7 +53,7 @@ class MonthlyTotalsRepositoryTest {
     @BeforeEach
     void setUp() {
         starterData.load();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         checking = account("Checking", AccountKind.CASH);
     }
 

@@ -57,7 +57,6 @@ class RankPaceServiceTest {
     @Autowired RankDefinitions definitions;
     @Autowired StarterData starterData;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -67,7 +66,7 @@ class RankPaceServiceTest {
         // Other test classes truncate every table, so load again rather than rely on startup.
         starterData.load();
         definitions.load();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
     }
 
     @Test

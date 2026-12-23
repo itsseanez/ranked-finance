@@ -560,7 +560,7 @@ public class AccountRepository {
                         select status, disconnect_at is not null as disconnect_soon,
                                new_accounts_available
                         from connections
-                        where user_id = :userId and status <> 'removed'
+                        where linked_by_user_id = :userId and status <> 'removed'
                         order by created_at, id
                         """)
                 .param("userId", userId)
@@ -771,7 +771,7 @@ public class AccountRepository {
                                                                provider_account_id)
                         select :userId, c.id, :providerAccountId
                         from connections c
-                        where c.id = :connectionId and c.user_id = :userId
+                        where c.id = :connectionId and c.linked_by_user_id = :userId
                         on conflict (connection_id, provider_account_id) do nothing
                         """)
                 .param("userId", userId)
@@ -809,7 +809,7 @@ public class AccountRepository {
                 .sql(
                         """
                         select id from connections
-                        where user_id = :userId and id = :connectionId
+                        where linked_by_user_id = :userId and id = :connectionId
                         for no key update
                         """)
                 .param("userId", userId)

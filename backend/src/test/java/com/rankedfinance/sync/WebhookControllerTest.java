@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
-import com.rankedfinance.user.UserRepository;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,7 +46,6 @@ class WebhookControllerTest {
     @Autowired MockMvc mvc;
     @Autowired FakeDataProvider fake;
     @Autowired ConnectionRepository connections;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -56,7 +54,7 @@ class WebhookControllerTest {
     @BeforeEach
     void setUp() {
         fake.reset();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         connection =
                 connections.insert(
                         owner, "plaid", "item-secret-1", "ins_1", "Bank", new byte[] {1});

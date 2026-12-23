@@ -75,7 +75,7 @@ class PendingCleanupTest {
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         users.updateTimeZone(owner, "America/Los_Angeles");
         UUID connectionId =
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});

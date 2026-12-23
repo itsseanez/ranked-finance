@@ -205,7 +205,7 @@ class MeControllerTest {
 
     @Test
     void personWithNoHouseholdPutIsANoOp() throws Exception {
-        UUID id = TestOwner.create(users);
+        UUID id = TestOwner.createWithoutHousehold(users);
 
         putZone(asAdmin(id, TestOwner.EMAIL), "America/Los_Angeles")
                 .andExpect(status().isNoContent());

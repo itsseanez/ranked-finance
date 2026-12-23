@@ -55,7 +55,6 @@ class CategorizationServiceTest {
     @Autowired TransactionRepository transactions;
     @Autowired ConnectionRepository connections;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired MonthlyTotalsRepository monthlyTotals;
     @Autowired JdbcClient jdbc;
 
@@ -66,7 +65,7 @@ class CategorizationServiceTest {
     @BeforeEach
     void setUp() {
         starterData.load();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         UUID connectionId =
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
         linked =

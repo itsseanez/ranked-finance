@@ -59,7 +59,7 @@ class AccountServiceTest {
 
     @BeforeEach
     void createOwner() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         jdbc.sql("update users set time_zone = 'America/Los_Angeles' where id = :id")
                 .param("id", owner)
                 .update();

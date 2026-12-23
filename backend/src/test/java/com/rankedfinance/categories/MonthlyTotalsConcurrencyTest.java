@@ -57,7 +57,6 @@ class MonthlyTotalsConcurrencyTest {
     @Autowired CategoryRepository categories;
     @Autowired StarterData starterData;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
     @Autowired PlatformTransactionManager transactionManager;
 
@@ -68,7 +67,7 @@ class MonthlyTotalsConcurrencyTest {
     @BeforeEach
     void setUp() {
         starterData.load();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         checking =
                 accounts.insertManual(
                         owner,

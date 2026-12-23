@@ -264,7 +264,7 @@ public class CategorizationService {
                                a.kind, coalesce(c.provider, 'manual') as provider
                         from transactions t
                         join accounts a on a.id = t.account_id and a.user_id = t.user_id
-                        left join connections c on c.id = a.connection_id and c.user_id = t.user_id
+                        left join connections c on c.id = a.connection_id and c.linked_by_user_id = t.user_id
                         where t.user_id = :userId and t.id = any(:ids)
                         """)
                 .param("userId", userId)

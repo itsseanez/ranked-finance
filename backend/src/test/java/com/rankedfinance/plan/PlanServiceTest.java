@@ -54,7 +54,7 @@ class PlanServiceTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
     }
 
     @AfterEach

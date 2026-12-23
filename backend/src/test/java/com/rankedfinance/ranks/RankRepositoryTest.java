@@ -28,7 +28,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class RankRepositoryTest {
 
     @Autowired RankRepository ranks;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -36,7 +35,7 @@ class RankRepositoryTest {
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
     }
 
     @AfterEach

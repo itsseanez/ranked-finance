@@ -49,7 +49,6 @@ class RankFactsRepositoryTest {
     @Autowired CategoryRepository categories;
     @Autowired StarterData starterData;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -58,7 +57,7 @@ class RankFactsRepositoryTest {
     @BeforeEach
     void setUp() {
         starterData.load();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         checking = account(AccountKind.CASH, "USD");
     }
 
@@ -333,7 +332,7 @@ class RankFactsRepositoryTest {
         UUID connection = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into connections (id, user_id, provider, encrypted_credential, status,
+                        insert into connections (id, linked_by_user_id, provider, encrypted_credential, status,
                           last_successful_update, created_at)
                         values (:id, :u, 'plaid', :cred, :status, :last, :created)
                         """)

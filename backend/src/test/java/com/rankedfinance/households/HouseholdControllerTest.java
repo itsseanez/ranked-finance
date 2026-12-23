@@ -129,7 +129,7 @@ class HouseholdControllerTest {
     // A person with no household sees only "Create a household" (spec).
     @Test
     void personWithNoHouseholdCanCreateOne() throws Exception {
-        UUID id = TestOwner.create(users);
+        UUID id = TestOwner.createWithoutHousehold(users);
 
         mvc.perform(
                         post("/api/v1/households")

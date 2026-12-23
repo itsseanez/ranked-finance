@@ -151,7 +151,7 @@ class DemoSeederFullSizeTest {
 
     @Test
     void tenYearsSeedsInUnderTwoMinutesAndQueriesStayFast() {
-        UUID owner = TestOwner.create(users);
+        UUID owner = TestOwner.create(jdbc);
 
         long started = System.nanoTime();
         seeder.seed(DemoSeeder.YEARS);

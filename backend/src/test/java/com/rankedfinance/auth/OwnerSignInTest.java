@@ -27,7 +27,7 @@ class OwnerSignInTest {
 
     @Test
     void mapsTheOwnersEmailToTheirId() {
-        UUID id = TestOwner.create(users);
+        UUID id = TestOwner.createWithoutHousehold(users);
 
         Authentication authentication = ownerSignIn.signedIn(TestOwner.EMAIL);
 
@@ -42,7 +42,7 @@ class OwnerSignInTest {
 
     @Test
     void unknownEmailIsRefused() {
-        TestOwner.create(users);
+        TestOwner.createWithoutHousehold(users);
 
         assertThatThrownBy(() -> ownerSignIn.signedIn("stranger@example.com"))
                 .isInstanceOf(BadCredentialsException.class);

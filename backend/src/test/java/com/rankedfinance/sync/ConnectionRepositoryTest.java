@@ -15,6 +15,7 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -22,13 +23,13 @@ import org.springframework.dao.DataIntegrityViolationException;
 class ConnectionRepositoryTest {
 
     @Autowired ConnectionRepository connections;
-    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
 
     UUID owner;
 
     @BeforeEach
     void createOwner() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
     }
 
     private UUID insert(String externalId) {

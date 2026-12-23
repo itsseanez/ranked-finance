@@ -36,7 +36,6 @@ class MerchantKeyBackfillTest {
     @Autowired MerchantKeyBackfill backfill;
     @Autowired TransactionRepository transactions;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     private UUID account(UUID owner) {
@@ -86,7 +85,7 @@ class MerchantKeyBackfillTest {
     // row that already has a key: only null keys are filled.
     @Test
     void backfillFillsMissingKeys() {
-        UUID owner = TestOwner.create(users);
+        UUID owner = TestOwner.create(jdbc);
         UUID account = account(owner);
         UUID missing = row(owner, account, "t-1", "SQ *Blue Bottle #9");
         UUID hasKey = row(owner, account, "t-2", "Philz");

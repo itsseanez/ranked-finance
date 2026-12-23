@@ -94,7 +94,6 @@ class MerchantLogosTest {
     @Autowired MerchantLogos service;
     @Autowired MerchantLogoRepository logos;
     @Autowired FakeDownloader downloader;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -102,7 +101,7 @@ class MerchantLogosTest {
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         downloader.fetched.clear();
         downloader.throwOn = null;
         downloader.interruptOn = null;

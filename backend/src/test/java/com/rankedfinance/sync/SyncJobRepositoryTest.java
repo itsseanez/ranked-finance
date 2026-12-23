@@ -45,7 +45,6 @@ class SyncJobRepositoryTest {
 
     @Autowired SyncJobRepository jobs;
     @Autowired ConnectionRepository connections;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
     @Autowired PlatformTransactionManager txManager;
 
@@ -54,7 +53,7 @@ class SyncJobRepositoryTest {
 
     @BeforeEach
     void setUp() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         connectionId =
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
     }

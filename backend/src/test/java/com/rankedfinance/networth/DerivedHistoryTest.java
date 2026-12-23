@@ -53,7 +53,6 @@ class DerivedHistoryTest {
 
     @Autowired DerivedHistory history;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
     @Autowired ApplicationEventPublisher publisher;
     @Autowired PlatformTransactionManager transactionManager;
@@ -63,7 +62,7 @@ class DerivedHistoryTest {
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
     }
 
     @AfterEach

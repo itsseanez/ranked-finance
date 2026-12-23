@@ -56,7 +56,7 @@ class ReportServiceTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
         checking = account("Checking", AccountKind.CASH, "2500.00");
         card = account("Card", AccountKind.DEBT, "400.00");
     }

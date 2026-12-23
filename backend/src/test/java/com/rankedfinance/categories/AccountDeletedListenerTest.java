@@ -11,7 +11,6 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.AccountService;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
-import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -39,7 +38,6 @@ class AccountDeletedListenerTest {
     @Autowired AccountRepository accounts;
     @Autowired CategoryRepository categories;
     @Autowired MonthlyTotalsRepository totals;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -48,7 +46,7 @@ class AccountDeletedListenerTest {
 
     @BeforeEach
     void setUp() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         checking = account("Checking");
         savings = account("Savings");
     }

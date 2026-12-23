@@ -60,7 +60,6 @@ class NetWorthRepositoryTest {
     @Autowired NetWorthService service;
     @Autowired NetWorthRepository repository;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -68,7 +67,7 @@ class NetWorthRepositoryTest {
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
     }
 
     @AfterEach

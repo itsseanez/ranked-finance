@@ -25,14 +25,13 @@ class MerchantLogoRepositoryTest {
     static final Instant T2 = Instant.parse("2026-12-05T10:00:00Z");
 
     @Autowired MerchantLogoRepository logos;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
 
     @BeforeEach
     void setUp() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
     }
 
     private UUID idOf(UUID userId, String key) {

@@ -40,7 +40,6 @@ class AccountTransactionsRepositoryTest {
 
     @Autowired AccountTransactionsRepository repository;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired MerchantLogoRepository logos;
     @Autowired JdbcClient jdbc;
 
@@ -49,7 +48,7 @@ class AccountTransactionsRepositoryTest {
 
     @BeforeEach
     void setUp() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         checking = account("Checking");
     }
 

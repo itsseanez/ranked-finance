@@ -71,7 +71,6 @@ class AccountsMergedListenerTest {
     @Autowired AccountMerge merge;
     @Autowired AccountRepository accounts;
     @Autowired ConnectionRepository connections;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -79,7 +78,7 @@ class AccountsMergedListenerTest {
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
     }
 
     @AfterEach

@@ -62,7 +62,7 @@ class PasskeySignInTest {
 
     @Test
     void passkeySignInGivesControllersTheOwnersId() throws Exception {
-        UUID id = TestOwner.create(users);
+        UUID id = TestOwner.createWithoutHousehold(users);
         when(passkeyOperations.createCredentialRequestOptions(any()))
                 .thenReturn(
                         PublicKeyCredentialRequestOptions.builder()
@@ -102,7 +102,7 @@ class PasskeySignInTest {
     // A refused passkey answers like every other 401 (ADR 0014), without the reason it failed.
     @Test
     void refusedPasskeyIsUnauthenticated() throws Exception {
-        TestOwner.create(users);
+        TestOwner.createWithoutHousehold(users);
         when(passkeyOperations.createCredentialRequestOptions(any()))
                 .thenReturn(
                         PublicKeyCredentialRequestOptions.builder()

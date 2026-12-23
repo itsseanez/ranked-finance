@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
-import com.rankedfinance.user.UserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -54,7 +53,6 @@ class SyncWorkerTest {
     @Autowired TokenCipher cipher;
     @Autowired ConnectionRepository connections;
     @Autowired SyncJobRepository jobs;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -63,7 +61,7 @@ class SyncWorkerTest {
     @BeforeEach
     void setUp() {
         fake.reset();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         connection =
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", cipher.encrypt("s"));
     }

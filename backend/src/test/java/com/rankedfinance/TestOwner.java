@@ -33,8 +33,12 @@ public final class TestOwner {
 
     private TestOwner() {}
 
-    /** Creates the owner row, with no household, and returns its id. */
-    public static UUID create(UserRepository users) {
+    /**
+     * Creates the owner row with no household, and returns its id. Only for tests about a person
+     * with no household: household data (accounts, transactions, ...) needs one, so use {@link
+     * #create(JdbcClient)} everywhere else.
+     */
+    public static UUID createWithoutHousehold(UserRepository users) {
         return users.createOwner(EMAIL, "Owner").id();
     }
 

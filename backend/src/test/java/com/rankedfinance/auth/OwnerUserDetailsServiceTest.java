@@ -24,7 +24,7 @@ class OwnerUserDetailsServiceTest {
 
     @Test
     void loadsTheOwnerWithNoRole() {
-        TestOwner.create(users);
+        TestOwner.createWithoutHousehold(users);
 
         UserDetails owner = userDetailsService.loadUserByUsername(TestOwner.EMAIL);
 

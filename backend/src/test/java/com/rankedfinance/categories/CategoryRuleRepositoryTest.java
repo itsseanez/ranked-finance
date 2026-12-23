@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -28,7 +29,7 @@ class CategoryRuleRepositoryTest {
     @Autowired CategoryRuleRepository rules;
     @Autowired CategoryRepository categories;
     @Autowired StarterData starterData;
-    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
 
     UUID owner;
     UUID groceries;
@@ -37,7 +38,7 @@ class CategoryRuleRepositoryTest {
     @BeforeEach
     void setUp() {
         starterData.load();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         groceries = categories.findByKey("food.groceries").orElseThrow().id();
         restaurants = categories.findByKey("food.restaurants").orElseThrow().id();
     }

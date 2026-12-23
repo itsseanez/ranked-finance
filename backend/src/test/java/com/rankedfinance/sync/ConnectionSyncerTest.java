@@ -131,7 +131,7 @@ class ConnectionSyncerTest {
     void setUp() {
         starterData.load();
         fake.reset();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         users.updateTimeZone(owner, "America/Los_Angeles");
         connection =
                 connections.insert(

@@ -15,7 +15,7 @@ public class ConnectionRepository {
 
     private static final String SELECT =
             """
-            select id, user_id, provider, external_id, institution_id, institution_name,
+            select id, linked_by_user_id, provider, external_id, institution_id, institution_name,
                    encrypted_credential, status, sync_cursor, last_successful_update, disconnect_at,
                    new_accounts_available, last_sync_attempt_at
             from connections
@@ -25,7 +25,7 @@ public class ConnectionRepository {
             (rs, rowNum) ->
                     new Connection(
                             rs.getObject("id", UUID.class),
-                            rs.getObject("user_id", UUID.class),
+                            rs.getObject("linked_by_user_id", UUID.class),
                             rs.getString("provider"),
                             rs.getString("external_id"),
                             rs.getString("institution_id"),
@@ -78,7 +78,7 @@ public class ConnectionRepository {
         jdbcClient
                 .sql(
                         """
-                        insert into connections (id, user_id, provider, external_id, institution_id,
+                        insert into connections (id, linked_by_user_id, provider, external_id, institution_id,
                                                  institution_name, institution_logo,
                                                  encrypted_credential)
                         values (:id, :userId, :provider, :externalId, :institutionId,
@@ -103,7 +103,7 @@ public class ConnectionRepository {
                 .sql(
                         """
                         select institution_logo from connections
-                        where id = :id and user_id = :userId and status <> 'removed'
+                        where id = :id and linked_by_user_id = :userId and status <> 'removed'
                           and institution_logo is not null
                         """)
                 .param("id", connectionId)
@@ -114,7 +114,7 @@ public class ConnectionRepository {
 
     public List<Connection> findAll(UUID userId) {
         return jdbcClient
-                .sql(SELECT + " where user_id = :userId order by created_at, id")
+                .sql(SELECT + " where linked_by_user_id = :userId order by created_at, id")
                 .param("userId", userId)
                 .query(ROW_MAPPER)
                 .list();
@@ -122,7 +122,7 @@ public class ConnectionRepository {
 
     public Optional<Connection> findById(UUID userId, UUID id) {
         return jdbcClient
-                .sql(SELECT + " where user_id = :userId and id = :id")
+                .sql(SELECT + " where linked_by_user_id = :userId and id = :id")
                 .param("userId", userId)
                 .param("id", id)
                 .query(ROW_MAPPER)
@@ -145,7 +145,7 @@ public class ConnectionRepository {
     // a sync job), so webhooks answer straight away while a sync runs.
     public Optional<Connection> lockForSync(UUID userId, UUID id) {
         return jdbcClient
-                .sql(SELECT + " where user_id = :userId and id = :id for no key update")
+                .sql(SELECT + " where linked_by_user_id = :userId and id = :id for no key update")
                 .param("userId", userId)
                 .param("id", id)
                 .query(ROW_MAPPER)
@@ -160,7 +160,7 @@ public class ConnectionRepository {
                         update connections
                         set sync_cursor = :cursor, last_successful_update = :updated,
                             status = 'active'
-                        where id = :id and user_id = :userId
+                        where id = :id and linked_by_user_id = :userId
                         """)
                 .param("id", id)
                 .param("userId", userId)
@@ -173,7 +173,8 @@ public class ConnectionRepository {
 
     public void setStatus(UUID userId, UUID id, String status) {
         jdbcClient
-                .sql("update connections set status = :status where id = :id and user_id = :userId")
+                .sql(
+                        "update connections set status = :status where id = :id and linked_by_user_id = :userId")
                 .param("id", id)
                 .param("userId", userId)
                 .param("status", status)
@@ -183,7 +184,7 @@ public class ConnectionRepository {
     public void setDisconnectAt(UUID userId, UUID id, Instant disconnectAt) {
         jdbcClient
                 .sql(
-                        "update connections set disconnect_at = :at where id = :id and user_id = :userId")
+                        "update connections set disconnect_at = :at where id = :id and linked_by_user_id = :userId")
                 .param("id", id)
                 .param("userId", userId)
                 .param("at", disconnectAt == null ? null : Timestamp.from(disconnectAt))
@@ -195,7 +196,7 @@ public class ConnectionRepository {
                 .sql(
                         """
                         update connections set new_accounts_available = :available
-                        where id = :id and user_id = :userId
+                        where id = :id and linked_by_user_id = :userId
                         """)
                 .param("id", id)
                 .param("userId", userId)
@@ -208,7 +209,7 @@ public class ConnectionRepository {
                 .sql(
                         """
                         update connections set last_sync_attempt_at = :at
-                        where id = :id and user_id = :userId
+                        where id = :id and linked_by_user_id = :userId
                         """)
                 .param("id", id)
                 .param("userId", userId)
@@ -220,7 +221,7 @@ public class ConnectionRepository {
     public int countAll(UUID userId, String provider) {
         return jdbcClient
                 .sql(
-                        "select count(*) from connections where user_id = :userId and provider = :provider")
+                        "select count(*) from connections where linked_by_user_id = :userId and provider = :provider")
                 .param("userId", userId)
                 .param("provider", provider)
                 .query(Integer.class)

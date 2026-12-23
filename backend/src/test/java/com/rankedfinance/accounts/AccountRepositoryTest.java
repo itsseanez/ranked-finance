@@ -32,7 +32,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class AccountRepositoryTest {
 
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired ConnectionRepository connections;
     @Autowired JdbcClient jdbc;
 
@@ -40,7 +39,7 @@ class AccountRepositoryTest {
 
     @BeforeEach
     void createOwner() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
     }
 
     private UUID cashAccount() {
@@ -657,14 +656,15 @@ class AccountRepositoryTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into legacy_accounts (id, user_id, source, name, kind, currency,
-                                                     update_reminder, raw_type, raw_subtype,
-                                                     linked_loan_id)
-                        values (:id, :userId, 'manual', 'Legacy', :kind, 'USD', 'monthly',
-                                :rawType, :rawSubtype, :linkedLoan)
+                        insert into legacy_accounts (id, user_id, household_id, owner_user_id, source,
+                                                     name, kind, currency, update_reminder, raw_type,
+                                                     raw_subtype, linked_loan_id)
+                        values (:id, :userId, :householdId, :userId, 'manual', 'Legacy', :kind, 'USD',
+                                'monthly', :rawType, :rawSubtype, :linkedLoan)
                         """)
                 .param("id", id)
                 .param("userId", owner)
+                .param("householdId", TestOwner.householdOf(jdbc, owner))
                 .param("kind", kind)
                 .param("rawType", rawType)
                 .param("rawSubtype", rawSubtype)

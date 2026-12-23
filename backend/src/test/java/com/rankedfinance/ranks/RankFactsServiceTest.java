@@ -82,7 +82,7 @@ class RankFactsServiceTest {
         // Other test classes truncate every table, so load again rather than rely on startup.
         starterData.load();
         definitions.load();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         clock.set(NOON); // the clock bean is shared by every test in the class
     }
 
@@ -567,7 +567,7 @@ class RankFactsServiceTest {
         UUID connection = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into connections (id, user_id, provider, encrypted_credential, status)
+                        insert into connections (id, linked_by_user_id, provider, encrypted_credential, status)
                         values (:id, :u, 'plaid', :cred, 'needs_reconnect')
                         """)
                 .param("id", connection)

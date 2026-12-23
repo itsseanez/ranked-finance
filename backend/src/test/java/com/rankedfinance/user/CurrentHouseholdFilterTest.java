@@ -107,7 +107,7 @@ class CurrentHouseholdFilterTest {
     // A person left or removed from every household can still sign in and create one (spec).
     @Test
     void personWithNoHouseholdGetsNoHouseholdOnOtherEndpoints() throws Exception {
-        UUID id = TestOwner.create(users);
+        UUID id = TestOwner.createWithoutHousehold(users);
 
         mvc.perform(get("/api/v1/accounts").with(asAdmin(id, TestOwner.EMAIL)))
                 .andExpect(status().isConflict())

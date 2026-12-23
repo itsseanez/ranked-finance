@@ -47,7 +47,6 @@ class CategoryBackfillTest {
     @Autowired TransactionRepository transactions;
     @Autowired ConnectionRepository connections;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired MonthlyTotalsRepository monthlyTotals;
     @Autowired TransferSuggestionRepository suggestions;
     @Autowired JdbcClient jdbc;
@@ -55,7 +54,7 @@ class CategoryBackfillTest {
     @Test
     void rowsSyncedBeforeCategoriesExistedGetOne() {
         starterData.load();
-        UUID owner = TestOwner.create(users);
+        UUID owner = TestOwner.create(jdbc);
         UUID connectionId =
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
         UUID account =
@@ -130,7 +129,7 @@ class CategoryBackfillTest {
     @Test
     void backfilledRowsGetTransferSuggestions() {
         starterData.load();
-        UUID owner = TestOwner.create(users);
+        UUID owner = TestOwner.create(jdbc);
         UUID connectionId =
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
         UUID checking = linked(owner, connectionId, "acc-1", "Checking");

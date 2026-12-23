@@ -33,14 +33,13 @@ class PlanRepositoryTest {
 
     @Autowired PlanRepository plan;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
 
     @BeforeEach
     void setUp() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
         // rank_definitions is loaded at app startup, which a slice test doesn't run.
         for (Rank rank : Rank.values()) {
             jdbc.sql(
