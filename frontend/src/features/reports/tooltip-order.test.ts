@@ -24,8 +24,8 @@ describe("hover tooltip order", () => {
         order({ dataKey: a, payload: row }) -
         order({ dataKey: b, payload: row }),
     );
-    // Investments sit on top of cash; the line (-14,500) is inside the loans band
-    // (-20,500 to -500, midpoint -10,500)? It is below that midpoint, so under it.
+    // Investments sit on top of cash. The line (-14,500) falls inside the loans band
+    // (-20,500 to -500); bands are placed by their midpoint (-10,500), so the line comes after it.
     expect(sorted).toEqual([
       "investments",
       "cash",
