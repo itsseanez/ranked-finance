@@ -23,6 +23,7 @@ import {
   tooltipStyle,
 } from "@/features/reports/chart-style";
 import { DataTable } from "@/features/reports/DataTable";
+import { dateTicks } from "@/features/reports/date-ticks";
 import { printRows } from "@/features/reports/print-rows";
 import { SectionCard } from "@/features/reports/SectionCard";
 import type { SectionProps } from "@/features/reports/drill";
@@ -34,6 +35,7 @@ import {
   formatDate,
   formatMoney,
   formatMoneyCompact,
+  formatShortDate,
   formatShortMonth,
 } from "@/lib/money";
 import { accountGroupKeys, liabilityGroupKeys } from "@/lib/net-worth-filter";
@@ -81,6 +83,7 @@ export function NetWorthSection({ report, params, frame }: SectionProps) {
   const present = GROUPS.filter(
     (g) => nw.change?.[g] != null || points.some((p) => p.byGroup?.[g] != null),
   );
+  const axis = dateTicks(points.map((p) => p.date ?? ""));
   const data = points.map((p) => ({
     date: p.date ?? "",
     shown: Object.fromEntries(
@@ -128,12 +131,17 @@ export function NetWorthSection({ report, params, frame }: SectionProps) {
               <CartesianGrid vertical={false} stroke={LINE} />
               <XAxis
                 dataKey="date"
+                ticks={axis.ticks}
+                interval={0}
                 tickFormatter={(d: string) =>
-                  d ? formatShortMonth(d.slice(0, 7)) : ""
+                  !d
+                    ? ""
+                    : axis.unit === "month"
+                      ? formatShortMonth(d.slice(0, 7))
+                      : formatShortDate(d)
                 }
                 tick={tick}
                 stroke={LINE}
-                minTickGap={24}
               />
               <YAxis
                 tickFormatter={(v: number) => formatMoneyCompact(v, currency)}

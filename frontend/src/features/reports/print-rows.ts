@@ -1,7 +1,7 @@
 /**
  * Which net worth points a printed report lists, so paper gets a short table instead of one row
  * per day: every point for up to a month, one a week (and the last) for up to a quarter, and the
- * first point plus each month's last point beyond that. The screen's Table view keeps every row.
+ * 1st of every month (plus the first and last points) beyond that. The screen's Table view keeps every row.
  */
 export function printRows<T extends { date?: string }>(points: T[]): T[] {
   if (points.length <= 31) return points;
@@ -10,9 +10,8 @@ export function printRows<T extends { date?: string }>(points: T[]): T[] {
     const last = points[points.length - 1];
     return rows[rows.length - 1] === last ? rows : [...rows, last];
   }
-  return points.filter((p, i) => {
-    if (i === 0 || i === points.length - 1) return true;
-    // The last point of its month: the next point is in another month.
-    return points[i + 1].date?.slice(0, 7) !== p.date?.slice(0, 7);
-  });
+  // The 1st of every month, plus the first and last points (a range can start or end mid-month).
+  return points.filter(
+    (p, i) => i === 0 || i === points.length - 1 || p.date?.endsWith("-01"),
+  );
 }
