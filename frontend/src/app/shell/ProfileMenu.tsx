@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { messageFor } from "@/lib/errors";
 import { useMe } from "@/lib/me";
 import { personPhotoUrl } from "@/lib/person-photo";
+import { rankColors, useRanks } from "@/lib/ranks";
 import { useSignOut } from "@/lib/sign-out";
 
 const focusRing =
@@ -19,8 +20,15 @@ const focusRing =
  * Notifications, Settings, the theme, and Sign out. Focus moves in on open; Escape closes it and
  * returns focus to the button; a click outside, or tabbing out, closes it.
  */
+/** The household's rank color, as the household badge uses it: Iron's grey until it has a rank. */
+function useRankRing(): string {
+  const rank = useRanks().data?.rank;
+  return (rank && rankColors[rank]) || "var(--color-medal-iron)";
+}
+
 export function ProfileMenu({ unreadCount }: { unreadCount: number }) {
   const me = useMe().data;
+  const rankRing = useRankRing();
   const [open, setOpen] = useState(false);
   const popoverId = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -49,7 +57,7 @@ export function ProfileMenu({ unreadCount }: { unreadCount: number }) {
   return (
     <div
       ref={wrapper}
-      className="relative mt-auto flex justify-center pb-6"
+      className="relative mt-auto flex justify-center px-1.5 pb-6"
       onBlur={(event) => {
         // Tabbing past the last item (or back before the button) closes the menu. Only when focus
         // lands somewhere else: Safari and Firefox on macOS don't focus what's clicked, so a click
@@ -67,20 +75,23 @@ export function ProfileMenu({ unreadCount }: { unreadCount: number }) {
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
         onClick={() => setOpen((o) => !o)}
-        className="relative rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="relative flex h-14 w-full items-center justify-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        <Avatar
-          name={me?.displayName ?? ""}
-          photoUrl={me ? personPhotoUrl(me) : null}
-        />
-        {unreadCount > 0 && (
-          <span
-            aria-hidden
-            className="absolute -top-1 -right-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-card bg-debt-fill px-1 text-[10px] leading-none font-semibold text-white"
-          >
-            {unreadCount}
-          </span>
-        )}
+        <span className="relative">
+          <Avatar
+            name={me?.displayName ?? ""}
+            photoUrl={me ? personPhotoUrl(me) : null}
+            ringColor={rankRing}
+          />
+          {unreadCount > 0 && (
+            <span
+              aria-hidden
+              className="absolute -top-1 -right-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-card bg-debt-fill px-1 text-[10px] leading-none font-semibold text-white"
+            >
+              {unreadCount}
+            </span>
+          )}
+        </span>
       </button>
       {open && (
         // A non-modal <dialog open>: no backdrop and the page stays usable. The UA's centering
@@ -90,7 +101,7 @@ export function ProfileMenu({ unreadCount }: { unreadCount: number }) {
           open
           id={popoverId}
           aria-label={t.accountMenu}
-          className="absolute top-auto right-auto bottom-6 left-full z-30 m-0 ml-2 w-72 rounded-xl border border-line bg-card p-0 py-1 text-ink shadow-lg"
+          className="absolute top-auto right-auto bottom-6 left-full z-30 m-0 ml-2 w-72 origin-bottom-left animate-menu-up rounded-xl border border-line bg-card p-0 py-1 text-ink shadow-lg motion-reduce:animate-none"
         >
           <ProfileItems
             unreadCount={unreadCount}
@@ -138,6 +149,7 @@ function ProfileItems({
   padding: string;
 }) {
   const me = useMe().data;
+  const rankRing = useRankRing();
   const signOut = useSignOut();
   const name = me?.displayName ?? "";
   const email = me?.email ?? "";
@@ -145,7 +157,11 @@ function ProfileItems({
   return (
     <>
       <div className={`flex items-center gap-3 ${padding} py-3`}>
-        <Avatar name={name} photoUrl={me ? personPhotoUrl(me) : null} />
+        <Avatar
+          name={name}
+          photoUrl={me ? personPhotoUrl(me) : null}
+          ringColor={rankRing}
+        />
         <div className="min-w-0">
           <p className="truncate text-[15px] font-semibold">{name}</p>
           {email && email !== name && (

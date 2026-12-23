@@ -8,6 +8,8 @@ type AvatarProps = {
   /** The photo's URL (personPhotoUrl), or null when they have none. */
   photoUrl?: string | null;
   size?: "sm" | "md" | "lg";
+  /** A ring color (the household's rank color): a 2px ring, and a light wash behind initials. */
+  ringColor?: string;
 };
 
 const sizes = {
@@ -21,10 +23,16 @@ const sizes = {
  * it fails to load. Without a name it's a dashed placeholder, for someone not here yet. Decorative:
  * the name is always written next to it.
  */
-export function Avatar({ name, photoUrl, size = "md" }: AvatarProps) {
+export function Avatar({
+  name,
+  photoUrl,
+  size = "md",
+  ringColor,
+}: AvatarProps) {
   // The URL that failed, so a new photo (a new version in the URL) gets its own try.
   const [failed, setFailed] = useState<string | null>(null);
   const circle = `grid shrink-0 place-items-center overflow-hidden rounded-full ${sizes[size]}`;
+  const ring = ringColor ? { border: `2px solid ${ringColor}` } : undefined;
 
   if (name === undefined) {
     return (
@@ -38,7 +46,7 @@ export function Avatar({ name, photoUrl, size = "md" }: AvatarProps) {
   }
   if (photoUrl && failed !== photoUrl) {
     return (
-      <span className={`${circle} bg-ink/5`} aria-hidden>
+      <span className={`${circle} bg-ink/5`} style={ring} aria-hidden>
         <img
           src={photoUrl}
           alt=""
@@ -50,7 +58,18 @@ export function Avatar({ name, photoUrl, size = "md" }: AvatarProps) {
     );
   }
   return (
-    <span className={`${circle} bg-ink/10 font-semibold text-ink`} aria-hidden>
+    <span
+      className={`${circle} font-semibold text-ink ${ringColor ? "" : "bg-ink/10"}`}
+      style={
+        ringColor
+          ? {
+              ...ring,
+              backgroundColor: `color-mix(in srgb, ${ringColor} 14%, transparent)`,
+            }
+          : undefined
+      }
+      aria-hidden
+    >
       {personInitials(name)}
     </span>
   );
