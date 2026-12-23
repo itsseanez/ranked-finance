@@ -7,10 +7,12 @@ import {
 } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
+import { invalidateTransactionData } from "@/lib/categories";
 import {
   accountHealthQueryKey,
   accountsQueryKey,
   accountTransactionsQueryKey,
+  connectionsQueryKey,
   netWorthQueryKey,
   planQueryKey,
   ranksQueryKey,
@@ -155,10 +157,34 @@ export function useRevalue() {
   );
 }
 
-export function useDeleteAccount() {
-  return useAccountMutation((id: string) =>
-    apiFetch<null>(`${BASE}/${id}`, { method: "DELETE" }),
-  );
+/**
+ * Deleting removes the account's transactions and balance history too, so beyond the usual
+ * account keys the review lists, transaction lists, and connections (a card's account list) are
+ * read again.
+ *
+ * `onDeleted` runs here, before anything is read again, rather than in a `mutate` callback: a page
+ * showing the deleted account would refetch it, get a 404, and unmount the dialog, and TanStack
+ * Query skips `mutate` callbacks once their component is gone. The deleted account's own queries
+ * are removed, not refetched, since they can only answer 404 now.
+ */
+export function useDeleteAccount({
+  onDeleted,
+}: { onDeleted?: () => void } = {}) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<null>(`${BASE}/${id}`, { method: "DELETE" }),
+    onSuccess: (_data, id) => {
+      onDeleted?.();
+      client.removeQueries({ queryKey: [...accountsQueryKey, id] });
+      client.removeQueries({ queryKey: [...accountTransactionsQueryKey, id] });
+      return Promise.all([
+        invalidateAccounts(client),
+        invalidateTransactionData(client),
+        client.invalidateQueries({ queryKey: connectionsQueryKey }),
+      ]);
+    },
+  });
 }
 
 // Adding a home, car, or other asset (the By type view's Property & other card).

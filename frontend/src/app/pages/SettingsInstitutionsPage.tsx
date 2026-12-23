@@ -1,8 +1,9 @@
 import { Link } from "react-router";
-import { secondaryButton } from "@/components/styles";
+import { Link2 } from "lucide-react";
+import { useId } from "react";
 import { FormError } from "@/components/Field";
-import { useAddAccount } from "@/lib/add-account";
-import { messageFor } from "@/lib/errors";
+import { useLinkBank } from "@/lib/add-account";
+import { errorMessages, messageFor } from "@/lib/errors";
 import { text } from "@/app/pages/text";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
@@ -13,6 +14,9 @@ import { ItemLimitCard } from "@/features/connections/ItemLimitCard";
 import { text as connectionText } from "@/features/connections/text";
 import { formatMoney } from "@/lib/money";
 
+const linkButtonClass =
+  "inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-accent-fill px-5 text-[15px] font-semibold text-white hover:bg-accent-fill/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50 disabled:hover:bg-accent-fill";
+
 /**
  * Settings, Institutions: every bank login (Reconnect, Disconnect, the connection limit) with its
  * open accounts as links to Account detail. The rank warning links to a card here
@@ -22,25 +26,63 @@ import { formatMoney } from "@/lib/money";
 export function SettingsInstitutionsPage() {
   const connections = useConnections();
   const accounts = useAccounts();
-  const openAddAccount = useAddAccount();
+  const linkBank = useLinkBank();
+  const linkNoteId = useId();
   const itemLimit = connections.data?.itemLimit;
+  const itemsUsed = connections.data?.itemsUsed;
+  const notConfigured = connections.data?.plaidConfigured === false;
+  const atLimit =
+    itemLimit != null && itemsUsed != null && itemsUsed >= itemLimit;
+  const linkNote = notConfigured
+    ? errorMessages.provider_not_configured
+    : atLimit
+      ? errorMessages.connection_limit_reached
+      : null;
+  const linkDisabled =
+    connections.data?.plaidConfigured !== true || atLimit || linkBank.busy;
   // A connection's empty note waits for the accounts, so it never flashes before its rows arrive;
   // if they fail, the cards still show (Reconnect and Disconnect don't need them) with a note.
   const list = accounts.data;
   const loaded = connections.data?.connections ?? [];
   return (
-    <section
-      id="institutions"
-      aria-label={text.institutions.title}
-      className="mx-auto max-w-[1160px]"
-    >
-      <PageTitle>{text.institutions.title}</PageTitle>
-      <PageSubtitle>{text.institutions.subtitle}</PageSubtitle>
+    <section id="institutions" aria-label={text.institutions.title}>
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <PageTitle>{text.institutions.title}</PageTitle>
+          <PageSubtitle>{text.institutions.subtitle}</PageSubtitle>
+        </div>
+        <button
+          type="button"
+          onClick={linkBank.start}
+          disabled={linkDisabled}
+          aria-describedby={linkNote ? linkNoteId : undefined}
+          aria-label={connectionText.link.button}
+          className={linkButtonClass}
+        >
+          <Link2 className="size-4" aria-hidden />
+          <span className="min-[900px]:hidden" aria-hidden>
+            {connectionText.link.phoneButton}
+          </span>
+          <span className="max-[899px]:hidden" aria-hidden>
+            {connectionText.link.button}
+          </span>
+        </button>
+      </header>
+      {linkNote && (
+        <p id={linkNoteId} className="mt-2 text-[13px] text-ink/70">
+          {linkNote}
+        </p>
+      )}
+      {linkBank.error && (
+        <div className="mt-2">
+          <FormError message={linkBank.error} />
+        </div>
+      )}
       <div
         className={`mt-4 grid gap-6 ${
           itemLimit != null
             ? "@min-[61rem]:grid-cols-[minmax(0,1fr)_436px] @min-[61rem]:items-start"
-            : "max-w-[720px]"
+            : ""
         }`}
       >
         <div className="flex flex-col gap-4">
@@ -51,18 +93,9 @@ export function SettingsInstitutionsPage() {
             <FormError message={messageFor(connections.error)} />
           )}
           {connections.isSuccess && loaded.length === 0 && (
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="text-[15px] text-ink/70">
-                {text.institutions.noBanks}
-              </p>
-              <button
-                type="button"
-                className={secondaryButton}
-                onClick={() => openAddAccount()}
-              >
-                {connectionText.connect.button}
-              </button>
-            </div>
+            <p className="text-[15px] text-ink/70">
+              {text.institutions.noBanks}
+            </p>
           )}
           {loaded.map((connection) => {
             const rows = (list ?? []).filter(

@@ -5,7 +5,8 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
-import type { components } from "@/lib/api-schema";
+import { invalidateTransactionData } from "@/lib/categories";
+import type { components, operations } from "@/lib/api-schema";
 import {
   accountsQueryKey,
   connectionsQueryKey,
@@ -18,6 +19,10 @@ export type Connections = components["schemas"]["ConnectionsResponse"];
 export type Connection = components["schemas"]["ConnectionResponse"];
 export type LinkedConnection =
   components["schemas"]["LinkedConnectionResponse"];
+export type DisconnectAccounts = NonNullable<
+  operations["disconnect"]["parameters"]["query"]
+>["accounts"] &
+  string;
 export type ExchangeRequest = components["schemas"]["ExchangeRequest"];
 export type SkippedAccount = components["schemas"]["SkippedAccount"];
 export type LinkedAccount = components["schemas"]["AccountResponse"];
@@ -41,6 +46,9 @@ const json = (method: string, body: unknown): RequestInit => ({
  */
 function invalidateAll(client: QueryClient) {
   return Promise.all([
+    // Disconnecting with "delete" removes transactions: the review lists and every account's
+    // transaction list are read again.
+    invalidateTransactionData(client),
     client.invalidateQueries({ queryKey: connectionsQueryKey }),
     client.invalidateQueries({ queryKey: accountsQueryKey }),
     client.invalidateQueries({ queryKey: ranksQueryKey }),
@@ -109,7 +117,7 @@ export function useReconnected() {
 
 export function useDisconnect() {
   return useConnectionMutation(
-    ({ id, accounts }: { id: string; accounts: "keep" | "close" }) =>
+    ({ id, accounts }: { id: string; accounts: DisconnectAccounts }) =>
       apiFetch<null>(`${BASE}/${id}?accounts=${accounts}`, {
         method: "DELETE",
       }),

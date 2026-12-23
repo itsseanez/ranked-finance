@@ -7,7 +7,8 @@ import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 import { card } from "@/components/styles";
 import { AccountRow } from "@/features/accounts/AccountRow";
-import { useAccounts } from "@/features/accounts/api";
+import { AccountMenuActions } from "@/features/accounts/AccountMenuActions";
+import { useAccounts, type Account } from "@/features/accounts/api";
 import { HiddenAndClosed } from "@/features/accounts/HiddenAndClosed";
 import { text as accountText } from "@/features/accounts/text";
 import { text as connectionText } from "@/features/connections/text";
@@ -47,9 +48,12 @@ function useAddParam() {
 function TypeGroup({
   group,
   currency,
+  fullAccounts,
 }: {
   group: NetWorthGroup;
   currency: string;
+  /** The same accounts in full, by id: the menu's dialogs need more than a row shows. */
+  fullAccounts: Map<string | undefined, Account>;
 }) {
   const headingId = useId();
   const key = group.key ?? "";
@@ -59,13 +63,17 @@ function TypeGroup({
         {accountText.typeGroups[key] ?? key}
       </h2>
       <ul className="border-t border-line">
-        {(group.accounts ?? []).map((account) => (
-          <AccountRow
-            key={account.id}
-            account={account}
-            currency={account.currency ?? currency}
-          />
-        ))}
+        {(group.accounts ?? []).map((account) => {
+          const full = fullAccounts.get(account.id);
+          return (
+            <AccountRow
+              key={account.id}
+              account={account}
+              currency={account.currency ?? currency}
+              menu={full && <AccountMenuActions account={full} />}
+            />
+          );
+        })}
       </ul>
     </section>
   );
@@ -74,7 +82,7 @@ function TypeGroup({
 /**
  * Settings, Accounts: every account in one plain list grouped by type (the server's groups, in
  * its order), then hidden and closed accounts in their own group at the end. Each row opens
- * Account detail, where the account's actions live. One Connect button adds an account.
+ * Account detail and has the account's ··· menu, so it can be changed without leaving. One Connect button adds an account.
  */
 export function SettingsAccountsPage() {
   const openAddAccount = useAddAccount();
@@ -86,12 +94,15 @@ export function SettingsAccountsPage() {
   const currency = netWorth.data?.currency ?? "USD";
   // "No accounts yet" only when there are none at all: hidden and closed ones list below.
   const accounts = useAccounts();
+  const fullAccounts = new Map(
+    (accounts.data ?? []).map((account) => [account.id, account]),
+  );
   const anyHiddenOrClosed = (accounts.data ?? []).some(
     (account) => account.hidden || account.closedOn,
   );
 
   return (
-    <div className="mx-auto max-w-[720px]">
+    <div>
       <header className="flex items-start justify-between gap-4">
         <div>
           <PageTitle>{text.accounts.title}</PageTitle>
@@ -124,7 +135,12 @@ export function SettingsAccountsPage() {
             <p className="text-[15px] text-ink/70">{text.accounts.empty}</p>
           )}
         {groups.map((group) => (
-          <TypeGroup key={group.key} group={group} currency={currency} />
+          <TypeGroup
+            key={group.key}
+            group={group}
+            currency={currency}
+            fullAccounts={fullAccounts}
+          />
         ))}
         <HiddenAndClosed />
       </div>

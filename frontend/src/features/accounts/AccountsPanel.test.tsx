@@ -109,6 +109,14 @@ function renderPanel(
 }
 
 describe("AccountsPanel", () => {
+  it("panelRowsHaveNoAccountMenu", async () => {
+    renderPanel();
+    await screen.findByRole("link", { name: /Checking/ });
+    expect(
+      screen.queryByRole("button", { name: /More actions/ }),
+    ).not.toBeInTheDocument();
+  });
+
   it("panelGroupsByTabWithServerSubtotals", async () => {
     const user = userEvent.setup();
     renderPanel();

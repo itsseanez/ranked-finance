@@ -3740,7 +3740,7 @@ export interface operations {
     disconnect: {
         parameters: {
             query?: {
-                accounts?: string;
+                accounts?: "keep" | "close" | "delete";
             };
             header?: never;
             path: {

@@ -10,6 +10,7 @@ import { useBankLink } from "@/features/connections/use-bank-link";
 import {
   AddAccountContext,
   AddAssetContext,
+  LinkBankContext,
   type AddAccountKind,
   type AddAccountPreset,
   type AddAssetOptions,
@@ -41,11 +42,15 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
     (options?: AddAssetOptions) => setAsset(options ?? {}),
     [],
   );
+  // True when the bank link was started from a page's own button: its error shows there, not in
+  // the pop-up.
+  const [direct, setDirect] = useState(false);
   const { clearError } = bankLink;
 
   const openAddAccount = useCallback(
     (kind?: AddAccountKind, preset?: AddAccountPreset) => {
       clearError();
+      setDirect(false);
       setState({
         open: true,
         kind,
@@ -86,7 +91,7 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
   }
   // A failure after Link opened (Link error, failed exchange): bring the pop-up back to show it.
   // Closing clears the error, so this can't loop.
-  if (!state.open && bankLink.error) {
+  if (!state.open && bankLink.error && !direct) {
     setState({ ...state, open: true, manual: false });
   }
 
@@ -102,9 +107,21 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
     bankLink.start();
   };
 
+  const linkBank = {
+    start: () => {
+      if (plaidConfigured !== true || atLimit) return;
+      setDirect(true);
+      bankLink.start();
+    },
+    busy: bankLink.busy,
+    error: direct ? bankLink.error : null,
+  };
+
   return (
     <AddAccountContext value={openAddAccount}>
-      <AddAssetContext value={openAddAsset}>{children}</AddAssetContext>
+      <LinkBankContext value={linkBank}>
+        <AddAssetContext value={openAddAsset}>{children}</AddAssetContext>
+      </LinkBankContext>
       {asset && (
         <AddAssetDialog
           initialTab={asset.tab}

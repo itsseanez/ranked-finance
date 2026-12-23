@@ -182,10 +182,12 @@ public class ConnectionService {
      * Ends the connection at the provider first; if the provider can't be reached, nothing changes
      * here. A permanent refusal doesn't stop the removal. Then the connection is marked removed (it
      * still counts toward the item limit) and every account on it becomes manual, keeping its
-     * balance and history. With {@code closeAccounts} the open ones are also closed today, in the
-     * owner's time zone.
+     * balance and history. With {@link DisconnectAccounts#CLOSE} the open ones are also closed
+     * today, in the owner's time zone. With {@link DisconnectAccounts#DELETE} each account is
+     * deleted permanently instead (tombstoned, its months recomputed), in the same transaction that
+     * holds the connection lock.
      */
-    public void disconnect(UUID userId, UUID connectionId, boolean closeAccounts) {
+    public void disconnect(UUID userId, UUID connectionId, DisconnectAccounts mode) {
         Connection connection = find(userId, connectionId);
         DataProvider provider = requireProvider(connection.provider());
         try {
@@ -215,10 +217,15 @@ public class ConnectionService {
                     // again once this commits.
                     events.publishEvent(new AccountsChanged(userId));
                     for (Account account : accounts.findByConnection(userId, connectionId)) {
+                        if (mode == DisconnectAccounts.DELETE) {
+                            // Joins this transaction; the connection row is already locked above.
+                            accountService.deleteHoldingConnectionLock(userId, account.id());
+                            continue;
+                        }
                         LocalDate closedOn =
                                 account.closedOn() != null
                                         ? account.closedOn()
-                                        : closeAccounts ? today : null;
+                                        : mode == DisconnectAccounts.CLOSE ? today : null;
                         accounts.convertToManual(userId, account.id());
                         if (closedOn != null) {
                             accounts.setClosedOn(userId, account.id(), closedOn);

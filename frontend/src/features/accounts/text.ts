@@ -145,10 +145,12 @@ export const text = {
   },
   remove: {
     title: (name: string) => `Delete ${name}?`,
-    body: "This removes the account and its balance. It can't be undone.",
-    confirm: "Delete",
-    /** The hint row's Enter key, with focus on Delete: "Enter to delete". */
-    enterHint: "to delete",
+    body: (name: string) =>
+      `This permanently deletes ${name}, its transactions, and its balance history. Your net worth chart will no longer include it. Your past ranks stay as they were. This can't be undone.`,
+    linked: (institution: string) =>
+      `It won't come back when ${institution} syncs.`,
+    confirmLabel: (name: string) => `Type ${name} to confirm`,
+    confirm: "Delete permanently",
   },
   hiddenAndClosed: {
     title: "Hidden and closed",

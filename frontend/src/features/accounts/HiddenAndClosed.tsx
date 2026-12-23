@@ -3,13 +3,14 @@ import { useId, useState } from "react";
 import { Link } from "react-router";
 import { InstitutionMark } from "@/components/InstitutionMark";
 import { badge, card } from "@/components/styles";
+import { AccountMenuActions } from "@/features/accounts/AccountMenuActions";
 import { useAccounts } from "@/features/accounts/api";
 import { text } from "@/features/accounts/text";
 import { formatMoney } from "@/lib/money";
 
 /**
  * Hidden and closed accounts, which the sections leave out. Collapsed until opened, and shown only
- * when there are any. Each row opens Account detail, where the account can be shown or reopened.
+ * when there are any. Each row opens Account detail and has the account's ··· menu, where it can be shown or reopened.
  */
 export function HiddenAndClosed() {
   const [open, setOpen] = useState(false);
@@ -49,11 +50,11 @@ export function HiddenAndClosed() {
           return (
             <li
               key={account.id}
-              className="border-t border-line first:border-t-0"
+              className="flex flex-wrap items-center gap-x-1 border-t border-line pr-3 first:border-t-0"
             >
               <Link
                 to={`/accounts/${account.id}`}
-                className="flex items-center gap-3 px-4 py-3 hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
               >
                 <InstitutionMark
                   connectionId={account.connectionId}
@@ -83,6 +84,7 @@ export function HiddenAndClosed() {
                 )}
                 <ChevronRight className="size-4 text-ink/70" aria-hidden />
               </Link>
+              <AccountMenuActions account={account} />
             </li>
           );
         })}

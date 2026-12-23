@@ -7,6 +7,7 @@ import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -474,20 +476,53 @@ public class AccountService {
         return respond(userId, id);
     }
 
+    /**
+     * Deletes any account permanently: open or closed, hand-entered or linked, with all its
+     * transactions and balance history. A linked account is remembered (tombstoned) so its bank's
+     * next sync doesn't bring it back. Not the owner's: 404.
+     *
+     * <p>Locks in the order a sync takes them, so the two never deadlock: the connection's row
+     * first (a sync of it finishes before the delete, and the next one sees the tombstone), then
+     * the owner's write lock. If the account moved to another connection while the delete waited (a
+     * merge committed meanwhile), it answers 409 rather than lock that connection after the owner's
+     * lock, which a sync never does.
+     */
     @Transactional
     public void delete(UUID userId, UUID id) {
+        UUID connectionId = find(userId, id).connectionId();
+        if (connectionId != null) {
+            accounts.lockConnection(userId, connectionId);
+        }
+        userWriteLock.lock(userId);
+        // Read again under the locks; a merge that committed meanwhile may have changed it.
+        UUID lockedConnection = find(userId, id).connectionId();
+        if (lockedConnection != null && !lockedConnection.equals(connectionId)) {
+            throw new ApiException(ErrorCode.CONFLICT, "This account just changed. Try again.");
+        }
+        deleteHoldingConnectionLock(userId, id);
+    }
+
+    /**
+     * The delete steps, for a caller that already holds the locks, such as a disconnect that
+     * deletes its accounts. Contract: it joins the caller's transaction (MANDATORY throws when
+     * there is none), and the caller has already locked the account's connection row the way a sync
+     * does (lockForSync) when the account is linked. It takes the owner's UserWriteLock itself
+     * (re-entrant, and after the connection lock, as a sync does). Not the owner's: 404.
+     *
+     * <p>Recomputes the months the account's transactions were in (AccountDeleted, before commit)
+     * and re-evaluates the rank after commit (AccountsChanged). Past rank history is never touched.
+     */
+    // Propagation.MANDATORY: join the caller's open transaction, never start one.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteHoldingConnectionLock(UUID userId, UUID id) {
         startWrite(userId);
         Account account = find(userId, id);
+        Set<YearMonth> months = accounts.transactionMonths(userId, id);
         if (account.source() == AccountSource.PROVIDER) {
-            throw new ApiException(
-                    ErrorCode.CONFLICT,
-                    "A linked account can't be deleted. Hide it or disconnect its bank instead.");
-        }
-        if (!canDelete(account)) {
-            throw new ApiException(
-                    ErrorCode.CONFLICT, "An account with balance history can't be deleted.");
+            accounts.tombstone(userId, account.connectionId(), account.providerAccountId());
         }
         accounts.delete(userId, id);
+        events.publishEvent(new AccountDeleted(userId, months));
     }
 
     private Account find(UUID userId, UUID id) {
@@ -509,11 +544,6 @@ public class AccountService {
         }
     }
 
-    // A linked account would come back at the next sync without its history, so it never can.
-    private static boolean canDelete(Account account) {
-        return account.source() != AccountSource.PROVIDER && account.snapshotCount() <= 1;
-    }
-
     static AccountResponse toResponse(Account a, LocalDate today, String homeCurrency) {
         return new AccountResponse(
                 a.id(),
@@ -531,7 +561,7 @@ public class AccountService {
                 a.hidden(),
                 a.closedOn(),
                 UpdateReminders.needsUpdate(a, today),
-                canDelete(a),
+                true, // canDelete: every account can be deleted (see AccountResponse)
                 a.connectionId(),
                 a.connectionStatus(),
                 a.kindConfirmed(),
