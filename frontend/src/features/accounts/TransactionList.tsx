@@ -1,7 +1,7 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TransactionRowView } from "@/components/TransactionRowView";
-import { card } from "@/components/styles";
+import { card, secondaryButton } from "@/components/styles";
 import {
   useAccountTransactions,
   type MonthFlow,
@@ -17,6 +17,8 @@ import { formatMoney, formatMonth } from "@/lib/money";
 
 /** Load the next page once the last rendered line is this close to the end. */
 const LOAD_AHEAD = 10;
+/** How long the row the command bar opened stays tinted. */
+const HIGHLIGHT_MS = 2000;
 
 function MonthHeading({
   month,
@@ -63,6 +65,8 @@ export function TransactionList({
   currency,
   around,
   highlightId,
+  onHighlightEnd,
+  onShowLatest,
 }: {
   accountId: string;
   q: string;
@@ -71,6 +75,10 @@ export function TransactionList({
   around?: string;
   /** The row to scroll to and mark; cleared once its moment is over. */
   highlightId?: string;
+  /** Called once the highlighted row has been shown for its moment. */
+  onHighlightEnd?: () => void;
+  /** Drops `around`: the list reloads from the newest transaction. */
+  onShowLatest?: () => void;
 }) {
   const query = useAccountTransactions(accountId, q, around);
   const categories = useCategories();
@@ -109,6 +117,13 @@ export function TransactionList({
   useEffect(() => {
     if (highlightIndex >= 0) scrollToIndex(highlightIndex, { align: "center" });
   }, [highlightIndex, scrollToIndex]);
+  // The moment starts once the row is on the page, not when the page is asked for.
+  const rowShown = highlightIndex >= 0;
+  useEffect(() => {
+    if (!rowShown || !onHighlightEnd) return;
+    const timer = setTimeout(onHighlightEnd, HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [rowShown, onHighlightEnd]);
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
   useEffect(() => {
@@ -147,6 +162,18 @@ export function TransactionList({
 
   return (
     <div>
+      {around && onShowLatest && (
+        <button
+          type="button"
+          className={`${secondaryButton} mb-3`}
+          onClick={() => {
+            onShowLatest();
+            window.scrollTo({ top: 0 });
+          }}
+        >
+          {text.transactions.showLatest}
+        </button>
+      )}
       <div
         ref={listRef}
         className="relative w-full"

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -370,6 +370,40 @@ describe("AccountDetailPage", () => {
       expect(await screen.findByText("Corner Cafe")).toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       expect(document.querySelector("[aria-current]")).toBeNull();
+    });
+
+    it("showLatestDropsAroundAndReloadsFromTheTop", async () => {
+      const urls: string[] = [];
+      renderAt(["/accounts/a1?tx=t2"], {}, undefined, (url) => {
+        urls.push(url);
+        return Response.json(page);
+      });
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Show latest transactions" }),
+      );
+
+      await waitFor(() => expect(urls.at(-1)).not.toContain("around="));
+      expect(
+        screen.queryByRole("button", { name: "Show latest transactions" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("clearingASearchDoesNotJumpBackToTheOpenedPurchase", async () => {
+      const urls: string[] = [];
+      renderAt(["/accounts/a1?tx=t2"], {}, undefined, (url) => {
+        urls.push(url);
+        return Response.json(page);
+      });
+      const box = await screen.findByRole("searchbox");
+      await screen.findByText("Hardware Store");
+
+      await userEvent.type(box, "cafe");
+      await userEvent.clear(box);
+      await waitFor(() => expect(urls.length).toBeGreaterThan(1));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+
+      expect(urls.at(-1)).not.toContain("around=");
     });
   });
 });

@@ -1,6 +1,6 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
 import { ChevronLeft, Lock, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Link,
   useLocation,
@@ -30,8 +30,6 @@ import { PageTitle } from "@/components/PageTitle";
 type NetWorth = components["schemas"]["NetWorthResponse"];
 
 const SEARCH_DELAY_MS = 300;
-/** How long the row the command bar opened stays tinted. */
-const HIGHLIGHT_MS = 2000;
 
 type Status = keyof typeof text.detail.status;
 
@@ -246,12 +244,17 @@ function useOpenedPurchase() {
       { replace: true },
     );
   }, [tx, setParams]);
-  useEffect(() => {
-    if (!highlightId) return;
-    const timer = setTimeout(() => setHighlightId(undefined), HIGHLIGHT_MS);
-    return () => clearTimeout(timer);
-  }, [highlightId]);
-  return { opened: opened ?? undefined, highlightId };
+  const clear = useCallback(() => {
+    setOpened(null);
+    setHighlightId(undefined);
+  }, []);
+  const endHighlight = useCallback(() => setHighlightId(undefined), []);
+  return {
+    opened: opened ?? undefined,
+    highlightId,
+    clear,
+    endHighlight,
+  };
 }
 
 export function AccountDetailPage() {
@@ -260,7 +263,7 @@ export function AccountDetailPage() {
   const netWorth = useNetWorth();
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim());
-  const { opened, highlightId } = useOpenedPurchase();
+  const { opened, highlightId, clear, endHighlight } = useOpenedPurchase();
   const t = text.detail;
   const navigate = useNavigate();
   const canEdit = useCanEdit();
@@ -379,7 +382,10 @@ export function AccountDetailPage() {
               className={`${inputClass} pl-9`}
               placeholder={t.search}
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                clear();
+                setSearch(event.target.value);
+              }}
             />
           </label>
           <TransactionList
@@ -388,6 +394,8 @@ export function AccountDetailPage() {
             q={q}
             around={q ? undefined : opened}
             highlightId={highlightId}
+            onHighlightEnd={endHighlight}
+            onShowLatest={clear}
             currency={data.currency ?? "USD"}
           />
         </div>

@@ -147,6 +147,7 @@ export const text = {
   transactions: {
     loading: "Loading transactions…",
     loadingMore: "Loading more…",
+    showLatest: "Show latest transactions",
     empty: "No transactions yet.",
     noMatches: (q: string) => `No transactions match “${q}”.`,
     monthFlow: { in: "In", out: "Out", separator: " · " },
