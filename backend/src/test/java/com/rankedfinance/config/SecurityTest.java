@@ -153,14 +153,6 @@ class SecurityTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"householdId\":\"" + guestsOwn + "\"}"))
                 .andExpect(status().isNoContent());
-        // Leaving is built later; what matters here is that the guest rule lets it through.
-        mvc.perform(
-                        post("/api/v1/household/leave")
-                                .with(TestOwner.asGuest(guest, "guest@example.com"))
-                                .with(TestOwner.inHousehold(household))
-                                .with(csrf()))
-                .andExpect(
-                        result -> assertThat(result.getResponse().getStatus()).isNotEqualTo(403));
         mvc.perform(
                         post("/webauthn/register/options")
                                 .with(TestOwner.asGuest(guest, "guest@example.com"))
@@ -173,5 +165,13 @@ class SecurityTest {
                                 .with(TestOwner.inHousehold(household))
                                 .with(csrf()))
                 .andExpect(status().isNoContent());
+        // Last, since leaving ends the guest's access to the household.
+        mvc.perform(
+                        post("/api/v1/household/leave")
+                                .with(TestOwner.asGuest(guest, "guest@example.com"))
+                                .with(TestOwner.inHousehold(household))
+                                .with(csrf()))
+                .andExpect(status().isNoContent());
+        assertThat(memberships.role(household, guest)).isEmpty();
     }
 }

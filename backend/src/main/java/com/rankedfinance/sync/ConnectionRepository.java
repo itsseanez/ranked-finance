@@ -250,6 +250,24 @@ public class ConnectionRepository {
                 .update();
     }
 
+    /**
+     * Makes {@code toUserId} the linker of every connection {@code fromUserId} linked in the
+     * household, when the first person leaves or is removed: the banks stay with the household, and
+     * the accounts a later sync brings in get an owner who is still in it.
+     */
+    public void reassignLinker(UUID householdId, UUID fromUserId, UUID toUserId) {
+        jdbcClient
+                .sql(
+                        """
+                        update connections set linked_by_user_id = :to
+                        where household_id = :householdId and linked_by_user_id = :from
+                        """)
+                .param("to", toUserId)
+                .param("householdId", householdId)
+                .param("from", fromUserId)
+                .update();
+    }
+
     public void setStatus(UUID householdId, UUID id, String status) {
         jdbcClient
                 .sql(

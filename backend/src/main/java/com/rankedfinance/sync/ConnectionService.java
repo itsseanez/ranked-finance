@@ -5,6 +5,8 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.AccountService;
 import com.rankedfinance.accounts.AccountSource;
 import com.rankedfinance.accounts.AccountsChanged;
+import com.rankedfinance.common.HouseholdSwitch;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.common.Visibility;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
@@ -12,6 +14,7 @@ import com.rankedfinance.sync.plaid.PlaidProperties;
 import com.rankedfinance.user.HouseholdRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,6 +24,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -46,6 +51,8 @@ public class ConnectionService {
     private final SyncJobRepository jobs;
     private final TokenCipher cipher;
     private final HouseholdRepository households;
+    private final HouseholdWriteLock writeLock;
+    private final HouseholdSwitch householdSwitch;
     private final ObjectProvider<DataProvider> providers;
     private final PlaidProperties plaid;
     private final TransactionTemplate transaction;
@@ -60,6 +67,8 @@ public class ConnectionService {
             SyncJobRepository jobs,
             TokenCipher cipher,
             HouseholdRepository households,
+            HouseholdWriteLock writeLock,
+            HouseholdSwitch householdSwitch,
             ObjectProvider<DataProvider> providers,
             PlaidProperties plaid,
             PlatformTransactionManager transactionManager,
@@ -72,6 +81,8 @@ public class ConnectionService {
         this.jobs = jobs;
         this.cipher = cipher;
         this.households = households;
+        this.writeLock = writeLock;
+        this.householdSwitch = householdSwitch;
         this.providers = providers;
         this.plaid = plaid;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -228,7 +239,9 @@ public class ConnectionService {
      * today, in the household's time zone. With {@link DisconnectAccounts#DELETE} each account the
      * viewer sees is deleted permanently instead (tombstoned, its months recomputed), in the same
      * transaction that holds the connection lock. Someone else's private account on it is only ever
-     * kept as manual: deleting a private account is its owner's call.
+     * kept as manual: deleting a private account is its owner's call. So is an account moved to
+     * another household (AccountMove): it becomes manual there, whatever the mode, keeping its
+     * history and balance (see {@link #keepMovedAccountsAsManual}).
      *
      * <p>Only the person who linked the bank, or a household admin, may remove it (403 for anyone
      * else).
@@ -268,6 +281,12 @@ public class ConnectionService {
                     if (!stillThere) {
                         return;
                     }
+                    // Then every household holding its accounts, in id order, as a sync of it
+                    // locks them.
+                    List<UUID> homes =
+                            new ArrayList<>(accounts.connectionAccountHouseholds(connectionId));
+                    homes.add(householdId);
+                    writeLock.lockAll(homes);
                     connections.setStatus(householdId, connectionId, REMOVED);
                     // The accounts below change (and may close), so the rank is worked out
                     // again once this commits.
@@ -293,7 +312,44 @@ public class ConnectionService {
                             accounts.setClosedOn(householdId, account.id(), closedOn);
                         }
                     }
+                    keepMovedAccountsAsManual(householdId, connectionId);
                 });
+    }
+
+    /**
+     * Detaches the connection's accounts that were moved to other households (AccountMove): each
+     * becomes a hand-entered account in its household, keeping its balance, history, and closed
+     * date, and that household re-evaluates today's rank after commit. For a connection that is
+     * going away: removed, or deleted with its household. Its own household's accounts are the
+     * caller's to handle.
+     *
+     * <p>Contract: it joins the caller's transaction ({@code Propagation.MANDATORY}), and the
+     * caller has already locked the connection the way a sync does, when it may still sync. It
+     * takes the other households' write locks itself (re-entrant; the caller takes them first, in
+     * id order with its own, when it also holds its household's).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void keepMovedAccountsAsManual(UUID householdId, UUID connectionId) {
+        List<UUID> others =
+                accounts.connectionAccountHouseholds(connectionId).stream()
+                        .filter(h -> !h.equals(householdId))
+                        .toList();
+        writeLock.lockAll(others);
+        for (UUID other : others) {
+            // Ids from the database (connection_account_households), as HouseholdSwitch needs.
+            householdSwitch.run(
+                    other,
+                    () -> {
+                        for (Account account :
+                                accounts.findOnConnectionForJob(other, connectionId)) {
+                            accounts.convertToManual(other, account.id());
+                            if (account.closedOn() != null) {
+                                accounts.setClosedOn(other, account.id(), account.closedOn());
+                            }
+                        }
+                        events.publishEvent(new AccountsChanged(other));
+                    });
+        }
     }
 
     /**

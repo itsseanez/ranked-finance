@@ -39,7 +39,10 @@ public enum ErrorCode {
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "too_many_attempts"),
     // The household relies on the account (its emergency fund, a goal, ...), so it can't be made
     // private or moved until it is unlinked there; the detail names what holds it.
-    ACCOUNT_IN_USE(HttpStatus.CONFLICT, "account_in_use");
+    ACCOUNT_IN_USE(HttpStatus.CONFLICT, "account_in_use"),
+    // Every household keeps an admin: its last one can't be demoted or removed, or leave while
+    // anyone else is in it (they make someone else admin first, or, alone, delete the household).
+    LAST_ADMIN(HttpStatus.CONFLICT, "last_admin");
 
     private final HttpStatus status;
     private final String code;

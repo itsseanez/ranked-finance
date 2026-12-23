@@ -587,6 +587,65 @@ class ConnectionControllerTest {
                 .andExpect(jsonPath("$.itemsUsed").value(1));
     }
 
+    // An account moved to another household keeps syncing through this connection (AccountMove).
+    // Removing the connection, even with "delete", leaves it there as a hand-entered account with
+    // its history: deleting it is that household's call.
+    @Test
+    void disconnectKeepsAccountsMovedToAnotherHouseholdAsManual() throws Exception {
+        UUID id = connection("active");
+        UUID stays = linkedAccount(id, "Plaid Checking", "0000");
+        UUID moved = linkedAccount(id, "Plaid Saving", "1111");
+        jdbc.sql(
+                        """
+                        insert into transactions (id, household_id, account_id,
+                          provider_transaction_id, date, amount, currency, pending, description)
+                        values (gen_random_uuid(), :h, :a, 't-moved', :date, -5.00, 'USD', false,
+                          'x')
+                        """)
+                .param("h", household)
+                .param("a", moved)
+                .param("date", LocalDate.of(2026, 11, 20))
+                .update();
+        UUID bob = TestOwner.createPerson(jdbc, "bob@example.com", "Bob");
+        UUID other = TestOwner.householdOf(jdbc, bob);
+        new com.rankedfinance.user.MembershipRepository(jdbc)
+                .add(other, ownerId, com.rankedfinance.user.Role.MEMBER);
+        send(post("/api/v1/accounts/" + moved + "/move"), "{\"householdId\":\"" + other + "\"}")
+                .andExpect(status().isOk());
+
+        send(delete("/api/v1/connections/" + id + "?accounts=delete"), "")
+                .andExpect(status().isNoContent());
+
+        assertThat(fake.disconnected).containsExactly(SECRET);
+        assertThat(accounts.findForJob(household, stays)).isEmpty();
+        Account kept =
+                TestHousehold.call(other, () -> accounts.findForJob(other, moved)).orElseThrow();
+        assertThat(kept.source()).isEqualTo(AccountSource.MANUAL);
+        assertThat(kept.connectionId()).isNull();
+        assertThat(
+                        TestHousehold.call(
+                                other,
+                                () ->
+                                        jdbc.sql(
+                                                        "select count(*) from transactions"
+                                                                + " where account_id = :a")
+                                                .param("a", moved)
+                                                .query(Integer.class)
+                                                .single()))
+                .isEqualTo(1);
+        assertThat(
+                        TestHousehold.call(
+                                other,
+                                () ->
+                                        jdbc.sql(
+                                                        "select count(*) from balance_snapshots"
+                                                                + " where account_id = :a")
+                                                .param("a", moved)
+                                                .query(Integer.class)
+                                                .single()))
+                .isEqualTo(1);
+    }
+
     @Test
     void disconnectWithDeleteChangesNothingWhenPlaidIsDown() throws Exception {
         UUID id = connection("active");

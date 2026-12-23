@@ -125,6 +125,18 @@ public class SecurityConfig {
                                                 "/api/v1/household/invites",
                                                 "/api/v1/household/invites/**")
                                         .hasRole(Roles.ADMIN)
+                                        // So are the household's settings, roles, removing
+                                        // someone, and deleting it; anyone in it reads them.
+                                        .requestMatchers(
+                                                HttpMethod.PATCH,
+                                                "/api/v1/household",
+                                                "/api/v1/household/people/*")
+                                        .hasRole(Roles.ADMIN)
+                                        .requestMatchers(
+                                                HttpMethod.DELETE,
+                                                "/api/v1/household",
+                                                "/api/v1/household/people/*")
+                                        .hasRole(Roles.ADMIN)
                                         // Guests only read.
                                         .requestMatchers(SecurityConfig::isWrite)
                                         .hasAnyRole(Roles.ADMIN, Roles.MEMBER)

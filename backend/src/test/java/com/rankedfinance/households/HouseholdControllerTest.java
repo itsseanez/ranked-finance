@@ -2,9 +2,11 @@ package com.rankedfinance.households;
 
 import static com.rankedfinance.TestOwner.asAdmin;
 import static com.rankedfinance.TestOwner.asGuest;
+import static com.rankedfinance.TestOwner.asMember;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -171,6 +173,116 @@ class HouseholdControllerTest {
                     .andExpect(jsonPath("$.errors[0].field").value(bad[0]));
         }
         assertThat(memberships.householdsOf(id)).hasSize(1);
+    }
+
+    // Anyone in the household sees it and its people (spec, Roles).
+    @Test
+    void householdListsItsPeople() throws Exception {
+        UUID owner = TestOwner.create(jdbc);
+        UUID household = TestOwner.householdOf(jdbc, owner);
+        households.rename(household, "The Lake House");
+        households.setTimeZone(household, "America/Toronto");
+        UUID pat = TestOwner.addMember(jdbc, household, EMAIL, "Pat");
+        memberships.setRole(household, pat, Role.GUEST);
+
+        mvc.perform(get("/api/v1/household").with(asGuest(pat, EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(household.toString()))
+                .andExpect(jsonPath("$.name").value("The Lake House"))
+                .andExpect(jsonPath("$.timeZone").value("America/Toronto"))
+                .andExpect(jsonPath("$.homeCurrency").value("USD"))
+                .andExpect(jsonPath("$.people.length()").value(2))
+                .andExpect(jsonPath("$.people[0].id").value(owner.toString()))
+                .andExpect(jsonPath("$.people[0].displayName").value("Owner"))
+                .andExpect(jsonPath("$.people[0].role").value("admin"))
+                .andExpect(jsonPath("$.people[0].you").value(false))
+                .andExpect(jsonPath("$.people[1].id").value(pat.toString()))
+                .andExpect(jsonPath("$.people[1].role").value("guest"))
+                .andExpect(jsonPath("$.people[1].you").value(true))
+                // No emails: the household sees names.
+                .andExpect(jsonPath("$.people[0].email").doesNotExist());
+    }
+
+    @Test
+    void adminRenamesAndSetsTheTimeZone() throws Exception {
+        UUID owner = TestOwner.create(jdbc);
+        UUID household = TestOwner.householdOf(jdbc, owner);
+
+        mvc.perform(
+                        patch("/api/v1/household")
+                                .with(asAdmin(owner, TestOwner.EMAIL))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"  The Lake House \",\"timeZone\":\"America/Denver\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("The Lake House"))
+                .andExpect(jsonPath("$.timeZone").value("America/Denver"));
+        // Either alone; the other stays.
+        mvc.perform(
+                        patch("/api/v1/household")
+                                .with(asAdmin(owner, TestOwner.EMAIL))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Home\"}"))
+                .andExpect(status().isOk());
+
+        Household saved = households.find(household).orElseThrow();
+        assertThat(saved.name()).isEqualTo("Home");
+        assertThat(saved.timeZone()).isEqualTo(ZoneId.of("America/Denver"));
+        for (String[] bad :
+                new String[][] {
+                    {"name", "{\"name\":\" \"}"},
+                    {"name", "{\"name\":\"" + "x".repeat(101) + "\"}"},
+                    {"timeZone", "{\"timeZone\":\"Mars\"}"}
+                }) {
+            mvc.perform(
+                            patch("/api/v1/household")
+                                    .with(asAdmin(owner, TestOwner.EMAIL))
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(bad[1]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value(bad[0]));
+        }
+        assertThat(households.find(household).orElseThrow().name()).isEqualTo("Home");
+    }
+
+    @Test
+    void onlyAnAdminChangesTheSettings() throws Exception {
+        UUID owner = TestOwner.create(jdbc);
+        UUID household = TestOwner.householdOf(jdbc, owner);
+        UUID pat = TestOwner.addMember(jdbc, household, EMAIL, "Pat");
+
+        mvc.perform(
+                        patch("/api/v1/household")
+                                .with(asMember(pat, EMAIL))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Mine now\"}"))
+                .andExpect(status().isForbidden());
+
+        assertThat(households.find(household).orElseThrow().name()).isEqualTo("Owner's household");
+    }
+
+    @Test
+    void homeCurrencyIsNotEditable() throws Exception {
+        UUID owner = TestOwner.create(jdbc);
+        UUID household = TestOwner.householdOf(jdbc, owner);
+
+        mvc.perform(
+                        patch("/api/v1/household")
+                                .with(asAdmin(owner, TestOwner.EMAIL))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Home\",\"homeCurrency\":\"CAD\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("homeCurrency"));
+
+        Household saved = households.find(household).orElseThrow();
+        assertThat(saved.homeCurrency()).isEqualTo("USD");
+        assertThat(saved.name()).isEqualTo("Owner's household");
     }
 
     private org.springframework.test.web.servlet.ResultActions switchTo(

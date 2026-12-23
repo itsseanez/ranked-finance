@@ -1,0 +1,743 @@
+package com.rankedfinance.households;
+
+import static com.rankedfinance.TestOwner.asAdmin;
+import static com.rankedfinance.TestOwner.asMember;
+import static com.rankedfinance.TestOwner.inHousehold;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.rankedfinance.FixedClock;
+import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.Account;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.AccountSource;
+import com.rankedfinance.accounts.NewLinkedAccount;
+import com.rankedfinance.accounts.NewManualAccount;
+import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.common.Visibility;
+import com.rankedfinance.sync.ConnectionRepository;
+import com.rankedfinance.sync.FakeDataProvider;
+import com.rankedfinance.sync.TokenCipher;
+import com.rankedfinance.user.HouseholdRepository;
+import com.rankedfinance.user.MembershipRepository;
+import com.rankedfinance.user.Role;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+/**
+ * The people in a household (spec, Roles and Leaving and removal): roles, removal, leaving, and
+ * deleting the household. Runs as the app's role under row-level security, with Plaid faked at
+ * {@code DataProvider}. The clock is frozen at 2026-11-28T04:30Z and the household lives in Los
+ * Angeles, so "today" is 2026-11-27.
+ */
+@SpringBootTest(properties = "app.encryption.key=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
+@AutoConfigureMockMvc
+@Import({TestcontainersConfiguration.class, FixedClock.class, PeopleServiceTest.Config.class})
+class PeopleServiceTest {
+
+    static final LocalDate TODAY = LocalDate.of(2026, 11, 27);
+    static final String PAT_EMAIL = "pat@example.com";
+
+    @TestConfiguration
+    static class Config {
+        @Bean
+        FakeDataProvider fakeDataProvider() {
+            return new FakeDataProvider();
+        }
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcClient jdbc;
+    @Autowired FakeDataProvider fake;
+    @Autowired AccountRepository accounts;
+    @Autowired ConnectionRepository connections;
+    @Autowired MembershipRepository memberships;
+    @Autowired HouseholdRepository households;
+    @Autowired UserRepository users;
+    @Autowired TokenCipher cipher;
+
+    /** Ann is the household's admin; Pat is a member, and admin of a household of their own. */
+    UUID ann;
+
+    UUID household;
+    UUID pat;
+    UUID patsOwn;
+    RequestPostProcessor asAnn;
+    RequestPostProcessor asPat;
+
+    @BeforeEach
+    void setUp() {
+        fake.reset();
+        ann = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, ann);
+        households.rename(household, "The Lake House");
+        households.setTimeZone(household, "America/Los_Angeles");
+        pat = TestOwner.createPerson(jdbc, PAT_EMAIL, "Pat");
+        patsOwn = TestOwner.householdOf(jdbc, pat);
+        memberships.add(household, pat, Role.MEMBER);
+        users.setCurrentHousehold(pat, household);
+        TestHousehold.enter(household);
+        asAnn = asAdmin(ann, TestOwner.EMAIL);
+        asPat = asMember(pat, PAT_EMAIL);
+    }
+
+    @AfterEach
+    void deleteEverything() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
+
+    // --- Requests ---
+
+    private ResultActions send(
+            RequestPostProcessor who, MockHttpServletRequestBuilder request, String body)
+            throws Exception {
+        return mvc.perform(
+                request.with(who)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body));
+    }
+
+    private ResultActions setRole(RequestPostProcessor who, UUID person, String role)
+            throws Exception {
+        return send(
+                who, patch("/api/v1/household/people/" + person), "{\"role\":\"" + role + "\"}");
+    }
+
+    private ResultActions remove(RequestPostProcessor who, UUID person) throws Exception {
+        return send(who, delete("/api/v1/household/people/" + person), "");
+    }
+
+    private ResultActions leave(RequestPostProcessor who, String body) throws Exception {
+        return send(who, post("/api/v1/household/leave"), body);
+    }
+
+    private ResultActions deleteHousehold(RequestPostProcessor who, String name) throws Exception {
+        return send(who, delete("/api/v1/household"), "{\"confirmName\":\"" + name + "\"}");
+    }
+
+    // --- Data ---
+
+    private UUID cash(UUID inHousehold, UUID owner, String name, String visibility) {
+        return TestHousehold.call(
+                inHousehold,
+                () -> {
+                    UUID id =
+                            accounts.insertManual(
+                                    inHousehold,
+                                    owner,
+                                    new NewManualAccount(
+                                            name,
+                                            null,
+                                            null,
+                                            AccountKind.CASH,
+                                            "USD",
+                                            null,
+                                            null,
+                                            UpdateReminder.MONTHLY,
+                                            null,
+                                            visibility));
+                    accounts.upsertSnapshot(
+                            inHousehold, id, LocalDate.of(2026, 10, 1), new BigDecimal("80.00"));
+                    accounts.upsertSnapshot(inHousehold, id, TODAY, new BigDecimal("100.00"));
+                    return id;
+                });
+    }
+
+    private UUID connection(UUID linker, String secret, String defaultVisibility) {
+        return connections.insert(
+                household,
+                linker,
+                "plaid",
+                "item-" + UUID.randomUUID(),
+                "ins_1",
+                "Test Bank",
+                null,
+                cipher.encrypt(secret),
+                defaultVisibility);
+    }
+
+    private UUID linked(UUID connectionId, UUID owner, String visibility, String name) {
+        UUID id =
+                accounts.insertLinked(
+                        household,
+                        owner,
+                        visibility,
+                        new NewLinkedAccount(
+                                connectionId,
+                                "acc-" + UUID.randomUUID(),
+                                name,
+                                "Test Bank",
+                                "0000",
+                                "depository",
+                                "checking",
+                                AccountKind.CASH,
+                                true,
+                                "USD",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null));
+        accounts.upsertSnapshot(household, id, TODAY, new BigDecimal("110.00"));
+        return id;
+    }
+
+    private void transaction(UUID inHousehold, UUID accountId, LocalDate date, String amount) {
+        UUID id = UUID.randomUUID();
+        TestHousehold.run(
+                inHousehold,
+                () ->
+                        jdbc.sql(
+                                        """
+                                        insert into transactions (id, household_id, account_id,
+                                          provider_transaction_id, date, amount, currency,
+                                          pending, description)
+                                        values (:id, :h, :a, :p, :date, :amount, 'USD', false, 'x')
+                                        """)
+                                .param("id", id)
+                                .param("h", inHousehold)
+                                .param("a", accountId)
+                                .param("p", id.toString())
+                                .param("date", date)
+                                .param("amount", new BigDecimal(amount))
+                                .update());
+    }
+
+    private int rows(UUID inHousehold, String table) {
+        return TestHousehold.call(
+                inHousehold,
+                () ->
+                        jdbc.sql("select count(*) from " + table + " where household_id = :h")
+                                .param("h", inHousehold)
+                                .query(Integer.class)
+                                .single());
+    }
+
+    private int rowsOf(UUID inHousehold, String table, UUID accountId) {
+        return TestHousehold.call(
+                inHousehold,
+                () ->
+                        jdbc.sql(
+                                        "select count(*) from "
+                                                + table
+                                                + " where household_id = :h and account_id = :a")
+                                .param("h", inHousehold)
+                                .param("a", accountId)
+                                .query(Integer.class)
+                                .single());
+    }
+
+    private Account account(UUID inHousehold, UUID id) {
+        return TestHousehold.call(inHousehold, () -> accounts.findForJob(inHousehold, id))
+                .orElse(null);
+    }
+
+    // --- Roles ---
+
+    @Test
+    void lastAdminCannotBeDemotedOrRemoved() throws Exception {
+        setRole(asAnn, ann, "member")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("last_admin"));
+        remove(asAnn, ann)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("last_admin"));
+        assertThat(memberships.role(household, ann)).contains(Role.ADMIN);
+
+        // Only an admin changes roles.
+        setRole(asPat, pat, "admin").andExpect(status().isForbidden());
+        assertThat(memberships.role(household, pat)).contains(Role.MEMBER);
+
+        // With a second admin, the first may step down.
+        setRole(asAnn, pat, "admin").andExpect(status().isNoContent());
+        setRole(asAnn, ann, "guest").andExpect(status().isNoContent());
+        assertThat(memberships.role(household, ann)).contains(Role.GUEST);
+        assertThat(memberships.role(household, pat)).contains(Role.ADMIN);
+    }
+
+    @Test
+    void changingARoleChecksTheRoleAndThePerson() throws Exception {
+        setRole(asAnn, pat, "owner")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("role"));
+        setRole(asAnn, UUID.randomUUID(), "member").andExpect(status().isNotFound());
+        UUID stranger = TestOwner.createPerson(jdbc, "sam@example.com", "Sam");
+        setRole(asAnn, stranger, "member").andExpect(status().isNotFound());
+        remove(asAnn, stranger).andExpect(status().isNotFound());
+        assertThat(memberships.role(household, stranger)).isEmpty();
+    }
+
+    @Test
+    void lastAdminCannotLeaveWithOthersPresent() throws Exception {
+        leave(asAnn, "{}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("last_admin"));
+        assertThat(memberships.role(household, ann)).contains(Role.ADMIN);
+
+        // Alone, the last admin deletes the household instead of leaving it without an admin.
+        leave(asPat, "{}").andExpect(status().isNoContent());
+        leave(asAnn, "{}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("last_admin"));
+        assertThat(memberships.members(household)).hasSize(1);
+    }
+
+    // --- Removal and leaving ---
+
+    @Test
+    void removalKeepsSharedAccountsUnderTheAdmin() throws Exception {
+        UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
+        UUID bank = connection(pat, "access-sandbox-pat", Visibility.SHARED);
+        UUID checking = linked(bank, pat, Visibility.SHARED, "Pat Checking");
+
+        remove(asAnn, pat).andExpect(status().isNoContent());
+
+        assertThat(memberships.role(household, pat)).isEmpty();
+        assertThat(account(household, joint).ownerUserId()).isEqualTo(ann);
+        assertThat(account(household, joint).visibility()).isEqualTo(Visibility.SHARED);
+        assertThat(account(household, checking).ownerUserId()).isEqualTo(ann);
+        // The bank stays with the household, linked now by the admin, so accounts a later sync
+        // brings in have an owner who is still here.
+        assertThat(connections.findById(household, bank).orElseThrow().linkedByUserId())
+                .isEqualTo(ann);
+        assertThat(connections.findById(household, bank).orElseThrow().status())
+                .isEqualTo("active");
+        assertThat(fake.disconnected).isEmpty();
+        // Pat's login and other household are untouched.
+        assertThat(users.findById(pat)).isPresent();
+        assertThat(memberships.role(patsOwn, pat)).contains(Role.ADMIN);
+    }
+
+    @Test
+    void leaveHandsSharedAccountsToTheAdminWhoJoinedFirst() throws Exception {
+        UUID sam = TestOwner.addMember(jdbc, household, "sam@example.com", "Sam");
+        memberships.setRole(household, sam, Role.ADMIN);
+        UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
+        UUID bank = connection(pat, "access-sandbox-pat", Visibility.SHARED);
+
+        leave(asPat, "{}").andExpect(status().isNoContent());
+
+        assertThat(account(household, joint).ownerUserId()).isEqualTo(ann);
+        assertThat(connections.findById(household, bank).orElseThrow().linkedByUserId())
+                .isEqualTo(ann);
+        assertThat(memberships.role(household, pat)).isEmpty();
+        // Pat's session moves to their other household.
+        assertThat(users.currentHouseholdId(pat)).contains(patsOwn);
+    }
+
+    @Test
+    void removalDeletesPrivateAccounts() throws Exception {
+        UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
+        UUID hidden = cash(household, pat, "Stash", Visibility.PRIVATE);
+        transaction(household, hidden, LocalDate.of(2026, 10, 5), "-20.00");
+        // A bank with only Pat's private accounts on it: its Plaid item goes too.
+        UUID privateBank = connection(pat, "access-sandbox-private", Visibility.PRIVATE);
+        UUID privateChecking = linked(privateBank, pat, Visibility.PRIVATE, "Pat Private");
+        // A bank with a shared account and a private one: the bank stays; the private one goes.
+        UUID mixedBank = connection(pat, "access-sandbox-mixed", Visibility.SHARED);
+        UUID mixedShared = linked(mixedBank, pat, Visibility.SHARED, "Mixed Shared");
+        UUID mixedPrivate = linked(mixedBank, pat, Visibility.PRIVATE, "Mixed Private");
+        String mixedPrivateProviderId = account(household, mixedPrivate).providerAccountId();
+
+        remove(asAnn, pat).andExpect(status().isNoContent());
+
+        assertThat(account(household, hidden)).isNull();
+        assertThat(rowsOf(household, "transactions", hidden)).isZero();
+        assertThat(rowsOf(household, "balance_snapshots", hidden)).isZero();
+        assertThat(account(household, privateChecking)).isNull();
+        assertThat(account(household, mixedPrivate)).isNull();
+        assertThat(fake.disconnected).containsExactly("access-sandbox-private");
+        assertThat(connections.findById(household, privateBank).orElseThrow().status())
+                .isEqualTo("removed");
+        assertThat(connections.findById(household, mixedBank).orElseThrow().status())
+                .isEqualTo("active");
+        assertThat(accounts.isTombstoned(household, mixedBank, mixedPrivateProviderId)).isTrue();
+        assertThat(account(household, joint).ownerUserId()).isEqualTo(ann);
+        assertThat(account(household, mixedShared).ownerUserId()).isEqualTo(ann);
+    }
+
+    @Test
+    void removalChangesNothingWhenPlaidIsDown() throws Exception {
+        UUID privateBank = connection(pat, "access-sandbox-private", Visibility.PRIVATE);
+        UUID privateChecking = linked(privateBank, pat, Visibility.PRIVATE, "Pat Private");
+        fake.disconnectFailure =
+                new com.rankedfinance.sync.ProviderException(
+                        com.rankedfinance.sync.ProviderException.Kind.UNAVAILABLE);
+
+        remove(asAnn, pat).andExpect(status().isServiceUnavailable());
+
+        assertThat(memberships.role(household, pat)).contains(Role.MEMBER);
+        assertThat(account(household, privateChecking)).isNotNull();
+    }
+
+    @Test
+    void leaveCanMovePrivateAccountsToAnotherHousehold() throws Exception {
+        UUID hidden = cash(household, pat, "Stash", Visibility.PRIVATE);
+        transaction(household, hidden, LocalDate.of(2026, 10, 5), "-20.00");
+        UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
+        MockHttpSession session = new MockHttpSession();
+
+        // Only another household of theirs.
+        leave(asPat, "{\"movePrivateTo\":\"" + household + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("movePrivateTo"));
+        UUID stranger = TestOwner.createPerson(jdbc, "sam@example.com", "Sam");
+        leave(asPat, "{\"movePrivateTo\":\"" + TestOwner.householdOf(jdbc, stranger) + "\"}")
+                .andExpect(status().isNotFound());
+        assertThat(memberships.role(household, pat)).contains(Role.MEMBER);
+        assertThat(account(household, hidden)).isNotNull();
+
+        mvc.perform(
+                        post("/api/v1/household/leave")
+                                .session(session)
+                                .with(asPat)
+                                .with(inHousehold(household))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"movePrivateTo\":\"" + patsOwn + "\"}"))
+                .andExpect(status().isNoContent());
+
+        assertThat(account(household, hidden)).isNull();
+        Account moved = account(patsOwn, hidden);
+        assertThat(moved.ownerUserId()).isEqualTo(pat);
+        assertThat(moved.visibility()).isEqualTo(Visibility.PRIVATE);
+        assertThat(rowsOf(patsOwn, "transactions", hidden)).isEqualTo(1);
+        assertThat(rowsOf(patsOwn, "balance_snapshots", hidden)).isEqualTo(2);
+        assertThat(account(household, joint).ownerUserId()).isEqualTo(ann);
+        assertThat(memberships.role(household, pat)).isEmpty();
+        // The session goes where the accounts went, with no 403 first.
+        mvc.perform(get("/api/v1/me").session(session).with(asPat))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.household.id").value(patsOwn.toString()));
+    }
+
+    @Test
+    void removalLeavesNetWorthAndRankHistoryUnchanged() throws Exception {
+        UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
+        cash(household, pat, "Stash", Visibility.PRIVATE);
+        cash(household, ann, "Ann's", Visibility.SHARED);
+        for (int i = 1; i <= 3; i++) {
+            jdbc.sql(
+                            "insert into rank_days (household_id, date, statuses, skipped)"
+                                    + " values (:h, :date, '{\"iron\": \"met\"}', false)")
+                    .param("h", household)
+                    .param("date", TODAY.minusDays(i))
+                    .update();
+        }
+        jdbc.sql(
+                        "insert into rank_history (id, household_id, date, rank, kind)"
+                                + " values (:id, :h, :date, 'iron', 'earned')")
+                .param("id", UUID.randomUUID())
+                .param("h", household)
+                .param("date", TODAY.minusDays(3))
+                .update();
+        String history = netWorthHistory();
+        List<Map<String, Object>> rankDays = pastRows("rank_days");
+        List<Map<String, Object>> rankHistory = pastRows("rank_history");
+
+        remove(asAnn, pat).andExpect(status().isNoContent());
+
+        assertThat(netWorthHistory()).isEqualTo(history);
+        assertThat(pastRows("rank_days")).isEqualTo(rankDays);
+        assertThat(pastRows("rank_history")).isEqualTo(rankHistory);
+        assertThat(rowsOf(household, "balance_snapshots", joint)).isEqualTo(2);
+    }
+
+    private String netWorthHistory() throws Exception {
+        return mvc.perform(get("/api/v1/net-worth/history?range=1y").with(asAnn))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+    }
+
+    private List<Map<String, Object>> pastRows(String table) {
+        return jdbc.sql(
+                        "select * from "
+                                + table
+                                + " where household_id = :h and date < :today order by date")
+                .param("h", household)
+                .param("today", TODAY)
+                .query()
+                .listOfRows();
+    }
+
+    @Test
+    void formerMemberLabelOnLinkedBy() throws Exception {
+        UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
+        mvc.perform(get("/api/v1/accounts/" + joint).with(asAnn))
+                .andExpect(jsonPath("$.owner.id").value(pat.toString()))
+                .andExpect(jsonPath("$.owner.displayName").value("Pat"))
+                .andExpect(jsonPath("$.owner.formerMember").value(false));
+
+        // An owner with no membership here (their membership ended) reads as a former member,
+        // with no name.
+        memberships.remove(household, pat);
+
+        mvc.perform(get("/api/v1/accounts/" + joint).with(asAnn))
+                .andExpect(jsonPath("$.owner.id").value(pat.toString()))
+                .andExpect(jsonPath("$.owner.displayName").doesNotExist())
+                .andExpect(jsonPath("$.owner.formerMember").value(true));
+    }
+
+    @Test
+    void removingYourselfIsLeaving() throws Exception {
+        setRole(asAnn, pat, "admin").andExpect(status().isNoContent());
+        UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
+
+        remove(asPat, pat).andExpect(status().isNoContent());
+
+        assertThat(memberships.role(household, pat)).isEmpty();
+        assertThat(account(household, joint).ownerUserId()).isEqualTo(ann);
+    }
+
+    // --- Deleting the household ---
+
+    @Test
+    void onlyMemberMayDeleteTheHousehold() throws Exception {
+        deleteHousehold(asPat, "The Lake House").andExpect(status().isForbidden());
+        deleteHousehold(asAnn, "The Lake House")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("conflict"));
+        assertThat(households.find(household)).isPresent();
+
+        remove(asAnn, pat).andExpect(status().isNoContent());
+        MockHttpSession session = new MockHttpSession();
+        mvc.perform(
+                        delete("/api/v1/household")
+                                .session(session)
+                                .with(asAnn)
+                                .with(inHousehold(household))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"confirmName\":\"The Lake House\"}"))
+                .andExpect(status().isNoContent());
+
+        assertThat(households.find(household)).isEmpty();
+        // Ann has no other household: she gets "Create a household", with no 403 first.
+        assertThat(users.currentHouseholdId(ann)).isEmpty();
+        mvc.perform(get("/api/v1/me").session(session).with(asAnn))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.household").doesNotExist());
+    }
+
+    @Test
+    void deleteHouseholdNeedsTheExactName() throws Exception {
+        leave(asPat, "{}").andExpect(status().isNoContent());
+        for (String wrong : List.of("the lake house", "The Lake", "")) {
+            deleteHousehold(asAnn, wrong)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("validation_failed"))
+                    .andExpect(jsonPath("$.errors[0].field").value("confirmName"));
+        }
+        assertThat(households.find(household)).isPresent();
+
+        deleteHousehold(asAnn, "  The Lake House ").andExpect(status().isNoContent());
+
+        assertThat(households.find(household)).isEmpty();
+    }
+
+    @Test
+    void deletingTheHouseholdDeletesEveryRow() throws Exception {
+        UUID bank = connection(ann, "access-sandbox-ann", Visibility.SHARED);
+        UUID checking = linked(bank, ann, Visibility.SHARED, "Checking");
+        transaction(household, checking, LocalDate.of(2026, 10, 5), "-20.00");
+        UUID savings = cash(household, ann, "Savings", Visibility.SHARED);
+        UUID stash = cash(household, pat, "Pat Stash", Visibility.PRIVATE);
+        jdbc.sql(
+                        "insert into rank_days (household_id, date, statuses, skipped)"
+                                + " values (:h, :date, '{}', false)")
+                .param("h", household)
+                .param("date", TODAY.minusDays(1))
+                .update();
+        jdbc.sql(
+                        "insert into category_rules (id, household_id, pattern, match, category_id,"
+                                + " priority) select gen_random_uuid(), :h, 'COFFEE', 'contains',"
+                                + " id, 0 from categories where key = 'groceries'")
+                .param("h", household)
+                .update();
+        jdbc.sql("insert into plan_settings (household_id) values (:h)")
+                .param("h", household)
+                .update();
+        jdbc.sql(
+                        "insert into saved_reports (id, household_id, user_id, name, setup)"
+                                + " values (gen_random_uuid(), :h, :u, 'Mine', '{}'::jsonb)")
+                .param("h", household)
+                .param("u", ann)
+                .update();
+        // Pat's membership ended without the removal steps (say, by hand), leaving their private
+        // account behind: the delete still takes it.
+        memberships.remove(household, pat);
+        users.setCurrentHousehold(pat, household);
+        int starterRules =
+                jdbc.sql("select count(*) from category_rules where household_id is null")
+                        .query(Integer.class)
+                        .single();
+
+        deleteHousehold(asAnn, "The Lake House").andExpect(status().isNoContent());
+
+        assertThat(fake.disconnected).containsExactly("access-sandbox-ann");
+        for (String table :
+                List.of(
+                        "connections",
+                        "accounts",
+                        "deleted_provider_accounts",
+                        "transactions",
+                        "balance_snapshots",
+                        "monthly_totals",
+                        "transfer_suggestions",
+                        "category_rules",
+                        "plan_settings",
+                        "plan_goals",
+                        "plan_loan_routes",
+                        "rank_days",
+                        "rank_state",
+                        "rank_history",
+                        "saved_reports",
+                        "sync_jobs",
+                        "merchant_logos",
+                        "invitations",
+                        "household_members")) {
+            assertThat(rows(household, table)).as(table).isZero();
+        }
+        assertThat(households.find(household)).isEmpty();
+        assertThat(account(household, savings)).isNull();
+        assertThat(account(household, stash)).isNull();
+        assertThat(users.currentHouseholdId(pat)).isEmpty();
+        assertThat(
+                        jdbc.sql("select count(*) from category_rules where household_id is null")
+                                .query(Integer.class)
+                                .single())
+                .isEqualTo(starterRules);
+        // Pat's own household is untouched.
+        assertThat(households.find(patsOwn)).isPresent();
+    }
+
+    // Carry from the account move: an account moved to another household keeps syncing through
+    // its connection here; when this household goes, it becomes a hand-entered account there,
+    // keeping its history and balance.
+    @Test
+    void deletingTheHouseholdKeepsAccountsMovedOutAsManual() throws Exception {
+        UUID bank = connection(pat, "access-sandbox-pat", Visibility.SHARED);
+        UUID checking = linked(bank, pat, Visibility.SHARED, "Pat Checking");
+        transaction(household, checking, LocalDate.of(2026, 10, 5), "-20.00");
+        send(
+                        asPat,
+                        post("/api/v1/accounts/" + checking + "/move"),
+                        "{\"householdId\":\"" + patsOwn + "\"}")
+                .andExpect(status().isOk());
+        leave(asPat, "{}").andExpect(status().isNoContent());
+
+        deleteHousehold(asAnn, "The Lake House").andExpect(status().isNoContent());
+
+        assertThat(fake.disconnected).containsExactly("access-sandbox-pat");
+        Account kept = account(patsOwn, checking);
+        assertThat(kept).isNotNull();
+        assertThat(kept.source()).isEqualTo(AccountSource.MANUAL);
+        assertThat(kept.connectionId()).isNull();
+        assertThat(kept.ownerUserId()).isEqualTo(pat);
+        assertThat(rowsOf(patsOwn, "transactions", checking)).isEqualTo(1);
+        assertThat(rowsOf(patsOwn, "balance_snapshots", checking)).isEqualTo(1);
+    }
+
+    // An account moved into this household from a bank linked in another: deleting it here
+    // remembers it on that bank, so the next sync there doesn't bring it back.
+    @Test
+    void deletingTheHouseholdTombstonesAccountsMovedIn() throws Exception {
+        UUID patsBank =
+                TestHousehold.call(
+                        patsOwn,
+                        () ->
+                                connections.insert(
+                                        patsOwn,
+                                        pat,
+                                        "plaid",
+                                        "item-" + UUID.randomUUID(),
+                                        "ins_1",
+                                        "Test Bank",
+                                        null,
+                                        cipher.encrypt("access-sandbox-own"),
+                                        Visibility.SHARED));
+        UUID card =
+                TestHousehold.call(
+                        patsOwn,
+                        () ->
+                                accounts.insertLinked(
+                                        patsOwn,
+                                        pat,
+                                        Visibility.SHARED,
+                                        new NewLinkedAccount(
+                                                patsBank,
+                                                "acc-card",
+                                                "Card",
+                                                "Test Bank",
+                                                "1111",
+                                                "credit",
+                                                "credit card",
+                                                AccountKind.DEBT,
+                                                true,
+                                                "USD",
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                null)));
+        RequestPostProcessor asPatInOwn =
+                request ->
+                        inHousehold(patsOwn).postProcessRequest(asPat.postProcessRequest(request));
+        send(
+                        asPatInOwn,
+                        post("/api/v1/accounts/" + card + "/move"),
+                        "{\"householdId\":\"" + household + "\"}")
+                .andExpect(status().isOk());
+        leave(asPat, "{}").andExpect(status().isNoContent());
+
+        deleteHousehold(asAnn, "The Lake House").andExpect(status().isNoContent());
+
+        assertThat(fake.disconnected).isEmpty();
+        assertThat(
+                        TestHousehold.call(
+                                patsOwn,
+                                () -> accounts.isTombstoned(patsOwn, patsBank, "acc-card")))
+                .isTrue();
+        assertThat(
+                        TestHousehold.call(patsOwn, () -> connections.findById(patsOwn, patsBank))
+                                .orElseThrow()
+                                .status())
+                .isEqualTo("active");
+    }
+}

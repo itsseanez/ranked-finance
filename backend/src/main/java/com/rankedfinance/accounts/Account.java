@@ -11,7 +11,8 @@ import java.util.UUID;
  * nothing in the app reads it now. debtType is set on debts only, emergencyFund on cash only,
  * primaryResidence on property only, monthlyContribution on investment kinds only, taxTreatment on
  * retirement accounts only (null means the default; see {@link #effectiveTaxTreatment}).
- * ownerUserId and ownerName are the person who added it (null on a candidate not yet saved), and
+ * ownerUserId and ownerName are the person who added it (null on a candidate not yet saved;
+ * ownerName is also null when the owner is no longer in the household, a former member), and
  * visibility is "shared" or "private" (see Visibility).
  */
 public record Account(

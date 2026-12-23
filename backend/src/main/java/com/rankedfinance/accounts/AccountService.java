@@ -688,7 +688,7 @@ public class AccountService {
                 money(a.monthlyContribution()),
                 a.effectiveTaxTreatment(),
                 a.visibility(),
-                new AccountResponse.Owner(a.ownerUserId(), a.ownerName()),
+                new AccountResponse.Owner(a.ownerUserId(), a.ownerName(), a.ownerName() == null),
                 a.ownerUserId().equals(viewerId));
     }
 

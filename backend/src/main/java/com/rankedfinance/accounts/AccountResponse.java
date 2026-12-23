@@ -60,6 +60,10 @@ public record AccountResponse(
         Owner owner,
         boolean ownedByYou) {
 
-    /** Who added the account: their id and the name the household sees. */
-    public record Owner(UUID id, String displayName) {}
+    /**
+     * Who added the account: their id and the name the household sees. formerMember is true when
+     * they are no longer in the household, and displayName is then null ("Linked by a former
+     * member").
+     */
+    public record Owner(UUID id, String displayName, boolean formerMember) {}
 }

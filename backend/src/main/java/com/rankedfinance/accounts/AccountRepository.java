@@ -52,10 +52,14 @@ public class AccountRepository {
                    a.primary_residence,
                    a.monthly_contribution, a.last_statement_balance, a.last_payment_amount,
                    a.last_statement_interest, a.tax_treatment,
-                   a.owner_user_id, o.display_name as owner_name, a.visibility,
+                   a.owner_user_id, a.visibility,
+                   -- No name for an owner who is no longer in the household: a former member.
+                   case when om.user_id is not null then o.display_name end as owner_name,
                    latest.balance, recent.balance_as_of, recent.snapshot_count
             from accounts a
             join users o on o.id = a.owner_user_id
+            left join household_members om
+                on om.household_id = a.household_id and om.user_id = a.owner_user_id
             left join connections c on c.id = a.connection_id
             -- The duplicate question and the loan against a home only name an account the viewer
             -- may see; otherwise they read as null, so nothing tells them it exists.
@@ -1028,6 +1032,26 @@ public class AccountRepository {
                 .param("connectionId", connectionId)
                 .query(UUID.class)
                 .list();
+    }
+
+    /**
+     * Gives the shared accounts {@code fromUserId} owns in the household to {@code toUserId}, when
+     * the first person leaves or is removed (their private ones are deleted or moved first). The
+     * account's history doesn't change. {@code user_id} follows the owner until V40 drops it, since
+     * new snapshot and transaction rows copy it.
+     */
+    public void reassignShared(UUID householdId, UUID fromUserId, UUID toUserId) {
+        jdbcClient
+                .sql(
+                        """
+                        update accounts set owner_user_id = :to, user_id = :to
+                        where household_id = :householdId and owner_user_id = :from
+                          and visibility = 'shared'
+                        """)
+                .param("to", toUserId)
+                .param("householdId", householdId)
+                .param("from", fromUserId)
+                .update();
     }
 
     /**
