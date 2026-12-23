@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -387,6 +388,7 @@ class PeopleServiceTest {
         UUID mixedShared = linked(mixedBank, pat, Visibility.SHARED, "Mixed Shared");
         UUID mixedPrivate = linked(mixedBank, pat, Visibility.PRIVATE, "Mixed Private");
         String mixedPrivateProviderId = account(household, mixedPrivate).providerAccountId();
+        UUID stashAddedBy = account(household, stash).addedByUserId();
 
         leave(asPat, "{}").andExpect(status().isNoContent());
 
@@ -404,8 +406,10 @@ class PeopleServiceTest {
             assertThat(account(household, id)).isNull();
             Account moved = account(own, id);
             assertThat(moved.ownerUserId()).isEqualTo(pat);
-            assertThat(moved.visibility()).isEqualTo(Visibility.PRIVATE);
+            // Alone in a household of their own, private would hide them from its totals.
+            assertThat(moved.visibility()).isEqualTo(Visibility.SHARED);
         }
+        assertThat(account(own, stash).addedByUserId()).isEqualTo(stashAddedBy);
         assertThat(rowsOf(own, "transactions", stash)).isEqualTo(1);
         assertThat(rowsOf(own, "balance_snapshots", stash)).isEqualTo(2);
         assertThat(account(household, joint).ownerUserId()).isEqualTo(ann);
@@ -454,6 +458,7 @@ class PeopleServiceTest {
         assertThat(users.currentHouseholdId(pat)).contains(own);
         assertThat(account(household, stash)).isNull();
         assertThat(account(own, stash).ownerUserId()).isEqualTo(pat);
+        assertThat(account(own, stash).visibility()).isEqualTo(Visibility.SHARED);
         assertThat(rowsOf(own, "transactions", stash)).isEqualTo(1);
         assertThat(account(own, privateChecking).ownerUserId()).isEqualTo(pat);
         assertThat(account(household, joint).ownerUserId()).isEqualTo(ann);
@@ -478,7 +483,7 @@ class PeopleServiceTest {
         assertThat(account(household, stash)).isNull();
         Account moved = account(own, stash);
         assertThat(moved.ownerUserId()).isEqualTo(pat);
-        assertThat(moved.visibility()).isEqualTo(Visibility.PRIVATE);
+        assertThat(moved.visibility()).isEqualTo(Visibility.SHARED);
         assertThat(rowsOf(own, "transactions", stash)).isEqualTo(1);
         // Shared accounts stay where they are; Pat stays in the household, as a guest, working
         // in it as before.
@@ -519,7 +524,32 @@ class PeopleServiceTest {
                 .extracting(MembershipRepository.Membership::householdId)
                 .containsExactly(patsOwn);
         assertThat(account(patsOwn, stash).ownerUserId()).isEqualTo(pat);
+        // An existing household may have other people in it: the accounts stay private there.
+        assertThat(account(patsOwn, stash).visibility()).isEqualTo(Visibility.PRIVATE);
         assertThat(users.currentHouseholdId(pat)).contains(patsOwn);
+    }
+
+    // The new household is the person's alone, so the accounts that moved count in its net worth
+    // (the controller's ruling, Dec 23, 2026); the household left behind is unchanged.
+    @Test
+    void aNewOwnHouseholdsNetWorthCountsTheMovedAccounts() throws Exception {
+        cash(household, pat, "Stash", Visibility.PRIVATE);
+        String annNetWorth =
+                mvc.perform(get("/api/v1/net-worth").with(asAnn))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+
+        leave(asPat, "{}").andExpect(status().isNoContent());
+
+        UUID own = newHouseholdOf(pat);
+        mvc.perform(get("/api/v1/net-worth").with(asPat).with(inHousehold(own)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value("100.00"));
+        mvc.perform(get("/api/v1/net-worth").with(asAnn))
+                .andExpect(status().isOk())
+                .andExpect(content().json(annNetWorth));
     }
 
     // A guest made so before Dec 23, 2026 kept their private accounts; leaving still takes them.

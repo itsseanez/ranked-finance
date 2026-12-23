@@ -356,9 +356,10 @@ class PeopleService {
      * Moves the person's own private accounts out of the household, as an account move does (same
      * locks, recomputes, and refusals; rank history untouched): to {@code movePrivateTo}, or, when
      * that is null, to a new household of their own, named as first-run setup names one, with this
-     * household's home currency and time zone and the person as its admin. Nothing to move: no
-     * household is created. A refused move throws, so the caller's transaction undoes everything.
-     * Call it under the household's write lock, while the person is still a member here.
+     * household's home currency and time zone and the person as its admin, where they become shared
+     * (the person is alone there). Nothing to move: no household is created. A refused move throws,
+     * so the caller's transaction undoes everything. Call it under the household's write lock,
+     * while the person is still a member here.
      *
      * @return the household created, if one was
      */
@@ -384,9 +385,16 @@ class PeopleService {
                             from.homeCurrency(),
                             from.timeZone());
         }
-        // Together, so a home and its loan move as one (AccountMove.moveAllWithOwner).
+        // Together, so a home and its loan move as one (AccountMove.moveAllWithOwner). In a new
+        // household of their own they arrive shared: the person is alone there, and private
+        // accounts would leave its net worth at zero and its rank unranked. An existing household
+        // (movePrivateTo) may have others in it, so there they stay private.
         accountMove.moveAllWithOwner(
-                household, person, own.stream().map(Account::id).toList(), target);
+                household,
+                person,
+                own.stream().map(Account::id).toList(),
+                target,
+                movePrivateTo == null);
         return movePrivateTo == null ? Optional.of(target) : Optional.empty();
     }
 

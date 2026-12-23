@@ -2,6 +2,7 @@ package com.rankedfinance.accounts;
 
 import com.rankedfinance.common.HouseholdSwitch;
 import com.rankedfinance.common.HouseholdWriteLock;
+import com.rankedfinance.common.Visibility;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.user.HouseholdRepository;
@@ -76,7 +77,7 @@ public class AccountMove {
      */
     @Transactional
     public AccountResponse move(UUID householdId, UUID viewerId, UUID id, UUID toHouseholdId) {
-        return move(householdId, viewerId, id, toHouseholdId, null);
+        return move(householdId, viewerId, id, toHouseholdId, null, false);
     }
 
     /**
@@ -90,23 +91,37 @@ public class AccountMove {
      *       the target is still refused.
      *   <li>A home and its loan that both move stay linked, so neither holds the other back. A home
      *       whose loan stays behind (a shared loan) is unlinked from it as it goes.
+     *   <li>With {@code shareThere}, each arrives shared: the target is a new household of the
+     *       owner's alone, where a private account would only hide from its totals and rank. The
+     *       target's totals are recomputed with it shared (AccountMoved, before commit).
      * </ul>
      */
     @Transactional
     public void moveAllWithOwner(
-            UUID householdId, UUID ownerId, Collection<UUID> ids, UUID toHouseholdId) {
+            UUID householdId,
+            UUID ownerId,
+            Collection<UUID> ids,
+            UUID toHouseholdId,
+            boolean shareThere) {
         Set<UUID> together = Set.copyOf(ids);
         for (UUID id : ids) {
-            move(householdId, ownerId, id, toHouseholdId, together);
+            move(householdId, ownerId, id, toHouseholdId, together, shareThere);
         }
     }
 
     /**
      * @param together the accounts moving with this one as their owner leaves (see {@link
      *     #moveAllWithOwner}); null for a single move, which keeps every refusal
+     * @param shareThere make the account shared in the target household (see {@link
+     *     #moveAllWithOwner})
      */
     private AccountResponse move(
-            UUID householdId, UUID viewerId, UUID id, UUID toHouseholdId, Set<UUID> together) {
+            UUID householdId,
+            UUID viewerId,
+            UUID id,
+            UUID toHouseholdId,
+            Set<UUID> together,
+            boolean shareThere) {
         boolean ownerLeaving = together != null;
         Account account = ownAccount(householdId, viewerId, id);
         if (toHouseholdId.equals(householdId)) {
@@ -151,6 +166,14 @@ public class AccountMove {
                         "This account's bank is also linked in that household.");
             }
             throw e;
+        }
+        if (shareThere) {
+            householdSwitch.run(
+                    toHouseholdId,
+                    () -> {
+                        accounts.setVisibility(toHouseholdId, id, Visibility.SHARED);
+                        accounts.clearSharedQuestionsAboutPrivate(toHouseholdId, id);
+                    });
         }
         events.publishEvent(new AccountsChanged(householdId));
         events.publishEvent(new AccountsChanged(toHouseholdId));
