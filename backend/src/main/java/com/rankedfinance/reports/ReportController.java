@@ -23,9 +23,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The Reports page. Every endpoint takes the same {@code range}, {@code accountId}, {@code
- * categoryKey} (a category or a group) and {@code merchantKey} parameters; the list ones may repeat
- * ({@code accountId=a&accountId=b}).
+ * The Reports page. Every endpoint takes the same {@code scope} ({@code household}, the default, or
+ * {@code me}), {@code range}, {@code accountId}, {@code categoryKey} (a category or a group) and
+ * {@code merchantKey} parameters; the list ones may repeat ({@code accountId=a&accountId=b}).
  */
 @RestController
 @RequestMapping("/api/v1/reports")
@@ -45,14 +45,15 @@ class ReportController {
     @GetMapping
     ReportResponse report(
             CurrentUser user,
+            @RequestParam(required = false) String scope,
             @RequestParam(required = false) String range,
             @RequestParam(required = false) List<String> accountId,
             @RequestParam(required = false) List<String> categoryKey,
             @RequestParam(required = false) List<String> merchantKey) {
-        LocalDate today = service.today(user.id());
+        LocalDate today = service.today(user.householdId());
         ReportRange parsed = ReportRange.parse(range, today);
-        ReportFilter filter = service.filter(user.id(), accountId, categoryKey, merchantKey);
-        return service.report(user.id(), parsed, filter, today);
+        ReportFilter filter = service.filter(user, scope, accountId, categoryKey, merchantKey);
+        return service.report(user.householdId(), parsed, filter, today);
     }
 
     /**
@@ -64,6 +65,7 @@ class ReportController {
     ResponseEntity<String> csv(
             CurrentUser user,
             @PathVariable String section,
+            @RequestParam(required = false) String scope,
             @RequestParam(required = false) String range,
             @RequestParam(required = false) List<String> accountId,
             @RequestParam(required = false) List<String> categoryKey,
@@ -71,10 +73,10 @@ class ReportController {
         if (!ReportCsv.SECTIONS.contains(section)) {
             throw new ApiException(ErrorCode.NOT_FOUND, "There's no report section by that name.");
         }
-        LocalDate today = service.today(user.id());
+        LocalDate today = service.today(user.householdId());
         ReportRange parsed = ReportRange.parse(range, today);
-        ReportFilter filter = service.filter(user.id(), accountId, categoryKey, merchantKey);
-        ReportResponse report = service.report(user.id(), parsed, filter, today);
+        ReportFilter filter = service.filter(user, scope, accountId, categoryKey, merchantKey);
+        ReportResponse report = service.report(user.householdId(), parsed, filter, today);
         String filename =
                 "ranked-finance-" + section + "-" + parsed.from() + "-" + parsed.to() + ".csv";
         return ResponseEntity.ok()
@@ -93,6 +95,7 @@ class ReportController {
     @GetMapping("/transactions")
     TransactionPage transactions(
             CurrentUser user,
+            @RequestParam(required = false) String scope,
             @RequestParam(required = false) String range,
             @RequestParam(required = false) List<String> accountId,
             @RequestParam(required = false) List<String> categoryKey,
@@ -102,18 +105,25 @@ class ReportController {
             @RequestParam(required = false) String flow,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer limit) {
-        ReportRange parsed = service.range(user.id(), range);
-        ReportFilter filter = service.filter(user.id(), accountId, categoryKey, merchantKey);
+        ReportRange parsed = service.range(user.householdId(), range);
+        ReportFilter filter = service.filter(user, scope, accountId, categoryKey, merchantKey);
         DrillDown target =
                 new DrillDown(null, blankToNull(groupKey), null, month(month), blankToNull(flow));
         int size = Math.max(1, Math.min(limit == null ? DEFAULT_LIMIT : limit, MAX_LIMIT));
-        return service.transactions(user.id(), parsed, filter, target, cursor, size);
+        return service.transactions(
+                user.householdId(), user.id(), parsed, filter, target, cursor, size);
     }
 
-    /** Merchants whose name contains {@code q}, for the merchant filter; blank lists the top. */
+    /**
+     * Merchants whose name contains {@code q}, for the merchant filter; blank lists the top. They
+     * come from the rows the {@code scope} counts.
+     */
     @GetMapping("/merchants")
-    List<MerchantOption> merchants(CurrentUser user, @RequestParam(required = false) String q) {
-        return service.merchants(user.id(), q);
+    List<MerchantOption> merchants(
+            CurrentUser user,
+            @RequestParam(required = false) String scope,
+            @RequestParam(required = false) String q) {
+        return service.merchants(user, scope, q);
     }
 
     private static YearMonth month(String text) {

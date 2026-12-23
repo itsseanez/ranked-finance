@@ -14,7 +14,9 @@ import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.errors.ApiException;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.CurrentUser;
+import com.rankedfinance.user.HouseholdRepository;
+import com.rankedfinance.user.Role;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -44,19 +46,21 @@ class ReportServiceTest {
 
     @Autowired ReportService service;
     @Autowired JdbcClient jdbc;
-    @Autowired UserRepository users;
+    @Autowired HouseholdRepository households;
     @Autowired AccountRepository accounts;
     @Autowired CategoryRepository categories;
     @Autowired MonthlyTotalsRepository monthlyTotals;
     @Autowired Clock clock;
 
     UUID ownerId;
+    UUID household;
     UUID checking;
     UUID card;
 
     @BeforeEach
     void setUp() {
         ownerId = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, ownerId);
         checking = account("Checking", AccountKind.CASH, "2500.00");
         card = account("Card", AccountKind.DEBT, "400.00");
     }
@@ -67,7 +71,7 @@ class ReportServiceTest {
     }
 
     private LocalDate today() {
-        return LocalDate.now(clock.withZone(users.timeZone(ownerId)));
+        return LocalDate.now(clock.withZone(households.timeZone(household)));
     }
 
     private UUID account(String name, AccountKind kind, String balance) {
@@ -136,7 +140,7 @@ class ReportServiceTest {
         threeMonths();
         ReportRange range = ReportRange.parse("custom:2020-01-01..2020-03-31", today());
 
-        ReportResponse report = service.report(ownerId, range, NONE);
+        ReportResponse report = service.report(household, range, NONE);
 
         assertThat(report.from()).isEqualTo(LocalDate.of(2020, 1, 1));
         assertThat(report.currency()).isEqualTo("USD");
@@ -162,7 +166,7 @@ class ReportServiceTest {
 
         for (ReportFilter filter :
                 new ReportFilter[] {NONE, new ReportFilter(Set.of(card), null, null)}) {
-            ReportResponse report = service.report(ownerId, range, filter);
+            ReportResponse report = service.report(household, range, filter);
 
             BigDecimal byMonth =
                     report.incomeSpending().months().stream()
@@ -172,7 +176,7 @@ class ReportServiceTest {
             assertThat(new BigDecimal(report.spending().total())).isEqualByComparingTo(byMonth);
         }
 
-        ReportResponse all = service.report(ownerId, range, NONE);
+        ReportResponse all = service.report(household, range, NONE);
         // Three months of 450.10 groceries, 60.25 dinners net of the refund, and 1,200.00 rent.
         assertThat(all.spending().total()).isEqualTo("5131.05");
         assertThat(all.cashFlow().income()).isEqualTo("9037.02");
@@ -190,8 +194,14 @@ class ReportServiceTest {
         threeMonths();
         ReportRange range = ReportRange.parse("last_12_months", today());
 
-        ReportFilter filter = service.filter(ownerId, null, null, List.of(" GONE "));
-        ReportResponse report = service.report(ownerId, range, filter);
+        ReportFilter filter =
+                service.filter(
+                        new CurrentUser(ownerId, household, Role.ADMIN),
+                        null,
+                        null,
+                        null,
+                        List.of(" GONE "));
+        ReportResponse report = service.report(household, range, filter);
 
         assertThat(filter.merchantKeys()).containsExactly("GONE");
         assertThat(report.cashFlow().spending()).isEqualTo("0.00");
@@ -203,13 +213,13 @@ class ReportServiceTest {
 
     @Test
     void thisMonthIsTheOwnersMonthNotTheServers() {
-        users.updateTimeZone(ownerId, "America/Los_Angeles");
+        households.setTimeZone(household, "America/Los_Angeles");
         // 03:00 UTC on Dec 1 is still 19:00 on Nov 30 in Los Angeles.
         Clock earlyDecemberUtc = Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneOffset.UTC);
         ReportService atThatMoment =
-                new ReportService(null, null, null, null, null, null, users, earlyDecemberUtc);
+                new ReportService(null, null, null, null, null, null, households, earlyDecemberUtc);
 
-        ReportRange range = atThatMoment.range(ownerId, "this_month");
+        ReportRange range = atThatMoment.range(household, "this_month");
 
         assertThat(range.from()).isEqualTo(LocalDate.of(2026, 11, 1));
         assertThat(range.to()).isEqualTo(LocalDate.of(2026, 11, 30));
@@ -217,7 +227,7 @@ class ReportServiceTest {
 
     @Test
     void lateOnNewYearsEveInVancouverIsStillDecemberAndQ4() {
-        users.updateTimeZone(ownerId, "America/Vancouver");
+        households.setTimeZone(household, "America/Vancouver");
         // Built from the local time, not a UTC instant: the zone's offset rules can change (the
         // JDK's time zone data decides it), but 23:30 on Dec 31 in Vancouver is already Jan 1 in
         // UTC.
@@ -228,22 +238,22 @@ class ReportServiceTest {
                 .isEqualTo(LocalDate.of(2027, 1, 1));
         Clock newYearUtc = Clock.fixed(lateNewYearsEve, ZoneOffset.UTC);
         ReportService atThatMoment =
-                new ReportService(null, null, null, null, null, null, users, newYearUtc);
+                new ReportService(null, null, null, null, null, null, households, newYearUtc);
 
-        assertThat(atThatMoment.today(ownerId)).isEqualTo(LocalDate.of(2026, 12, 31));
+        assertThat(atThatMoment.today(household)).isEqualTo(LocalDate.of(2026, 12, 31));
 
-        ReportRange month = atThatMoment.range(ownerId, "this_month");
+        ReportRange month = atThatMoment.range(household, "this_month");
         assertThat(month.from()).isEqualTo(LocalDate.of(2026, 12, 1));
         assertThat(month.to()).isEqualTo(LocalDate.of(2026, 12, 31));
 
-        ReportRange quarter = atThatMoment.range(ownerId, "this_quarter");
+        ReportRange quarter = atThatMoment.range(household, "this_quarter");
         assertThat(quarter.from()).isEqualTo(LocalDate.of(2026, 10, 1));
         assertThat(quarter.to()).isEqualTo(LocalDate.of(2026, 12, 31));
 
         // January is still the future there.
-        assertThatThrownBy(() -> atThatMoment.range(ownerId, "month:2027-01"))
+        assertThatThrownBy(() -> atThatMoment.range(household, "month:2027-01"))
                 .isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> atThatMoment.range(ownerId, "quarter:2027-Q1"))
+        assertThatThrownBy(() -> atThatMoment.range(household, "quarter:2027-Q1"))
                 .isInstanceOf(ApiException.class);
     }
 
@@ -256,7 +266,7 @@ class ReportServiceTest {
         monthlyTotals.recompute(TestOwner.householdOf(jdbc, ownerId), Set.of(partial));
         ReportRange range = ReportRange.parse("last_12_months", today());
 
-        ReportResponse report = service.report(ownerId, range, NONE);
+        ReportResponse report = service.report(household, range, NONE);
 
         // Still the three full months' average, not (5131.05 + 90.00) / 4.
         assertThat(report.spending().monthlyAverage()).isEqualTo("1710.35");
@@ -270,7 +280,7 @@ class ReportServiceTest {
         YearMonth lastMonth = thisMonth.minusMonths(1);
 
         ReportResponse.SpendingPaceView pace =
-                service.report(ownerId, ReportRange.parse("this_month", today()), NONE)
+                service.report(household, ReportRange.parse("this_month", today()), NONE)
                         .spending()
                         .pace();
 
@@ -292,7 +302,7 @@ class ReportServiceTest {
 
         ReportResponse.SpendingPaceView cardOnly =
                 service.report(
-                                ownerId,
+                                household,
                                 ReportRange.parse("month:" + lastMonth, today()),
                                 new ReportFilter(Set.of(card), null, null))
                         .spending()
@@ -308,7 +318,9 @@ class ReportServiceTest {
         YearMonth thisMonth = YearMonth.from(today());
 
         ReportResponse.SpendingPaceView pace =
-                service.report(ownerId, ReportRange.parse("ytd", today()), NONE).spending().pace();
+                service.report(household, ReportRange.parse("ytd", today()), NONE)
+                        .spending()
+                        .pace();
 
         assertThat(pace.period()).isEqualTo("year");
         assertThat(pace.granularity()).isEqualTo("month");
@@ -322,7 +334,7 @@ class ReportServiceTest {
         assertThat(pace.currentToDate()).isEqualTo("5131.05");
         assertThat(pace.currentToDate())
                 .isEqualTo(
-                        service.report(ownerId, ReportRange.parse("ytd", today()), NONE)
+                        service.report(household, ReportRange.parse("ytd", today()), NONE)
                                 .spending()
                                 .total());
     }
@@ -345,7 +357,9 @@ class ReportServiceTest {
                 TestOwner.householdOf(jdbc, ownerId), Set.of(march, sameMonth, december));
 
         ReportResponse.SpendingPaceView pace =
-                service.report(ownerId, ReportRange.parse("ytd", today()), NONE).spending().pace();
+                service.report(household, ReportRange.parse("ytd", today()), NONE)
+                        .spending()
+                        .pace();
 
         assertThat(pace.previousFrom()).isEqualTo(LocalDate.of(lastYear, 1, 1));
         assertThat(pace.previousTo()).isEqualTo(LocalDate.of(lastYear, 12, 31));

@@ -219,14 +219,14 @@ class AccountServiceTest {
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            // Another writer holds the owner's lock and moves the account to the second
+            // Another writer holds the household's lock and moves the account to the second
             // connection, committing only once the delete is waiting for that lock.
             Future<?> mover =
                     pool.submit(
                             () ->
                                     tx.executeWithoutResult(
                                             s -> {
-                                                writeLock.lockForUser(owner);
+                                                writeLock.lock(household);
                                                 jdbc.sql(
                                                                 "update accounts set connection_id"
                                                                         + " = :c where id = :id")

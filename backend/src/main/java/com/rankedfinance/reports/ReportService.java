@@ -10,7 +10,9 @@ import com.rankedfinance.networth.NetWorthRepository;
 import com.rankedfinance.ranks.RankRepository;
 import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
 import com.rankedfinance.reports.ReportTransactionsRepository.MerchantOption;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.CurrentUser;
+import com.rankedfinance.user.HouseholdRepository;
+import com.rankedfinance.user.Role;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -30,7 +32,8 @@ import org.springframework.stereotype.Service;
 /**
  * Builds the Reports page: every section for one range and filter. {@link #report} is the one entry
  * point recaps and Ask will call too. Numbers come from {@link ReportMath}; this class only gathers
- * the inputs.
+ * the inputs. Everything is the household's: the household view counts its shared accounts, and
+ * Just me (a {@link ReportFilter} with an owner) the accounts the viewer owns.
  */
 @Service
 public class ReportService {
@@ -50,7 +53,7 @@ public class ReportService {
     private final RankRepository ranks;
     private final CategoryRepository categories;
     private final AccountRepository accounts;
-    private final UserRepository users;
+    private final HouseholdRepository households;
     private final Clock clock;
 
     public ReportService(
@@ -60,7 +63,7 @@ public class ReportService {
             RankRepository ranks,
             CategoryRepository categories,
             AccountRepository accounts,
-            UserRepository users,
+            HouseholdRepository households,
             Clock clock) {
         this.totals = totals;
         this.transactions = transactions;
@@ -68,34 +71,53 @@ public class ReportService {
         this.ranks = ranks;
         this.categories = categories;
         this.accounts = accounts;
-        this.users = users;
+        this.households = households;
         this.clock = clock;
     }
 
-    /** Today in the owner's time zone, never the server's. */
-    LocalDate today(UUID userId) {
-        return LocalDate.now(clock.withZone(users.timeZone(userId)));
+    /** Today in the household's time zone, never the server's. */
+    LocalDate today(UUID householdId) {
+        return LocalDate.now(clock.withZone(households.timeZone(householdId)));
     }
 
-    /** Parses the {@code range} query value against the owner's today. */
-    public ReportRange range(UUID userId, String value) {
-        return ReportRange.parse(value, today(userId));
+    /** Parses the {@code range} query value against the household's today. */
+    public ReportRange range(UUID householdId, String value) {
+        return ReportRange.parse(value, today(householdId));
+    }
+
+    /**
+     * The person a {@code scope} query value counts the accounts of: null for {@code household}
+     * (the default), the viewer for {@code me}. Anything else, or {@code me} from a guest (who owns
+     * no accounts), is a {@code validation_failed} on {@code scope}.
+     */
+    public UUID ownerFor(CurrentUser viewer, String scope) {
+        if (ReportScope.parse(scope) == ReportScope.HOUSEHOLD) {
+            return null;
+        }
+        if (viewer.role() == Role.GUEST) {
+            throw ApiException.invalidField("scope", "Guests see the household view only.");
+        }
+        return viewer.id();
     }
 
     /**
      * Checks and builds a filter from query values. A group key expands to its categories. An id
-     * that isn't one of the user's accounts, an unknown category or group, or a merchant none of
-     * the user's transactions has is a {@code validation_failed} on that field.
+     * that isn't one of the accounts the viewer may pick (their visible accounts in the household
+     * view, their own in Just me) or an unknown category or group is a {@code validation_failed} on
+     * that field; one message covers "no such account" and "not yours", so neither leaks.
      */
     public ReportFilter filter(
-            UUID userId,
+            CurrentUser viewer,
+            String scope,
             List<String> accountIds,
             List<String> categoryKeys,
             List<String> merchantKeys) {
+        UUID ownerId = ownerFor(viewer, scope);
         Set<UUID> accountSet = new HashSet<>();
         if (accountIds != null && !accountIds.isEmpty()) {
             Set<UUID> owned =
-                    accounts.findAll(householdOf(userId), userId).stream()
+                    accounts.findAll(viewer.householdId(), viewer.id()).stream()
+                            .filter(a -> ownerId == null || ownerId.equals(a.ownerUserId()))
                             .map(Account::id)
                             .collect(Collectors.toSet());
             for (String text : accountIds) {
@@ -130,7 +152,7 @@ public class ReportService {
         if (merchantKeys != null) {
             merchantKeys.forEach(k -> merchantSet.add(k.strip()));
         }
-        return new ReportFilter(accountSet, categorySet, merchantSet);
+        return new ReportFilter(accountSet, categorySet, merchantSet, ownerId);
     }
 
     /** A category's own key, a group's category keys, or nothing for an unknown key. */
@@ -155,19 +177,22 @@ public class ReportService {
         return ApiException.invalidField(field, message);
     }
 
-    /** Every section of the report. Net worth ignores the filter. */
-    public ReportResponse report(UUID userId, ReportRange range, ReportFilter filter) {
-        return report(userId, range, filter, today(userId));
+    /**
+     * Every section of the report. Net worth ignores the account, category and merchant filters,
+     * but follows the view: shared accounts, or for Just me the viewer's own. The rank line is
+     * always the household's.
+     */
+    public ReportResponse report(UUID householdId, ReportRange range, ReportFilter filter) {
+        return report(householdId, range, filter, today(householdId));
     }
 
     /**
-     * The same, with the owner's today already known (the controller reads it once per request and
-     * parses the range against it, so both use the same date even across midnight).
+     * The same, with the household's today already known (the controller reads it once per request
+     * and parses the range against it, so both use the same date even across midnight).
      */
-    ReportResponse report(UUID userId, ReportRange range, ReportFilter filter, LocalDate today) {
-        String currency = users.homeCurrency(userId);
-        // Totals are the household's, over its shared accounts (Task 9 adds the "Just me" view).
-        UUID householdId = householdOf(userId);
+    ReportResponse report(
+            UUID householdId, ReportRange range, ReportFilter filter, LocalDate today) {
+        String currency = households.homeCurrency(householdId);
         Map<String, String> groupOfCategory = groupOfCategory();
 
         List<MonthCategoryTotal> current = totals.byMonthAndCategory(householdId, range, filter);
@@ -179,7 +204,7 @@ public class ReportService {
 
         List<MonthCategoryTotal> previous =
                 totals.byMonthAndCategory(householdId, range.previous(), filter);
-        Optional<LocalDate> firstDate = totals.firstDate(householdId);
+        Optional<LocalDate> firstDate = totals.firstDate(householdId, filter);
         Optional<ReportRange> window = averageWindow(firstDate, range.to(), today);
         List<MonthCategoryTotal> windowTotals =
                 window.map(w -> totals.byMonthAndCategory(householdId, w, filter))
@@ -199,7 +224,8 @@ public class ReportService {
         NetWorthByType.NetWorthView worth =
                 NetWorthByType.of(
                         netWorth.byTypeBetween(
-                                householdOf(userId),
+                                householdId,
+                                filter.ownerId(),
                                 currency,
                                 range.from(),
                                 range.to(),
@@ -207,8 +233,8 @@ public class ReportService {
 
         ReportRankLine.RankLineView rank =
                 ReportRankLine.of(
-                        ranks.state(householdOf(userId)).flatMap(RankRepository.State::rank),
-                        ranks.historyBetween(householdOf(userId), range.from(), range.to()));
+                        ranks.state(householdId).flatMap(RankRepository.State::rank),
+                        ranks.historyBetween(householdId, range.from(), range.to()));
 
         return new ReportResponse(
                 range.key(),
@@ -225,7 +251,7 @@ public class ReportService {
 
     /**
      * The 12 complete months (months that ended before today) ending with the last complete month
-     * on or before {@code to}, cut at the user's first transaction. A first month of history that
+     * on or before {@code to}, cut at the view's first transaction. A first month of history that
      * starts after its 1st holds only part of a month's spending, so it is left out too. Empty when
      * no month qualifies.
      */
@@ -335,7 +361,8 @@ public class ReportService {
 
     /** The transactions behind a report number, newest first. */
     public TransactionPage transactions(
-            UUID userId,
+            UUID householdId,
+            UUID viewerId,
             ReportRange range,
             ReportFilter filter,
             DrillDown target,
@@ -350,19 +377,15 @@ public class ReportService {
                 throw unknown("groupKey", "Pick a category group.");
             }
         }
-        return transactions.page(householdOf(userId), userId, range, filter, target, cursor, limit);
+        return transactions.page(householdId, viewerId, range, filter, target, cursor, limit);
     }
 
-    /** Merchants for the filter's search box. */
-    public List<MerchantOption> merchants(UUID userId, String q) {
-        return transactions.merchants(userId, q, ReportTransactionsRepository.MAX_MERCHANTS);
-    }
-
-    /**
-     * The person's current household, the one their rows are written to (V35's fill trigger).
-     * Temporary: this feature still works per person until its own household task.
-     */
-    private UUID householdOf(UUID userId) {
-        return users.currentHouseholdId(userId).orElseThrow();
+    /** Merchants for the filter's search box, from the rows the view counts. */
+    public List<MerchantOption> merchants(CurrentUser viewer, String scope, String q) {
+        return transactions.merchants(
+                viewer.householdId(),
+                ownerFor(viewer, scope),
+                q,
+                ReportTransactionsRepository.MAX_MERCHANTS);
     }
 }

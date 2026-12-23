@@ -17,14 +17,18 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * The sums the Reports page is built from (ADR 0028). Unfiltered or category-only views read the
- * months wholly inside the range from {@code monthly_totals} and sum {@code transactions} only for
- * the days of a partly covered month at either end; account and merchant filters sum {@code
- * transactions} over the whole range. Every path counts the same rows, through an indexed date
- * range.
+ * The sums the Reports page is built from (ADR 0028). Unfiltered or category-only household views
+ * read the months wholly inside the range from {@code monthly_totals} and sum {@code transactions}
+ * only for the days of a partly covered month at either end; account and merchant filters, and Just
+ * me, sum {@code transactions} over the whole range. Every path counts the same rows, through an
+ * indexed date range. The household view counts shared accounts only; Just me counts the accounts
+ * the viewer owns.
  */
 @Repository
 public class ReportTotals {
+
+    /** Just me's account condition: the accounts the viewer owns, private ones included. */
+    static final String OWNED_BY_VIEWER = "a.owner_user_id = :ownerId";
 
     private static final String UNCATEGORIZED_ID =
             "(select id from categories where key = 'uncategorized')";
@@ -200,26 +204,37 @@ public class ReportTotals {
     }
 
     /**
-     * The date of the user's first posted transaction, or empty with none. It bounds the 12-month
-     * average when history is shorter. The (household_id, date) index answers it.
+     * The date of the first posted transaction the view counts (the household's shared accounts, or
+     * for Just me the viewer's own), or empty with none. It bounds the 12-month average when
+     * history is shorter. The (household_id, date) index answers it.
      */
-    public Optional<LocalDate> firstDate(UUID householdId) {
-        return jdbcClient
-                .sql(
-                        "select min(t.date) from transactions t"
-                                + " join accounts a on a.id = t.account_id"
-                                + " where t.household_id = :householdId and t.pending = false and "
-                                + Visibility.SHARED_ONLY)
-                .param("householdId", householdId)
-                .query(LocalDate.class)
-                .optional();
+    public Optional<LocalDate> firstDate(UUID householdId, ReportFilter filter) {
+        var sql =
+                jdbcClient
+                        .sql(
+                                "select min(t.date) from transactions t"
+                                        + " join accounts a on a.id = t.account_id"
+                                        + " where t.household_id = :householdId"
+                                        + " and t.pending = false and "
+                                        + accountCondition(filter))
+                        .param("householdId", householdId);
+        if (filter.justMe()) {
+            sql = sql.param("ownerId", filter.ownerId());
+        }
+        return sql.query(LocalDate.class).optional();
+    }
+
+    /** Which accounts' rows the view counts, on the alias {@code a}. */
+    static String accountCondition(ReportFilter filter) {
+        return filter.justMe() ? OWNED_BY_VIEWER : Visibility.SHARED_ONLY;
     }
 
     /**
-     * The counted rows in the date range (and the account and merchant filters) as {@code r}, each
-     * with its category (no category counts as uncategorized) joined as {@code c}, ending in a
-     * {@code where} so callers can append {@code and} conditions. {@code r.id} is the transaction.
-     * The date filter is on the raw column so the (household_id, date) index can serve it.
+     * The counted rows in the date range (and the account and merchant filters, and for Just me the
+     * viewer's own accounts) as {@code r}, each with its category (no category counts as
+     * uncategorized) joined as {@code c}, ending in a {@code where} so callers can append {@code
+     * and} conditions. {@code r.id} is the transaction. The date filter is on the raw column so the
+     * (household_id, date) index can serve it.
      */
     static String countedRows(ReportFilter filter, String innerExtra) {
         StringBuilder inner = new StringBuilder();
@@ -229,7 +244,10 @@ public class ReportTotals {
                        coalesce(t.category_id, %s) as category_id
                 """
                         .formatted(UNCATEGORIZED_ID));
-        inner.append(MonthlyTotalsRepository.COUNTED_ROWS);
+        inner.append(
+                filter.justMe()
+                        ? MonthlyTotalsRepository.countedRowsOf(OWNED_BY_VIEWER)
+                        : MonthlyTotalsRepository.COUNTED_ROWS);
         inner.append(" and t.date >= :from and t.date <= :to").append(innerExtra);
         if (!filter.accountIds().isEmpty()) {
             inner.append(" and t.account_id in (:accountIds)");
@@ -262,6 +280,9 @@ public class ReportTotals {
                 sql.param("householdId", householdId)
                         .param("from", range.from())
                         .param("to", range.to());
+        if (filter.justMe()) {
+            sql = sql.param("ownerId", filter.ownerId());
+        }
         if (!filter.accountIds().isEmpty()) {
             sql = sql.param("accountIds", filter.accountIds());
         }

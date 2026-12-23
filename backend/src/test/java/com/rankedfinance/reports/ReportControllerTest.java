@@ -12,7 +12,7 @@ import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +34,7 @@ class ReportControllerTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
-    @Autowired UserRepository users;
+    @Autowired HouseholdRepository households;
 
     UUID ownerId;
 
@@ -77,8 +77,8 @@ class ReportControllerTest {
     }
 
     @Test
-    void theReportCarriesTheOwnersToday() throws Exception {
-        users.updateTimeZone(ownerId, "America/Los_Angeles");
+    void theReportCarriesTheHouseholdsToday() throws Exception {
+        households.setTimeZone(TestOwner.householdOf(jdbc, ownerId), "America/Los_Angeles");
         // FixedClock's 04:30 UTC on Nov 28 is still Nov 27 in Los Angeles.
         mvc.perform(get("/api/v1/reports").param("range", "month:2026-10").with(owner()))
                 .andExpect(status().isOk())

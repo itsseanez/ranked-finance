@@ -21,7 +21,7 @@ import com.rankedfinance.reports.ReportRange;
 import com.rankedfinance.reports.ReportService;
 import com.rankedfinance.reports.ReportTransactionsRepository;
 import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import java.sql.Date;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -125,7 +125,7 @@ class DemoSeederFullSizeTest {
             """;
 
     @Autowired DemoSeeder seeder;
-    @Autowired UserRepository users;
+    @Autowired HouseholdRepository households;
     @Autowired CategorizationService categorization;
     @Autowired CategoryRuleRepository rules;
     @Autowired CategoryRepository categories;
@@ -161,15 +161,15 @@ class DemoSeederFullSizeTest {
         long seedMillis = (System.nanoTime() - started) / 1_000_000;
 
         analyzeAsOwner();
-        LocalDate today = LocalDate.now(clock.withZone(users.timeZone(owner)));
+        LocalDate today = LocalDate.now(clock.withZone(households.timeZone(household)));
         LocalDate yesterday = today.minusDays(1);
         Date lastMonth = Date.valueOf(YearMonth.from(today).minusMonths(1).atDay(1));
-        String home = users.homeCurrency(owner);
+        String home = households.homeCurrency(household);
         UUID checking =
                 jdbc.sql(
-                                "select id from accounts where user_id = :userId"
+                                "select id from accounts where household_id = :householdId"
                                         + " and name = 'Everyday Checking'")
-                        .param("userId", owner)
+                        .param("householdId", household)
                         .query(UUID.class)
                         .single();
         var transactions = new AccountTransactionsProbe(context);
@@ -203,14 +203,16 @@ class DemoSeederFullSizeTest {
                 time(
                         "NetWorthService.summary",
                         100,
-                        () -> netWorth.netWorth(TestOwner.householdOf(jdbc, owner), owner),
+                        () -> netWorth.netWorth(household, owner),
                         explain(
                                 constant(ACCOUNT_REPOSITORY, "SELECT")
+                                        + " and "
+                                        + com.rankedfinance.common.Visibility.VISIBLE_TO_VIEWER
                                         + " order by a.created_at, a.id",
-                                Map.of("userId", owner)),
+                                Map.of("householdId", household, "viewerId", owner)),
                         explain(
                                 constant(NET_WORTH_REPOSITORY, "BALANCES_ON"),
-                                Map.of("userId", owner, "date", today.minusDays(7)))));
+                                Map.of("householdId", household, "date", today.minusDays(7)))));
         timings.add(
                 historyTiming(
                         owner,
@@ -224,14 +226,22 @@ class DemoSeederFullSizeTest {
                 time(
                         "NetWorthService.sparklines",
                         100,
-                        () -> netWorth.sparklines(TestOwner.householdOf(jdbc, owner), owner),
+                        () -> netWorth.sparklines(household, owner),
                         explain(
                                 constant(NET_WORTH_REPOSITORY, "ACCOUNT_SNAPSHOTS"),
-                                Map.of("userId", owner, "from", today.minusDays(30), "to", today)),
+                                Map.of(
+                                        "householdId",
+                                        household,
+                                        "viewerId",
+                                        owner,
+                                        "from",
+                                        today.minusDays(30),
+                                        "to",
+                                        today)),
                         explain(
                                 constant(NET_WORTH_REPOSITORY, "GROUP_DAYS"),
                                 Map.of(
-                                        "userId", owner,
+                                        "householdId", household,
                                         "currency", home,
                                         "from", today.minusDays(30),
                                         "to", yesterday))));
@@ -308,8 +318,9 @@ class DemoSeederFullSizeTest {
         List<Map<String, Object>> before =
                 jdbc.sql(
                                 "select id, category_id, category_source from transactions"
-                                        + " where user_id = :userId and merchant_key = 'STARBUCKS'")
-                        .param("userId", owner)
+                                        + " where household_id = :householdId"
+                                        + " and merchant_key = 'STARBUCKS'")
+                        .param("householdId", household)
                         .query()
                         .listOfRows();
         List<String> rulePlan =
@@ -337,7 +348,7 @@ class DemoSeederFullSizeTest {
                                         fill.fillThrough(TestOwner.householdOf(jdbc, owner), today),
                         explain(
                                 constant(SnapshotFill.class.getName(), "FILL"),
-                                Map.of("userId", owner, "through", today))));
+                                Map.of("householdId", household, "through", today))));
 
         // The seed already replayed the ranks; this is what it stored, read before the timings
         // below write the rows again.
@@ -423,23 +434,20 @@ class DemoSeederFullSizeTest {
                 === Timings (median of %d) ===
                 %s=== Plans: EXPLAIN (ANALYZE, BUFFERS) ===
                 %s""",
-                count("select count(*) from transactions where user_id = :userId", owner),
-                count("select count(*) from balance_snapshots where user_id = :userId", owner),
-                count("select count(*) from accounts where user_id = :userId", owner),
+                count("select count(*) from transactions where household_id = :h", household),
+                count("select count(*) from balance_snapshots where household_id = :h", household),
+                count("select count(*) from accounts where household_id = :h", household),
                 count(
-                        "select count(*) from transfer_suggestions where user_id = :userId"
+                        "select count(*) from transfer_suggestions where household_id = :h"
                                 + " and state = 'open'",
-                        owner),
-                count(
-                        "select count(*) from monthly_totals m join users u"
-                                + " on u.current_household_id = m.household_id where u.id = :userId",
-                        owner),
+                        household),
+                count("select count(*) from monthly_totals where household_id = :h", household),
                 count(
                         """
                         select count(*) from transactions t join categories c on c.id = t.category_id
-                        where t.user_id = :userId and c.key = 'uncategorized'
+                        where t.household_id = :h and c.key = 'uncategorized'
                         """,
-                        owner),
+                        household),
                 seedMillis,
                 String.join("\n", review),
                 String.join("\n", monthSummary),
@@ -467,6 +475,25 @@ class DemoSeederFullSizeTest {
                                 soft.assertThat(String.join("\n", t.plans()))
                                         .as(t.name() + " reads monthly_totals")
                                         .contains("monthly_totals"));
+        // Just me never reads monthly_totals (it holds the shared accounts' totals). A year is an
+        // indexed date range over transactions; ten years is every row this one-household
+        // database has, so a sequential scan is the cheaper plan there and only its budget counts.
+        timings.stream()
+                .filter(t -> t.name().startsWith("Reports") && t.name().endsWith("just me"))
+                .forEach(
+                        t ->
+                                soft.assertThat(String.join("\n", t.plans()))
+                                        .as(t.name() + " never reads monthly_totals")
+                                        .doesNotContain("monthly_totals"));
+        timings.stream()
+                .filter(t -> t.name().equals("Reports last 12 months, just me"))
+                .forEach(
+                        t ->
+                                soft.assertThat(String.join("\n", t.plans()))
+                                        .as(t.name() + " reads a date index of transactions")
+                                        .containsPattern(
+                                                "Index (Only )?Scan (on|using) transactions_\\w*date")
+                                        .doesNotContain("Seq Scan on transactions t "));
         // The demo person's story: Iron from the first day, Bronze, then Silver on the day the
         // balance transfer clears the old card (promotion is immediate), and nothing higher, ever.
         soft.assertThat(rankHistory).as("rank history").hasSize(3);
@@ -502,8 +529,9 @@ class DemoSeederFullSizeTest {
         ReportFilter none = new ReportFilter(Set.of(), Set.of(), Set.of());
         ReportFilter checkingOnly = new ReportFilter(Set.of(checking), Set.of(), Set.of());
         ReportFilter starbucks = new ReportFilter(Set.of(), Set.of(), Set.of("STARBUCKS"));
-        ReportRange last12 = reportService.range(owner, "last_12_months");
-        ReportRange allYears = reportService.range(owner, "custom:" + firstDay + ".." + today);
+        ReportFilter justMe = new ReportFilter(Set.of(), Set.of(), Set.of(), owner);
+        ReportRange last12 = reportService.range(household, "last_12_months");
+        ReportRange allYears = reportService.range(household, "custom:" + firstDay + ".." + today);
         Map<String, Object> last12Params = reportParams(owner, last12, checkingOnly);
         // The path ReportTotals.byMonthAndCategory takes, checked on its inputs rather than on the
         // explained text (which names whatever SQL this test chose to explain).
@@ -520,7 +548,7 @@ class DemoSeederFullSizeTest {
                 time(
                         "Reports last 12 months, unfiltered",
                         300,
-                        () -> reportService.report(owner, last12, none),
+                        () -> reportService.report(household, last12, none),
                         splitPlans(owner, last12, none),
                         explain(
                                 builtSql(REPORTS + "ReportTotals", "merchantsSql", none),
@@ -529,7 +557,7 @@ class DemoSeederFullSizeTest {
                 time(
                         "Reports all 10 years, unfiltered",
                         500,
-                        () -> reportService.report(owner, allYears, none),
+                        () -> reportService.report(household, allYears, none),
                         splitPlans(owner, allYears, none),
                         explain(
                                 builtSql(REPORTS + "ReportTotals", "merchantsSql", none),
@@ -538,7 +566,7 @@ class DemoSeederFullSizeTest {
                 time(
                         "Reports 10 years filtered to one merchant (STARBUCKS)",
                         500,
-                        () -> reportService.report(owner, allYears, starbucks),
+                        () -> reportService.report(household, allYears, starbucks),
                         explain(
                                 builtSql(REPORTS + "ReportTotals", "transactionsSql", starbucks),
                                 reportParams(owner, allYears, starbucks)),
@@ -549,7 +577,7 @@ class DemoSeederFullSizeTest {
                 time(
                         "Reports last 12 months filtered to checking",
                         300,
-                        () -> reportService.report(owner, last12, checkingOnly),
+                        () -> reportService.report(household, last12, checkingOnly),
                         explain(
                                 builtSql(REPORTS + "ReportTotals", "transactionsSql", checkingOnly),
                                 last12Params),
@@ -558,12 +586,12 @@ class DemoSeederFullSizeTest {
                                 reportParams(owner, last12, checkingOnly, "limit", 10))));
 
         // A quarter's running total reads spending per day for this quarter and the last one.
-        ReportRange quarter = reportService.range(owner, "this_quarter");
+        ReportRange quarter = reportService.range(household, "this_quarter");
         timings.add(
                 time(
                         "Reports this quarter filtered to checking",
                         300,
-                        () -> reportService.report(owner, quarter, checkingOnly),
+                        () -> reportService.report(household, quarter, checkingOnly),
                         explain(
                                 builtSql(
                                         REPORTS + "ReportTotals", "spendingByDaySql", checkingOnly),
@@ -660,13 +688,64 @@ class DemoSeederFullSizeTest {
                 time(
                         "Merchant search q=STAR",
                         100,
-                        () -> reportTransactions.merchants(owner, "STAR", 20),
+                        () -> reportTransactions.merchants(household, null, "STAR", 20),
                         explain(
                                 builtSql(
                                         REPORTS + "ReportTransactionsRepository",
                                         "merchantsSql",
+                                        true,
+                                        false),
+                                Map.of(
+                                        "householdId",
+                                        household,
+                                        "limit",
+                                        20,
+                                        "pattern",
+                                        "%STAR%"))));
+
+        // Just me: the viewer's own accounts (here, every account: the demo person owns them all,
+        // so this is Just me at its biggest). Never monthly_totals; always the filtered path over
+        // the (household_id, date) index.
+        paths.put("just me never reads monthly_totals", !justMe.readsMonthlyTotals());
+        timings.add(
+                time(
+                        "Reports last 12 months, just me",
+                        300,
+                        () -> reportService.report(household, last12, justMe),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "transactionsSql", justMe),
+                                reportParams(owner, last12, justMe)),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "merchantsSql", justMe),
+                                reportParams(owner, last12, justMe, "limit", 10))));
+        timings.add(
+                time(
+                        "Reports all 10 years, just me",
+                        500,
+                        () -> reportService.report(household, allYears, justMe),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "transactionsSql", justMe),
+                                reportParams(owner, allYears, justMe))));
+        timings.add(
+                time(
+                        "Merchant search q=STAR, just me",
+                        100,
+                        () -> reportTransactions.merchants(household, owner, "STAR", 20),
+                        explain(
+                                builtSql(
+                                        REPORTS + "ReportTransactionsRepository",
+                                        "merchantsSql",
+                                        true,
                                         true),
-                                Map.of("userId", owner, "limit", 20, "pattern", "%STAR%"))));
+                                Map.of(
+                                        "householdId",
+                                        household,
+                                        "ownerId",
+                                        owner,
+                                        "limit",
+                                        20,
+                                        "pattern",
+                                        "%STAR%"))));
     }
 
     /**
@@ -711,6 +790,9 @@ class DemoSeederFullSizeTest {
         params.put("viewerId", owner);
         params.put("from", range.from());
         params.put("to", range.to());
+        if (filter.justMe()) {
+            params.put("ownerId", filter.ownerId());
+        }
         if (!filter.accountIds().isEmpty()) {
             params.put("accountIds", filter.accountIds());
         }
@@ -763,7 +845,7 @@ class DemoSeederFullSizeTest {
         Map<String, Object> historyParams =
                 new java.util.HashMap<>(
                         Map.of(
-                                "userId", owner,
+                                "householdId", TestOwner.householdOf(jdbc, owner),
                                 "currency", home,
                                 "from", from,
                                 "anchor", anchor,
@@ -852,8 +934,8 @@ class DemoSeederFullSizeTest {
         }
     }
 
-    private long count(String sql, UUID owner) {
-        return jdbc.sql(sql).param("userId", owner).query(Long.class).single();
+    private long count(String sql, UUID household) {
+        return jdbc.sql(sql).param("h", household).query(Long.class).single();
     }
 
     private List<String> explain(String sql, Map<String, ?> params) {

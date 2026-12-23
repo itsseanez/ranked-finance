@@ -32,8 +32,15 @@ public class MonthlyTotalsRepository {
      * {@code t} (transactions), {@code a} (accounts) and {@code h} (households), and the {@code
      * :householdId} parameter.
      */
-    public static final String COUNTED_ROWS =
-            """
+    public static final String COUNTED_ROWS = countedRowsOf(Visibility.SHARED_ONLY);
+
+    /**
+     * {@link #COUNTED_ROWS} with another account condition (on {@code a}) in place of "shared
+     * only", for Reports' Just me view ({@code a.owner_user_id = :ownerId}). Everything else about
+     * which rows count stays the same.
+     */
+    public static String countedRowsOf(String accountCondition) {
+        return """
             from transactions t
             join accounts a on a.id = t.account_id and a.household_id = t.household_id
             join households h on h.id = t.household_id
@@ -45,7 +52,8 @@ public class MonthlyTotalsRepository {
                   select 1 from transactions c where c.parent_transaction_id = t.id)
               and not (a.closed_on is not null and t.date > a.closed_on)
             """
-                    .formatted(Visibility.SHARED_ONLY);
+                .formatted(accountCondition);
+    }
 
     /** One category's total for a month. Money out is negative, as in {@code transactions}. */
     public record MonthTotal(String categoryKey, CategoryKind kind, BigDecimal amount) {}

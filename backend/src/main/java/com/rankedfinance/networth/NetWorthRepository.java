@@ -61,8 +61,13 @@ public class NetWorthRepository {
     // Same counting rules as HISTORY, one row per day and group (GROUP_SQL, the panel's groups),
     // debts negated. The month-end filter keeps each calendar month's last day, plus the range's
     // end.
-    private static final String BY_TYPE =
-            """
+    private static final String BY_TYPE = byType(Visibility.SHARED_ONLY);
+
+    /** BY_TYPE for one person's own accounts (Reports' Just me), private ones included. */
+    private static final String BY_TYPE_OWNED = byType("a.owner_user_id = :ownerId");
+
+    private static String byType(String accountCondition) {
+        return """
             select s.date, %s as group_key,
                    sum(case when a.kind = 'debt' then -s.balance else s.balance end) as value
             from balance_snapshots s
@@ -80,7 +85,8 @@ public class NetWorthRepository {
             group by s.date, group_key
             order by s.date, group_key
             """
-                    .formatted(GROUP_SQL, Visibility.SHARED_ONLY);
+                .formatted(GROUP_SQL, accountCondition);
+    }
 
     // Raw (unsigned) balances: the service decides which accounts count today and applies the debt
     // sign, so both sides of "this week" use the same set.
@@ -239,9 +245,25 @@ public class NetWorthRepository {
      */
     public List<TypeDay> byTypeBetween(
             UUID householdId, String currency, LocalDate from, LocalDate to, boolean monthEnds) {
-        return jdbcClient
-                .sql(BY_TYPE)
-                .param("householdId", householdId)
+        return byTypeBetween(householdId, null, currency, from, to, monthEnds);
+    }
+
+    /**
+     * The same, for the accounts {@code ownerId} owns (private ones included) instead of the
+     * household's shared accounts; a null {@code ownerId} is the household's.
+     */
+    public List<TypeDay> byTypeBetween(
+            UUID householdId,
+            UUID ownerId,
+            String currency,
+            LocalDate from,
+            LocalDate to,
+            boolean monthEnds) {
+        var sql = jdbcClient.sql(ownerId == null ? BY_TYPE : BY_TYPE_OWNED);
+        if (ownerId != null) {
+            sql = sql.param("ownerId", ownerId);
+        }
+        return sql.param("householdId", householdId)
                 .param("currency", currency)
                 .param("from", from)
                 .param("to", to)

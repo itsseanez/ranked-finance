@@ -36,40 +36,40 @@ class ReportSetupController {
 
     @GetMapping("/layout")
     SetupView getLayout(CurrentUser user) {
-        return service.layout(user.id());
+        return service.layout(user);
     }
 
     @PutMapping("/layout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void saveLayout(CurrentUser user, @RequestBody LayoutRequest request) {
-        service.saveLayout(user.id(), request.setup());
+        service.saveLayout(user, request.setup());
     }
 
     @GetMapping("/saved")
     List<SavedSummary> listSaved(CurrentUser user) {
-        return service.list(user.id());
+        return service.list(user.householdId());
     }
 
     @PostMapping("/saved")
     @ResponseStatus(HttpStatus.CREATED)
     SavedSummary createSaved(CurrentUser user, @RequestBody SaveRequest request) {
-        return service.create(user.id(), request.name(), request.setup());
+        return service.create(user, request.name(), request.setup());
     }
 
     @GetMapping("/saved/{id}")
     SavedDetail getSaved(CurrentUser user, @PathVariable UUID id) {
-        return service.get(user.id(), id);
+        return service.get(user, id);
     }
 
     @PutMapping("/saved/{id}")
     SavedSummary updateSaved(
             CurrentUser user, @PathVariable UUID id, @RequestBody UpdateRequest request) {
-        return service.update(user.id(), id, request.name(), request.setup());
+        return service.update(user, id, request.name(), request.setup());
     }
 
     @DeleteMapping("/saved/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deleteSaved(CurrentUser user, @PathVariable UUID id) {
-        service.delete(user.id(), id);
+        service.delete(user.householdId(), id);
     }
 }

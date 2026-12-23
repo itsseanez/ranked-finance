@@ -21,13 +21,14 @@ class ReportSetupsTest {
     }
 
     private static ReportSetup withSections(List<ReportSetup.SectionSetup> sections) {
-        return new ReportSetup(sections, null, null);
+        return new ReportSetup(sections, null, null, null);
     }
 
     private static ReportSetup withPeriod(String kind, String unit, String range) {
         return new ReportSetup(
                 ReportSetups.defaultLayout().sections(),
                 new ReportSetup.PeriodSetup(kind, unit, range),
+                null,
                 null);
     }
 
@@ -36,7 +37,58 @@ class ReportSetupsTest {
         return new ReportSetup(
                 ReportSetups.defaultLayout().sections(),
                 null,
-                new ReportSetup.FilterSetup(accounts, categories, merchants));
+                new ReportSetup.FilterSetup(accounts, categories, merchants),
+                null);
+    }
+
+    /** These accounts are both visible to the viewer and theirs. */
+    private static ReportSetups.AccountChoices choices(UUID... ids) {
+        return new ReportSetups.AccountChoices(Set.of(ids), Set.of(ids));
+    }
+
+    private static final UUID SHARED_NOT_MINE = UUID.randomUUID();
+    private static final ReportSetups.AccountChoices MINE_AND_SHARED =
+            new ReportSetups.AccountChoices(Set.of(A1, SHARED_NOT_MINE), Set.of(A1));
+
+    private static ReportSetup scoped(String scope, UUID... accounts) {
+        return new ReportSetup(
+                ReportSetups.defaultLayout().sections(),
+                null,
+                new ReportSetup.FilterSetup(List.of(accounts), List.of(), List.of()),
+                scope);
+    }
+
+    @Test
+    void aMissingScopeIsSavedAsHouseholdAndAnUnknownOneIsRefused() {
+        assertThat(ReportSetups.validate(scoped(null), MINE_AND_SHARED, TODAY).scope())
+                .isEqualTo("household");
+        assertThat(ReportSetups.validate(scoped("me"), MINE_AND_SHARED, TODAY).scope())
+                .isEqualTo("me");
+        assertRefused(() -> ReportSetups.validate(scoped("everyone"), MINE_AND_SHARED, TODAY));
+    }
+
+    @Test
+    void justMeCanOnlyBeFilteredByYourOwnAccounts() {
+        ReportSetups.validate(scoped("household", SHARED_NOT_MINE), MINE_AND_SHARED, TODAY);
+        ReportSetups.validate(scoped("me", A1), MINE_AND_SHARED, TODAY);
+        assertRefused(
+                () -> ReportSetups.validate(scoped("me", SHARED_NOT_MINE), MINE_AND_SHARED, TODAY));
+    }
+
+    @Test
+    void reconcileReadsAnOldSetupAsHouseholdAndDropsOthersAccountsInJustMe() {
+        assertThat(ReportSetups.reconcile(scoped(null), MINE_AND_SHARED).setup().scope())
+                .isEqualTo("household");
+
+        ReportSetups.Reconciled household =
+                ReportSetups.reconcile(scoped("household", SHARED_NOT_MINE), MINE_AND_SHARED);
+        assertThat(household.setup().filters().accounts()).containsExactly(SHARED_NOT_MINE);
+
+        ReportSetups.Reconciled mine =
+                ReportSetups.reconcile(scoped("me", A1, SHARED_NOT_MINE), MINE_AND_SHARED);
+        assertThat(mine.setup().scope()).isEqualTo("me");
+        assertThat(mine.setup().filters().accounts()).containsExactly(A1);
+        assertThat(mine.droppedFilters()).isEqualTo(1);
     }
 
     private static List<String> keys(ReportSetup setup) {
@@ -51,7 +103,7 @@ class ReportSetupsTest {
     }
 
     private static void validate(ReportSetup setup) {
-        ReportSetups.validate(setup, Set.of(A1), TODAY);
+        ReportSetups.validate(setup, choices(A1), TODAY);
     }
 
     @Test
@@ -66,7 +118,7 @@ class ReportSetupsTest {
     void reconcileKeepsByTypeForNetWorthButNotElsewhere() {
         ReportSetup stored =
                 withSections(List.of(s("net_worth", "by_type"), s("cash_flow", "by_type")));
-        ReportSetup result = ReportSetups.reconcile(stored, Set.of()).setup();
+        ReportSetup result = ReportSetups.reconcile(stored, choices()).setup();
         assertThat(result.sections().get(0).view()).isEqualTo("by_type");
         assertThat(result.sections().get(1).view()).isEqualTo("chart");
     }
@@ -86,7 +138,7 @@ class ReportSetupsTest {
     @Test
     void reconcileAppendsAMissingSectionShownAtTheEnd() {
         ReportSetup stored = withSections(List.of(s("net_worth", "chart"), s("spending", "bars")));
-        ReportSetups.Reconciled result = ReportSetups.reconcile(stored, Set.of());
+        ReportSetups.Reconciled result = ReportSetups.reconcile(stored, choices());
         assertThat(keys(result.setup()))
                 .containsExactly("net_worth", "spending", "cash_flow", "income_spending");
         assertThat(result.setup().sections()).allMatch(x -> !x.hidden());
@@ -102,7 +154,7 @@ class ReportSetupsTest {
                                 s("cash_flow", "chart"),
                                 s("income_spending", "chart"),
                                 s("net_worth", "chart")));
-        assertThat(keys(ReportSetups.reconcile(stored, Set.of()).setup()))
+        assertThat(keys(ReportSetups.reconcile(stored, choices()).setup()))
                 .doesNotContain("old_thing")
                 .hasSize(4);
     }
@@ -111,7 +163,7 @@ class ReportSetupsTest {
     void reconcileFallsBackForAnUnknownView() {
         ReportSetup stored = withSections(List.of(s("spending", "heatmap")));
         ReportSetup.SectionSetup spending =
-                ReportSetups.reconcile(stored, Set.of()).setup().sections().get(0);
+                ReportSetups.reconcile(stored, choices()).setup().sections().get(0);
         assertThat(spending.view()).isEqualTo("bars");
     }
 
@@ -119,7 +171,7 @@ class ReportSetupsTest {
     void reconcileDropsAccountsTheUserNoLongerHas() {
         UUID gone = UUID.randomUUID();
         ReportSetup stored = withFilters(List.of(A1, gone), List.of("dining"), List.of("acme"));
-        ReportSetups.Reconciled result = ReportSetups.reconcile(stored, Set.of(A1));
+        ReportSetups.Reconciled result = ReportSetups.reconcile(stored, choices(A1));
         assertThat(result.setup().filters().accounts()).containsExactly(A1);
         assertThat(result.setup().filters().categories()).containsExactly("dining");
         assertThat(result.setup().filters().merchants()).containsExactly("acme");
@@ -129,7 +181,7 @@ class ReportSetupsTest {
     @Test
     void reconcileToleratesNullFilterLists() {
         ReportSetup stored = withFilters(null, null, null);
-        ReportSetups.Reconciled result = ReportSetups.reconcile(stored, Set.of(A1));
+        ReportSetups.Reconciled result = ReportSetups.reconcile(stored, choices(A1));
         assertThat(result.setup().filters().accounts()).isEmpty();
         assertThat(result.droppedFilters()).isZero();
     }
@@ -154,7 +206,7 @@ class ReportSetupsTest {
     @Test
     void validateAcceptsTheUsersOwnAccount() {
         ReportSetup ok =
-                ReportSetups.validate(withFilters(List.of(A1), null, null), Set.of(A1), TODAY);
+                ReportSetups.validate(withFilters(List.of(A1), null, null), choices(A1), TODAY);
         assertThat(ok.filters().accounts()).containsExactly(A1);
         assertThat(ok.filters().categories()).isEmpty();
     }

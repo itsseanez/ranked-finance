@@ -4,6 +4,7 @@ import com.rankedfinance.categories.PageCursor;
 import com.rankedfinance.categories.TransactionPage;
 import com.rankedfinance.categories.TransactionRow;
 import com.rankedfinance.categories.TransactionRows;
+import com.rankedfinance.common.Visibility;
 import com.rankedfinance.errors.ApiException;
 import java.sql.Date;
 import java.time.LocalDate;
@@ -16,7 +17,7 @@ import org.springframework.stereotype.Repository;
 /**
  * The transactions behind a number on the Reports page. It counts exactly the rows {@link
  * ReportTotals} counts (pending rows, split parents and other-currency accounts are left out).
- * Every query is scoped to the user.
+ * Every query is scoped to the household, and to the view's accounts.
  */
 @Repository
 public class ReportTransactionsRepository {
@@ -143,13 +144,21 @@ public class ReportTransactionsRepository {
 
     /**
      * Merchants whose key contains {@code q} (case-insensitive), most transactions first. A blank
-     * {@code q} lists the top merchants. {@code merchant} is the name on the latest row.
+     * {@code q} lists the top merchants. {@code merchant} is the name on the latest row. The
+     * household view searches the shared accounts' rows; Just me ({@code ownerId} set) the rows of
+     * the accounts that person owns. Another person's private account is never searched.
      */
-    public List<MerchantOption> merchants(UUID userId, String q, int limit) {
+    public List<MerchantOption> merchants(UUID householdId, UUID ownerId, String q, int limit) {
         int size = Math.max(1, Math.min(limit, MAX_MERCHANTS));
         boolean search = q != null && !q.isBlank();
         var spec =
-                jdbcClient.sql(merchantsSql(search)).param("userId", userId).param("limit", size);
+                jdbcClient
+                        .sql(merchantsSql(search, ownerId != null))
+                        .param("householdId", householdId)
+                        .param("limit", size);
+        if (ownerId != null) {
+            spec = spec.param("ownerId", ownerId);
+        }
         if (search) {
             spec = spec.param("pattern", "%" + escapeLike(q.strip().toUpperCase()) + "%");
         }
@@ -163,14 +172,17 @@ public class ReportTransactionsRepository {
     }
 
     /** The SQL of the merchant search; a builder so the speed test can explain it. */
-    static String merchantsSql(boolean search) {
+    static String merchantsSql(boolean search, boolean justMe) {
         return """
                 select t.merchant_key,
                        (array_agg(t.merchant order by t.date desc, t.id desc))[1] as merchant,
                        count(*) as n
                 from transactions t
-                where t.user_id = :userId and t.merchant_key is not null
+                join accounts a on a.id = t.account_id and a.household_id = t.household_id
+                where t.household_id = :householdId and t.merchant_key is not null
                 """
+                + " and "
+                + (justMe ? ReportTotals.OWNED_BY_VIEWER : Visibility.SHARED_ONLY)
                 + (search ? " and t.merchant_key like :pattern escape '\\'" : "")
                 + " group by t.merchant_key"
                 + " order by n desc, t.merchant_key limit :limit";

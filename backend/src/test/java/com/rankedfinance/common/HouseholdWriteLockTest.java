@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.TestDatabase;
-import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import java.sql.SQLException;
 import java.util.UUID;
@@ -100,18 +99,6 @@ class HouseholdWriteLockTest {
     }
 
     @Test
-    void twoPeopleOfOneHouseholdSerializeUntilCallersPassTheHousehold() throws Exception {
-        UUID owner = TestOwner.create(jdbc);
-        UUID household = TestOwner.householdOf(jdbc, owner);
-        UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Member");
-        holdOnAnotherThread(() -> writeLock.lockForUser(owner));
-
-        assertWaits(() -> writeLock.lockForUser(member));
-        // The same key as the household's own lock, so new and old callers serialize too.
-        assertWaits(() -> writeLock.lock(household));
-    }
-
-    @Test
     void takingItAgainInTheSameTransactionDoesNotWait() {
         lockWithin200ms(
                 () -> {
@@ -123,8 +110,6 @@ class HouseholdWriteLockTest {
     @Test
     void itNeedsATransaction() {
         assertThatThrownBy(() -> writeLock.lock(householdB))
-                .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> writeLock.lockForUser(householdB))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 

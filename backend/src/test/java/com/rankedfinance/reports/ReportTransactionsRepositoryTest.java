@@ -192,18 +192,21 @@ class ReportTransactionsRepositoryTest {
         add(checking, 5, "-1.00", "food.groceries", false, "100% FARM");
 
         List<ReportTransactionsRepository.MerchantOption> found =
-                repo.merchants(owner, "trader", 20);
+                repo.merchants(household, null, "trader", 20);
         assertThat(found)
                 .extracting(m -> m.merchantKey() + ":" + m.count())
                 .containsExactly("TRADER JOES:2", "WHOLE TRADERS:1");
         assertThat(found.getFirst().merchant()).isEqualTo("TRADER JOES");
 
-        assertThat(repo.merchants(owner, "%", 20))
+        assertThat(repo.merchants(household, null, "%", 20))
                 .extracting(ReportTransactionsRepository.MerchantOption::merchantKey)
                 .containsExactly("100% FARM");
-        assertThat(repo.merchants(owner, "  ", 20)).hasSize(4);
-        assertThat(repo.merchants(owner, "", 2)).hasSize(2);
-        assertThat(repo.merchants(UUID.randomUUID(), "trader", 20)).isEmpty();
+        assertThat(repo.merchants(household, null, "  ", 20)).hasSize(4);
+        assertThat(repo.merchants(household, null, "", 2)).hasSize(2);
+        assertThat(repo.merchants(UUID.randomUUID(), null, "trader", 20)).isEmpty();
+        // Just me: the accounts that person owns, here all of them, and nobody else's.
+        assertThat(repo.merchants(household, owner, "trader", 20)).hasSize(2);
+        assertThat(repo.merchants(household, UUID.randomUUID(), "trader", 20)).isEmpty();
     }
 
     @Test

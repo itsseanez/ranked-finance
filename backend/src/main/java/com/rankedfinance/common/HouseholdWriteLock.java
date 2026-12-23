@@ -45,24 +45,4 @@ public class HouseholdWriteLock {
                 .query((rs, rowNum) -> 1)
                 .single();
     }
-
-    /**
-     * Temporary, for callers still scoped by person: takes the lock of the person's current
-     * household, the one the fill trigger (V35) writes their rows to. It is the same lock as {@link
-     * #lock}, so both kinds of caller serialize. A person with no household locks on their own id.
-     * Each feature task moves its callers to {@link #lock}; the last one deletes this.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void lockForUser(UUID userId) {
-        jdbcClient
-                .sql(
-                        """
-                        select pg_advisory_xact_lock(hashtextextended(coalesce(
-                            (select current_household_id from users where id = :userId),
-                            :userId)::text, 0))
-                        """)
-                .param("userId", userId)
-                .query((rs, rowNum) -> 1)
-                .single();
-    }
 }
