@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -50,11 +51,14 @@ class PlanServiceTest {
     @Autowired Clock clock;
 
     UUID ownerId;
+    UUID household;
     UUID checking;
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, ownerId);
+        TestHousehold.enter(household);
     }
 
     @AfterEach
@@ -63,7 +67,7 @@ class PlanServiceTest {
     }
 
     private LocalDate today() {
-        return LocalDate.now(clock.withZone(users.timeZone(ownerId)));
+        return LocalDate.now(clock.withZone(TestOwner.timeZone(jdbc, ownerId)));
     }
 
     /**
@@ -85,17 +89,19 @@ class PlanServiceTest {
             add(checking, month.atDay(2), "-2000.00", "food.groceries");
             months.add(month);
         }
-        monthlyTotals.recompute(ownerId, months);
-        ranks.saveState(ownerId, Optional.of(Rank.SILVER), today().minusDays(30));
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, ownerId), months);
+        ranks.saveState(household, Optional.of(Rank.SILVER), today().minusDays(30));
     }
 
     private UUID account(String name, AccountKind kind, String balance) {
         UUID id =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 name, null, null, kind, "USD", null, null, UpdateReminder.MONTHLY));
-        accounts.upsertSnapshot(ownerId, id, today(), new BigDecimal(balance));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), id, today(), new BigDecimal(balance));
         return id;
     }
 
@@ -103,12 +109,11 @@ class PlanServiceTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', false, 'x', :c)
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', false, 'x', :c)
                         """)
                 .param("id", id)
-                .param("u", ownerId)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -132,7 +137,7 @@ class PlanServiceTest {
     void aSilverPersonsPlanStartsAtGold() {
         silverPerson(3);
 
-        PlanResponse response = service.plan(ownerId);
+        PlanResponse response = service.plan(household);
 
         assertThat(response.currency()).isEqualTo("USD");
         assertThat(response.payoffOrder()).isEqualTo("highest_apr");
@@ -168,9 +173,9 @@ class PlanServiceTest {
         UUID savings = account("Savings", AccountKind.CASH, "800.00");
         UUID goal =
                 plan.insertGoal(
-                        ownerId, "Trip", new BigDecimal("2000.00"), null, savings, Rank.SILVER);
+                        household, "Trip", new BigDecimal("2000.00"), null, savings, Rank.SILVER);
 
-        PlanStepView view = step(service.plan(ownerId), goal.toString());
+        PlanStepView view = step(service.plan(household), goal.toString());
 
         assertThat(view.kind()).isEqualTo("goal");
         assertThat(view.name()).isEqualTo("Trip");
@@ -187,11 +192,13 @@ class PlanServiceTest {
     @Test
     void goalsSayWhichGapTheyAreStoredIn() {
         silverPerson(3);
-        UUID before = plan.insertGoal(ownerId, "Bike", new BigDecimal("500.00"), null, null, null);
+        UUID before =
+                plan.insertGoal(household, "Bike", new BigDecimal("500.00"), null, null, null);
         UUID afterSilver =
-                plan.insertGoal(ownerId, "Trip", new BigDecimal("900.00"), null, null, Rank.SILVER);
+                plan.insertGoal(
+                        household, "Trip", new BigDecimal("900.00"), null, null, Rank.SILVER);
 
-        PlanResponse response = service.plan(ownerId);
+        PlanResponse response = service.plan(household);
 
         assertThat(step(response, before.toString()).goalAfterRank()).isNull();
         assertThat(step(response, afterSilver.toString()).goalAfterRank()).isEqualTo("silver");
@@ -209,12 +216,13 @@ class PlanServiceTest {
         UUID savings = account("Savings", AccountKind.CASH, "800.00");
         UUID goal =
                 plan.insertGoal(
-                        ownerId, "Trip", new BigDecimal("2000.00"), null, savings, Rank.SILVER);
+                        household, "Trip", new BigDecimal("2000.00"), null, savings, Rank.SILVER);
         UUID unlinked =
-                plan.insertGoal(ownerId, "Bike", new BigDecimal("500.00"), null, null, Rank.SILVER);
-        accounts.setClosedOn(ownerId, savings, today().minusDays(3));
+                plan.insertGoal(
+                        household, "Bike", new BigDecimal("500.00"), null, null, Rank.SILVER);
+        accounts.setClosedOn(TestOwner.householdOf(jdbc, ownerId), savings, today().minusDays(3));
 
-        PlanResponse response = service.plan(ownerId);
+        PlanResponse response = service.plan(household);
 
         PlanStepView closed = step(response, goal.toString());
         assertThat(closed.current()).isEqualTo("0.00");
@@ -235,6 +243,7 @@ class PlanServiceTest {
         silverPerson(3);
         UUID cad =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Loonies",
@@ -245,11 +254,13 @@ class PlanServiceTest {
                                 null,
                                 null,
                                 UpdateReminder.MONTHLY));
-        accounts.upsertSnapshot(ownerId, cad, today(), new BigDecimal("800.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), cad, today(), new BigDecimal("800.00"));
         UUID goal =
-                plan.insertGoal(ownerId, "Trip", new BigDecimal("2000.00"), null, cad, Rank.SILVER);
+                plan.insertGoal(
+                        household, "Trip", new BigDecimal("2000.00"), null, cad, Rank.SILVER);
 
-        PlanStepView view = step(service.plan(ownerId), goal.toString());
+        PlanStepView view = step(service.plan(household), goal.toString());
 
         assertThat(view.current()).isEqualTo("0.00");
         assertThat(view.percent()).isZero();
@@ -261,7 +272,7 @@ class PlanServiceTest {
         silverPerson(3);
         UUID soon =
                 plan.insertGoal(
-                        ownerId,
+                        household,
                         "Car",
                         new BigDecimal("50000.00"),
                         today().plusMonths(3),
@@ -269,14 +280,14 @@ class PlanServiceTest {
                         Rank.GOLD);
         UUID later =
                 plan.insertGoal(
-                        ownerId,
+                        household,
                         "Couch",
                         new BigDecimal("100.00"),
                         today().plusYears(30),
                         null,
                         Rank.GOLD);
 
-        PlanResponse response = service.plan(ownerId);
+        PlanResponse response = service.plan(household);
 
         PlanStepView car = step(response, soon.toString());
         assertThat(car.targetDate()).isEqualTo(today().plusMonths(3));
@@ -298,12 +309,12 @@ class PlanServiceTest {
         silverPerson(3);
         account("Brokerage", AccountKind.INVESTMENT, "100000.00");
 
-        LocalDate legend = step(service.plan(ownerId), "legend:reach_livable").projectedOn();
+        LocalDate legend = step(service.plan(household), "legend:reach_livable").projectedOn();
 
         assertThat(legend).isEqualTo(today().plusMonths(185));
         // The Ranks page reads the same plan dates.
         assertThat(
-                        rankService.ranks(ownerId).ladder().stream()
+                        rankService.ranks(household).ladder().stream()
                                 .filter(r -> r.key().equals("legend"))
                                 .findFirst()
                                 .orElseThrow()
@@ -315,9 +326,10 @@ class PlanServiceTest {
     void stepNumbersRunAlongTheRoute() {
         silverPerson(3);
         UUID goal =
-                plan.insertGoal(ownerId, "Trip", new BigDecimal("300.00"), null, null, Rank.SILVER);
+                plan.insertGoal(
+                        household, "Trip", new BigDecimal("300.00"), null, null, Rank.SILVER);
 
-        List<PlanStepView> steps = routeSteps(service.plan(ownerId));
+        List<PlanStepView> steps = routeSteps(service.plan(household));
 
         assertThat(steps.get(0).id()).isEqualTo(goal.toString());
         assertThat(steps.get(0).number()).isEqualTo(1);
@@ -337,8 +349,8 @@ class PlanServiceTest {
     void datesAreEmptyWithoutTwoMonthsOfHistory() {
         silverPerson(1);
 
-        assertThat(service.dates(ownerId, rankService.today(ownerId))).isEmpty();
-        PlanResponse response = service.plan(ownerId);
+        assertThat(service.dates(household, rankService.today(household))).isEmpty();
+        PlanResponse response = service.plan(household);
         assertThat(response.freePerMonth()).isNull();
         assertThat(response.months()).isNull();
         assertThat(step(response, "gold:save_emergency_fund").projection()).isEqualTo("unknown");

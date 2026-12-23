@@ -79,6 +79,8 @@ function renderPanel(
   props: Partial<ComponentProps<typeof AccountsPanel>> = {},
 ) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input) === "/api/v1/me")
+      return Response.json({ id: "u1", role: "member" });
     if (String(input).includes("/sparklines"))
       return typeof sparklines === "number"
         ? new Response("{}", { status: sparklines })

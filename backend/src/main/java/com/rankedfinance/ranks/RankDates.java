@@ -10,6 +10,6 @@ import java.util.UUID;
  */
 public interface RankDates {
 
-    /** Each rank's date, or empty for "no plan dates; use the pace". */
-    Optional<Map<Rank, Projection>> datesFor(UUID userId, RankToday today);
+    /** Each rank's date for the household, or empty for "no plan dates; use the pace". */
+    Optional<Map<Rank, Projection>> datesFor(UUID householdId, RankToday today);
 }

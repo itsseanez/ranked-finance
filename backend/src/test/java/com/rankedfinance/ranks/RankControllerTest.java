@@ -1,6 +1,6 @@
 package com.rankedfinance.ranks;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -61,7 +62,8 @@ class RankControllerTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, ownerId));
     }
 
     /**
@@ -69,7 +71,7 @@ class RankControllerTest {
      * service uses, never the machine's date in the system zone.
      */
     private LocalDate today() {
-        return LocalDate.now(clock.withZone(users.timeZone(ownerId)));
+        return LocalDate.now(clock.withZone(TestOwner.timeZone(jdbc, ownerId)));
     }
 
     @AfterEach
@@ -84,7 +86,7 @@ class RankControllerTest {
 
     @Test
     void aNewOwnerSeesTheWholeLadderUnranked() throws Exception {
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rank").value((Object) null))
                 .andExpect(jsonPath("$.since").value((Object) null))
@@ -111,9 +113,10 @@ class RankControllerTest {
     @Test
     void theLowestUnmetRankAsksWhichPropertyIsHome() throws Exception {
         UUID home = property("Home");
-        accounts.upsertSnapshot(ownerId, home, today(), new BigDecimal("500000.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), home, today(), new BigDecimal("500000.00"));
 
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ladder[5].hint").value("choose_primary_residence"))
                 .andExpect(jsonPath("$.ladder[5].hintAccountId").value(home.toString()))
@@ -129,6 +132,7 @@ class RankControllerTest {
         UUID rental = property("Rental");
         UUID mortgage =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Mortgage",
@@ -140,12 +144,15 @@ class RankControllerTest {
                                 null,
                                 UpdateReminder.MONTHLY,
                                 DebtType.MORTGAGE));
-        accounts.upsertSnapshot(ownerId, home, today, new BigDecimal("500000.00"));
-        accounts.upsertSnapshot(ownerId, rental, today, new BigDecimal("400000.00"));
-        accounts.upsertSnapshot(ownerId, mortgage, today, new BigDecimal("300000.00"));
-        accounts.setPrimaryResidence(ownerId, home, true);
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), home, today, new BigDecimal("500000.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), rental, today, new BigDecimal("400000.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), mortgage, today, new BigDecimal("300000.00"));
+        accounts.setPrimaryResidence(TestOwner.householdOf(jdbc, ownerId), home, true);
 
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ladder[5].hint").value("link_rental_loan"))
                 .andExpect(jsonPath("$.ladder[5].hintAccountId").value(rental.toString()))
@@ -158,6 +165,7 @@ class RankControllerTest {
     void diamondParamsCarryTheMultipleAndTarget() throws Exception {
         UUID checking =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Checking",
@@ -168,7 +176,8 @@ class RankControllerTest {
                                 null,
                                 null,
                                 UpdateReminder.MONTHLY));
-        accounts.upsertSnapshot(ownerId, checking, today(), new BigDecimal("100.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), checking, today(), new BigDecimal("100.00"));
         YearMonth thisMonth = YearMonth.from(today());
         Set<YearMonth> months = new HashSet<>();
         for (int i = 1; i <= 3; i++) {
@@ -176,9 +185,9 @@ class RankControllerTest {
             spend(checking, month.atDay(1), "-2000.00");
             months.add(month);
         }
-        monthlyTotals.recompute(ownerId, months);
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, ownerId), months);
 
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ladder[5].key").value("diamond"))
                 .andExpect(jsonPath("$.ladder[5].params.spendingMultiple").value("1"))
@@ -191,6 +200,7 @@ class RankControllerTest {
     void ranksCarryTheirProjection() throws Exception {
         UUID fund =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Fund",
@@ -208,7 +218,10 @@ class RankControllerTest {
         for (int i = 6; i >= 1; i--) {
             BigDecimal balance = new BigDecimal(1000 + 500 * (6 - i) + ".00");
             accounts.upsertSnapshot(
-                    ownerId, fund, thisMonth.minusMonths(i).atEndOfMonth(), balance);
+                    TestOwner.householdOf(jdbc, ownerId),
+                    fund,
+                    thisMonth.minusMonths(i).atEndOfMonth(),
+                    balance);
         }
         Set<YearMonth> months = new HashSet<>();
         for (int i = 1; i <= 3; i++) {
@@ -217,9 +230,9 @@ class RankControllerTest {
             add(fund, month.atDay(1), "2500.00", "income.paycheck");
             months.add(month);
         }
-        monthlyTotals.recompute(ownerId, months);
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, ownerId), months);
 
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ladder[0].projection").value("reached"))
                 .andExpect(jsonPath("$.ladder[0].projectedOn").value((Object) null))
@@ -236,6 +249,7 @@ class RankControllerTest {
     void rankDatesComeFromThePlan() throws Exception {
         UUID fund =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Fund",
@@ -249,7 +263,8 @@ class RankControllerTest {
         jdbc.sql("update accounts set emergency_fund = true where id = :id")
                 .param("id", fund)
                 .update();
-        accounts.upsertSnapshot(ownerId, fund, today(), new BigDecimal("1500.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), fund, today(), new BigDecimal("1500.00"));
         YearMonth thisMonth = YearMonth.from(today());
         Set<YearMonth> months = new HashSet<>();
         for (int i = 1; i <= 3; i++) {
@@ -258,10 +273,10 @@ class RankControllerTest {
             spend(fund, month.atDay(2), "-2000.00");
             months.add(month);
         }
-        monthlyTotals.recompute(ownerId, months);
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, ownerId), months);
 
         String plan =
-                mvc.perform(get("/api/v1/plan").with(asOwner(ownerId, TestOwner.EMAIL)))
+                mvc.perform(get("/api/v1/plan").with(asAdmin(ownerId, TestOwner.EMAIL)))
                         .andExpect(status().isOk())
                         .andReturn()
                         .getResponse()
@@ -274,7 +289,7 @@ class RankControllerTest {
         // 4,500.00 to go at 1,000.00 a month.
         assertThat(goldStep).isEqualTo(today().plusMonths(5).toString());
 
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ladder[3].key").value("gold"))
                 .andExpect(jsonPath("$.ladder[3].projection").value("projected"))
@@ -289,12 +304,11 @@ class RankControllerTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', false, 'x', :c)
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', false, 'x', :c)
                         """)
                 .param("id", id)
-                .param("u", ownerId)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -305,6 +319,7 @@ class RankControllerTest {
 
     private UUID property(String name) {
         return accounts.insertAsset(
+                TestOwner.householdOf(jdbc, ownerId),
                 ownerId,
                 new NewAsset(
                         name,
@@ -324,15 +339,18 @@ class RankControllerTest {
     void theAtRiskWarningCarriesAccountsAndNoEarningDays() throws Exception {
         // Held Bronze, with the last two days showing Bronze unmet.
         LocalDate today = today();
-        ranks.saveState(ownerId, Optional.of(Rank.BRONZE), today.minusDays(30));
+        ranks.saveState(
+                TestOwner.householdOf(jdbc, ownerId),
+                Optional.of(Rank.BRONZE),
+                today.minusDays(30));
         ranks.upsertDays(
-                ownerId,
+                TestOwner.householdOf(jdbc, ownerId),
                 Map.of(
                         today.minusDays(1), TestDays.metUpTo(Rank.IRON),
                         today.minusDays(2), TestDays.metUpTo(Rank.IRON)));
 
         String json =
-                mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+                mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.atRisk.rank").value("bronze"))
                         .andExpect(jsonPath("$.atRisk.daysLeft").value(12))
@@ -347,7 +365,7 @@ class RankControllerTest {
     /** Reading the page never writes: no rank day, state, or history row appears. */
     @Test
     void readingWritesNothing() throws Exception {
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk());
 
         for (String table : new String[] {"rank_days", "rank_state", "rank_history"}) {

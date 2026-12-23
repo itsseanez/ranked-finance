@@ -10,9 +10,10 @@ import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The stored Reports layout (one per user) and saved reports. Setups are saved and returned as-is:
- * the service validates and reconciles them. Every query is scoped by {@code user_id}. {@code
- * JdbcClient} is Spring's small SQL helper, a bit like a query function with named parameters.
+ * The stored Reports layout (one per person, by {@code user_id}) and the household's saved reports
+ * (by {@code household_id}). Setups are saved and returned as-is: the service validates and
+ * reconciles them. {@code JdbcClient} is Spring's small SQL helper, a bit like a query function
+ * with named parameters.
  */
 @Repository
 public class ReportSetupRepository {
@@ -49,54 +50,55 @@ public class ReportSetupRepository {
                 .update();
     }
 
-    public List<SavedReportRow> list(UUID userId) {
+    public List<SavedReportRow> list(UUID householdId) {
         return jdbc.sql(
                         """
                         select id, name, setup, updated_at from saved_reports
-                        where user_id = :userId
+                        where household_id = :householdId
                         order by lower(name), name
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .query((rs, n) -> row(rs))
                 .list();
     }
 
-    public Optional<SavedReportRow> find(UUID userId, UUID id) {
+    public Optional<SavedReportRow> find(UUID householdId, UUID id) {
         return jdbc.sql(
                         """
                         select id, name, setup, updated_at from saved_reports
-                        where user_id = :userId and id = :id
+                        where household_id = :householdId and id = :id
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("id", id)
                 .query((rs, n) -> row(rs))
                 .optional();
     }
 
-    public UUID create(UUID userId, String name, ReportSetup setup) {
+    /** Saves a report for the household. */
+    public UUID create(UUID householdId, String name, ReportSetup setup) {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into saved_reports (id, user_id, name, setup)
-                        values (:id, :userId, :name, cast(:setup as jsonb))
+                        insert into saved_reports (id, household_id, name, setup)
+                        values (:id, :householdId, :name, cast(:setup as jsonb))
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("name", name)
                 .param("setup", write(setup))
                 .update();
         return id;
     }
 
-    /** Returns false when the user has no report with that id. */
-    public boolean update(UUID userId, UUID id, String name, ReportSetup setup) {
+    /** Returns false when the household has no report with that id. */
+    public boolean update(UUID householdId, UUID id, String name, ReportSetup setup) {
         return jdbc.sql(
                                 """
                                 update saved_reports
                                 set name = :name, setup = cast(:setup as jsonb), updated_at = now()
-                                where user_id = :userId and id = :id
+                                where household_id = :householdId and id = :id
                                 """)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .param("id", id)
                         .param("name", name)
                         .param("setup", write(setup))
@@ -104,35 +106,35 @@ public class ReportSetupRepository {
                 > 0;
     }
 
-    public boolean delete(UUID userId, UUID id) {
-        return jdbc.sql("delete from saved_reports where user_id = :userId and id = :id")
-                        .param("userId", userId)
+    public boolean delete(UUID householdId, UUID id) {
+        return jdbc.sql("delete from saved_reports where household_id = :householdId and id = :id")
+                        .param("householdId", householdId)
                         .param("id", id)
                         .update()
                 > 0;
     }
 
-    public int count(UUID userId) {
-        return jdbc.sql("select count(*) from saved_reports where user_id = :userId")
-                .param("userId", userId)
+    public int count(UUID householdId) {
+        return jdbc.sql("select count(*) from saved_reports where household_id = :householdId")
+                .param("householdId", householdId)
                 .query(Integer.class)
                 .single();
     }
 
     /**
-     * True when another report of the user's has this name, ignoring case; pass the report's own id
-     * as {@code exceptId} (or null) to leave it out.
+     * True when another of the household's reports has this name, ignoring case; pass the report's
+     * own id as {@code exceptId} (or null) to leave it out.
      */
-    public boolean nameTaken(UUID userId, String name, UUID exceptId) {
+    public boolean nameTaken(UUID householdId, String name, UUID exceptId) {
         return jdbc.sql(
                         """
                         select exists (
                             select 1 from saved_reports
-                            where user_id = :userId and lower(name) = lower(:name)
+                            where household_id = :householdId and lower(name) = lower(:name)
                               and (cast(:exceptId as uuid) is null or id <> cast(:exceptId as uuid))
                         )
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("name", name)
                 .param("exceptId", exceptId)
                 .query(Boolean.class)

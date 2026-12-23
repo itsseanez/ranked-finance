@@ -39,6 +39,12 @@ public class FakeDataProvider implements DataProvider {
 
     public final AtomicInteger listAccountsCalls = new AtomicInteger();
 
+    /**
+     * The household each {@link #listAccounts} call ran in (HouseholdContext), as text so "none"
+     * can be recorded too.
+     */
+    public final List<String> householdsSeen = new CopyOnWriteArrayList<>();
+
     /** What {@link #startConnect} returns, and the modes it was called with. */
     public volatile String linkToken = "link-sandbox-token";
 
@@ -74,6 +80,7 @@ public class FakeDataProvider implements DataProvider {
         cursorsSeen.clear();
         secretsSeen.clear();
         listAccountsCalls.set(0);
+        householdsSeen.clear();
         linkToken = "link-sandbox-token";
         modesSeen.clear();
         newConnection = null;
@@ -111,6 +118,10 @@ public class FakeDataProvider implements DataProvider {
     @Override
     public List<ProviderAccount> listAccounts(ProviderCredential credential) {
         secretsSeen.add(credential.secret());
+        householdsSeen.add(
+                com.rankedfinance.common.HouseholdContext.current()
+                        .map(UUID::toString)
+                        .orElse("none"));
         int call = listAccountsCalls.incrementAndGet();
         if (call == 1 && firstListRelease != null) {
             firstListEntered.countDown();

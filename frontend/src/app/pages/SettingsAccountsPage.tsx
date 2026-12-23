@@ -12,6 +12,8 @@ import { useAccounts, type Account } from "@/features/accounts/api";
 import { HiddenAndClosed } from "@/features/accounts/HiddenAndClosed";
 import { text as accountText } from "@/features/accounts/text";
 import { text as connectionText } from "@/features/connections/text";
+import { useCanEdit } from "@/lib/can-edit";
+import { useMe } from "@/lib/me";
 import { useAddAccount, type AddAccountKind } from "@/lib/add-account";
 import { messageFor } from "@/lib/errors";
 import { useNetWorth, type NetWorthGroup } from "@/lib/net-worth";
@@ -29,6 +31,10 @@ const connectButtonClass =
  */
 function useAddParam() {
   const openAddAccount = useAddAccount();
+  // A guest adds nothing: the link's param is still removed, but no pop-up opens. It waits for the
+  // role, so a member's link isn't used up before anyone knows they may add.
+  const canEdit = useCanEdit();
+  const roleKnown = !useMe().isPending;
   const [params, setParams] = useSearchParams();
   const requested = params.get("add");
   const handled = useRef(false);
@@ -37,12 +43,12 @@ function useAddParam() {
       handled.current = false;
       return;
     }
-    if (handled.current) return;
+    if (handled.current || !roleKnown) return;
     handled.current = true;
-    if (kinds.includes(requested as AddAccountKind))
+    if (canEdit && kinds.includes(requested as AddAccountKind))
       openAddAccount(requested as AddAccountKind);
     setParams(withoutAdd(params), { replace: true, preventScrollReset: true });
-  }, [requested, openAddAccount, params, setParams]);
+  }, [requested, openAddAccount, params, setParams, canEdit, roleKnown]);
 }
 
 function TypeGroup({
@@ -86,6 +92,8 @@ function TypeGroup({
  */
 export function SettingsAccountsPage() {
   const openAddAccount = useAddAccount();
+  // A guest sees the household's accounts but adds none (each row's menu hides itself too).
+  const canEdit = useCanEdit();
   useAddParam();
   const netWorth = useNetWorth();
   const groups = (netWorth.data?.groups ?? []).filter(
@@ -108,20 +116,22 @@ export function SettingsAccountsPage() {
           <PageTitle>{text.accounts.title}</PageTitle>
           <PageSubtitle>{text.accounts.subtitle}</PageSubtitle>
         </div>
-        <button
-          type="button"
-          onClick={() => openAddAccount(undefined, { chooseType: "all" })}
-          aria-label={connectionText.connect.button}
-          className={connectButtonClass}
-        >
-          <Plus className="size-4" aria-hidden />
-          <span className="min-[900px]:hidden" aria-hidden>
-            {connectionText.connect.phoneButton}
-          </span>
-          <span className="max-[899px]:hidden" aria-hidden>
-            {connectionText.connect.button}
-          </span>
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => openAddAccount(undefined, { chooseType: "all" })}
+            aria-label={connectionText.connect.button}
+            className={connectButtonClass}
+          >
+            <Plus className="size-4" aria-hidden />
+            <span className="min-[900px]:hidden" aria-hidden>
+              {connectionText.connect.phoneButton}
+            </span>
+            <span className="max-[899px]:hidden" aria-hidden>
+              {connectionText.connect.button}
+            </span>
+          </button>
+        )}
       </header>
       <div className="mt-6 flex flex-col gap-4">
         {netWorth.isPending && (

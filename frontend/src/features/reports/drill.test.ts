@@ -10,6 +10,7 @@ import type { ReportParams } from "@/features/reports/url-state";
 
 const params: ReportParams = {
   period: { kind: "period", unit: "year", at: null },
+  scope: "household",
   accountIds: ["a1"],
   categoryKeys: ["food"],
   merchantKeys: [],

@@ -1,6 +1,6 @@
 package com.rankedfinance.accounts;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -11,10 +11,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
+import com.rankedfinance.user.CurrentUser;
+import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -60,12 +63,15 @@ class AssetServiceTest {
     @Autowired MockMvc mvc;
 
     UUID ownerId;
+    UUID household;
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
-        jdbc.sql("update users set time_zone = 'America/Los_Angeles' where id = :id")
-                .param("id", ownerId)
+        ownerId = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, ownerId);
+        TestHousehold.enter(household);
+        jdbc.sql("update households set time_zone = 'America/Los_Angeles' where id = :id")
+                .param("id", household)
                 .update();
         valuer.calls = 0;
         valuer.failure = null;
@@ -85,7 +91,7 @@ class AssetServiceTest {
 
     private AccountResponse home(String address, String value, UUID loan) {
         return service.create(
-                ownerId, new CreateAssetRequest("property", "Home", address, value, loan));
+                user(), new CreateAssetRequest("property", "Home", address, value, loan));
     }
 
     private static void assertValidationFailed(Runnable action) {
@@ -98,7 +104,7 @@ class AssetServiceTest {
     private UUID debt(String balance) {
         return accountService
                 .createManual(
-                        ownerId,
+                        user(),
                         new CreateManualAccountRequest(
                                 "Mortgage",
                                 null,
@@ -160,7 +166,7 @@ class AssetServiceTest {
         AccountResponse r = home("1 Main St, Austin, TX 78701", null, null);
 
         AccountResponse after =
-                accountService.setBalance(ownerId, r.id(), new BalanceRequest("430000"));
+                accountService.setBalance(household, ownerId, r.id(), new BalanceRequest("430000"));
 
         assertThat(after.balance()).isEqualTo("430000.00");
         assertThat(after.valuationSource()).isEqualTo("manual");
@@ -173,7 +179,7 @@ class AssetServiceTest {
         AccountResponse r = home("1 Main St, Austin, TX 78701", "455000", null);
         assertThat(r.valuationSource()).isEqualTo("manual");
 
-        AccountResponse after = service.revalue(ownerId, r.id());
+        AccountResponse after = service.revalue(household, ownerId, r.id());
 
         assertThat(after.valuationSource()).isEqualTo("estimate");
         assertThat(after.balance()).isEqualTo("420000.00");
@@ -185,11 +191,11 @@ class AssetServiceTest {
         assertValidationFailed(
                 () ->
                         service.create(
-                                ownerId,
+                                user(),
                                 new CreateAssetRequest("other_asset", "Car", null, null, null)));
         AccountResponse car =
                 service.create(
-                        ownerId, new CreateAssetRequest("other_asset", "Car", null, "18000", null));
+                        user(), new CreateAssetRequest("other_asset", "Car", null, "18000", null));
         assertThat(car.balance()).isEqualTo("18000.00");
         assertThat(car.valuationSource()).isNull();
         assertThat(car.updateReminder()).isEqualTo("quarterly");
@@ -210,14 +216,15 @@ class AssetServiceTest {
                                 new BigDecimal("480000"),
                                 new BigDecimal("520000")));
 
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
 
-        assertThat(accounts.findById(ownerId, stale).orElseThrow().balance())
+        assertThat(accounts.findById(household, ownerId, stale).orElseThrow().balance())
                 .isEqualByComparingTo("500000");
-        assertThat(accounts.findById(ownerId, stale).orElseThrow().valuedOn()).isEqualTo(TODAY);
-        assertThat(accounts.findById(ownerId, fresh).orElseThrow().balance())
+        assertThat(accounts.findById(household, ownerId, stale).orElseThrow().valuedOn())
+                .isEqualTo(TODAY);
+        assertThat(accounts.findById(household, ownerId, fresh).orElseThrow().balance())
                 .isEqualByComparingTo("420000");
-        assertThat(accounts.findById(ownerId, manual).orElseThrow().balance())
+        assertThat(accounts.findById(household, ownerId, manual).orElseThrow().balance())
                 .isEqualByComparingTo("300000");
         assertThat(sourceOf(manual)).isEqualTo("manual");
     }
@@ -229,7 +236,9 @@ class AssetServiceTest {
         age(id, 31);
         valuer.calls = 0;
         valuer.duringCall =
-                () -> accountService.setBalance(ownerId, id, new BalanceRequest("455000"));
+                () ->
+                        accountService.setBalance(
+                                household, ownerId, id, new BalanceRequest("455000"));
         valuer.answer =
                 Optional.of(
                         new PropertyEstimate(
@@ -237,10 +246,10 @@ class AssetServiceTest {
                                 new BigDecimal("480000"),
                                 new BigDecimal("520000")));
 
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
 
         assertThat(valuer.calls).isEqualTo(1);
-        assertThat(accounts.findById(ownerId, id).orElseThrow().balance())
+        assertThat(accounts.findById(household, ownerId, id).orElseThrow().balance())
                 .isEqualByComparingTo("455000");
         assertThat(sourceOf(id)).isEqualTo("manual");
     }
@@ -251,9 +260,9 @@ class AssetServiceTest {
         age(stale, 40);
         valuer.answer = Optional.empty();
 
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
 
-        assertThat(accounts.findById(ownerId, stale).orElseThrow().balance())
+        assertThat(accounts.findById(household, ownerId, stale).orElseThrow().balance())
                 .isEqualByComparingTo("420000");
     }
 
@@ -264,8 +273,8 @@ class AssetServiceTest {
         valuer.answer = Optional.empty();
         valuer.calls = 0;
 
-        refresh.run();
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
+        TestHousehold.runWithNone(refresh::run);
 
         assertThat(valuer.calls).isEqualTo(1);
 
@@ -273,7 +282,7 @@ class AssetServiceTest {
                 .param("d", TODAY.minusDays(1))
                 .param("id", stale)
                 .update();
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
 
         assertThat(valuer.calls).isEqualTo(2);
     }
@@ -285,17 +294,22 @@ class AssetServiceTest {
         valuer.failure = new ApiException(ErrorCode.PROVIDER_UNAVAILABLE, "down");
         valuer.calls = 0;
 
-        refresh.run();
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
+        TestHousehold.runWithNone(refresh::run);
 
         assertThat(valuer.calls).isEqualTo(1);
-        assertThat(accounts.findById(ownerId, stale).orElseThrow().balance())
+        assertThat(accounts.findById(household, ownerId, stale).orElseThrow().balance())
                 .isEqualByComparingTo("420000");
     }
 
+    /** The owner as a controller sees them: admin of their household. */
+    private CurrentUser user() {
+        return new CurrentUser(ownerId, household, Role.ADMIN);
+    }
+
     private void makeCanadian() {
-        jdbc.sql("update users set home_currency = 'CAD' where id = :id")
-                .param("id", ownerId)
+        jdbc.sql("update households set home_currency = 'CAD' where id = :id")
+                .param("id", TestOwner.householdOf(jdbc, ownerId))
                 .update();
     }
 
@@ -306,11 +320,11 @@ class AssetServiceTest {
         makeCanadian();
         valuer.calls = 0;
 
-        mvc.perform(get("/api/v1/accounts/assets/options").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/accounts/assets/options").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(jsonPath("$.addressLookup").value(false));
         mvc.perform(
                         post("/api/v1/accounts/assets/estimate")
-                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"address\":\"1 Main St, Toronto, ON\"}"))
@@ -318,7 +332,7 @@ class AssetServiceTest {
                 .andExpect(jsonPath("$.error").value("provider_not_configured"));
         mvc.perform(
                         post("/api/v1/accounts/assets")
-                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
@@ -327,17 +341,17 @@ class AssetServiceTest {
                 .andExpect(jsonPath("$.error").value("provider_not_configured"));
         mvc.perform(
                         post("/api/v1/accounts/" + us + "/revalue")
-                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf()))
                 .andExpect(jsonPath("$.error").value("provider_not_configured"));
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
 
         assertThat(valuer.calls).isZero();
     }
 
     @Test
     void lookupIsOnForAUsInstall() throws Exception {
-        mvc.perform(get("/api/v1/accounts/assets/options").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/accounts/assets/options").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(jsonPath("$.addressLookup").value(true));
     }
 
@@ -353,7 +367,7 @@ class AssetServiceTest {
         UUID cash =
                 accountService
                         .createManual(
-                                ownerId,
+                                user(),
                                 new CreateManualAccountRequest(
                                         "Checking",
                                         null,
@@ -367,7 +381,7 @@ class AssetServiceTest {
                                         null))
                         .id();
         UUID closed = debt("1000");
-        accountService.close(ownerId, closed, TODAY);
+        accountService.close(household, ownerId, closed, TODAY);
 
         for (UUID bad : new UUID[] {cash, closed, UUID.randomUUID()}) {
             assertValidationFailed(() -> home("1 Main St, Austin, TX 78701", "400000", bad));
@@ -396,6 +410,7 @@ class AssetServiceTest {
 
         AccountResponse after =
                 accountService.update(
+                        household,
                         ownerId,
                         r.id(),
                         new UpdateAccountRequest(
@@ -406,6 +421,7 @@ class AssetServiceTest {
         assertValidationFailed(
                 () ->
                         accountService.update(
+                                household,
                                 ownerId,
                                 loan,
                                 new UpdateAccountRequest(
@@ -418,20 +434,20 @@ class AssetServiceTest {
         UUID loan = debt("250000");
         AccountResponse r = home("1 Main St, Austin, TX 78701", null, loan);
 
-        mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/net-worth").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.groups[4].accounts[0].id").value(r.id().toString()))
                 .andExpect(jsonPath("$.groups[4].accounts[0].equity").value("170000.00"));
-        mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/net-worth").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(jsonPath("$.groups[3].accounts[0].equity").doesNotExist());
     }
 
     @Test
     void assetsCountInNetWorthUnderProperty() throws Exception {
         home("1 Main St, Austin, TX 78701", null, null);
-        service.create(ownerId, new CreateAssetRequest("other_asset", "Car", null, "18000", null));
+        service.create(user(), new CreateAssetRequest("other_asset", "Car", null, "18000", null));
 
-        mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/net-worth").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(jsonPath("$.total").value("438000.00"))
                 .andExpect(jsonPath("$.groups[4].key").value("property"))
                 .andExpect(jsonPath("$.groups[4].total").value("438000.00"))
@@ -448,7 +464,7 @@ class AssetServiceTest {
     private UUID cardDebt() {
         return accountService
                 .createManual(
-                        ownerId,
+                        user(),
                         new CreateManualAccountRequest(
                                 "Odd loan",
                                 null,
@@ -478,6 +494,7 @@ class AssetServiceTest {
         AccountResponse r = home("1 Main St, Austin, TX 78701", "400000", null);
 
         accountService.update(
+                household,
                 ownerId,
                 r.id(),
                 new UpdateAccountRequest(

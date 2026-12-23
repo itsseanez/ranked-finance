@@ -5,6 +5,7 @@ import { RoadToLegend } from "@/features/home/RoadToLegend";
 import { text } from "@/features/home/text";
 import { useRanks } from "@/lib/ranks";
 
+/** Home: the household's net worth first, then its rank and the road to Legend. */
 export function HomePage() {
   const ranks = useRanks();
 

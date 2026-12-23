@@ -1,12 +1,13 @@
 package com.rankedfinance.categories;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.user.UserRepository;
@@ -38,8 +39,9 @@ class MerchantLogoControllerTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
-        owner = asOwner(ownerId, TestOwner.EMAIL);
+        ownerId = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, ownerId));
+        owner = asAdmin(ownerId, TestOwner.EMAIL);
     }
 
     @AfterEach
@@ -48,9 +50,10 @@ class MerchantLogoControllerTest {
     }
 
     private UUID logo(String key, byte[] image) {
-        logos.save(ownerId, key, image, "#112233", Instant.now());
-        return jdbc.sql("select id from merchant_logos where user_id = :u and merchant_key = :k")
-                .param("u", ownerId)
+        logos.save(TestOwner.householdOf(jdbc, ownerId), key, image, "#112233", Instant.now());
+        return jdbc.sql(
+                        "select id from merchant_logos where household_id = :u and merchant_key = :k")
+                .param("u", TestOwner.householdOf(jdbc, ownerId))
                 .param("k", key)
                 .query(UUID.class)
                 .single();
@@ -77,15 +80,18 @@ class MerchantLogoControllerTest {
                 .andExpect(status().isNotFound());
     }
 
-    // A second user can't be created (single-owner constraint), so this signs in as a user id
-    // that owns nothing and asks for the owner's logo.
+    // Someone in another household asks for this household's logo.
     @Test
-    void anotherUsersLogoIsNotFound() throws Exception {
+    void anotherHouseholdsLogoIsNotFound() throws Exception {
         UUID id = logo("shop", new byte[] {1, 2});
 
         mvc.perform(
                         get("/api/v1/merchant-logos/" + id)
-                                .with(asOwner(UUID.randomUUID(), "stranger@example.com")))
+                                .with(
+                                        asAdmin(
+                                                TestOwner.createPerson(
+                                                        jdbc, "stranger@example.com", "Stranger"),
+                                                "stranger@example.com")))
                 .andExpect(status().isNotFound());
     }
 

@@ -1,5 +1,6 @@
 package com.rankedfinance.categories;
 
+import com.rankedfinance.common.Visibility;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import java.math.BigDecimal;
@@ -13,7 +14,10 @@ import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Reads one account's transactions for its detail page. Every query is scoped to the user. */
+/**
+ * Reads one account's transactions for its detail page. Every query is scoped to the household, and
+ * the account must be one the viewer sees: someone else's private account is a 404.
+ */
 @Repository
 class AccountTransactionsRepository {
 
@@ -27,13 +31,18 @@ class AccountTransactionsRepository {
     }
 
     AccountTransactionPage page(
-            UUID userId, UUID accountId, String cursorText, String q, Integer limit) {
+            UUID householdId,
+            UUID viewerId,
+            UUID accountId,
+            String cursorText,
+            String q,
+            Integer limit) {
         PageCursor cursor = PageCursor.parse("cursor", cursorText);
         int size = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
-        requireAccount(userId, accountId);
+        requireAccount(householdId, viewerId, accountId);
 
         // One row more than asked for, to know whether another page follows.
-        List<TransactionRow> rows = rows(userId, accountId, cursor, q, size + 1);
+        List<TransactionRow> rows = rows(householdId, viewerId, accountId, cursor, q, size + 1);
         boolean more = rows.size() > size;
         List<TransactionRow> items = more ? List.copyOf(rows.subList(0, size)) : rows;
         String next = null;
@@ -41,32 +50,124 @@ class AccountTransactionsRepository {
             TransactionRow last = items.getLast();
             next = new PageCursor(last.date(), last.id()).encode();
         }
-        return new AccountTransactionPage(items, months(userId, accountId, items), next);
+        return new AccountTransactionPage(items, months(householdId, accountId, items), next);
     }
 
-    private void requireAccount(UUID userId, UUID accountId) {
-        boolean owned =
+    /**
+     * The page that contains one transaction, so the screen can show and highlight it. Pages are
+     * the same slices a walk from the newest row would give, so the cursor continues as usual. The
+     * row must be on this account, otherwise it is a 404. A split parent isn't listed (its lines
+     * are), so its id opens the page with its first line.
+     */
+    AccountTransactionPage around(
+            UUID householdId, UUID viewerId, UUID accountId, UUID requestedId, Integer limit) {
+        UUID transactionId = firstLineOrSelf(householdId, accountId, requestedId);
+        int size = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
+        requireAccount(householdId, viewerId, accountId);
+        // How many listed rows sort before (are newer than) the target; null when it isn't listed.
+        Integer newer =
                 jdbcClient
                         .sql(
-                                "select exists (select 1 from accounts where id = :id and user_id = :userId)")
+                                """
+                                select (select count(*) from transactions o
+                                        where o.household_id = :householdId
+                                          and o.account_id = :accountId
+                                          and not exists (select 1 from transactions c
+                                                          where c.parent_transaction_id = o.id)
+                                          and (o.date, o.id) > (t.date, t.id))::int
+                                from transactions t
+                                where t.id = :id and t.household_id = :householdId
+                                  and t.account_id = :accountId
+                                  and not exists (select 1 from transactions c
+                                                  where c.parent_transaction_id = t.id)
+                                """)
+                        .param("householdId", householdId)
+                        .param("accountId", accountId)
+                        .param("id", transactionId)
+                        .query(Integer.class)
+                        .optional()
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND, "Transaction not found."));
+        int start = newer / size * size;
+        if (start == 0) {
+            return page(householdId, viewerId, accountId, null, null, size);
+        }
+        // The page starts after the row just before it; its position gives the cursor.
+        PageCursor before =
+                jdbcClient
+                        .sql(
+                                """
+                                select t.date, t.id from transactions t
+                                where t.household_id = :householdId and t.account_id = :accountId
+                                  and not exists (select 1 from transactions c
+                                                  where c.parent_transaction_id = t.id)
+                                order by t.date desc, t.id desc offset :skip limit 1
+                                """)
+                        .param("householdId", householdId)
+                        .param("accountId", accountId)
+                        .param("skip", start - 1)
+                        .query(
+                                (rs, i) ->
+                                        new PageCursor(
+                                                rs.getObject("date", LocalDate.class),
+                                                rs.getObject("id", UUID.class)))
+                        .single();
+        return page(householdId, viewerId, accountId, before.encode(), null, size);
+    }
+
+    /** The newest line of a split purchase (the first the list shows), or the id itself. */
+    private UUID firstLineOrSelf(UUID householdId, UUID accountId, UUID id) {
+        return jdbcClient
+                .sql(
+                        """
+                        select c.id from transactions c
+                        where c.parent_transaction_id = :id and c.household_id = :householdId
+                          and c.account_id = :accountId
+                        order by c.date desc, c.id desc limit 1
+                        """)
+                .param("id", id)
+                .param("householdId", householdId)
+                .param("accountId", accountId)
+                .query(UUID.class)
+                .optional()
+                .orElse(id);
+    }
+
+    private void requireAccount(UUID householdId, UUID viewerId, UUID accountId) {
+        boolean visible =
+                jdbcClient
+                        .sql(
+                                "select exists (select 1 from accounts a where a.id = :id"
+                                        + " and a.household_id = :householdId and "
+                                        + Visibility.VISIBLE_TO_VIEWER
+                                        + ")")
                         .param("id", accountId)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
+                        .param("viewerId", viewerId)
                         .query(Boolean.class)
                         .single();
-        if (!owned) {
+        if (!visible) {
             throw new ApiException(ErrorCode.NOT_FOUND, "Account not found.");
         }
     }
 
     private List<TransactionRow> rows(
-            UUID userId, UUID accountId, PageCursor cursor, String q, int limit) {
+            UUID householdId,
+            UUID viewerId,
+            UUID accountId,
+            PageCursor cursor,
+            String q,
+            int limit) {
         boolean search = q != null && !q.isBlank();
         // A split parent is hidden; its lines are listed instead. Pending rows are listed.
         var spec =
                 jdbcClient
                         .sql(
                                 TransactionRows.SELECT
-                                        + " where t.user_id = :userId and t.account_id = :accountId"
+                                        + " where t.household_id = :householdId"
+                                        + " and t.account_id = :accountId"
                                         + " and not exists (select 1 from transactions c"
                                         + " where c.parent_transaction_id = t.id)"
                                         + (search
@@ -77,7 +178,8 @@ class AccountTransactionsRepository {
                                                 ? ""
                                                 : " and (t.date, t.id) < (:beforeDate, :beforeId)")
                                         + " order by t.date desc, t.id desc limit :limit")
-                        .param("userId", userId)
+                        .param("householdId", householdId)
+                        .param("viewerId", viewerId)
                         .param("accountId", accountId)
                         .param("limit", limit);
         if (search) {
@@ -100,7 +202,7 @@ class AccountTransactionsRepository {
      * Money in and out for each month on the page, over the whole month and ignoring the search.
      * Pending rows are left out, and so are split lines (their parent counts once).
      */
-    private List<MonthFlow> months(UUID userId, UUID accountId, List<TransactionRow> items) {
+    private List<MonthFlow> months(UUID householdId, UUID accountId, List<TransactionRow> items) {
         if (items.isEmpty()) {
             return List.of();
         }
@@ -119,13 +221,13 @@ class AccountTransactionsRepository {
                                coalesce(-sum(t.amount) filter (where t.amount < 0), 0) as money_out,
                                count(*) as n
                         from transactions t
-                        where t.user_id = :userId and t.account_id = :accountId
+                        where t.household_id = :householdId and t.account_id = :accountId
                           and t.date >= :from and t.date < :to
                           and not t.pending and t.parent_transaction_id is null
                         group by 1
                         order by 1 desc
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("accountId", accountId)
                 .param("from", Date.valueOf(from))
                 .param("to", Date.valueOf(to))

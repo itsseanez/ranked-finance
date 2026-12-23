@@ -9,7 +9,11 @@ import {
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
 import { accountsQueryKey, reportsQueryKey } from "@/lib/query-keys";
-import { toApiSearch, type ReportParams } from "@/features/reports/url-state";
+import {
+  toApiSearch,
+  type ReportParams,
+  type ReportScope,
+} from "@/features/reports/url-state";
 
 export type Report = components["schemas"]["ReportResponse"];
 export type RankLine = components["schemas"]["RankLineView"];
@@ -93,15 +97,19 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 /** Merchants matching what was typed (the most used ones when blank), for the merchant filter. */
-export function useMerchantOptions(q: string, enabled = true) {
+export function useMerchantOptions(
+  q: string,
+  scope: ReportScope,
+  enabled = true,
+) {
   const query = useDebounced(q.trim(), 250);
   return useQuery({
-    queryKey: [...reportsQueryKey, "merchants", query],
+    queryKey: [...reportsQueryKey, "merchants", scope, query],
     queryFn: () =>
       apiFetch<MerchantOption[]>(
         withQuery(
           `${BASE}/merchants`,
-          new URLSearchParams(query ? { q: query } : {}),
+          new URLSearchParams(query ? { scope, q: query } : { scope }),
         ),
       ),
     enabled,
@@ -109,6 +117,18 @@ export function useMerchantOptions(q: string, enabled = true) {
     staleTime: 60_000,
   });
 }
+
+/**
+ * The accounts a scope's filter offers. Household counts shared accounts only, so a private account
+ * would filter to nothing there; Just me counts the accounts the viewer owns (private or shared).
+ */
+export const accountsInScope = (
+  accounts: ReportAccount[],
+  scope: ReportScope,
+): ReportAccount[] =>
+  accounts.filter((a) =>
+    scope === "me" ? a.ownedByYou === true : a.visibility !== "private",
+  );
 
 /**
  * The account list, for the account filter. Same request and key as the Accounts page, so the two
@@ -166,10 +186,11 @@ const savedQueryKey = [...reportsQueryKey, "saved"] as const;
 const savedDetailKey = (id: string) => [...savedQueryKey, "detail", id];
 
 /** Your saved reports, by name. */
-export function useSavedReports() {
+export function useSavedReports(enabled = true) {
   return useQuery({
     queryKey: savedQueryKey,
     queryFn: () => apiFetch<SavedSummary[]>(`${BASE}/saved`),
+    enabled,
   });
 }
 

@@ -29,7 +29,18 @@ export const text = {
     unhide: "Unhide",
     markClosed: "Mark closed",
     reopen: "Reopen",
+    makePrivate: "Make private",
+    share: "Share with household",
+    move: "Move to another household…",
     delete: "Delete",
+  },
+  move: {
+    title: (name: string) => `Move ${name} to another household`,
+    body: "Its transactions and balance history move with it. It stops counting here and starts counting there. Past ranks in both households stay as they were.",
+    household: "Household",
+    confirm: "Move account",
+    /** The hint row's Enter key: "Enter to move". */
+    enterHint: "to move",
   },
   kinds: kindLabels,
   debtTypes: debtTypeLabels,
@@ -82,6 +93,11 @@ export const text = {
     rothHint:
       "Roth money is already taxed, so it counts in full toward your rank; other retirement money counts at 85% for the tax due when you take it out.",
   },
+  /** The add forms' switch: a new account is shared with the household unless this is on. */
+  keepPrivate: {
+    label: "Keep this account private",
+    hint: "Only you see it. It counts in your Just me view, not toward the household's net worth or rank.",
+  },
   add: {
     title: "Add an account by hand",
     submit: "Add account",
@@ -106,6 +122,11 @@ export const text = {
       closed: "Closed",
     },
     emergencyFund: "Emergency fund",
+    private: "Private",
+    addedBy: (name: string) => `Added by ${name}`,
+    addedByFormerMember: "Added by a former member",
+    notInHouseholdTotals:
+      "Not in household totals. Only you can see this account.",
     updated: (relative: string) => `Updated ${relative}`,
     balance: "Balance",
     countedIn: (group: string, total: string) =>
@@ -126,6 +147,7 @@ export const text = {
   transactions: {
     loading: "Loading transactions…",
     loadingMore: "Loading more…",
+    showLatest: "Show latest transactions",
     empty: "No transactions yet.",
     noMatches: (q: string) => `No transactions match “${q}”.`,
     monthFlow: { in: "In", out: "Out", separator: " · " },
@@ -192,6 +214,9 @@ export const text = {
       duplicate:
         "Not in net worth until you answer whether it's the same as another account",
     },
+    /** On your own private account: only you see it, and it counts toward nothing shared. */
+    private: "Private",
+    notInHouseholdTotals: "Not in household totals",
   },
   asset: {
     title: "Add an asset",
@@ -217,7 +242,10 @@ export const text = {
     value: "Value",
     valueRequired: "Enter a value, like 18000.",
     footer:
-      "Counts toward your net worth, and toward your rank if it's a rental or second home. You can override the estimate any time. Cars and other assets are entered by hand.",
+      "Counts toward the household's net worth, and toward its rank if it's a rental or second home. You can override the estimate any time. Cars and other assets are entered by hand.",
+    /** The footer with "Keep this account private" on. */
+    footerPrivate:
+      "Kept private: only you see it, and it counts toward nothing in the household. You can override the estimate any time. Cars and other assets are entered by hand.",
     enterHint: "to add",
     addHome: "Add home",
     addOther: "Add asset",

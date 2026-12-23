@@ -4,7 +4,7 @@ import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NetWorthCounting;
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.plan.PlanWaterfall.WaterfallInputs;
@@ -27,8 +27,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The plan: reads today's route with its dates, and validates and applies the user's plan choices.
- * Every write takes the user's write lock.
+ * The household's plan (one per household): reads today's route with its dates, and validates and
+ * applies the plan choices of anyone in it. It reads the shared accounts only, like the rank. Every
+ * write takes the household's write lock.
  */
 @Service
 public class PlanService {
@@ -40,30 +41,31 @@ public class PlanService {
     private final PlanRepository repository;
     private final AccountRepository accounts;
     private final RankDefinitions rankDefinitions;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
     private final RankService rankService;
 
     public PlanService(
             PlanRepository repository,
             AccountRepository accounts,
             RankDefinitions rankDefinitions,
-            UserWriteLock userWriteLock,
+            HouseholdWriteLock writeLock,
             RankService rankService) {
         this.repository = repository;
         this.accounts = accounts;
         this.rankDefinitions = rankDefinitions;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
         this.rankService = rankService;
     }
 
+    /** {@code viewerId} is who is asking: the goal's account must be one they see. */
     @Transactional
-    public UUID createGoal(UUID userId, GoalRequest request) {
-        userWriteLock.lock(userId);
+    public UUID createGoal(UUID householdId, UUID viewerId, GoalRequest request) {
+        writeLock.lock(householdId);
         String name = parseName(request.name());
         BigDecimal amount = parseAmount(request.targetAmount());
-        checkGoalAccount(userId, request.accountId());
+        checkGoalAccount(householdId, viewerId, request.accountId());
         return repository.insertGoal(
-                userId,
+                householdId,
                 name,
                 amount,
                 request.targetDate(),
@@ -72,9 +74,9 @@ public class PlanService {
     }
 
     @Transactional
-    public void updateGoal(UUID userId, UUID id, GoalUpdateRequest request) {
-        userWriteLock.lock(userId);
-        PlanGoal goal = find(userId, id);
+    public void updateGoal(UUID householdId, UUID viewerId, UUID id, GoalUpdateRequest request) {
+        writeLock.lock(householdId);
+        PlanGoal goal = find(householdId, id);
         String name = request.name() == null ? goal.name() : parseName(request.name());
         BigDecimal amount =
                 request.targetAmount() == null
@@ -90,50 +92,52 @@ public class PlanService {
         } else if (request.accountId() != null && !request.accountId().equals(goal.accountId())) {
             // The account the goal already has was allowed when it was linked; it may have closed
             // or become the emergency fund since, and that mustn't block a rename.
-            checkGoalAccount(userId, request.accountId());
+            checkGoalAccount(householdId, viewerId, request.accountId());
             accountId = request.accountId();
         }
         Rank afterRank = request.afterRank() == null ? null : parseRank(request.afterRank());
-        repository.updateGoal(userId, id, name, amount, date, accountId);
+        repository.updateGoal(householdId, id, name, amount, date, accountId);
         if (afterRank != null && afterRank != goal.afterRank()) {
-            repository.moveGoal(userId, id, afterRank, Integer.MAX_VALUE);
+            repository.moveGoal(householdId, id, afterRank, Integer.MAX_VALUE);
         }
     }
 
     @Transactional
-    public void deleteGoal(UUID userId, UUID id) {
-        userWriteLock.lock(userId);
-        if (!repository.deleteGoal(userId, id)) {
+    public void deleteGoal(UUID householdId, UUID id) {
+        writeLock.lock(householdId);
+        if (!repository.deleteGoal(householdId, id)) {
             throw notFound();
         }
     }
 
     @Transactional
-    public void moveGoal(UUID userId, UUID id, GoalMoveRequest request) {
-        userWriteLock.lock(userId);
+    public void moveGoal(UUID householdId, UUID id, GoalMoveRequest request) {
+        writeLock.lock(householdId);
         Rank afterRank = parseRank(request.afterRank());
-        if (!repository.moveGoal(userId, id, afterRank, request.index())) {
+        if (!repository.moveGoal(householdId, id, afterRank, request.index())) {
             throw notFound();
         }
     }
 
     @Transactional
-    public void setPayoffOrder(UUID userId, PayoffOrderRequest request) {
-        userWriteLock.lock(userId);
+    public void setPayoffOrder(UUID householdId, PayoffOrderRequest request) {
+        writeLock.lock(householdId);
         PayoffOrder order;
         try {
             order = PayoffOrder.of(request.payoffOrder());
         } catch (RuntimeException e) {
             throw ApiException.invalidField("payoffOrder", "Unknown payoff order.");
         }
-        repository.setPayoffOrder(userId, order);
+        repository.setPayoffOrder(householdId, order);
     }
 
+    /** {@code viewerId} is who is asking: the loan must be one they see. */
     @Transactional
-    public void setRoute(UUID userId, UUID accountId, LoanRouteRequest request) {
-        userWriteLock.lock(userId);
+    public void setRoute(
+            UUID householdId, UUID viewerId, UUID accountId, LoanRouteRequest request) {
+        writeLock.lock(householdId);
         if (request.route() == null) {
-            repository.clearRoute(userId, accountId);
+            repository.clearRoute(householdId, accountId);
             return;
         }
         LoanRoute route;
@@ -143,7 +147,13 @@ public class PlanService {
             throw ApiException.invalidField("route", "Unknown route.");
         }
         BigDecimal coverBelowApr = rankDefinitions.rules().coverBelowApr();
-        Account loan = accounts.findById(userId, accountId).orElseThrow(PlanService::notFound);
+        Account loan =
+                accounts.findById(householdId, viewerId, accountId)
+                        .orElseThrow(PlanService::notFound);
+        if (loan.isPrivate()) {
+            // A private loan counts toward no household rank, so the plan has no step for it.
+            throw ApiException.invalidField("route", "A private loan isn't part of the plan.");
+        }
         if (loan.closedOn() != null
                 || loan.kind() != AccountKind.DEBT
                 || loan.apr() == null
@@ -154,13 +164,16 @@ public class PlanService {
                             + coverBelowApr.stripTrailingZeros().toPlainString()
                             + "% can be covered.");
         }
-        repository.setRoute(userId, accountId, route);
+        repository.setRoute(householdId, accountId, route);
     }
 
-    /** The Plan page: today's route, dated by the waterfall. Reads only; never changes a rank. */
-    public PlanResponse plan(UUID userId) {
-        RankToday rankToday = rankService.today(userId);
-        Computed plan = compute(userId, rankToday, freeMoney(rankToday));
+    /**
+     * The household's Plan page: today's route, dated by the waterfall. Reads only; never changes a
+     * rank.
+     */
+    public PlanResponse plan(UUID householdId) {
+        RankToday rankToday = rankService.today(householdId);
+        Computed plan = compute(householdId, rankToday, freeMoney(rankToday));
         RankToday today = plan.today();
         return PlanViews.response(
                 new PlanViews.Inputs(
@@ -177,12 +190,12 @@ public class PlanService {
      * Each rank's date from the plan, for the Ranks page; empty when free money is unknown, so the
      * pace is used instead. Reuses {@code today}, so the ranks are evaluated once per page.
      */
-    public Optional<Map<Rank, Projection>> dates(UUID userId, RankToday today) {
+    public Optional<Map<Rank, Projection>> dates(UUID householdId, RankToday today) {
         Optional<FreeMoney> free = freeMoney(today);
         if (free.isEmpty()) {
             return Optional.empty(); // no need to read the goals and choices
         }
-        return Optional.of(compute(userId, today, free).dates().ranks());
+        return Optional.of(compute(householdId, today, free).dates().ranks());
     }
 
     /** The plan for {@code today}, laid out and dated. */
@@ -204,11 +217,12 @@ public class PlanService {
                 today.rules().minMonths());
     }
 
-    private Computed compute(UUID userId, RankToday today, Optional<FreeMoney> free) {
-        List<PlanGoal> goals = repository.goals(userId);
-        PayoffOrder order = repository.payoffOrder(userId);
+    private Computed compute(UUID householdId, RankToday today, Optional<FreeMoney> free) {
+        List<PlanGoal> goals = repository.goals(householdId);
+        PayoffOrder order = repository.payoffOrder(householdId);
         Map<UUID, Account> byId = new HashMap<>();
-        for (Account account : accounts.findAll(userId)) {
+        // Shared accounts only: the plan never names or counts a private account.
+        for (Account account : accounts.findShared(householdId)) {
             byId.put(account.id(), account);
         }
         PlanLayout layout =
@@ -217,7 +231,7 @@ public class PlanService {
                         goals,
                         goalBalances(goals, byId, today),
                         order,
-                        repository.routes(userId));
+                        repository.routes(householdId));
 
         RankRules rules = today.rules();
         RankToday.Flows flows = today.flows();
@@ -259,8 +273,8 @@ public class PlanService {
         return balances;
     }
 
-    private PlanGoal find(UUID userId, UUID id) {
-        return repository.goal(userId, id).orElseThrow(PlanService::notFound);
+    private PlanGoal find(UUID householdId, UUID id) {
+        return repository.goal(householdId, id).orElseThrow(PlanService::notFound);
     }
 
     private static ApiException notFound() {
@@ -310,13 +324,18 @@ public class PlanService {
         }
     }
 
-    private void checkGoalAccount(UUID userId, UUID accountId) {
+    private void checkGoalAccount(UUID householdId, UUID viewerId, UUID accountId) {
         if (accountId == null) {
             return;
         }
-        Account account = accounts.findById(userId, accountId).orElse(null);
+        Account account = accounts.findById(householdId, viewerId, accountId).orElse(null);
         if (account == null || account.closedOn() != null) {
             throw ApiException.invalidField("accountId", "Choose one of your open accounts.");
+        }
+        if (account.isPrivate()) {
+            // The plan is the household's, and a private account counts toward none of it.
+            throw ApiException.invalidField(
+                    "accountId", "A goal can't use a private account. Share it first.");
         }
         if (account.kind() == AccountKind.DEBT || account.emergencyFund()) {
             throw ApiException.invalidField(

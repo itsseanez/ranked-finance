@@ -14,6 +14,4 @@ public record User(
         String sex,
         String maritalStatus,
         String livingSituation,
-        String country,
-        String timeZone,
-        String homeCurrency) {}
+        String country) {}

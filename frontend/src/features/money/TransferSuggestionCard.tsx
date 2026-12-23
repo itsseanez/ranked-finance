@@ -8,6 +8,7 @@ import {
 } from "@/features/money/api";
 import { formatAmount, formatDate } from "@/features/money/format";
 import { text } from "@/features/money/text";
+import { useCanEdit } from "@/lib/can-edit";
 import { messageFor } from "@/lib/errors";
 
 const dayNumber = (isoDate: string | undefined) =>
@@ -28,6 +29,8 @@ export function TransferSuggestionCard({ group }: { group: TransferGroup }) {
     : (candidates[0]?.suggestionId ?? "");
   const confirm = useConfirmTransfer();
   const dismiss = useDismissTransfers();
+  // A guest sees the suggestion but doesn't answer it.
+  const canEdit = useCanEdit();
   const busy = confirm.isPending || dismiss.isPending;
   const error = confirm.error ?? dismiss.error;
   const single = candidates.length === 1;
@@ -88,30 +91,32 @@ export function TransferSuggestionCard({ group }: { group: TransferGroup }) {
           ))}
         </fieldset>
       )}
-      <div className="flex flex-wrap gap-3">
-        <button
-          type="button"
-          className={primaryButton}
-          disabled={busy || !(single ? candidates[0].suggestionId : picked)}
-          onClick={() =>
-            confirm.mutate(
-              (single ? candidates[0].suggestionId : picked) as string,
-            )
-          }
-        >
-          {confirm.isPending
-            ? text.transfers.confirming
-            : text.transfers.confirm}
-        </button>
-        <button
-          type="button"
-          className={secondaryButton}
-          disabled={busy}
-          onClick={() => dismiss.mutate(ids)}
-        >
-          {single ? text.transfers.notATransfer : text.transfers.noneOfThese}
-        </button>
-      </div>
+      {canEdit && (
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            className={primaryButton}
+            disabled={busy || !(single ? candidates[0].suggestionId : picked)}
+            onClick={() =>
+              confirm.mutate(
+                (single ? candidates[0].suggestionId : picked) as string,
+              )
+            }
+          >
+            {confirm.isPending
+              ? text.transfers.confirming
+              : text.transfers.confirm}
+          </button>
+          <button
+            type="button"
+            className={secondaryButton}
+            disabled={busy}
+            onClick={() => dismiss.mutate(ids)}
+          >
+            {single ? text.transfers.notATransfer : text.transfers.noneOfThese}
+          </button>
+        </div>
+      )}
       <FormError message={error ? messageFor(error) : null} />
     </li>
   );

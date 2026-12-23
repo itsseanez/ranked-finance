@@ -21,75 +21,94 @@ import org.springframework.web.bind.annotation.RestController;
 class AccountController {
 
     private final AccountService service;
+    private final AccountMove move;
 
-    AccountController(AccountService service) {
+    AccountController(AccountService service, AccountMove move) {
         this.service = service;
+        this.move = move;
     }
 
     @GetMapping
     List<AccountResponse> list(CurrentUser user) {
-        return service.list(user.id());
+        return service.list(user.householdId(), user.id());
     }
 
     @GetMapping("/{id}")
     AccountResponse get(CurrentUser user, @PathVariable UUID id) {
-        return service.get(user.id(), id);
+        return service.get(user.householdId(), user.id(), id);
     }
 
     @GetMapping("/health")
     AccountHealthResponse health(CurrentUser user) {
-        return service.health(user.id());
+        return service.health(user.householdId(), user.id());
     }
 
     @PostMapping("/matches")
     List<AccountMatch> matches(CurrentUser user, @Valid @RequestBody CreateManualAccountRequest r) {
-        return service.matches(user.id(), r);
+        return service.matches(user.householdId(), user.id(), r);
     }
 
     @PostMapping("/manual")
     @ResponseStatus(HttpStatus.CREATED)
     AccountResponse createManual(
             CurrentUser user, @Valid @RequestBody CreateManualAccountRequest r) {
-        return service.createManual(user.id(), r);
+        return service.createManual(user, r);
     }
 
     @PutMapping("/residence")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void setResidence(CurrentUser user, @RequestBody ResidenceRequest r) {
-        service.setResidence(user.id(), r);
+        service.setResidence(user.householdId(), user.id(), r);
     }
 
     @PutMapping("/{id}/balance")
     AccountResponse setBalance(
             CurrentUser user, @PathVariable UUID id, @Valid @RequestBody BalanceRequest r) {
-        return service.setBalance(user.id(), id, r);
+        return service.setBalance(user.householdId(), user.id(), id, r);
     }
 
     @PatchMapping("/{id}")
     AccountResponse update(
             CurrentUser user, @PathVariable UUID id, @RequestBody UpdateAccountRequest r) {
-        return service.update(user.id(), id, r);
+        return service.update(user.householdId(), user.id(), id, r);
     }
 
     @PostMapping("/{id}/same-as")
     AccountResponse sameAs(CurrentUser user, @PathVariable UUID id, @RequestBody SameAsRequest r) {
-        return service.sameAs(user.id(), id, r);
+        return service.sameAs(user.householdId(), user.id(), id, r);
+    }
+
+    /** Owner only; anyone else gets 404. */
+    @PatchMapping("/{id}/visibility")
+    AccountResponse setVisibility(
+            CurrentUser user, @PathVariable UUID id, @Valid @RequestBody VisibilityRequest r) {
+        return service.setVisibility(user.householdId(), user.id(), id, r);
+    }
+
+    /**
+     * Owner only, into another household they belong to as a member or admin. Answers with the
+     * account as it now is in that household.
+     */
+    @PostMapping("/{id}/move")
+    AccountResponse move(
+            CurrentUser user, @PathVariable UUID id, @Valid @RequestBody MoveRequest r) {
+        return move.move(user.householdId(), user.id(), id, r.householdId());
     }
 
     @PostMapping("/{id}/close")
     AccountResponse close(
             CurrentUser user, @PathVariable UUID id, @Valid @RequestBody CloseAccountRequest r) {
-        return service.close(user.id(), id, r.closedOn());
+        return service.close(user.householdId(), user.id(), id, r.closedOn());
     }
 
     @PostMapping("/{id}/reopen")
     AccountResponse reopen(CurrentUser user, @PathVariable UUID id) {
-        return service.reopen(user.id(), id);
+        return service.reopen(user.householdId(), user.id(), id);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(CurrentUser user, @PathVariable UUID id) {
-        service.delete(user.id(), id);
+        service.delete(user.householdId(), user.id(), id);
     }
 }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -11,7 +12,6 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.AccountService;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
-import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -39,7 +39,6 @@ class AccountDeletedListenerTest {
     @Autowired AccountRepository accounts;
     @Autowired CategoryRepository categories;
     @Autowired MonthlyTotalsRepository totals;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -48,7 +47,8 @@ class AccountDeletedListenerTest {
 
     @BeforeEach
     void setUp() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
         checking = account("Checking");
         savings = account("Savings");
     }
@@ -60,6 +60,7 @@ class AccountDeletedListenerTest {
 
     private UUID account(String name) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         name,
@@ -76,12 +77,11 @@ class AccountDeletedListenerTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', false, 'x', :c)
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', false, 'x', :c)
                         """)
                 .param("id", id)
-                .param("u", owner)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -95,9 +95,9 @@ class AccountDeletedListenerTest {
         return jdbc.sql(
                         """
                         select category_id, amount from monthly_totals
-                        where user_id = :u and month = :m order by category_id
+                        where household_id = :h and month = :m order by category_id
                         """)
-                .param("u", owner)
+                .param("h", TestOwner.householdOf(jdbc, owner))
                 .param("m", month.atDay(1))
                 .query()
                 .listOfRows();
@@ -109,15 +109,16 @@ class AccountDeletedListenerTest {
         add(checking, LocalDate.of(2026, 11, 3), "-25.00", "food.groceries");
         add(savings, LocalDate.of(2026, 11, 4), "-10.00", "food.groceries");
         add(savings, LocalDate.of(2026, 11, 5), "300.00", "income.paycheck");
-        totals.recompute(owner, Set.of(OCT, NOV));
+        totals.recompute(TestOwner.householdOf(jdbc, owner), Set.of(OCT, NOV));
 
-        service.delete(owner, checking);
+        service.delete(TestOwner.householdOf(jdbc, owner), owner, checking);
 
         List<Map<String, Object>> oct = stored(OCT);
         List<Map<String, Object>> nov = stored(NOV);
         assertThat(oct).isEmpty();
-        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("10.00");
-        totals.recompute(owner, Set.of(OCT, NOV));
+        assertThat(totals.summary(TestOwner.householdOf(jdbc, owner), NOV).spending())
+                .isEqualByComparingTo("10.00");
+        totals.recompute(TestOwner.householdOf(jdbc, owner), Set.of(OCT, NOV));
         assertThat(stored(OCT)).isEqualTo(oct);
         assertThat(stored(NOV)).isEqualTo(nov);
     }
@@ -137,11 +138,11 @@ class AccountDeletedListenerTest {
                 .param("out", out)
                 .param("in", in)
                 .update();
-        totals.recompute(owner, Set.of(OCT, NOV));
+        totals.recompute(TestOwner.householdOf(jdbc, owner), Set.of(OCT, NOV));
         List<Map<String, Object>> novBefore = stored(NOV);
-        var before = totals.summary(owner, NOV);
+        var before = totals.summary(TestOwner.householdOf(jdbc, owner), NOV);
 
-        service.delete(owner, checking);
+        service.delete(TestOwner.householdOf(jdbc, owner), owner, checking);
 
         Map<String, Object> row =
                 jdbc.sql(
@@ -155,7 +156,7 @@ class AccountDeletedListenerTest {
         assertThat(row.get("kind")).isEqualTo("transfer");
         assertThat(row.get("transfer_pair_id")).isNull();
         assertThat(stored(NOV)).isEqualTo(novBefore);
-        var after = totals.summary(owner, NOV);
+        var after = totals.summary(TestOwner.householdOf(jdbc, owner), NOV);
         assertThat(after.spending()).isEqualByComparingTo(before.spending());
         assertThat(after.income()).isEqualByComparingTo(before.income());
         assertThat(stored(OCT)).isEmpty();

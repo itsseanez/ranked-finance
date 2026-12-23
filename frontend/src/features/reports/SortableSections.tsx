@@ -96,9 +96,12 @@ export function SortableSections({
   titleOf,
   onMove,
   onHide,
+  editable = true,
   children,
 }: {
   keys: SectionKey[];
+  /** False for a guest: the sections show in order with no drag handle or Move/Hide menu. */
+  editable?: boolean;
   titleOf: (key: SectionKey) => string;
   /** Move `key` to the place of the shown section at `toIndex`. */
   onMove: (key: SectionKey, toIndex: number) => void;
@@ -132,6 +135,14 @@ export function SortableSections({
     if (over && over.id !== active.id)
       onMove(active.id as SectionKey, keys.indexOf(over.id as SectionKey));
   };
+  if (!editable)
+    return (
+      <div className="flex flex-col gap-6">
+        {keys.map((key) => (
+          <div key={key}>{children(key, {})}</div>
+        ))}
+      </div>
+    );
   return (
     <DndContext
       sensors={sensors}

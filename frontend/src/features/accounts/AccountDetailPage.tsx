@@ -1,7 +1,14 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
-import { ChevronLeft, Search } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { ChevronLeft, Lock, Search } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
+import { Avatar } from "@/components/Avatar";
 import { FormError } from "@/components/Field";
 import { badge, card, inputClass, secondaryButton } from "@/components/styles";
 import { useAccount, useRevalue, type Account } from "@/features/accounts/api";
@@ -9,12 +16,14 @@ import { AccountActions } from "@/features/accounts/AccountActions";
 import { text } from "@/features/accounts/text";
 import { TransactionList } from "@/features/accounts/TransactionList";
 import type { components } from "@/lib/api-schema";
+import { useCanEdit } from "@/lib/can-edit";
 import { rankName, stepTitle } from "@/lib/plan-text";
 import { useNetWorth } from "@/lib/net-worth";
 import { usePlan, type PlanStep } from "@/lib/plan";
 import { useRanks } from "@/lib/ranks";
 import { messageFor } from "@/lib/errors";
 import { formatDate, formatMoney } from "@/lib/money";
+import { personPhotoUrl } from "@/lib/person-photo";
 import { relativeDay } from "@/lib/relative-date";
 import { PageTitle } from "@/components/PageTitle";
 
@@ -60,6 +69,7 @@ function BalanceCard({
   netWorth: NetWorth | undefined;
 }) {
   const revalue = useRevalue();
+  const canEdit = useCanEdit();
   const t = text.detail;
   const currency = account.currency ?? "USD";
   const isDebt = account.kind === "debt";
@@ -67,6 +77,7 @@ function BalanceCard({
   const group = account.group ?? "";
   const isProperty = account.kind === "property";
   const canRevalue =
+    canEdit &&
     isProperty &&
     account.valuationSource === "manual" &&
     account.address != null &&
@@ -85,7 +96,11 @@ function BalanceCard({
           ? formatMoney(account.balance, currency, { debt: isDebt })
           : ""}
       </p>
-      {account.notCountedReason === "duplicate" ? (
+      {account.notCountedReason === "private" ? (
+        <p className="mt-2 text-sm font-medium text-warn">
+          {t.notInHouseholdTotals}
+        </p>
+      ) : account.notCountedReason === "duplicate" ? (
         <p className="mt-2 text-sm font-medium text-warn">
           {t.notInNetWorth.duplicate} {t.notInNetWorth.answer}
         </p>
@@ -190,14 +205,72 @@ function FundsLines({ accountId }: { accountId: string }) {
   );
 }
 
-/** The search box's text, passed on once typing has paused for 300 ms. */
+/**
+ * The search box's text, passed on once typing has paused for 300 ms. The setter puts a value
+ * through at once (emptying the search when a purchase opens, so the later timer has nothing to
+ * change).
+ */
 function useDebounced(value: string) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(value), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [value]);
-  return debounced;
+  return [debounced, setDebounced] as const;
+}
+
+/**
+ * `?tx=<id>` (the command bar's purchase result): the list opens at that row, which is marked for
+ * two seconds. The id leaves the address at once (`replace`), so a reload or Back doesn't repeat it.
+ * The route keeps this page when only the account changes, so a new account drops the opened
+ * purchase; a new account or a newly opened purchase also calls `resetSearch`, since `around` only
+ * applies to the unsearched list.
+ */
+function useOpenedPurchase(accountId: string, resetSearch: () => void) {
+  const [params, setParams] = useSearchParams();
+  const tx = params.get("tx");
+  const [opened, setOpened] = useState<string | null>(null);
+  const [highlightId, setHighlightId] = useState<string | undefined>();
+  const [handled, setHandled] = useState<string | null>(null);
+  const [account, setAccount] = useState(accountId);
+  // Both taken in during render, not in an effect, so the first request already has the right
+  // `around` (or none). The account first: a purchase opened on the new account still opens.
+  if (accountId !== account) {
+    setAccount(accountId);
+    setOpened(null);
+    setHighlightId(undefined);
+    resetSearch();
+  }
+  if (tx !== handled && (tx || handled)) {
+    setHandled(tx);
+    if (tx) {
+      setOpened(tx);
+      setHighlightId(tx);
+      resetSearch();
+    }
+  }
+  useEffect(() => {
+    if (!tx) return;
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("tx");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [tx, setParams]);
+  const clear = useCallback(() => {
+    setOpened(null);
+    setHighlightId(undefined);
+  }, []);
+  const endHighlight = useCallback(() => setHighlightId(undefined), []);
+  return {
+    opened: opened ?? undefined,
+    highlightId,
+    clear,
+    endHighlight,
+  };
 }
 
 export function AccountDetailPage() {
@@ -205,9 +278,26 @@ export function AccountDetailPage() {
   const account = useAccount(id);
   const netWorth = useNetWorth();
   const [search, setSearch] = useState("");
-  const q = useDebounced(search.trim());
+  const [q, setQ] = useDebounced(search.trim());
+  // A search that has taken effect (or been cleared) leaves the opened purchase behind, so
+  // clearing it later shows the newest transactions, not the old page.
+  const [appliedQ, setAppliedQ] = useState(q);
+  const { opened, highlightId, clear, endHighlight } = useOpenedPurchase(
+    id,
+    () => {
+      setSearch("");
+      setQ("");
+      setAppliedQ("");
+    },
+  );
+  const searchRef = useRef<HTMLInputElement>(null);
+  if (q !== appliedQ) {
+    setAppliedQ(q);
+    clear();
+  }
   const t = text.detail;
   const navigate = useNavigate();
+  const canEdit = useCanEdit();
   // "default" is the key of the first page this tab opened in the app: nothing to go back to, so
   // the link's own target (Home) is used instead.
   const canGoBack = useLocation().key !== "default";
@@ -266,6 +356,12 @@ export function AccountDetailPage() {
               <span className={`${badge} ${statusStyle[accountStatus]}`}>
                 {t.status[accountStatus]}
               </span>
+              {data.visibility === "private" && (
+                <span className={`${badge} border-line bg-card text-ink/70`}>
+                  <Lock className="size-3" aria-hidden />
+                  {t.private}
+                </span>
+              )}
               {data.kind === "cash" && data.emergencyFund && (
                 <span className={`${badge} border-line bg-card text-ink/70`}>
                   {t.emergencyFund}
@@ -276,13 +372,32 @@ export function AccountDetailPage() {
                   {t.updated(relativeDay(data.balanceAsOf))}
                 </span>
               )}
+              {data.visibility !== "private" && data.addedBy && (
+                <span className="flex items-center gap-1.5 text-sm text-ink/70">
+                  {data.addedBy.formerMember || !data.addedBy.displayName ? (
+                    t.addedByFormerMember
+                  ) : (
+                    <>
+                      <Avatar
+                        name={data.addedBy.displayName}
+                        photoUrl={personPhotoUrl(data.addedBy)}
+                        size="sm"
+                      />
+                      {t.addedBy(data.addedBy.displayName)}
+                    </>
+                  )}
+                </span>
+              )}
             </div>
           </div>
         </div>
-        <AccountActions
-          account={data}
-          onDeleted={() => navigate("/settings/accounts", { replace: true })}
-        />
+        {/* Everything in it changes the account, so a guest gets none of it. */}
+        {canEdit && (
+          <AccountActions
+            account={data}
+            onDeleted={() => navigate("/settings/accounts", { replace: true })}
+          />
+        )}
       </header>
 
       <div className="grid gap-6 @min-[61rem]:grid-cols-[minmax(0,1fr)_436px] @min-[61rem]:items-start">
@@ -294,17 +409,28 @@ export function AccountDetailPage() {
               aria-hidden
             />
             <input
+              ref={searchRef}
               type="search"
               className={`${inputClass} pl-9`}
               placeholder={t.search}
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value);
+              }}
             />
           </label>
           <TransactionList
-            key={q}
+            key={`${q}|${opened ?? ""}`}
             accountId={id}
             q={q}
+            around={q ? undefined : opened}
+            highlightId={highlightId}
+            onHighlightEnd={endHighlight}
+            onShowLatest={() => {
+              clear();
+              // The button unmounts, so focus goes to the search box, which also scrolls up to it.
+              searchRef.current?.focus();
+            }}
             currency={data.currency ?? "USD"}
           />
         </div>

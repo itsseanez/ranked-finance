@@ -1,6 +1,6 @@
 package com.rankedfinance.sync;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -39,8 +39,8 @@ class ConnectionUnconfiguredTest {
 
     @Test
     void unconfiguredPlaidIs404() throws Exception {
-        UUID id = TestOwner.create(users);
-        RequestPostProcessor owner = asOwner(id, TestOwner.EMAIL);
+        UUID id = TestOwner.create(jdbc);
+        RequestPostProcessor owner = asAdmin(id, TestOwner.EMAIL);
 
         mvc.perform(get("/api/v1/connections").with(owner))
                 .andExpect(status().isOk())

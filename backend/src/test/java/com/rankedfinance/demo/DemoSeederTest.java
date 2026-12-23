@@ -1,6 +1,6 @@
 package com.rankedfinance.demo;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -73,10 +74,13 @@ class DemoSeederTest {
     @Autowired org.springframework.test.web.servlet.MockMvc mvc;
 
     UUID owner;
+    UUID household;
 
     @BeforeEach
     void createOwner() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
     }
 
     @AfterEach
@@ -85,44 +89,49 @@ class DemoSeederTest {
     }
 
     private long count(String sql) {
-        return jdbc.sql(sql).param("userId", owner).query(Long.class).single();
+        return jdbc.sql(sql).param("householdId", household).query(Long.class).single();
     }
 
     @Test
     void seedsAccountsTransactionsAndTotals() {
         seeder.seed(1);
 
-        LocalDate today = LocalDate.now(clock.withZone(users.timeZone(owner)));
+        LocalDate today = LocalDate.now(clock.withZone(TestOwner.timeZone(jdbc, owner)));
         DemoData expected = DemoPersona.generate(DemoSeeder.SEED, today, 1);
-        assertThat(count("select count(*) from accounts where user_id = :userId")).isEqualTo(17);
+        assertThat(count("select count(*) from accounts where household_id = :householdId"))
+                .isEqualTo(17);
         assertThat(
                         count(
-                                "select count(*) from accounts where user_id = :userId"
+                                "select count(*) from accounts where household_id = :householdId"
                                         + " and source = 'manual' and update_reminder = 'never'"))
                 .isEqualTo(17);
-        assertThat(count("select count(*) from accounts where user_id = :userId and hidden"))
+        assertThat(
+                        count(
+                                "select count(*) from accounts where household_id = :householdId and hidden"))
                 .isEqualTo(1);
         assertThat(
                         count(
-                                "select count(*) from accounts where user_id = :userId"
+                                "select count(*) from accounts where household_id = :householdId"
                                         + " and closed_on is not null"))
                 .isEqualTo(1);
-        assertThat(count("select count(*) from transactions where user_id = :userId"))
+        assertThat(count("select count(*) from transactions where household_id = :householdId"))
                 .isEqualTo(expected.transactions().size());
         // The seeder's categorize pass stores every row's merchant key.
         assertThat(
                         count(
                                 "select count(*) from transactions"
-                                        + " where user_id = :userId and merchant_key is null"))
+                                        + " where household_id = :householdId and merchant_key is null"))
                 .isZero();
-        assertThat(count("select count(*) from balance_snapshots where user_id = :userId"))
+        assertThat(
+                        count(
+                                "select count(*) from balance_snapshots where household_id = :householdId"))
                 .isEqualTo(expected.accounts().stream().mapToInt(a -> a.balances().size()).sum());
 
         // Categorization ran: every row has a category, and the card payments and the mortgage's
         // receiving side are transfers.
         assertThat(
                         count(
-                                "select count(*) from transactions where user_id = :userId"
+                                "select count(*) from transactions where household_id = :householdId"
                                         + " and category_id is null"))
                 .isZero();
         assertThat(
@@ -130,7 +139,7 @@ class DemoSeederTest {
                                 """
                                 select count(*) from transactions t
                                 join categories c on c.id = t.category_id
-                                where t.user_id = :userId and t.description like '%AUTOPAY%'
+                                where t.household_id = :householdId and t.description like '%AUTOPAY%'
                                   and c.key <> 'transfer.card_payment'
                                 """))
                 .isZero();
@@ -140,7 +149,7 @@ class DemoSeederTest {
                                 select count(*) from transactions t
                                 join categories c on c.id = t.category_id
                                 join accounts a on a.id = t.account_id
-                                where t.user_id = :userId and a.kind = 'debt' and t.amount > 0
+                                where t.household_id = :householdId and a.kind = 'debt' and t.amount > 0
                                   and t.description like '%HOME MTG%'
                                   and c.key <> 'transfer.payment_received'
                                 """))
@@ -148,8 +157,8 @@ class DemoSeederTest {
         // Transfer suggestions ran.
         assertThat(
                         count(
-                                "select count(*) from transfer_suggestions where user_id = :userId"
-                                        + " and state = 'open'"))
+                                "select count(*) from transfer_suggestions where household_id ="
+                                        + " :householdId and state = 'open'"))
                 .isPositive();
 
         // Monthly totals ran, and last month's spending is what the generator meant to spend.
@@ -160,8 +169,10 @@ class DemoSeederTest {
                         .filter(t -> YearMonth.from(t.date()).equals(lastMonth))
                         .map(t -> t.amount().negate())
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
-        assertThat(totals.summary(owner, lastMonth).spending()).isEqualByComparingTo(intended);
-        assertThat(totals.summary(owner, lastMonth).income()).isPositive();
+        assertThat(totals.summary(TestOwner.householdOf(jdbc, owner), lastMonth).spending())
+                .isEqualByComparingTo(intended);
+        assertThat(totals.summary(TestOwner.householdOf(jdbc, owner), lastMonth).income())
+                .isPositive();
     }
 
     @Test
@@ -171,12 +182,12 @@ class DemoSeederTest {
         assertThat(
                         count(
                                 "select count(*) from accounts h join accounts m"
-                                        + " on m.id = h.linked_loan_id and m.user_id = h.user_id"
-                                        + " where h.user_id = :userId and h.kind = 'property'"
+                                        + " on m.id = h.linked_loan_id and m.household_id = h.household_id"
+                                        + " where h.household_id = :householdId and h.kind = 'property'"
                                         + " and h.valuation_source = 'manual'"
                                         + " and h.address is null and m.name = 'Mortgage'"))
                 .isEqualTo(1);
-        mvc.perform(get("/api/v1/net-worth").with(asOwner(owner, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/net-worth").with(asAdmin(owner, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.groups[?(@.key == 'property')].accountCount").value(2))
                 .andExpect(
@@ -189,16 +200,16 @@ class DemoSeederTest {
         return jdbc.sql(
                         """
                         select date || ' ' || kind || ' ' || rank from rank_history
-                        where user_id = :userId
+                        where household_id = :householdId
                         order by date, seq
                         """)
-                .param("userId", owner)
+                .param("householdId", household)
                 .query(String.class)
                 .list();
     }
 
     private void expectSilverCloseToGold() throws Exception {
-        mvc.perform(get("/api/v1/ranks").with(asOwner(owner, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(owner, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rank").value("silver"))
                 .andExpect(jsonPath("$.ladder[2].key").value("silver"))
@@ -220,7 +231,7 @@ class DemoSeederTest {
 
         assertThat(
                         count(
-                                "select count(*) from accounts where user_id = :userId"
+                                "select count(*) from accounts where household_id = :householdId"
                                         + " and kind = 'property' and primary_residence"))
                 .isEqualTo(1);
     }
@@ -235,12 +246,12 @@ class DemoSeederTest {
                                 select name, debt_type, pays_in_full, emergency_fund,
                                        monthly_contribution
                                 from accounts
-                                where user_id = :userId
+                                where household_id = :householdId
                                   and (kind = 'debt' or pays_in_full or emergency_fund
                                        or monthly_contribution is not null)
                                 order by name
                                 """)
-                        .param("userId", owner)
+                        .param("householdId", household)
                         .query()
                         .listOfRows();
         assertThat(facts)
@@ -274,10 +285,10 @@ class DemoSeederTest {
 
         expectSilverCloseToGold();
         // One stored day per day of the history, and the daily job finds nothing left to do.
-        assertThat(count("select count(*) from rank_days where user_id = :userId"))
+        assertThat(count("select count(*) from rank_days where household_id = :householdId"))
                 .isEqualTo(TODAY.minusYears(1).datesUntil(TODAY.plusDays(1)).count());
         List<String> history = rankHistory();
-        daily.evaluate(owner);
+        daily.evaluate(household);
         assertThat(rankHistory()).isEqualTo(history);
         expectSilverCloseToGold();
     }
@@ -286,7 +297,7 @@ class DemoSeederTest {
     void demoPlanStartsAtGoldWithADate() {
         seeder.seed(DemoSeeder.YEARS);
 
-        PlanResponse plan = plans.plan(owner);
+        PlanResponse plan = plans.plan(household);
         assertThat(plan.reached()).containsExactly("iron", "bronze", "silver");
         var first = plan.route().getFirst();
         assertThat(first.kind()).isEqualTo("rank");
@@ -301,7 +312,7 @@ class DemoSeederTest {
     void demoHasAMoveOutGoalAfterGold() {
         seeder.seed(DemoSeeder.YEARS);
 
-        PlanResponse plan = plans.plan(owner);
+        PlanResponse plan = plans.plan(household);
         var goals =
                 plan.route().stream()
                         .filter(s -> s.kind().equals("goals") && "gold".equals(s.afterRank()))
@@ -336,7 +347,7 @@ class DemoSeederTest {
     // A fresh install's daily job stores "nothing yet" days before the demo is seeded.
     @Test
     void seedsAfterTheDailyJobRanOnTheEmptyInstall() throws Exception {
-        daily.evaluate(owner);
+        daily.evaluate(household);
 
         seeder.seed(1);
 
@@ -346,6 +357,7 @@ class DemoSeederTest {
     @Test
     void refusesWhenTheOwnerHasAccounts() {
         accounts.insertManual(
+                household,
                 owner,
                 new NewManualAccount(
                         "Checking",
@@ -359,9 +371,70 @@ class DemoSeederTest {
 
         assertThatThrownBy(() -> seeder.seed(1)).isInstanceOf(IllegalStateException.class);
 
-        assertThat(count("select count(*) from accounts where user_id = :userId")).isEqualTo(1);
-        assertThat(count("select count(*) from transactions where user_id = :userId")).isZero();
-        assertThat(count("select count(*) from balance_snapshots where user_id = :userId"))
+        assertThat(count("select count(*) from accounts where household_id = :householdId"))
+                .isEqualTo(1);
+        assertThat(count("select count(*) from transactions where household_id = :householdId"))
+                .isZero();
+        assertThat(
+                        count(
+                                "select count(*) from balance_snapshots"
+                                        + " where household_id = :householdId"))
+                .isZero();
+    }
+
+    // Any account in the household counts, even one the admin can't see.
+    @Test
+    void seedRefusesWhenTheHouseholdHasAccounts() {
+        UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Member");
+        accounts.insertManual(
+                household,
+                member,
+                new NewManualAccount(
+                        "Their checking",
+                        null,
+                        null,
+                        AccountKind.CASH,
+                        "USD",
+                        null,
+                        null,
+                        UpdateReminder.MONTHLY,
+                        null,
+                        "private"));
+
+        assertThatThrownBy(() -> seeder.seed(1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("household");
+
+        assertThat(count("select count(*) from accounts where household_id = :householdId"))
+                .isEqualTo(1);
+        assertThat(count("select count(*) from transactions where household_id = :householdId"))
+                .isZero();
+    }
+
+    // The seed fills one household, owned by its first admin, whoever else is on the install.
+    @Test
+    void seedsTheNamedHouseholdWhenThereAreSeveral() {
+        UUID other = TestOwner.createPerson(jdbc, "other@example.com", "Other");
+        UUID otherHousehold = TestOwner.householdOf(jdbc, other);
+
+        assertThatThrownBy(() -> seeder.seed(1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("--seed-demo=");
+
+        seeder.seed(otherHousehold, 1);
+
+        TestHousehold.enter(otherHousehold);
+        assertThat(
+                        jdbc.sql(
+                                        "select count(*) from accounts where household_id = :h"
+                                                + " and owner_user_id = :o")
+                                .param("h", otherHousehold)
+                                .param("o", other)
+                                .query(Long.class)
+                                .single())
+                .isEqualTo(17);
+        TestHousehold.enter(household);
+        assertThat(count("select count(*) from accounts where household_id = :householdId"))
                 .isZero();
     }
 }

@@ -1,5 +1,6 @@
 package com.rankedfinance.categories;
 
+import com.rankedfinance.common.HouseholdContext;
 import com.rankedfinance.sync.MerchantLogosOffered;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
@@ -63,7 +64,10 @@ public class MerchantLogosListener implements DisposableBean {
             executor.execute(
                     () -> {
                         try {
-                            merchantLogos.store(event.userId(), event.logos());
+                            // This thread has no request, so the household is set for it here.
+                            HouseholdContext.run(
+                                    event.householdId(),
+                                    () -> merchantLogos.store(event.householdId(), event.logos()));
                         } catch (RuntimeException e) {
                             log.warn("Could not store merchant logos after a sync");
                         }

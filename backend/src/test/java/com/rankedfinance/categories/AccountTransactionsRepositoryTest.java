@@ -3,6 +3,7 @@ package com.rankedfinance.categories;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -40,21 +41,24 @@ class AccountTransactionsRepositoryTest {
 
     @Autowired AccountTransactionsRepository repository;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired MerchantLogoRepository logos;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
+    UUID household;
     UUID checking;
 
     @BeforeEach
     void setUp() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         checking = account("Checking");
     }
 
     private UUID account(String name) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         name,
@@ -78,13 +82,12 @@ class AccountTransactionsRepositoryTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, merchant,
                           parent_transaction_id)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, :d, :m, :parent)
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', :pending, :d, :m, :parent)
                         """)
                 .param("id", id)
-                .param("u", owner)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -102,7 +105,7 @@ class AccountTransactionsRepositoryTest {
     }
 
     private AccountTransactionPage page(String cursor, String q, Integer limit) {
-        return repository.page(owner, checking, cursor, q, limit);
+        return repository.page(household, owner, checking, cursor, q, limit);
     }
 
     @Test
@@ -254,14 +257,16 @@ class AccountTransactionsRepositoryTest {
     }
 
     @Test
-    void anotherUsersAccountIsNotFound() {
+    void anotherHouseholdsAccountIsNotFound() {
         add("2026-11-01", "-1.00");
 
-        assertThatThrownBy(() -> repository.page(UUID.randomUUID(), checking, null, null, 50))
+        assertThatThrownBy(
+                        () -> repository.page(UUID.randomUUID(), owner, checking, null, null, 50))
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
-        assertThatThrownBy(() -> repository.page(owner, UUID.randomUUID(), null, null, 50))
+        assertThatThrownBy(
+                        () -> repository.page(household, owner, UUID.randomUUID(), null, null, 50))
                 .isInstanceOf(ApiException.class);
     }
 
@@ -295,8 +300,9 @@ class AccountTransactionsRepositoryTest {
     }
 
     private UUID logoId(String key) {
-        return jdbc.sql("select id from merchant_logos where user_id = :u and merchant_key = :k")
-                .param("u", owner)
+        return jdbc.sql(
+                        "select id from merchant_logos where household_id = :u and merchant_key = :k")
+                .param("u", household)
                 .param("k", key)
                 .query(UUID.class)
                 .single();
@@ -305,7 +311,7 @@ class AccountTransactionsRepositoryTest {
     @Test
     void rowCarriesItsMerchantsLogo() {
         UUID tx = addWithKey("Blue Bottle", "blue bottle");
-        logos.save(owner, "blue bottle", new byte[] {1, 2}, "#112233", java.time.Instant.now());
+        logos.save(household, "blue bottle", new byte[] {1, 2}, "#112233", java.time.Instant.now());
 
         TransactionRow r = row(tx);
 
@@ -316,7 +322,7 @@ class AccountTransactionsRepositoryTest {
     @Test
     void failedLogoIsNotShown() {
         UUID tx = addWithKey("Blue Bottle", "blue bottle");
-        logos.save(owner, "blue bottle", null, null, java.time.Instant.now());
+        logos.save(household, "blue bottle", null, null, java.time.Instant.now());
 
         TransactionRow r = row(tx);
 
@@ -324,15 +330,116 @@ class AccountTransactionsRepositoryTest {
         assertThat(r.merchantLogoColor()).isNull();
     }
 
-    // A second user can't exist (single-owner constraint), so this checks the join key instead:
-    // a logo stored for another merchant never attaches. The user_id half of the join is
-    // covered through MerchantLogoRepository.image in MerchantLogoControllerTest.
+    // A logo stored for another merchant never attaches; another household's logo for the same
+    // merchant is checked below.
     @Test
     void anotherMerchantsLogoIsNotShown() {
         UUID tx = addWithKey("Blue Bottle", "blue bottle");
-        logos.save(owner, "other shop", new byte[] {1}, "#112233", java.time.Instant.now());
+        logos.save(household, "other shop", new byte[] {1}, "#112233", java.time.Instant.now());
 
         assertThat(row(tx).merchantLogoId()).isNull();
         assertThat(page(null, null, 50).items()).hasSize(1);
+    }
+
+    @Test
+    void anotherHouseholdsLogoIsNotShown() {
+        UUID tx = addWithKey("Blue Bottle", "blue bottle");
+        UUID other =
+                TestOwner.householdOf(
+                        jdbc, TestOwner.createPerson(jdbc, "other@example.com", "Other"));
+        TestHousehold.run(
+                other,
+                () ->
+                        logos.save(
+                                other,
+                                "blue bottle",
+                                new byte[] {1},
+                                "#112233",
+                                java.time.Instant.now()));
+
+        assertThat(row(tx).merchantLogoId()).isNull();
+    }
+
+    @Test
+    void aroundReturnsThePageContainingTheRow() {
+        UUID target = null;
+        for (int i = 0; i < 120; i++) {
+            UUID id = add(LocalDate.of(2026, 10, 1).plusDays(i / 3).toString(), "-1.00");
+            if (i == 50) {
+                target = id; // 70-ish rows are newer: the second page
+            }
+        }
+
+        AccountTransactionPage p = repository.around(household, owner, checking, target, 50);
+
+        assertThat(p.items()).hasSize(50);
+        assertThat(p.items().stream().map(TransactionRow::id)).contains(target);
+        // The cursor continues exactly where the page ended, with no gap or overlap.
+        AccountTransactionPage next = page(p.nextCursor(), null, 50);
+        assertThat(next.items().getFirst().id())
+                .isNotIn(p.items().stream().map(TransactionRow::id).toList());
+        assertThat(p.items().size() + next.items().size()).isLessThanOrEqualTo(120);
+    }
+
+    @Test
+    void aroundANewRowIsTheFirstPage() {
+        for (int i = 0; i < 60; i++) {
+            add("2026-10-01", "-1.00");
+        }
+        UUID newest = add("2026-12-01", "-1.00");
+
+        AccountTransactionPage p = repository.around(household, owner, checking, newest, 50);
+
+        assertThat(p.items().getFirst().id()).isEqualTo(newest);
+    }
+
+    @Test
+    void aroundForAnotherAccountsRowIs404() {
+        UUID savings = account("Savings");
+        UUID elsewhere =
+                add(savings, LocalDate.parse("2026-11-01"), "-1.00", "Shop", "card", false, null);
+
+        assertThatThrownBy(() -> repository.around(household, owner, checking, elsewhere, 50))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
+        assertThatThrownBy(
+                        () -> repository.around(household, owner, checking, UUID.randomUUID(), 50))
+                .isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void aroundASplitParentReturnsThePageWithItsLines() {
+        for (int i = 0; i < 120; i++) {
+            add(LocalDate.of(2026, 10, 1).plusDays(i / 3).toString(), "-1.00");
+        }
+        UUID parent =
+                add(checking, LocalDate.parse("2026-10-05"), "-9.00", "Shop", "split", false, null);
+        UUID lineOne =
+                add(checking, LocalDate.parse("2026-10-05"), "-4.00", "Shop", "one", false, parent);
+        UUID lineTwo =
+                add(checking, LocalDate.parse("2026-10-05"), "-5.00", "Shop", "two", false, parent);
+
+        AccountTransactionPage p = repository.around(household, owner, checking, parent, 50);
+
+        List<UUID> ids = p.items().stream().map(TransactionRow::id).toList();
+        assertThat(ids).doesNotContain(parent);
+        assertThat(ids).containsAnyOf(lineOne, lineTwo);
+    }
+
+    @Test
+    void aroundARowOnAnotherMembersPrivateAccountIs404() {
+        UUID other = TestOwner.addMember(jdbc, household, "other@example.com", "Other");
+        UUID secret = account("Secret");
+        jdbc.sql("update accounts set visibility = 'private' where id = :id")
+                .param("id", secret)
+                .update();
+        UUID row = add(secret, LocalDate.parse("2026-11-01"), "-1.00", "Shop", "card", false, null);
+
+        assertThat(repository.around(household, owner, secret, row, 50).items()).hasSize(1);
+        assertThatThrownBy(() -> repository.around(household, other, secret, row, 50))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
     }
 }

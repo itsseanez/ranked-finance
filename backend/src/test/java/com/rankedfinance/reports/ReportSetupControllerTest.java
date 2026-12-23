@@ -1,6 +1,6 @@
 package com.rankedfinance.reports;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -47,7 +47,7 @@ class ReportSetupControllerTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
     }
 
     @AfterEach
@@ -56,7 +56,7 @@ class ReportSetupControllerTest {
     }
 
     private RequestPostProcessor owner() {
-        return asOwner(ownerId, TestOwner.EMAIL);
+        return asAdmin(ownerId, TestOwner.EMAIL);
     }
 
     private String save(String name) throws Exception {
@@ -114,7 +114,8 @@ class ReportSetupControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("conflict"))
                 .andExpect(
-                        jsonPath("$.detail").value("You already have a report called 'monthly'"));
+                        jsonPath("$.detail")
+                                .value("This household already has a report called 'monthly'"));
     }
 
     @Test
@@ -123,7 +124,10 @@ class ReportSetupControllerTest {
         String id = created.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
         // Another signed-in id: every query is scoped by user id, so it sees nothing of the
         // owner's.
-        RequestPostProcessor stranger = asOwner(UUID.randomUUID(), "other@example.com");
+        RequestPostProcessor stranger =
+                asAdmin(
+                        TestOwner.createPerson(jdbc, "other@example.com", "Stranger"),
+                        "other@example.com");
 
         mvc.perform(get("/api/v1/reports/saved").with(stranger))
                 .andExpect(status().isOk())

@@ -2,7 +2,6 @@ package com.rankedfinance.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -10,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.user.UserRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -158,8 +158,10 @@ class SetupTest {
                 .andExpect(jsonPath("$.error").value("owner_mismatch"));
     }
 
-    private static RequestPostProcessor owner() {
-        return user("owner@example.com").roles(Roles.OWNER);
+    /** The owner setup created, signed in as a passkey sign-in would. */
+    private RequestPostProcessor owner() {
+        return TestOwner.asAdmin(
+                users.findByEmail(TestOwner.EMAIL).orElseThrow().id(), TestOwner.EMAIL);
     }
 
     private MockHttpSession signInThroughSetup() throws Exception {

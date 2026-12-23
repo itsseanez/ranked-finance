@@ -16,7 +16,16 @@ import {
   type PeriodUnit,
 } from "@/features/reports/period";
 import { text } from "@/features/reports/text";
-import type { ReportParams } from "@/features/reports/url-state";
+import type { SavedDetail } from "@/features/reports/api";
+import {
+  parseSpendingView,
+  rememberedScope,
+  toSearch,
+  withSpendingView,
+  scopeOf,
+  type ReportParams,
+  type ReportScope,
+} from "@/features/reports/url-state";
 import { ApiError } from "@/lib/api-client";
 import { fieldErrors, messageFor } from "@/lib/errors";
 
@@ -30,6 +39,7 @@ export type Filters = {
 /** Everything a saved report holds, as the page sees it. */
 export type ReportState = {
   period: Period;
+  scope: ReportScope;
   filters: Filters;
   sections: SectionState[];
 };
@@ -42,6 +52,7 @@ export const filtersOf = (params: ReportParams): Filters => ({
 
 export const paramsOf = (state: ReportState): ReportParams => ({
   period: state.period,
+  scope: state.scope,
   accountIds: state.filters.accounts,
   categoryKeys: state.filters.categories,
   merchantKeys: state.filters.merchants,
@@ -81,6 +92,7 @@ export function toSetup(
       relative && period.kind === "period"
         ? { kind: "relative", unit: period.unit }
         : { kind: "fixed", range: fixedRange(period, today) },
+    scope: state.scope,
     filters: {
       accounts: [...state.filters.accounts],
       categories: [...state.filters.categories],
@@ -124,6 +136,8 @@ export function fromSetup(setup: ReportSetup | undefined): ReportState {
         : period?.kind === "fixed" && period.range
           ? periodOfRange(period.range)
           : CURRENT_MONTH,
+    // Reports saved before the switch existed were the household's.
+    scope: scopeOf(setup?.scope) ?? "household",
     filters: {
       accounts: setup?.filters?.accounts ?? [],
       categories: setup?.filters?.categories ?? [],
@@ -159,6 +173,7 @@ export function isDirty(
     : fixedRange(current.period, today) === fixedRange(saved.period, today);
   return (
     !periodMatches ||
+    current.scope !== saved.scope ||
     !sameSet(current.filters.accounts, saved.filters.accounts) ||
     !sameSet(current.filters.categories, saved.filters.categories) ||
     !sameSet(current.filters.merchants, saved.filters.merchants) ||
@@ -192,3 +207,23 @@ export function nameError(error: unknown): string | null {
 
 export const requestError = (error: unknown): string | null =>
   error && !nameError(error) ? messageFor(error) : null;
+
+/**
+ * The Reports address that opens a saved report as the Saved reports menu does: its id, period,
+ * filters, and Spending view (for links from outside the page, such as the command bar).
+ */
+export function savedReportPath(saved: SavedDetail): string {
+  const state = fromSetup(saved.setup);
+  const view = parseSpendingView(
+    new URLSearchParams({
+      spendingView:
+        state.sections.find((s) => s.key === "spending")?.view ?? "",
+    }),
+  );
+  const search = withSpendingView(
+    toSearch(paramsOf(state), rememberedScope()),
+    view,
+  );
+  if (saved.id) search.set("report", saved.id);
+  return `/reports?${search.toString()}`;
+}

@@ -3,6 +3,7 @@ package com.rankedfinance.accounts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.sync.ConnectionRepository;
@@ -32,19 +33,22 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class AccountRepositoryTest {
 
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired ConnectionRepository connections;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
+    UUID household;
 
     @BeforeEach
     void createOwner() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
     }
 
     private UUID cashAccount() {
         return accounts.insertManual(
+                household,
                 owner,
                 new NewManualAccount(
                         "Checking",
@@ -67,17 +71,18 @@ class AccountRepositoryTest {
     @Test
     void listShowsEachAccountsLatestBalance() {
         UUID id = cashAccount();
-        accounts.upsertSnapshot(owner, id, LocalDate.of(2026, 11, 1), new BigDecimal("100.00"));
-        accounts.upsertSnapshot(owner, id, LocalDate.of(2026, 11, 20), new BigDecimal("250.50"));
+        accounts.upsertSnapshot(household, id, LocalDate.of(2026, 11, 1), new BigDecimal("100.00"));
+        accounts.upsertSnapshot(
+                household, id, LocalDate.of(2026, 11, 20), new BigDecimal("250.50"));
 
-        Account account = accounts.findAll(owner).getFirst();
+        Account account = accounts.findAll(household, owner).getFirst();
 
         assertThat(account.balance()).isEqualByComparingTo("250.50");
         assertThat(account.balanceAsOf()).isEqualTo(LocalDate.of(2026, 11, 20));
         assertThat(account.snapshotCount()).isEqualTo(2);
         assertThat(account.kind()).isEqualTo(AccountKind.CASH);
         assertThat(account.source()).isEqualTo(AccountSource.MANUAL);
-        assertThat(accounts.findById(owner, id)).contains(account);
+        assertThat(accounts.findById(household, owner, id)).contains(account);
     }
 
     // Delete only needs to know 0, 1, or more, so the count stops at 2 instead of reading every
@@ -86,10 +91,11 @@ class AccountRepositoryTest {
     void snapshotCountIsCappedAtTwo() {
         UUID id = cashAccount();
         for (int day = 1; day <= 3; day++) {
-            accounts.upsertSnapshot(owner, id, LocalDate.of(2026, 11, day), new BigDecimal("1.00"));
+            accounts.upsertSnapshot(
+                    household, id, LocalDate.of(2026, 11, day), new BigDecimal("1.00"));
         }
 
-        assertThat(accounts.findAll(owner).getFirst().snapshotCount()).isEqualTo(2);
+        assertThat(accounts.findAll(household, owner).getFirst().snapshotCount()).isEqualTo(2);
     }
 
     // The balance reads the newest row of any kind; "as of" and the count read real rows only, so
@@ -98,17 +104,17 @@ class AccountRepositoryTest {
     void filledAndDerivedDaysSetTheBalanceButNotAsOfOrTheCount() {
         UUID id = cashAccount();
         UUID onlyFilled = cashAccount();
-        accounts.upsertSnapshot(owner, id, LocalDate.of(2026, 11, 1), new BigDecimal("100.00"));
+        accounts.upsertSnapshot(household, id, LocalDate.of(2026, 11, 1), new BigDecimal("100.00"));
         insertSnapshot(id, LocalDate.of(2026, 11, 2), "150.00", "derived");
         insertSnapshot(id, LocalDate.of(2026, 11, 3), "175.00", "filled");
         insertSnapshot(onlyFilled, LocalDate.of(2026, 11, 3), "50.00", "filled");
 
-        Account account = accounts.findById(owner, id).orElseThrow();
+        Account account = accounts.findById(household, owner, id).orElseThrow();
         assertThat(account.balance()).isEqualByComparingTo("175.00");
         assertThat(account.balanceAsOf()).isEqualTo(LocalDate.of(2026, 11, 1));
         assertThat(account.snapshotCount()).isEqualTo(1);
 
-        Account filled = accounts.findById(owner, onlyFilled).orElseThrow();
+        Account filled = accounts.findById(household, owner, onlyFilled).orElseThrow();
         assertThat(filled.balance()).isEqualByComparingTo("50.00");
         assertThat(filled.balanceAsOf()).isNull();
         assertThat(filled.snapshotCount()).isZero();
@@ -116,11 +122,10 @@ class AccountRepositoryTest {
 
     private void insertSnapshot(UUID accountId, LocalDate date, String balance, String flag) {
         jdbc.sql(
-                        "insert into balance_snapshots (account_id, user_id, date, balance, "
+                        "insert into balance_snapshots (account_id, household_id, date, balance, "
                                 + flag
-                                + ") values (:id, :userId, :date, :balance, true)")
+                                + ") values (:id, (select household_id from accounts where id = :id), :date, :balance, true)")
                 .param("id", accountId)
-                .param("userId", owner)
                 .param("date", date)
                 .param("balance", new BigDecimal(balance))
                 .update();
@@ -130,11 +135,11 @@ class AccountRepositoryTest {
     void sameDaySnapshotOverwrites() {
         UUID id = cashAccount();
         LocalDate day = LocalDate.of(2026, 11, 20);
-        accounts.upsertSnapshot(owner, id, day, new BigDecimal("100.00"));
-        accounts.upsertSnapshot(owner, id, day, new BigDecimal("300.00"));
+        accounts.upsertSnapshot(household, id, day, new BigDecimal("100.00"));
+        accounts.upsertSnapshot(household, id, day, new BigDecimal("300.00"));
 
         assertThat(snapshotRows(id)).isEqualTo(1);
-        assertThat(accounts.findById(owner, id).orElseThrow().balance())
+        assertThat(accounts.findById(household, owner, id).orElseThrow().balance())
                 .isEqualByComparingTo("300.00");
     }
 
@@ -142,7 +147,7 @@ class AccountRepositoryTest {
     void accountWithNoSnapshotsHasNoBalance() {
         UUID id = cashAccount();
 
-        Account account = accounts.findById(owner, id).orElseThrow();
+        Account account = accounts.findById(household, owner, id).orElseThrow();
 
         assertThat(account.balance()).isNull();
         assertThat(account.balanceAsOf()).isNull();
@@ -156,25 +161,25 @@ class AccountRepositoryTest {
 
     @Test
     void letterMaskIsStored() {
-        UUID id = accounts.insertManual(owner, withMask("ab12"));
+        UUID id = accounts.insertManual(household, owner, withMask("ab12"));
 
-        assertThat(accounts.findById(owner, id).orElseThrow().mask()).isEqualTo("ab12");
+        assertThat(accounts.findById(household, owner, id).orElseThrow().mask()).isEqualTo("ab12");
     }
 
     @Test
     void fiveCharacterMaskIsRejected() {
-        assertThatThrownBy(() -> accounts.insertManual(owner, withMask("12345")))
+        assertThatThrownBy(() -> accounts.insertManual(household, owner, withMask("12345")))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void deletingAnAccountDeletesItsSnapshots() {
         UUID id = cashAccount();
-        accounts.upsertSnapshot(owner, id, LocalDate.of(2026, 11, 1), new BigDecimal("100.00"));
+        accounts.upsertSnapshot(household, id, LocalDate.of(2026, 11, 1), new BigDecimal("100.00"));
 
-        accounts.delete(owner, id);
+        accounts.delete(household, id);
 
-        assertThat(accounts.findById(owner, id)).isEmpty();
+        assertThat(accounts.findById(household, owner, id)).isEmpty();
         assertThat(snapshotRows(id)).isZero();
     }
 
@@ -183,7 +188,7 @@ class AccountRepositoryTest {
         UUID id = cashAccount();
 
         accounts.update(
-                owner,
+                household,
                 id,
                 "Savings",
                 "Bank",
@@ -192,9 +197,9 @@ class AccountRepositoryTest {
                 new BigDecimal("25.00"),
                 UpdateReminder.NEVER,
                 true);
-        accounts.setClosedOn(owner, id, LocalDate.of(2026, 11, 28));
+        accounts.setClosedOn(household, id, LocalDate.of(2026, 11, 28));
 
-        Account account = accounts.findById(owner, id).orElseThrow();
+        Account account = accounts.findById(household, owner, id).orElseThrow();
         assertThat(account.name()).isEqualTo("Savings");
         assertThat(account.institutionName()).isEqualTo("Bank");
         assertThat(account.mask()).isEqualTo("4321");
@@ -204,24 +209,24 @@ class AccountRepositoryTest {
         assertThat(account.hidden()).isTrue();
         assertThat(account.closedOn()).isEqualTo(LocalDate.of(2026, 11, 28));
 
-        accounts.setClosedOn(owner, id, null);
-        assertThat(accounts.findById(owner, id).orElseThrow().closedOn()).isNull();
+        accounts.setClosedOn(household, id, null);
+        assertThat(accounts.findById(household, owner, id).orElseThrow().closedOn()).isNull();
     }
 
     @Test
     void insertSnapshotsWritesEveryDayAndOnlyForTheUsersAccount() {
         UUID id = cashAccount();
         LocalDate day = LocalDate.of(2026, 12, 1);
-        accounts.upsertSnapshot(owner, id, day, new BigDecimal("1.00"));
+        accounts.upsertSnapshot(household, id, day, new BigDecimal("1.00"));
 
         accounts.insertSnapshots(
-                owner,
+                household,
                 id,
                 Map.of(day, new BigDecimal("10.00"), day.plusDays(1), new BigDecimal("20.00")));
         accounts.insertSnapshots(UUID.randomUUID(), id, Map.of(day.plusDays(2), BigDecimal.ONE));
 
         assertThat(snapshotRows(id)).isEqualTo(2);
-        assertThat(accounts.findById(owner, id).orElseThrow().balance())
+        assertThat(accounts.findById(household, owner, id).orElseThrow().balance())
                 .isEqualByComparingTo("20.00");
         assertThat(
                         jdbc.sql(
@@ -235,16 +240,97 @@ class AccountRepositoryTest {
     }
 
     @Test
-    void anotherUsersAccountIsInvisible() {
+    void anotherHouseholdsAccountIsInvisible() {
         UUID id = cashAccount();
+        UUID stranger = TestOwner.createPerson(jdbc, "stranger@example.com", "Alex");
+        UUID theirs = TestOwner.householdOf(jdbc, stranger);
 
-        assertThat(accounts.findById(UUID.randomUUID(), id)).isEmpty();
-        assertThat(accounts.findAll(UUID.randomUUID())).isEmpty();
+        assertThat(accounts.findById(theirs, stranger, id)).isEmpty();
+        assertThat(accounts.findById(theirs, owner, id)).isEmpty();
+        assertThat(accounts.findAll(theirs, stranger)).isEmpty();
+        assertThat(accounts.findShared(theirs)).isEmpty();
+        assertThat(accounts.findForJob(theirs, id)).isEmpty();
+    }
+
+    @Test
+    void aPrivateAccountIsSeenOnlyByItsOwner() {
+        UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Sam");
+        UUID shared = cashAccount();
+        UUID mine =
+                accounts.insertManual(
+                        household,
+                        member,
+                        new NewManualAccount(
+                                "Mine",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY,
+                                null,
+                                "private"));
+
+        assertThat(accounts.findAll(household, member))
+                .extracting(Account::id)
+                .containsExactlyInAnyOrder(shared, mine);
+        assertThat(accounts.findAll(household, owner))
+                .extracting(Account::id)
+                .containsExactly(shared);
+        assertThat(accounts.findShared(household)).extracting(Account::id).containsExactly(shared);
+        assertThat(accounts.findById(household, owner, mine)).isEmpty();
+        Account seen = accounts.findById(household, member, mine).orElseThrow();
+        assertThat(seen.visibility()).isEqualTo("private");
+        assertThat(seen.ownerUserId()).isEqualTo(member);
+        assertThat(seen.ownerName()).isEqualTo("Sam");
+        // Jobs that act for the household (the fill, the home value refresh) see every account.
+        assertThat(accounts.findForJob(household, mine)).isPresent();
+        var row =
+                jdbc.sql("select household_id, owner_user_id from accounts where id = :id")
+                        .param("id", mine)
+                        .query()
+                        .singleRow();
+        assertThat(row.get("household_id")).isEqualTo(household);
+        assertThat(row.get("owner_user_id")).isEqualTo(member);
+    }
+
+    @Test
+    void aDuplicateQuestionShowsOnlyAnAccountTheViewerSees() {
+        UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Sam");
+        UUID mine =
+                accounts.insertManual(
+                        household,
+                        member,
+                        new NewManualAccount(
+                                "Mine",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY,
+                                null,
+                                "private"));
+        UUID shared = cashAccount();
+        accounts.setPossibleDuplicateOf(household, shared, mine);
+
+        assertThat(
+                        accounts.findById(household, member, shared)
+                                .orElseThrow()
+                                .possibleDuplicateName())
+                .isEqualTo("Mine");
+        Account forOthers = accounts.findById(household, owner, shared).orElseThrow();
+        assertThat(forOthers.possibleDuplicateName()).isNull();
+        // Not even the id: the question is about an account they can't know exists.
+        assertThat(forOthers.possibleDuplicateOf()).isNull();
     }
 
     private UUID linkedAccount(AccountKind kind, BigDecimal apr, UUID duplicateOf) {
         UUID connectionId =
                 connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         "plaid",
                         UUID.randomUUID().toString(),
@@ -252,6 +338,7 @@ class AccountRepositoryTest {
                         "Bank",
                         new byte[] {1});
         return accounts.insertLinked(
+                household,
                 owner,
                 new NewLinkedAccount(
                         connectionId,
@@ -273,8 +360,8 @@ class AccountRepositoryTest {
     }
 
     private int countedAccounts() {
-        return jdbc.sql("select count(*) from counted_accounts where user_id = :u")
-                .param("u", owner)
+        return jdbc.sql("select count(*) from counted_accounts where household_id = :h")
+                .param("h", household)
                 .query(Integer.class)
                 .single();
     }
@@ -285,7 +372,7 @@ class AccountRepositoryTest {
         UUID linked = linkedAccount(AccountKind.CASH, null, manual);
 
         assertThat(countedAccounts()).isEqualTo(1);
-        Account shown = accounts.findById(owner, linked).orElseThrow();
+        Account shown = accounts.findById(household, owner, linked).orElseThrow();
         assertThat(shown.possibleDuplicateOf()).isEqualTo(manual);
         assertThat(shown.possibleDuplicateName()).isEqualTo("Checking");
         assertThat(shown.connectionStatus()).isEqualTo("active");
@@ -296,25 +383,28 @@ class AccountRepositoryTest {
         UUID manual = cashAccount();
         UUID linked = linkedAccount(AccountKind.CASH, null, manual);
 
-        accounts.setPossibleDuplicateOf(owner, linked, null);
+        accounts.setPossibleDuplicateOf(household, linked, null);
 
         assertThat(countedAccounts()).isEqualTo(2);
-        assertThat(accounts.findById(owner, linked).orElseThrow().possibleDuplicateOf()).isNull();
+        assertThat(accounts.findById(household, owner, linked).orElseThrow().possibleDuplicateOf())
+                .isNull();
     }
 
     @Test
     void convertToManualKeepsTheBalanceAndHistory() {
         UUID linked = linkedAccount(AccountKind.CASH, null, null);
-        accounts.upsertSnapshot(owner, linked, LocalDate.of(2026, 11, 1), new BigDecimal("5.00"));
-        accounts.upsertSnapshot(owner, linked, LocalDate.of(2026, 11, 2), new BigDecimal("7.00"));
-        accounts.closeByProvider(owner, linked, LocalDate.of(2026, 11, 3));
-        Account closed = accounts.findById(owner, linked).orElseThrow();
+        accounts.upsertSnapshot(
+                household, linked, LocalDate.of(2026, 11, 1), new BigDecimal("5.00"));
+        accounts.upsertSnapshot(
+                household, linked, LocalDate.of(2026, 11, 2), new BigDecimal("7.00"));
+        accounts.closeByProvider(household, linked, LocalDate.of(2026, 11, 3));
+        Account closed = accounts.findById(household, owner, linked).orElseThrow();
         assertThat(closed.closedByProvider()).isTrue();
         assertThat(closed.closedOn()).isEqualTo(LocalDate.of(2026, 11, 3));
 
-        accounts.convertToManual(owner, linked);
+        accounts.convertToManual(household, linked);
 
-        Account manual = accounts.findById(owner, linked).orElseThrow();
+        Account manual = accounts.findById(household, owner, linked).orElseThrow();
         assertThat(manual.source()).isEqualTo(AccountSource.MANUAL);
         assertThat(manual.connectionId()).isNull();
         assertThat(manual.providerAccountId()).isNull();
@@ -332,9 +422,10 @@ class AccountRepositoryTest {
         UUID manual = cashAccount();
         UUID linked = linkedAccount(AccountKind.CASH, null, manual);
 
-        accounts.convertToManual(owner, linked);
+        accounts.convertToManual(household, linked);
 
-        assertThat(accounts.findById(owner, linked).orElseThrow().possibleDuplicateOf()).isNull();
+        assertThat(accounts.findById(household, owner, linked).orElseThrow().possibleDuplicateOf())
+                .isNull();
         assertThat(countedAccounts()).isEqualTo(2);
     }
 
@@ -343,9 +434,9 @@ class AccountRepositoryTest {
     void convertToManualWorksOnALinkedDebtAccountWithNoApr() {
         UUID linked = linkedAccount(AccountKind.DEBT, null, null);
 
-        accounts.convertToManual(owner, linked);
+        accounts.convertToManual(household, linked);
 
-        Account manual = accounts.findById(owner, linked).orElseThrow();
+        Account manual = accounts.findById(household, owner, linked).orElseThrow();
         assertThat(manual.source()).isEqualTo(AccountSource.MANUAL);
         assertThat(manual.apr()).isNull();
     }
@@ -353,41 +444,47 @@ class AccountRepositoryTest {
     @Test
     void reopenAndOwnerKindAndLinkedUpdate() {
         UUID linked = linkedAccount(AccountKind.CASH, null, null);
-        accounts.closeByProvider(owner, linked, LocalDate.of(2026, 11, 3));
-        accounts.reopenByProvider(owner, linked);
-        Account reopened = accounts.findById(owner, linked).orElseThrow();
+        accounts.closeByProvider(household, linked, LocalDate.of(2026, 11, 3));
+        accounts.reopenByProvider(household, linked);
+        Account reopened = accounts.findById(household, owner, linked).orElseThrow();
         assertThat(reopened.closedOn()).isNull();
         assertThat(reopened.closedByProvider()).isFalse();
 
-        accounts.setKindByOwner(owner, linked, AccountKind.INVESTMENT);
+        accounts.setKindByOwner(household, linked, AccountKind.INVESTMENT);
         accounts.updateLinked(
-                owner,
+                household,
                 linked,
                 new LinkedAccountUpdate(
                         "9876", "depository", "savings", null, null, null, null, null, null, null));
 
-        Account a = accounts.findById(owner, linked).orElseThrow();
+        Account a = accounts.findById(household, owner, linked).orElseThrow();
         assertThat(a.kind()).isEqualTo(AccountKind.INVESTMENT);
         assertThat(a.kindSetByOwner()).isTrue();
         assertThat(a.kindConfirmed()).isTrue();
         assertThat(a.mask()).isEqualTo("9876");
-        assertThat(accounts.findByConnection(owner, a.connectionId())).hasSize(1);
-        assertThat(accounts.findByProviderAccount(owner, a.connectionId(), a.providerAccountId()))
+        assertThat(accounts.findByConnection(household, owner, a.connectionId())).hasSize(1);
+        assertThat(
+                        accounts.findByProviderAccount(
+                                household, a.connectionId(), a.providerAccountId()))
                 .isPresent();
     }
 
     @Test
     void connectionFlagsSkipRemovedConnections() {
         UUID linked = linkedAccount(AccountKind.CASH, null, null);
-        UUID connectionId = accounts.findById(owner, linked).orElseThrow().connectionId();
-        connections.setDisconnectAt(owner, connectionId, java.time.Instant.now().plusSeconds(3600));
-        connections.setNewAccountsAvailable(owner, connectionId, true);
+        UUID connectionId =
+                accounts.findById(household, owner, linked).orElseThrow().connectionId();
+        connections.setDisconnectAt(
+                TestOwner.householdOf(jdbc, owner),
+                connectionId,
+                java.time.Instant.now().plusSeconds(3600));
+        connections.setNewAccountsAvailable(TestOwner.householdOf(jdbc, owner), connectionId, true);
 
-        assertThat(accounts.connectionFlags(owner))
+        assertThat(accounts.connectionFlags(household))
                 .containsExactly(new ConnectionFlags("active", true, true));
 
-        connections.setStatus(owner, connectionId, "removed");
-        assertThat(accounts.connectionFlags(owner)).isEmpty();
+        connections.setStatus(TestOwner.householdOf(jdbc, owner), connectionId, "removed");
+        assertThat(accounts.connectionFlags(household)).isEmpty();
     }
 
     @Test
@@ -405,10 +502,10 @@ class AccountRepositoryTest {
     @Test
     void aSyncDoesNotOverwriteTheUsersChoice() {
         UUID id = linkedWith("investment", "401k", AccountKind.RETIREMENT);
-        accounts.setTaxTreatment(owner, id, "roth");
+        accounts.setTaxTreatment(household, id, "roth");
 
         accounts.updateLinked(
-                owner,
+                household,
                 id,
                 new LinkedAccountUpdate(
                         "1234",
@@ -423,14 +520,15 @@ class AccountRepositoryTest {
                         null));
 
         assertThat(taxTreatmentOf(id)).isEqualTo("roth");
-        assertThat(accounts.findById(owner, id).orElseThrow().taxTreatment()).isEqualTo("roth");
+        assertThat(accounts.findById(household, owner, id).orElseThrow().taxTreatment())
+                .isEqualTo("roth");
     }
 
     @Test
     void leavingRetirementClearsTheTaxTreatment() {
         UUID id = linkedWith("investment", "roth", AccountKind.RETIREMENT);
 
-        accounts.setKindByOwner(owner, id, AccountKind.INVESTMENT);
+        accounts.setKindByOwner(household, id, AccountKind.INVESTMENT);
 
         assertThat(taxTreatmentOf(id)).isNull();
     }
@@ -454,6 +552,7 @@ class AccountRepositoryTest {
     private UUID linkedWith(String rawType, String rawSubtype, AccountKind kind) {
         UUID connectionId =
                 connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         "plaid",
                         UUID.randomUUID().toString(),
@@ -461,6 +560,7 @@ class AccountRepositoryTest {
                         "Bank",
                         new byte[] {1});
         return accounts.insertLinked(
+                household,
                 owner,
                 new NewLinkedAccount(
                         connectionId,
@@ -509,7 +609,7 @@ class AccountRepositoryTest {
                 .param("id", id)
                 .update();
 
-        accounts.setKindByOwner(owner, id, AccountKind.DEBT);
+        accounts.setKindByOwner(household, id, AccountKind.DEBT);
         assertThat(debtTypeOf(id)).isEqualTo("other");
         assertThat(
                         jdbc.sql("select emergency_fund from accounts where id = :id")
@@ -518,16 +618,16 @@ class AccountRepositoryTest {
                                 .single())
                 .isFalse();
 
-        accounts.setKindByOwner(owner, id, AccountKind.INVESTMENT);
+        accounts.setKindByOwner(household, id, AccountKind.INVESTMENT);
         assertThat(debtTypeOf(id)).isNull();
     }
 
     @Test
     void kindChangeClearsPrimaryResidence() {
-        UUID home = accounts.insertManual(owner, manual("Home", AccountKind.PROPERTY));
-        accounts.setPrimaryResidence(owner, home, true);
+        UUID home = accounts.insertManual(household, owner, manual("Home", AccountKind.PROPERTY));
+        accounts.setPrimaryResidence(household, home, true);
 
-        accounts.setKindByOwner(owner, home, AccountKind.OTHER_ASSET);
+        accounts.setKindByOwner(household, home, AccountKind.OTHER_ASSET);
 
         assertThat(
                         jdbc.sql("select primary_residence from accounts where id = :id")
@@ -657,14 +757,16 @@ class AccountRepositoryTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into legacy_accounts (id, user_id, source, name, kind, currency,
-                                                     update_reminder, raw_type, raw_subtype,
-                                                     linked_loan_id)
-                        values (:id, :userId, 'manual', 'Legacy', :kind, 'USD', 'monthly',
-                                :rawType, :rawSubtype, :linkedLoan)
+                        insert into legacy_accounts (id, household_id, owner_user_id,
+                                                     added_by_user_id, source, name, kind,
+                                                     currency, update_reminder, raw_type,
+                                                     raw_subtype, linked_loan_id)
+                        values (:id, :householdId, :userId, :userId, 'manual', 'Legacy', :kind,
+                                'USD', 'monthly', :rawType, :rawSubtype, :linkedLoan)
                         """)
                 .param("id", id)
                 .param("userId", owner)
+                .param("householdId", TestOwner.householdOf(jdbc, owner))
                 .param("kind", kind)
                 .param("rawType", rawType)
                 .param("rawSubtype", rawSubtype)
@@ -692,9 +794,10 @@ class AccountRepositoryTest {
 
     @Test
     void linkingALoanToAHomeMakesItAMortgageAndClearsPaysInFull() {
-        UUID home = accounts.insertManual(owner, manual("Home", AccountKind.PROPERTY));
+        UUID home = accounts.insertManual(household, owner, manual("Home", AccountKind.PROPERTY));
         UUID card =
                 accounts.insertManual(
+                        household,
                         owner,
                         new NewManualAccount(
                                 "Loan",
@@ -706,53 +809,53 @@ class AccountRepositoryTest {
                                 null,
                                 UpdateReminder.MONTHLY,
                                 DebtType.CARD));
-        accounts.setFacts(owner, card, DebtType.CARD, true, false, null);
+        accounts.setFacts(household, card, DebtType.CARD, true, false, null);
 
-        accounts.setLinkedLoan(owner, home, card);
+        accounts.setLinkedLoan(household, home, card);
 
         assertThat(debtTypeOf(card)).isEqualTo("mortgage");
-        assertThat(accounts.findById(owner, card).orElseThrow().paysInFull()).isFalse();
+        assertThat(accounts.findById(household, owner, card).orElseThrow().paysInFull()).isFalse();
     }
 
     @Test
     void findPropertyLinkedToReturnsOnlyTheUsersProperty() {
-        UUID home = accounts.insertManual(owner, manual("Home", AccountKind.PROPERTY));
+        UUID home = accounts.insertManual(household, owner, manual("Home", AccountKind.PROPERTY));
         UUID loan = debtAccount(owner, "Loan");
         UUID other = debtAccount(owner, "Other loan");
-        accounts.setLinkedLoan(owner, home, loan);
+        accounts.setLinkedLoan(household, home, loan);
 
-        assertThat(accounts.findPropertyLinkedTo(owner, loan, null).orElseThrow().id())
+        assertThat(accounts.findPropertyLinkedTo(household, owner, loan, null).orElseThrow().id())
                 .isEqualTo(home);
-        assertThat(accounts.findPropertyLinkedTo(owner, loan, home)).isEmpty();
-        assertThat(accounts.findPropertyLinkedTo(owner, other, null)).isEmpty();
-        assertThat(accounts.findPropertyLinkedTo(UUID.randomUUID(), loan, null)).isEmpty();
+        assertThat(accounts.findPropertyLinkedTo(household, owner, loan, home)).isEmpty();
+        assertThat(accounts.findPropertyLinkedTo(household, owner, other, null)).isEmpty();
+        assertThat(accounts.findPropertyLinkedTo(UUID.randomUUID(), owner, loan, null)).isEmpty();
     }
 
     @Test
     void findPropertyLinkedToToleratesSeveralAndSkipsClosed() {
-        UUID a = accounts.insertManual(owner, manual("A", AccountKind.PROPERTY));
-        UUID b = accounts.insertManual(owner, manual("B", AccountKind.PROPERTY));
+        UUID a = accounts.insertManual(household, owner, manual("A", AccountKind.PROPERTY));
+        UUID b = accounts.insertManual(household, owner, manual("B", AccountKind.PROPERTY));
         UUID loan = debtAccount(owner, "Loan");
-        accounts.setLinkedLoan(owner, a, loan);
-        accounts.setLinkedLoan(owner, b, loan);
+        accounts.setLinkedLoan(household, a, loan);
+        accounts.setLinkedLoan(household, b, loan);
 
-        assertThat(accounts.findPropertyLinkedTo(owner, loan, null)).isPresent();
-        assertThat(accounts.findPropertyLinkedTo(owner, loan, a).orElseThrow().id()).isEqualTo(b);
+        assertThat(accounts.findPropertyLinkedTo(household, owner, loan, null)).isPresent();
+        assertThat(accounts.findPropertyLinkedTo(household, owner, loan, a).orElseThrow().id())
+                .isEqualTo(b);
 
-        accounts.setClosedOn(owner, b, java.time.LocalDate.of(2026, 1, 1));
-        assertThat(accounts.findPropertyLinkedTo(owner, loan, a)).isEmpty();
+        accounts.setClosedOn(household, b, java.time.LocalDate.of(2026, 1, 1));
+        assertThat(accounts.findPropertyLinkedTo(household, owner, loan, a)).isEmpty();
     }
 
     private void transaction(UUID userId, UUID accountId, LocalDate date) {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description)
-                        values (:id, :u, :a, :p, :date, -1.00, 'USD', false, 'x')
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, -1.00, 'USD', false, 'x')
                         """)
                 .param("id", id)
-                .param("u", userId)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -768,43 +871,65 @@ class AccountRepositoryTest {
         transaction(owner, id, LocalDate.of(2026, 11, 30));
         transaction(owner, other, LocalDate.of(2026, 9, 15));
 
-        assertThat(accounts.transactionMonths(owner, id))
+        assertThat(accounts.transactionMonths(household, id))
                 .containsExactlyInAnyOrder(YearMonth.of(2026, 10), YearMonth.of(2026, 11));
-        assertThat(accounts.transactionMonths(owner, cashAccount())).isEmpty();
+        assertThat(accounts.transactionMonths(household, cashAccount())).isEmpty();
         UUID stranger = UUID.randomUUID();
         assertThat(accounts.transactionMonths(stranger, id)).isEmpty();
     }
 
     @Test
-    void aTombstoneIsPerConnectionAndUser() {
+    void aTombstoneIsPerConnectionAndHousehold() {
         UUID connectionId =
-                connections.insert(owner, "plaid", "item-t", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-t",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
         UUID otherConnection =
-                connections.insert(owner, "plaid", "item-u", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-u",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
 
-        assertThat(accounts.isTombstoned(owner, connectionId, "acc-1")).isFalse();
-        accounts.tombstone(owner, connectionId, "acc-1");
-        accounts.tombstone(owner, connectionId, "acc-1");
+        assertThat(accounts.isTombstoned(household, connectionId, "acc-1")).isFalse();
+        accounts.tombstone(household, connectionId, "acc-1");
+        accounts.tombstone(household, connectionId, "acc-1");
 
-        assertThat(accounts.isTombstoned(owner, connectionId, "acc-1")).isTrue();
-        assertThat(accounts.isTombstoned(owner, connectionId, "acc-2")).isFalse();
-        assertThat(accounts.isTombstoned(owner, otherConnection, "acc-1")).isFalse();
+        assertThat(accounts.isTombstoned(household, connectionId, "acc-1")).isTrue();
+        assertThat(accounts.isTombstoned(household, connectionId, "acc-2")).isFalse();
+        assertThat(accounts.isTombstoned(household, otherConnection, "acc-1")).isFalse();
         UUID stranger = UUID.randomUUID();
         assertThat(accounts.isTombstoned(stranger, connectionId, "acc-1")).isFalse();
     }
 
     @Test
-    void lockingAConnectionFindsOnlyTheOwnersRow() {
+    void lockingAConnectionFindsOnlyTheHouseholdsRow() {
         UUID connectionId =
-                connections.insert(owner, "plaid", "item-l", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-l",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
 
-        assertThat(accounts.lockConnection(owner, connectionId)).isTrue();
+        assertThat(accounts.lockConnection(household, connectionId)).isTrue();
         UUID stranger = UUID.randomUUID();
         assertThat(accounts.lockConnection(stranger, connectionId)).isFalse();
     }
 
     private UUID debtAccount(UUID userId, String name) {
         return accounts.insertManual(
+                household,
                 userId,
                 new NewManualAccount(
                         name,

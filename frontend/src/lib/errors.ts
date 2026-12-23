@@ -32,6 +32,18 @@ export const errorMessages: Record<ErrorCode, string> = {
   provider_unavailable:
     "The bank connection service can't be reached right now. Try again in a few minutes.",
   link_failed: "The bank connection couldn't be completed. Try again.",
+  no_household:
+    "You're not in a household yet. Create one, or open an invite link.",
+  household_access_ended:
+    "You're no longer a member of that household. You've been moved to another one.",
+  invite_invalid: "This invite link isn't valid. Ask for a new one.",
+  sign_out_first:
+    "You're signed in as someone else. Sign out first, then open the link again.",
+  too_many_attempts: "Too many tries. Wait a few minutes, then try again.",
+  account_in_use:
+    "Your plan uses this account (the emergency fund or a goal). Unlink it there first.",
+  last_admin:
+    "Every household needs an admin. Make someone else an admin first.",
 };
 
 function isErrorCode(code: string): code is ErrorCode {
@@ -44,6 +56,23 @@ export function messageFor(error: unknown): string {
     return errorMessages[error.code];
   }
   return GENERIC;
+}
+
+/**
+ * The server's own `detail` for the codes whose detail is written for people (it names the goal
+ * that holds an account, or what to do instead of removing the last admin), else messageFor.
+ */
+export function detailedMessageFor(error: unknown): string {
+  if (
+    error instanceof ApiError &&
+    (error.code === "account_in_use" ||
+      error.code === "last_admin" ||
+      error.code === "conflict")
+  ) {
+    const detail = (error.body as Partial<ApiProblem> | null)?.detail;
+    if (typeof detail === "string" && detail.trim() !== "") return detail;
+  }
+  return messageFor(error);
 }
 
 /** Field errors from a `validation_failed` problem, keyed by field name ("balance", "apr"...). */

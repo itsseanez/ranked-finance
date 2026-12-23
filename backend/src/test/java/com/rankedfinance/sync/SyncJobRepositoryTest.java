@@ -3,6 +3,7 @@ package com.rankedfinance.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.user.UserRepository;
@@ -45,18 +46,21 @@ class SyncJobRepositoryTest {
 
     @Autowired SyncJobRepository jobs;
     @Autowired ConnectionRepository connections;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
     @Autowired PlatformTransactionManager txManager;
 
     UUID owner;
+    UUID household;
     UUID connectionId;
 
     @BeforeEach
     void setUp() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         connectionId =
-                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        household, owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
     }
 
     @AfterEach
@@ -73,20 +77,20 @@ class SyncJobRepositoryTest {
 
     @Test
     void burstOfEnqueuesQueuesOneJob() {
-        jobs.enqueue(owner, connectionId, NOW);
-        jobs.enqueue(owner, connectionId, NOW);
-        jobs.enqueue(owner, connectionId, NOW);
+        jobs.enqueue(household, connectionId, NOW);
+        jobs.enqueue(household, connectionId, NOW);
+        jobs.enqueue(household, connectionId, NOW);
 
         assertThat(rows("queued")).isEqualTo(1);
     }
 
     @Test
     void aRunningJobDoesNotBlockANewQueuedOne() {
-        jobs.enqueue(owner, connectionId, NOW);
+        jobs.enqueue(household, connectionId, NOW);
         SyncJob running = jobs.claimNext(NOW).orElseThrow();
         assertThat(running.connectionId()).isEqualTo(connectionId);
 
-        jobs.enqueue(owner, connectionId, NOW);
+        jobs.enqueue(household, connectionId, NOW);
 
         assertThat(rows("running")).isEqualTo(1);
         assertThat(rows("queued")).isEqualTo(1);
@@ -94,7 +98,7 @@ class SyncJobRepositoryTest {
 
     @Test
     void jobIsNotClaimedBeforeItsRunAfter() {
-        jobs.enqueue(owner, connectionId, NOW.plusSeconds(60));
+        jobs.enqueue(household, connectionId, NOW.plusSeconds(60));
 
         assertThat(jobs.claimNext(NOW)).isEmpty();
         assertThat(jobs.claimNext(NOW.plusSeconds(60))).isPresent();
@@ -102,7 +106,7 @@ class SyncJobRepositoryTest {
 
     @Test
     void twoWorkersNeverClaimTheSameJob() throws Exception {
-        jobs.enqueue(owner, connectionId, NOW);
+        jobs.enqueue(household, connectionId, NOW);
         CountDownLatch bothClaimed = new CountDownLatch(2);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -145,11 +149,11 @@ class SyncJobRepositoryTest {
     // connection can coexist. Requeueing the running one must not break the one-queued index.
     @Test
     void retryWhileAnotherJobIsQueuedKeepsOneQueued() {
-        jobs.enqueue(owner, connectionId, NOW);
+        jobs.enqueue(household, connectionId, NOW);
         SyncJob running = jobs.claimNext(NOW).orElseThrow();
-        jobs.enqueue(owner, connectionId, NOW);
+        jobs.enqueue(household, connectionId, NOW);
 
-        jobs.retry(running.id(), 1, NOW.plusSeconds(60), "unavailable");
+        jobs.retry(household, running.id(), 1, NOW.plusSeconds(60), "unavailable");
 
         assertThat(rows("running")).isZero();
         assertThat(rows("queued")).isEqualTo(1);
@@ -164,11 +168,11 @@ class SyncJobRepositoryTest {
 
     @Test
     void resetRunningWhileAnotherJobIsQueuedKeepsOneQueued() {
-        jobs.enqueue(owner, connectionId, NOW);
+        jobs.enqueue(household, connectionId, NOW);
         jobs.claimNext(NOW).orElseThrow();
-        jobs.enqueue(owner, connectionId, NOW);
+        jobs.enqueue(household, connectionId, NOW);
 
-        jobs.resetRunning();
+        jobs.resetRunning(household);
 
         assertThat(rows("running")).isZero();
         assertThat(rows("queued")).isEqualTo(1);
@@ -176,25 +180,51 @@ class SyncJobRepositoryTest {
 
     @Test
     void retryFailCompleteAndResetRunning() {
-        jobs.enqueue(owner, connectionId, NOW);
+        jobs.enqueue(household, connectionId, NOW);
         SyncJob job = jobs.claimNext(NOW).orElseThrow();
         assertThat(job.attempts()).isZero();
 
-        jobs.retry(job.id(), 1, NOW.plusSeconds(30), "boom");
+        jobs.retry(household, job.id(), 1, NOW.plusSeconds(30), "boom");
         assertThat(rows("queued")).isEqualTo(1);
         SyncJob again = jobs.claimNext(NOW.plusSeconds(30)).orElseThrow();
         assertThat(again.attempts()).isEqualTo(1);
 
-        assertThat(jobs.resetRunning()).isEqualTo(1);
+        assertThat(jobs.resetRunning(household)).isEqualTo(1);
         assertThat(rows("queued")).isEqualTo(1);
 
         SyncJob third = jobs.claimNext(NOW.plusSeconds(60)).orElseThrow();
-        jobs.fail(third.id(), 2, "gave up");
+        jobs.fail(household, third.id(), 2, "gave up");
         assertThat(rows("failed")).isEqualTo(1);
 
-        jobs.enqueue(owner, connectionId, NOW);
+        jobs.enqueue(household, connectionId, NOW);
         SyncJob last = jobs.claimNext(NOW).orElseThrow();
-        jobs.complete(last.id());
+        jobs.complete(household, last.id());
         assertThat(rows("running")).isZero();
+    }
+
+    @Test
+    void jobsCarryTheirHouseholdAndAreChangedOnlyWithinIt() {
+        UUID other =
+                TestOwner.householdOf(jdbc, TestOwner.createPerson(jdbc, "o@example.com", "O"));
+        // A connection of another household can't be queued here.
+        jobs.enqueue(other, connectionId, NOW);
+        assertThat(rows("queued")).isZero();
+
+        jobs.enqueue(household, connectionId, NOW);
+        SyncJob job = jobs.claimNext(NOW).orElseThrow();
+        assertThat(job.householdId()).isEqualTo(household);
+
+        jobs.complete(other, job.id());
+        jobs.fail(other, job.id(), 1, "nope");
+        jobs.retry(other, job.id(), 1, NOW, "nope");
+        assertThat(jobs.resetRunning(other)).isZero();
+        assertThat(rows("running")).isEqualTo(1);
+
+        jobs.retry(household, job.id(), 1, NOW, "unavailable");
+        assertThat(
+                        jdbc.sql("select household_id from sync_jobs where state = 'queued'")
+                                .query(UUID.class)
+                                .single())
+                .isEqualTo(household);
     }
 }

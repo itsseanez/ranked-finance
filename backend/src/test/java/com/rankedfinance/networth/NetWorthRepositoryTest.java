@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountGroups;
@@ -41,7 +42,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     NetWorthService.class,
     NetWorthRepository.class,
     AccountRepository.class,
-    UserRepository.class
+    UserRepository.class,
+    com.rankedfinance.user.HouseholdRepository.class
 })
 class NetWorthRepositoryTest {
 
@@ -60,7 +62,6 @@ class NetWorthRepositoryTest {
     @Autowired NetWorthService service;
     @Autowired NetWorthRepository repository;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -68,7 +69,8 @@ class NetWorthRepositoryTest {
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
     }
 
     @AfterEach
@@ -78,6 +80,7 @@ class NetWorthRepositoryTest {
 
     private UUID account(String name, AccountKind kind, String currency) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         name,
@@ -95,7 +98,8 @@ class NetWorthRepositoryTest {
     }
 
     private void snap(UUID id, LocalDate date, String balance) {
-        accounts.upsertSnapshot(owner, id, date, new BigDecimal(balance));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner), id, date, new BigDecimal(balance));
     }
 
     private void markDerived(UUID id, LocalDate date) {
@@ -130,7 +134,7 @@ class NetWorthRepositoryTest {
         UUID cad = account("CAD cash", AccountKind.CASH, "CAD");
         snap(cad, dec(6), "1000.00");
 
-        NetWorthResponse r = service.netWorth(owner);
+        NetWorthResponse r = service.netWorth(TestOwner.householdOf(jdbc, owner), owner);
 
         assertThat(r.total()).isEqualTo("2200.00");
         assertThat(r.currency()).isEqualTo("USD");
@@ -192,7 +196,7 @@ class NetWorthRepositoryTest {
         UUID otherDebt = account("Default-type debt", AccountKind.DEBT, "USD");
         snap(otherDebt, dec(2), "100.00");
 
-        NetWorthResponse r = service.netWorth(owner);
+        NetWorthResponse r = service.netWorth(TestOwner.householdOf(jdbc, owner), owner);
 
         assertThat(group(r, "credit_cards").total()).isEqualTo("-300.00");
         assertThat(group(r, "credit_cards").accounts())
@@ -206,7 +210,10 @@ class NetWorthRepositoryTest {
     }
 
     private String equityOfHome() {
-        return group(service.netWorth(owner), "property").accounts().get(0).equity();
+        return group(service.netWorth(TestOwner.householdOf(jdbc, owner), owner), "property")
+                .accounts()
+                .get(0)
+                .equity();
     }
 
     // A paid-off (closed) loan, or one not counted, is no longer owed against the home.
@@ -216,6 +223,7 @@ class NetWorthRepositoryTest {
         snap(loan, dec(1), "250000.00");
         UUID home =
                 accounts.insertAsset(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewAsset(
                                 "Home",
@@ -237,8 +245,8 @@ class NetWorthRepositoryTest {
                 .update();
         assertThat(equityOfHome()).isEqualTo("400000.00");
 
-        accounts.setPossibleDuplicateOf(owner, loan, null);
-        accounts.setClosedOn(owner, loan, dec(3));
+        accounts.setPossibleDuplicateOf(TestOwner.householdOf(jdbc, owner), loan, null);
+        accounts.setClosedOn(TestOwner.householdOf(jdbc, owner), loan, dec(3));
         assertThat(equityOfHome()).isEqualTo("400000.00");
     }
 
@@ -266,8 +274,13 @@ class NetWorthRepositoryTest {
         }
 
         // Counted: 2,000 + 500 - 300 = 2,200 now; 1,500 + 500 - 300 = 1,700 a week ago.
-        assertThat(service.netWorth(owner).changeThisWeek()).isEqualTo("500.00");
-        assertThat(service.history(owner, NetWorthRange.THIRTY_DAYS).points())
+        assertThat(service.netWorth(TestOwner.householdOf(jdbc, owner), owner).changeThisWeek())
+                .isEqualTo("500.00");
+        assertThat(
+                        service.history(
+                                        TestOwner.householdOf(jdbc, owner),
+                                        NetWorthRange.THIRTY_DAYS)
+                                .points())
                 .filteredOn(p -> p.date().equals(dec(3)))
                 .extracting(NetWorthPoint::value)
                 .containsExactly("2200.00");
@@ -279,15 +292,18 @@ class NetWorthRepositoryTest {
         for (int d = 1; d <= 5; d++) {
             snap(id, dec(d), "100.00");
         }
-        accounts.setClosedOn(owner, id, dec(4));
+        accounts.setClosedOn(TestOwner.householdOf(jdbc, owner), id, dec(4));
 
-        List<NetWorthPoint> points = service.history(owner, NetWorthRange.THIRTY_DAYS).points();
+        List<NetWorthPoint> points =
+                service.history(TestOwner.householdOf(jdbc, owner), NetWorthRange.THIRTY_DAYS)
+                        .points();
 
         assertThat(points)
                 .filteredOn(p -> p.date().isBefore(dec(6)))
                 .extracting(NetWorthPoint::date)
                 .containsExactly(dec(1), dec(2), dec(3));
-        assertThat(service.netWorth(owner).total()).isEqualTo("0.00");
+        assertThat(service.netWorth(TestOwner.householdOf(jdbc, owner), owner).total())
+                .isEqualTo("0.00");
     }
 
     @Test
@@ -299,7 +315,8 @@ class NetWorthRepositoryTest {
         UUID b = cash("B");
         snap(b, dec(6), "50.00");
 
-        assertThat(service.netWorth(owner).total()).isEqualTo("150.00");
+        assertThat(service.netWorth(TestOwner.householdOf(jdbc, owner), owner).total())
+                .isEqualTo("150.00");
     }
 
     @Test
@@ -309,7 +326,8 @@ class NetWorthRepositoryTest {
         snap(a, dec(5), "120.00");
         snap(a, dec(6).minusDays(7), "100.00");
 
-        assertThat(service.netWorth(owner).changeThisWeek()).isEqualTo("30.00");
+        assertThat(service.netWorth(TestOwner.householdOf(jdbc, owner), owner).changeThisWeek())
+                .isEqualTo("30.00");
     }
 
     @Test
@@ -320,7 +338,7 @@ class NetWorthRepositoryTest {
         UUID home = account("Home", AccountKind.PROPERTY, "USD");
         snap(home, dec(6), "420000.00");
 
-        NetWorthResponse response = service.netWorth(owner);
+        NetWorthResponse response = service.netWorth(TestOwner.householdOf(jdbc, owner), owner);
 
         assertThat(response.changeThisWeek()).isEqualTo("100.00");
         assertThat(response.total()).isEqualTo("421100.00");
@@ -334,9 +352,10 @@ class NetWorthRepositoryTest {
         UUID old = cash("Old");
         snap(old, dec(6).minusDays(7), "500.00");
         snap(old, dec(4), "500.00");
-        accounts.setClosedOn(owner, old, dec(5));
+        accounts.setClosedOn(TestOwner.householdOf(jdbc, owner), old, dec(5));
 
-        assertThat(service.netWorth(owner).changeThisWeek()).isEqualTo("100.00");
+        assertThat(service.netWorth(TestOwner.householdOf(jdbc, owner), owner).changeThisWeek())
+                .isEqualTo("100.00");
     }
 
     @Test
@@ -345,14 +364,16 @@ class NetWorthRepositoryTest {
         snap(card, dec(6).minusDays(7), "300.00");
         snap(card, dec(6), "450.00");
 
-        assertThat(service.netWorth(owner).changeThisWeek()).isEqualTo("-150.00");
+        assertThat(service.netWorth(TestOwner.householdOf(jdbc, owner), owner).changeThisWeek())
+                .isEqualTo("-150.00");
     }
 
     @Test
     void weekChangeIsNullWithoutHistory() {
         snap(cash("A"), dec(6), "130.00");
 
-        assertThat(service.netWorth(owner).changeThisWeek()).isNull();
+        assertThat(service.netWorth(TestOwner.householdOf(jdbc, owner), owner).changeThisWeek())
+                .isNull();
     }
 
     @Test
@@ -362,7 +383,8 @@ class NetWorthRepositoryTest {
             snap(a, dec(6).minusDays(d), "100.00");
         }
 
-        List<NetWorthPoint> points = service.history(owner, NetWorthRange.ALL).points();
+        List<NetWorthPoint> points =
+                service.history(TestOwner.householdOf(jdbc, owner), NetWorthRange.ALL).points();
 
         assertThat(points)
                 .extracting(NetWorthPoint::date)
@@ -383,7 +405,9 @@ class NetWorthRepositoryTest {
             snap(a, dec(6).minusDays(d), "100.00");
         }
 
-        List<NetWorthPoint> points = service.history(owner, NetWorthRange.THIRTY_DAYS).points();
+        List<NetWorthPoint> points =
+                service.history(TestOwner.householdOf(jdbc, owner), NetWorthRange.THIRTY_DAYS)
+                        .points();
 
         assertThat(points).hasSize(30);
         assertThat(points.get(0).date()).isEqualTo(dec(6).minusDays(29));
@@ -397,20 +421,25 @@ class NetWorthRepositoryTest {
         snap(a, dec(5), "100.00");
         markDerived(a, dec(4));
 
-        List<NetWorthPoint> points = service.history(owner, NetWorthRange.THIRTY_DAYS).points();
+        List<NetWorthPoint> points =
+                service.history(TestOwner.householdOf(jdbc, owner), NetWorthRange.THIRTY_DAYS)
+                        .points();
 
         assertThat(points).extracting(NetWorthPoint::derived).containsExactly(true, false, false);
     }
 
     @Test
-    void anotherUsersAccountsNeverCount() {
+    void anotherHouseholdsAccountsNeverCount() {
         UUID a = cash("A");
         snap(a, dec(5), "100.00");
         UUID stranger = UUID.randomUUID();
 
         assertThat(repository.history(stranger, "USD", dec(1), dec(6), 1, null)).isEmpty();
         assertThat(repository.balancesOn(stranger, dec(5))).isEmpty();
-        assertThat(repository.history(owner, "USD", dec(1), dec(6), 1, null)).hasSize(1);
+        assertThat(
+                        repository.history(
+                                TestOwner.householdOf(jdbc, owner), "USD", dec(1), dec(6), 1, null))
+                .hasSize(1);
     }
 
     /**
@@ -430,7 +459,10 @@ class NetWorthRepositoryTest {
     }
 
     private List<String> values(String group) {
-        return service.history(owner, NetWorthRange.THIRTY_DAYS, group).points().stream()
+        return service
+                .history(TestOwner.householdOf(jdbc, owner), NetWorthRange.THIRTY_DAYS, group)
+                .points()
+                .stream()
                 .filter(p -> p.date().isBefore(dec(6)))
                 .map(NetWorthPoint::value)
                 .toList();
@@ -488,7 +520,11 @@ class NetWorthRepositoryTest {
         snap(card, dec(6), "300.00");
 
         List<NetWorthPoint> points =
-                service.history(owner, NetWorthRange.THIRTY_DAYS, "credit_cards").points();
+                service.history(
+                                TestOwner.householdOf(jdbc, owner),
+                                NetWorthRange.THIRTY_DAYS,
+                                "credit_cards")
+                        .points();
 
         assertThat(points.get(points.size() - 1).value()).isEqualTo("-300.00");
     }
@@ -504,11 +540,14 @@ class NetWorthRepositoryTest {
         snap(checking, nov(20), "1000.00");
         snap(checking, dec(5), "1100.00");
 
-        var snapshots = repository.accountSnapshots(owner, nov(22), dec(22));
+        var snapshots =
+                repository.accountSnapshots(
+                        TestOwner.householdOf(jdbc, owner), owner, nov(22), dec(22));
 
         assertThat(snapshots).containsOnlyKeys(checking);
         // v1 allows one user (users_single_owner), so another user is a random id, as elsewhere.
-        assertThat(repository.accountSnapshots(UUID.randomUUID(), nov(22), dec(22))).isEmpty();
+        assertThat(repository.accountSnapshots(UUID.randomUUID(), owner, nov(22), dec(22)))
+                .isEmpty();
         assertThat(snapshots.get(checking))
                 .containsExactly(
                         java.util.Map.entry(nov(20), new BigDecimal("1000.00")),
@@ -527,9 +566,10 @@ class NetWorthRepositoryTest {
             snap(cad, dec(d), "1000.00");
             snap(old, dec(d), "100.00");
         }
-        accounts.setClosedOn(owner, old, dec(3));
+        accounts.setClosedOn(TestOwner.householdOf(jdbc, owner), old, dec(3));
 
-        var days = repository.groupDays(owner, "USD", nov(22), dec(22));
+        var days =
+                repository.groupDays(TestOwner.householdOf(jdbc, owner), "USD", nov(22), dec(22));
 
         assertThat(days).containsOnlyKeys("credit_cards", "cash");
         assertThat(days.get("credit_cards"))
@@ -569,7 +609,8 @@ class NetWorthRepositoryTest {
             String expected = AccountGroups.of(c.kind(), c.debtType());
             for (String key : AccountGroups.KEYS) {
                 List<NetWorthRepository.Day> days =
-                        repository.history(owner, "USD", dec(1), dec(1), 1, key);
+                        repository.history(
+                                TestOwner.householdOf(jdbc, owner), "USD", dec(1), dec(1), 1, key);
                 assertThat(!days.isEmpty())
                         .as("%s in group %s", c, key)
                         .isEqualTo(key.equals(expected));
@@ -605,9 +646,10 @@ class NetWorthRepositoryTest {
         snap(debt("Other", null), dec(6), "40.00");
 
         List<NetWorthRepository.TypeDay> rows =
-                repository.byTypeBetween(owner, "USD", dec(1), dec(6), false);
+                repository.byTypeBetween(
+                        TestOwner.householdOf(jdbc, owner), "USD", dec(1), dec(6), false);
 
-        NetWorthResponse home = service.netWorth(owner);
+        NetWorthResponse home = service.netWorth(TestOwner.householdOf(jdbc, owner), owner);
         java.util.Map<String, BigDecimal> last = on(rows, dec(6));
         assertThat(last).containsOnlyKeys(AccountGroups.KEYS);
         for (NetWorthGroup g : home.groups()) {
@@ -636,7 +678,12 @@ class NetWorthRepositoryTest {
         }
 
         List<NetWorthRepository.TypeDay> rows =
-                repository.byTypeBetween(owner, "USD", LocalDate.of(2026, 9, 1), dec(5), true);
+                repository.byTypeBetween(
+                        TestOwner.householdOf(jdbc, owner),
+                        "USD",
+                        LocalDate.of(2026, 9, 1),
+                        dec(5),
+                        true);
 
         assertThat(rows)
                 .extracting(NetWorthRepository.TypeDay::date)
@@ -653,10 +700,11 @@ class NetWorthRepositoryTest {
         for (int d = 1; d <= 5; d++) {
             snap(id, dec(d), "100.00");
         }
-        accounts.setClosedOn(owner, id, dec(4));
+        accounts.setClosedOn(TestOwner.householdOf(jdbc, owner), id, dec(4));
 
         List<NetWorthRepository.TypeDay> rows =
-                repository.byTypeBetween(owner, "USD", dec(1), dec(6), false);
+                repository.byTypeBetween(
+                        TestOwner.householdOf(jdbc, owner), "USD", dec(1), dec(6), false);
 
         assertThat(rows)
                 .extracting(NetWorthRepository.TypeDay::date)
@@ -671,7 +719,8 @@ class NetWorthRepositoryTest {
         UUID cad = account("CAD cash", AccountKind.CASH, "CAD");
         UUID closed = cash("Closed");
         UUID duplicate = cash("Duplicate");
-        accounts.setClosedOn(owner, closed, LocalDate.of(2026, 10, 15));
+        accounts.setClosedOn(
+                TestOwner.householdOf(jdbc, owner), closed, LocalDate.of(2026, 10, 15));
         jdbc.sql("update accounts set possible_duplicate_of = :of where id = :id")
                 .param("of", counted)
                 .param("id", duplicate)
@@ -684,12 +733,62 @@ class NetWorthRepositoryTest {
         }
 
         List<NetWorthRepository.TypeDay> rows =
-                repository.byTypeBetween(owner, "USD", LocalDate.of(2026, 10, 1), to, true);
+                repository.byTypeBetween(
+                        TestOwner.householdOf(jdbc, owner),
+                        "USD",
+                        LocalDate.of(2026, 10, 1),
+                        to,
+                        true);
 
         assertThat(rows)
                 .extracting(NetWorthRepository.TypeDay::date, NetWorthRepository.TypeDay::value)
                 .containsExactly(
                         tuple(monthEnd, new BigDecimal("100.00")),
                         tuple(to, new BigDecimal("100.00")));
+    }
+
+    // Household totals count shared accounts only, on every past day as well as today; the one
+    // per-account read follows the viewer's rule.
+    @Test
+    void pastTotalsAndOthersSnapshotsLeaveOutPrivateAccounts() {
+        UUID household = TestOwner.householdOf(jdbc, owner);
+        UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Sam");
+        UUID shared = cash("Joint");
+        UUID mine =
+                accounts.insertManual(
+                        household,
+                        member,
+                        new NewManualAccount(
+                                "Mine",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.NEVER,
+                                null,
+                                "private"));
+        for (int d = 1; d <= 3; d++) {
+            snap(shared, dec(d), "100.00");
+            snap(mine, dec(d), "5000.00");
+        }
+
+        assertThat(repository.history(household, "USD", dec(1), dec(3), 1, null))
+                .extracting(d -> d.value().toPlainString())
+                .containsExactly("100.00", "100.00", "100.00");
+        assertThat(repository.history(household, "USD", dec(1), dec(3), 1, "cash"))
+                .extracting(d -> d.value().toPlainString())
+                .containsExactly("100.00", "100.00", "100.00");
+        assertThat(repository.byTypeBetween(household, "USD", dec(1), dec(3), false))
+                .extracting(d -> d.value().toPlainString())
+                .containsExactly("100.00", "100.00", "100.00");
+        assertThat(repository.groupDays(household, "USD", dec(1), dec(3)).get("cash").values())
+                .extracting(BigDecimal::toPlainString)
+                .containsExactly("100.00", "100.00", "100.00");
+        assertThat(repository.accountSnapshots(household, owner, dec(2), dec(3)))
+                .containsOnlyKeys(shared);
+        assertThat(repository.accountSnapshots(household, member, dec(2), dec(3)))
+                .containsOnlyKeys(shared, mine);
     }
 }

@@ -5,10 +5,14 @@ import java.util.UUID;
 
 /**
  * Everything a saved report remembers: section order, which are hidden, each section's view, and
- * optionally a period and filters. A record is an immutable data class, like a frozen JS object
- * with a fixed shape. Stored as jsonb; {@code period} and {@code filters} may be null.
+ * optionally a period, filters, and the view ({@code scope}: {@code household} or {@code me}). A
+ * record is an immutable data class, like a frozen JS object with a fixed shape. Stored as jsonb
+ * (ADR 0029); {@code period}, {@code filters} and {@code scope} may be null. A saved report read
+ * back always has a scope (one saved before Just me existed reads as {@code household}); the
+ * person's layout never has one, since the browser remembers the view.
  */
-public record ReportSetup(List<SectionSetup> sections, PeriodSetup period, FilterSetup filters) {
+public record ReportSetup(
+        List<SectionSetup> sections, PeriodSetup period, FilterSetup filters, String scope) {
 
     /**
      * One report section: {@code view} is {@code chart}, {@code table}, {@code bars}, or {@code

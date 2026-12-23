@@ -3,6 +3,7 @@ package com.rankedfinance.categories;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -41,7 +42,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({
-    com.rankedfinance.common.UserWriteLock.class,
+    com.rankedfinance.common.HouseholdWriteLock.class,
     TestcontainersConfiguration.class,
     MonthlyTotalsRepository.class,
     CategoryRepository.class,
@@ -57,7 +58,6 @@ class MonthlyTotalsConcurrencyTest {
     @Autowired CategoryRepository categories;
     @Autowired StarterData starterData;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
     @Autowired PlatformTransactionManager transactionManager;
 
@@ -68,9 +68,11 @@ class MonthlyTotalsConcurrencyTest {
     @BeforeEach
     void setUp() {
         starterData.load();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
         checking =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Checking",
@@ -83,17 +85,16 @@ class MonthlyTotalsConcurrencyTest {
                                 UpdateReminder.MONTHLY));
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id)
-                        values (:id, :u, :a, 'p1', :date, -12.50, 'USD', false, 'x', :c)
+                        values (:id, (select household_id from accounts where id = :a), :a, 'p1', :date, -12.50, 'USD', false, 'x', :c)
                         """)
                 .param("id", UUID.randomUUID())
-                .param("u", owner)
                 .param("a", checking)
                 .param("date", LocalDate.of(2026, 11, 10))
                 .param("c", categories.findByKey("food.coffee").orElseThrow().id())
                 .update();
-        totals.recompute(owner, Set.of(NOV));
+        totals.recompute(TestOwner.householdOf(jdbc, owner), Set.of(NOV));
         pool = Executors.newFixedThreadPool(2);
     }
 
@@ -115,7 +116,9 @@ class MonthlyTotalsConcurrencyTest {
                         () ->
                                 tx.executeWithoutResult(
                                         s -> {
-                                            totals.recompute(owner, Set.of(NOV));
+                                            totals.recompute(
+                                                    TestOwner.householdOf(jdbc, owner),
+                                                    Set.of(NOV));
                                             firstRecomputed.countDown();
                                             await(releaseFirst);
                                         }));
@@ -123,13 +126,19 @@ class MonthlyTotalsConcurrencyTest {
         // The second starts while the first is still open, and must wait for it.
         Future<?> second =
                 pool.submit(
-                        () -> tx.executeWithoutResult(s -> totals.recompute(owner, Set.of(NOV))));
+                        () ->
+                                tx.executeWithoutResult(
+                                        s ->
+                                                totals.recompute(
+                                                        TestOwner.householdOf(jdbc, owner),
+                                                        Set.of(NOV))));
         awaitAWaitingLock();
         releaseFirst.countDown();
 
         first.get(10, TimeUnit.SECONDS);
         second.get(10, TimeUnit.SECONDS);
-        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("12.50");
+        assertThat(totals.summary(TestOwner.householdOf(jdbc, owner), NOV).spending())
+                .isEqualByComparingTo("12.50");
     }
 
     /** Waits (at most 10 s) until some session is blocked on a lock: the second recompute. */

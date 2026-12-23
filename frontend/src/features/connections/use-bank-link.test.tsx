@@ -35,7 +35,7 @@ function Harness() {
   const { start, busy, error, linkOpen, element } = useBankLink();
   return (
     <>
-      <button type="button" onClick={start}>
+      <button type="button" onClick={() => start()}>
         start
       </button>
       <p data-testid="busy">{String(busy)}</p>

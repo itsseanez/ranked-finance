@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.reports.ReportSetup.FilterSetup;
@@ -36,13 +37,17 @@ class ReportSetupRepositoryTest {
     @Autowired JdbcClient jdbc;
 
     UUID owner;
-    // v1 allows one user row, so "another user" is just a different id: every query is scoped.
+    UUID household;
+    // Another person's layout, or another household's reports: a different id, since every query
+    // is scoped by it.
     UUID other = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
     }
 
     @AfterEach
@@ -56,14 +61,16 @@ class ReportSetupRepositoryTest {
                         new SectionSetup("spending", false, firstView),
                         new SectionSetup("cash_flow", true, "chart")),
                 new PeriodSetup("relative", "month", null),
-                new FilterSetup(List.of(UUID.randomUUID()), List.of("groceries"), List.of()));
+                new FilterSetup(List.of(UUID.randomUUID()), List.of("groceries"), List.of()),
+                "me");
     }
 
     @Test
     void layoutRoundTripsAndUpserts() {
         ReportSetup first = setup("bars");
         ReportSetup second =
-                new ReportSetup(List.of(new SectionSetup("net_worth", false, "table")), null, null);
+                new ReportSetup(
+                        List.of(new SectionSetup("net_worth", false, "table")), null, null, null);
 
         assertThat(repo.layout(owner)).isEmpty();
         repo.saveLayout(owner, first);
@@ -75,11 +82,11 @@ class ReportSetupRepositoryTest {
     }
 
     @Test
-    void savedReportCrudIsScopedToTheUser() {
+    void savedReportCrudIsScopedToTheHousehold() {
         ReportSetup original = setup("bars");
-        UUID id = repo.create(owner, "Monthly", original);
+        UUID id = repo.create(household, "Monthly", original);
 
-        SavedReportRow found = repo.find(owner, id).orElseThrow();
+        SavedReportRow found = repo.find(household, id).orElseThrow();
         assertThat(found.name()).isEqualTo("Monthly");
         assertThat(found.setup()).isEqualTo(original);
         assertThat(found.updatedAt()).isNotNull();
@@ -87,27 +94,27 @@ class ReportSetupRepositoryTest {
         assertThat(repo.find(other, id)).isEmpty();
         assertThat(repo.update(other, id, "Hacked", setup("donut"))).isFalse();
         assertThat(repo.delete(other, id)).isFalse();
-        SavedReportRow unchanged = repo.find(owner, id).orElseThrow();
+        SavedReportRow unchanged = repo.find(household, id).orElseThrow();
         assertThat(unchanged.name()).isEqualTo("Monthly");
         assertThat(unchanged.setup()).isEqualTo(original);
 
         ReportSetup donut = setup("donut");
-        assertThat(repo.update(owner, id, "Renamed", donut)).isTrue();
-        assertThat(repo.find(owner, id).orElseThrow().name()).isEqualTo("Renamed");
-        assertThat(repo.find(owner, id).orElseThrow().setup()).isEqualTo(donut);
-        assertThat(repo.update(owner, UUID.randomUUID(), "x", original)).isFalse();
-        assertThat(repo.delete(owner, id)).isTrue();
-        assertThat(repo.find(owner, id)).isEmpty();
-        assertThat(repo.delete(owner, id)).isFalse();
+        assertThat(repo.update(household, id, "Renamed", donut)).isTrue();
+        assertThat(repo.find(household, id).orElseThrow().name()).isEqualTo("Renamed");
+        assertThat(repo.find(household, id).orElseThrow().setup()).isEqualTo(donut);
+        assertThat(repo.update(household, UUID.randomUUID(), "x", original)).isFalse();
+        assertThat(repo.delete(household, id)).isTrue();
+        assertThat(repo.find(household, id)).isEmpty();
+        assertThat(repo.delete(household, id)).isFalse();
     }
 
     @Test
     void listIsOrderedByNameIgnoringCase() {
-        repo.create(owner, "b", setup("bars"));
-        repo.create(owner, "A", setup("bars"));
-        repo.create(owner, "c", setup("bars"));
+        repo.create(household, "b", setup("bars"));
+        repo.create(household, "A", setup("bars"));
+        repo.create(household, "c", setup("bars"));
 
-        assertThat(repo.list(owner))
+        assertThat(repo.list(household))
                 .extracting(SavedReportRow::name)
                 .containsExactly("A", "b", "c");
         assertThat(repo.list(other)).isEmpty();
@@ -115,12 +122,12 @@ class ReportSetupRepositoryTest {
 
     @Test
     void nameTakenIgnoresCaseAndCanExcludeItself() {
-        UUID id = repo.create(owner, "Monthly", setup("bars"));
+        UUID id = repo.create(household, "Monthly", setup("bars"));
 
-        assertThat(repo.nameTaken(owner, "monthly", null)).isTrue();
-        assertThat(repo.nameTaken(owner, "monthly", UUID.randomUUID())).isTrue();
-        assertThat(repo.nameTaken(owner, "monthly", id)).isFalse();
-        assertThat(repo.nameTaken(owner, "Yearly", null)).isFalse();
+        assertThat(repo.nameTaken(household, "monthly", null)).isTrue();
+        assertThat(repo.nameTaken(household, "monthly", UUID.randomUUID())).isTrue();
+        assertThat(repo.nameTaken(household, "monthly", id)).isFalse();
+        assertThat(repo.nameTaken(household, "Yearly", null)).isFalse();
         assertThat(repo.nameTaken(other, "Monthly", null)).isFalse();
     }
 
@@ -128,28 +135,28 @@ class ReportSetupRepositoryTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void uniqueIndexRefusesASecondNameDifferingOnlyInCase() {
-        repo.create(owner, "Monthly", setup("bars"));
+        repo.create(household, "Monthly", setup("bars"));
 
-        // The users table allows one row and the app role can't lift the foreign key, so a second
-        // user's insert can't run here; check instead that the index is unique per user.
+        // Names are unique per household, whoever in it saved the report.
         String definition =
                 jdbc.sql(
-                                "select indexdef from pg_indexes where indexname = 'saved_reports_user_name'")
+                                "select indexdef from pg_indexes"
+                                        + " where indexname = 'saved_reports_household_name'")
                         .query(String.class)
                         .single();
-        assertThat(definition).contains("UNIQUE", "(user_id, lower(name))");
+        assertThat(definition).contains("UNIQUE", "(household_id, lower(name))");
 
-        assertThatThrownBy(() -> repo.create(owner, "monthly", setup("bars")))
+        assertThatThrownBy(() -> repo.create(household, "monthly", setup("bars")))
                 .isInstanceOf(DuplicateKeyException.class);
     }
 
     @Test
-    void countCountsOnlyTheUsersReports() {
-        assertThat(repo.count(owner)).isZero();
-        repo.create(owner, "One", setup("bars"));
-        repo.create(owner, "Two", setup("bars"));
+    void countCountsOnlyTheHouseholdsReports() {
+        assertThat(repo.count(household)).isZero();
+        repo.create(household, "One", setup("bars"));
+        repo.create(household, "Two", setup("bars"));
 
-        assertThat(repo.count(owner)).isEqualTo(2);
+        assertThat(repo.count(household)).isEqualTo(2);
         assertThat(repo.count(other)).isZero();
     }
 }

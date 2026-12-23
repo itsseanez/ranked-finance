@@ -19,5 +19,6 @@ The household owns the money, and every household-owned table has a row-level se
 - Views over household tables must be `security_invoker`; a plain view runs as its owner and would skip the policy. `counted_accounts` is recreated that way.
 - Background jobs loop over households and set each before working. Work that starts with no household (a Plaid webhook, claiming a sync job) goes through narrow `SECURITY DEFINER` lookups. `households` itself has no policy.
 - `@JdbcTest` slices and other tests must set the household; a test proves no rows are visible without it.
+- Starter category rules have no household, so the policy lets every household read them but the app can't write them through the table. StarterData reloads them at each startup through one `SECURITY DEFINER` function, `replace_starter_rules`, which can only swap the whole starter set. The trade-off is that the app role can still rewrite the install-wide starter rules, as it could before row-level security. The alternative was a repeatable Flyway migration that loads them as the owner, which would tie edits to `starter-rules.json` to migrations instead of a restart.
 - Per-user locks and jobs become per household (`UserWriteLock` included).
 - A later hosted version with many households needs signup and billing, not a data model change.

@@ -2,6 +2,7 @@ package com.rankedfinance.reports;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -33,7 +34,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({
-    com.rankedfinance.common.UserWriteLock.class,
+    com.rankedfinance.common.HouseholdWriteLock.class,
     TestcontainersConfiguration.class,
     MonthlyTotalsRepository.class,
     CategoryRepository.class,
@@ -55,23 +56,26 @@ class ReportTransactionsRepositoryTest {
     @Autowired CategoryRepository categories;
     @Autowired StarterData starterData;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
+    UUID household;
     UUID checking;
     UUID brokerage;
 
     @BeforeEach
     void setUp() {
         starterData.load();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         checking = account("Checking", AccountKind.CASH);
         brokerage = account("Brokerage", AccountKind.INVESTMENT);
     }
 
     private UUID account(String name, AccountKind kind) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         name, null, null, kind, "USD", null, null, UpdateReminder.MONTHLY));
@@ -99,14 +103,13 @@ class ReportTransactionsRepositoryTest {
                 categoryKey == null ? null : categories.findByKey(categoryKey).orElseThrow().id();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id,
                           merchant, merchant_key)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, 'x', :c,
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', :pending, 'x', :c,
                           :merchant, :mk)
                         """)
                 .param("id", id)
-                .param("u", owner)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -125,7 +128,7 @@ class ReportTransactionsRepositoryTest {
         List<TransactionRow> rows = new ArrayList<>();
         String cursor = null;
         do {
-            TransactionPage page = repo.page(owner, range, filter, d, cursor, 2);
+            TransactionPage page = repo.page(household, owner, range, filter, d, cursor, 2);
             rows.addAll(page.items());
             cursor = page.next();
         } while (cursor != null);
@@ -148,7 +151,7 @@ class ReportTransactionsRepositoryTest {
         add(checking, 9, "4.00", "food.groceries", false, "TRADER"); // refund
 
         BigDecimal reported =
-                totals.fromTransactions(owner, NOV_RANGE, NONE).stream()
+                totals.fromTransactions(household, NOV_RANGE, NONE).stream()
                         .filter(t -> t.categoryKey().equals("food.groceries"))
                         .map(MonthCategoryTotal::amount)
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -167,13 +170,13 @@ class ReportTransactionsRepositoryTest {
         }
         add(checking, 5, "-2.00", "food.groceries", false, "TRADER"); // same date, tie on id
 
-        TransactionPage first = repo.page(owner, NOV_RANGE, NONE, ALL, null, 4);
-        TransactionPage again = repo.page(owner, NOV_RANGE, NONE, ALL, null, 4);
+        TransactionPage first = repo.page(household, owner, NOV_RANGE, NONE, ALL, null, 4);
+        TransactionPage again = repo.page(household, owner, NOV_RANGE, NONE, ALL, null, 4);
         assertThat(again).isEqualTo(first);
         assertThat(first.items()).hasSize(4);
         assertThat(first.next()).isNotNull();
 
-        TransactionPage second = repo.page(owner, NOV_RANGE, NONE, ALL, first.next(), 4);
+        TransactionPage second = repo.page(household, owner, NOV_RANGE, NONE, ALL, first.next(), 4);
         assertThat(second.items()).hasSize(2);
         assertThat(second.next()).isNull();
         assertThat(second.items()).doesNotContainAnyElementsOf(first.items());
@@ -190,18 +193,21 @@ class ReportTransactionsRepositoryTest {
         add(checking, 5, "-1.00", "food.groceries", false, "100% FARM");
 
         List<ReportTransactionsRepository.MerchantOption> found =
-                repo.merchants(owner, "trader", 20);
+                repo.merchants(household, null, "trader", 20);
         assertThat(found)
                 .extracting(m -> m.merchantKey() + ":" + m.count())
                 .containsExactly("TRADER JOES:2", "WHOLE TRADERS:1");
         assertThat(found.getFirst().merchant()).isEqualTo("TRADER JOES");
 
-        assertThat(repo.merchants(owner, "%", 20))
+        assertThat(repo.merchants(household, null, "%", 20))
                 .extracting(ReportTransactionsRepository.MerchantOption::merchantKey)
                 .containsExactly("100% FARM");
-        assertThat(repo.merchants(owner, "  ", 20)).hasSize(4);
-        assertThat(repo.merchants(owner, "", 2)).hasSize(2);
-        assertThat(repo.merchants(UUID.randomUUID(), "trader", 20)).isEmpty();
+        assertThat(repo.merchants(household, null, "  ", 20)).hasSize(4);
+        assertThat(repo.merchants(household, null, "", 2)).hasSize(2);
+        assertThat(repo.merchants(UUID.randomUUID(), null, "trader", 20)).isEmpty();
+        // Just me: the accounts that person owns, here all of them, and nobody else's.
+        assertThat(repo.merchants(household, owner, "trader", 20)).hasSize(2);
+        assertThat(repo.merchants(household, UUID.randomUUID(), "trader", 20)).isEmpty();
     }
 
     @Test
@@ -265,7 +271,7 @@ class ReportTransactionsRepositoryTest {
                 everyPage(NOV_RANGE, NONE, new DrillDown(null, null, null, null, "invested"));
         assertThat(invested).hasSize(1);
         assertThat(sum(invested)).isEqualByComparingTo("-500.00");
-        assertThat(totals.investedByMonth(owner, NOV_RANGE, NONE).get(NOV))
+        assertThat(totals.investedByMonth(household, NOV_RANGE, NONE).get(NOV))
                 .isEqualByComparingTo("500.00");
     }
 
@@ -283,6 +289,7 @@ class ReportTransactionsRepositoryTest {
             org.assertj.core.api.Assertions.assertThatThrownBy(
                             () ->
                                     repo.page(
+                                            household,
                                             owner,
                                             NOV_RANGE,
                                             NONE,
@@ -312,7 +319,7 @@ class ReportTransactionsRepositoryTest {
                         new DrillDown(null, null, "KROGER", null, null),
                         new DrillDown(null, null, null, null, "spending"))) {
             for (ReportFilter f : List.of(NONE, groceries, kroger)) {
-                assertThat(repo.page(stranger, NOV_RANGE, f, d, null, 50).items())
+                assertThat(repo.page(stranger, owner, NOV_RANGE, f, d, null, 50).items())
                         .as(d + " " + f)
                         .isEmpty();
                 assertThat(everyPage(NOV_RANGE, f, d)).as("owner " + d + " " + f).hasSize(1);

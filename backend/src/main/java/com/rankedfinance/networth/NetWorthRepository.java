@@ -1,5 +1,6 @@
 package com.rankedfinance.networth;
 
+import com.rankedfinance.common.Visibility;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -12,8 +13,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Net worth read from the daily snapshots. Counted means: in counted_accounts (no open duplicate
- * question), in the home currency, and not closed on that day. Every method scopes to the user.
+ * Net worth read from the daily snapshots. Counted means: shared with the household
+ * (Visibility.SHARED_ONLY; or, for Just me, owned by one person, private ones included), in
+ * counted_accounts (no open duplicate question), in the home currency, and not closed on that day.
+ * Every method scopes to the household; the one per-account read also applies the viewer's
+ * visibility rule.
  */
 @Repository
 public class NetWorthRepository {
@@ -22,6 +26,10 @@ public class NetWorthRepository {
     // "step"-th day counting back from :anchor (step 1 is every day).
     // The same rule as AccountGroups.of (a test keeps the two equal): a debt with no type is a
     // loan.
+    // Just me: the accounts one person owns, private ones included. A predicate, never a list of
+    // ids, so owning nothing returns nothing.
+    private static final String OWNED = "a.owner_user_id = :ownerId";
+
     private static final String GROUP_SQL =
             """
             case a.kind
@@ -34,15 +42,21 @@ public class NetWorthRepository {
                 else 'property'
             end""";
 
-    private static final String HISTORY =
-            """
+    private static final String HISTORY = history(Visibility.SHARED_ONLY);
+
+    /** HISTORY for one person's own accounts (Home's Just me), private ones included. */
+    private static final String HISTORY_OWNED = history(OWNED);
+
+    private static String history(String accountCondition) {
+        return """
             select s.date,
                    sum(case when a.kind = 'debt' then -s.balance else s.balance end) as value,
                    bool_or(s.derived) as derived
             from balance_snapshots s
             join counted_accounts a on a.id = s.account_id
-            where s.user_id = :userId
-              and a.user_id = :userId
+            where s.household_id = :householdId
+              and a.household_id = :householdId
+              and %s
               and a.currency = :currency
               and (a.closed_on is null or s.date < a.closed_on)
               and s.date >= cast(:from as date)
@@ -52,19 +66,26 @@ public class NetWorthRepository {
             group by s.date
             order by s.date
             """
-                    .formatted(GROUP_SQL);
+                .formatted(accountCondition, GROUP_SQL);
+    }
 
     // Same counting rules as HISTORY, one row per day and group (GROUP_SQL, the panel's groups),
     // debts negated. The month-end filter keeps each calendar month's last day, plus the range's
     // end.
-    private static final String BY_TYPE =
-            """
+    private static final String BY_TYPE = byType(Visibility.SHARED_ONLY);
+
+    /** BY_TYPE for one person's own accounts (Reports' Just me), private ones included. */
+    private static final String BY_TYPE_OWNED = byType(OWNED);
+
+    private static String byType(String accountCondition) {
+        return """
             select s.date, %s as group_key,
                    sum(case when a.kind = 'debt' then -s.balance else s.balance end) as value
             from balance_snapshots s
             join counted_accounts a on a.id = s.account_id
-            where s.user_id = :userId
-              and a.user_id = :userId
+            where s.household_id = :householdId
+              and a.household_id = :householdId
+              and %s
               and a.currency = :currency
               and (a.closed_on is null or s.date < a.closed_on)
               and s.date >= cast(:from as date)
@@ -75,7 +96,8 @@ public class NetWorthRepository {
             group by s.date, group_key
             order by s.date, group_key
             """
-                    .formatted(GROUP_SQL);
+                .formatted(GROUP_SQL, accountCondition);
+    }
 
     // Raw (unsigned) balances: the service decides which accounts count today and applies the debt
     // sign, so both sides of "this week" use the same set.
@@ -83,18 +105,22 @@ public class NetWorthRepository {
             """
             select s.account_id, s.balance
             from balance_snapshots s
-            where s.user_id = :userId
+            where s.household_id = :householdId
               and s.date = :date
             """;
 
-    // The range for every account, then one carry-in row per account: the latest snapshot before
+    // The range for every account the viewer sees, then one carry-in row per account: the latest
+    // snapshot before
     // :from. "cross join lateral" runs the subquery once per account (like a map over accounts),
     // so each carry-in is one step down the (account_id, date) primary key, not a scan of history.
     private static final String ACCOUNT_SNAPSHOTS =
             """
             select s.account_id, s.date, s.balance
             from balance_snapshots s
-            where s.user_id = :userId
+            join accounts a on a.id = s.account_id
+            where s.household_id = :householdId
+              and a.household_id = :householdId
+              and %1$s
               and s.date >= cast(:from as date)
               and s.date <= cast(:to as date)
             union all
@@ -104,29 +130,38 @@ public class NetWorthRepository {
                 select p.date, p.balance
                 from balance_snapshots p
                 where p.account_id = a.id
-                  and p.user_id = :userId
+                  and p.household_id = :householdId
                   and p.date < cast(:from as date)
                 order by p.date desc
                 limit 1
             ) prior
-            where a.user_id = :userId
-            """;
+            where a.household_id = :householdId
+              and %1$s
+            """
+                    .formatted(Visibility.VISIBLE_TO_VIEWER);
 
     // Raw balances (debts stay positive), with history's counting rules, every group in one pass.
-    private static final String GROUP_DAYS =
-            """
+    private static final String GROUP_DAYS = groupDays(Visibility.SHARED_ONLY);
+
+    /** GROUP_DAYS for one person's own accounts (Home's Just me), private ones included. */
+    private static final String GROUP_DAYS_OWNED = groupDays(OWNED);
+
+    private static String groupDays(String accountCondition) {
+        return """
             select s.date, %s as group_key, sum(s.balance) as value
             from balance_snapshots s
             join counted_accounts a on a.id = s.account_id
-            where s.user_id = :userId
-              and a.user_id = :userId
+            where s.household_id = :householdId
+              and a.household_id = :householdId
+              and %s
               and a.currency = :currency
               and (a.closed_on is null or s.date < a.closed_on)
               and s.date >= cast(:from as date)
               and s.date <= cast(:to as date)
             group by s.date, group_key
             """
-                    .formatted(GROUP_SQL);
+                .formatted(GROUP_SQL, accountCondition);
+    }
 
     private final JdbcClient jdbcClient;
 
@@ -142,15 +177,32 @@ public class NetWorthRepository {
      * {@code group} (an AccountGroups key) limits it to one group, null means all.
      */
     public List<Day> history(
-            UUID userId,
+            UUID householdId,
             String currency,
             LocalDate from,
             LocalDate anchor,
             int step,
             String group) {
-        return jdbcClient
-                .sql(HISTORY)
-                .param("userId", userId)
+        return history(householdId, null, currency, from, anchor, step, group);
+    }
+
+    /**
+     * The same, for the accounts {@code ownerId} owns (private ones included) instead of the
+     * household's shared accounts; a null {@code ownerId} is the household's.
+     */
+    public List<Day> history(
+            UUID householdId,
+            UUID ownerId,
+            String currency,
+            LocalDate from,
+            LocalDate anchor,
+            int step,
+            String group) {
+        var sql = jdbcClient.sql(ownerId == null ? HISTORY : HISTORY_OWNED);
+        if (ownerId != null) {
+            sql = sql.param("ownerId", ownerId);
+        }
+        return sql.param("householdId", householdId)
                 .param("currency", currency)
                 .param("from", from)
                 .param("anchor", anchor)
@@ -166,16 +218,17 @@ public class NetWorthRepository {
     }
 
     /**
-     * Each of the user's accounts' snapshots from {@code from} through {@code to}, plus its last
-     * snapshot before {@code from} (the value carried into the first day). Raw balances, own
-     * currency.
+     * Each of the viewer's visible accounts' snapshots from {@code from} through {@code to}, plus
+     * its last snapshot before {@code from} (the value carried into the first day). Raw balances,
+     * own currency.
      */
     public Map<UUID, NavigableMap<LocalDate, BigDecimal>> accountSnapshots(
-            UUID userId, LocalDate from, LocalDate to) {
+            UUID householdId, UUID viewerId, LocalDate from, LocalDate to) {
         Map<UUID, NavigableMap<LocalDate, BigDecimal>> result = new HashMap<>();
         jdbcClient
                 .sql(ACCOUNT_SNAPSHOTS)
-                .param("userId", userId)
+                .param("householdId", householdId)
+                .param("viewerId", viewerId)
                 .param("from", from)
                 .param("to", to)
                 .query(
@@ -197,11 +250,19 @@ public class NetWorthRepository {
      * (debts positive) of the accounts history counts. A day with no rows is absent.
      */
     public Map<String, NavigableMap<LocalDate, BigDecimal>> groupDays(
-            UUID userId, String currency, LocalDate from, LocalDate to) {
+            UUID householdId, String currency, LocalDate from, LocalDate to) {
+        return groupDays(householdId, null, currency, from, to);
+    }
+
+    /** The same, for the accounts {@code ownerId} owns; a null {@code ownerId} is the household. */
+    public Map<String, NavigableMap<LocalDate, BigDecimal>> groupDays(
+            UUID householdId, UUID ownerId, String currency, LocalDate from, LocalDate to) {
         Map<String, NavigableMap<LocalDate, BigDecimal>> result = new HashMap<>();
-        jdbcClient
-                .sql(GROUP_DAYS)
-                .param("userId", userId)
+        var sql = jdbcClient.sql(ownerId == null ? GROUP_DAYS : GROUP_DAYS_OWNED);
+        if (ownerId != null) {
+            sql = sql.param("ownerId", ownerId);
+        }
+        sql.param("householdId", householdId)
                 .param("currency", currency)
                 .param("from", from)
                 .param("to", to)
@@ -225,10 +286,26 @@ public class NetWorthRepository {
      * {@code monthEnds}, only each month's last day with data and {@code to} are returned.
      */
     public List<TypeDay> byTypeBetween(
-            UUID userId, String currency, LocalDate from, LocalDate to, boolean monthEnds) {
-        return jdbcClient
-                .sql(BY_TYPE)
-                .param("userId", userId)
+            UUID householdId, String currency, LocalDate from, LocalDate to, boolean monthEnds) {
+        return byTypeBetween(householdId, null, currency, from, to, monthEnds);
+    }
+
+    /**
+     * The same, for the accounts {@code ownerId} owns (private ones included) instead of the
+     * household's shared accounts; a null {@code ownerId} is the household's.
+     */
+    public List<TypeDay> byTypeBetween(
+            UUID householdId,
+            UUID ownerId,
+            String currency,
+            LocalDate from,
+            LocalDate to,
+            boolean monthEnds) {
+        var sql = jdbcClient.sql(ownerId == null ? BY_TYPE : BY_TYPE_OWNED);
+        if (ownerId != null) {
+            sql = sql.param("ownerId", ownerId);
+        }
+        return sql.param("householdId", householdId)
                 .param("currency", currency)
                 .param("from", from)
                 .param("to", to)
@@ -242,12 +319,15 @@ public class NetWorthRepository {
                 .list();
     }
 
-    /** Each account's balance on one day (raw, debts positive), for the accounts with a row. */
-    public Map<UUID, BigDecimal> balancesOn(UUID userId, LocalDate date) {
+    /**
+     * Each of the household's accounts' balance on one day (raw, debts positive), for the accounts
+     * with a row. The caller keeps only the accounts it counts.
+     */
+    public Map<UUID, BigDecimal> balancesOn(UUID householdId, LocalDate date) {
         Map<UUID, BigDecimal> balances = new HashMap<>();
         jdbcClient
                 .sql(BALANCES_ON)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("date", date)
                 .query(
                         (rs, i) -> {

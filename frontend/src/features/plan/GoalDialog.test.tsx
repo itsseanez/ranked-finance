@@ -7,6 +7,7 @@ import { GoalDialog } from "@/features/plan/GoalDialog";
 import { PlanRoute } from "@/features/plan/PlanRoute";
 import type { PlanStep, PlanView } from "@/lib/plan";
 import type { RankView } from "@/lib/ranks";
+import { meQueryKey } from "@/lib/me";
 
 type Call = { method: string; path: string; body: unknown };
 type Handler = (call: Call) => Response;
@@ -82,9 +83,13 @@ const plan: PlanView = {
 function withClient(children: ReactNode) {
   return (
     <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
+      client={(() => {
+        const client = new QueryClient({
+          defaultOptions: { queries: { retry: false } },
+        });
+        client.setQueryData(meQueryKey, { id: "u1", role: "member" });
+        return client;
+      })()}
     >
       {children}
     </QueryClientProvider>
@@ -215,7 +220,8 @@ describe("GoalDialog", () => {
 describe("GoalCard menu", () => {
   it("moveDownSendsTheNextPosition", async () => {
     stubFetch({
-      "GET /api/v1/me": () => Response.json({ timeZone: "America/Toronto" }),
+      "GET /api/v1/me": () =>
+        Response.json({ timeZone: "America/Toronto", role: "member" }),
       "GET /api/v1/plan": () => Response.json(plan),
       "GET /api/v1/ranks": () => Response.json({ ladder }),
       "PUT /api/v1/plan/goals/g1/position": () =>
@@ -253,7 +259,8 @@ describe("GoalCard menu", () => {
 
   it("deleteConfirmClosesWithTheX", async () => {
     stubFetch({
-      "GET /api/v1/me": () => Response.json({ timeZone: "America/Toronto" }),
+      "GET /api/v1/me": () =>
+        Response.json({ timeZone: "America/Toronto", role: "member" }),
       "GET /api/v1/plan": () => Response.json(plan),
       "GET /api/v1/ranks": () => Response.json({ ladder }),
     });

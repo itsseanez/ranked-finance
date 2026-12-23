@@ -1,13 +1,18 @@
 package com.rankedfinance;
 
+import com.rankedfinance.config.HouseholdDataSource;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
+// Every test context, slices included, gets the app's household-carrying DataSource (ADR 0030), so
+// HouseholdContext reaches the connections tests borrow just as it does in the running app.
 @TestConfiguration(proxyBeanMethods = false)
+@Import(HouseholdDataSource.Installer.class)
 public class TestcontainersConfiguration {
 
     private static final String OWNER = "rankedfinance";

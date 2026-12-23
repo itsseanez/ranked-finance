@@ -2,6 +2,7 @@ package com.rankedfinance.plan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -33,14 +34,16 @@ class PlanRepositoryTest {
 
     @Autowired PlanRepository plan;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
+    UUID household;
 
     @BeforeEach
     void setUp() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         // rank_definitions is loaded at app startup, which a slice test doesn't run.
         for (Rank rank : Rank.values()) {
             jdbc.sql(
@@ -57,11 +60,11 @@ class PlanRepositoryTest {
     }
 
     private UUID goal(String name, Rank gap) {
-        return plan.insertGoal(owner, name, new BigDecimal("500.00"), null, null, gap);
+        return plan.insertGoal(household, name, new BigDecimal("500.00"), null, null, gap);
     }
 
     private List<String> names() {
-        return plan.goals(owner).stream().map(PlanGoal::name).toList();
+        return plan.goals(household).stream().map(PlanGoal::name).toList();
     }
 
     @Test
@@ -73,7 +76,7 @@ class PlanRepositoryTest {
 
         assertThat(names())
                 .containsExactly("first", "after bronze", "after gold 1", "after gold 2");
-        assertThat(plan.goals(owner).get(3).position()).isEqualTo(1);
+        assertThat(plan.goals(household).get(3).position()).isEqualTo(1);
     }
 
     @Test
@@ -84,13 +87,13 @@ class PlanRepositoryTest {
         goal("x", Rank.GOLD);
 
         // Out of bronze (b, c close up) into gold at index 0; index 99 would be clamped.
-        assertThat(plan.moveGoal(owner, a, Rank.GOLD, 0)).isTrue();
+        assertThat(plan.moveGoal(household, a, Rank.GOLD, 0)).isTrue();
 
         assertThat(names()).containsExactly("b", "c", "a", "x");
-        assertThat(plan.goals(owner).stream().map(PlanGoal::position).toList())
+        assertThat(plan.goals(household).stream().map(PlanGoal::position).toList())
                 .containsExactly(0, 1, 0, 1);
 
-        plan.moveGoal(owner, a, Rank.GOLD, 99);
+        plan.moveGoal(household, a, Rank.GOLD, 99);
         assertThat(names()).containsExactly("b", "c", "x", "a");
     }
 
@@ -98,6 +101,7 @@ class PlanRepositoryTest {
     void deletingTheLinkedAccountKeepsTheGoal() {
         UUID account =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Savings",
@@ -108,27 +112,28 @@ class PlanRepositoryTest {
                                 null,
                                 null,
                                 UpdateReminder.MONTHLY));
-        plan.insertGoal(owner, "Trip", new BigDecimal("900.00"), null, account, null);
+        plan.insertGoal(household, "Trip", new BigDecimal("900.00"), null, account, null);
 
-        accounts.delete(owner, account);
+        accounts.delete(TestOwner.householdOf(jdbc, owner), account);
 
-        assertThat(plan.goals(owner))
+        assertThat(plan.goals(household))
                 .singleElement()
                 .satisfies(g -> assertThat(g.accountId()).isNull());
     }
 
     @Test
     void payoffOrderDefaultsToHighestApr() {
-        assertThat(plan.payoffOrder(owner)).isEqualTo(PayoffOrder.HIGHEST_APR);
+        assertThat(plan.payoffOrder(household)).isEqualTo(PayoffOrder.HIGHEST_APR);
 
-        plan.setPayoffOrder(owner, PayoffOrder.SMALLEST_BALANCE);
-        assertThat(plan.payoffOrder(owner)).isEqualTo(PayoffOrder.SMALLEST_BALANCE);
+        plan.setPayoffOrder(household, PayoffOrder.SMALLEST_BALANCE);
+        assertThat(plan.payoffOrder(household)).isEqualTo(PayoffOrder.SMALLEST_BALANCE);
     }
 
     @Test
     void routesAreStoredAndCleared() {
         UUID loan =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Car",
@@ -139,24 +144,26 @@ class PlanRepositoryTest {
                                 new BigDecimal("3.5"),
                                 null,
                                 UpdateReminder.MONTHLY));
-        plan.setRoute(owner, loan, LoanRoute.PAY_OFF);
-        plan.setRoute(owner, loan, LoanRoute.BUILD_COVER);
-        assertThat(plan.routes(owner)).containsEntry(loan, LoanRoute.BUILD_COVER);
+        plan.setRoute(household, loan, LoanRoute.PAY_OFF);
+        plan.setRoute(household, loan, LoanRoute.BUILD_COVER);
+        assertThat(plan.routes(household)).containsEntry(loan, LoanRoute.BUILD_COVER);
 
-        plan.clearRoute(owner, loan);
-        assertThat(plan.routes(owner)).isEmpty();
+        plan.clearRoute(household, loan);
+        assertThat(plan.routes(household)).isEmpty();
     }
 
     @Test
-    void anotherUsersGoalsAreInvisible() {
+    void anotherHouseholdsGoalsAreInvisible() {
         UUID mine = goal("mine", null);
-        // v1 allows one user row, so "another user" is just a different id: every query is scoped.
-        UUID other = UUID.randomUUID();
+        // The plan is the household's: another household reads, moves, and deletes none of it.
+        UUID other =
+                TestOwner.householdOf(
+                        jdbc, TestOwner.createPerson(jdbc, "other@example.com", "Other"));
 
         assertThat(plan.goals(other)).isEmpty();
         assertThat(plan.goal(other, mine)).isEmpty();
         assertThat(plan.deleteGoal(other, mine)).isFalse();
         assertThat(plan.moveGoal(other, mine, Rank.GOLD, 0)).isFalse();
-        assertThat(plan.goals(owner)).hasSize(1);
+        assertThat(plan.goals(household)).hasSize(1);
     }
 }

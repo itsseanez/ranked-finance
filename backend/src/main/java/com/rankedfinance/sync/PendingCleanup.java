@@ -1,7 +1,8 @@
 package com.rankedfinance.sync;
 
-import com.rankedfinance.common.UserWriteLock;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.common.HouseholdContext;
+import com.rankedfinance.common.HouseholdWriteLock;
+import com.rankedfinance.user.HouseholdRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -29,40 +30,43 @@ public class PendingCleanup {
     static final int KEEP_DAYS = 14;
 
     private final TransactionRepository transactions;
-    private final UserRepository users;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdRepository households;
+    private final HouseholdWriteLock writeLock;
     private final TransactionTemplate transaction;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public PendingCleanup(
             TransactionRepository transactions,
-            UserRepository users,
-            UserWriteLock userWriteLock,
+            HouseholdRepository households,
+            HouseholdWriteLock writeLock,
             PlatformTransactionManager transactionManager,
             ApplicationEventPublisher events,
             Clock clock) {
         this.transactions = transactions;
-        this.users = users;
-        this.userWriteLock = userWriteLock;
+        this.households = households;
+        this.writeLock = writeLock;
         this.transaction = new TransactionTemplate(transactionManager);
         this.events = events;
         this.clock = clock;
     }
 
-    /** Hourly, at 15 minutes past. One user's failure never stops the others or the scheduler. */
+    /**
+     * Hourly, at 15 minutes past, once per household. One household's failure never stops the
+     * others or the scheduler.
+     */
     @Scheduled(cron = "0 15 * * * *")
     public void run() {
-        List<UUID> userIds;
+        List<UUID> householdIds;
         try {
-            userIds = users.allIds();
+            householdIds = households.allIds();
         } catch (RuntimeException e) {
-            log.warn("Could not list users for the pending transaction cleanup");
+            log.warn("Could not list households for the pending transaction cleanup");
             return;
         }
-        for (UUID userId : userIds) {
+        for (UUID householdId : householdIds) {
             try {
-                cleanUp(userId);
+                HouseholdContext.run(householdId, () -> cleanUp(householdId));
             } catch (RuntimeException e) {
                 // Nothing from the exception is logged: it could carry ids.
                 log.warn("Could not drop old pending transactions");
@@ -70,21 +74,21 @@ public class PendingCleanup {
         }
     }
 
-    private void cleanUp(UUID userId) {
-        // "Today" is the owner's date, not the server's.
-        ZoneId zone = users.timeZone(userId);
+    private void cleanUp(UUID householdId) {
+        // "Today" is the household's date, not the server's.
+        ZoneId zone = households.timeZone(householdId);
         LocalDate cutoff = LocalDate.now(clock.withZone(zone)).minusDays(KEEP_DAYS);
         transaction.executeWithoutResult(
                 status -> {
-                    userWriteLock.lock(userId);
-                    List<LocalDate> dropped = transactions.deletePendingBefore(userId, cutoff);
+                    writeLock.lock(householdId);
+                    List<LocalDate> dropped = transactions.deletePendingBefore(householdId, cutoff);
                     if (dropped.isEmpty()) {
                         return;
                     }
                     Set<YearMonth> months = new HashSet<>();
                     dropped.forEach(d -> months.add(YearMonth.from(d)));
                     // Inside the transaction, so monthly totals are recomputed before the commit.
-                    events.publishEvent(new TransactionsChanged(userId, Set.of(), months));
+                    events.publishEvent(new TransactionsChanged(householdId, Set.of(), months));
                 });
     }
 }

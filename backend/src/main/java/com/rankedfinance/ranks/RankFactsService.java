@@ -8,7 +8,7 @@ import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository.MonthTotal;
 import com.rankedfinance.ranks.RankFacts.Debt;
 import com.rankedfinance.ranks.RankFacts.FactAccount;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -52,7 +52,7 @@ public class RankFactsService {
      * cache filled lazily, so each day's total is added up once however many windows read it.
      */
     record Context(
-            UUID userId,
+            UUID householdId,
             LocalDate today,
             String homeCurrency,
             List<Account> accounts,
@@ -69,7 +69,7 @@ public class RankFactsService {
     private final RankDefinitions definitions;
     private final AccountRepository accounts;
     private final MonthlyTotalsRepository monthlyTotals;
-    private final UserRepository users;
+    private final HouseholdRepository households;
     private final Clock clock;
 
     public RankFactsService(
@@ -77,27 +77,28 @@ public class RankFactsService {
             RankDefinitions definitions,
             AccountRepository accounts,
             MonthlyTotalsRepository monthlyTotals,
-            UserRepository users,
+            HouseholdRepository households,
             Clock clock) {
         this.repository = repository;
         this.definitions = definitions;
         this.accounts = accounts;
         this.monthlyTotals = monthlyTotals;
-        this.users = users;
+        this.households = households;
         this.clock = clock;
     }
 
-    public RankFacts factsFor(UUID userId, LocalDate date) {
-        // "Today" is the owner's date, not the server's.
-        LocalDate today = LocalDate.now(clock.withZone(users.timeZone(userId)));
-        return factsFor(context(userId, today, date, date), date);
+    public RankFacts factsFor(UUID householdId, LocalDate date) {
+        // "Today" is the household's date, not the server's.
+        LocalDate today = LocalDate.now(clock.withZone(households.timeZone(householdId)));
+        return factsFor(context(householdId, today, date, date), date);
     }
 
     /**
      * Loads what every day from {@code from} through {@code to} shares. The caller passes the
-     * owner's {@code today}, so one run reads the clock once and can't straddle midnight.
+     * household's {@code today}, so one run reads the clock once and can't straddle midnight. Only
+     * the household's shared accounts are read: a private account counts toward no rank.
      */
-    Context context(UUID userId, LocalDate today, LocalDate from, LocalDate to) {
+    Context context(UUID householdId, LocalDate today, LocalDate from, LocalDate to) {
         RankRules rules = definitions.rules();
         // The oldest day reads as many months before it as the average does; the newest reads up
         // to last month.
@@ -109,21 +110,22 @@ public class RankFactsService {
         if (window.isPresent()) {
             firstBalanceDay = from.minusDays(window.getAsInt() - 1L);
         }
-        List<Account> all = accounts.findAll(userId);
+        List<Account> all = accounts.findShared(householdId);
         return new Context(
-                userId,
+                householdId,
                 today,
-                users.homeCurrency(userId),
+                households.homeCurrency(householdId),
                 all,
-                // From the user's answer and every account, not one day's counted list: a sold
-                // residence, or a day before its first row, still leaves the rentals counting.
-                LegendAssets.residenceAnswered(users.ownsNoHome(userId), all),
+                // From the household's answer and every shared account, not one day's counted
+                // list: a sold residence, or a day before its first row, still leaves the rentals
+                // counting.
+                LegendAssets.residenceAnswered(households.ownsNoHome(householdId), all),
                 rules,
-                repository.earliestTransaction(userId),
-                monthlyTotals.forMonths(userId, firstMonth, lastMonth),
-                repository.balancesByDay(userId, firstBalanceDay, to),
-                repository.monthlyContributions(userId),
-                repository.staleAccountIds(userId, clock.instant().minus(STALE_AFTER)),
+                repository.earliestTransaction(householdId),
+                monthlyTotals.forMonths(householdId, firstMonth, lastMonth),
+                repository.balancesByDay(householdId, firstBalanceDay, to),
+                repository.monthlyContributions(householdId),
+                repository.staleAccountIds(householdId, clock.instant().minus(STALE_AFTER)),
                 new HashMap<>());
     }
 

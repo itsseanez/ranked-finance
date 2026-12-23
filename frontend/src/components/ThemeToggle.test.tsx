@@ -21,29 +21,12 @@ describe("ThemeToggle", () => {
   it("choosingDarkAppliesAndSavesIt", async () => {
     render(<ThemeToggle />);
 
-    expect(screen.getByRole("radio", { name: "Match system" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
 
     await userEvent.click(screen.getByRole("radio", { name: "Dark" }));
 
     expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(localStorage.getItem("theme")).toBe("dark");
-  });
-
-  it("theCompactButtonCyclesThroughTheThree", async () => {
-    render(<ThemeToggle compact />);
-
-    const button = screen.getByRole("button", {
-      name: "Theme: Match system. Change theme",
-    });
-    await userEvent.click(button);
-    expect(document.documentElement.dataset.theme).toBe("light");
-    expect(button).toHaveAccessibleName("Theme: Light. Change theme");
-
-    await userEvent.click(button);
-    expect(document.documentElement.dataset.theme).toBe("dark");
-
-    await userEvent.click(button);
-    expect(button).toHaveAccessibleName("Theme: Match system. Change theme");
   });
 });

@@ -24,9 +24,16 @@ type State = {
   /** Set when the type list (step 1) is part of this flow, so step 2 can go back to it. */
   chooseType?: AddAccountPreset["chooseType"];
   step: "type" | "method";
+  /** "Keep this account private", chosen in the pop-up; off (shared) each time it opens. */
+  keepPrivate: boolean;
 };
 
-const CLOSED: State = { open: false, manual: false, step: "method" };
+const CLOSED: State = {
+  open: false,
+  manual: false,
+  step: "method",
+  keepPrivate: false,
+};
 
 /**
  * Owns the add-account pop-up and the one Plaid flow behind it, so any page can call
@@ -58,6 +65,7 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
         manual: false,
         chooseType: preset?.chooseType,
         step: preset?.chooseType ? "type" : "method",
+        keepPrivate: false,
       });
     },
     [clearError],
@@ -104,14 +112,15 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
 
   const onPlaid = () => {
     if (plaidConfigured !== true || atLimit) return;
-    bankLink.start();
+    // Shared is the default, so only a private choice is sent.
+    bankLink.start(state.keepPrivate ? "private" : undefined);
   };
 
   const linkBank = {
-    start: () => {
+    start: (visibility?: "private") => {
       if (plaidConfigured !== true || atLimit) return;
       setDirect(true);
-      bankLink.start();
+      bankLink.start(visibility);
     },
     busy: bankLink.busy,
     error: direct ? bankLink.error : null,
@@ -133,6 +142,7 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
         <AddManualAccountDialog
           initialKind={state.kind ?? "cash"}
           initialDebtType={state.liability === "card" ? "card" : ""}
+          initialPrivate={state.keepPrivate}
           onBack={goBack}
           onClose={close}
         />
@@ -151,6 +161,10 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
               : null
           }
           error={bankLink.error}
+          keepPrivate={state.keepPrivate}
+          onKeepPrivateChange={(keepPrivate) =>
+            setState((s) => ({ ...s, keepPrivate }))
+          }
           onChoose={choose}
           onBack={goBack}
           onPlaid={onPlaid}

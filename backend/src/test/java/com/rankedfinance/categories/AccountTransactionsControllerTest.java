@@ -1,11 +1,12 @@
 package com.rankedfinance.categories;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -43,10 +44,12 @@ class AccountTransactionsControllerTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
-        owner = asOwner(ownerId, TestOwner.EMAIL);
+        ownerId = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, ownerId));
+        owner = asAdmin(ownerId, TestOwner.EMAIL);
         checking =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Checking",
@@ -64,22 +67,22 @@ class AccountTransactionsControllerTest {
         TestDatabase.deleteAllRows(jdbc);
     }
 
-    private void add(String date, String amount, String merchant) {
+    private UUID add(String date, String amount, String merchant) {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, merchant)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', false, 'card', :m)
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', false, 'card', :m)
                         """)
                 .param("id", id)
-                .param("u", ownerId)
                 .param("a", checking)
                 .param("p", id.toString())
                 .param("date", LocalDate.parse(date))
                 .param("amount", new BigDecimal(amount))
                 .param("m", merchant)
                 .update();
+        return id;
     }
 
     @Test
@@ -113,7 +116,10 @@ class AccountTransactionsControllerTest {
     @Test
     void anotherUsersAccountIsNotFound() throws Exception {
         add("2026-11-03", "-4.50", "Cafe");
-        RequestPostProcessor stranger = asOwner(UUID.randomUUID(), "stranger@example.com");
+        RequestPostProcessor stranger =
+                asAdmin(
+                        TestOwner.createPerson(jdbc, "stranger@example.com", "Stranger"),
+                        "stranger@example.com");
 
         mvc.perform(get("/api/v1/accounts/" + checking + "/transactions").with(stranger))
                 .andExpect(status().isNotFound())
@@ -127,5 +133,29 @@ class AccountTransactionsControllerTest {
         mvc.perform(get("/api/v1/accounts/" + checking + "/transactions?cursor=zzz").with(owner))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("validation_failed"));
+    }
+
+    @Test
+    void aroundReturnsThePageWithTheRowAndIsNotFoundForAnotherAccount() throws Exception {
+        UUID row = add("2026-11-03", "-4.50", "Cafe");
+        UUID savings =
+                accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
+                        ownerId,
+                        new NewManualAccount(
+                                "Savings",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+
+        mvc.perform(get("/api/v1/accounts/" + checking + "/transactions?around=" + row).with(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(row.toString()));
+        mvc.perform(get("/api/v1/accounts/" + savings + "/transactions?around=" + row).with(owner))
+                .andExpect(status().isNotFound());
     }
 }

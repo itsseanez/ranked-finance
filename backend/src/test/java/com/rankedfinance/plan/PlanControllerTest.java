@@ -1,6 +1,6 @@
 package com.rankedfinance.plan;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -49,10 +50,13 @@ class PlanControllerTest {
     @Autowired PlanRepository plan;
 
     UUID ownerId;
+    UUID household;
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, ownerId);
+        TestHousehold.enter(household);
     }
 
     @AfterEach
@@ -63,7 +67,7 @@ class PlanControllerTest {
     private ResultActions send(MockHttpServletRequestBuilder request, String json)
             throws Exception {
         return mvc.perform(
-                request.with(asOwner(ownerId, TestOwner.EMAIL))
+                request.with(asAdmin(ownerId, TestOwner.EMAIL))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json));
@@ -71,6 +75,7 @@ class PlanControllerTest {
 
     private UUID account(String name, AccountKind kind, String apr) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, ownerId),
                 ownerId,
                 new NewManualAccount(
                         name,
@@ -101,7 +106,7 @@ class PlanControllerTest {
                         .getResponse()
                         .getContentAsString();
 
-        PlanGoal goal = plan.goals(ownerId).getFirst();
+        PlanGoal goal = plan.goals(household).getFirst();
         assertThat(body).contains(goal.id().toString());
         assertThat(goal.name()).isEqualTo("New car");
         assertThat(goal.targetAmount()).isEqualByComparingTo("12000.00");
@@ -109,12 +114,12 @@ class PlanControllerTest {
 
         send(patch("/api/v1/plan/goals/" + goal.id()), "{\"clearAccount\":true,\"name\":\"Car\"}")
                 .andExpect(status().isNoContent());
-        assertThat(plan.goals(ownerId).getFirst().accountId()).isNull();
-        assertThat(plan.goals(ownerId).getFirst().name()).isEqualTo("Car");
+        assertThat(plan.goals(household).getFirst().accountId()).isNull();
+        assertThat(plan.goals(household).getFirst().name()).isEqualTo("Car");
 
         send(put("/api/v1/plan/goals/" + goal.id() + "/position"), "{\"index\":0}")
                 .andExpect(status().isNoContent());
-        assertThat(plan.goals(ownerId).getFirst().afterRank()).isNull();
+        assertThat(plan.goals(household).getFirst().afterRank()).isNull();
 
         send(delete("/api/v1/plan/goals/" + goal.id()), "").andExpect(status().isNoContent());
         send(delete("/api/v1/plan/goals/" + goal.id()), "")
@@ -136,7 +141,7 @@ class PlanControllerTest {
                         "{\"name\":\"Trip\",\"targetAmount\":\"5\",\"afterRank\":\"nope\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("afterRank"));
-        assertThat(plan.goals(ownerId)).isEmpty();
+        assertThat(plan.goals(household)).isEmpty();
     }
 
     @Test
@@ -164,7 +169,7 @@ class PlanControllerTest {
     void renamingAGoalWhoseAccountClosedKeepsTheAccount() throws Exception {
         UUID savings = account("Savings", AccountKind.CASH, null);
         UUID other = account("Old", AccountKind.CASH, null);
-        UUID id = plan.insertGoal(ownerId, "Car", new BigDecimal("5000.00"), null, savings, null);
+        UUID id = plan.insertGoal(household, "Car", new BigDecimal("5000.00"), null, savings, null);
         jdbc.sql("update accounts set closed_on = date '2026-12-01' where id in (:ids)")
                 .param("ids", List.of(savings, other))
                 .update();
@@ -174,13 +179,27 @@ class PlanControllerTest {
                         patch("/api/v1/plan/goals/" + id),
                         "{\"name\":\"New car\",\"accountId\":\"%s\"}".formatted(savings))
                 .andExpect(status().isNoContent());
-        assertThat(plan.goals(ownerId).getFirst().name()).isEqualTo("New car");
-        assertThat(plan.goals(ownerId).getFirst().accountId()).isEqualTo(savings);
+        assertThat(plan.goals(household).getFirst().name()).isEqualTo("New car");
+        assertThat(plan.goals(household).getFirst().accountId()).isEqualTo(savings);
 
         // Switching to a different closed account is still refused.
         send(patch("/api/v1/plan/goals/" + id), "{\"accountId\":\"%s\"}".formatted(other))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("accountId"));
+    }
+
+    // The plan is the household's: a private loan counts toward none of it, so it takes no route.
+    @Test
+    void aPrivateLoanTakesNoRoute() throws Exception {
+        UUID low = account("Car", AccountKind.DEBT, "3.5");
+        jdbc.sql("update accounts set visibility = 'private' where id = :id")
+                .param("id", low)
+                .update();
+
+        send(put("/api/v1/plan/loans/" + low + "/route"), "{\"route\":\"build_cover\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("route"));
+        assertThat(plan.routes(household)).isEmpty();
     }
 
     @Test
@@ -190,7 +209,7 @@ class PlanControllerTest {
 
         send(put("/api/v1/plan/loans/" + low + "/route"), "{\"route\":\"build_cover\"}")
                 .andExpect(status().isNoContent());
-        assertThat(plan.routes(ownerId)).containsEntry(low, LoanRoute.BUILD_COVER);
+        assertThat(plan.routes(household)).containsEntry(low, LoanRoute.BUILD_COVER);
 
         send(put("/api/v1/plan/loans/" + high + "/route"), "{\"route\":\"pay_off\"}")
                 .andExpect(status().isBadRequest())
@@ -201,7 +220,7 @@ class PlanControllerTest {
 
         send(put("/api/v1/plan/payoff-order"), "{\"payoffOrder\":\"smallest_balance\"}")
                 .andExpect(status().isNoContent());
-        assertThat(plan.payoffOrder(ownerId)).isEqualTo(PayoffOrder.SMALLEST_BALANCE);
+        assertThat(plan.payoffOrder(household)).isEqualTo(PayoffOrder.SMALLEST_BALANCE);
     }
 
     @Test
@@ -220,7 +239,7 @@ class PlanControllerTest {
     // A new owner with nothing linked: the route starts at Iron's "add an account".
     @Test
     void getPlanReturnsSections() throws Exception {
-        mvc.perform(get("/api/v1/plan").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/plan").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currency").value("USD"))
                 .andExpect(jsonPath("$.payoffOrder").value("highest_apr"))

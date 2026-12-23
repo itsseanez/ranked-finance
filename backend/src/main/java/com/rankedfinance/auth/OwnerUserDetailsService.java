@@ -1,6 +1,7 @@
 package com.rankedfinance.auth;
 
 import com.rankedfinance.user.UserRepository;
+import java.util.List;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -9,7 +10,9 @@ import org.springframework.stereotype.Service;
 
 /**
  * Loads the signed-in user by email, which is the passkey's user-entity name. There are no
- * passwords (ADR 0010); the empty password only satisfies Spring's UserDetails type.
+ * passwords (ADR 0010); the empty password only satisfies Spring's UserDetails type. No roles
+ * either: OwnerSignIn replaces this result, and CurrentHouseholdFilter adds the household role on
+ * each request.
  */
 @Service
 public class OwnerUserDetailsService implements UserDetailsService {
@@ -27,7 +30,7 @@ public class OwnerUserDetailsService implements UserDetailsService {
                         user ->
                                 User.withUsername(user.email())
                                         .password("")
-                                        .roles(Roles.OWNER)
+                                        .authorities(List.of())
                                         .build())
                 .orElseThrow(() -> new UsernameNotFoundException("no user with that email"));
     }

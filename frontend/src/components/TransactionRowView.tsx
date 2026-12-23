@@ -1,12 +1,26 @@
 import { TransactionCategory } from "@/components/TransactionCategory";
 import { TransactionMark } from "@/components/TransactionMark";
 import { badge } from "@/components/styles";
+import { useCanEdit } from "@/lib/can-edit";
 import type { CategoryGroup, TransactionRow } from "@/lib/categories";
 import { formatMoney, formatShortDate } from "@/lib/money";
 
 const text = {
   pending: "Pending",
+  uncategorized: "Uncategorized",
+  /** A transfer whose other side is someone else's private account: no name, no balance. */
+  movedToPrivate: "Moved to a private account",
+  fromPrivate: "From a private account",
 };
+
+/** The category's name, for a guest, who sees it but can't change it. */
+function categoryName(groups: CategoryGroup[], key: string | undefined) {
+  if (!key) return text.uncategorized;
+  for (const group of groups)
+    for (const category of group.categories ?? [])
+      if (category.key === key) return category.name ?? key;
+  return key;
+}
 
 /**
  * One transaction in a list under a month heading: date, mark, name, its category (changed in
@@ -17,6 +31,7 @@ export function TransactionRowView({
   categories,
   lastInMonth,
   prompted,
+  highlighted = false,
   onChanged,
   onDismiss,
 }: {
@@ -26,17 +41,28 @@ export function TransactionRowView({
   lastInMonth: boolean;
   /** True when this row was the last one changed; only it offers "Always do this". */
   prompted: boolean;
+  /** The row the command bar opened: tinted for a moment, and marked for assistive tech too. */
+  highlighted?: boolean;
   onChanged: () => void;
   onDismiss: () => void;
 }) {
   const name = row.merchant?.trim() || row.description?.trim() || "";
   const amount = row.amount ?? "0";
   const moneyIn = Number(amount) > 0;
+  const canEdit = useCanEdit();
+  // The direction comes from the sign: money out went to the private account, money in came from it.
+  const privateTransfer =
+    row.transferCounterpart === "private"
+      ? moneyIn
+        ? text.fromPrivate
+        : text.movedToPrivate
+      : null;
   return (
     <div
-      className={`flex items-center gap-4 border-x border-b border-line bg-card px-5 py-3 ${
-        lastInMonth ? "rounded-b-2xl" : ""
-      }`}
+      aria-current={highlighted ? "true" : undefined}
+      className={`flex items-center gap-4 border-x border-b border-line px-5 py-3 transition-colors ${
+        highlighted ? "bg-accent-tint" : "bg-card"
+      } ${lastInMonth ? "rounded-b-2xl" : ""}`}
     >
       <span className="w-14 shrink-0 text-sm text-ink/70 tabular-nums">
         {row.date && formatShortDate(row.date)}
@@ -55,14 +81,24 @@ export function TransactionRowView({
             </span>
           )}
         </div>
-        {categories && row.id && (
-          <TransactionCategory
-            row={row}
-            categories={categories}
-            prompted={prompted}
-            onChanged={onChanged}
-            onDismiss={onDismiss}
-          />
+        {privateTransfer ? (
+          // A matched transfer is never spending or income; the label says where the money went.
+          <p className="text-[13px] text-ink/70">{privateTransfer}</p>
+        ) : categories && row.id && !canEdit ? (
+          <p className="text-[13px] text-ink/70">
+            {categoryName(categories, row.categoryKey)}
+          </p>
+        ) : (
+          categories &&
+          row.id && (
+            <TransactionCategory
+              row={row}
+              categories={categories}
+              prompted={prompted}
+              onChanged={onChanged}
+              onDismiss={onDismiss}
+            />
+          )
         )}
       </div>
       <span

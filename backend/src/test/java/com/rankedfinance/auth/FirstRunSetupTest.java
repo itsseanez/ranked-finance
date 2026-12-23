@@ -3,7 +3,11 @@ package com.rankedfinance.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.user.HouseholdRepository;
+import com.rankedfinance.user.MembershipRepository;
+import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -12,6 +16,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.web.webauthn.management.JdbcUserCredentialRepository;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // First-run setup's rules (ADR 0010, 0012, 0013), tested through the module against real Postgres.
 // The HTTP side (sessions, CSRF, status codes) is in SetupTest.
@@ -24,11 +30,28 @@ class FirstRunSetupTest {
 
     @Autowired JdbcClient jdbcClient;
     @Autowired JdbcOperations jdbcOperations;
+    @Autowired PlatformTransactionManager transactionManager;
 
     @Test
     void opensSetupWithTheRightCode() {
         assertThat(setup().start(CODE)).isEqualTo(new FirstRunSetup.Opened("owner@example.com"));
         assertThat(userCount()).isEqualTo(1);
+    }
+
+    @Test
+    void firstRunSetupCreatesHouseholdAndAdmin() {
+        setup().start(CODE);
+        // Retrying setup must not make a second household.
+        setup().start(CODE);
+
+        UserRepository users = new UserRepository(jdbcClient);
+        UUID owner = users.findByEmail("owner@example.com").orElseThrow().id();
+        UUID household = users.currentHouseholdId(owner).orElseThrow();
+        MembershipRepository memberships = new MembershipRepository(jdbcClient);
+        assertThat(memberships.role(household, owner)).contains(Role.ADMIN);
+        assertThat(new HouseholdRepository(jdbcClient).find(household).orElseThrow().name())
+                .isEqualTo("Owner's household");
+        assertThat(new HouseholdRepository(jdbcClient).allIds()).hasSize(1);
     }
 
     @Test
@@ -102,7 +125,10 @@ class FirstRunSetupTest {
                 code,
                 new Passkeys(jdbcClient),
                 new UserRepository(jdbcClient),
-                new OwnerProperties("owner@example.com", "Owner"));
+                new HouseholdRepository(jdbcClient),
+                new MembershipRepository(jdbcClient),
+                new OwnerProperties("owner@example.com", "Owner"),
+                new TransactionTemplate(transactionManager));
     }
 
     private void addPasskey() {

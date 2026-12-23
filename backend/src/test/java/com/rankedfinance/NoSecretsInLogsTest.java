@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Date;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
@@ -32,6 +33,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -113,12 +116,19 @@ class NoSecretsInLogsTest {
 
     @Test
     void noTokenSecretOrKeyReachesTheLogs(CapturedOutput output) throws Exception {
+        // For this test only: Spring MVC logs request and response bodies at DEBUG, such as the
+        // link token the API returns.
+        withDebug(List.of("org.springframework.web"), () -> sendPlaidFlow(output));
+    }
+
+    private void sendPlaidFlow(CapturedOutput output) throws Exception {
         ECKey webhookKey = new ECKeyGenerator(Curve.P_256).keyID("kid-1").generate();
         AtomicBoolean plaidFails = new AtomicBoolean(false);
         expectPlaid(webhookKey, plaidFails);
 
-        UUID ownerId = TestOwner.create(users);
-        users.updateTimeZone(ownerId, "America/Los_Angeles");
+        UUID ownerId = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, ownerId));
+        TestOwner.setTimeZone(jdbc, ownerId, "America/Los_Angeles");
 
         // link token
         send(post("/api/v1/connections/link-token"), ownerId, "").andExpectStatus(200);
@@ -147,11 +157,16 @@ class NoSecretsInLogsTest {
                                 + ITEM_ID
                                 + "\"}")
                         .getBytes(StandardCharsets.UTF_8);
-        mvc.perform(
-                        post("/api/v1/webhooks/plaid")
-                                .header("Plaid-Verification", sign(webhookKey, webhook))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(webhook))
+        // As Plaid sends it: with no household, which the handler finds itself.
+        TestHousehold.callWithNone(
+                        () ->
+                                mvc.perform(
+                                        post("/api/v1/webhooks/plaid")
+                                                .header(
+                                                        "Plaid-Verification",
+                                                        sign(webhookKey, webhook))
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(webhook)))
                 .andExpect(status().isOk());
 
         // a Plaid error response
@@ -174,6 +189,97 @@ class NoSecretsInLogsTest {
         assertThat(logs).doesNotContain(PLAID_SECRET);
         assertThat(logs).doesNotContain(ENCRYPTION_KEY);
         assertThat(logs).doesNotContain(ITEM_ID);
+    }
+
+    // Invite tokens are shown once, stored only as a hash, and never logged (spec, Invites): not
+    // when the link is created, accepted, or refused.
+    @Test
+    void tokenNeverLogged(CapturedOutput output) throws Exception {
+        // For this test only: Spring MVC (request and response bodies) and Spring Security (each
+        // request's path) log at DEBUG too.
+        withDebug(
+                List.of("org.springframework.web", "org.springframework.security"),
+                () -> sendInvites(output));
+    }
+
+    private interface Steps {
+        void run() throws Exception;
+    }
+
+    private void withDebug(List<String> loggers, Steps steps) throws Exception {
+        LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+        loggers.forEach(logger -> logging.setLogLevel(logger, LogLevel.DEBUG));
+        try {
+            steps.run();
+        } finally {
+            loggers.forEach(logger -> logging.setLogLevel(logger, null));
+        }
+    }
+
+    private void sendInvites(CapturedOutput output) throws Exception {
+        UUID ownerId = TestOwner.create(jdbc);
+        var created =
+                mvc.perform(
+                                post("/api/v1/household/invites")
+                                        .with(TestOwner.asAdmin(ownerId, TestOwner.EMAIL))
+                                        .with(csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"role\":\"member\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String body = created.getResponse().getContentAsString();
+        String token = body.substring(body.indexOf('#') + 1, body.indexOf('#') + 44);
+        assertThat(token).matches("[A-Za-z0-9_-]{43}");
+        String wrongToken = "w".repeat(43);
+
+        // Preview the invite, with the real token and a wrong one.
+        for (String sent : new String[] {wrongToken, token}) {
+            mvc.perform(
+                    post("/api/v1/invites/preview")
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"token\":\"" + sent + "\"}"));
+        }
+        // A fresh link for the same invite: a new token, which mustn't be logged either.
+        String inviteId = jdbcIdOfOnlyInvite(ownerId);
+        String freshBody =
+                mvc.perform(
+                                post("/api/v1/household/invites/" + inviteId + "/link")
+                                        .with(TestOwner.asAdmin(ownerId, TestOwner.EMAIL))
+                                        .with(csrf()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String freshToken =
+                freshBody.substring(freshBody.indexOf('#') + 1, freshBody.indexOf('#') + 44);
+        assertThat(freshToken).matches("[A-Za-z0-9_-]{43}").isNotEqualTo(token);
+
+        for (String sent : new String[] {wrongToken, freshToken}) {
+            mvc.perform(
+                    post("/api/v1/invites/accept")
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(
+                                    "{\"token\":\""
+                                            + sent
+                                            + "\",\"displayName\":\"Sam\","
+                                            + "\"email\":\"sam@example.com\"}"));
+        }
+
+        String logs = output.getAll();
+        assertThat(logs).contains("/api/v1/invites/accept");
+        assertThat(logs).contains("/api/v1/invites/preview");
+        assertThat(logs).contains("/link");
+        assertThat(logs).doesNotContain(token);
+        assertThat(logs).doesNotContain(freshToken);
+        assertThat(logs).doesNotContain(wrongToken);
+    }
+
+    private String jdbcIdOfOnlyInvite(UUID ownerId) {
+        return TestHousehold.call(
+                TestOwner.householdOf(jdbc, ownerId),
+                () -> jdbc.sql("select id from invitations").query(UUID.class).single().toString());
     }
 
     private void expectPlaid(ECKey webhookKey, AtomicBoolean plaidFails) {
@@ -226,7 +332,7 @@ class NoSecretsInLogsTest {
             throws Exception {
         var result =
                 mvc.perform(
-                        request.with(TestOwner.asOwner(ownerId, TestOwner.EMAIL))
+                        request.with(TestOwner.asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(json));

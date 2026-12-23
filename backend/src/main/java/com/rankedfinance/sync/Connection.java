@@ -3,9 +3,15 @@ package com.rankedfinance.sync;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * A bank connection. It belongs to its household; {@code linkedByUserId} is who linked it, and owns
+ * the accounts its syncs bring in, which get {@code defaultVisibility} ("shared" or "private").
+ */
 public record Connection(
         UUID id,
-        UUID userId,
+        UUID householdId,
+        UUID linkedByUserId,
+        String defaultVisibility,
         String provider,
         String externalId,
         String institutionId,

@@ -6,7 +6,7 @@ import {
   type AccountMatch,
   type CreateManualAccount,
 } from "@/features/accounts/api";
-import { Field, FormError } from "@/components/Field";
+import { CheckboxField, Field, FormError } from "@/components/Field";
 import {
   inputClass,
   primaryButton,
@@ -30,6 +30,7 @@ export function AddManualAccountDialog({
   onBack,
   initialKind = "cash",
   initialDebtType = "",
+  initialPrivate = false,
 }: {
   onClose: () => void;
   /** Set when a type list came first: the form's header shows a back arrow to it. */
@@ -38,6 +39,8 @@ export function AddManualAccountDialog({
   initialKind?: string;
   /** The debt type the form opens on, e.g. "card" from the credit cards section's Add button. */
   initialDebtType?: string;
+  /** The "Keep this account private" choice already made in the add pop-up. */
+  initialPrivate?: boolean;
 }) {
   const [name, setName] = useState("");
   const [institution, setInstitution] = useState("");
@@ -48,6 +51,7 @@ export function AddManualAccountDialog({
   const [apr, setApr] = useState("");
   const [minimumPayment, setMinimumPayment] = useState("");
   const [reminder, setReminder] = useState("monthly");
+  const [keepPrivate, setKeepPrivate] = useState(initialPrivate);
   const [errors, setErrors] = useState<Errors>({});
   const [requestError, setRequestError] = useState<string | null>(null);
   // The account to create and the existing one it might duplicate, while the question is up.
@@ -101,6 +105,7 @@ export function AddManualAccountDialog({
       apr: isDebt ? cleanApr(apr) : undefined,
       minimumPayment: isDebt && payment ? payment : undefined,
       updateReminder: reminder,
+      visibility: keepPrivate ? "private" : "shared",
     };
   };
 
@@ -324,6 +329,12 @@ export function AddManualAccountDialog({
             </select>
           )}
         </Field>
+        <CheckboxField
+          label={text.keepPrivate.label}
+          hints={[text.keepPrivate.hint]}
+          checked={keepPrivate}
+          onChange={setKeepPrivate}
+        />
         <FormError message={requestError} />
         <div className="mt-2 flex justify-end gap-3">
           <button type="submit" className={primaryButton} disabled={busy}>

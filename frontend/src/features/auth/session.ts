@@ -1,6 +1,7 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api-client";
 import type { ErrorCode } from "@/lib/errors";
+import { handleHouseholdError } from "@/lib/household-session";
 
 /**
  * Where a failed request should send the user, or null if it doesn't mean "signed out". Keyed on
@@ -28,10 +29,14 @@ export function safeNext(next: string | null): string {
   return "/";
 }
 
+/** Pages that work signed out and make their own /me check, so a 401 there isn't a redirect. */
+const SIGNED_OUT_PAGES = new Set(["/login", "/invite"]);
+
 /**
  * The app's query client. A failed query or mutation that means "signed out" (for example a 401
  * when the session expires mid-use) clears the whole cache, so nothing from the old session
- * survives, then calls `navigate`. API errors aren't retried: they won't change on a retry.
+ * survives, then calls `navigate`. A household answer (no household, access ended) is handled by
+ * handleHouseholdError. API errors aren't retried: they won't change on a retry.
  */
 export function createSessionQueryClient(
   navigate: (to: string) => void,
@@ -40,8 +45,10 @@ export function createSessionQueryClient(
 ): QueryClient {
   const onError = (error: unknown) => {
     const path = currentPath();
-    // Already on the sign-in screen: nothing to redirect (its own /me check fails the same way).
-    if (path.split(/[?#]/)[0] === "/login") return;
+    // Already on the sign-in screen or an invite: nothing to redirect (their own /me check fails
+    // the same way).
+    if (SIGNED_OUT_PAGES.has(path.split(/[?#]/)[0])) return;
+    if (handleHouseholdError(client, error, navigate)) return;
     const to = signedOutRedirect(error, path);
     if (to === null) return;
     client.clear();

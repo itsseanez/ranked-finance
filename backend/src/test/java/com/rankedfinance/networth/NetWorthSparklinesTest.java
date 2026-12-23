@@ -3,6 +3,7 @@ package com.rankedfinance.networth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -43,7 +44,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     NetWorthService.class,
     NetWorthRepository.class,
     AccountRepository.class,
-    UserRepository.class
+    UserRepository.class,
+    com.rankedfinance.user.HouseholdRepository.class
 })
 class NetWorthSparklinesTest {
 
@@ -72,8 +74,9 @@ class NetWorthSparklinesTest {
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(users);
-        users.updateTimeZone(owner, "America/Vancouver");
+        owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
+        TestOwner.setTimeZone(jdbc, owner, "America/Vancouver");
     }
 
     @AfterEach
@@ -83,6 +86,7 @@ class NetWorthSparklinesTest {
 
     private UUID account(String name, AccountKind kind, String currency) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         name,
@@ -102,7 +106,8 @@ class NetWorthSparklinesTest {
     }
 
     private void snap(UUID id, LocalDate date, String balance) {
-        accounts.upsertSnapshot(owner, id, date, new BigDecimal(balance));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner), id, date, new BigDecimal(balance));
     }
 
     private AccountSparkline line(SparklinesResponse r, UUID id) {
@@ -118,7 +123,7 @@ class NetWorthSparklinesTest {
 
     @Test
     void sparklinesEndOnTheUsersToday() {
-        SparklinesResponse r = service.sparklines(owner);
+        SparklinesResponse r = service.sparklines(TestOwner.householdOf(jdbc, owner), owner);
 
         assertThat(r.to()).isEqualTo(TODAY);
         assertThat(r.from()).isEqualTo(LocalDate.of(2026, 11, 22));
@@ -133,11 +138,11 @@ class NetWorthSparklinesTest {
         jdbc.sql("update accounts set hidden = true where id = :id").param("id", hidden).update();
         UUID closed = account("Closed", AccountKind.CASH, "USD");
         snap(closed, TODAY.minusDays(3), "100.00");
-        accounts.setClosedOn(owner, closed, TODAY);
+        accounts.setClosedOn(TestOwner.householdOf(jdbc, owner), closed, TODAY);
         UUID cad = account("CAD cash", AccountKind.CASH, "CAD");
         snap(cad, TODAY, "700.00");
 
-        SparklinesResponse r = service.sparklines(owner);
+        SparklinesResponse r = service.sparklines(TestOwner.householdOf(jdbc, owner), owner);
 
         assertThat(r.accounts())
                 .extracting(AccountSparkline::accountId)
@@ -157,7 +162,8 @@ class NetWorthSparklinesTest {
         snap(checking, TODAY.minusDays(5), "900.00");
         snap(checking, TODAY, "760.00");
 
-        AccountSparkline line = line(service.sparklines(owner), checking);
+        AccountSparkline line =
+                line(service.sparklines(TestOwner.householdOf(jdbc, owner), owner), checking);
 
         assertThat(line.points()).hasSize(31);
         assertThat(line.points().getFirst()).isEqualTo("1000.00");
@@ -171,7 +177,8 @@ class NetWorthSparklinesTest {
         UUID fresh = account("New", AccountKind.CASH, "USD");
         snap(fresh, TODAY, "50.00");
 
-        AccountSparkline line = line(service.sparklines(owner), fresh);
+        AccountSparkline line =
+                line(service.sparklines(TestOwner.householdOf(jdbc, owner), owner), fresh);
 
         assertThat(line.points()).containsExactly("50.00");
         assertThat(line.percent()).isNull();
@@ -188,7 +195,7 @@ class NetWorthSparklinesTest {
         UUID checking = account("Checking", AccountKind.CASH, "USD");
         snap(checking, TODAY, "10.00");
 
-        SparklinesResponse r = service.sparklines(owner);
+        SparklinesResponse r = service.sparklines(TestOwner.householdOf(jdbc, owner), owner);
 
         // Only groups with a counted account, in the fixed order.
         assertThat(r.groups())

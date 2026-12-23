@@ -1,7 +1,7 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TransactionRowView } from "@/components/TransactionRowView";
-import { card } from "@/components/styles";
+import { card, secondaryButton } from "@/components/styles";
 import {
   useAccountTransactions,
   type MonthFlow,
@@ -17,6 +17,8 @@ import { formatMoney, formatMonth } from "@/lib/money";
 
 /** Load the next page once the last rendered line is this close to the end. */
 const LOAD_AHEAD = 10;
+/** How long the row the command bar opened stays tinted. */
+const HIGHLIGHT_MS = 2000;
 
 function MonthHeading({
   month,
@@ -61,12 +63,24 @@ export function TransactionList({
   accountId,
   q,
   currency,
+  around,
+  highlightId,
+  onHighlightEnd,
+  onShowLatest,
 }: {
   accountId: string;
   q: string;
   currency: string;
+  /** A transaction id to open the list at (from the command bar). */
+  around?: string;
+  /** The row to scroll to and mark; cleared once its moment is over. */
+  highlightId?: string;
+  /** Called once the highlighted row has been shown for its moment. */
+  onHighlightEnd?: () => void;
+  /** Drops `around`: the list reloads from the newest transaction (the caller moves focus). */
+  onShowLatest?: () => void;
 }) {
-  const query = useAccountTransactions(accountId, q);
+  const query = useAccountTransactions(accountId, q, around);
   const categories = useCategories();
   const listRef = useRef<HTMLDivElement>(null);
   // The list's distance from the top of the page, so the window's scroll lines up with the items.
@@ -93,6 +107,23 @@ export function TransactionList({
   });
   const virtualItems = virtualizer.getVirtualItems();
   const lastRendered = virtualItems.at(-1)?.index ?? -1;
+
+  const highlightIndex = highlightId
+    ? items.findIndex(
+        (item) => item.type === "row" && item.row.id === highlightId,
+      )
+    : -1;
+  const { scrollToIndex } = virtualizer;
+  useEffect(() => {
+    if (highlightIndex >= 0) scrollToIndex(highlightIndex, { align: "center" });
+  }, [highlightIndex, scrollToIndex]);
+  // The moment starts once the row is on the page, not when the page is asked for.
+  const rowShown = highlightIndex >= 0;
+  useEffect(() => {
+    if (!rowShown || !onHighlightEnd) return;
+    const timer = setTimeout(onHighlightEnd, HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [rowShown, onHighlightEnd]);
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
   useEffect(() => {
@@ -131,6 +162,15 @@ export function TransactionList({
 
   return (
     <div>
+      {around && onShowLatest && (
+        <button
+          type="button"
+          className={`${secondaryButton} mb-3`}
+          onClick={onShowLatest}
+        >
+          {text.transactions.showLatest}
+        </button>
+      )}
       <div
         ref={listRef}
         className="relative w-full"
@@ -161,6 +201,9 @@ export function TransactionList({
                   categories={categories.data}
                   lastInMonth={item.lastInMonth}
                   prompted={item.row.id != null && promptedId === item.row.id}
+                  highlighted={
+                    highlightId != null && item.row.id === highlightId
+                  }
                   onChanged={() => setPromptedId(item.row.id ?? null)}
                   onDismiss={() => setPromptedId(null)}
                 />

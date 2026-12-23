@@ -14,7 +14,11 @@ import java.util.UUID;
  * on a cash account, and monthlyContribution is set on investment kinds only. taxTreatment is the
  * effective value ("pre_tax" or "roth") on a retirement account and null on every other kind.
  * canDelete is always true since Dec 22, 2026 (any account can be deleted permanently); it stays so
- * v1 clients that read it keep working.
+ * v1 clients that read it keep working. visibility is "shared" or "private"; owner is the person
+ * who owns the account (whoever added it, until they leave and it passes to an admin), and
+ * ownedByYou says whether that is the person asking (only they can make it private or shared
+ * again). addedBy is the person who added it, which never changes. A private account reaches no one
+ * but its owner.
  */
 public record AccountResponse(
         UUID id,
@@ -53,4 +57,35 @@ public record AccountResponse(
         boolean emergencyFund,
         boolean primaryResidence,
         String monthlyContribution,
-        String taxTreatment) {}
+        String taxTreatment,
+        String visibility,
+        Owner owner,
+        boolean ownedByYou,
+        Owner addedBy) {
+
+    /**
+     * A person on the account (its owner, or who added it): their id and the name the household
+     * sees. formerMember is true when they are no longer in the household, and id and displayName
+     * are then null ("Added by a former member"): the household never sees the id of someone
+     * outside it. hasPhoto says whether they have a profile photo ({@code GET
+     * /api/v1/people/{id}/photo}), and photoVersion is the photo's version, to add as {@code ?v=}
+     * so a change shows at once (null without a photo); always false and null for a former member.
+     */
+    public record Owner(
+            UUID id,
+            String displayName,
+            boolean formerMember,
+            boolean hasPhoto,
+            String photoVersion) {
+
+        /**
+         * The person, or a former member when the household has no name for them (null), who never
+         * shows a photo.
+         */
+        static Owner of(UUID id, String displayName, String photoVersion) {
+            return displayName == null
+                    ? new Owner(null, null, true, false, null)
+                    : new Owner(id, displayName, false, photoVersion != null, photoVersion);
+        }
+    }
+}

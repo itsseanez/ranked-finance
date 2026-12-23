@@ -1,6 +1,6 @@
 package com.rankedfinance.accounts;
 
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import java.math.BigDecimal;
@@ -32,35 +32,37 @@ public class AccountMerge {
             BigDecimal lastPaymentAmount,
             BigDecimal lastStatementInterest,
             String debtType,
-            String taxTreatment) {}
+            String taxTreatment,
+            UUID ownerUserId) {}
 
     private final JdbcClient jdbcClient;
 
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
     private final ApplicationEventPublisher events;
 
     public AccountMerge(
-            JdbcClient jdbcClient, UserWriteLock userWriteLock, ApplicationEventPublisher events) {
+            JdbcClient jdbcClient, HouseholdWriteLock writeLock, ApplicationEventPublisher events) {
         this.jdbcClient = jdbcClient;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
         this.events = events;
     }
 
     // @Transactional wraps the four steps in one BEGIN/COMMIT: any failure rolls all of them back.
     @Transactional
-    public void mergeLinkedIntoManual(UUID userId, UUID linkedId, UUID manualId) {
+    public void mergeLinkedIntoManual(UUID householdId, UUID linkedId, UUID manualId) {
         if (linkedId.equals(manualId)) {
             throw new ApiException(ErrorCode.CONFLICT, "An account can't be merged into itself.");
         }
-        // Moves the user's transactions, so it takes the user's write lock first, like a sync.
-        userWriteLock.lock(userId);
-        // Lock both rows for this user so the checks below still hold while we merge.
+        // Moves the household's transactions, so it takes the household's write lock first, like a
+        // sync.
+        writeLock.lock(householdId);
+        // Lock both rows of this household so the checks below still hold while we merge.
         List<String> sources =
                 jdbcClient
                         .sql(
-                                "select source from accounts where user_id = :userId "
+                                "select source from accounts where household_id = :householdId "
                                         + "and id in (:linkedId, :manualId) order by id for update")
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .param("linkedId", linkedId)
                         .param("manualId", manualId)
                         .query(String.class)
@@ -68,13 +70,13 @@ public class AccountMerge {
         if (sources.size() != 2) {
             throw new ApiException(ErrorCode.NOT_FOUND, "Account not found.");
         }
-        String linkedSource = sourceOf(userId, linkedId);
-        String manualSource = sourceOf(userId, manualId);
+        String linkedSource = sourceOf(householdId, linkedId);
+        String manualSource = sourceOf(householdId, manualId);
         if (!"provider".equals(linkedSource) || !"manual".equals(manualSource)) {
             throw new ApiException(
                     ErrorCode.CONFLICT, "Only a linked account can merge into a manual one.");
         }
-        if (!currencyOf(userId, linkedId).equals(currencyOf(userId, manualId))) {
+        if (!currencyOf(householdId, linkedId).equals(currencyOf(householdId, manualId))) {
             throw new ApiException(
                     ErrorCode.CONFLICT, "Only accounts in the same currency can be merged.");
         }
@@ -82,10 +84,10 @@ public class AccountMerge {
         jdbcClient
                 .sql(
                         "update transactions set account_id = :manualId "
-                                + "where account_id = :linkedId and user_id = :userId")
+                                + "where account_id = :linkedId and household_id = :householdId")
                 .param("manualId", manualId)
                 .param("linkedId", linkedId)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .update();
 
         // 2. Snapshots move over; on the same date the linked balance wins, except that a derived
@@ -95,11 +97,11 @@ public class AccountMerge {
         jdbcClient
                 .sql(
                         """
-                        insert into balance_snapshots (account_id, user_id, date, balance, derived,
-                                                       filled)
-                        select :manualId, user_id, date, balance, derived, filled
+                        insert into balance_snapshots (account_id, household_id, date, balance,
+                                                       derived, filled)
+                        select :manualId, household_id, date, balance, derived, filled
                         from balance_snapshots
-                        where account_id = :linkedId and user_id = :userId
+                        where account_id = :linkedId and household_id = :householdId
                         on conflict (account_id, date) do update
                             set balance = excluded.balance, derived = excluded.derived,
                                 filled = excluded.filled
@@ -108,7 +110,7 @@ public class AccountMerge {
                         """)
                 .param("manualId", manualId)
                 .param("linkedId", linkedId)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .update();
 
         // The linked row must go before its (connection_id, provider_account_id) can be copied
@@ -125,11 +127,11 @@ public class AccountMerge {
                                 select connection_id, provider_account_id, mask, raw_type, raw_subtype,
                                        institution_name, apr, minimum_payment, last_statement_balance,
                                        last_payment_amount, last_statement_interest, debt_type,
-                                       tax_treatment
-                                from accounts where id = :linkedId and user_id = :userId
+                                       tax_treatment, owner_user_id
+                                from accounts where id = :linkedId and household_id = :householdId
                                 """)
                         .param("linkedId", linkedId)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .query(
                                 (rs, rowNum) ->
                                         new LinkedFields(
@@ -145,7 +147,8 @@ public class AccountMerge {
                                                 rs.getBigDecimal("last_payment_amount"),
                                                 rs.getBigDecimal("last_statement_interest"),
                                                 rs.getString("debt_type"),
-                                                rs.getString("tax_treatment")))
+                                                rs.getString("tax_treatment"),
+                                                rs.getObject("owner_user_id", UUID.class)))
                         .single();
         // Other linked accounts asked "same as this one?" too (a manual account with no last 4
         // matches every account of its kind at the bank). It's linked now, so those questions are
@@ -153,14 +156,14 @@ public class AccountMerge {
         jdbcClient
                 .sql(
                         "update accounts set possible_duplicate_of = null "
-                                + "where possible_duplicate_of = :manualId and user_id = :userId")
+                                + "where possible_duplicate_of = :manualId and household_id = :householdId")
                 .param("manualId", manualId)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .update();
         jdbcClient
-                .sql("delete from accounts where id = :linkedId and user_id = :userId")
+                .sql("delete from accounts where id = :linkedId and household_id = :householdId")
                 .param("linkedId", linkedId)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .update();
         int updated =
                 jdbcClient
@@ -178,8 +181,9 @@ public class AccountMerge {
                             debt_type = coalesce(:bankDebtType, debt_type, :debtType),
                             pays_in_full = pays_in_full and coalesce(:bankDebtType, debt_type) = 'card',
                             tax_treatment = coalesce(tax_treatment, :bankTaxTreatment),
-                            source = 'provider', possible_duplicate_of = null
-                        where id = :manualId and user_id = :userId
+                            source = 'provider', possible_duplicate_of = null,
+                            owner_user_id = :linkedOwner
+                        where id = :manualId and household_id = :householdId
                         """)
                         .param("connectionId", linked.connectionId())
                         .param("providerAccountId", linked.providerAccountId())
@@ -202,31 +206,34 @@ public class AccountMerge {
                         // What the owner chose stays; otherwise the bank's answer (Roth) carries
                         // over.
                         .param("bankTaxTreatment", linked.taxTreatment())
+                        // The bank feed stays its linker's: the merged account takes the linked
+                        // account's owner, so someone else can't take it over and hide it.
+                        .param("linkedOwner", linked.ownerUserId())
                         .param("manualId", manualId)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .update();
         if (updated != 1) {
             throw new IllegalStateException("Merge target vanished; rolling back.");
         }
         // Like emitting an event in Node, but listeners marked BEFORE_COMMIT run just before this
         // transaction commits: networth rebuilds the merged account's history there.
-        events.publishEvent(new AccountsMerged(userId, manualId));
+        events.publishEvent(new AccountsMerged(householdId, manualId));
     }
 
-    private String currencyOf(UUID userId, UUID id) {
+    private String currencyOf(UUID householdId, UUID id) {
         return jdbcClient
-                .sql("select currency from accounts where id = :id and user_id = :userId")
+                .sql("select currency from accounts where id = :id and household_id = :householdId")
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .query(String.class)
                 .single();
     }
 
-    private String sourceOf(UUID userId, UUID id) {
+    private String sourceOf(UUID householdId, UUID id) {
         return jdbcClient
-                .sql("select source from accounts where id = :id and user_id = :userId")
+                .sql("select source from accounts where id = :id and household_id = :householdId")
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .query(String.class)
                 .single();
     }

@@ -22,6 +22,7 @@ import {
 } from "@/features/connections/link-session";
 import { PlaidLinkOpener } from "@/features/connections/PlaidLinkOpener";
 import { text } from "@/features/connections/text";
+import { useCanEdit } from "@/lib/can-edit";
 import { connectionAnchor } from "@/lib/connection-link";
 import { errorMessages, messageFor } from "@/lib/errors";
 
@@ -132,6 +133,8 @@ export function ConnectionCard({
   const [error, setError] = useState<string | null>(null);
   const linkToken = useCreateLinkToken();
   const reconnected = useReconnected();
+  // A guest sees how the bank is doing but gets none of the buttons that fix or remove it.
+  const canEdit = useCanEdit();
   const name = connection.institutionName ?? "";
   const state = attention(connection);
   const staleSince = notUpdatedSince(connection);
@@ -189,7 +192,7 @@ export function ConnectionCard({
     else setDisconnecting(true);
   };
 
-  const actionButtons = state.actions.map((action) => (
+  const actionButtons = (canEdit ? state.actions : []).map((action) => (
     <button
       key={action}
       type="button"
@@ -237,13 +240,15 @@ export function ConnectionCard({
           <div className="flex items-center gap-2 max-[899px]:hidden">
             {actionButtons}
           </div>
-          <Menu<"disconnect">
-            label={text.card.menu(name)}
-            items={[
-              { id: "disconnect", label: text.card.disconnect, danger: true },
-            ]}
-            onSelect={() => setDisconnecting(true)}
-          />
+          {canEdit && (
+            <Menu<"disconnect">
+              label={text.card.menu(name)}
+              items={[
+                { id: "disconnect", label: text.card.disconnect, danger: true },
+              ]}
+              onSelect={() => setDisconnecting(true)}
+            />
+          )}
         </div>
       </div>
       {connection.status === "revoked" && (

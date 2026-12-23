@@ -7,6 +7,7 @@ import static com.rankedfinance.ranks.RankFactsBuilder.aSilverPerson;
 import static com.rankedfinance.ranks.RankFactsBuilder.anIronPerson;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -16,7 +17,7 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.StarterData;
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -46,7 +47,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     StarterData.class,
     AccountRepository.class,
     UserRepository.class,
-    UserWriteLock.class
+    com.rankedfinance.user.HouseholdRepository.class,
+    HouseholdWriteLock.class
 })
 class RankPaceServiceTest {
 
@@ -57,7 +59,6 @@ class RankPaceServiceTest {
     @Autowired RankDefinitions definitions;
     @Autowired StarterData starterData;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -67,7 +68,8 @@ class RankPaceServiceTest {
         // Other test classes truncate every table, so load again rather than rely on startup.
         starterData.load();
         definitions.load();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
     }
 
     @Test
@@ -300,15 +302,30 @@ class RankPaceServiceTest {
         RankResult result = RankEvaluator.evaluate(today, definitions.rules());
 
         LocalDate lower =
-                pace.project(owner, today, result, TODAY, new BigDecimal("0.05"))
+                pace.project(
+                                TestOwner.householdOf(jdbc, owner),
+                                today,
+                                result,
+                                TODAY,
+                                new BigDecimal("0.05"))
                         .get(Rank.MASTER)
                         .projectedOn();
         LocalDate seven =
-                pace.project(owner, today, result, TODAY, new BigDecimal("0.07"))
+                pace.project(
+                                TestOwner.householdOf(jdbc, owner),
+                                today,
+                                result,
+                                TODAY,
+                                new BigDecimal("0.07"))
                         .get(Rank.MASTER)
                         .projectedOn();
         LocalDate higher =
-                pace.project(owner, today, result, TODAY, new BigDecimal("0.09"))
+                pace.project(
+                                TestOwner.householdOf(jdbc, owner),
+                                today,
+                                result,
+                                TODAY,
+                                new BigDecimal("0.09"))
                         .get(Rank.MASTER)
                         .projectedOn();
 
@@ -427,7 +444,8 @@ class RankPaceServiceTest {
         }
         RankFacts today = facts.build();
         RankResult result = RankEvaluator.evaluate(today, definitions.rules());
-        return pace.project(owner, today, result, TODAY, new BigDecimal("0.07"));
+        return pace.project(
+                TestOwner.householdOf(jdbc, owner), today, result, TODAY, new BigDecimal("0.07"));
     }
 
     /** A marked emergency fund cash account with two snapshots. */
@@ -443,6 +461,7 @@ class RankPaceServiceTest {
 
     private UUID account(AccountKind kind) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         "Account", null, null, kind, "USD", null, null, UpdateReminder.MONTHLY));
@@ -451,6 +470,7 @@ class RankPaceServiceTest {
     private UUID debt(DebtType type, String apr, String date, String balance) {
         UUID id =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Debt",
@@ -467,6 +487,10 @@ class RankPaceServiceTest {
     }
 
     private void snapshot(UUID accountId, String date, String balance) {
-        accounts.upsertSnapshot(owner, accountId, LocalDate.parse(date), new BigDecimal(balance));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner),
+                accountId,
+                LocalDate.parse(date),
+                new BigDecimal(balance));
     }
 }

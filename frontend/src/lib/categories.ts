@@ -37,10 +37,11 @@ export function invalidateTransactionData(client: QueryClient) {
 }
 
 /** Leaf categories by group; Uncategorized is left out (it can't be chosen). */
-export function useCategories() {
+export function useCategories(enabled = true) {
   return useQuery({
     queryKey: categoriesQueryKey,
     queryFn: () => apiFetch<CategoryGroup[]>("/api/v1/categories"),
+    enabled,
     staleTime: 5 * 60_000,
   });
 }

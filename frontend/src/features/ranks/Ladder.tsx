@@ -5,6 +5,7 @@ import { FixLinks } from "@/components/FixLinks";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
 import { messageFor } from "@/lib/errors";
+import { useCanEdit } from "@/lib/can-edit";
 import {
   type RankView,
   type RanksView,
@@ -47,6 +48,8 @@ function AtRiskBanner({ view }: { view: RanksView }) {
 /** The button that tells Legend the user owns no home. Shows why it failed, if it does. */
 function NoHomeButton() {
   const answer = useAnswerNoHome();
+  // Answering changes the household's rank inputs, so a guest doesn't get the button.
+  if (!useCanEdit()) return null;
   return (
     <>
       <button

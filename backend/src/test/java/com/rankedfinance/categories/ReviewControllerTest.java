@@ -1,6 +1,6 @@
 package com.rankedfinance.categories;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -56,8 +57,9 @@ class ReviewControllerTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
-        owner = asOwner(ownerId, TestOwner.EMAIL);
+        ownerId = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, ownerId));
+        owner = asAdmin(ownerId, TestOwner.EMAIL);
         checking = account("Checking");
     }
 
@@ -72,6 +74,7 @@ class ReviewControllerTest {
 
     private UUID account(String name, AccountKind kind) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, ownerId),
                 ownerId,
                 new NewManualAccount(
                         name,
@@ -94,14 +97,13 @@ class ReviewControllerTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, merchant, category_id,
                           category_source, merchant_key)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, :d, :m, :c, 'none',
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', :pending, :d, :m, :c, 'none',
                           :k)
                         """)
                 .param("id", id)
-                .param("u", ownerId)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", LocalDate.parse(date))
@@ -295,7 +297,10 @@ class ReviewControllerTest {
         // The database allows one user, so a second user row can't exist. Instead the session
         // belongs to someone other than the row's owner, which is what the user_id scope guards.
         UUID id = uncategorized("2026-11-02", "A SHOP");
-        RequestPostProcessor stranger = asOwner(UUID.randomUUID(), "stranger@example.com");
+        RequestPostProcessor stranger =
+                asAdmin(
+                        TestOwner.createPerson(jdbc, "stranger@example.com", "Stranger"),
+                        "stranger@example.com");
         mvc.perform(
                         patch("/api/v1/transactions/" + id + "/category")
                                 .with(stranger)
@@ -321,7 +326,9 @@ class ReviewControllerTest {
         UUID out = add(checking, "2026-11-10", "-500.00", null, false, "uncategorized");
         UUID far = add(savings, "2026-11-13", "500.00", null, false, "uncategorized");
         UUID near = add(savings, "2026-11-11", "500.00", null, false, "uncategorized");
-        suggestions.saveOpen(ownerId, List.of(new Pair(out, far), new Pair(out, near)));
+        suggestions.saveOpen(
+                TestOwner.householdOf(jdbc, ownerId),
+                List.of(new Pair(out, far), new Pair(out, near)));
 
         String body =
                 fetch("/api/v1/review/transfers")
@@ -362,7 +369,7 @@ class ReviewControllerTest {
                     new Pair(
                             out, add(savings, "2026-11-13", amount, null, false, "uncategorized")));
         }
-        suggestions.saveOpen(ownerId, pairs);
+        suggestions.saveOpen(TestOwner.householdOf(jdbc, ownerId), pairs);
 
         String first =
                 fetch("/api/v1/review/transfers?limit=2")
@@ -404,8 +411,8 @@ class ReviewControllerTest {
         UUID savings = account("Savings");
         UUID out = add(checking, "2026-11-10", "-500.00", null, false, "uncategorized");
         UUID in = add(savings, "2026-11-11", "500.00", null, false, "uncategorized");
-        suggestions.saveOpen(ownerId, List.of(new Pair(out, in)));
-        UUID suggestion = suggestions.open(ownerId).getFirst().id();
+        suggestions.saveOpen(TestOwner.householdOf(jdbc, ownerId), List.of(new Pair(out, in)));
+        UUID suggestion = suggestions.open(TestOwner.householdOf(jdbc, ownerId)).getFirst().id();
 
         fetch("/api/v1/review/count").andExpect(jsonPath("$.transfers").value(1));
         send(post("/api/v1/transfers/" + suggestion + "/confirm"), "")
@@ -422,8 +429,8 @@ class ReviewControllerTest {
         UUID savings = account("Savings");
         UUID out = add(checking, "2026-11-10", "-500.00", null, false, "uncategorized");
         UUID in = add(savings, "2026-11-11", "500.00", null, false, "uncategorized");
-        suggestions.saveOpen(ownerId, List.of(new Pair(out, in)));
-        UUID suggestion = suggestions.open(ownerId).getFirst().id();
+        suggestions.saveOpen(TestOwner.householdOf(jdbc, ownerId), List.of(new Pair(out, in)));
+        UUID suggestion = suggestions.open(TestOwner.householdOf(jdbc, ownerId)).getFirst().id();
 
         send(post("/api/v1/transfers/" + suggestion + "/dismiss"), "")
                 .andExpect(status().isNoContent());
@@ -475,8 +482,8 @@ class ReviewControllerTest {
                 .andExpect(jsonPath("$.errors[0].field").value("alwaysForMerchant"));
         assertThat(categoryOf(id)).isEqualTo("uncategorized");
         assertThat(
-                        jdbc.sql("select count(*) from category_rules where user_id = :u")
-                                .param("u", ownerId)
+                        jdbc.sql("select count(*) from category_rules where household_id = :h")
+                                .param("h", TestOwner.householdOf(jdbc, ownerId))
                                 .query(Integer.class)
                                 .single())
                 .isZero();
@@ -487,9 +494,9 @@ class ReviewControllerTest {
                         """
                         select coalesce(sum(m.amount), 0) from monthly_totals m
                         join categories c on c.id = m.category_id
-                        where m.user_id = :u and m.month = :month and c.key = :key
+                        where m.household_id = :u and m.month = :month and c.key = :key
                         """)
-                .param("u", ownerId)
+                .param("u", TestOwner.householdOf(jdbc, ownerId))
                 .param("month", LocalDate.parse(month))
                 .param("key", categoryKey)
                 .query(BigDecimal.class)
@@ -543,7 +550,12 @@ class ReviewControllerTest {
 
         assertThat(categoryOf(arrived)).isEqualTo("transfer.payment_received");
         assertThat(sourceOf(arrived)).isEqualTo("user");
-        assertThat(monthlyTotals.summary(ownerId, java.time.YearMonth.of(2026, 11)).spending())
+        assertThat(
+                        monthlyTotals
+                                .summary(
+                                        TestOwner.householdOf(jdbc, ownerId),
+                                        java.time.YearMonth.of(2026, 11))
+                                .spending())
                 .isEqualByComparingTo("2150.00");
     }
 
@@ -552,7 +564,7 @@ class ReviewControllerTest {
         UUID savings = account("Savings");
         UUID out = add(checking, "2026-11-10", "-500.00", "A SHOP", false, "uncategorized");
         UUID in = add(savings, "2026-11-11", "500.00", null, false, "uncategorized");
-        suggestions.saveOpen(ownerId, List.of(new Pair(out, in)));
+        suggestions.saveOpen(TestOwner.householdOf(jdbc, ownerId), List.of(new Pair(out, in)));
 
         send(patch("/api/v1/transactions/" + out + "/category"), patchBody("food.coffee", false))
                 .andExpect(status().isOk());

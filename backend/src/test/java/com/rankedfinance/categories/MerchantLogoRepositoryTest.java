@@ -2,6 +2,7 @@ package com.rankedfinance.categories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.user.UserRepository;
@@ -25,19 +26,21 @@ class MerchantLogoRepositoryTest {
     static final Instant T2 = Instant.parse("2026-12-05T10:00:00Z");
 
     @Autowired MerchantLogoRepository logos;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
 
     @BeforeEach
     void setUp() {
-        owner = TestOwner.create(users);
+        // The household's id; every logo belongs to a household.
+        owner = TestOwner.householdOf(jdbc, TestOwner.create(jdbc));
+        TestHousehold.enter(owner);
     }
 
-    private UUID idOf(UUID userId, String key) {
-        return jdbc.sql("select id from merchant_logos where user_id = :u and merchant_key = :k")
-                .param("u", userId)
+    private UUID idOf(UUID householdId, String key) {
+        return jdbc.sql(
+                        "select id from merchant_logos where household_id = :u and merchant_key = :k")
+                .param("u", householdId)
                 .param("k", key)
                 .query(UUID.class)
                 .single();
@@ -68,12 +71,26 @@ class MerchantLogoRepositoryTest {
     }
 
     @Test
-    void imageIsScopedToTheUser() {
-        // v1 allows one user row, so "another user" is an id that owns nothing.
-        UUID other = UUID.randomUUID();
+    void merchantLogosArePerHousehold() {
+        UUID other =
+                TestOwner.householdOf(
+                        jdbc, TestOwner.createPerson(jdbc, "other@example.com", "Other"));
         logos.save(owner, "KROGER", new byte[] {1}, null, T1);
+        UUID ownersLogo = idOf(owner, "KROGER");
 
-        assertThat(logos.image(other, idOf(owner, "KROGER"))).isEmpty();
+        TestHousehold.run(
+                other,
+                () -> {
+                    // Another household neither reads this household's image nor counts its
+                    // tries...
+                    assertThat(logos.image(other, ownersLogo)).isEmpty();
+                    assertThat(logos.attempts(other, List.of("KROGER"))).isEmpty();
+
+                    // ...and keeps its own row for the same merchant.
+                    logos.save(other, "KROGER", new byte[] {2}, null, T2);
+                    assertThat(logos.image(other, idOf(other, "KROGER"))).contains(new byte[] {2});
+                });
+        assertThat(logos.image(owner, ownersLogo)).contains(new byte[] {1});
     }
 
     @Test
@@ -86,7 +103,7 @@ class MerchantLogoRepositoryTest {
     }
 
     @Test
-    void attemptsOnlyForThisUser() {
+    void attemptsOnlyForThisHousehold() {
         UUID other = UUID.randomUUID();
         logos.save(owner, "KROGER", null, null, T1);
 
@@ -102,7 +119,7 @@ class MerchantLogoRepositoryTest {
 
         assertThat(logos.image(owner, idOf(owner, "KROGER"))).contains(new byte[] {1, 2});
         assertThat(
-                        jdbc.sql("select tile_color from merchant_logos where user_id = :u")
+                        jdbc.sql("select tile_color from merchant_logos where household_id = :u")
                                 .param("u", owner)
                                 .query(String.class)
                                 .single())

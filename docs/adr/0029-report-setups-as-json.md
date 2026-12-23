@@ -14,7 +14,7 @@ Options considered:
 
 ## Decision
 
-`report_layouts` (one row per user) and `saved_reports` (many, with a name unique per user ignoring case) each hold the setup in a single `jsonb` column, mapped to the `ReportSetup` record. The database checks only that the document exists; the service validates it on write and reconciles it on read.
+`report_layouts` (one row per person) and `saved_reports` (many per household, with a name unique per household ignoring case; per user until households, Dec 22, 2026) each hold the setup in a single `jsonb` column, mapped to the `ReportSetup` record. The setup also carries `scope` (`household` or `me`, for Just me); a saved report from before Just me reads as `household`. The database checks only that the document exists; the service validates it on write and reconciles it on read.
 
 ## Consequences
 

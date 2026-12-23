@@ -13,7 +13,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** The user's own plan choices. Every query is scoped to the user. */
+/** The household's plan choices: one plan per household. Every query is scoped to it. */
 @Repository
 public class PlanRepository {
 
@@ -37,7 +37,7 @@ public class PlanRepository {
                    g.position
             from plan_goals g
             left join rank_definitions r on r.key = g.after_rank
-            where g.user_id = :userId
+            where g.household_id = :householdId
             """;
 
     private final JdbcClient jdbcClient;
@@ -46,18 +46,18 @@ public class PlanRepository {
         this.jdbcClient = jdbcClient;
     }
 
-    public List<PlanGoal> goals(UUID userId) {
+    public List<PlanGoal> goals(UUID householdId) {
         return jdbcClient
                 .sql(SELECT_GOALS + " order by coalesce(r.position, -1), g.position, g.id")
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .query(GOAL)
                 .list();
     }
 
-    public Optional<PlanGoal> goal(UUID userId, UUID id) {
+    public Optional<PlanGoal> goal(UUID householdId, UUID id) {
         return jdbcClient
                 .sql(SELECT_GOALS + " and g.id = :id")
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("id", id)
                 .query(GOAL)
                 .optional();
@@ -65,7 +65,7 @@ public class PlanRepository {
 
     /** Adds the goal at the end of its gap and returns its id. */
     public UUID insertGoal(
-            UUID userId,
+            UUID householdId,
             String name,
             BigDecimal targetAmount,
             LocalDate targetDate,
@@ -75,16 +75,16 @@ public class PlanRepository {
         jdbcClient
                 .sql(
                         """
-                        insert into plan_goals (id, user_id, name, target_amount, target_date,
+                        insert into plan_goals (id, household_id, name, target_amount, target_date,
                                                 account_id, after_rank, position)
-                        values (:id, :userId, :name, :targetAmount, :targetDate, :accountId,
+                        values (:id, :householdId, :name, :targetAmount, :targetDate, :accountId,
                                 :afterRank,
                                 (select count(*) from plan_goals
-                                 where user_id = :userId
+                                 where household_id = :householdId
                                    and after_rank is not distinct from :afterRank))
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("name", name)
                 .param("targetAmount", targetAmount)
                 .param("targetDate", targetDate)
@@ -94,9 +94,12 @@ public class PlanRepository {
         return id;
     }
 
-    /** Replaces the goal's own fields (not its gap or position); false when it isn't yours. */
+    /**
+     * Replaces the goal's own fields (not its gap or position); false when it isn't the
+     * household's.
+     */
     public boolean updateGoal(
-            UUID userId,
+            UUID householdId,
             UUID id,
             String name,
             BigDecimal targetAmount,
@@ -108,9 +111,9 @@ public class PlanRepository {
                                 update plan_goals
                                 set name = :name, target_amount = :targetAmount,
                                     target_date = :targetDate, account_id = :accountId
-                                where user_id = :userId and id = :id
+                                where household_id = :householdId and id = :id
                                 """)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .param("id", id)
                         .param("name", name)
                         .param("targetAmount", targetAmount)
@@ -120,78 +123,78 @@ public class PlanRepository {
                 > 0;
     }
 
-    /** Deletes the goal and closes the gap it leaves; false when it isn't yours. */
-    public boolean deleteGoal(UUID userId, UUID id) {
-        Optional<PlanGoal> goal = goal(userId, id);
+    /** Deletes the goal and closes the gap it leaves; false when it isn't the household's. */
+    public boolean deleteGoal(UUID householdId, UUID id) {
+        Optional<PlanGoal> goal = goal(householdId, id);
         if (goal.isEmpty()) {
             return false;
         }
         jdbcClient
-                .sql("delete from plan_goals where user_id = :userId and id = :id")
-                .param("userId", userId)
+                .sql("delete from plan_goals where household_id = :householdId and id = :id")
+                .param("householdId", householdId)
                 .param("id", id)
                 .update();
-        renumber(userId, idsInGap(userId, goal.get().afterRank()));
+        renumber(householdId, idsInGap(householdId, goal.get().afterRank()));
         return true;
     }
 
     /**
      * Puts the goal in the gap at the index (clamped to the gap's size) and renumbers the gap it
-     * left and the gap it joined, so positions stay 0 to n-1. False when it isn't yours.
+     * left and the gap it joined, so positions stay 0 to n-1. False when it isn't the household's.
      */
-    public boolean moveGoal(UUID userId, UUID id, Rank afterRank, int index) {
-        Optional<PlanGoal> goal = goal(userId, id);
+    public boolean moveGoal(UUID householdId, UUID id, Rank afterRank, int index) {
+        Optional<PlanGoal> goal = goal(householdId, id);
         if (goal.isEmpty()) {
             return false;
         }
         Rank from = goal.get().afterRank();
-        List<UUID> target = idsInGap(userId, afterRank);
+        List<UUID> target = idsInGap(householdId, afterRank);
         target.remove(id);
         target.add(Math.max(0, Math.min(index, target.size())), id);
         jdbcClient
                 .sql(
-                        "update plan_goals set after_rank = :afterRank where user_id = :userId and id = :id")
+                        "update plan_goals set after_rank = :afterRank where household_id = :householdId and id = :id")
                 .param("afterRank", key(afterRank))
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("id", id)
                 .update();
-        renumber(userId, target);
+        renumber(householdId, target);
         if (from != afterRank) {
-            renumber(userId, idsInGap(userId, from));
+            renumber(householdId, idsInGap(householdId, from));
         }
         return true;
     }
 
-    public PayoffOrder payoffOrder(UUID userId) {
+    public PayoffOrder payoffOrder(UUID householdId) {
         return jdbcClient
-                .sql("select payoff_order from plan_settings where user_id = :userId")
-                .param("userId", userId)
+                .sql("select payoff_order from plan_settings where household_id = :householdId")
+                .param("householdId", householdId)
                 .query(String.class)
                 .optional()
                 .map(PayoffOrder::of)
                 .orElse(PayoffOrder.HIGHEST_APR);
     }
 
-    public void setPayoffOrder(UUID userId, PayoffOrder order) {
+    public void setPayoffOrder(UUID householdId, PayoffOrder order) {
         jdbcClient
                 .sql(
                         """
-                        insert into plan_settings (user_id, payoff_order)
-                        values (:userId, :order)
-                        on conflict (user_id) do update set payoff_order = excluded.payoff_order
+                        insert into plan_settings (household_id, payoff_order)
+                        values (:householdId, :order)
+                        on conflict (household_id) do update set payoff_order = excluded.payoff_order
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("order", order.key())
                 .update();
     }
 
-    public Map<UUID, LoanRoute> routes(UUID userId) {
+    public Map<UUID, LoanRoute> routes(UUID householdId) {
         Map<UUID, LoanRoute> routes = new LinkedHashMap<>();
         jdbcClient
                 .sql(
-                        "select account_id, route from plan_loan_routes where user_id = :userId"
+                        "select account_id, route from plan_loan_routes where household_id = :householdId"
                                 + " order by account_id")
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .query(
                         (rs, rowNum) ->
                                 routes.put(
@@ -201,53 +204,53 @@ public class PlanRepository {
         return routes;
     }
 
-    public void setRoute(UUID userId, UUID accountId, LoanRoute route) {
+    public void setRoute(UUID householdId, UUID accountId, LoanRoute route) {
         jdbcClient
                 .sql(
                         """
-                        insert into plan_loan_routes (user_id, account_id, route)
-                        values (:userId, :accountId, :route)
-                        on conflict (user_id, account_id) do update set route = excluded.route
+                        insert into plan_loan_routes (household_id, account_id, route)
+                        values (:householdId, :accountId, :route)
+                        on conflict (household_id, account_id) do update set route = excluded.route
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("accountId", accountId)
                 .param("route", route.key())
                 .update();
     }
 
-    public void clearRoute(UUID userId, UUID accountId) {
+    public void clearRoute(UUID householdId, UUID accountId) {
         jdbcClient
                 .sql(
-                        "delete from plan_loan_routes where user_id = :userId"
+                        "delete from plan_loan_routes where household_id = :householdId"
                                 + " and account_id = :accountId")
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("accountId", accountId)
                 .update();
     }
 
-    private List<UUID> idsInGap(UUID userId, Rank afterRank) {
+    private List<UUID> idsInGap(UUID householdId, Rank afterRank) {
         return new ArrayList<>(
                 jdbcClient
                         .sql(
                                 """
                                 select id from plan_goals
-                                where user_id = :userId and after_rank is not distinct from :afterRank
+                                where household_id = :householdId and after_rank is not distinct from :afterRank
                                 order by position, id
                                 """)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .param("afterRank", key(afterRank))
                         .query(UUID.class)
                         .list());
     }
 
-    private void renumber(UUID userId, List<UUID> ids) {
+    private void renumber(UUID householdId, List<UUID> ids) {
         for (int position = 0; position < ids.size(); position++) {
             jdbcClient
                     .sql(
                             "update plan_goals set position = :position"
-                                    + " where user_id = :userId and id = :id")
+                                    + " where household_id = :householdId and id = :id")
                     .param("position", position)
-                    .param("userId", userId)
+                    .param("householdId", householdId)
                     .param("id", ids.get(position))
                     .update();
         }

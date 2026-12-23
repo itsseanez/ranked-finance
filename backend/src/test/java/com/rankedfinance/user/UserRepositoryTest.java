@@ -10,7 +10,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 // v1 has exactly one user per install: the owner. A second owner would let a stranger in.
@@ -58,55 +57,24 @@ class UserRepositoryTest {
         assertThat(users.findByEmail("nobody@example.com")).isEmpty();
     }
 
-    // design.md: the time zone is set from the browser at first sign-in. Null means "not set yet",
-    // so the frontend can tell it apart from a zone the user chose and never overwrite that.
+    // The database no longer allows only one user (households can have several), so the
+    // owner-only rule lives in the repository.
     @Test
-    void newOwnerHasNoTimeZoneUntilOneIsSet() {
-        User owner = users.createOwner("owner@example.com", "Owner");
+    void findOrCreateOwnerNeverAddsASecondUserEvenWithTheIndexGone() {
+        users.findOrCreateOwner("owner@example.com", "Owner");
 
-        assertThat(users.findById(owner.id()).orElseThrow().timeZone()).isNull();
-        // Until then, "today" uses the zone the column used to default to.
-        assertThat(users.timeZone(owner.id())).isEqualTo(java.time.ZoneId.of("America/New_York"));
+        assertThat(users.findOrCreateOwner("second@example.com", "Second")).isEmpty();
+        assertThat(users.count()).isEqualTo(1);
     }
 
     @Test
-    void updatesTheTimeZone() {
-        User owner = users.createOwner("owner@example.com", "Owner");
-
-        users.updateTimeZone(owner.id(), "America/Vancouver");
-
-        assertThat(users.timeZone(owner.id())).isEqualTo(java.time.ZoneId.of("America/Vancouver"));
-    }
-
-    // The Java check above can lose a race (two registrations at once both see zero users),
-    // so the database itself must refuse a second row, even when the check is bypassed.
-    @Test
-    void databaseRejectsASecondUserRow() {
-        insertUserRow("owner@example.com");
-
-        assertThatThrownBy(() -> insertUserRow("second@example.com"))
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    private void insertUserRow(String email) {
-        jdbcClient
-                .sql("insert into users (id, email, display_name) values (:id, :email, :name)")
-                .param("id", UUID.randomUUID())
-                .param("email", email)
-                .param("name", "Owner")
-                .update();
-    }
-
-    @Test
-    void ownsNoHomeDefaultsToFalseAndCanBeSet() {
+    void remembersTheCurrentHousehold() {
         UUID owner = users.createOwner("owner@example.com", "Owner").id();
-        assertThat(users.ownsNoHome(owner)).isFalse();
+        UUID household = new HouseholdRepository(jdbcClient).create("H", "CAD");
 
-        users.setOwnsNoHome(owner, true);
-        assertThat(users.ownsNoHome(owner)).isTrue();
+        users.setCurrentHousehold(owner, household);
 
-        users.setOwnsNoHome(owner, false);
-        assertThat(users.ownsNoHome(owner)).isFalse();
+        assertThat(users.currentHouseholdId(owner)).contains(household);
     }
 
     // design.md: one 7% estimate replaced the three views (Dec 22, 2026), so nothing is stored.

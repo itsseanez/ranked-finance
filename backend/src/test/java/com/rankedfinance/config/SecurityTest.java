@@ -13,6 +13,8 @@ import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.auth.Roles;
+import com.rankedfinance.user.MembershipRepository;
+import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;
 import java.util.List;
 import java.util.UUID;
@@ -35,6 +37,7 @@ class SecurityTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbcClient;
     @Autowired UserRepository users;
+    @Autowired MembershipRepository memberships;
 
     @AfterEach
     void deleteEverything() {
@@ -53,7 +56,7 @@ class SecurityTest {
     // the frontend to finish setup rather than show a generic refusal.
     @Test
     void setupSessionGetsSetupIncomplete() throws Exception {
-        TestOwner.create(users);
+        TestOwner.create(jdbcClient);
 
         mvc.perform(get("/api/v1/me").with(user(TestOwner.EMAIL).roles(Roles.SETUP)))
                 .andExpect(status().isForbidden())
@@ -92,16 +95,83 @@ class SecurityTest {
     // owner's principal must keep the email as its name or a second user entity would appear.
     @Test
     void ownerCanStillRequestPasskeyOptions() throws Exception {
-        UUID id = TestOwner.create(users);
+        UUID id = TestOwner.create(jdbcClient);
 
         mvc.perform(
                         post("/webauthn/register/options")
-                                .with(TestOwner.asOwner(id, TestOwner.EMAIL))
+                                .with(TestOwner.asAdmin(id, TestOwner.EMAIL))
                                 .with(csrf()))
                 .andExpect(status().isOk());
 
         List<String> userEntityNames =
                 jdbcClient.sql("select name from user_entities").query(String.class).list();
         assertThat(userEntityNames).containsExactly(TestOwner.EMAIL);
+    }
+
+    // Guests read only (spec, Roles): every other request is refused with a problem detail.
+    @Test
+    void guestPostIsForbidden() throws Exception {
+        UUID owner = TestOwner.create(jdbcClient);
+        UUID household = TestOwner.householdOf(jdbcClient, owner);
+        UUID guest = TestOwner.createPerson(jdbcClient, "guest@example.com", "Guest");
+        memberships.add(household, guest, Role.GUEST);
+
+        mvc.perform(
+                        post("/api/v1/accounts/manual")
+                                .with(TestOwner.asGuest(guest, "guest@example.com"))
+                                .with(TestOwner.inHousehold(household))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"Savings\",\"group\":\"cash\","
+                                                + "\"balance\":\"10\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.error").value("forbidden"));
+        // Reading is fine.
+        mvc.perform(
+                        get("/api/v1/accounts")
+                                .with(TestOwner.asGuest(guest, "guest@example.com"))
+                                .with(TestOwner.inHousehold(household)))
+                .andExpect(status().isOk());
+    }
+
+    // The exceptions: switching household, leaving, passkeys, and signing out.
+    @Test
+    void guestMayLeaveAndSwitch() throws Exception {
+        UUID owner = TestOwner.create(jdbcClient);
+        UUID household = TestOwner.householdOf(jdbcClient, owner);
+        UUID guest = TestOwner.createPerson(jdbcClient, "guest@example.com", "Guest");
+        UUID guestsOwn = TestOwner.householdOf(jdbcClient, guest);
+        memberships.add(household, guest, Role.GUEST);
+
+        mvc.perform(
+                        post("/api/v1/households/current")
+                                .with(TestOwner.asGuest(guest, "guest@example.com"))
+                                .with(TestOwner.inHousehold(household))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"householdId\":\"" + guestsOwn + "\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(
+                        post("/webauthn/register/options")
+                                .with(TestOwner.asGuest(guest, "guest@example.com"))
+                                .with(TestOwner.inHousehold(household))
+                                .with(csrf()))
+                .andExpect(status().isOk());
+        mvc.perform(
+                        post("/logout")
+                                .with(TestOwner.asGuest(guest, "guest@example.com"))
+                                .with(TestOwner.inHousehold(household))
+                                .with(csrf()))
+                .andExpect(status().isNoContent());
+        // Last, since leaving ends the guest's access to the household.
+        mvc.perform(
+                        post("/api/v1/household/leave")
+                                .with(TestOwner.asGuest(guest, "guest@example.com"))
+                                .with(TestOwner.inHousehold(household))
+                                .with(csrf()))
+                .andExpect(status().isNoContent());
+        assertThat(memberships.role(household, guest)).isEmpty();
     }
 }

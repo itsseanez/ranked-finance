@@ -2,6 +2,7 @@ package com.rankedfinance.categories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.common.HouseholdContext;
 import com.rankedfinance.sync.MerchantLogosOffered;
 import com.rankedfinance.sync.MerchantLogosOffered.OfferedLogo;
 import java.util.List;
@@ -17,13 +18,17 @@ class MerchantLogosListenerTest {
     static class BlockingLogos extends MerchantLogos {
         final CountDownLatch release = new CountDownLatch(1);
         final CountDownLatch done = new CountDownLatch(1);
+        volatile UUID storedFor;
+        volatile UUID context;
 
         BlockingLogos() {
             super(null, null, null, null);
         }
 
         @Override
-        public void store(UUID userId, List<OfferedLogo> offered) {
+        public void store(UUID householdId, List<OfferedLogo> offered) {
+            storedFor = householdId;
+            context = HouseholdContext.current().orElse(null);
             try {
                 release.await(10, TimeUnit.SECONDS);
             } catch (InterruptedException e) {
@@ -33,13 +38,14 @@ class MerchantLogosListenerTest {
         }
     }
 
+    static final UUID HOUSEHOLD = UUID.randomUUID();
+
     @Test
     void handlerReturnsWithoutWaitingForTheDownloads() throws Exception {
         BlockingLogos logos = new BlockingLogos();
         MerchantLogosListener listener = new MerchantLogosListener(logos);
         MerchantLogosOffered event =
-                new MerchantLogosOffered(
-                        UUID.randomUUID(), List.of(new OfferedLogo("Kroger", null, "u")));
+                new MerchantLogosOffered(HOUSEHOLD, List.of(new OfferedLogo("Kroger", null, "u")));
 
         // Run the handler on another thread so a blocking handler fails the test instead of
         // hanging it.
@@ -51,5 +57,8 @@ class MerchantLogosListenerTest {
         }
 
         assertThat(logos.done.await(5, TimeUnit.SECONDS)).isTrue();
+        // The event's household, set on the download thread too.
+        assertThat(logos.storedFor).isEqualTo(HOUSEHOLD);
+        assertThat(logos.context).isEqualTo(HOUSEHOLD);
     }
 }

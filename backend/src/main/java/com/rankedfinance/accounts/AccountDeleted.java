@@ -10,4 +10,4 @@ import java.util.UUID;
  *
  * @param months the months the deleted account had transactions in
  */
-public record AccountDeleted(UUID userId, Set<YearMonth> months) {}
+public record AccountDeleted(UUID householdId, Set<YearMonth> months) {}

@@ -14,6 +14,7 @@ import {
 import { text, type StepContext } from "@/features/plan/text";
 import { messageFor } from "@/lib/errors";
 import { formatMonth } from "@/lib/money";
+import { useCanEdit } from "@/lib/can-edit";
 import { useDeleteGoal, type GoalMove, type PlanStep } from "@/lib/plan";
 
 /** Where the menu's Move up and Move down take the goal; missing at either end of the route. */
@@ -97,6 +98,8 @@ export function GoalCard({
     ...(sortable.isDragging && { position: "relative", zIndex: 10 }),
   };
 
+  // A guest sees the goal but can't edit, reorder, or delete it.
+  const canEdit = useCanEdit();
   const items: MenuItem<MenuAction>[] = [
     { id: "edit", label: text.goals.edit },
     ...(moves.up ? [{ id: "up" as const, label: text.goals.moveUp }] : []),
@@ -116,23 +119,25 @@ export function GoalCard({
     <CardFrame step={step} dashed frameRef={sortable.setNodeRef} style={style}>
       <div className="flex items-start justify-between gap-2">
         <h3 className="pt-2 text-[17px] font-semibold">{title}</h3>
-        <div className="-mt-1 -mr-1 flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            ref={sortable.setActivatorNodeRef}
-            {...sortable.attributes}
-            {...sortable.listeners}
-            aria-label={text.goals.handle(title)}
-            className={handleClass}
-          >
-            <GripVertical className="size-4" aria-hidden />
-          </button>
-          <Menu
-            label={text.goals.menu(title)}
-            items={items}
-            onSelect={onSelect}
-          />
-        </div>
+        {canEdit && (
+          <div className="-mt-1 -mr-1 flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              ref={sortable.setActivatorNodeRef}
+              {...sortable.attributes}
+              {...sortable.listeners}
+              aria-label={text.goals.handle(title)}
+              className={handleClass}
+            >
+              <GripVertical className="size-4" aria-hidden />
+            </button>
+            <Menu
+              label={text.goals.menu(title)}
+              items={items}
+              onSelect={onSelect}
+            />
+          </div>
+        )}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
         <span

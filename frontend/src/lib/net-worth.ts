@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
 import { netWorthQueryKey } from "@/lib/query-keys";
+import type { ViewScope } from "@/lib/view-scope";
 
 export type NetWorthPoint = components["schemas"]["NetWorthPoint"];
 export type NetWorth = components["schemas"]["NetWorthResponse"];
@@ -12,11 +13,29 @@ type NetWorthHistory = components["schemas"]["NetWorthHistoryResponse"];
 
 export type HistoryRange = "30d" | "ytd" | "1y" | "all";
 
-/** The live total, this week's change, and the account groups. Every reader shares one query. */
-export function useNetWorth() {
+/**
+ * Household (the default) leaves `scope` out of the request, so its URL and cache entry are the
+ * ones every other reader shares; Just me adds `scope=me`. Both sit under the net-worth key, so
+ * whatever refreshes net worth refreshes both.
+ */
+const withScope = (params: URLSearchParams, scope: ViewScope) => {
+  if (scope === "me") params.set("scope", scope);
+  const query = params.toString();
+  return query ? `?${query}` : "";
+};
+
+/**
+ * The live total, this week's change, and the account groups. Every reader shares one query;
+ * Home's Just me (`scope` "me") is the viewer's own accounts, their private ones counted.
+ */
+export function useNetWorth(scope: ViewScope = "household") {
   return useQuery({
-    queryKey: netWorthQueryKey,
-    queryFn: () => apiFetch<NetWorth>("/api/v1/net-worth"),
+    queryKey:
+      scope === "household" ? netWorthQueryKey : [...netWorthQueryKey, scope],
+    queryFn: () =>
+      apiFetch<NetWorth>(
+        `/api/v1/net-worth${withScope(new URLSearchParams(), scope)}`,
+      ),
   });
 }
 
@@ -25,13 +44,19 @@ export function useNetWorth() {
  * "loans"), the line is that group's total instead of the whole net worth. NetWorthCard (on Home)
  * reads it.
  */
-export function useNetWorthHistory(range: HistoryRange, group?: string) {
+export function useNetWorthHistory(
+  range: HistoryRange,
+  group?: string,
+  scope: ViewScope = "household",
+) {
   const params = new URLSearchParams({ range });
   if (group) params.set("group", group);
   return useQuery({
-    queryKey: [...netWorthQueryKey, "history", range, group ?? "all"],
+    queryKey: [...netWorthQueryKey, "history", range, group ?? "all", scope],
     queryFn: () =>
-      apiFetch<NetWorthHistory>(`/api/v1/net-worth/history?${params}`),
+      apiFetch<NetWorthHistory>(
+        `/api/v1/net-worth/history${withScope(params, scope)}`,
+      ),
     // Keep the old line on screen while another range or group loads, so the card doesn't jump.
     placeholderData: keepPreviousData,
   });

@@ -103,24 +103,19 @@ public class StarterData {
                 .single();
     }
 
+    /**
+     * Starter rules have no household, so row-level security lets the app read them but never write
+     * them (V37); the swap runs in the {@code replace_starter_rules} database function, as the
+     * schema owner. Each rule names its category by key; a rule's priority is optional, and a
+     * generic pattern (AUTOPAY) gets a negative one so any specific merchant in the same
+     * description wins.
+     */
     private void replaceStarterRules(JsonNode rules) {
-        jdbcClient.sql("delete from category_rules where user_id is null").update();
-        for (JsonNode rule : rules) {
-            jdbcClient
-                    .sql(
-                            """
-                            insert into category_rules (id, user_id, pattern, match, category_id, priority)
-                            select :id, null, :pattern, 'contains', id, :priority
-                            from categories where key = :category
-                            """)
-                    .param("id", UUID.randomUUID())
-                    .param("pattern", rule.get("pattern").asString())
-                    .param("category", rule.get("category").asString())
-                    // Optional; a generic pattern (AUTOPAY) gets a negative one so any specific
-                    // merchant in the same description wins.
-                    .param("priority", rule.has("priority") ? rule.get("priority").asInt() : 0)
-                    .update();
-        }
+        jdbcClient
+                .sql("select replace_starter_rules(cast(:rules as jsonb))")
+                .param("rules", json.writeValueAsString(rules))
+                .query((rs, row) -> 0)
+                .list();
     }
 
     private JsonNode read(String resource) {

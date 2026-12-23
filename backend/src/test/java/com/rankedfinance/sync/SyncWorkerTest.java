@@ -3,9 +3,9 @@ package com.rankedfinance.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
-import com.rankedfinance.user.UserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -54,18 +54,21 @@ class SyncWorkerTest {
     @Autowired TokenCipher cipher;
     @Autowired ConnectionRepository connections;
     @Autowired SyncJobRepository jobs;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
+    UUID household;
     UUID connection;
 
     @BeforeEach
     void setUp() {
         fake.reset();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         connection =
-                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", cipher.encrypt("s"));
+                connections.insert(
+                        household, owner, "plaid", "item-1", "ins_1", "Bank", cipher.encrypt("s"));
     }
 
     @AfterEach
@@ -89,34 +92,34 @@ class SyncWorkerTest {
     @Test
     void unavailableIsRetriedAfterAMinute() {
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
-        jobs.enqueue(owner, connection, NOW);
+        jobs.enqueue(household, connection, NOW);
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(jobRows())
                 .containsExactly(new JobRow("queued", 1, NOW.plus(Duration.ofMinutes(1))));
         assertThat(fake.listAccountsCalls).hasValue(1);
-        assertThat(connections.findById(owner, connection).orElseThrow().lastSyncAttemptAt())
+        assertThat(connections.findById(household, connection).orElseThrow().lastSyncAttemptAt())
                 .isEqualTo(NOW);
     }
 
     @Test
     void loginRequiredIsNotRetried() {
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.LOGIN_REQUIRED);
-        jobs.enqueue(owner, connection, NOW);
+        jobs.enqueue(household, connection, NOW);
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(jobRows()).isEmpty();
-        assertThat(connections.findById(owner, connection).orElseThrow().status())
+        assertThat(connections.findById(household, connection).orElseThrow().status())
                 .isEqualTo("needs_reconnect");
     }
 
     @Test
     void successCompletesTheJob() {
-        jobs.enqueue(owner, connection, NOW);
+        jobs.enqueue(household, connection, NOW);
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(jobRows()).isEmpty();
         assertThat(fake.listAccountsCalls).hasValue(1);
@@ -125,13 +128,13 @@ class SyncWorkerTest {
     // The ranks module listens for the sync's commit, so new balances reach the rank at once.
     @Test
     void aSyncThatCommitsHasTheRankEvaluated() {
-        jobs.enqueue(owner, connection, NOW);
+        jobs.enqueue(household, connection, NOW);
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(
-                        jdbc.sql("select count(*) from rank_days where user_id = :u")
-                                .param("u", owner)
+                        jdbc.sql("select count(*) from rank_days where household_id = :h")
+                                .param("h", household)
                                 .query(Integer.class)
                                 .single())
                 .isEqualTo(1);
@@ -140,10 +143,10 @@ class SyncWorkerTest {
     @Test
     void eighthFailureMarksTheJobFailed() {
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.FAILED);
-        jobs.enqueue(owner, connection, NOW);
+        jobs.enqueue(household, connection, NOW);
         jdbc.sql("update sync_jobs set attempts = 7").update();
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(jobRows()).containsExactly(new JobRow("failed", 8, NOW));
     }
@@ -152,9 +155,9 @@ class SyncWorkerTest {
     void anUnexpectedExceptionIsRetriedLikeAFailure() {
         fake.listAccountsFailure = null;
         fake.batch = null; // makes the syncer throw a NullPointerException
-        jobs.enqueue(owner, connection, NOW);
+        jobs.enqueue(household, connection, NOW);
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(jobRows())
                 .containsExactly(new JobRow("queued", 1, NOW.plus(Duration.ofMinutes(1))));
@@ -166,14 +169,14 @@ class SyncWorkerTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         fake.blockFirstListAccounts(entered, release);
-        jobs.enqueue(owner, connection, NOW);
+        jobs.enqueue(household, connection, NOW);
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             Future<?> draining = pool.submit(worker::drain);
             assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
             // A webhook arrives while the first sync runs.
-            jobs.enqueue(owner, connection, NOW.plus(Duration.ofHours(1)));
+            jobs.enqueue(household, connection, NOW.plus(Duration.ofHours(1)));
             release.countDown();
             draining.get(10, TimeUnit.SECONDS);
         } finally {
@@ -186,11 +189,11 @@ class SyncWorkerTest {
 
     @Test
     void startupWithAQueuedSiblingLeavesOneQueuedJob() {
-        jobs.enqueue(owner, connection, NOW);
+        jobs.enqueue(household, connection, NOW);
         jdbc.sql("update sync_jobs set state = 'running'").update();
-        jobs.enqueue(owner, connection, NOW);
+        jobs.enqueue(household, connection, NOW);
 
-        worker.onStartup();
+        TestHousehold.runWithNone(worker::onStartup);
 
         assertThat(jdbc.sql("select state from sync_jobs").query(String.class).list())
                 .containsExactly("queued");
@@ -200,14 +203,26 @@ class SyncWorkerTest {
     void catchUpQueuesConnectionsNotTriedForADay() {
         UUID stale =
                 connections.insert(
-                        owner, "plaid", "item-2", "ins_2", "Bank 2", cipher.encrypt("s"));
-        connections.markSyncAttempt(owner, stale, NOW.minus(Duration.ofHours(25)));
+                        household,
+                        owner,
+                        "plaid",
+                        "item-2",
+                        "ins_2",
+                        "Bank 2",
+                        cipher.encrypt("s"));
+        connections.markSyncAttempt(household, stale, NOW.minus(Duration.ofHours(25)));
         UUID recent =
                 connections.insert(
-                        owner, "plaid", "item-3", "ins_3", "Bank 3", cipher.encrypt("s"));
-        connections.markSyncAttempt(owner, recent, NOW.minus(Duration.ofHours(2)));
+                        household,
+                        owner,
+                        "plaid",
+                        "item-3",
+                        "ins_3",
+                        "Bank 3",
+                        cipher.encrypt("s"));
+        connections.markSyncAttempt(household, recent, NOW.minus(Duration.ofHours(2)));
 
-        worker.catchUp();
+        TestHousehold.runWithNone(worker::catchUp);
 
         // The never-tried connection from setUp and the stale one, not the recent one.
         List<UUID> queued =
@@ -219,13 +234,102 @@ class SyncWorkerTest {
 
     @Test
     void startupRequeuesJobsLeftRunning() {
-        jobs.enqueue(owner, connection, NOW.plus(Duration.ofDays(1)));
+        jobs.enqueue(household, connection, NOW.plus(Duration.ofDays(1)));
         jdbc.sql("update sync_jobs set state = 'running'").update();
-        connections.markSyncAttempt(owner, connection, NOW);
+        connections.markSyncAttempt(household, connection, NOW);
 
-        worker.onStartup();
+        TestHousehold.runWithNone(worker::onStartup);
 
         assertThat(jobRows())
                 .containsExactly(new JobRow("queued", 0, NOW.plus(Duration.ofDays(1))));
+    }
+
+    @Test
+    void workerSyncsEachJobInItsOwnHousehold() {
+        UUID ownersHousehold = household;
+        UUID bob = TestOwner.createPerson(jdbc, "bob@example.com", "Bob");
+        UUID bobsHousehold = TestOwner.householdOf(jdbc, bob);
+        UUID bobsConnection =
+                TestHousehold.call(
+                        bobsHousehold,
+                        () ->
+                                connections.insert(
+                                        bobsHousehold,
+                                        bob,
+                                        "plaid",
+                                        "item-b",
+                                        "ins_1",
+                                        "Bank",
+                                        cipher.encrypt("b")));
+        // Bob now works in the owner's household too; his bank still belongs to his own.
+        new com.rankedfinance.user.MembershipRepository(jdbc)
+                .add(ownersHousehold, bob, com.rankedfinance.user.Role.MEMBER);
+        new com.rankedfinance.user.UserRepository(jdbc).setCurrentHousehold(bob, ownersHousehold);
+        fake.accounts =
+                List.of(
+                        ConnectionSyncerTest.account(
+                                "acc-1",
+                                "Checking",
+                                com.rankedfinance.accounts.AccountKind.CASH,
+                                true,
+                                "USD",
+                                "10.00"));
+        jobs.enqueue(household, connection, NOW);
+        TestHousehold.run(
+                bobsHousehold,
+                () -> jobs.enqueue(bobsHousehold, bobsConnection, NOW.minusSeconds(1)));
+
+        TestHousehold.runWithNone(worker::drain);
+
+        assertThat(jobRows()).isEmpty();
+        assertThat(TestHousehold.call(bobsHousehold, this::jobRows)).isEmpty();
+        assertThat(fake.householdsSeen)
+                .containsExactly(bobsHousehold.toString(), ownersHousehold.toString());
+        assertThat(householdOfAccountOn(connection)).isEqualTo(ownersHousehold);
+        assertThat(TestHousehold.call(bobsHousehold, () -> householdOfAccountOn(bobsConnection)))
+                .isEqualTo(bobsHousehold);
+    }
+
+    private UUID householdOfAccountOn(UUID connectionId) {
+        return jdbc.sql("select household_id from accounts where connection_id = :c")
+                .param("c", connectionId)
+                .query(UUID.class)
+                .single();
+    }
+
+    @Test
+    void catchUpAndStartupWorkInEveryHousehold() {
+        UUID bob = TestOwner.createPerson(jdbc, "bob@example.com", "Bob");
+        UUID bobsHousehold = TestOwner.householdOf(jdbc, bob);
+        UUID bobsConnection =
+                TestHousehold.call(
+                        bobsHousehold,
+                        () ->
+                                connections.insert(
+                                        bobsHousehold,
+                                        bob,
+                                        "plaid",
+                                        "item-b",
+                                        "ins_1",
+                                        "Bank",
+                                        cipher.encrypt("b")));
+        jobs.enqueue(household, connection, NOW);
+        jdbc.sql("update sync_jobs set state = 'running'").update();
+
+        TestHousehold.runWithNone(worker::onStartup);
+
+        assertThat(queuedJobs()).containsExactly(household + " " + connection);
+        assertThat(TestHousehold.call(bobsHousehold, this::queuedJobs))
+                .containsExactly(bobsHousehold + " " + bobsConnection);
+    }
+
+    private List<String> queuedJobs() {
+        return jdbc.sql(
+                        """
+                        select household_id || ' ' || connection_id
+                        from sync_jobs where state = 'queued'
+                        """)
+                .query(String.class)
+                .list();
     }
 }

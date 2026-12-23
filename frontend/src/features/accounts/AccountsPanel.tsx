@@ -17,6 +17,7 @@ import {
   useAddAsset,
   type AddAccountPreset,
 } from "@/lib/add-account";
+import { useCanEdit } from "@/lib/can-edit";
 import { messageFor } from "@/lib/errors";
 import { formatMoney } from "@/lib/money";
 import { shellHeaderRow } from "@/lib/shell-layout";
@@ -200,6 +201,8 @@ export function AccountsPanel({
   const currentId = useMatch("/accounts/:id")?.params.id;
   const netWorth = useNetWorth();
   const trends = useTrends();
+  // A guest sees the accounts but adds none: no "+" button, no add button under a group.
+  const canEdit = useCanEdit();
   const startAdd = (open: () => void) => {
     onAddStart?.();
     open();
@@ -243,7 +246,7 @@ export function AccountsPanel({
             onToggle={() => toggle(group.key ?? "")}
             currentId={currentId}
             trends={trends}
-            onAdd={add && (() => startAdd(add))}
+            onAdd={canEdit && add ? () => startAdd(add) : undefined}
           />
         );
       })
@@ -264,20 +267,25 @@ export function AccountsPanel({
       </div>
       <div className="flex flex-col gap-3 px-4 pb-3">
         <div className="-mx-2 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              startAdd(() =>
-                openAddAccount(undefined, {
-                  chooseType: chooseTypeFor[addTab],
-                }),
-              )
-            }
-            className={ghostButton}
-          >
-            <Plus className="size-4" aria-hidden />
-            {text.panel.newAccount[addTab]}
-          </button>
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={() =>
+                startAdd(() =>
+                  openAddAccount(undefined, {
+                    chooseType: chooseTypeFor[addTab],
+                  }),
+                )
+              }
+              className={ghostButton}
+            >
+              <Plus className="size-4" aria-hidden />
+              {text.panel.newAccount[addTab]}
+            </button>
+          ) : (
+            // Keeps Expand all at the right end.
+            <span />
+          )}
           {keys.length > 0 && (
             <button
               type="button"

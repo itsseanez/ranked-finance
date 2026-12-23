@@ -13,6 +13,7 @@ import {
   type HistoryRange,
 } from "@/lib/net-worth";
 import { accountGroupKeys, useAccountsFilter } from "@/lib/net-worth-filter";
+import type { ViewScope } from "@/lib/view-scope";
 
 const ALL = "all";
 const filterOptions = [
@@ -71,12 +72,19 @@ function TypeFilter({
  * The live net worth and this week's change, the type filter, and the chart for the chosen range
  * and type. The range is the card's own state; the type is in the URL (`?type=`), so a filtered
  * view can be linked to and survives a refresh. `badge` is drawn beside the number (Home's rank).
+ * `scope` is whose accounts the total and chart cover (Home's Household | Just me).
  */
-export function NetWorthCard({ badge }: { badge?: ReactNode }) {
+export function NetWorthCard({
+  badge,
+  scope = "household",
+}: {
+  badge?: ReactNode;
+  scope?: ViewScope;
+}) {
   const [range, setRange] = useState<HistoryRange>("30d");
   const [group, setGroup] = useAccountsFilter();
-  const netWorth = useNetWorth();
-  const history = useNetWorthHistory(range, group ?? undefined);
+  const netWorth = useNetWorth(scope);
+  const history = useNetWorthHistory(range, group ?? undefined, scope);
   const currency = netWorth.data?.currency ?? "USD";
   return (
     <section aria-label={text.label} className={`${card} @container p-6`}>

@@ -20,7 +20,7 @@ class PlanRankDates implements RankDates {
     }
 
     @Override
-    public Optional<Map<Rank, Projection>> datesFor(UUID userId, RankToday today) {
-        return plan.dates(userId, today);
+    public Optional<Map<Rank, Projection>> datesFor(UUID householdId, RankToday today) {
+        return plan.dates(householdId, today);
     }
 }

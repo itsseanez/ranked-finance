@@ -1,5 +1,6 @@
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { text } from "@/features/plan/text";
+import { useCanEdit } from "@/lib/can-edit";
 import { messageFor } from "@/lib/errors";
 import { type PayoffOrder, useSetPayoffOrder } from "@/lib/plan";
 
@@ -12,9 +13,12 @@ export function PayoffOrderToggle({
   rankName: string;
 }) {
   const setOrder = useSetPayoffOrder();
+  // A guest follows the plan but doesn't choose its order.
+  const canEdit = useCanEdit();
   const shown = (
     setOrder.isPending ? setOrder.variables : value
   ) as PayoffOrder;
+  if (!canEdit) return null;
   return (
     <div>
       <SegmentedControl

@@ -1,5 +1,4 @@
 import { ChevronsLeft } from "lucide-react";
-import { useState } from "react";
 import { Outlet, ScrollRestoration } from "react-router";
 import { AddAccountProvider } from "@/app/add-account/AddAccountProvider";
 import { panelText } from "@/app/shell/nav";
@@ -8,6 +7,7 @@ import { SidePanelProvider } from "@/app/shell/SidePanel";
 import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
 import { Sidebar } from "@/app/shell/Sidebar";
 import { TopBar } from "@/app/shell/TopBar";
+import { HouseholdNotice } from "@/features/households/HouseholdNotice";
 import { useMediaQuery } from "@/lib/use-media-query";
 
 /**
@@ -28,7 +28,6 @@ export function AppShell() {
 function ShellLayout() {
   const panel = useSidePanel();
   const isDesktop = useMediaQuery("(min-width: 900px)");
-  const [askOpen, setAskOpen] = useState(false);
   const unreadCount = 0; // Notifications arrive in a later milestone.
   const shown = panel.open || !panel.hideable;
 
@@ -40,7 +39,7 @@ function ShellLayout() {
         {isDesktop ? (
           <>
             <div className="contents print:hidden">
-              <Sidebar />
+              <Sidebar unreadCount={unreadCount} />
             </div>
             {/* The wrapper follows the column's width, so the edge tab (outside the column, so it is
                 neither clipped nor inert) slides with it and ends up against the rail. */}
@@ -70,20 +69,13 @@ function ShellLayout() {
           </>
         ) : (
           <div className="print:hidden">
-            <PhoneBar
-              unreadCount={unreadCount}
-              onAsk={() => setAskOpen(true)}
-            />
+            <PhoneBar unreadCount={unreadCount} />
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           {isDesktop && (
             <div className="print:hidden">
-              <TopBar
-                unreadCount={unreadCount}
-                askOpen={askOpen}
-                onAskToggle={() => setAskOpen((open) => !open)}
-              />
+              <TopBar />
             </div>
           )}
           {/* A container: page layouts split into columns by the width they actually get (the window
@@ -95,27 +87,10 @@ function ShellLayout() {
                 : "py-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] print:p-0"
             }`}
           >
+            <HouseholdNotice />
             <Outlet />
           </main>
         </div>
-        {askOpen && (
-          <aside
-            id="ask-panel"
-            aria-label="Ask"
-            className="fixed inset-y-0 right-0 z-20 w-full max-w-[400px] border-l border-line bg-card p-6 shadow-xl print:hidden"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">Ask</h2>
-              <button
-                type="button"
-                onClick={() => setAskOpen(false)}
-                className="text-sm text-accent"
-              >
-                Close
-              </button>
-            </div>
-          </aside>
-        )}
       </div>
       {/* Back (the browser's or Account detail's) returns to where you were on the page; a new page
           starts at the top. */}

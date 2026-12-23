@@ -5,7 +5,7 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.ranks.RankFacts.Debt;
 import com.rankedfinance.ranks.RankFactsService.CountedDay;
 import com.rankedfinance.ranks.RankFactsService.DayBalances;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.time.LocalDate;
@@ -76,26 +76,26 @@ public class RankPaceService {
     private final RankFactsRepository repository;
     private final RankDefinitions definitions;
     private final AccountRepository accounts;
-    private final UserRepository users;
+    private final HouseholdRepository households;
 
     public RankPaceService(
             RankFactsRepository repository,
             RankDefinitions definitions,
             AccountRepository accounts,
-            UserRepository users) {
+            HouseholdRepository households) {
         this.repository = repository;
         this.definitions = definitions;
         this.accounts = accounts;
-        this.users = users;
+        this.households = households;
     }
 
     /**
-     * Each rank's estimated date, stacked. {@code facts} and {@code result} are today's; {@code
-     * today} is the owner's date; {@code annualGrowth} is the rank data's yearly growth after
-     * inflation. Returns an entry for every rank.
+     * Each rank's estimated date, stacked, from the household's shared accounts. {@code facts} and
+     * {@code result} are today's; {@code today} is the household's date; {@code annualGrowth} is
+     * the rank data's yearly growth after inflation. Returns an entry for every rank.
      */
     public Map<Rank, Projection> project(
-            UUID userId,
+            UUID householdId,
             RankFacts facts,
             RankResult result,
             LocalDate today,
@@ -103,12 +103,13 @@ public class RankPaceService {
         RankRules rules = definitions.rules();
         Window window = window(today);
 
-        List<Account> all = accounts.findAll(userId);
-        String homeCurrency = users.homeCurrency(userId);
-        boolean residenceAnswered = LegendAssets.residenceAnswered(users.ownsNoHome(userId), all);
+        List<Account> all = accounts.findShared(householdId);
+        String homeCurrency = households.homeCurrency(householdId);
+        boolean residenceAnswered =
+                LegendAssets.residenceAnswered(households.ownsNoHome(householdId), all);
         // From the first month-end through today: never further back.
         Map<LocalDate, Map<UUID, BigDecimal>> byDay =
-                repository.balancesByDay(userId, window.from(), window.to());
+                repository.balancesByDay(householdId, window.from(), window.to());
 
         Map<LocalDate, CountedDay> counted = new LinkedHashMap<>();
         for (LocalDate end : window.monthEnds()) {
@@ -140,8 +141,8 @@ public class RankPaceService {
                 new History(
                         monthEnds,
                         repository.investedByDay(
-                                userId, window.from().plusDays(1), window.lastMonthEnd()),
-                        repository.monthlyContributions(userId),
+                                householdId, window.from().plusDays(1), window.lastMonthEnd()),
+                        repository.monthlyContributions(householdId),
                         RankFactsService.balances(now, residenceAnswered, rules.preTaxDiscount())
                                 .growingAssets());
         return project(facts, result, history, rules, today, annualGrowth);

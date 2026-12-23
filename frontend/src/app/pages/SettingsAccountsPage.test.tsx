@@ -45,16 +45,19 @@ const accounts = [
 
 function renderPage(
   overrides: { netWorth?: unknown; accounts?: unknown } = {},
+  { role = "member", path = "/settings/accounts" } = {},
 ) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === "DELETE") return new Response(null, { status: 204 });
     if (init?.method === "PATCH") return Response.json({});
     return Response.json(
-      url === "/api/v1/net-worth"
-        ? (overrides.netWorth ?? netWorth)
-        : url === "/api/v1/accounts"
-          ? (overrides.accounts ?? accounts)
-          : [],
+      url === "/api/v1/me"
+        ? { id: "u1", role }
+        : url === "/api/v1/net-worth"
+          ? (overrides.netWorth ?? netWorth)
+          : url === "/api/v1/accounts"
+            ? (overrides.accounts ?? accounts)
+            : [],
     );
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -64,7 +67,7 @@ function renderPage(
       { path: "/settings/accounts", element: <SettingsAccountsPage /> },
       { path: "/accounts/:id", element: <p>Account detail</p> },
     ],
-    { initialEntries: ["/settings/accounts"] },
+    { initialEntries: [path] },
   );
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -83,6 +86,27 @@ afterEach(() => {
 });
 
 describe("SettingsAccountsPage", () => {
+  it("anAddLinkOpensThePopUpForAMember", async () => {
+    const { open, router } = renderPage(
+      {},
+      { path: "/settings/accounts?add=cash" },
+    );
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith("cash"));
+    expect(router.state.location.search).toBe("");
+  });
+
+  it("anAddLinkOpensNothingForAGuest", async () => {
+    const { open, router } = renderPage(
+      {},
+      { role: "guest", path: "/settings/accounts?add=cash" },
+    );
+    await vi.waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(open).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Connect an account" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("settingsAccountsListsHiddenAndClosedLast", async () => {
     const user = userEvent.setup();
     renderPage();
@@ -173,7 +197,9 @@ describe("SettingsAccountsPage", () => {
     renderPage();
     const cash = await screen.findByRole("region", { name: "Cash" });
     await user.click(
-      within(cash).getByRole("button", { name: "More actions for Checking" }),
+      await within(cash).findByRole("button", {
+        name: "More actions for Checking",
+      }),
     );
     expect(
       screen.getAllByRole("menuitem").map((item) => item.textContent),
@@ -190,7 +216,7 @@ describe("SettingsAccountsPage", () => {
       within(hidden).getByRole("button", { name: /Hidden and closed/ }),
     );
     await user.click(
-      within(hidden).getByRole("button", {
+      await within(hidden).findByRole("button", {
         name: "More actions for Closed card",
       }),
     );
@@ -204,7 +230,9 @@ describe("SettingsAccountsPage", () => {
     const { calls, router } = renderPage();
     const cash = await screen.findByRole("region", { name: "Cash" });
     await user.click(
-      within(cash).getByRole("button", { name: "More actions for Checking" }),
+      await within(cash).findByRole("button", {
+        name: "More actions for Checking",
+      }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Rename" }));
     const dialog = await screen.findByRole("dialog");
@@ -227,7 +255,9 @@ describe("SettingsAccountsPage", () => {
     const { calls } = renderPage();
     const cash = await screen.findByRole("region", { name: "Cash" });
     await user.click(
-      within(cash).getByRole("button", { name: "More actions for Checking" }),
+      await within(cash).findByRole("button", {
+        name: "More actions for Checking",
+      }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Hide" }));
 
@@ -248,7 +278,7 @@ describe("SettingsAccountsPage", () => {
       within(hidden).getByRole("button", { name: /Hidden and closed/ }),
     );
     await user.click(
-      within(hidden).getByRole("button", {
+      await within(hidden).findByRole("button", {
         name: "More actions for Old savings",
       }),
     );
@@ -266,7 +296,9 @@ describe("SettingsAccountsPage", () => {
     const { calls, router } = renderPage();
     const loans = await screen.findByRole("region", { name: "Loans" });
     await user.click(
-      within(loans).getByRole("button", { name: "More actions for Car loan" }),
+      await within(loans).findByRole("button", {
+        name: "More actions for Car loan",
+      }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog");

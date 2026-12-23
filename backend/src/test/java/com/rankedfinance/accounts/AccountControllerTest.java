@@ -1,6 +1,6 @@
 package com.rankedfinance.accounts;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -13,10 +13,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.sync.ConnectionRepository;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -43,21 +44,24 @@ class AccountControllerTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbcClient;
-    @Autowired UserRepository users;
+    @Autowired HouseholdRepository households;
     @Autowired AccountRepository accounts;
     @Autowired ConnectionRepository connections;
 
     UUID ownerId;
+    UUID household;
     RequestPostProcessor owner;
 
     @BeforeEach
     void createOwner() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbcClient);
+        household = TestOwner.householdOf(jdbcClient, ownerId);
+        TestHousehold.enter(household);
         jdbcClient
-                .sql("update users set time_zone = 'America/Los_Angeles' where id = :id")
-                .param("id", ownerId)
+                .sql("update households set time_zone = 'America/Los_Angeles' where id = :id")
+                .param("id", household)
                 .update();
-        owner = asOwner(ownerId, TestOwner.EMAIL);
+        owner = asAdmin(ownerId, TestOwner.EMAIL);
     }
 
     @AfterEach
@@ -114,9 +118,10 @@ class AccountControllerTest {
     void getSaysWhichGroupAndWhyAnAccountIsNotCounted() throws Exception {
         UUID counted = create("Checking", "cash", "12.50");
         UUID duplicate = create("Checking again", "cash", "12.50");
-        accounts.setPossibleDuplicateOf(ownerId, duplicate, counted);
+        accounts.setPossibleDuplicateOf(household, duplicate, counted);
         UUID cad =
                 accounts.insertManual(
+                        household,
                         ownerId,
                         new NewManualAccount(
                                 "Loonie",
@@ -144,7 +149,10 @@ class AccountControllerTest {
     @Test
     void getAnotherUsersOrUnknownAccountIsNotFound() throws Exception {
         UUID id = create("Theirs", "cash", "7");
-        RequestPostProcessor stranger = asOwner(UUID.randomUUID(), "stranger@example.com");
+        RequestPostProcessor stranger =
+                asAdmin(
+                        TestOwner.createPerson(jdbcClient, "stranger@example.com", "Stranger"),
+                        "stranger@example.com");
 
         mvc.perform(get("/api/v1/accounts/" + id).with(stranger))
                 .andExpect(status().isNotFound())
@@ -288,7 +296,7 @@ class AccountControllerTest {
         UUID c = create("House C", "property", "100000");
         UUID loan = createLoan("Mortgage");
         link(a, loan);
-        accounts.setLinkedLoan(ownerId, b, loan); // old data, bypasses the check
+        accounts.setLinkedLoan(household, b, loan); // old data, bypasses the check
 
         link(a, loan);
         send(patch("/api/v1/accounts/" + c), "{\"linkedLoanId\":\"" + loan + "\"}")
@@ -305,7 +313,7 @@ class AccountControllerTest {
         UUID b = create("House B", "property", "200000");
         UUID loan = createLoan("Mortgage");
         link(a, loan);
-        accounts.setClosedOn(ownerId, a, LocalDate.of(2026, 11, 1));
+        accounts.setClosedOn(household, a, LocalDate.of(2026, 11, 1));
 
         link(b, loan);
     }
@@ -342,7 +350,7 @@ class AccountControllerTest {
 
         mvc.perform(get("/api/v1/accounts/" + a).with(owner))
                 .andExpect(jsonPath("$.primaryResidence").value(false));
-        assertThat(users.ownsNoHome(ownerId)).isTrue();
+        assertThat(households.ownsNoHome(household)).isTrue();
     }
 
     @Test
@@ -366,7 +374,7 @@ class AccountControllerTest {
                                     .value("Choose a property or say you don't own your home."));
         }
 
-        assertThat(users.ownsNoHome(ownerId)).isTrue();
+        assertThat(households.ownsNoHome(household)).isTrue();
         assertThat(flagged(home)).isFalse();
     }
 
@@ -380,7 +388,7 @@ class AccountControllerTest {
                 .andExpect(status().isNoContent());
 
         assertThat(flagged(a)).isTrue();
-        assertThat(users.ownsNoHome(ownerId)).isFalse();
+        assertThat(households.ownsNoHome(household)).isFalse();
     }
 
     @Test
@@ -392,7 +400,29 @@ class AccountControllerTest {
         send(patch("/api/v1/accounts/" + a), "{\"primaryResidence\":true}")
                 .andExpect(status().isOk());
 
-        assertThat(users.ownsNoHome(ownerId)).isFalse();
+        assertThat(households.ownsNoHome(household)).isFalse();
+    }
+
+    // The household has one answer to "do you own your home?" (V40 moved it to households): a
+    // member saying no answers for everyone, and an admin choosing the home replaces that answer.
+    @Test
+    void theResidenceAnswerIsTheHouseholds() throws Exception {
+        UUID member = TestOwner.addMember(jdbcClient, household, "member@example.com", "Member");
+        UUID a = create("House A", "property", "300000");
+        mvc.perform(
+                        put("/api/v1/accounts/residence")
+                                .with(TestOwner.asMember(member, "member@example.com"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"ownsNoHome\":true}"))
+                .andExpect(status().isNoContent());
+        assertThat(households.ownsNoHome(household)).isTrue();
+
+        send(put("/api/v1/accounts/residence"), "{\"accountId\":\"" + a + "\"}")
+                .andExpect(status().isNoContent());
+
+        assertThat(flagged(a)).isTrue();
+        assertThat(households.ownsNoHome(household)).isFalse();
     }
 
     @Test
@@ -414,10 +444,60 @@ class AccountControllerTest {
                                     .value("Choose one of your open properties."));
         }
 
-        assertThat(users.ownsNoHome(ownerId)).isFalse();
+        assertThat(households.ownsNoHome(household)).isFalse();
         assertThat(flagged(home)).isTrue();
         assertThat(flagged(cash)).isFalse();
         assertThat(flagged(closed)).isFalse();
+    }
+
+    private UUID createPrivateProperty(String name) throws Exception {
+        String body =
+                send(
+                                post("/api/v1/accounts/manual"),
+                                "{\"name\":\""
+                                        + name
+                                        + "\",\"kind\":\"property\",\"balance\":\"300000\","
+                                        + "\"visibility\":\"private\"}")
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        return UUID.fromString(com.jayway.jsonpath.JsonPath.<String>read(body, "$.id"));
+    }
+
+    // The residence is the household's, and a private account counts toward none of its totals.
+    @Test
+    void aPrivatePropertyCantBeChosenAsTheResidence() throws Exception {
+        UUID home = createPrivateProperty("My flat");
+
+        send(put("/api/v1/accounts/residence"), "{\"accountId\":\"" + home + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("accountId"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value(
+                                        "A private property can't be the household's primary"
+                                                + " residence. Share it first."));
+
+        assertThat(flagged(home)).isFalse();
+    }
+
+    @Test
+    void aPrivatePropertyCantBeTickedAsTheResidence() throws Exception {
+        UUID home = createPrivateProperty("My flat");
+
+        send(patch("/api/v1/accounts/" + home), "{\"primaryResidence\":true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("primaryResidence"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value(
+                                        "A private property can't be the household's primary"
+                                                + " residence. Share it first."));
+
+        assertThat(flagged(home)).isFalse();
     }
 
     @Test
@@ -724,12 +804,12 @@ class AccountControllerTest {
     void anAccountWithHistoryIsDeleted() throws Exception {
         UUID id = create("Savings", "cash", "10");
         accounts.upsertSnapshot(
-                ownerId, id, LocalDate.of(2026, 11, 1), new java.math.BigDecimal("5"));
+                household, id, LocalDate.of(2026, 11, 1), new java.math.BigDecimal("5"));
         mvc.perform(get("/api/v1/accounts").with(owner))
                 .andExpect(jsonPath("$[?(@.id=='%s')].canDelete", id).value(true));
         mvc.perform(delete("/api/v1/accounts/" + id).with(owner).with(csrf()))
                 .andExpect(status().isNoContent());
-        assertThat(accounts.findById(ownerId, id)).isEmpty();
+        assertThat(accounts.findById(household, ownerId, id)).isEmpty();
     }
 
     // Deleting a linked account is permanent: the next sync skips it (see the tombstone).
@@ -741,7 +821,7 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$[?(@.id=='%s')].canDelete", linked).value(true));
         mvc.perform(delete("/api/v1/accounts/" + linked).with(owner).with(csrf()))
                 .andExpect(status().isNoContent());
-        assertThat(accounts.findById(ownerId, linked)).isEmpty();
+        assertThat(accounts.findById(household, ownerId, linked)).isEmpty();
     }
 
     @Test
@@ -857,7 +937,10 @@ class AccountControllerTest {
     @Test
     void anotherUsersAccountIsNotFoundAndStaysUnchanged() throws Exception {
         UUID id = create("Theirs", "cash", "7");
-        RequestPostProcessor stranger = asOwner(UUID.randomUUID(), "stranger@example.com");
+        RequestPostProcessor stranger =
+                asAdmin(
+                        TestOwner.createPerson(jdbcClient, "stranger@example.com", "Stranger"),
+                        "stranger@example.com");
         String url = "/api/v1/accounts/" + id;
         mvc.perform(
                         put(url + "/balance")
@@ -889,7 +972,7 @@ class AccountControllerTest {
                                 .content("{}"))
                 .andExpect(status().isNotFound());
         mvc.perform(delete(url).with(stranger).with(csrf())).andExpect(status().isNotFound());
-        Account theirs = accounts.findById(ownerId, id).orElseThrow();
+        Account theirs = accounts.findById(household, ownerId, id).orElseThrow();
         assertThat(theirs.name()).isEqualTo("Theirs");
         assertThat(theirs.closedOn()).isNull();
         assertThat(theirs.balance()).isEqualByComparingTo("7");
@@ -909,10 +992,13 @@ class AccountControllerTest {
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, user_id, source, name, kind, currency)
-                        values (:id, :userId, :source, 'Imported', 'cash', 'USD')
+                        insert into accounts (id, household_id, owner_user_id, added_by_user_id,
+                                              source, name, kind, currency)
+                        values (:id, :householdId, :userId, :userId, :source, 'Imported', 'cash',
+                                'USD')
                         """)
                 .param("id", id)
+                .param("householdId", household)
                 .param("userId", ownerId)
                 .param("source", source)
                 .update();
@@ -922,6 +1008,7 @@ class AccountControllerTest {
     private UUID linked(AccountKind kind, UUID possibleDuplicateOf) {
         UUID connectionId =
                 connections.insert(
+                        TestOwner.householdOf(jdbcClient, ownerId),
                         ownerId,
                         "plaid",
                         "item-" + UUID.randomUUID(),
@@ -930,6 +1017,7 @@ class AccountControllerTest {
                         new byte[] {1});
         UUID id =
                 accounts.insertLinked(
+                        household,
                         ownerId,
                         new NewLinkedAccount(
                                 connectionId,
@@ -948,14 +1036,15 @@ class AccountControllerTest {
                                 null,
                                 null,
                                 possibleDuplicateOf));
-        accounts.upsertSnapshot(ownerId, id, LocalDate.of(2026, 11, 20), new BigDecimal("110.00"));
+        accounts.upsertSnapshot(
+                household, id, LocalDate.of(2026, 11, 20), new BigDecimal("110.00"));
         return id;
     }
 
     private int countedAccounts() {
         return jdbcClient
-                .sql("select count(*) from counted_accounts where user_id = :id")
-                .param("id", ownerId)
+                .sql("select count(*) from counted_accounts where household_id = :id")
+                .param("id", household)
                 .query(Integer.class)
                 .single();
     }
@@ -994,7 +1083,7 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.mask").value("0000"))
                 .andExpect(jsonPath("$.connectionId").isString());
 
-        assertThat(accounts.findById(ownerId, linked)).isEmpty();
+        assertThat(accounts.findById(household, ownerId, linked)).isEmpty();
         assertThat(countedAccounts()).isEqualTo(1);
     }
 
@@ -1013,7 +1102,7 @@ class AccountControllerTest {
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error").value("conflict"));
         }
-        assertThat(accounts.findById(ownerId, linked)).isPresent();
+        assertThat(accounts.findById(household, ownerId, linked)).isPresent();
     }
 
     @Test
@@ -1030,14 +1119,15 @@ class AccountControllerTest {
                         "{\"manualAccountId\":\"" + manual + "\"}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("conflict"));
-        assertThat(accounts.findById(ownerId, linked)).isPresent();
-        assertThat(accounts.findById(ownerId, manual).orElseThrow().currency()).isEqualTo("CAD");
+        assertThat(accounts.findById(household, ownerId, linked)).isPresent();
+        assertThat(accounts.findById(household, ownerId, manual).orElseThrow().currency())
+                .isEqualTo("CAD");
     }
 
     @Test
     void reopeningAnAccountClosedByTheBankKeepsItAsManual() throws Exception {
         UUID linked = linked(AccountKind.CASH, null);
-        accounts.closeByProvider(ownerId, linked, LocalDate.of(2026, 11, 25));
+        accounts.closeByProvider(household, linked, LocalDate.of(2026, 11, 25));
 
         send(post("/api/v1/accounts/" + linked + "/reopen"), "{}")
                 .andExpect(status().isOk())
@@ -1058,7 +1148,8 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.kindConfirmed").value(true))
                 .andExpect(jsonPath("$.needsApr").value(true));
 
-        assertThat(accounts.findById(ownerId, linked).orElseThrow().kindSetByOwner()).isTrue();
+        assertThat(accounts.findById(household, ownerId, linked).orElseThrow().kindSetByOwner())
+                .isTrue();
     }
 
     @Test

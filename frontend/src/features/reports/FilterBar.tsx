@@ -1,7 +1,11 @@
 import { ChevronDown, Search, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { inputClass, textLink } from "@/components/styles";
-import { useAccountOptions, useMerchantOptions } from "@/features/reports/api";
+import {
+  accountsInScope,
+  useAccountOptions,
+  useMerchantOptions,
+} from "@/features/reports/api";
 import { text } from "@/features/reports/text";
 import type { ReportParams } from "@/features/reports/url-state";
 import { useCategories } from "@/lib/categories";
@@ -172,7 +176,8 @@ export function FilterBar({
   const [q, setQ] = useState("");
   const accounts = useAccountOptions();
   const categories = useCategories();
-  const merchants = useMerchantOptions(q, open === "merchants");
+  const merchants = useMerchantOptions(q, params.scope, open === "merchants");
+  const offered = accountsInScope(accounts.data ?? [], params.scope);
 
   const set = (field: ListField, value: string) =>
     onChange({ ...params, [field]: toggle(params[field], value) });
@@ -230,10 +235,10 @@ export function FilterBar({
             <Message>{text.filters.loading}</Message>
           ) : accounts.isError ? (
             <Message>{text.filters.accountsFailed}</Message>
-          ) : (accounts.data ?? []).length === 0 ? (
+          ) : offered.length === 0 ? (
             <Message>{text.filters.noAccounts}</Message>
           ) : (
-            (accounts.data ?? []).map((a) => (
+            offered.map((a) => (
               <Check
                 key={a.id}
                 label={a.name ?? ""}

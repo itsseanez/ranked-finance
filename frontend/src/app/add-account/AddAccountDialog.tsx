@@ -11,7 +11,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useId, type ComponentType } from "react";
-import { FormError } from "@/components/Field";
+import { CheckboxField, FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
 import { OptionList } from "@/components/OptionList";
 import { text } from "@/app/add-account/text";
@@ -133,6 +133,8 @@ export function AddAccountDialog({
   manualDisabled,
   limit,
   error,
+  keepPrivate,
+  onKeepPrivateChange,
   onChoose,
   onBack,
   onPlaid,
@@ -150,6 +152,9 @@ export function AddAccountDialog({
   /** Set when every bank connection slot is used. */
   limit: { used: number; limit: number } | null;
   error: string | null;
+  /** "Keep this account private": the bank's accounts, or the hand-entered one, stay yours only. */
+  keepPrivate: boolean;
+  onKeepPrivateChange: (keepPrivate: boolean) => void;
   onChoose: (choice: TypeChoice) => void;
   /** Set when step 1 was shown, so step 2 can return to it. */
   onBack?: () => void;
@@ -200,6 +205,12 @@ export function AddAccountDialog({
         {kind && (
           <p className="text-sm text-ink/70">{text.title(kind, liability)}</p>
         )}
+        <CheckboxField
+          label={text.keepPrivate.label}
+          hints={[text.keepPrivate.hint]}
+          checked={keepPrivate}
+          onChange={onKeepPrivateChange}
+        />
         <Option
           icon={Landmark}
           label={text.plaid.label}

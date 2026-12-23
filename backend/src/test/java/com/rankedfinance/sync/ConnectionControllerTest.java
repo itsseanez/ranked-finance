@@ -1,6 +1,6 @@
 package com.rankedfinance.sync;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.Account;
@@ -81,14 +82,17 @@ class ConnectionControllerTest {
     @Autowired JdbcClient jdbc;
 
     UUID ownerId;
+    UUID household;
     RequestPostProcessor owner;
 
     @BeforeEach
     void setUp() {
         fake.reset();
-        ownerId = TestOwner.create(users);
-        users.updateTimeZone(ownerId, "America/Los_Angeles");
-        owner = asOwner(ownerId, TestOwner.EMAIL);
+        ownerId = TestOwner.create(jdbc);
+        TestOwner.setTimeZone(jdbc, ownerId, "America/Los_Angeles");
+        household = TestOwner.householdOf(jdbc, ownerId);
+        TestHousehold.enter(household);
+        owner = asAdmin(ownerId, TestOwner.EMAIL);
     }
 
     @AfterEach
@@ -98,8 +102,14 @@ class ConnectionControllerTest {
 
     private ResultActions send(MockHttpServletRequestBuilder request, String json)
             throws Exception {
+        return sendAs(owner, request, json);
+    }
+
+    private ResultActions sendAs(
+            RequestPostProcessor who, MockHttpServletRequestBuilder request, String json)
+            throws Exception {
         return mvc.perform(
-                request.with(owner)
+                request.with(who)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json));
@@ -108,19 +118,21 @@ class ConnectionControllerTest {
     private UUID connection(String status) {
         UUID id =
                 connections.insert(
+                        household,
                         ownerId,
                         "plaid",
                         "item-" + UUID.randomUUID(),
                         "ins_1",
                         "Test Bank",
                         cipher.encrypt(SECRET));
-        connections.setStatus(ownerId, id, status);
+        connections.setStatus(household, id, status);
         return id;
     }
 
     private UUID linkedAccount(UUID connectionId, String name, String mask) {
         UUID id =
                 accounts.insertLinked(
+                        household,
                         ownerId,
                         new NewLinkedAccount(
                                 connectionId,
@@ -139,12 +151,13 @@ class ConnectionControllerTest {
                                 null,
                                 null,
                                 null));
-        accounts.upsertSnapshot(ownerId, id, LocalDate.of(2026, 11, 20), new BigDecimal("110.00"));
+        accounts.upsertSnapshot(
+                household, id, LocalDate.of(2026, 11, 20), new BigDecimal("110.00"));
         return id;
     }
 
     private Connection reload(UUID id) {
-        return connections.findById(ownerId, id).orElseThrow();
+        return connections.findById(household, id).orElseThrow();
     }
 
     private static ProviderAccount providerAccount(String id, String name, String currency) {
@@ -206,7 +219,7 @@ class ConnectionControllerTest {
     @Test
     void reconnectMarksHealthyOnlyAfterASuccessfulSync() throws Exception {
         UUID id = connection("needs_reconnect");
-        connections.setNewAccountsAvailable(ownerId, id, true);
+        connections.setNewAccountsAvailable(household, id, true);
         fake.accounts = List.of(providerAccount("acc-1", "Plaid Checking", "USD"));
 
         send(post("/api/v1/connections/" + id + "/reconnected"), "")
@@ -215,13 +228,13 @@ class ConnectionControllerTest {
                 .andExpect(jsonPath("$.newAccountsAvailable").value(false));
 
         assertThat(fake.secretsSeen).containsOnly(SECRET);
-        assertThat(accounts.findByConnection(ownerId, id)).hasSize(1);
+        assertThat(accounts.findByConnection(household, ownerId, id)).hasSize(1);
     }
 
     @Test
     void reconnectClearsTheDisconnectDate() throws Exception {
         UUID id = connection("active");
-        connections.setDisconnectAt(ownerId, id, Instant.parse("2026-12-20T00:00:00Z"));
+        connections.setDisconnectAt(household, id, Instant.parse("2026-12-20T00:00:00Z"));
 
         send(post("/api/v1/connections/" + id + "/reconnected"), "")
                 .andExpect(status().isOk())
@@ -234,7 +247,7 @@ class ConnectionControllerTest {
     void failedReconnectKeepsTheDisconnectDate() throws Exception {
         UUID id = connection("active");
         Instant cutoff = Instant.parse("2026-12-20T00:00:00Z");
-        connections.setDisconnectAt(ownerId, id, cutoff);
+        connections.setDisconnectAt(household, id, cutoff);
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
 
         send(post("/api/v1/connections/" + id + "/reconnected"), "").andExpect(status().isOk());
@@ -245,7 +258,7 @@ class ConnectionControllerTest {
     @Test
     void reconnectLeavesTheStatusWhenPlaidIsDown() throws Exception {
         UUID id = connection("needs_reconnect");
-        connections.setNewAccountsAvailable(ownerId, id, true);
+        connections.setNewAccountsAvailable(household, id, true);
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
 
         send(post("/api/v1/connections/" + id + "/reconnected"), "")
@@ -259,13 +272,15 @@ class ConnectionControllerTest {
         byte[] png = {(byte) 0x89, 'P', 'N', 'G', 1, 2};
         UUID id =
                 connections.insert(
+                        household,
                         ownerId,
                         "plaid",
                         "item-logo",
                         "ins_1",
                         "Test Bank",
                         png,
-                        cipher.encrypt(SECRET));
+                        cipher.encrypt(SECRET),
+                        "shared");
 
         mvc.perform(get("/api/v1/connections/" + id + "/logo").with(owner))
                 .andExpect(status().isOk())
@@ -433,7 +448,7 @@ class ConnectionControllerTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error").value("provider_unavailable"));
 
-        assertThat(connections.findAll(ownerId)).isEmpty();
+        assertThat(connections.findAll(household)).isEmpty();
     }
 
     @Test
@@ -453,7 +468,7 @@ class ConnectionControllerTest {
 
         assertThat(fake.disconnected).containsExactly(SECRET);
         assertThat(reload(id).status()).isEqualTo("removed");
-        Account kept = accounts.findById(ownerId, account).orElseThrow();
+        Account kept = accounts.findById(household, ownerId, account).orElseThrow();
         assertThat(kept.source()).isEqualTo(AccountSource.MANUAL);
         assertThat(kept.closedOn()).isNull();
         assertThat(kept.balance()).isEqualByComparingTo("110.00");
@@ -470,7 +485,7 @@ class ConnectionControllerTest {
         send(delete("/api/v1/connections/" + id + "?accounts=close"), "")
                 .andExpect(status().isNoContent());
 
-        Account closed = accounts.findById(ownerId, account).orElseThrow();
+        Account closed = accounts.findById(household, ownerId, account).orElseThrow();
         assertThat(closed.closedOn()).isEqualTo(LocalDate.of(2026, 11, 27));
         assertThat(closed.source()).isEqualTo(AccountSource.MANUAL);
         assertThat(closed.balance()).isEqualByComparingTo("110.00");
@@ -487,7 +502,7 @@ class ConnectionControllerTest {
                 .andExpect(jsonPath("$.error").value("provider_unavailable"));
 
         assertThat(reload(id).status()).isEqualTo("active");
-        assertThat(accounts.findById(ownerId, account).orElseThrow().source())
+        assertThat(accounts.findById(household, ownerId, account).orElseThrow().source())
                 .isEqualTo(AccountSource.PROVIDER);
     }
 
@@ -505,7 +520,7 @@ class ConnectionControllerTest {
                 .andExpect(jsonPath("$.error").value("provider_unavailable"));
 
         assertThat(reload(id).status()).isEqualTo("active");
-        assertThat(accounts.findById(ownerId, account).orElseThrow().source())
+        assertThat(accounts.findById(household, ownerId, account).orElseThrow().source())
                 .isEqualTo(AccountSource.PROVIDER);
     }
 
@@ -518,7 +533,7 @@ class ConnectionControllerTest {
         send(delete("/api/v1/connections/" + id), "").andExpect(status().isNoContent());
 
         assertThat(reload(id).status()).isEqualTo("removed");
-        assertThat(accounts.findById(ownerId, account).orElseThrow().source())
+        assertThat(accounts.findById(household, ownerId, account).orElseThrow().source())
                 .isEqualTo(AccountSource.MANUAL);
     }
 
@@ -532,7 +547,7 @@ class ConnectionControllerTest {
                 .andExpect(status().isNoContent());
 
         assertThat(reload(id).status()).isEqualTo("removed");
-        assertThat(accounts.findById(ownerId, account).orElseThrow().closedOn())
+        assertThat(accounts.findById(household, ownerId, account).orElseThrow().closedOn())
                 .isEqualTo(LocalDate.of(2026, 11, 27));
     }
 
@@ -549,7 +564,7 @@ class ConnectionControllerTest {
                         List.of(),
                         List.of(),
                         "c1");
-        assertThat(syncer.sync(ownerId, id)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.sync(household, id)).isEqualTo(SyncOutcome.SYNCED);
         assertThat(rows("transactions")).isEqualTo(2);
         assertThat(rows("balance_snapshots")).isPositive();
         assertThat(rows("monthly_totals")).isPositive();
@@ -559,17 +574,76 @@ class ConnectionControllerTest {
 
         assertThat(fake.disconnected).containsExactly(SECRET);
         assertThat(reload(id).status()).isEqualTo("removed");
-        assertThat(accounts.findByConnection(ownerId, id)).isEmpty();
+        assertThat(accounts.findByConnection(household, ownerId, id)).isEmpty();
         assertThat(rows("accounts")).isZero();
         assertThat(rows("transactions")).isZero();
         assertThat(rows("balance_snapshots")).isZero();
         // Recomputed in the same transaction: the months that held only these rows are empty.
         assertThat(rows("monthly_totals")).isZero();
-        assertThat(accounts.isTombstoned(ownerId, id, "acc-1")).isTrue();
-        assertThat(accounts.isTombstoned(ownerId, id, "acc-2")).isTrue();
+        assertThat(accounts.isTombstoned(household, id, "acc-1")).isTrue();
+        assertThat(accounts.isTombstoned(household, id, "acc-2")).isTrue();
         mvc.perform(get("/api/v1/connections").with(owner))
                 .andExpect(jsonPath("$.connections.length()").value(0))
                 .andExpect(jsonPath("$.itemsUsed").value(1));
+    }
+
+    // An account moved to another household keeps syncing through this connection (AccountMove).
+    // Removing the connection, even with "delete", leaves it there as a hand-entered account with
+    // its history: deleting it is that household's call.
+    @Test
+    void disconnectKeepsAccountsMovedToAnotherHouseholdAsManual() throws Exception {
+        UUID id = connection("active");
+        UUID stays = linkedAccount(id, "Plaid Checking", "0000");
+        UUID moved = linkedAccount(id, "Plaid Saving", "1111");
+        jdbc.sql(
+                        """
+                        insert into transactions (id, household_id, account_id,
+                          provider_transaction_id, date, amount, currency, pending, description)
+                        values (gen_random_uuid(), :h, :a, 't-moved', :date, -5.00, 'USD', false,
+                          'x')
+                        """)
+                .param("h", household)
+                .param("a", moved)
+                .param("date", LocalDate.of(2026, 11, 20))
+                .update();
+        UUID bob = TestOwner.createPerson(jdbc, "bob@example.com", "Bob");
+        UUID other = TestOwner.householdOf(jdbc, bob);
+        new com.rankedfinance.user.MembershipRepository(jdbc)
+                .add(other, ownerId, com.rankedfinance.user.Role.MEMBER);
+        send(post("/api/v1/accounts/" + moved + "/move"), "{\"householdId\":\"" + other + "\"}")
+                .andExpect(status().isOk());
+
+        send(delete("/api/v1/connections/" + id + "?accounts=delete"), "")
+                .andExpect(status().isNoContent());
+
+        assertThat(fake.disconnected).containsExactly(SECRET);
+        assertThat(accounts.findForJob(household, stays)).isEmpty();
+        Account kept =
+                TestHousehold.call(other, () -> accounts.findForJob(other, moved)).orElseThrow();
+        assertThat(kept.source()).isEqualTo(AccountSource.MANUAL);
+        assertThat(kept.connectionId()).isNull();
+        assertThat(
+                        TestHousehold.call(
+                                other,
+                                () ->
+                                        jdbc.sql(
+                                                        "select count(*) from transactions"
+                                                                + " where account_id = :a")
+                                                .param("a", moved)
+                                                .query(Integer.class)
+                                                .single()))
+                .isEqualTo(1);
+        assertThat(
+                        TestHousehold.call(
+                                other,
+                                () ->
+                                        jdbc.sql(
+                                                        "select count(*) from balance_snapshots"
+                                                                + " where account_id = :a")
+                                                .param("a", moved)
+                                                .query(Integer.class)
+                                                .single()))
+                .isEqualTo(1);
     }
 
     @Test
@@ -582,7 +656,7 @@ class ConnectionControllerTest {
                 .andExpect(status().isServiceUnavailable());
 
         assertThat(reload(id).status()).isEqualTo("active");
-        assertThat(accounts.findById(ownerId, account)).isPresent();
+        assertThat(accounts.findById(household, ownerId, account)).isPresent();
     }
 
     @Test
@@ -598,7 +672,7 @@ class ConnectionControllerTest {
 
         assertThat(fake.disconnected).isEmpty();
         assertThat(reload(id).status()).isEqualTo("active");
-        assertThat(accounts.findById(ownerId, account)).isPresent();
+        assertThat(accounts.findById(household, ownerId, account)).isPresent();
     }
 
     private static ProviderTransaction transaction(String id, String accountId) {
@@ -618,9 +692,222 @@ class ConnectionControllerTest {
     }
 
     private int rows(String table) {
-        return jdbc.sql("select count(*) from " + table + " where user_id = :u")
-                .param("u", ownerId)
+        // Every counted table is household data.
+        return jdbc.sql("select count(*) from " + table + " where household_id = :h")
+                .param("h", household)
                 .query(Integer.class)
                 .single();
+    }
+
+    // --- Households (Task 7) ---
+
+    private static final String PRIVATE_EXCHANGE =
+            """
+            {"publicToken":"public-sandbox-1","institutionId":"ins_1",
+             "accounts":[{"name":"Plaid Checking","mask":"0000"}],"visibility":"private"}
+            """;
+
+    private String visibilityOf(UUID connectionId) {
+        return jdbc.sql("select default_visibility from connections where id = :id")
+                .param("id", connectionId)
+                .query(String.class)
+                .single();
+    }
+
+    /** A member of the owner's household who links a bank and keeps its accounts private. */
+    private UUID membersPrivateBank(RequestPostProcessor member) throws Exception {
+        fake.newConnection =
+                new NewConnection("item-m", "ins_9", "Member Bank", new ProviderCredential("m"));
+        fake.accounts = List.of(providerAccount("acc-m", "Secret Checking", "USD"));
+        String body =
+                sendAs(member, post("/api/v1/connections"), PRIVATE_EXCHANGE)
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.accounts[0].visibility").value("private"))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        return UUID.fromString(com.jayway.jsonpath.JsonPath.read(body, "$.connection.id"));
+    }
+
+    @Test
+    void exchangeKeepsTheAccountsPrivateWhenAsked() throws Exception {
+        fake.newConnection =
+                new NewConnection("item-new", "ins_1", "Test Bank", new ProviderCredential("x"));
+        fake.accounts = List.of(providerAccount("acc-1", "Plaid Checking", "USD"));
+
+        send(post("/api/v1/connections"), PRIVATE_EXCHANGE)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.accounts[0].visibility").value("private"))
+                .andExpect(jsonPath("$.accounts[0].ownedByYou").value(true));
+
+        UUID id = connections.findAll(household).getFirst().id();
+        assertThat(visibilityOf(id)).isEqualTo("private");
+        assertThat(connections.findAll(household).getFirst().linkedByUserId()).isEqualTo(ownerId);
+    }
+
+    @Test
+    void exchangeSharesByDefaultAndRefusesAnUnknownVisibility() throws Exception {
+        send(post("/api/v1/connections"), EXCHANGE.replace("}\n", ",\"visibility\":\"secret\"}\n"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"));
+        assertThat(fake.completeConnectCalls).hasValue(0);
+
+        fake.newConnection =
+                new NewConnection("item-new", "ins_1", "Test Bank", new ProviderCredential("x"));
+        fake.accounts = List.of(providerAccount("acc-1", "Plaid Checking", "USD"));
+        send(post("/api/v1/connections"), EXCHANGE)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.accounts[0].visibility").value("shared"));
+    }
+
+    @Test
+    void addingAccountsRecordsTheirVisibility() throws Exception {
+        UUID id = connection("active");
+
+        send(
+                        post("/api/v1/connections/" + id + "/link-token"),
+                        "{\"mode\":\"add_accounts\",\"visibility\":\"private\"}")
+                .andExpect(status().isOk());
+        assertThat(visibilityOf(id)).isEqualTo("private");
+
+        // Leaving it out keeps the choice the linker made.
+        send(post("/api/v1/connections/" + id + "/link-token"), "{\"mode\":\"add_accounts\"}")
+                .andExpect(status().isOk());
+        assertThat(visibilityOf(id)).isEqualTo("private");
+
+        send(
+                        post("/api/v1/connections/" + id + "/link-token"),
+                        "{\"mode\":\"add_accounts\",\"visibility\":\"shared\"}")
+                .andExpect(status().isOk());
+        assertThat(visibilityOf(id)).isEqualTo("shared");
+
+        // Reconnecting adds no accounts, so it leaves the choice alone.
+        connections.setDefaultVisibility(household, id, "private");
+        send(
+                        post("/api/v1/connections/" + id + "/link-token"),
+                        "{\"mode\":\"reconnect\",\"visibility\":\"shared\"}")
+                .andExpect(status().isOk());
+        assertThat(visibilityOf(id)).isEqualTo("private");
+    }
+
+    // The accounts added are the linker's, and so is the choice of who sees them.
+    @Test
+    void onlyTheLinkerMayAddAccountsFromABank() throws Exception {
+        UUID id = connection("active");
+        linkedAccount(id, "Plaid Checking", "0000");
+        connections.setDefaultVisibility(household, id, "private");
+        UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");
+        RequestPostProcessor asMember = TestOwner.asMember(member, "m@example.com");
+
+        for (String body :
+                List.of(
+                        "{\"mode\":\"add_accounts\",\"visibility\":\"shared\"}",
+                        "{\"mode\":\"add_accounts\"}")) {
+            sendAs(asMember, post("/api/v1/connections/" + id + "/link-token"), body)
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").value("forbidden"));
+        }
+        assertThat(visibilityOf(id)).isEqualTo("private");
+        assertThat(fake.modesSeen).isEmpty();
+        // Repairing the login is anyone's to do.
+        sendAs(
+                        asMember,
+                        post("/api/v1/connections/" + id + "/link-token"),
+                        "{\"mode\":\"reconnect\"}")
+                .andExpect(status().isOk());
+    }
+
+    // An abandoned Link changes nothing: the choice is stored only once the token is issued.
+    @Test
+    void aFailedAddAccountsTokenKeepsTheVisibility() throws Exception {
+        UUID id = connection("active");
+        fake.connectFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
+
+        send(
+                        post("/api/v1/connections/" + id + "/link-token"),
+                        "{\"mode\":\"add_accounts\",\"visibility\":\"private\"}")
+                .andExpect(status().isServiceUnavailable());
+
+        assertThat(visibilityOf(id)).isEqualTo("shared");
+    }
+
+    // Removing a bank ends the linker's connection: theirs to do, or an admin's.
+    @Test
+    void onlyTheLinkerOrAnAdminMayDisconnect() throws Exception {
+        UUID id = connection("active");
+        linkedAccount(id, "Plaid Checking", "0000");
+        UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");
+        RequestPostProcessor asMember = TestOwner.asMember(member, "m@example.com");
+
+        sendAs(asMember, delete("/api/v1/connections/" + id), "")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("forbidden"));
+        assertThat(reload(id).status()).isEqualTo("active");
+        assertThat(fake.disconnected).isEmpty();
+
+        // The member's own bank is theirs to remove.
+        UUID membersBank =
+                connections.insert(
+                        household, member, "plaid", "item-m", "ins_1", "Bank", cipher.encrypt("m"));
+        sendAs(asMember, delete("/api/v1/connections/" + membersBank), "")
+                .andExpect(status().isNoContent());
+        // And an admin may remove anyone's (the owner is the household's admin).
+        UUID othersBank =
+                connections.insert(
+                        household, member, "plaid", "item-n", "ins_1", "Bank", cipher.encrypt("n"));
+        linkedAccount(othersBank, "Joint", "1111");
+        send(delete("/api/v1/connections/" + othersBank), "").andExpect(status().isNoContent());
+        assertThat(reload(othersBank).status()).isEqualTo("removed");
+    }
+
+    @Test
+    void aBankWithOnlySomeoneElsesPrivateAccountsIsNotFound() throws Exception {
+        UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");
+        RequestPostProcessor asMember = TestOwner.asMember(member, "m@example.com");
+        UUID id = membersPrivateBank(asMember);
+
+        mvc.perform(get("/api/v1/connections").with(owner))
+                .andExpect(jsonPath("$.connections.length()").value(0))
+                // Counting it would reveal it; the limit check still counts it.
+                .andExpect(jsonPath("$.itemsUsed").value(0));
+        send(post("/api/v1/connections/" + id + "/reconnected"), "")
+                .andExpect(status().isNotFound());
+        send(post("/api/v1/connections/" + id + "/link-token"), "{\"mode\":\"reconnect\"}")
+                .andExpect(status().isNotFound());
+        send(delete("/api/v1/connections/" + id), "").andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/connections").with(asMember))
+                .andExpect(jsonPath("$.connections[0].id").value(id.toString()));
+    }
+
+    // Deleting a private account is its owner's call, so removing the bank keeps it, as manual.
+    @Test
+    void disconnectWithDeleteKeepsSomeoneElsesPrivateAccount() throws Exception {
+        UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");
+        RequestPostProcessor asMember = TestOwner.asMember(member, "m@example.com");
+        UUID id = membersPrivateBank(asMember);
+        UUID secret = accounts.findOnConnectionForJob(household, id).getFirst().id();
+        // The owner's own shared account on the same bank makes it visible to the owner.
+        UUID shared = linkedAccount(id, "Joint", "1111");
+
+        send(delete("/api/v1/connections/" + id + "?accounts=delete"), "")
+                .andExpect(status().isNoContent());
+
+        assertThat(accounts.findById(household, ownerId, shared)).isEmpty();
+        Account kept = accounts.findById(household, member, secret).orElseThrow();
+        assertThat(kept.source()).isEqualTo(AccountSource.MANUAL);
+        assertThat(kept.isPrivate()).isTrue();
+        assertThat(kept.closedOn()).isNull();
+    }
+
+    @Test
+    void theLimitCountsBanksTheViewerCannotSee() throws Exception {
+        UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");
+        membersPrivateBank(TestOwner.asMember(member, "m@example.com"));
+        connection("active");
+
+        // The limit is 2: the member's hidden bank and the owner's use it up.
+        send(post("/api/v1/connections/link-token"), "")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("connection_limit_reached"));
     }
 }

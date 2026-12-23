@@ -1,6 +1,6 @@
 # Ranked Finance
 
-Personal finance app built as a ranked game: users climb Iron → Bronze → Silver → Gold → Platinum → Diamond → Master → Grandmaster → Legend (financial independence) by following a plan built from their real accounts. Single user for v1.
+Personal finance app built as a ranked game: users climb Iron → Bronze → Silver → Gold → Platinum → Diamond → Master → Grandmaster → Legend (financial independence) by following a plan built from their real accounts. People share a household (admin, member, or guest; ADR 0030): the household owns the money and climbs one rank from its shared accounts, and each person can also keep private accounts.
 
 ## Commands
 Planned in the Milestone 1 plan; update this section once they exist (or re-run `/init`).
@@ -8,8 +8,8 @@ Planned in the Milestone 1 plan; update this section once they exist (or re-run 
 - `docker compose down -v`: one time only, if your local database was created before the `rankedfinance_app` role existed (ADR 0015). Init scripts in `db/init/` run only on an empty volume; this wipes local data, so sign in again through first-run setup afterwards.
 - `cd backend && ./mvnw test`: backend tests (Testcontainers needs Docker running)
 - `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`: run the API on :8080
-- `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--seed-demo`: write the demo person (10 years, ~50,000 transactions, 17 accounts) for the owner, then keep serving
-- The seed refuses (startup fails) when the owner already has any account; use it on a fresh install after first-run setup.
+- `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--seed-demo`: write the demo person (10 years, ~50,000 transactions, 17 accounts) into the household, owned by its first admin, then keep serving; with several households, name one with `--seed-demo=<household id>`
+- The seed refuses (startup fails) when the household already has any account, anyone's (private ones included); use it on a fresh install after first-run setup.
 - `cd backend && ./mvnw test -Dtest=DemoSeederFullSizeTest -Ddemo.fullSize=true`: seed the full demo into a throwaway database and print the seed time and query plans (skipped by default)
 - `cd frontend && npm run dev`: run the web app on :5173 (proxies `/api` to :8080)
 - `cd frontend && npx vitest run`: frontend tests
@@ -46,7 +46,7 @@ Java 25, Spring Boot 4.x, Maven, Spring Security passkeys (spring-security-webau
 - **Categories come from one pipeline** for every source. An AI-suggested category doesn't count as spending until the user confirms it. Matched transfers are never spending or income.
 - **US and Canada only** in v1. Each install has a home currency; each account keeps its own. Convert with that day's stored rate; never assume 1:1 when a rate is missing.
 - **Every source counts the same** toward net worth and ranks. No "self-reported" or "verified" labels.
-- **Correct spending:** pending transactions never count and are replaced when they post; refunds are negative spending, never income; dates are computed in the user's time zone, never the server's.
+- **Correct spending:** pending transactions never count and are replaced when they post; refunds are negative spending, never income; dates are computed in the household's time zone, never the server's.
 - **Accessible and locale-ready:** keyboard-usable with visible focus, WCAG AA contrast, a data table behind every chart, color never the only signal. Format money and dates with `Intl`; keep UI text in one place per feature.
 - **Speed is a requirement:** pages under 500 ms with 10 years of data (the demo seed) in 1 GB of RAM. Every new table's migration adds the indexes its queries need. Transaction lists are paginated on the server and virtualized on screen. Never sum all history per request; read snapshots or precomputed totals. A filtered query (by account, merchant, or tag) over an indexed date range is allowed (Reports, Dec 13, 2026).
 - **Self-hostable.** All config comes from environment variables. AWS services are for the hosted deployment only; the code never requires them.
@@ -59,7 +59,7 @@ Java 25, Spring Boot 4.x, Maven, Spring Security passkeys (spring-security-webau
 - Verify every Plaid webhook signature (`Plaid-Verification` JWT); reject failures.
 - API tokens are read-only in v1, shown once, and stored only as a hash.
 - Uploaded import files are parsed in memory, size-limited, and never stored or logged; only the resulting transactions are saved.
-- Every query is scoped to the logged-in user's `user_id`. SQL is always parameterized.
+- Every query is scoped to the current household's `household_id`, and account reads to what the viewer may see (shared accounts plus their own private ones). Row-level security backs this up in the database (ADR 0030). Personal data (passkeys, the Reports layout) stays on `user_id`. SQL is always parameterized.
 - The app's database user reads and writes rows only; migrations run as a separate schema-owner user. Locally they are `rankedfinance_app` (`DB_USER`) and `rankedfinance` (`DB_MIGRATION_USER`); the operator creates both, and migrations only grant ([ADR 0015](docs/adr/0015-database-roles.md)).
 - Migrations and seed data contain no real data, emails, or passwords.
 - Never log tokens or full account numbers (a test checks log output).
@@ -89,7 +89,7 @@ Test what matters, and keep it fast.
 - Exploring an unfamiliar API (Plaid Sandbox, SimpleFIN's demo token)? Spike without tests, then rebuild what you keep test-first.
 
 ## Design tokens
-Accent #5B3FD6 (tint #F1EEFC) · gain #15803D · debt #B91C1C · warning #A16207 · text #0A0A0A · page #FAFAFA · card #FFFFFF · border #E3E3E3 · Inter (text) · Sora (logo). Light / Dark / Match system. Fixed icon rail with labels (Home, Plan, Reports, Money, Ranks); an accounts panel beside it, open by default and hideable; Ask, bell, gear top right; phone width uses a top bar with a menu, never bottom tabs. Net worth is always first on Home.
+Accent #5B3FD6 (tint #F1EEFC) · gain #15803D · debt #B91C1C · warning #A16207 · text #0A0A0A · page #FAFAFA · card #FFFFFF · border #E3E3E3 · Inter (text) · Sora (logo). Fixed icon rail with labels (Home, Plan, Reports, Money, Ranks); an accounts panel beside it, open by default and hideable; a search and command bar alone top right; a profile button at the bottom of the rail opens a menu with Notifications, Settings, theme (Light / Dark / Match system), and Sign out; phone width uses a top bar with a menu, never bottom tabs. Net worth is always first on Home.
 
 ## How to work
 - The maintainer knows JavaScript/React better than Java: explain a Java or Spring concept in a sentence the first time it appears.

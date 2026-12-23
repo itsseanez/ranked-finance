@@ -72,21 +72,33 @@ export function useAccountList() {
   });
 }
 
-/** A Link token: for a new bank without a connection id, or update mode with one. */
+/** Whether a new bank's accounts are shared with the household (the default) or kept private. */
+export type LinkVisibility = "shared" | "private";
+
+/**
+ * A Link token: for a new bank without a connection id (with the visibility its accounts will
+ * have), or update mode with one.
+ */
 export function useCreateLinkToken() {
   return useMutation({
     mutationFn: async ({
       connectionId,
       mode,
-    }: { connectionId?: string; mode?: LinkMode } = {}) => {
+      visibility,
+    }: {
+      connectionId?: string;
+      mode?: LinkMode;
+      visibility?: LinkVisibility;
+    } = {}) => {
       const response = connectionId
         ? await apiFetch<LinkTokenResponse>(
             `${BASE}/${connectionId}/link-token`,
             json("POST", { mode }),
           )
-        : await apiFetch<LinkTokenResponse>(`${BASE}/link-token`, {
-            method: "POST",
-          });
+        : await apiFetch<LinkTokenResponse>(
+            `${BASE}/link-token`,
+            visibility ? json("POST", { visibility }) : { method: "POST" },
+          );
       return response.linkToken ?? "";
     },
   });

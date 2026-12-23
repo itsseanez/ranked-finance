@@ -1,6 +1,7 @@
 package com.rankedfinance.networth;
 
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdContext;
+import com.rankedfinance.common.HouseholdWriteLock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -23,8 +24,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * of their transactions.
  *
  * <p>{@link #rebuild} and {@link #rebuildAffected} write rows and expect the caller's transaction
- * to hold {@link UserWriteLock} already (the listener runs inside the publisher's; the backfill
- * takes it itself).
+ * to hold {@link HouseholdWriteLock} already (the listener runs inside the publisher's; the
+ * backfill takes it itself).
  */
 @Component
 public class DerivedHistory {
@@ -38,7 +39,8 @@ public class DerivedHistory {
             select s.date, s.balance, a.kind
             from balance_snapshots s
             join accounts a on a.id = s.account_id
-            where s.account_id = :accountId and s.user_id = :userId and a.user_id = :userId
+            where s.account_id = :accountId and s.household_id = :householdId
+              and a.household_id = :householdId
               and a.kind in ('cash', 'debt') and not s.derived and not s.filled
             order by s.date
             limit 1
@@ -47,12 +49,12 @@ public class DerivedHistory {
     private static final String EARLIEST =
             """
             select min(date) from transactions
-            where account_id = :accountId and user_id = :userId
+            where account_id = :accountId and household_id = :householdId
               and not pending and parent_transaction_id is null and date <= :anchor
             """;
 
     private static final String DELETE_DERIVED =
-            "delete from balance_snapshots where account_id = :accountId and user_id = :userId and derived";
+            "delete from balance_snapshots where account_id = :accountId and household_id = :householdId and derived";
 
     // One pass, no query per day. "daily" sums each day's transactions; the window adds up the days
     // after each one (sorted newest first, "rows between unbounded preceding and 1 preceding" is
@@ -61,8 +63,8 @@ public class DerivedHistory {
     // (balance = anchor - later money in) and -1 for a card (owed grows with spending).
     private static final String WRITE =
             """
-            insert into balance_snapshots (account_id, user_id, date, balance, derived)
-            select :accountId, :userId, x.day, x.balance, true
+            insert into balance_snapshots (account_id, household_id, date, balance, derived)
+            select :accountId, :householdId, x.day, x.balance, true
             from (
                 select d.day,
                        cast(:balance as numeric(14,2))
@@ -76,7 +78,7 @@ public class DerivedHistory {
                     ) g
                     left join (
                         select date, sum(amount) as amount from transactions
-                        where account_id = :accountId and user_id = :userId
+                        where account_id = :accountId and household_id = :householdId
                           and not pending and parent_transaction_id is null
                           and date between :earliest and :anchor
                         group by date
@@ -90,36 +92,36 @@ public class DerivedHistory {
     private static final String ACCOUNTS_TO_REBUILD =
             """
             select a.id from accounts a
-            where a.user_id = :userId and a.kind in ('cash', 'debt')
+            where a.household_id = :householdId and a.kind in ('cash', 'debt')
               and (select min(s.date) from balance_snapshots s
                    where s.account_id = a.id and not s.derived and not s.filled) >= :fromDate
             """;
 
     private static final String ACCOUNTS_TO_BACKFILL =
             """
-            select a.user_id, a.id from accounts a
+            select a.household_id, a.id from accounts a
             where a.kind in ('cash', 'debt')
               and not exists (select 1 from balance_snapshots s where s.account_id = a.id and s.derived)
               and exists (
                   select 1 from transactions t
-                  where t.account_id = a.id and t.user_id = a.user_id
+                  where t.account_id = a.id and t.household_id = a.household_id
                     and not t.pending and t.parent_transaction_id is null
                     and t.date < (select min(s.date) from balance_snapshots s
                                   where s.account_id = a.id and not s.derived
                                     and not s.filled))
-            order by a.user_id
+            order by a.household_id
             """;
 
     private final JdbcClient jdbcClient;
-    private final UserWriteLock userWriteLock;
+    private final HouseholdWriteLock writeLock;
     private final TransactionTemplate transaction;
 
     public DerivedHistory(
             JdbcClient jdbcClient,
-            UserWriteLock userWriteLock,
+            HouseholdWriteLock writeLock,
             PlatformTransactionManager transactionManager) {
         this.jdbcClient = jdbcClient;
-        this.userWriteLock = userWriteLock;
+        this.writeLock = writeLock;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -128,12 +130,12 @@ public class DerivedHistory {
      * the day before its first real snapshot; returns the rows written. Writes nothing for other
      * kinds, with no real snapshot, or when no transaction is older than the anchor.
      */
-    public int rebuild(UUID userId, UUID accountId) {
+    public int rebuild(UUID householdId, UUID accountId) {
         var anchor =
                 jdbcClient
                         .sql(ANCHOR)
                         .param("accountId", accountId)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .query(
                                 (rs, i) ->
                                         new Anchor(
@@ -144,7 +146,7 @@ public class DerivedHistory {
         jdbcClient
                 .sql(DELETE_DERIVED)
                 .param("accountId", accountId)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .update();
         if (anchor.isEmpty()) {
             return 0;
@@ -153,7 +155,7 @@ public class DerivedHistory {
                 jdbcClient
                         .sql(EARLIEST)
                         .param("accountId", accountId)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .param("anchor", anchor.get().date())
                         .query(LocalDate.class)
                         .optional()
@@ -166,7 +168,7 @@ public class DerivedHistory {
         return jdbcClient
                 .sql(WRITE)
                 .param("accountId", accountId)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("balance", anchor.get().balance())
                 .param("sign", "debt".equals(anchor.get().kind()) ? -1 : 1)
                 .param("earliest", earliest)
@@ -178,7 +180,7 @@ public class DerivedHistory {
      * Rebuilds every cash or card account whose anchor month is the earliest of {@code months} or
      * later: a changed transaction only moves derived days when it is dated before the anchor.
      */
-    public void rebuildAffected(UUID userId, Set<YearMonth> months) {
+    public void rebuildAffected(UUID householdId, Set<YearMonth> months) {
         if (months.isEmpty()) {
             return;
         }
@@ -186,12 +188,12 @@ public class DerivedHistory {
         List<UUID> accountIds =
                 jdbcClient
                         .sql(ACCOUNTS_TO_REBUILD)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .param("fromDate", from)
                         .query(UUID.class)
                         .list();
         for (UUID accountId : accountIds) {
-            rebuild(userId, accountId);
+            rebuild(householdId, accountId);
         }
     }
 
@@ -208,9 +210,12 @@ public class DerivedHistory {
         }
     }
 
-    /** Builds history for accounts that have older transactions but no derived rows yet. */
+    /**
+     * Builds history for accounts that have older transactions but no derived rows yet, across
+     * every household (a startup job), each in its own household.
+     */
     public void backfill() {
-        record Pending(UUID userId, UUID accountId) {}
+        record Pending(UUID householdId, UUID accountId) {}
         List<Pending> pending =
                 jdbcClient
                         .sql(ACCOUNTS_TO_BACKFILL)
@@ -221,11 +226,14 @@ public class DerivedHistory {
                                                 rs.getObject(2, UUID.class)))
                         .list();
         for (Pending p : pending) {
-            transaction.executeWithoutResult(
-                    status -> {
-                        userWriteLock.lock(p.userId());
-                        rebuild(p.userId(), p.accountId());
-                    });
+            HouseholdContext.run(
+                    p.householdId(),
+                    () ->
+                            transaction.executeWithoutResult(
+                                    status -> {
+                                        writeLock.lock(p.householdId());
+                                        rebuild(p.householdId(), p.accountId());
+                                    }));
         }
     }
 

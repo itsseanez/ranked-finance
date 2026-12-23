@@ -1,6 +1,6 @@
 package com.rankedfinance.reports;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -12,7 +12,7 @@ import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,13 +34,13 @@ class ReportControllerTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
-    @Autowired UserRepository users;
+    @Autowired HouseholdRepository households;
 
     UUID ownerId;
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
     }
 
     @AfterEach
@@ -49,7 +49,7 @@ class ReportControllerTest {
     }
 
     private RequestPostProcessor owner() {
-        return asOwner(ownerId, TestOwner.EMAIL);
+        return asAdmin(ownerId, TestOwner.EMAIL);
     }
 
     @Test
@@ -77,8 +77,8 @@ class ReportControllerTest {
     }
 
     @Test
-    void theReportCarriesTheOwnersToday() throws Exception {
-        users.updateTimeZone(ownerId, "America/Los_Angeles");
+    void theReportCarriesTheHouseholdsToday() throws Exception {
+        households.setTimeZone(TestOwner.householdOf(jdbc, ownerId), "America/Los_Angeles");
         // FixedClock's 04:30 UTC on Nov 28 is still Nov 27 in Los Angeles.
         mvc.perform(get("/api/v1/reports").param("range", "month:2026-10").with(owner()))
                 .andExpect(status().isOk())

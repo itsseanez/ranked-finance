@@ -12,23 +12,32 @@ class NoResize {
   disconnect() {}
 }
 
-function renderAt(path: string) {
+function renderAt(path: string, role?: "admin" | "member" | "guest") {
   const fetch = vi.fn(async (url: string) =>
-    url === "/api/v1/net-worth"
-      ? Response.json({
-          total: "1234.56",
-          changeThisWeek: "12.00",
-          currency: "USD",
-          groups: [],
-        })
-      : url.startsWith("/api/v1/net-worth/history")
+    url === "/api/v1/me" && role
+      ? Response.json({ id: "u1", role })
+      : url === "/api/v1/net-worth?scope=me"
         ? Response.json({
-            points: [
-              { date: "2026-12-21", value: "1200.00" },
-              { date: "2026-12-22", value: "1210.00" },
-            ],
+            total: "999.50",
+            changeThisWeek: null,
+            currency: "USD",
+            groups: [],
           })
-        : Response.json({}, { status: 500 }),
+        : url === "/api/v1/net-worth"
+          ? Response.json({
+              total: "1234.56",
+              changeThisWeek: "12.00",
+              currency: "USD",
+              groups: [],
+            })
+          : url.startsWith("/api/v1/net-worth/history")
+            ? Response.json({
+                points: [
+                  { date: "2026-12-21", value: "1200.00" },
+                  { date: "2026-12-22", value: "1210.00" },
+                ],
+              })
+            : Response.json({}, { status: 500 }),
   );
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("ResizeObserver", NoResize);
@@ -45,7 +54,11 @@ function renderAt(path: string) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.localStorage.removeItem("home-scope");
 });
+
+const urls = (fetch: ReturnType<typeof vi.fn>) =>
+  fetch.mock.calls.map(([url]) => String(url));
 
 describe("HomePage", () => {
   it("homeShowsTheTypeFilterAndKeepsTheRange", async () => {
@@ -63,5 +76,20 @@ describe("HomePage", () => {
         "/api/v1/net-worth/history?range=1y&group=loans",
       ),
     );
+  });
+
+  it("homeHasNoJustMeSwitchAndShowsTheHousehold", async () => {
+    // Even an old link or a remembered choice from before can't bring it back.
+    window.localStorage.setItem("home-scope", "me");
+    const { fetch } = renderAt("/?scope=me", "member");
+    await screen.findByText("$1,234.56");
+    await vi.waitFor(() =>
+      expect(
+        urls(fetch).some((url) => url.startsWith("/api/v1/net-worth/history")),
+      ).toBe(true),
+    );
+
+    expect(screen.queryByRole("radio", { name: "Just me" })).toBeNull();
+    expect(urls(fetch).some((url) => url.includes("scope=me"))).toBe(false);
   });
 });

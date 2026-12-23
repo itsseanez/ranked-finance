@@ -8,10 +8,25 @@ import {
   rangeOf,
   type Period,
 } from "@/features/reports/period";
+import {
+  rememberedScope as rememberedViewScope,
+  rememberScope as rememberViewScope,
+  scopeOf,
+  type ViewScope,
+} from "@/lib/view-scope";
 
-/** The report's period and filters, kept in the URL so a view can be bookmarked and reloaded. */
+/**
+ * Whose accounts the report covers: the household's shared accounts, or Just me (the accounts the
+ * viewer owns: their private ones plus the shared ones they own).
+ */
+export type ReportScope = ViewScope;
+export { scopeOf };
+const SCOPE_KEY = "scope";
+
+/** The report's period, scope, and filters, kept in the URL so a view can be bookmarked and reloaded. */
 export type ReportParams = {
   period: Period;
+  scope: ReportScope;
   accountIds: string[];
   categoryKeys: string[];
   merchantKeys: string[];
@@ -82,10 +97,17 @@ function parsePeriod(search: URLSearchParams): Period {
   return (range && fromOldRange(range)) || CURRENT_MONTH;
 }
 
-/** Reads the period and filters; any other parameter is ignored. */
-export function parseReportParams(search: URLSearchParams): ReportParams {
+/**
+ * Reads the period, scope, and filters; any other parameter is ignored. A URL without a scope opens
+ * in `remembered` (the one last picked in this browser), Household unless told otherwise.
+ */
+export function parseReportParams(
+  search: URLSearchParams,
+  remembered: ReportScope = "household",
+): ReportParams {
   return {
     period: parsePeriod(search),
+    scope: scopeOf(search.get(SCOPE_KEY)) ?? remembered,
     accountIds: values(search, LIST_KEYS.accountIds),
     categoryKeys: values(search, LIST_KEYS.categoryKeys),
     merchantKeys: values(search, LIST_KEYS.merchantKeys),
@@ -100,8 +122,14 @@ function appendFilters(search: URLSearchParams, params: ReportParams) {
   }
 }
 
-/** The page's query string. The current month, the default, is left out. */
-export function toSearch(params: ReportParams): URLSearchParams {
+/**
+ * The page's query string. The current month is left out, and so is Household unless this browser
+ * remembers Just me (then it's written out, so the link still means Household).
+ */
+export function toSearch(
+  params: ReportParams,
+  remembered: ReportScope = "household",
+): URLSearchParams {
   const search = new URLSearchParams();
   const { period } = params;
   if (period.kind === "custom") {
@@ -113,16 +141,43 @@ export function toSearch(params: ReportParams): URLSearchParams {
     search.set("period", period.unit);
     if (period.at !== null) search.set("at", period.at);
   }
+  if (params.scope === "me" || params.scope !== remembered)
+    search.set(SCOPE_KEY, params.scope);
   appendFilters(search, params);
   return search;
 }
 
-/** The report API's query string: the period as one `range` value, then the filters. */
+/** The report API's query string: the period as one `range` value, the scope, then the filters. */
 export function toApiSearch(params: ReportParams): URLSearchParams {
-  const search = new URLSearchParams({ range: rangeOf(params.period) });
+  const search = new URLSearchParams({
+    range: rangeOf(params.period),
+    scope: params.scope,
+  });
   appendFilters(search, params);
   return search;
 }
+
+/**
+ * The params a viewer may ask for. Guests own no accounts and the server refuses them Just me, so a
+ * guest always sees the household, even from a link or a saved report that says Just me.
+ */
+export const scopeFor = (
+  params: ReportParams,
+  canChooseScope: boolean,
+): ReportParams =>
+  canChooseScope || params.scope === "household"
+    ? params
+    : { ...params, scope: "household" };
+
+const SCOPE_STORAGE_KEY = "reports-scope";
+
+/** The scope last picked on Reports in this browser (Household when none, or no storage). */
+export const rememberedScope = (): ReportScope =>
+  rememberedViewScope(SCOPE_STORAGE_KEY);
+
+/** Remembers Reports' scope for the next visit; a browser that refuses storage just doesn't. */
+export const rememberScope = (scope: ReportScope) =>
+  rememberViewScope(SCOPE_STORAGE_KEY, scope);
 
 export const hasFilters = (params: ReportParams) =>
   params.accountIds.length +
@@ -198,7 +253,10 @@ export function useReportId() {
   const show = useCallback(
     (next: string | null, params: ReportParams, view: SpendingView) =>
       setSearch(
-        withReportId(withSpendingView(toSearch(params), view), next),
+        withReportId(
+          withSpendingView(toSearch(params, rememberedScope()), view),
+          next,
+        ),
         IN_PAGE,
       ),
     [setSearch],
@@ -210,9 +268,11 @@ export function useReportId() {
 export function useReportParams() {
   const [search, setSearch] = useSearchParams();
   const key = search.toString();
+  // Read each render: picking a scope remembers it before the URL changes, so the two agree.
+  const remembered = rememberedScope();
   const params = useMemo(
-    () => parseReportParams(new URLSearchParams(key)),
-    [key],
+    () => parseReportParams(new URLSearchParams(key), remembered),
+    [key, remembered],
   );
   const setParams = useCallback(
     // The Spending view and the open report ride along, so changing the period keeps them.
@@ -220,7 +280,10 @@ export function useReportParams() {
       setSearch(
         (now) =>
           withReportId(
-            withSpendingView(toSearch(next), parseSpendingView(now)),
+            withSpendingView(
+              toSearch(next, rememberedScope()),
+              parseSpendingView(now),
+            ),
             parseReportId(now),
           ),
         IN_PAGE,

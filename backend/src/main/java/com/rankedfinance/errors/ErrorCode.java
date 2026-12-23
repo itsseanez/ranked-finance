@@ -25,7 +25,24 @@ public enum ErrorCode {
     CONNECTION_LIMIT_REACHED(HttpStatus.CONFLICT, "connection_limit_reached"),
     DUPLICATE_CONNECTION(HttpStatus.CONFLICT, "duplicate_connection"),
     PROVIDER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "provider_unavailable"),
-    LINK_FAILED(HttpStatus.BAD_GATEWAY, "link_failed");
+    LINK_FAILED(HttpStatus.BAD_GATEWAY, "link_failed"),
+    // Households (5H): a signed-in person with no household can only create one or join one.
+    NO_HOUSEHOLD(HttpStatus.CONFLICT, "no_household"),
+    // The person's membership in the session's household ended; the session moved elsewhere.
+    HOUSEHOLD_ACCESS_ENDED(HttpStatus.FORBIDDEN, "household_access_ended"),
+    // An invite link that is unknown, expired, used, or revoked: one code, so a failure never says
+    // whether the token existed.
+    INVITE_INVALID(HttpStatus.BAD_REQUEST, "invite_invalid"),
+    // An invite opened while signed in as a different person than the one joining.
+    SIGN_OUT_FIRST(HttpStatus.CONFLICT, "sign_out_first"),
+    // Too many failed attempts from this client; try again later.
+    TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "too_many_attempts"),
+    // The household relies on the account (its emergency fund, a goal, ...), so it can't be made
+    // private or moved until it is unlinked there; the detail names what holds it.
+    ACCOUNT_IN_USE(HttpStatus.CONFLICT, "account_in_use"),
+    // Every household keeps an admin: its last one can't be demoted or removed, or leave while
+    // anyone else is in it (they make someone else admin first, or, alone, delete the household).
+    LAST_ADMIN(HttpStatus.CONFLICT, "last_admin");
 
     private final HttpStatus status;
     private final String code;

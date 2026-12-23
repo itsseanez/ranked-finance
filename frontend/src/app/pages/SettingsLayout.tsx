@@ -1,39 +1,26 @@
-import { ChevronLeft, Landmark, Wallet, type LucideIcon } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { useId } from "react";
 import { Link, NavLink, Outlet, useMatch } from "react-router";
+import {
+  settingsGroups as groups,
+  type SettingsGroup as Group,
+} from "@/app/pages/settings-sections";
 import { text } from "@/app/pages/text";
 import { SidePanelContent } from "@/app/shell/SidePanel";
 import { useMediaQuery } from "@/lib/use-media-query";
 
-type Section = { to: string; label: string; icon: LucideIcon };
-
-/** Settings' sections, under section headings. Only sections with content are listed. */
-const general: Section[] = [
-  { to: "/settings/accounts", label: text.settings.accounts, icon: Wallet },
-  {
-    to: "/settings/institutions",
-    label: text.settings.institutions,
-    icon: Landmark,
-  },
-];
-
-/**
- * Settings' section list: the side panel's content inside Settings, and the `/settings` page on a
- * phone. It renders in the shell's tree, so it reads only the router (NavLink marks the current
- * section with `aria-current="page"`), never anything SettingsLayout provides.
- */
-export function SettingsSections() {
+function SectionGroup({ heading, sections }: Group) {
   const headingId = useId();
   return (
-    <nav aria-label={text.settings.sectionsLabel} className="px-3 py-4">
+    <div>
       <h2
         id={headingId}
         className="px-3 pb-2 text-xs font-semibold tracking-wide text-ink/70 uppercase"
       >
-        {text.settings.general}
+        {heading}
       </h2>
       <ul aria-labelledby={headingId} className="flex flex-col gap-1">
-        {general.map(({ to, label, icon: Icon }) => (
+        {sections.map(({ to, label, icon: Icon }) => (
           <li key={to}>
             <NavLink
               to={to}
@@ -49,6 +36,24 @@ export function SettingsSections() {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * Settings' section list: the side panel's content inside Settings, and the `/settings` page on a
+ * phone. It renders in the shell's tree, so it reads only the router (NavLink marks the current
+ * section with `aria-current="page"`), never anything SettingsLayout provides.
+ */
+export function SettingsSections() {
+  return (
+    <nav
+      aria-label={text.settings.sectionsLabel}
+      className="flex flex-col gap-5 px-3 py-4"
+    >
+      {groups.map((group) => (
+        <SectionGroup key={group.heading} {...group} />
+      ))}
     </nav>
   );
 }

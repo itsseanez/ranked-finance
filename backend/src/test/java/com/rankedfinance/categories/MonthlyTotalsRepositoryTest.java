@@ -2,6 +2,7 @@ package com.rankedfinance.categories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -10,11 +11,11 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.MonthlyTotalsRepository.MonthTotal;
 import com.rankedfinance.categories.MonthlyTotalsRepository.SpendingAndIncome;
+import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +29,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({
-    com.rankedfinance.common.UserWriteLock.class,
+    com.rankedfinance.common.HouseholdWriteLock.class,
     TestcontainersConfiguration.class,
     MonthlyTotalsRepository.class,
     CategoryRepository.class,
@@ -45,16 +46,18 @@ class MonthlyTotalsRepositoryTest {
     @Autowired CategoryRepository categories;
     @Autowired StarterData starterData;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
+    UUID household;
     UUID checking;
 
     @BeforeEach
     void setUp() {
         starterData.load();
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         checking = account("Checking", AccountKind.CASH);
     }
 
@@ -64,6 +67,7 @@ class MonthlyTotalsRepositoryTest {
 
     private UUID account(String name, AccountKind kind, String currency) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         name,
@@ -83,12 +87,11 @@ class MonthlyTotalsRepositoryTest {
                 categoryKey == null ? null : categories.findByKey(categoryKey).orElseThrow().id();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, 'x', :c)
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', :pending, 'x', :c)
                         """)
                 .param("id", id)
-                .param("u", owner)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -104,7 +107,7 @@ class MonthlyTotalsRepositoryTest {
     }
 
     private BigDecimal amountOf(String categoryKey) {
-        return totals.forMonth(owner, NOV).stream()
+        return totals.forMonth(household, NOV).stream()
                 .filter(t -> t.categoryKey().equals(categoryKey))
                 .map(MonthTotal::amount)
                 .findFirst()
@@ -112,7 +115,7 @@ class MonthlyTotalsRepositoryTest {
     }
 
     private void recompute() {
-        totals.recompute(owner, Set.of(NOV));
+        totals.recompute(household, Set.of(NOV));
     }
 
     @Test
@@ -121,7 +124,7 @@ class MonthlyTotalsRepositoryTest {
         add(checking, "-60.00", "food.restaurants");
         recompute();
 
-        assertThat(totals.summary(owner, NOV))
+        assertThat(totals.summary(household, NOV))
                 .isEqualTo(new SpendingAndIncome(new BigDecimal("100.00"), new BigDecimal("0.00")));
         assertThat(amountOf("food.groceries")).isEqualByComparingTo("-40.00");
     }
@@ -131,7 +134,7 @@ class MonthlyTotalsRepositoryTest {
         add(checking, "2000.00", "income.paycheck");
         recompute();
 
-        assertThat(totals.summary(owner, NOV))
+        assertThat(totals.summary(household, NOV))
                 .isEqualTo(
                         new SpendingAndIncome(new BigDecimal("0.00"), new BigDecimal("2000.00")));
     }
@@ -142,7 +145,7 @@ class MonthlyTotalsRepositoryTest {
         add(checking, "30.00", "shopping.clothing");
         recompute();
 
-        assertThat(totals.summary(owner, NOV))
+        assertThat(totals.summary(household, NOV))
                 .isEqualTo(new SpendingAndIncome(new BigDecimal("50.00"), new BigDecimal("0.00")));
     }
 
@@ -152,7 +155,7 @@ class MonthlyTotalsRepositoryTest {
         add(checking, NOV_10, "-99.00", "food.groceries", true);
         recompute();
 
-        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("40.00");
+        assertThat(totals.summary(household, NOV).spending()).isEqualByComparingTo("40.00");
     }
 
     @Test
@@ -161,7 +164,7 @@ class MonthlyTotalsRepositoryTest {
         add(checking, "500.00", "transfer.between_accounts");
         recompute();
 
-        assertThat(totals.summary(owner, NOV))
+        assertThat(totals.summary(household, NOV))
                 .isEqualTo(new SpendingAndIncome(new BigDecimal("0.00"), new BigDecimal("0.00")));
     }
 
@@ -180,7 +183,7 @@ class MonthlyTotalsRepositoryTest {
 
         assertThat(amountOf("food.groceries")).isEqualByComparingTo("-70.00");
         assertThat(amountOf("shopping.home")).isEqualByComparingTo("-30.00");
-        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("100.00");
+        assertThat(totals.summary(household, NOV).spending()).isEqualByComparingTo("100.00");
     }
 
     @Test
@@ -190,7 +193,7 @@ class MonthlyTotalsRepositoryTest {
         add(mortgage, "1500.00", "transfer.payment_received");
         recompute();
 
-        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("1500.00");
+        assertThat(totals.summary(household, NOV).spending()).isEqualByComparingTo("1500.00");
     }
 
     @Test
@@ -198,12 +201,12 @@ class MonthlyTotalsRepositoryTest {
         add(checking, "-40.00", "food.groceries");
         UUID gone = add(checking, "-60.00", "food.restaurants");
         recompute();
-        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("100.00");
+        assertThat(totals.summary(household, NOV).spending()).isEqualByComparingTo("100.00");
 
         jdbc.sql("delete from transactions where id = :id").param("id", gone).update();
         recompute();
 
-        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("40.00");
+        assertThat(totals.summary(household, NOV).spending()).isEqualByComparingTo("40.00");
         assertThat(amountOf("food.restaurants")).isNull();
     }
 
@@ -217,7 +220,7 @@ class MonthlyTotalsRepositoryTest {
                 .update();
         recompute();
 
-        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("40.00");
+        assertThat(totals.summary(household, NOV).spending()).isEqualByComparingTo("40.00");
     }
 
     // Money in another currency can't be added 1:1. Until currency support, an account that isn't
@@ -233,7 +236,7 @@ class MonthlyTotalsRepositoryTest {
 
         assertThat(amountOf("food.groceries")).isEqualByComparingTo("-40.00");
         assertThat(amountOf("shopping.clothing")).isNull();
-        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("40.00");
+        assertThat(totals.summary(household, NOV).spending()).isEqualByComparingTo("40.00");
     }
 
     // Decided in M3: a possible duplicate's rows stay in, since they move to the manual account
@@ -260,8 +263,8 @@ class MonthlyTotalsRepositoryTest {
         add(cadCard, NOV_10, "-10.00", "food.groceries", false);
         add(checking, LocalDate.of(2026, 10, 5), "-10.00", "food.groceries", false);
 
-        assertThat(totals.otherCurrencyMonths())
-                .isEqualTo(Map.of(owner, Set.of(YearMonth.of(2026, 9), NOV)));
+        assertThat(totals.otherCurrencyMonths(household))
+                .isEqualTo(Set.of(YearMonth.of(2026, 9), NOV));
     }
 
     // Totals stored before this rule counted the other currency; the startup pass rebuilds them.
@@ -272,15 +275,15 @@ class MonthlyTotalsRepositoryTest {
         add(cadCard, "-900.00", "food.groceries");
         jdbc.sql(
                         """
-                        insert into monthly_totals (user_id, month, category_id, amount)
+                        insert into monthly_totals (household_id, month, category_id, amount)
                         values (:u, :m, (select id from categories where key = 'food.groceries'),
                                 -940.00)
                         """)
-                .param("u", owner)
+                .param("u", household)
                 .param("m", NOV.atDay(1))
                 .update();
 
-        new OtherCurrencyTotalsFix(totals).run();
+        new OtherCurrencyTotalsFix(totals, new HouseholdRepository(jdbc)).run();
 
         assertThat(amountOf("food.groceries")).isEqualByComparingTo("-40.00");
     }
@@ -291,12 +294,12 @@ class MonthlyTotalsRepositoryTest {
         add(checking, LocalDate.of(2026, 10, 5), "-7.00", "food.groceries", false);
         recompute();
 
-        assertThat(totals.summary(owner, YearMonth.of(2026, 10)).spending())
+        assertThat(totals.summary(household, YearMonth.of(2026, 10)).spending())
                 .isEqualByComparingTo("0.00");
-        totals.recompute(owner, Set.of(YearMonth.of(2026, 10)));
-        assertThat(totals.summary(owner, YearMonth.of(2026, 10)).spending())
+        totals.recompute(household, Set.of(YearMonth.of(2026, 10)));
+        assertThat(totals.summary(household, YearMonth.of(2026, 10)).spending())
                 .isEqualByComparingTo("7.00");
-        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("40.00");
+        assertThat(totals.summary(household, NOV).spending()).isEqualByComparingTo("40.00");
     }
 
     @Test
@@ -314,10 +317,10 @@ class MonthlyTotalsRepositoryTest {
         add(checking, LocalDate.of(2026, 9, 5), "-9.00", "food.groceries", false);
         add(checking, LocalDate.of(2026, 8, 5), "-11.00", "food.groceries", false);
         totals.recompute(
-                owner,
+                household,
                 Set.of(NOV, YearMonth.of(2026, 10), YearMonth.of(2026, 9), YearMonth.of(2026, 8)));
 
-        var range = totals.forMonths(owner, YearMonth.of(2026, 9), NOV);
+        var range = totals.forMonths(household, YearMonth.of(2026, 9), NOV);
 
         assertThat(range.keySet())
                 .containsExactlyInAnyOrder(NOV, YearMonth.of(2026, 10), YearMonth.of(2026, 9));
@@ -329,7 +332,7 @@ class MonthlyTotalsRepositoryTest {
     }
 
     @Test
-    void forMonthsLeavesOutAnotherUsersRows() {
+    void forMonthsLeavesOutAnotherHouseholdsRows() {
         add(checking, "-40.00", "food.groceries");
         recompute();
 
@@ -348,14 +351,14 @@ class MonthlyTotalsRepositoryTest {
 
         assertThat(
                         com.rankedfinance.plan.FreeMoney.incomeByMonth(
-                                totals.forMonths(owner, NOV, NOV)))
+                                totals.forMonths(household, NOV, NOV)))
                 .containsOnlyKeys(NOV)
                 .extractingByKey(NOV)
                 .satisfies(v -> assertThat(v).isEqualByComparingTo("4100.00"));
     }
 
     @Test
-    void anotherUsersIncomeNeverCounts() {
+    void anotherHouseholdsIncomeNeverCounts() {
         add(checking, "4000.00", "income.paycheck");
         recompute();
 
@@ -367,7 +370,7 @@ class MonthlyTotalsRepositoryTest {
 
     @Test
     void emptyMonthIsZeros() {
-        assertThat(totals.summary(owner, NOV))
+        assertThat(totals.summary(household, NOV))
                 .isEqualTo(new SpendingAndIncome(new BigDecimal("0.00"), new BigDecimal("0.00")));
     }
 
@@ -382,16 +385,15 @@ class MonthlyTotalsRepositoryTest {
                     false);
         }
         // Enough rows that a one-month range is selective, so the date index beats the indexes
-        // that only match the user.
+        // that only match the household.
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id)
-                        select gen_random_uuid(), :u, :a, 'bulk-' || n,
+                        select gen_random_uuid(), (select household_id from accounts where id = :a), :a, 'bulk-' || n,
                           date '2020-01-01' + (n % 2200), -1, 'USD', false, 'x', null
                         from generate_series(1, 20000) n
                         """)
-                .param("u", owner)
                 .param("a", checking)
                 .update();
         jdbc.sql("analyze transactions").update();
@@ -401,7 +403,7 @@ class MonthlyTotalsRepositoryTest {
 
         var query =
                 jdbc.sql("explain " + MonthlyTotalsRepository.insertSql(1))
-                        .param("userId", owner)
+                        .param("householdId", household)
                         .param("s0", java.sql.Date.valueOf("2026-11-01"))
                         .param("e0", java.sql.Date.valueOf("2026-12-01"));
         String plan = String.join("\n", query.query(String.class).list());

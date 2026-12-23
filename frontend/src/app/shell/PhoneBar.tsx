@@ -1,27 +1,46 @@
-import { Menu, MessageCircle, PanelLeftOpen, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { NavLink } from "react-router";
-import { HeaderIcons } from "@/app/shell/HeaderIcons";
+import { Menu, PanelLeftOpen, Search, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { NavLink, useLocation } from "react-router";
+import { CommandBar } from "@/app/command-bar/CommandBar";
+import { useBarShortcut } from "@/app/command-bar/shortcut";
+import { barText } from "@/app/command-bar/text";
 import { navItems } from "@/app/shell/nav";
+import { ProfileBlock } from "@/app/shell/ProfileMenu";
 import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
 import { Modal } from "@/components/Modal";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { Wordmark } from "@/components/Wordmark";
+import { HouseholdSwitcher } from "@/features/households/HouseholdSwitcher";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 
-type PhoneBarProps = { unreadCount: number; onAsk: () => void };
+type PhoneBarProps = { unreadCount: number };
 
 /**
  * Phone navigation (<900px): a top bar whose Menu button opens the nav list, and a button that
- * opens the side panel's content (the accounts panel, or Settings' sections) as a sheet. Never
- * bottom tabs.
+ * opens the side panel's content (the accounts panel, or Settings' sections) as a sheet, and a
+ * search button alone at the right that opens the search and command bar full width (so do `/`
+ * and ⌘K). The menu ends with your profile block (Notifications, Settings, the theme, Sign out).
+ * Never bottom tabs.
  */
-export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
+export function PhoneBar({ unreadCount }: PhoneBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  useBarShortcut(
+    useCallback(() => {
+      setMenuOpen(false);
+      setSearchOpen(true);
+    }, []),
+  );
   const panel = useSidePanel();
   const { sheetOpen, setSheetOpen } = panel;
   const close = () => setMenuOpen(false);
   useScrollLock(menuOpen);
+  // Switching households goes Home from inside the menu: any page change closes it.
+  const { pathname } = useLocation();
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
+    setMenuOpen(false);
+  }
 
   // Escape closes the menu, as it does for any menu or dialog.
   useEffect(() => {
@@ -77,8 +96,20 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
             </button>
           </div>
           <Wordmark className="text-center text-[19px]" />
-          <div className="flex items-center">
-            <HeaderIcons unreadCount={unreadCount} />
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              aria-label={barText.open}
+              aria-haspopup="dialog"
+              aria-expanded={searchOpen}
+              onClick={() => {
+                close();
+                setSearchOpen(true);
+              }}
+              className="grid size-10 place-items-center rounded-full hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <Search className="size-5" aria-hidden />
+            </button>
           </div>
         </header>
 
@@ -97,6 +128,7 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
               aria-label="Main"
               className="relative h-full overflow-y-auto overscroll-contain bg-card pt-4 pr-4 pl-[max(1rem,env(safe-area-inset-left))] motion-safe:animate-menu-down sm:w-80 sm:motion-safe:animate-drawer-in sm:border-r sm:border-line sm:shadow-xl"
             >
+              <HouseholdSwitcher variant="menu" />
               {navItems.map(({ to, label, icon: Icon }) => (
                 <NavLink
                   key={to}
@@ -111,25 +143,19 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
                   {label}
                 </NavLink>
               ))}
-              <button
-                type="button"
-                onClick={() => {
-                  close();
-                  onAsk();
-                }}
-                className={`${itemClass} w-full`}
-              >
-                <MessageCircle className="size-5" aria-hidden />
-                Ask
-              </button>
-              <div className="mt-3 border-t border-line px-4 pt-4 pb-6">
-                <ThemeToggle />
-              </div>
+              <ProfileBlock
+                unreadCount={unreadCount}
+                onNavigate={close}
+                itemClass={`${itemClass} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
+              />
             </nav>
           </div>
         )}
       </div>
-      {/* Outside the sticky bar, so the bar's stacking context doesn't cap the sheet's z-index. */}
+      {/* Outside the sticky bar, so the bar's stacking context doesn't cap these sheets' z-index. */}
+      {searchOpen && (
+        <CommandBar variant="sheet" onClose={() => setSearchOpen(false)} />
+      )}
       {sheetOpen && (
         // The same bottom sheet as other phone dialogs: focus moves in, Escape or the backdrop
         // closes it, and focus returns to the button. Following any link in it closes it too, even

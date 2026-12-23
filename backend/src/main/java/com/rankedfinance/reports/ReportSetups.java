@@ -1,5 +1,6 @@
 package com.rankedfinance.reports;
 
+import com.rankedfinance.common.ViewScope;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.reports.ReportSetup.FilterSetup;
@@ -37,7 +38,7 @@ public final class ReportSetups {
         for (String key : SECTION_KEYS) {
             sections.add(new SectionSetup(key, false, defaultView(key)));
         }
-        return new ReportSetup(List.copyOf(sections), null, null);
+        return new ReportSetup(List.copyOf(sections), null, null, null);
     }
 
     private static String defaultView(String key) {
@@ -53,11 +54,24 @@ public final class ReportSetups {
     }
 
     /**
-     * Checks a setup on write and returns a normalized copy (null filter lists become empty). A
-     * missing or unknown view is refused, not defaulted. Throws {@code VALIDATION_FAILED}.
+     * The accounts a viewer may filter a report by: {@code visible} (the household's shared
+     * accounts plus their own private ones) in the household view, {@code owned} (the accounts they
+     * own) in Just me.
+     */
+    public record AccountChoices(Set<UUID> visible, Set<UUID> owned) {
+
+        Set<UUID> forScope(String scope) {
+            return ViewScope.ME.value().equals(scope) ? owned : visible;
+        }
+    }
+
+    /**
+     * Checks a setup on write and returns a normalized copy (null filter lists become empty, a
+     * missing scope becomes {@code household}). A missing or unknown view or scope is refused, not
+     * defaulted. Throws {@code VALIDATION_FAILED}.
      */
     public static ReportSetup validate(
-            ReportSetup setup, Set<UUID> userAccountIds, LocalDate today) {
+            ReportSetup setup, AccountChoices accounts, LocalDate today) {
         if (setup == null || setup.sections() == null) {
             throw refuse("A report needs a list of sections.");
         }
@@ -75,10 +89,24 @@ public final class ReportSetups {
             }
             sections.add(section);
         }
+        String scope = validScope(setup.scope());
         return new ReportSetup(
                 List.copyOf(sections),
                 validPeriod(setup.period(), today),
-                validFilters(setup.filters(), userAccountIds));
+                validFilters(setup.filters(), accounts.forScope(scope)),
+                scope);
+    }
+
+    private static String validScope(String scope) {
+        if (scope == null) {
+            return ViewScope.HOUSEHOLD.value();
+        }
+        for (ViewScope known : ViewScope.values()) {
+            if (known.value().equals(scope)) {
+                return scope;
+            }
+        }
+        throw refuse("The view must be household or me.");
     }
 
     private static PeriodSetup validPeriod(PeriodSetup period, LocalDate today) {
@@ -133,10 +161,17 @@ public final class ReportSetups {
 
     /**
      * Repairs a stored setup on read so older saves keep opening: unknown sections go, missing ones
-     * are appended shown, an unknown view falls back to the default, and accounts the user no
-     * longer has are dropped (counted). Category and merchant keys are never dropped.
+     * are appended shown, an unknown view falls back to the default, a missing or unknown scope
+     * reads as {@code household}, and accounts this viewer can't pick in that scope are dropped
+     * (counted). So a shared Just me report shows each viewer their own accounts. Category and
+     * merchant keys are never dropped.
      */
-    public static Reconciled reconcile(ReportSetup stored, Set<UUID> userAccountIds) {
+    public static Reconciled reconcile(ReportSetup stored, AccountChoices choices) {
+        String scope =
+                stored != null && ViewScope.ME.value().equals(stored.scope())
+                        ? ViewScope.ME.value()
+                        : ViewScope.HOUSEHOLD.value();
+        Set<UUID> userAccountIds = choices.forScope(scope);
         // LinkedHashMap keeps insertion order, so known keys stay in their stored order.
         Map<String, SectionSetup> byKey = new LinkedHashMap<>();
         if (stored != null && stored.sections() != null) {
@@ -172,7 +207,7 @@ public final class ReportSetups {
         }
         PeriodSetup period = stored == null ? null : stored.period();
         return new Reconciled(
-                new ReportSetup(List.copyOf(byKey.values()), period, filters), dropped);
+                new ReportSetup(List.copyOf(byKey.values()), period, filters, scope), dropped);
     }
 
     private static <T> List<T> orEmpty(List<T> list) {

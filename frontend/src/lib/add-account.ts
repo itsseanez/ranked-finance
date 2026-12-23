@@ -48,7 +48,8 @@ export function useAddAsset(): (options?: AddAssetOptions) => void {
 
 /** Starts the one Plaid flow directly (no pop-up); its error shows on the page that started it. */
 export type LinkBank = {
-  start: () => void;
+  /** Its accounts are shared with the household unless `visibility` is "private". */
+  start: (visibility?: "private") => void;
   busy: boolean;
   error: string | null;
 };

@@ -3,6 +3,7 @@ package com.rankedfinance.networth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -11,7 +12,7 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NewLinkedAccount;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.sync.ConnectionRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
@@ -43,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({
-    UserWriteLock.class,
+    HouseholdWriteLock.class,
     TestcontainersConfiguration.class,
     AccountsMergedListenerTest.Config.class,
     AccountMerge.class,
@@ -52,7 +53,9 @@ import org.springframework.transaction.annotation.Transactional;
     SnapshotFill.class,
     AccountRepository.class,
     ConnectionRepository.class,
-    UserRepository.class
+    UserRepository.class,
+    com.rankedfinance.user.HouseholdRepository.class,
+    com.rankedfinance.user.MembershipRepository.class
 })
 class AccountsMergedListenerTest {
 
@@ -71,7 +74,6 @@ class AccountsMergedListenerTest {
     @Autowired AccountMerge merge;
     @Autowired AccountRepository accounts;
     @Autowired ConnectionRepository connections;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -79,7 +81,8 @@ class AccountsMergedListenerTest {
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
     }
 
     @AfterEach
@@ -90,11 +93,10 @@ class AccountsMergedListenerTest {
     private void row(UUID id, LocalDate day, String balance, boolean derived, boolean filled) {
         jdbc.sql(
                         """
-                        insert into balance_snapshots (account_id, user_id, date, balance, derived, filled)
-                        values (:id, :userId, :date, :balance, :derived, :filled)
+                        insert into balance_snapshots (account_id, household_id, date, balance, derived, filled)
+                        values (:id, (select household_id from accounts where id = :id), :date, :balance, :derived, :filled)
                         """)
                 .param("id", id)
-                .param("userId", owner)
                 .param("date", day)
                 .param("balance", new BigDecimal(balance))
                 .param("derived", derived)
@@ -122,6 +124,7 @@ class AccountsMergedListenerTest {
     void mergedHistoryIsWorkedBackFromTheFirstRealRow() {
         UUID manual =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Checking",
@@ -132,14 +135,23 @@ class AccountsMergedListenerTest {
                                 null,
                                 null,
                                 UpdateReminder.MONTHLY));
-        accounts.upsertSnapshot(owner, manual, dec(10), new BigDecimal("1000.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner), manual, dec(10), new BigDecimal("1000.00"));
         for (int d = 11; d <= 14; d++) {
             row(manual, dec(d), "1000.00", false, true);
         }
         UUID connection =
-                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-1",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
         UUID linked =
                 accounts.insertLinked(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewLinkedAccount(
                                 connection,
@@ -162,20 +174,20 @@ class AccountsMergedListenerTest {
         for (int d = 1; d <= 14; d++) {
             row(linked, dec(d), "700.00", true, false);
         }
-        accounts.upsertSnapshot(owner, linked, dec(15), new BigDecimal("800.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner), linked, dec(15), new BigDecimal("800.00"));
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                                                   date, amount, currency, pending, description)
-                        values (:id, :userId, :accountId, 't1', :date, -200.00, 'USD', false, 'x')
+                        values (:id, (select household_id from accounts where id = :accountId), :accountId, 't1', :date, -200.00, 'USD', false, 'x')
                         """)
                 .param("id", UUID.randomUUID())
-                .param("userId", owner)
                 .param("accountId", linked)
                 .param("date", dec(8))
                 .update();
 
-        merge.mergeLinkedIntoManual(owner, linked, manual);
+        merge.mergeLinkedIntoManual(TestOwner.householdOf(jdbc, owner), linked, manual);
 
         // Worked back from Dec 10 (the manual account's first real row), from the Dec 8
         // transaction, and nothing derived on or after the anchor.

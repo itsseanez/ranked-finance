@@ -3,13 +3,14 @@ package com.rankedfinance.networth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
-import com.rankedfinance.common.UserWriteLock;
+import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.sync.TransactionsChanged;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
@@ -38,10 +39,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({
-    UserWriteLock.class,
+    HouseholdWriteLock.class,
     TestcontainersConfiguration.class,
     DerivedHistory.class,
     DerivedHistoryListener.class,
+    com.rankedfinance.common.HouseholdSwitch.class,
     AccountRepository.class,
     UserRepository.class
 })
@@ -53,7 +55,6 @@ class DerivedHistoryTest {
 
     @Autowired DerivedHistory history;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
     @Autowired ApplicationEventPublisher publisher;
     @Autowired PlatformTransactionManager transactionManager;
@@ -63,7 +64,8 @@ class DerivedHistoryTest {
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
     }
 
     @AfterEach
@@ -73,6 +75,7 @@ class DerivedHistoryTest {
 
     private UUID account(AccountKind kind) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         "Account",
@@ -86,19 +89,19 @@ class DerivedHistoryTest {
     }
 
     private void snap(UUID accountId, LocalDate date, String balance) {
-        accounts.upsertSnapshot(owner, accountId, date, new BigDecimal(balance));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner), accountId, date, new BigDecimal(balance));
     }
 
     private UUID tx(UUID accountId, LocalDate date, String amount, boolean pending, UUID parent) {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, parent_transaction_id)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, 'x', :parent)
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', :pending, 'x', :parent)
                         """)
                 .param("id", id)
-                .param("u", owner)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -139,7 +142,7 @@ class DerivedHistoryTest {
                         status ->
                                 publisher.publishEvent(
                                         new TransactionsChanged(
-                                                owner,
+                                                TestOwner.householdOf(jdbc, owner),
                                                 Set.of(ids),
                                                 Set.of(YearMonth.of(2026, 10)))));
     }
@@ -216,10 +219,9 @@ class DerivedHistoryTest {
     void theAnchorIsTheFirstRealRowNotAFilledOne() {
         UUID a = account(AccountKind.CASH);
         jdbc.sql(
-                        "insert into balance_snapshots (account_id, user_id, date, balance, filled)"
-                                + " values (:id, :user, :date, 1.00, true)")
+                        "insert into balance_snapshots (account_id, household_id, date, balance, filled)"
+                                + " values (:id, (select household_id from accounts where id = :id), :date, 1.00, true)")
                 .param("id", a)
-                .param("user", owner)
                 .param("date", dec(5))
                 .update();
         snap(a, dec(10), "1000.00");
@@ -271,7 +273,7 @@ class DerivedHistoryTest {
                         status ->
                                 publisher.publishEvent(
                                         new TransactionsChanged(
-                                                owner,
+                                                TestOwner.householdOf(jdbc, owner),
                                                 Set.of(recent),
                                                 Set.of(YearMonth.of(2027, 1)))));
 
@@ -302,7 +304,10 @@ class DerivedHistoryTest {
     private int rebuild(UUID accountId) {
         Integer n =
                 new TransactionTemplate(transactionManager)
-                        .execute(status -> history.rebuild(owner, accountId));
+                        .execute(
+                                status ->
+                                        history.rebuild(
+                                                TestOwner.householdOf(jdbc, owner), accountId));
         return n == null ? 0 : n;
     }
 }
