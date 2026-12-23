@@ -32,7 +32,7 @@ export function SettingsInstitutionsPage() {
     <section
       id="institutions"
       aria-label={text.institutions.title}
-      className="mx-auto max-w-[1160px]"
+      className="max-w-[1160px]"
     >
       <PageTitle>{text.institutions.title}</PageTitle>
       <PageSubtitle>{text.institutions.subtitle}</PageSubtitle>
