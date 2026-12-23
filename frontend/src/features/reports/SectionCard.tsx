@@ -65,9 +65,11 @@ export function SectionCard({
     <section
       aria-labelledby={headingId}
       data-section={csvSection}
-      className={`${card} flex min-w-0 flex-col gap-5 p-5 sm:p-6 print:break-inside-avoid print:border-0 print:p-0`}
+      className={`${card} flex min-w-0 flex-col gap-5 p-5 sm:p-6 print:border-0 print:p-0`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Print: a section taller than the page splits across pages, but its heading stays with
+          what follows, and charts and table rows are never cut (see styles/theme.css). */}
+      <div className="flex flex-wrap items-center justify-between gap-3 print:break-after-avoid">
         <div className="flex items-center gap-1">
           {dragHandle}
           <h2 id={headingId} className="text-lg font-semibold">

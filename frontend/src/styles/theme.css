@@ -133,6 +133,12 @@ body {
     --color-debt: #b91c1c;
     --color-warn: #a16207;
   }
+  /* A report section may split across pages when it's taller than what's left of one, so
+     printing never leaves a blank page end. Charts and table rows still stay whole. */
+  .recharts-wrapper,
+  tr {
+    break-inside: avoid;
+  }
   /* No size rules for the charts here: Recharts refits them to the page width itself, and
      `height: auto` on its SVG made every chart print blank (Dec 22, 2026). */
 }
