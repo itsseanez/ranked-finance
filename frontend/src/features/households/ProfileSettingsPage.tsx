@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { Avatar } from "@/components/Avatar";
 import { Field, FormError } from "@/components/Field";
@@ -20,6 +20,7 @@ import {
 import {
   NotAnImageError,
   shrinkPhoto,
+  UnreadablePhotoError,
 } from "@/features/households/shrink-photo";
 import { text } from "@/features/households/text";
 import { ApiError } from "@/lib/api-client";
@@ -44,9 +45,13 @@ function passkeyMessage(error: unknown): string {
   return messageFor(null);
 }
 
-/** Why a photo didn't upload: not an image, the server's reason, or (no answer at all) too big. */
+/**
+ * Why a photo didn't upload: not an image, one the browser can't open, the server's reason, or no
+ * answer at all.
+ */
 function photoMessage(error: unknown): string {
   if (error instanceof NotAnImageError) return t.notAnImage;
+  if (error instanceof UnreadablePhotoError) return t.cantOpenPhoto;
   const fields = fieldErrors(error);
   if (fields.photo) return fields.photo;
   if (error instanceof ApiError && error.code) return messageFor(error);
@@ -58,21 +63,31 @@ function PhotoSection({ me }: { me: Me | undefined }) {
   const headingId = useId();
   const hintId = useId();
   const input = useRef<HTMLInputElement>(null);
+  const chooseButton = useRef<HTMLButtonElement>(null);
   const upload = useUploadPhoto();
   const remove = useRemovePhoto();
   const [error, setError] = useState<unknown>(null);
   const [shrinking, setShrinking] = useState(false);
+  // What just finished, so focus can go back to the photo button once it's enabled again.
+  const [done, setDone] = useState<"uploaded" | "removed" | null>(null);
   const busy = shrinking || upload.isPending || remove.isPending;
   const name = me?.displayName ?? "";
+
+  // The button is disabled while busy, which drops focus; Remove disappears once it works.
+  useEffect(() => {
+    if (done && !busy) chooseButton.current?.focus();
+  }, [done, busy]);
 
   async function choose(file: File | undefined) {
     if (!file) return;
     setError(null);
+    setDone(null);
     setShrinking(true);
     try {
       const photo = await shrinkPhoto(file);
       setShrinking(false);
       await upload.mutateAsync(photo);
+      setDone("uploaded");
     } catch (caught) {
       setError(caught);
     } finally {
@@ -82,7 +97,11 @@ function PhotoSection({ me }: { me: Me | undefined }) {
 
   function removePhoto() {
     setError(null);
-    remove.mutate(undefined, { onError: setError });
+    setDone(null);
+    remove.mutate(undefined, {
+      onError: setError,
+      onSuccess: () => setDone("removed"),
+    });
   }
 
   return (
@@ -93,31 +112,35 @@ function PhotoSection({ me }: { me: Me | undefined }) {
       <div className="flex flex-wrap items-center gap-4 border-t border-line p-4">
         {me && <Avatar name={name} photoUrl={personPhotoUrl(me)} size="lg" />}
         <div className="flex flex-col items-start gap-2">
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={secondaryButton}
-              disabled={busy}
-              aria-describedby={hintId}
-              onClick={() => input.current?.click()}
-            >
-              {shrinking || upload.isPending
-                ? t.uploading
-                : me?.hasPhoto
-                  ? t.changePhoto
-                  : t.addPhoto}
-            </button>
-            {me?.hasPhoto && (
+          {/* Shown once we know whether there's a photo, so "Add" never flashes before "Change". */}
+          {me && (
+            <div className="flex flex-wrap gap-2">
               <button
+                ref={chooseButton}
                 type="button"
                 className={secondaryButton}
                 disabled={busy}
-                onClick={removePhoto}
+                aria-describedby={hintId}
+                onClick={() => input.current?.click()}
               >
-                {t.removePhoto}
+                {shrinking || upload.isPending
+                  ? t.uploading
+                  : me.hasPhoto
+                    ? t.changePhoto
+                    : t.addPhoto}
               </button>
-            )}
-          </div>
+              {me.hasPhoto && (
+                <button
+                  type="button"
+                  className={secondaryButton}
+                  disabled={busy}
+                  onClick={removePhoto}
+                >
+                  {t.removePhoto}
+                </button>
+              )}
+            </div>
+          )}
           <p id={hintId} className="text-xs text-ink/70">
             {t.photoHint}
           </p>
@@ -136,6 +159,9 @@ function PhotoSection({ me }: { me: Me | undefined }) {
               void choose(file);
             }}
           />
+          <output aria-live="polite" className="sr-only">
+            {done === "uploaded" && t.photoUpdated}
+          </output>
           {error ? <FormError message={photoMessage(error)} /> : null}
         </div>
       </div>
@@ -184,7 +210,11 @@ function NameForm({ me }: { me: Me }) {
             autoComplete="name"
             maxLength={NAME_MAX}
             required
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              // "Saved." describes the name that was saved, not this one.
+              rename.reset();
+            }}
           />
         )}
       </Field>

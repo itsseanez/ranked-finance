@@ -120,11 +120,15 @@ describe("HouseholdSettingsPage", () => {
     expect(within(row).getByText(t.pending)).toBeInTheDocument();
     // The warning is on screen before the click, not only after it.
     expect(screen.getByText(t.copyLinkHint)).toBeVisible();
+    // The live region is there before anything goes in it, so screen readers announce it.
+    const status = within(row).getByRole("status");
+    expect(status).toBeEmptyDOMElement();
     await user.click(
       within(row).getByRole("button", { name: t.copyLinkLabel("Jo") }),
     );
 
-    expect(await within(row).findByText(t.copiedOldStops)).toBeInTheDocument();
+    await waitFor(() => expect(status).toHaveTextContent(t.copiedOldStops));
+    expect(within(row).getByRole("status")).toBe(status);
     expect(await navigator.clipboard.readText()).toBe(
       "http://localhost:5173/invite#token=fresh",
     );

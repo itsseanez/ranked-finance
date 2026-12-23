@@ -448,11 +448,18 @@ function InviteRow({
           {t.revoke}
         </button>
       </div>
-      <div aria-live="polite" className="basis-full empty:hidden">
-        {copy.state === "copied" && (
-          <p className="text-[13px] text-ink/70">{t.copiedOldStops}</p>
-        )}
-        {copy.state === "failed" && (
+      {/* Always in the page, even empty, so screen readers announce what goes in it. */}
+      <output aria-live="polite" className="sr-only">
+        {copy.state === "copied" && t.copiedOldStops}
+        {copy.state === "failed" && t.copyFailedShowLink}
+      </output>
+      {copy.state === "copied" && (
+        <p aria-hidden="true" className="basis-full text-[13px] text-ink/70">
+          {t.copiedOldStops}
+        </p>
+      )}
+      {copy.state === "failed" && (
+        <div className="basis-full">
           <Field label={t.newLinkLabel(label)} hint={t.copyFailedShowLink}>
             {(props) => (
               <input
@@ -464,8 +471,8 @@ function InviteRow({
               />
             )}
           </Field>
-        )}
-      </div>
+        </div>
+      )}
       {fresh.isError && (
         <div className="basis-full">
           <FormError message={messageFor(fresh.error)} />

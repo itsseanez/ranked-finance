@@ -148,10 +148,37 @@ describe("InvitePage", () => {
     expect(
       screen.queryByRole("button", { name: text.invite.submit }),
     ).not.toBeInTheDocument();
+    // Nothing to try again: a bad link stays bad.
+    expect(
+      screen.queryByRole("button", { name: text.invite.tryAgain }),
+    ).not.toBeInTheDocument();
     // Tried once: every bad try counts toward the attempt limit.
     expect(
       calls.filter((c) => c.path === "/api/v1/invites/preview"),
     ).toHaveLength(1);
+  });
+
+  it("previewThatFailedForAnotherReasonCanBeTriedAgain", async () => {
+    let answers = 0;
+    const calls = stubFetch({
+      "/api/v1/me": signedOut,
+      "/api/v1/invites/preview": () =>
+        ++answers === 1 ? problem(503, "unavailable") : preview(),
+    });
+    renderInvite();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: text.invite.tryAgain }),
+    );
+
+    expect(
+      await screen.findByLabelText(text.invite.nameLabel),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      calls.filter((c) => c.path === "/api/v1/invites/preview"),
+    ).toHaveLength(2);
+    expect(calls.at(-1)?.body).toEqual({ token: "secret-token-123" });
   });
 
   it("tooManyPreviewsSaysWaitAndShowsNoForm", async () => {

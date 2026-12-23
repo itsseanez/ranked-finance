@@ -90,6 +90,7 @@ export const text = {
       "Your passkey is set up. Sign in with it to finish joining.",
     alreadyMember: "You're already a member of that household.",
     failed: "Couldn't join. Try again.",
+    tryAgain: "Try again",
   },
   settings: {
     title: "Household",
@@ -207,7 +208,10 @@ export const text = {
     uploading: "Uploading…",
     photoHint: "JPG, PNG, or WebP.",
     notAnImage: "That file isn't an image. Choose a JPG, PNG, or WebP photo.",
-    uploadFailed: "Couldn't upload the photo. Try a smaller image.",
+    cantOpenPhoto: "Couldn't open that photo. Choose a JPG, PNG, or WebP.",
+    uploadFailed:
+      "Couldn't upload the photo. Check your connection and try again.",
+    photoUpdated: "Photo updated.",
     passkeysHeading: "Passkeys",
     passkeysBody:
       "You sign in with a passkey. Add one on each device you use, so losing one never locks you out.",

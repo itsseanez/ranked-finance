@@ -4,6 +4,7 @@ import {
   PHOTO_SIZE,
   shrinkPhoto,
   squareCrop,
+  UnreadablePhotoError,
 } from "@/features/households/shrink-photo";
 
 describe("squareCrop", () => {
@@ -106,6 +107,17 @@ describe("shrinkPhoto", () => {
 
     await expect(
       shrinkPhoto(new File(["junk"], "fake.jpg", { type: "image/jpeg" })),
-    ).rejects.toBeInstanceOf(NotAnImageError);
+    ).rejects.toBeInstanceOf(UnreadablePhotoError);
+  });
+
+  it("turnsThePhotoUprightFromItsCameraData", async () => {
+    stubCanvas();
+    const file = new File(["x"], "phone.jpg", { type: "image/jpeg" });
+
+    await shrinkPhoto(file);
+
+    expect(createImageBitmap).toHaveBeenCalledWith(file, {
+      imageOrientation: "from-image",
+    });
   });
 });

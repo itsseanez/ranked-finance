@@ -11,6 +11,14 @@ export class NotAnImageError extends Error {
   }
 }
 
+/** The file says it's an image, but this browser can't open it (a HEIC photo in most browsers). */
+export class UnreadablePhotoError extends Error {
+  constructor() {
+    super("The browser couldn't open the chosen image.");
+    this.name = "UnreadablePhotoError";
+  }
+}
+
 /** The largest centered square inside a width × height picture: where it starts and its side. */
 export function squareCrop(
   width: number,
@@ -34,7 +42,9 @@ type Decoded = {
 /** Opens the file as a picture (turned upright from its camera data where the browser does that). */
 async function decode(file: File): Promise<Decoded> {
   if (typeof createImageBitmap === "function") {
-    const bitmap = await createImageBitmap(file);
+    const bitmap = await createImageBitmap(file, {
+      imageOrientation: "from-image",
+    });
     return {
       source: bitmap,
       width: bitmap.width,
@@ -68,7 +78,7 @@ function toBlob(canvas: HTMLCanvasElement, type: string) {
 /**
  * Any normal photo, a phone's included, as a 256×256 WebP (JPEG where the browser can't make WebP):
  * its centered square, shrunk. A few tens of KB, well under the server's 512 KB. Throws
- * NotAnImageError for a file that isn't an image or can't be opened.
+ * NotAnImageError for a file that isn't an image, UnreadablePhotoError for one that can't be opened.
  */
 export async function shrinkPhoto(file: File): Promise<Blob> {
   if (!file.type.startsWith("image/")) throw new NotAnImageError();
@@ -76,11 +86,11 @@ export async function shrinkPhoto(file: File): Promise<Blob> {
   try {
     picture = await decode(file);
   } catch {
-    throw new NotAnImageError();
+    throw new UnreadablePhotoError();
   }
   try {
     if (picture.width === 0 || picture.height === 0)
-      throw new NotAnImageError();
+      throw new UnreadablePhotoError();
     const canvas = document.createElement("canvas");
     canvas.width = PHOTO_SIZE;
     canvas.height = PHOTO_SIZE;

@@ -149,9 +149,12 @@ describe("ProfileSettingsPage", () => {
     expect(put.body).toBe(shrunk);
     expect((put.body as Blob).size).toBeLessThanOrEqual(512 * 1024);
     // The new photo shows, and the buttons now change or remove it.
-    expect(
-      await screen.findByRole("button", { name: t.changePhoto }),
-    ).toBeInTheDocument();
+    const change = await screen.findByRole("button", { name: t.changePhoto });
+    // Said aloud, and focus stays on the button that started it.
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(t.photoUpdated),
+    );
+    await waitFor(() => expect(change).toHaveFocus());
     expect(container.querySelector("img")).toHaveAttribute(
       "src",
       "/api/v1/people/p1/photo?v=2",
@@ -175,7 +178,7 @@ describe("ProfileSettingsPage", () => {
     expect(calls.some((c) => c.method === "PUT")).toBe(false);
   });
 
-  it("profilePhotoUploadFailureSaysTryASmallerImage", async () => {
+  it("profilePhotoUploadFailureSaysCheckYourConnection", async () => {
     stubFetch({ displayName: "Sam", hasPhoto: false });
     vi.mocked(shrinkPhoto).mockResolvedValue(
       new Blob([new Uint8Array(10)], { type: "image/webp" }),
@@ -200,6 +203,67 @@ describe("ProfileSettingsPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(t.uploadFailed);
   });
 
+  it("profilePhotoSaysSoWhenTheBrowserCantOpenIt", async () => {
+    stubFetch({ displayName: "Sam", hasPhoto: false });
+    const { UnreadablePhotoError } =
+      await import("@/features/households/shrink-photo");
+    vi.mocked(shrinkPhoto).mockRejectedValue(new UnreadablePhotoError());
+    renderPage();
+
+    await screen.findByRole("button", { name: t.addPhoto });
+    await userEvent.upload(
+      screen.getByLabelText(t.choosePhoto),
+      new File(["heic"], "IMG_0001.heic", { type: "image/heic" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.cantOpenPhoto);
+  });
+
+  it("photoButtonsWaitForWhoYouAre", async () => {
+    stubFetch({ displayName: "Sam", hasPhoto: true, photoVersion: "1" });
+    const realFetch = globalThis.fetch;
+    let answer: () => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (input: string, init: RequestInit = {}) =>
+          new Promise<Response>((resolve) => {
+            answer = () => resolve(realFetch(input, init));
+          }),
+      ),
+    );
+    renderPage();
+
+    // Not "Add photo" first, then "Change photo" a moment later.
+    expect(
+      screen.queryByRole("button", { name: t.addPhoto }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: t.changePhoto }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    answer();
+
+    expect(
+      await screen.findByRole("button", { name: t.changePhoto }),
+    ).toBeInTheDocument();
+  });
+
+  it("editingTheNameClearsSaved", async () => {
+    stubFetch({ displayName: "Sam", hasPhoto: false });
+    renderPage();
+
+    const name = await screen.findByLabelText(t.nameLabel);
+    await waitFor(() => expect(name).toHaveValue("Sam"));
+    await userEvent.type(name, " R");
+    await userEvent.click(screen.getByRole("button", { name: t.save }));
+    expect(await screen.findByText(t.saved)).toBeInTheDocument();
+
+    await userEvent.type(name, "i");
+
+    expect(screen.queryByText(t.saved)).not.toBeInTheDocument();
+  });
+
   it("removePhotoFallsBackToInitials", async () => {
     const calls = stubFetch({
       displayName: "Sam Rivera",
@@ -215,9 +279,9 @@ describe("ProfileSettingsPage", () => {
     expect(await screen.findByText("SR")).toBeInTheDocument();
     expect(container.querySelector("img")).toBeNull();
     expect(calls.some((c) => c.method === "DELETE")).toBe(true);
-    expect(
-      screen.getByRole("button", { name: t.addPhoto }),
-    ).toBeInTheDocument();
+    // The Remove button is gone; focus moves to Add photo instead of the page.
+    const add = screen.getByRole("button", { name: t.addPhoto });
+    await waitFor(() => expect(add).toHaveFocus());
     expect(
       screen.queryByRole("button", { name: t.removePhoto }),
     ).not.toBeInTheDocument();

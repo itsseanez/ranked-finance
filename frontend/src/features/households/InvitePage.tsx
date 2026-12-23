@@ -73,8 +73,9 @@ export function InvitePage() {
   const [prefilled, setPrefilled] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  // Asked once: every bad token counts toward the server's attempt limit, so no retries. The token
-  // stays out of the query key, so it isn't kept anywhere else.
+  // Asked once: every bad token counts toward the server's attempt limit, so no automatic retries
+  // (a failure other than a bad link offers Try again). The token stays out of the query key, so it
+  // isn't kept anywhere else.
   const preview = useQuery({
     queryKey: ["invite-preview"],
     queryFn: () => previewInvite(token),
@@ -205,6 +206,16 @@ export function InvitePage() {
                 ? t.invalid
                 : messageFor(preview.error)}
             </p>
+            {step === "form" && !previewFailed && (
+              <button
+                type="button"
+                className={`${secondaryButton} mt-6 w-full`}
+                disabled={preview.isFetching}
+                onClick={() => void preview.refetch()}
+              >
+                {t.tryAgain}
+              </button>
+            )}
           </>
         )}
         {step === "form" && preview.isPending && (
