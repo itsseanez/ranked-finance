@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { Avatar } from "@/components/Avatar";
 import { Field, FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
 import { PageSubtitle } from "@/components/PageSubtitle";
@@ -20,9 +21,12 @@ import {
   useHousehold,
   useInvites,
   useRemovePerson,
+  useFreshInviteLink,
   useRevokeInvite,
+  useSwitchHousehold,
   useUpdateHousehold,
   type HouseholdDetails,
+  type PendingInvite,
   type Person,
   type Role,
 } from "@/features/households/api";
@@ -33,6 +37,7 @@ import { NewHouseholdDialog } from "@/features/households/NewHouseholdDialog";
 import { text } from "@/features/households/text";
 import { detailedMessageFor, fieldErrors, messageFor } from "@/lib/errors";
 import { useMe } from "@/lib/me";
+import { personPhotoUrl } from "@/lib/person-photo";
 
 const t = text.settings;
 
@@ -269,7 +274,8 @@ function PersonRow({ person, isAdmin }: { person: Person; isAdmin: boolean }) {
   const editable = isAdmin && !person.you;
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <Avatar name={name} photoUrl={personPhotoUrl(person)} />
         <span className="truncate text-[15px] font-medium">{name}</span>
         {person.you && (
           <span className={`${badge} border-accent text-accent`}>{t.you}</span>
@@ -326,70 +332,177 @@ function PersonRow({ person, isAdmin }: { person: Person; isAdmin: boolean }) {
   );
 }
 
-function PendingInvites() {
-  const invites = useInvites(true);
+/**
+ * Copies a link that's still on its way. Safari allows a clipboard write only during the click, so
+ * where the browser supports it the write starts at once and fills in when the link arrives.
+ */
+async function copyWhenReady(link: Promise<string>) {
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        "text/plain": link.then(
+          (url) => new Blob([url], { type: "text/plain" }),
+        ),
+      }),
+    ]);
+  } else {
+    await navigator.clipboard.writeText(await link);
+  }
+}
+
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+type CopyState =
+  { state: "idle" } | { state: "copied" } | { state: "failed"; url: string };
+
+/**
+ * A pending invite in the people list. Links are stored only as a hash, so "Copy link" makes a new
+ * one (the old link stops working) and copies it; if the browser won't copy, the link is shown.
+ */
+function InviteRow({ invite }: { invite: PendingInvite }) {
+  const fresh = useFreshInviteLink();
   const revoke = useRevokeInvite();
-  const [inviting, setInviting] = useState(false);
-  const formatDate = new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  const [copy, setCopy] = useState<CopyState>({ state: "idle" });
+  const hintId = useId();
+  const role = invite.role ?? "member";
+  const label = invite.name || t.invitedAs[role];
+
+  const copyLink = async () => {
+    if (!invite.id) return;
+    setCopy({ state: "idle" });
+    const link = fresh.mutateAsync(invite.id).then((r) => r.url ?? "");
+    try {
+      await copyWhenReady(link);
+      setCopy({ state: "copied" });
+    } catch {
+      // A failed request shows its own error; a link that arrived but didn't copy is shown here.
+      const url = await link.catch(() => null);
+      if (url) setCopy({ state: "failed", url });
+    }
+  };
+
   return (
-    <Section
-      title={t.invitesHeading}
-      action={
+    <li className="flex flex-wrap items-center gap-3 px-4 py-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <Avatar />
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-[15px] font-medium">{label}</span>
+            <span className={`${badge} border-warn text-warn`}>
+              {t.pending}
+            </span>
+          </div>
+          <p className="text-[13px] text-ink/70">
+            {t.inviteDetail(
+              text.roles[role],
+              invite.expiresAt
+                ? t.expires(dateFormat.format(new Date(invite.expiresAt)))
+                : "",
+            )}
+          </p>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
         <button
           type="button"
-          className={accentButton}
-          onClick={() => setInviting(true)}
+          className={smallButton}
+          aria-label={t.copyLinkLabel(label)}
+          aria-describedby={hintId}
+          disabled={fresh.isPending}
+          onClick={() => void copyLink()}
         >
-          <Plus className="size-4" aria-hidden />
-          {text.inviteDialog.open}
+          {t.copyLink}
         </button>
-      }
-    >
-      {invites.isError && (
-        <div className="p-4">
-          <FormError message={messageFor(invites.error)} />
+        <span id={hintId} hidden>
+          {t.copyLinkHint}
+        </span>
+        <button
+          type="button"
+          className={smallButton}
+          aria-label={t.revokeLabel(label)}
+          disabled={revoke.isPending}
+          onClick={() => invite.id && revoke.mutate(invite.id)}
+        >
+          {t.revoke}
+        </button>
+      </div>
+      <div aria-live="polite" className="basis-full empty:hidden">
+        {copy.state === "copied" && (
+          <p className="text-[13px] text-ink/70">{t.copiedOldStops}</p>
+        )}
+        {copy.state === "failed" && (
+          <Field label={t.newLinkLabel(label)} hint={t.copyFailedShowLink}>
+            {(props) => (
+              <input
+                {...props}
+                readOnly
+                value={copy.url}
+                onFocus={(e) => e.target.select()}
+                className={`${inputClass} font-mono text-[13px]`}
+              />
+            )}
+          </Field>
+        )}
+      </div>
+      {fresh.isError && (
+        <div className="basis-full">
+          <FormError message={messageFor(fresh.error)} />
         </div>
       )}
-      {invites.isSuccess && invites.data.length === 0 && (
-        <p className="px-4 py-3 text-[15px] text-ink/70">{t.noInvites}</p>
-      )}
-      {invites.isSuccess && invites.data.length > 0 && (
-        <ul className="divide-y divide-line">
-          {invites.data.map((invite) => {
-            const label = t.inviteFor(
-              invite.name,
-              text.roles[invite.role ?? "member"],
-            );
-            return (
-              <li key={invite.id} className="flex items-center gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px]">{label}</p>
-                  {invite.expiresAt && (
-                    <p className="text-[13px] text-ink/70">
-                      {t.expires(formatDate.format(new Date(invite.expiresAt)))}
-                    </p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className={smallButton}
-                  aria-label={t.revokeLabel(label)}
-                  disabled={revoke.isPending}
-                  onClick={() => invite.id && revoke.mutate(invite.id)}
-                >
-                  {t.revoke}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
       {revoke.isError && (
-        <div className="p-4">
+        <div className="basis-full">
           <FormError message={messageFor(revoke.error)} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Everyone in the household, then (admins only) the invites still waiting, in one list under
+ * "<household> · <N people>". Admins invite from the header.
+ */
+function PeopleSection({
+  household,
+  isAdmin,
+}: {
+  household: HouseholdDetails;
+  isAdmin: boolean;
+}) {
+  const invites = useInvites(isAdmin);
+  const [inviting, setInviting] = useState(false);
+  const people = household.people ?? [];
+  return (
+    <Section
+      title={t.peopleHeading(household.name ?? "", people.length)}
+      action={
+        isAdmin && (
+          <button
+            type="button"
+            className={accentButton}
+            onClick={() => setInviting(true)}
+          >
+            <Plus className="size-4" aria-hidden />
+            {text.inviteDialog.open}
+          </button>
+        )
+      }
+    >
+      <ul className="divide-y divide-line">
+        {people.map((person) => (
+          <PersonRow key={person.id} person={person} isAdmin={isAdmin} />
+        ))}
+        {isAdmin &&
+          invites.data?.map((invite) => (
+            <InviteRow key={invite.id} invite={invite} />
+          ))}
+      </ul>
+      {isAdmin && invites.isError && (
+        <div className="border-t border-line p-4">
+          <FormError message={messageFor(invites.error)} />
         </div>
       )}
       {inviting && <InviteDialog onClose={() => setInviting(false)} />}
@@ -397,17 +510,78 @@ function PendingInvites() {
   );
 }
 
+/** The households you're in, with your role in each; switch to another or start a new one. */
+function HouseholdsSection() {
+  const me = useMe();
+  const switchHousehold = useSwitchHousehold();
+  const [creating, setCreating] = useState(false);
+  const currentId = me.data?.household?.id;
+  return (
+    <Section
+      title={t.householdsHeading}
+      action={
+        // Anyone signed in can start another household, guests included.
+        <button
+          type="button"
+          className={accentButton}
+          onClick={() => setCreating(true)}
+        >
+          <Plus className="size-4" aria-hidden />
+          {text.switcher.newHousehold}
+        </button>
+      }
+    >
+      <ul className="divide-y divide-line">
+        {(me.data?.households ?? []).map((h) => {
+          const name = h.name ?? "";
+          return (
+            <li key={h.id} className="flex items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[15px] font-medium">{name}</p>
+                <p className="text-[13px] text-ink/70">
+                  {text.roles[h.role ?? "member"]}
+                </p>
+              </div>
+              {h.id === currentId ? (
+                <span className={`${badge} border-accent text-accent`}>
+                  {t.current}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className={smallButton}
+                  aria-label={t.switchLabel(name)}
+                  disabled={switchHousehold.isPending}
+                  onClick={() => h.id && switchHousehold.mutate(h.id)}
+                >
+                  {t.switch}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {switchHousehold.isError && (
+        <div className="border-t border-line p-4">
+          <FormError message={text.switcher.switchFailed} />
+        </div>
+      )}
+      {creating && <NewHouseholdDialog onClose={() => setCreating(false)} />}
+    </Section>
+  );
+}
+
 /**
  * Settings, Household: the current household. Admins edit its name and time zone, change roles,
- * remove people, and manage invites; members and guests see the details and people read-only.
- * Anyone can leave, except the only member, who deletes the household instead.
+ * remove people, and manage invites in the people list; members and guests see it all read-only.
+ * Below: the households you're in, then the danger zone, where anyone can leave, except the only
+ * member, who deletes the household instead.
  */
 export function HouseholdSettingsPage() {
   const me = useMe();
   const household = useHousehold();
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [creating, setCreating] = useState(false);
   const isAdmin = me.data?.role === "admin";
   const people = household.data?.people ?? [];
   const alone = people.length === 1;
@@ -436,35 +610,28 @@ export function HouseholdSettingsPage() {
                 <DetailsList household={household.data} />
               )}
             </Section>
-            <Section title={t.peopleHeading}>
-              <ul className="divide-y divide-line">
-                {people.map((person) => (
-                  <PersonRow
-                    key={person.id}
-                    person={person}
-                    isAdmin={isAdmin}
-                  />
-                ))}
-              </ul>
-            </Section>
-            {isAdmin && <PendingInvites />}
+            <PeopleSection household={household.data} isAdmin={isAdmin} />
+          </>
+        )}
+        <HouseholdsSection />
+        {household.isSuccess && (
+          <Section title={t.dangerHeading}>
             {alone && isAdmin ? (
-              <Section title={text.deleteHousehold.heading}>
-                <div className="flex flex-col items-start gap-3 p-4">
-                  <p className="text-[15px] text-ink/70">
-                    {text.deleteHousehold.explain}
-                  </p>
-                  <button
-                    type="button"
-                    className={dangerButton}
-                    onClick={() => setDeleting(true)}
-                  >
-                    {text.deleteHousehold.button}
-                  </button>
-                </div>
-              </Section>
+              <div className="flex flex-col items-start gap-3 p-4">
+                <p className="text-[15px] text-ink/70">
+                  {text.deleteHousehold.explain}
+                </p>
+                <button
+                  type="button"
+                  className={dangerButton}
+                  onClick={() => setDeleting(true)}
+                >
+                  {text.deleteHousehold.button}
+                </button>
+              </div>
             ) : (
-              <div>
+              <div className="flex flex-col items-start gap-3 p-4">
+                <p className="text-[15px] text-ink/70">{text.leave.body}</p>
                 <button
                   type="button"
                   className={secondaryButton}
@@ -474,20 +641,9 @@ export function HouseholdSettingsPage() {
                 </button>
               </div>
             )}
-          </>
+          </Section>
         )}
-        {/* Anyone signed in can start another household, guests included. */}
-        <div>
-          <button
-            type="button"
-            className={secondaryButton}
-            onClick={() => setCreating(true)}
-          >
-            {text.switcher.newHousehold}
-          </button>
-        </div>
       </div>
-      {creating && <NewHouseholdDialog onClose={() => setCreating(false)} />}
       {leaving && (
         <LeaveDialog householdName={name} onClose={() => setLeaving(false)} />
       )}

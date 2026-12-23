@@ -91,7 +91,11 @@ export const text = {
     save: "Save",
     saving: "Saving…",
     saved: "Saved.",
-    peopleHeading: "People",
+    /** The People section's heading: "Rivera household · 2 people". */
+    peopleHeading: (household: string, count: number) =>
+      `${household} · ${new Intl.NumberFormat().format(count)} ${
+        new Intl.PluralRules().select(count) === "one" ? "person" : "people"
+      }`,
     you: "You",
     roleFor: (name: string) => `Role for ${name}`,
     remove: "Remove",
@@ -104,13 +108,29 @@ export const text = {
     guestBody: (name: string) =>
       `${name} will see this household's money read-only. If they have private accounts here, they move to a new household of their own.`,
     guestConfirm: "Make guest",
-    invitesHeading: "Pending invites",
-    noInvites: "No pending invites.",
-    inviteFor: (name: string | undefined, role: string) =>
-      name ? `${name} · ${role}` : role,
+    pending: "Pending",
+    /** A pending invite with no name, by the role it offers. */
+    invitedAs: {
+      admin: "Invited admin",
+      member: "Invited member",
+      guest: "Invited guest",
+    } satisfies Record<Role, string>,
+    inviteDetail: (role: string, expires: string) => `${role} · ${expires}`,
     expires: (date: string) => `Expires ${date}`,
+    copyLink: "Copy link",
+    copyLinkLabel: (name: string) => `Copy link for ${name}`,
+    copyLinkHint: "Makes a new link. The old link stops working.",
+    copiedOldStops: "Copied. The old link stops working.",
+    copyFailedShowLink:
+      "Couldn't copy. Copy this new link yourself; the old link stops working.",
+    newLinkLabel: (name: string) => `New invite link for ${name}`,
     revoke: "Revoke",
     revokeLabel: (name: string) => `Revoke invite: ${name}`,
+    householdsHeading: "Your households",
+    current: "Current",
+    switch: "Switch",
+    switchLabel: (name: string) => `Switch to ${name}`,
+    dangerHeading: "Danger zone",
     cancel: "Cancel",
   },
   inviteDialog: {

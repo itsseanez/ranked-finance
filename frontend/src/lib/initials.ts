@@ -1,9 +1,10 @@
 /**
- * Up to two characters that stand for a household in the switcher badge: the first letter of each of
- * the first two words ("Owner's household" → "OH"), or the first two letters of a single word.
+ * Up to two characters that stand for a name in a round badge (the household switcher, a person's
+ * avatar): the first letter of each of the first two words ("Owner's household" → "OH", "Alex
+ * Rivera" → "AR"), or the first two letters of a single word.
  * Splits by user-perceived character (grapheme), so an emoji or accented letter is never cut in half.
  */
-export function householdInitials(name: string): string {
+export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return "?";
   const graphemes = (word: string) =>

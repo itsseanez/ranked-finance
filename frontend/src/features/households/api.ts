@@ -10,6 +10,7 @@ export type HouseholdDetails =
 export type Person = components["schemas"]["PersonResponse"];
 export type PendingInvite = components["schemas"]["PendingInviteResponse"];
 export type CreatedInvite = components["schemas"]["CreatedInviteResponse"];
+export type InviteLink = components["schemas"]["InviteLinkResponse"];
 export type CreateHouseholdRequest =
   components["schemas"]["CreateHouseholdRequest"];
 export type UpdateHouseholdRequest =
@@ -156,6 +157,23 @@ export function useRevokeInvite() {
       apiFetch<void>(`/api/v1/household/invites/${encodeURIComponent(id)}`, {
         method: "DELETE",
       }),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: invitesQueryKey }),
+  });
+}
+
+/**
+ * A new link for a pending invite: the old link stops working and the 3 days start again, so the
+ * list (which shows the expiry) reloads.
+ */
+export function useFreshInviteLink() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<InviteLink>(
+        `/api/v1/household/invites/${encodeURIComponent(id)}/link`,
+        { method: "POST" },
+      ),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: invitesQueryKey }),
   });
