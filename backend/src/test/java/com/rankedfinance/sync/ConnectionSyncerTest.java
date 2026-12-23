@@ -388,6 +388,37 @@ class ConnectionSyncerTest {
                 });
     }
 
+    // A linker demoted to guest is treated like one who left: a guest adds nothing to a
+    // household, so their bank brings no new accounts into it.
+    @Test
+    void aDemotedGuestsBankAddsNoNewAccounts() {
+        fake.accounts = List.of(checking("110.00"));
+        syncer.sync(household, connection);
+        UUID moved =
+                accounts.findByProviderAccount(household, connection, "acc-1").orElseThrow().id();
+        UUID bob = TestOwner.createPerson(jdbc, "bob@example.com", "Bob");
+        UUID other = TestOwner.householdOf(jdbc, bob);
+        com.rankedfinance.user.MembershipRepository memberships =
+                new com.rankedfinance.user.MembershipRepository(jdbc);
+        memberships.add(other, owner, com.rankedfinance.user.Role.ADMIN);
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(s -> accounts.move(moved, other));
+        memberships.add(household, bob, com.rankedfinance.user.Role.ADMIN);
+        memberships.setRole(household, owner, com.rankedfinance.user.Role.GUEST);
+
+        fake.accounts = List.of(checking("120.00"), savings("510.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null), tx("t-2", "acc-2", false, null));
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(accounts.findOnConnectionForJob(household, connection)).isEmpty();
+        assertThat(
+                        jdbc.sql("select count(*) from transactions where household_id = :h")
+                                .param("h", household)
+                                .query(Integer.class)
+                                .single())
+                .isZero();
+    }
+
     @Test
     void aMovedAccountDeletedInItsNewHouseholdStaysDeleted() {
         fake.accounts = List.of(checking("110.00"));

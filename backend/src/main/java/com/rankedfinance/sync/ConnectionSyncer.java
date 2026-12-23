@@ -10,6 +10,7 @@ import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.common.Visibility;
 import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.MembershipRepository;
+import com.rankedfinance.user.Role;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -63,7 +64,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * account there stays theirs when they leave (households.PeopleService), so the accounts the bank
  * lists from then on are theirs, and putting them in a household they left would show them to
  * people they no longer share with. The sync then brings in no new accounts; the ones it already
- * knows, in any household, keep syncing.
+ * knows, in any household, keep syncing. A linker demoted to guest counts as having left: a guest
+ * adds nothing to a household.
  */
 @Service
 public class ConnectionSyncer {
@@ -254,12 +256,15 @@ public class ConnectionSyncer {
 
         Map<String, UUID> ids = new HashMap<>();
         onConnection.forEach(a -> ids.put(a.providerAccountId(), a.id()));
-        // The linker left the household (see the class comment): no new accounts here. With no
-        // id below, their transactions are skipped too.
-        boolean linkerIsMember = memberships.role(householdId, owner).isPresent();
+        // The linker left the household or is now a guest there (see the class comment): no new
+        // accounts here, since a guest adds nothing. With no id below, their transactions are
+        // skipped too.
+        boolean linkerIsMember =
+                memberships.role(householdId, owner).filter(r -> r != Role.GUEST).isPresent();
         if (!linkerIsMember && !plan.inserts().isEmpty()) {
             // A fixed message: ids stay out of logs.
-            log.info("Skipped new accounts on a bank whose linker left its household");
+            log.info(
+                    "Skipped new accounts on a bank whose linker left its household or is a guest");
         }
         for (AccountPlan.Insert insert :
                 linkerIsMember ? plan.inserts() : List.<AccountPlan.Insert>of()) {
