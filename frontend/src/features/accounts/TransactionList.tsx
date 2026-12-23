@@ -77,7 +77,7 @@ export function TransactionList({
   highlightId?: string;
   /** Called once the highlighted row has been shown for its moment. */
   onHighlightEnd?: () => void;
-  /** Drops `around`: the list reloads from the newest transaction. */
+  /** Drops `around`: the list reloads from the newest transaction (the caller moves focus). */
   onShowLatest?: () => void;
 }) {
   const query = useAccountTransactions(accountId, q, around);
@@ -166,10 +166,7 @@ export function TransactionList({
         <button
           type="button"
           className={`${secondaryButton} mb-3`}
-          onClick={() => {
-            onShowLatest();
-            window.scrollTo({ top: 0 });
-          }}
+          onClick={onShowLatest}
         >
           {text.transactions.showLatest}
         </button>

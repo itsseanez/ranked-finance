@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Account } from "@/features/accounts/api";
 import { AccountDetailPage } from "@/features/accounts/AccountDetailPage";
 
@@ -82,7 +82,13 @@ function renderAt(
   return router;
 }
 
+// The virtualizer scrolls the window to an opened row; jsdom has no layout to scroll.
+beforeEach(() => {
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -399,11 +405,25 @@ describe("AccountDetailPage", () => {
       await screen.findByText("Hardware Store");
 
       await userEvent.type(box, "cafe");
+      await waitFor(() => expect(urls.at(-1)).toContain("q=cafe"));
       await userEvent.clear(box);
-      await waitFor(() => expect(urls.length).toBeGreaterThan(1));
-      await new Promise((resolve) => setTimeout(resolve, 400));
 
-      expect(urls.at(-1)).not.toContain("around=");
+      await waitFor(() => {
+        expect(urls.at(-1)).not.toContain("q=cafe");
+        expect(urls.at(-1)).not.toContain("around=");
+      });
+    });
+
+    it("showLatestMovesFocusToTheSearchBox", async () => {
+      renderAt(["/accounts/a1?tx=t2"], {}, undefined, () =>
+        Response.json(page),
+      );
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Show latest transactions" }),
+      );
+
+      expect(screen.getByRole("searchbox")).toHaveFocus();
     });
   });
 });

@@ -1,6 +1,6 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
 import { ChevronLeft, Lock, Search } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
   useLocation,
@@ -264,6 +264,14 @@ export function AccountDetailPage() {
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim());
   const { opened, highlightId, clear, endHighlight } = useOpenedPurchase();
+  const searchRef = useRef<HTMLInputElement>(null);
+  // A search that has taken effect (or been cleared) leaves the opened purchase behind, so
+  // clearing it later shows the newest transactions, not the old page.
+  const [appliedQ, setAppliedQ] = useState(q);
+  if (q !== appliedQ) {
+    setAppliedQ(q);
+    clear();
+  }
   const t = text.detail;
   const navigate = useNavigate();
   const canEdit = useCanEdit();
@@ -378,12 +386,12 @@ export function AccountDetailPage() {
               aria-hidden
             />
             <input
+              ref={searchRef}
               type="search"
               className={`${inputClass} pl-9`}
               placeholder={t.search}
               value={search}
               onChange={(event) => {
-                clear();
                 setSearch(event.target.value);
               }}
             />
@@ -395,7 +403,11 @@ export function AccountDetailPage() {
             around={q ? undefined : opened}
             highlightId={highlightId}
             onHighlightEnd={endHighlight}
-            onShowLatest={clear}
+            onShowLatest={() => {
+              clear();
+              // The button unmounts, so focus goes to the search box, which also scrolls up to it.
+              searchRef.current?.focus();
+            }}
             currency={data.currency ?? "USD"}
           />
         </div>
