@@ -93,11 +93,13 @@ class RankDailyTest {
     @Autowired PlatformTransactionManager transactionManager;
 
     UUID owner;
+    UUID household;
 
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
         owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
     }
 
     @AfterEach
@@ -116,7 +118,7 @@ class RankDailyTest {
 
     private void evaluateOn(int n) {
         goTo(n);
-        daily.evaluate(owner);
+        daily.evaluate(household);
     }
 
     private UUID savings(boolean emergencyFund) {
@@ -198,8 +200,8 @@ class RankDailyTest {
         Map<LocalDate, String> out = new LinkedHashMap<>();
         jdbc.sql(
                         "select date, skipped, statuses::text as statuses from rank_days"
-                                + " where user_id = :u order by date")
-                .param("u", owner)
+                                + " where household_id = :h order by date")
+                .param("h", household)
                 .query(
                         (rs, i) -> {
                             out.put(
@@ -226,25 +228,27 @@ class RankDailyTest {
     }
 
     private Optional<Rank> held() {
-        return ranks.state(owner).orElseThrow().rank();
+        return ranks.state(household).orElseThrow().rank();
     }
 
     /** The warning the Ranks page would show now, from the stored days. */
     private Optional<AtRisk> atRisk() {
         RankRules rules = definitions.rules();
         return RankBuffer.atRisk(
-                ranks.state(owner).flatMap(State::rank),
-                ranks.lastDays(owner, rules.longestGrace()),
+                ranks.state(household).flatMap(State::rank),
+                ranks.lastDays(household, rules.longestGrace()),
                 rules);
     }
 
     private List<HistoryEntry> history() {
-        return ranks.history(owner, 50);
+        return ranks.history(household, 50);
     }
 
     private void deleteRankRows() {
         for (String table : List.of("rank_history", "rank_state", "rank_days")) {
-            jdbc.sql("delete from " + table + " where user_id = :u").param("u", owner).update();
+            jdbc.sql("delete from " + table + " where household_id = :h")
+                    .param("h", household)
+                    .update();
         }
     }
 
@@ -264,7 +268,7 @@ class RankDailyTest {
 
         evaluateOn(0);
 
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.IRON), day(0)));
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.IRON), day(0)));
         assertThat(history())
                 .containsExactly(
                         new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
@@ -275,7 +279,7 @@ class RankDailyTest {
     void aFirstRunWithNoAccountsWritesNoStateOrHistory() {
         evaluateOn(0);
 
-        assertThat(ranks.state(owner)).isEmpty();
+        assertThat(ranks.state(household)).isEmpty();
         assertThat(history()).isEmpty();
         assertThat(days()).containsExactly(Map.entry(day(0), "none"));
     }
@@ -288,7 +292,7 @@ class RankDailyTest {
         balance(savings(true), 2, "1500.00");
         evaluateOn(2);
 
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(2)));
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.SILVER), day(2)));
         assertThat(history())
                 .containsExactly(
                         new HistoryEntry(day(2), Optional.of(Rank.SILVER), Change.STARTED, false));
@@ -297,7 +301,7 @@ class RankDailyTest {
     @Test
     void sameDayHistoryIsNewestWrittenFirst() {
         for (Rank rank : Rank.values()) {
-            ranks.addHistory(owner, day(0), Optional.of(rank), Change.EARNED, false);
+            ranks.addHistory(household, day(0), Optional.of(rank), Change.EARNED, false);
         }
 
         assertThat(history())
@@ -329,7 +333,7 @@ class RankDailyTest {
         evaluateOn(0);
 
         // Silver, not Gold: there is no spending history yet. Still one row, moved in place.
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(0)));
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.SILVER), day(0)));
         assertThat(history())
                 .containsExactly(
                         new HistoryEntry(day(0), Optional.of(Rank.SILVER), Change.STARTED, false));
@@ -350,7 +354,7 @@ class RankDailyTest {
         balance(fund, 0, "900.00"); // and moved out again: not a countdown, just setup
         evaluateOn(0);
 
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.IRON), day(0)));
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.IRON), day(0)));
         assertThat(history())
                 .containsExactly(
                         new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
@@ -373,7 +377,7 @@ class RankDailyTest {
         evaluateOn(0);
 
         // Not a drop: the day's setup just isn't finished.
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(0)));
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.BRONZE), day(0)));
         assertThat(history())
                 .containsExactly(
                         new HistoryEntry(day(0), Optional.of(Rank.BRONZE), Change.STARTED, false));
@@ -387,7 +391,7 @@ class RankDailyTest {
         balance(savings(true), 1, "25000.00");
         evaluateOn(1);
 
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(1)));
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.SILVER), day(1)));
         assertThat(history())
                 .containsExactly(
                         new HistoryEntry(day(1), Optional.of(Rank.SILVER), Change.EARNED, false),
@@ -403,7 +407,7 @@ class RankDailyTest {
         balance(card(), 1, "800.00");
         evaluateOn(1);
 
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(0)));
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.SILVER), day(0)));
         assertThat(atRisk()).contains(new AtRisk(Rank.SILVER, Rank.SILVER, 13));
         assertThat(history())
                 .containsExactly(
@@ -423,7 +427,7 @@ class RankDailyTest {
                 day(0)); // added by mistake and closed again
         evaluateOn(0);
 
-        assertThat(ranks.state(owner)).isEmpty();
+        assertThat(ranks.state(household)).isEmpty();
         assertThat(history()).isEmpty();
 
         // The next account starts the rank afresh, at once.
@@ -473,7 +477,7 @@ class RankDailyTest {
         }
         expected.put(day(7), "silver");
         assertThat(days()).isEqualTo(expected);
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(1)));
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.SILVER), day(1)));
         assertThat(history()).hasSize(1);
     }
 
@@ -502,10 +506,10 @@ class RankDailyTest {
         aBronzeHolder();
         evaluateOn(3);
 
-        assertThat(ranks.lastDays(owner, 10))
+        assertThat(ranks.lastDays(household, 10))
                 .extracting(TestDays::metPrefix)
                 .containsExactly(Optional.of(Rank.BRONZE), Optional.of(Rank.BRONZE));
-        assertThat(ranks.latestDay(owner)).contains(day(3));
+        assertThat(ranks.latestDay(household)).contains(day(3));
         assertThat(days())
                 .containsExactly(
                         Map.entry(day(0), "bronze"),
@@ -514,7 +518,7 @@ class RankDailyTest {
                         Map.entry(day(3), "bronze"));
 
         // A skipped day written again stays skipped; an evaluated one is never overwritten.
-        ranks.upsertSkipped(owner, List.of(day(2), day(3)));
+        ranks.upsertSkipped(household, List.of(day(2), day(3)));
         assertThat(days()).containsEntry(day(2), "skipped").containsEntry(day(3), "bronze");
     }
 
@@ -523,9 +527,9 @@ class RankDailyTest {
         balance(savings(false), 0, "500.00");
         evaluateOn(0);
 
-        assertThatThrownBy(() -> daily.replay(owner, day(0), day(1)))
+        assertThatThrownBy(() -> daily.replay(household, day(0), day(1)))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Replay needs a user who has never had a rank.");
+                .hasMessage("Replay needs a household that has never had a rank.");
 
         assertThat(days()).containsExactly(Map.entry(day(0), "iron"));
         assertThat(history()).hasSize(1);
@@ -539,7 +543,7 @@ class RankDailyTest {
         evaluateOn(1);
         balances(savings(false), 0, 1, "500.00");
 
-        daily.replay(owner, day(0), day(1));
+        daily.replay(household, day(0), day(1));
 
         assertThat(days()).containsExactly(Map.entry(day(0), "iron"), Map.entry(day(1), "iron"));
         assertThat(history())
@@ -552,7 +556,7 @@ class RankDailyTest {
         evaluateOn(0);
         balances(savings(false), 1, 2, "500.00");
 
-        assertThatThrownBy(() -> daily.replay(owner, day(1), day(2)))
+        assertThatThrownBy(() -> daily.replay(household, day(1), day(2)))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(days()).containsExactly(Map.entry(day(0), "none"));
@@ -565,7 +569,7 @@ class RankDailyTest {
         balances(fund, 0, 1, "500.00");
         balances(fund, 2, 3, "1500.00");
 
-        daily.replay(owner, day(0), day(3));
+        daily.replay(household, day(0), day(3));
 
         assertThat(days())
                 .containsExactly(
@@ -597,12 +601,12 @@ class RankDailyTest {
         assertThat(history()).hasSize(1);
 
         evaluateOn(14);
-        State afterOne = ranks.state(owner).orElseThrow();
+        State afterOne = ranks.state(household).orElseThrow();
         List<HistoryEntry> historyAfterOne = history();
         evaluateOn(14);
 
         assertThat(afterOne.rank()).contains(Rank.IRON);
-        assertThat(ranks.state(owner)).contains(afterOne);
+        assertThat(ranks.state(household)).contains(afterOne);
         assertThat(history()).isEqualTo(historyAfterOne).hasSize(2);
         assertThat(days()).hasSize(15);
     }
@@ -627,11 +631,12 @@ class RankDailyTest {
         // 11:30 PM on Dec 6 in Los Angeles; the server's UTC date is already Dec 7.
         clock.set(Instant.parse("2026-12-07T07:30:00Z"));
 
-        daily.evaluate(owner);
+        daily.evaluate(household);
 
         assertThat(days()).containsExactly(Map.entry(LocalDate.of(2026, 12, 6), "iron"));
-        assertThat(ranks.state(owner).orElseThrow().since()).isEqualTo(LocalDate.of(2026, 12, 6));
-        assertThat(ranks.latestDay(owner)).contains(LocalDate.of(2026, 12, 6));
+        assertThat(ranks.state(household).orElseThrow().since())
+                .isEqualTo(LocalDate.of(2026, 12, 6));
+        assertThat(ranks.latestDay(household)).contains(LocalDate.of(2026, 12, 6));
     }
 
     // The emergency fund under Bronze's line is not lost that day: the grace starts.
@@ -645,7 +650,7 @@ class RankDailyTest {
         balance(savings, 1, "400.00");
         evaluateOn(1);
 
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.SILVER), day(0)));
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.SILVER), day(0)));
         assertThat(history()).hasSize(1);
         assertThat(days()).containsEntry(day(1), "iron");
     }
@@ -663,14 +668,14 @@ class RankDailyTest {
             assertThat(held()).as("day %d", d).contains(Rank.SILVER);
         }
         // Stored as unverified, not failed.
-        assertThat(ranks.lastDays(owner, 1).getFirst().outcomes())
+        assertThat(ranks.lastDays(household, 1).getFirst().outcomes())
                 .containsEntry(Rank.BRONZE, Outcome.MET)
                 .containsEntry(Rank.SILVER, Outcome.UNVERIFIED);
 
         balance(loan, 14, "9000.00");
         evaluateOn(14);
 
-        assertThat(ranks.state(owner)).contains(new State(Optional.of(Rank.BRONZE), day(14)));
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.BRONZE), day(14)));
         assertThat(history().getFirst())
                 .isEqualTo(
                         new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.DROPPED, false));
@@ -690,7 +695,7 @@ class RankDailyTest {
         evaluateOn(2);
 
         assertThat(held()).contains(Rank.SILVER);
-        assertThat(ranks.lastDays(owner, 1).getFirst().outcomes())
+        assertThat(ranks.lastDays(household, 1).getFirst().outcomes())
                 .containsEntry(Rank.SILVER, Outcome.FAILED);
         assertThat(atRisk()).contains(new AtRisk(Rank.SILVER, Rank.SILVER, 12));
     }
@@ -728,7 +733,7 @@ class RankDailyTest {
             evaluateOn(d);
         }
         Map<LocalDate, String> dailyDays = days();
-        Optional<State> dailyState = ranks.state(owner);
+        Optional<State> dailyState = ranks.state(household);
         List<HistoryEntry> dailyHistory = history();
         assertThat(dailyHistory)
                 .containsExactly(
@@ -737,10 +742,10 @@ class RankDailyTest {
                         new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
 
         deleteRankRows();
-        daily.replay(owner, day(0), day(40));
+        daily.replay(household, day(0), day(40));
 
         assertThat(days()).isEqualTo(dailyDays);
-        assertThat(ranks.state(owner)).isEqualTo(dailyState);
+        assertThat(ranks.state(household)).isEqualTo(dailyState);
         assertThat(history()).isEqualTo(dailyHistory);
     }
 
@@ -749,37 +754,39 @@ class RankDailyTest {
         balance(savings(false), 0, "500.00");
         // 12:30 AM on Sep 2 in New York; still Sep 1 in Los Angeles.
         clock.set(Instant.parse("2026-09-02T04:30:00Z"));
-        daily.evaluate(owner);
+        daily.evaluate(household);
         assertThat(days()).containsOnlyKeys(day(1));
 
         users.updateTimeZone(owner, "America/Los_Angeles");
-        daily.evaluate(owner);
+        daily.evaluate(household);
 
         assertThat(days()).containsOnlyKeys(day(1));
         assertThat(history()).hasSize(1);
     }
 
-    // v1 allows one user row (users_single_owner), so "another user" is an id with no rows.
+    // The rank rows are the household's: another household's are never read or touched.
     @Test
-    void anotherUsersDaysAreUntouched() {
+    void anotherHouseholdsDaysAreUntouched() {
         balance(savings(false), 0, "500.00");
         evaluateOn(0);
-        UUID other = UUID.randomUUID();
+        UUID other =
+                TestOwner.householdOf(
+                        jdbc, TestOwner.createPerson(jdbc, "other@example.com", "Other"));
 
         assertThat(ranks.lastDays(other, 14)).isEmpty();
         assertThat(ranks.latestDay(other)).isEmpty();
         assertThat(ranks.state(other)).isEmpty();
         assertThat(ranks.history(other, 50)).isEmpty();
         assertThat(ranks.heldBefore(other, Rank.IRON)).isFalse();
-        assertThat(ranks.lastDays(owner, 14))
+        assertThat(ranks.lastDays(household, 14))
                 .extracting(TestDays::metPrefix)
                 .containsExactly(Optional.of(Rank.IRON));
-        assertThat(ranks.heldBefore(owner, Rank.IRON)).isTrue();
-        assertThat(ranks.heldBefore(owner, Rank.BRONZE)).isFalse();
+        assertThat(ranks.heldBefore(household, Rank.IRON)).isTrue();
+        assertThat(ranks.heldBefore(household, Rank.BRONZE)).isFalse();
     }
 
     @Test
-    void theJobEvaluatesTheOwner() {
+    void theJobEvaluatesTheHousehold() {
         balance(savings(false), 0, "500.00");
         goTo(0);
 
@@ -791,7 +798,6 @@ class RankDailyTest {
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void rankDailyRunsOncePerHousehold(CapturedOutput output) {
-        UUID household = TestOwner.householdOf(jdbc, owner);
         TestOwner.addMember(jdbc, household, "member@example.com", "Member");
         balance(savings(false), 0, "500.00");
         goTo(0);
@@ -808,12 +814,12 @@ class RankDailyTest {
                                 .single())
                 .isEqualTo(1);
         assertThat(held()).contains(Rank.IRON);
-        // A second run for the member would collide with the household's row for the day.
+        // One row and one rank for the household, not one per person in it.
         assertThat(output).doesNotContain("Could not evaluate the daily rank");
     }
 
     @Test
-    void aFailingUserNeverStopsTheJob() {
+    void aFailingHouseholdNeverStopsTheJob() {
         balance(savings(false), 0, "500.00");
         users.updateTimeZone(owner, "Not/AZone");
 

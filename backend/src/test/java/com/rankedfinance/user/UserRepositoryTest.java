@@ -3,6 +3,7 @@ package com.rankedfinance.user;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -118,6 +119,21 @@ class UserRepositoryTest {
 
         users.setOwnsNoHome(owner, false);
         assertThat(users.ownsNoHome(owner)).isFalse();
+    }
+
+    // The household's answer: any current member saying they own no home. Someone outside it
+    // doesn't answer for it.
+    @Test
+    void aHouseholdOwnsNoHomeWhenAnyMemberSaysSo() {
+        UUID admin = TestOwner.create(jdbcClient);
+        UUID household = TestOwner.householdOf(jdbcClient, admin);
+        UUID member = TestOwner.addMember(jdbcClient, household, "member@example.com", "Member");
+        UUID stranger = TestOwner.createPerson(jdbcClient, "stranger@example.com", "Stranger");
+        users.setOwnsNoHome(stranger, true);
+        assertThat(users.householdOwnsNoHome(household)).isFalse();
+
+        users.setOwnsNoHome(member, true);
+        assertThat(users.householdOwnsNoHome(household)).isTrue();
     }
 
     // design.md: one 7% estimate replaced the three views (Dec 22, 2026), so nothing is stored.

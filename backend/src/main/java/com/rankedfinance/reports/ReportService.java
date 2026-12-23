@@ -207,8 +207,8 @@ public class ReportService {
 
         ReportRankLine.RankLineView rank =
                 ReportRankLine.of(
-                        ranks.state(userId).flatMap(RankRepository.State::rank),
-                        ranks.historyBetween(userId, range.from(), range.to()));
+                        ranks.state(householdOf(userId)).flatMap(RankRepository.State::rank),
+                        ranks.historyBetween(householdOf(userId), range.from(), range.to()));
 
         return new ReportResponse(
                 range.key(),

@@ -109,7 +109,7 @@ class DemoSeederFullSizeTest {
     private static final String RANK_LAST_DAYS =
             """
             select statuses::text as statuses from rank_days
-            where user_id = :userId and not skipped
+            where household_id = :householdId and not skipped
             order by date desc
             limit :limit
             """;
@@ -119,7 +119,9 @@ class DemoSeederFullSizeTest {
             """
             select s.date, s.account_id, s.balance
             from balance_snapshots s
-            where s.user_id = :userId and s.date >= :from and s.date <= :to
+            join accounts a on a.id = s.account_id
+            where s.household_id = :householdId and s.date >= :from and s.date <= :to
+              and a.visibility = 'shared'
             """;
 
     @Autowired DemoSeeder seeder;
@@ -339,8 +341,8 @@ class DemoSeederFullSizeTest {
 
         // The seed already replayed the ranks; this is what it stored, read before the timings
         // below write the rows again.
-        List<String> rankHistory = rankHistory(owner);
-        RanksResponse ranksPage = rankService.ranks(owner);
+        List<String> rankHistory = rankHistory(household);
+        RanksResponse ranksPage = rankService.ranks(household);
         RankView gold = ranksPage.ladder().get(3);
         LocalDate firstDay = today.minusYears(DemoSeeder.YEARS);
 
@@ -349,12 +351,17 @@ class DemoSeederFullSizeTest {
                 time(
                         "RankService.ranks (GET /api/v1/ranks)",
                         100,
-                        () -> rankService.ranks(owner),
-                        explain(RANK_BALANCES, Map.of("userId", owner, "from", today, "to", today)),
-                        explain(RANK_LAST_DAYS, Map.of("userId", owner, "limit", 30))));
+                        () -> rankService.ranks(household),
+                        explain(
+                                RANK_BALANCES,
+                                Map.of("householdId", household, "from", today, "to", today)),
+                        explain(RANK_LAST_DAYS, Map.of("householdId", household, "limit", 30))));
         // The Plan page reads the same facts, then the goals, routes, and projections on top.
         timings.add(
-                time("PlanService.plan (GET /api/v1/plan)", 150, () -> planService.plan(owner)));
+                time(
+                        "PlanService.plan (GET /api/v1/plan)",
+                        150,
+                        () -> planService.plan(household)));
         Map<String, Boolean> reportPaths = new java.util.LinkedHashMap<>();
         addReportTimings(timings, reportPaths, owner, today, firstDay, checking);
         // Taking today's stored day away makes today a new day for the job, every run.
@@ -365,29 +372,29 @@ class DemoSeederFullSizeTest {
                         () ->
                                 jdbc.sql(
                                                 "delete from rank_days"
-                                                        + " where user_id = :userId and date = :date")
-                                        .param("userId", owner)
+                                                        + " where household_id = :h and date = :date")
+                                        .param("h", household)
                                         .param("date", today)
                                         .update(),
-                        () -> rankDaily.evaluate(owner)));
+                        () -> rankDaily.evaluate(household)));
         // Ten years in one go, from no rank rows at all: too long to repeat, so it runs once.
         for (String table : List.of("rank_history", "rank_state", "rank_days")) {
-            jdbc.sql("delete from " + table + " where user_id = :userId")
-                    .param("userId", owner)
+            jdbc.sql("delete from " + table + " where household_id = :h")
+                    .param("h", household)
                     .update();
         }
         long replayStarted = System.nanoTime();
-        rankDaily.replay(owner, firstDay, today);
+        rankDaily.replay(household, firstDay, today);
         double replayMillis = (System.nanoTime() - replayStarted) / 1_000_000.0;
         List<String> replayPlans =
                 new ArrayList<>(
                         explain(
                                 RANK_BALANCES,
-                                Map.of("userId", owner, "from", firstDay, "to", today)));
+                                Map.of("householdId", household, "from", firstDay, "to", today)));
         timings.add(
                 new Timing(
                         "RankDaily.replay, 10 years (one run)", replayMillis, 30_000, replayPlans));
-        List<String> replayedAgain = rankHistory(owner);
+        List<String> replayedAgain = rankHistory(household);
 
         StringBuilder report = new StringBuilder();
         for (Timing t : timings) {
@@ -732,14 +739,14 @@ class DemoSeederFullSizeTest {
     }
 
     /** Each rank change as "date kind rank", oldest first. */
-    private List<String> rankHistory(UUID owner) {
+    private List<String> rankHistory(UUID household) {
         return jdbc.sql(
                         """
                         select date || ' ' || kind || ' ' || rank from rank_history
-                        where user_id = :userId
+                        where household_id = :householdId
                         order by date, seq
                         """)
-                .param("userId", owner)
+                .param("householdId", household)
                 .query(String.class)
                 .list();
     }

@@ -395,6 +395,13 @@ public class AccountService {
             throw ApiException.invalidField(
                     "emergencyFund", "Only a cash account can be your emergency fund.");
         }
+        if (Boolean.TRUE.equals(r.emergencyFund()) && a.isPrivate()) {
+            // The emergency fund is the household's, and a private account counts toward none of
+            // its totals or its rank.
+            throw ApiException.invalidField(
+                    "emergencyFund",
+                    "A private account can't be the emergency fund. Share it first.");
+        }
         if (Boolean.TRUE.equals(r.primaryResidence()) && a.kind() != AccountKind.PROPERTY) {
             throw ApiException.invalidField(
                     "primaryResidence", "Only a property can be your primary residence.");

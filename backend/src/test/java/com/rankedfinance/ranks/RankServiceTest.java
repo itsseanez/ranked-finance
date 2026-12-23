@@ -656,12 +656,12 @@ class RankServiceTest {
     /** A pace service whose estimate always fails, standing in for a bug in it. */
     private static final class FailingPace extends RankPaceService {
         FailingPace() {
-            super(null, null, null, null);
+            super(null, null, null, null, null);
         }
 
         @Override
         public Map<Rank, Projection> project(
-                UUID userId,
+                UUID householdId,
                 RankFacts facts,
                 RankResult result,
                 LocalDate today,
@@ -724,12 +724,12 @@ class RankServiceTest {
     /** A pace estimate that marks every rank unknown but Iron, so it is easy to tell apart. */
     private static final class PaceOnly extends RankPaceService {
         PaceOnly() {
-            super(null, null, null, null);
+            super(null, null, null, null, null);
         }
 
         @Override
         public Map<Rank, Projection> project(
-                UUID userId,
+                UUID householdId,
                 RankFacts facts,
                 RankResult result,
                 LocalDate today,
@@ -751,12 +751,12 @@ class RankServiceTest {
         BigDecimal growth;
 
         RecordingPace() {
-            super(null, null, null, null);
+            super(null, null, null, null, null);
         }
 
         @Override
         public Map<Rank, Projection> project(
-                UUID userId,
+                UUID householdId,
                 RankFacts facts,
                 RankResult result,
                 LocalDate today,
@@ -769,7 +769,7 @@ class RankServiceTest {
     @Test
     void projectionsAssumeTheRankDataGrowth() {
         RecordingPace pace = new RecordingPace();
-        RankService service = service(pace, (userId, today) -> Optional.empty());
+        RankService service = service(pace, (householdId, today) -> Optional.empty());
         RankFacts facts = aSilverPerson().build();
 
         service.projections(UUID.randomUUID(), today(facts, RankEvaluator.evaluate(facts, RULES)));
@@ -789,7 +789,7 @@ class RankServiceTest {
 
     @Test
     void paceDatesWhenRankDatesIsEmpty() {
-        RankService service = service(new PaceOnly(), (userId, today) -> Optional.empty());
+        RankService service = service(new PaceOnly(), (householdId, today) -> Optional.empty());
 
         assertThat(projectionsFrom(service).get(Rank.IRON).outcome())
                 .isEqualTo(ProjectionOutcome.REACHED);

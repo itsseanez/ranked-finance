@@ -52,18 +52,20 @@ class RankFactsRepositoryTest {
     @Autowired JdbcClient jdbc;
 
     UUID owner;
+    UUID household;
     UUID checking;
 
     @BeforeEach
     void setUp() {
         starterData.load();
         owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
         checking = account(AccountKind.CASH, "USD");
     }
 
     private UUID account(AccountKind kind, String currency) {
         return accounts.insertManual(
-                TestOwner.householdOf(jdbc, owner),
+                household,
                 owner,
                 new NewManualAccount(
                         "Account",
@@ -89,17 +91,18 @@ class RankFactsRepositoryTest {
             String amount,
             String categoryKey,
             boolean pending,
-            UUID userId) {
+            UUID householdId) {
         UUID id = UUID.randomUUID();
         UUID categoryId = categories.findByKey(categoryKey).orElseThrow().id();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
-                          date, amount, currency, pending, description, category_id)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, 'x', :c)
+                        insert into transactions (id, household_id, account_id,
+                          provider_transaction_id, date, amount, currency, pending, description,
+                          category_id)
+                        values (:id, :h, :a, :p, :date, :amount, 'USD', :pending, 'x', :c)
                         """)
                 .param("id", id)
-                .param("u", userId)
+                .param("h", householdId)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -111,7 +114,7 @@ class RankFactsRepositoryTest {
     }
 
     private UUID add(UUID accountId, String amount, String categoryKey) {
-        return add(accountId, DAY, amount, categoryKey, false, owner);
+        return add(accountId, DAY, amount, categoryKey, false, household);
     }
 
     private void pair(UUID a, UUID b) {
@@ -134,16 +137,16 @@ class RankFactsRepositoryTest {
 
     @Test
     void earliestTransactionIsThePostedOne() {
-        add(checking, LocalDate.of(2026, 3, 2), "-1.00", "food.groceries", true, owner);
-        add(checking, LocalDate.of(2026, 5, 9), "-1.00", "food.groceries", false, owner);
-        add(checking, LocalDate.of(2026, 7, 9), "-1.00", "food.groceries", false, owner);
+        add(checking, LocalDate.of(2026, 3, 2), "-1.00", "food.groceries", true, household);
+        add(checking, LocalDate.of(2026, 5, 9), "-1.00", "food.groceries", false, household);
+        add(checking, LocalDate.of(2026, 7, 9), "-1.00", "food.groceries", false, household);
 
-        assertThat(facts.earliestTransaction(owner)).contains(LocalDate.of(2026, 5, 9));
+        assertThat(facts.earliestTransaction(household)).contains(LocalDate.of(2026, 5, 9));
     }
 
     @Test
     void earliestTransactionIsEmptyWithNoTransactions() {
-        assertThat(facts.earliestTransaction(owner)).isEmpty();
+        assertThat(facts.earliestTransaction(household)).isEmpty();
     }
 
     @Test
@@ -153,10 +156,10 @@ class RankFactsRepositoryTest {
         UUID in = add(brokerage, "500.00", "transfer.investment");
         pair(out, in);
         add(checking, "-200.00", "transfer.investment");
-        add(checking, DAY, "-90.00", "transfer.investment", true, owner);
+        add(checking, DAY, "-90.00", "transfer.investment", true, household);
         add(checking, "-70.00", "transfer.between_accounts");
 
-        assertThat(invested(owner, FROM, TO)).isEqualByComparingTo("700.00");
+        assertThat(invested(household, FROM, TO)).isEqualByComparingTo("700.00");
     }
 
     @Test
@@ -168,7 +171,7 @@ class RankFactsRepositoryTest {
         pair(out, in);
 
         // 30 days = 1.00 month: the 500 seen transfer plus the 600 entered
-        assertThat(invested(owner, TO.minusDays(29), TO)).isEqualByComparingTo("1100.00");
+        assertThat(invested(household, TO.minusDays(29), TO)).isEqualByComparingTo("1100.00");
     }
 
     // Money leaving an investment account isn't new investing, even into another one.
@@ -184,7 +187,7 @@ class RankFactsRepositoryTest {
         add(hsa, "-80.00", "transfer.investment");
         add(checking, "-200.00", "transfer.investment"); // the one real contribution
 
-        assertThat(invested(owner, FROM, TO)).isEqualByComparingTo("200.00");
+        assertThat(invested(household, FROM, TO)).isEqualByComparingTo("200.00");
     }
 
     // Seen transfers always count, whether or not the account they went to has an entered
@@ -213,20 +216,20 @@ class RankFactsRepositoryTest {
                 add(checking, "-3.00", "transfer.investment"),
                 add(cad, "3.00", "transfer.investment"));
 
-        assertThat(facts.monthlyContributions(owner)).isEqualByComparingTo("0.00");
-        assertThat(invested(owner, FROM, TO)).isEqualByComparingTo("123.00");
+        assertThat(facts.monthlyContributions(household)).isEqualByComparingTo("0.00");
+        assertThat(invested(household, FROM, TO)).isEqualByComparingTo("123.00");
     }
 
     @Test
     void investedIsKeptByDay() {
-        add(checking, FROM, "1000.00", "income.paycheck", false, owner);
-        add(checking, DAY, "2000.00", "income.paycheck", false, owner);
-        add(checking, DAY, "500.00", "income.paycheck", false, owner);
-        add(checking, TO, "-300.00", "transfer.investment", false, owner);
-        add(checking, TO.plusDays(1), "9.00", "income.paycheck", false, owner);
-        add(checking, TO.plusDays(1), "-9.00", "transfer.investment", false, owner);
+        add(checking, FROM, "1000.00", "income.paycheck", false, household);
+        add(checking, DAY, "2000.00", "income.paycheck", false, household);
+        add(checking, DAY, "500.00", "income.paycheck", false, household);
+        add(checking, TO, "-300.00", "transfer.investment", false, household);
+        add(checking, TO.plusDays(1), "9.00", "income.paycheck", false, household);
+        add(checking, TO.plusDays(1), "-9.00", "transfer.investment", false, household);
 
-        assertThat(facts.investedByDay(owner, FROM, TO))
+        assertThat(facts.investedByDay(household, FROM, TO))
                 .containsExactly(Map.entry(TO, new BigDecimal("300.00")));
     }
 
@@ -250,18 +253,24 @@ class RankFactsRepositoryTest {
         add(cadChecking, "-300.00", "transfer.investment");
         add(dupChecking, "2000.00", "income.paycheck");
         add(cadChecking, "2000.00", "income.paycheck");
-        add(checking, LocalDate.of(2026, 11, 20), "-300.00", "transfer.investment", false, owner);
+        add(
+                checking,
+                LocalDate.of(2026, 11, 20),
+                "-300.00",
+                "transfer.investment",
+                false,
+                household);
         jdbc.sql("update accounts set closed_on = :d where id = :id")
                 .param("d", LocalDate.of(2026, 11, 15))
                 .param("id", checking)
                 .update();
 
-        assertThat(invested(owner, FROM, TO)).isEqualByComparingTo("0.00");
-        assertThat(facts.earliestTransaction(owner)).isEmpty();
+        assertThat(invested(household, FROM, TO)).isEqualByComparingTo("0.00");
+        assertThat(facts.earliestTransaction(household)).isEmpty();
     }
 
     @Test
-    void anotherUsersRowsNeverCount() {
+    void anotherHouseholdsRowsNeverCount() {
         UUID other = UUID.randomUUID();
         UUID k401 = account(AccountKind.RETIREMENT, "USD");
         contribution(k401, "600.00");
@@ -270,6 +279,37 @@ class RankFactsRepositoryTest {
         assertThat(invested(other, FROM, TO)).isEqualByComparingTo("0.00");
         assertThat(facts.earliestTransaction(other)).isEmpty();
         assertThat(facts.balancesByDay(other, FROM, TO)).isEmpty();
+    }
+
+    // A private account counts in no household total: not its transactions, its entered
+    // contribution, its balances, or whether its bank needs reconnecting.
+    @Test
+    void privateAccountsCountForNothing() {
+        UUID secret = account(AccountKind.CASH, "USD");
+        UUID secretIra = account(AccountKind.RETIREMENT, "USD");
+        contribution(secretIra, "600.00");
+        add(secret, LocalDate.of(2026, 3, 2), "-400.00", "transfer.investment", false, household);
+        snapshot(secret, TO, "9999.00");
+        UUID secretLinked = linked("needs_reconnect", daysAgo(1), daysAgo(30));
+        makePrivate(secret);
+        makePrivate(secretIra);
+        makePrivate(secretLinked);
+        add(checking, DAY, "-50.00", "transfer.investment", false, household);
+        snapshot(checking, TO, "100.00");
+
+        assertThat(facts.earliestTransaction(household)).contains(DAY);
+        assertThat(facts.investedByDay(household, LocalDate.of(2026, 1, 1), TO))
+                .containsExactly(Map.entry(DAY, new BigDecimal("50.00")));
+        assertThat(facts.monthlyContributions(household)).isEqualByComparingTo("0.00");
+        assertThat(facts.balancesByDay(household, TO, TO))
+                .containsExactly(Map.entry(TO, Map.of(checking, new BigDecimal("100.00"))));
+        assertThat(facts.staleAccountIds(household, CUTOFF)).isEmpty();
+    }
+
+    private void makePrivate(UUID accountId) {
+        jdbc.sql("update accounts set visibility = 'private' where id = :id")
+                .param("id", accountId)
+                .update();
     }
 
     @Test
@@ -281,7 +321,7 @@ class RankFactsRepositoryTest {
         snapshot(brokerage, TO.minusDays(2), "7000.00"); // before the range
         snapshot(brokerage, TO.plusDays(1), "9500.00"); // after it
 
-        assertThat(facts.balancesByDay(owner, TO.minusDays(1), TO))
+        assertThat(facts.balancesByDay(household, TO.minusDays(1), TO))
                 .containsOnlyKeys(TO.minusDays(1), TO)
                 .containsEntry(TO.minusDays(1), Map.of(brokerage, new BigDecimal("8000.00")))
                 .containsEntry(
@@ -294,12 +334,12 @@ class RankFactsRepositoryTest {
     }
 
     /** Seen transfers in [from, to] plus the entered contributions for that many days. */
-    private BigDecimal invested(UUID userId, LocalDate from, LocalDate to) {
+    private BigDecimal invested(UUID householdId, LocalDate from, LocalDate to) {
         int days = (int) ChronoUnit.DAYS.between(from, to) + 1;
-        return facts.investedByDay(userId, from, to).values().stream()
+        return facts.investedByDay(householdId, from, to).values().stream()
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .add(
-                        facts.monthlyContributions(userId)
+                        facts.monthlyContributions(householdId)
                                 .multiply(
                                         BigDecimal.valueOf(days)
                                                 .divide(
@@ -312,11 +352,11 @@ class RankFactsRepositoryTest {
     private void snapshot(UUID accountId, LocalDate date, String balance) {
         jdbc.sql(
                         """
-                        insert into balance_snapshots (account_id, user_id, date, balance)
-                        values (:a, :u, :d, :b)
+                        insert into balance_snapshots (account_id, household_id, date, balance)
+                        values (:a, :h, :d, :b)
                         """)
                 .param("a", accountId)
-                .param("u", owner)
+                .param("h", household)
                 .param("d", date)
                 .param("b", new BigDecimal(balance))
                 .update();
@@ -370,28 +410,28 @@ class RankFactsRepositoryTest {
     void needsReconnectIsStale() {
         UUID account = linked("needs_reconnect", daysAgo(1), daysAgo(30));
 
-        assertThat(facts.staleAccountIds(owner, CUTOFF)).containsExactly(account);
+        assertThat(facts.staleAccountIds(household, CUTOFF)).containsExactly(account);
     }
 
     @Test
     void revokedIsStale() {
         UUID account = linked("revoked", daysAgo(1), daysAgo(30));
 
-        assertThat(facts.staleAccountIds(owner, CUTOFF)).containsExactly(account);
+        assertThat(facts.staleAccountIds(household, CUTOFF)).containsExactly(account);
     }
 
     @Test
     void syncedEightDaysAgoIsStale() {
         UUID account = linked("active", daysAgo(8), daysAgo(30));
 
-        assertThat(facts.staleAccountIds(owner, CUTOFF)).containsExactly(account);
+        assertThat(facts.staleAccountIds(household, CUTOFF)).containsExactly(account);
     }
 
     @Test
     void syncedSixDaysAgoIsFresh() {
         linked("active", daysAgo(6), daysAgo(30));
 
-        assertThat(facts.staleAccountIds(owner, CUTOFF)).isEmpty();
+        assertThat(facts.staleAccountIds(household, CUTOFF)).isEmpty();
     }
 
     @Test
@@ -399,7 +439,9 @@ class RankFactsRepositoryTest {
         UUID fresh = linked("active", null, daysAgo(6));
         UUID old = linked("active", null, daysAgo(8));
 
-        assertThat(facts.staleAccountIds(owner, CUTOFF)).containsExactly(old).doesNotContain(fresh);
+        assertThat(facts.staleAccountIds(household, CUTOFF))
+                .containsExactly(old)
+                .doesNotContain(fresh);
     }
 
     @Test
@@ -407,7 +449,7 @@ class RankFactsRepositoryTest {
         // checking is manual and has no connection; an imported one is not linked either.
         linked(owner, "active", daysAgo(30), daysAgo(30), "import");
 
-        assertThat(facts.staleAccountIds(owner, CUTOFF)).isEmpty();
+        assertThat(facts.staleAccountIds(household, CUTOFF)).isEmpty();
     }
 
     @Test
@@ -418,7 +460,7 @@ class RankFactsRepositoryTest {
                 .param("id", account)
                 .update();
 
-        assertThat(facts.staleAccountIds(owner, CUTOFF)).isEmpty();
+        assertThat(facts.staleAccountIds(household, CUTOFF)).isEmpty();
     }
 
     @Test
@@ -426,18 +468,18 @@ class RankFactsRepositoryTest {
         UUID account = linked("needs_reconnect", daysAgo(1), daysAgo(30));
         markDuplicate(account);
 
-        assertThat(facts.staleAccountIds(owner, CUTOFF)).isEmpty();
+        assertThat(facts.staleAccountIds(household, CUTOFF)).isEmpty();
     }
 
     @Test
     void removedConnectionIsNotStale() {
         linked("removed", daysAgo(30), daysAgo(60));
 
-        assertThat(facts.staleAccountIds(owner, CUTOFF)).isEmpty();
+        assertThat(facts.staleAccountIds(household, CUTOFF)).isEmpty();
     }
 
     @Test
-    void otherUsersConnectionsAreIgnored() {
+    void otherHouseholdsConnectionsAreIgnored() {
         linked("needs_reconnect", daysAgo(1), daysAgo(30));
 
         assertThat(facts.staleAccountIds(UUID.randomUUID(), CUTOFF)).isEqualTo(Set.of());

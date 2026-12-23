@@ -73,10 +73,12 @@ class DemoSeederTest {
     @Autowired org.springframework.test.web.servlet.MockMvc mvc;
 
     UUID owner;
+    UUID household;
 
     @BeforeEach
     void createOwner() {
         owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
     }
 
     @AfterEach
@@ -85,7 +87,11 @@ class DemoSeederTest {
     }
 
     private long count(String sql) {
-        return jdbc.sql(sql).param("userId", owner).query(Long.class).single();
+        return jdbc.sql(sql)
+                .param("userId", owner)
+                .param("householdId", household)
+                .query(Long.class)
+                .single();
     }
 
     @Test
@@ -192,10 +198,10 @@ class DemoSeederTest {
         return jdbc.sql(
                         """
                         select date || ' ' || kind || ' ' || rank from rank_history
-                        where user_id = :userId
+                        where household_id = :householdId
                         order by date, seq
                         """)
-                .param("userId", owner)
+                .param("householdId", household)
                 .query(String.class)
                 .list();
     }
@@ -277,10 +283,10 @@ class DemoSeederTest {
 
         expectSilverCloseToGold();
         // One stored day per day of the history, and the daily job finds nothing left to do.
-        assertThat(count("select count(*) from rank_days where user_id = :userId"))
+        assertThat(count("select count(*) from rank_days where household_id = :householdId"))
                 .isEqualTo(TODAY.minusYears(1).datesUntil(TODAY.plusDays(1)).count());
         List<String> history = rankHistory();
-        daily.evaluate(owner);
+        daily.evaluate(household);
         assertThat(rankHistory()).isEqualTo(history);
         expectSilverCloseToGold();
     }
@@ -289,7 +295,7 @@ class DemoSeederTest {
     void demoPlanStartsAtGoldWithADate() {
         seeder.seed(DemoSeeder.YEARS);
 
-        PlanResponse plan = plans.plan(owner);
+        PlanResponse plan = plans.plan(household);
         assertThat(plan.reached()).containsExactly("iron", "bronze", "silver");
         var first = plan.route().getFirst();
         assertThat(first.kind()).isEqualTo("rank");
@@ -304,7 +310,7 @@ class DemoSeederTest {
     void demoHasAMoveOutGoalAfterGold() {
         seeder.seed(DemoSeeder.YEARS);
 
-        PlanResponse plan = plans.plan(owner);
+        PlanResponse plan = plans.plan(household);
         var goals =
                 plan.route().stream()
                         .filter(s -> s.kind().equals("goals") && "gold".equals(s.afterRank()))
@@ -339,7 +345,7 @@ class DemoSeederTest {
     // A fresh install's daily job stores "nothing yet" days before the demo is seeded.
     @Test
     void seedsAfterTheDailyJobRanOnTheEmptyInstall() throws Exception {
-        daily.evaluate(owner);
+        daily.evaluate(household);
 
         seeder.seed(1);
 

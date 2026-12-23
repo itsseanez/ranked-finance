@@ -1,6 +1,7 @@
 package com.rankedfinance.ranks;
 
 import com.rankedfinance.accounts.AccountsChanged;
+import com.rankedfinance.common.HouseholdContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -38,8 +39,13 @@ public class AccountsChangedListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     void on(AccountsChanged event) {
         try {
-            newTransaction.executeWithoutResult(
-                    status -> daily.evaluateHousehold(event.householdId()));
+            // In the changed household, whatever the thread was working in (a request, a job), so
+            // the evaluation's connection carries that household.
+            HouseholdContext.run(
+                    event.householdId(),
+                    () ->
+                            newTransaction.executeWithoutResult(
+                                    status -> daily.evaluate(event.householdId())));
         } catch (RuntimeException e) {
             // A fixed message; nothing from the exception is logged: it could carry ids.
             log.warn("Could not evaluate the rank after an account change");

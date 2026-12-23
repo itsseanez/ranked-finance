@@ -304,11 +304,11 @@ class AccountServiceTest {
     @Test
     void aGoalLinkedToTheAccountBecomesUnlinked() {
         UUID id = manual("Savings");
-        UUID goal = plan.insertGoal(owner, "Trip", new BigDecimal("500.00"), null, id, null);
+        UUID goal = plan.insertGoal(household, "Trip", new BigDecimal("500.00"), null, id, null);
 
         service.delete(household, owner, id);
 
-        assertThat(plan.goal(owner, goal).orElseThrow().accountId()).isNull();
+        assertThat(plan.goal(household, goal).orElseThrow().accountId()).isNull();
     }
 
     @Test

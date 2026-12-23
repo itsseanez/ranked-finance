@@ -169,7 +169,7 @@ class RankScenarioTest {
 
     /** Runs the daily job for today, then reads the page. */
     private ResultActions endOfDay() throws Exception {
-        daily.evaluate(owner);
+        daily.evaluate(TestOwner.householdOf(jdbc, owner));
         return mvc.perform(get("/api/v1/ranks").with(asAdmin(owner, TestOwner.EMAIL)))
                 .andExpect(status().isOk());
     }

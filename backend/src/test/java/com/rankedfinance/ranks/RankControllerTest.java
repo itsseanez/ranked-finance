@@ -338,9 +338,12 @@ class RankControllerTest {
     void theAtRiskWarningCarriesAccountsAndNoEarningDays() throws Exception {
         // Held Bronze, with the last two days showing Bronze unmet.
         LocalDate today = today();
-        ranks.saveState(ownerId, Optional.of(Rank.BRONZE), today.minusDays(30));
+        ranks.saveState(
+                TestOwner.householdOf(jdbc, ownerId),
+                Optional.of(Rank.BRONZE),
+                today.minusDays(30));
         ranks.upsertDays(
-                ownerId,
+                TestOwner.householdOf(jdbc, ownerId),
                 Map.of(
                         today.minusDays(1), TestDays.metUpTo(Rank.IRON),
                         today.minusDays(2), TestDays.metUpTo(Rank.IRON)));

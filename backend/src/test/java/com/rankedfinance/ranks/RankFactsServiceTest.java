@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,6 +78,7 @@ class RankFactsServiceTest {
     @Autowired MovableClock clock;
 
     UUID owner;
+    UUID household;
 
     @BeforeEach
     void setUp() {
@@ -84,6 +86,7 @@ class RankFactsServiceTest {
         starterData.load();
         definitions.load();
         owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
         clock.set(NOON); // the clock bean is shared by every test in the class
     }
 
@@ -184,7 +187,7 @@ class RankFactsServiceTest {
         UUID closed = account(AccountKind.CASH, TODAY, "123.00");
         accounts.setClosedOn(TestOwner.householdOf(jdbc, owner), closed, TODAY);
 
-        RankFacts today = facts.factsFor(owner, TODAY);
+        RankFacts today = facts.factsFor(household, TODAY);
 
         assertThat(today.investedAssets()).isEqualByComparingTo("25000.00");
         assertThat(today.hasCountedAccount()).isTrue();
@@ -198,7 +201,7 @@ class RankFactsServiceTest {
         UUID roth = account(AccountKind.RETIREMENT, TODAY, "40000.00");
         set(roth, "tax_treatment", "roth");
 
-        RankFacts today = facts.factsFor(owner, TODAY);
+        RankFacts today = facts.factsFor(household, TODAY);
 
         // 10,000 cash + 100,000 x 85% + 40,000 Roth in full.
         assertThat(today.investedAssets()).isEqualByComparingTo("135000.00");
@@ -239,7 +242,7 @@ class RankFactsServiceTest {
         clock.set(Instant.parse("2026-12-07T05:00:00Z"));
 
         // Dec 6 is still today for the owner, so the latest balance stands in for today's row.
-        RankFacts today = facts.factsFor(owner, TODAY);
+        RankFacts today = facts.factsFor(household, TODAY);
 
         assertThat(today.hasCountedAccount()).isTrue();
         assertThat(today.investedAssets()).isEqualByComparingTo("5000.00");
@@ -257,7 +260,7 @@ class RankFactsServiceTest {
         snapshot(cad, TODAY, "400.00");
         set(cad, "emergency_fund", true);
 
-        RankFacts today = facts.factsFor(owner, TODAY);
+        RankFacts today = facts.factsFor(household, TODAY);
 
         assertThat(today.hasEmergencyFundAccount()).isTrue();
         assertThat(today.emergencyFund()).isEqualByComparingTo("1500.00");
@@ -269,10 +272,34 @@ class RankFactsServiceTest {
     void noMarkedAccountMeansNoEmergencyFund() {
         account(AccountKind.CASH, TODAY, "9000.00");
 
-        RankFacts today = facts.factsFor(owner, TODAY);
+        RankFacts today = facts.factsFor(household, TODAY);
 
         assertThat(today.hasEmergencyFundAccount()).isFalse();
         assertThat(today.emergencyFund()).isEqualByComparingTo("0.00");
+    }
+
+    // A private account counts toward no household rank: not as an account (Iron), the emergency
+    // fund, a debt, or invested assets, today or on a past day.
+    @Test
+    void privateAccountsAreLeftOutOfEveryFact() {
+        LocalDate past = TODAY.minusDays(3);
+        UUID savings = account(AccountKind.CASH, past, "5000.00");
+        set(savings, "emergency_fund", true);
+        UUID card = debt(DebtType.CARD, "24.000", past, "900.00");
+        UUID brokerage = account(AccountKind.INVESTMENT, past, "40000.00");
+        for (UUID id : List.of(savings, card, brokerage)) {
+            set(id, "visibility", "private");
+        }
+
+        for (LocalDate day : List.of(past, TODAY)) {
+            RankFacts facts = this.facts.factsFor(household, day);
+            assertThat(facts.hasCountedAccount()).isFalse();
+            assertThat(facts.hasEmergencyFundAccount()).isFalse();
+            assertThat(facts.emergencyFund()).isEqualByComparingTo("0.00");
+            assertThat(facts.debts()).isEmpty();
+            assertThat(facts.investedAssets()).isEqualByComparingTo("0.00");
+            assertThat(facts.accounts()).isEmpty();
+        }
     }
 
     @Test
@@ -286,17 +313,18 @@ class RankFactsServiceTest {
         snapshot(closed, past, "50.00");
         accounts.setClosedOn(TestOwner.householdOf(jdbc, owner), closed, past);
 
-        assertThat(facts.factsFor(owner, past).investedAssets()).isEqualByComparingTo("100.00");
-        assertThat(facts.factsFor(owner, past.minusDays(1)).investedAssets())
+        assertThat(facts.factsFor(household, past).investedAssets()).isEqualByComparingTo("100.00");
+        assertThat(facts.factsFor(household, past.minusDays(1)).investedAssets())
                 .isEqualByComparingTo("50.00");
-        assertThat(facts.factsFor(owner, TODAY).investedAssets()).isEqualByComparingTo("4900.00");
+        assertThat(facts.factsFor(household, TODAY).investedAssets())
+                .isEqualByComparingTo("4900.00");
     }
 
     @Test
     void aPastDayWithNoRowsHasNoCountedAccount() {
         account(AccountKind.CASH, TODAY, "900.00");
 
-        RankFacts before = facts.factsFor(owner, TODAY.minusDays(1));
+        RankFacts before = facts.factsFor(household, TODAY.minusDays(1));
 
         assertThat(before.hasCountedAccount()).isFalse();
         assertThat(before.investedAssets()).isEqualByComparingTo("0.00");
@@ -311,7 +339,7 @@ class RankFactsServiceTest {
         set(paidInFull, "pays_in_full", true);
         debt(DebtType.STUDENT, "4.500", TODAY, "12000.00");
 
-        assertThat(facts.factsFor(owner, past).debts())
+        assertThat(facts.factsFor(household, past).debts())
                 .containsExactly(
                         new RankFacts.Debt(
                                 card,
@@ -319,7 +347,7 @@ class RankFactsServiceTest {
                                 new BigDecimal("800.00"),
                                 new BigDecimal("24.990"),
                                 true));
-        assertThat(facts.factsFor(owner, TODAY).debts())
+        assertThat(facts.factsFor(household, TODAY).debts())
                 .extracting(RankFacts.Debt::type, d -> d.balance().toPlainString(), d -> d.isDebt())
                 .containsExactlyInAnyOrder(
                         org.assertj.core.groups.Tuple.tuple(DebtType.CARD, "0.00", false),
@@ -347,17 +375,18 @@ class RankFactsServiceTest {
 
         // Dec 6 reads every complete month the data covers, up to twelve: Aug, Sep, Oct, Nov
         // are 500 / 1,000 / 2,300 / 3,000, so the average is 1,700.
-        RankFacts december = facts.factsFor(owner, TODAY);
+        RankFacts december = facts.factsFor(household, TODAY);
         assertThat(december.monthlySpending().orElseThrow()).isEqualByComparingTo("1700.00");
         assertThat(december.monthlySpendingWithoutDebtPayments().orElseThrow())
                 .isEqualByComparingTo("1625.00");
 
         // Nov 15 reads Aug, Sep, Oct: 500 / 1,000 / 2,300.
-        RankFacts november = facts.factsFor(owner, LocalDate.of(2026, 11, 15));
+        RankFacts november = facts.factsFor(household, LocalDate.of(2026, 11, 15));
         assertThat(november.monthlySpending().orElseThrow()).isEqualByComparingTo("1266.67");
 
         // Sep 20 has one full month behind it, which is not enough for an average.
-        assertThat(facts.factsFor(owner, LocalDate.of(2026, 9, 20)).monthlySpending()).isEmpty();
+        assertThat(facts.factsFor(household, LocalDate.of(2026, 9, 20)).monthlySpending())
+                .isEmpty();
     }
 
     @Test
@@ -378,7 +407,7 @@ class RankFactsServiceTest {
         }
         monthlyTotals.recompute(TestOwner.householdOf(jdbc, owner), months);
 
-        RankFacts today = facts.factsFor(owner, TODAY);
+        RankFacts today = facts.factsFor(household, TODAY);
 
         assertThat(today.monthlySpending().orElseThrow()).isEqualByComparingTo("2000.00");
         RankResult.Status gold =
@@ -399,13 +428,13 @@ class RankFactsServiceTest {
             snapshot(brokerage, TODAY.minusDays(i), i < 10 ? "200.00" : "100.00");
         }
         // Days before the first snapshot are left out, not counted as zero.
-        RankFacts today = facts.factsFor(owner, TODAY);
+        RankFacts today = facts.factsFor(household, TODAY);
 
         assertThat(today.investedAssets()).isEqualByComparingTo("200.00");
         assertThat(today.investedAssetsAverage()).isEqualByComparingTo("133.33");
 
         // Eight days of history only: 100 for 8 days, none before.
-        RankFacts early = facts.factsFor(owner, TODAY.minusDays(21));
+        RankFacts early = facts.factsFor(household, TODAY.minusDays(21));
         assertThat(early.investedAssetsAverage()).isEqualByComparingTo("100.00");
     }
 
@@ -422,7 +451,7 @@ class RankFactsServiceTest {
             snapshot(brokerage, TODAY.minusDays(i), i < 10 ? "200.00" : "100.00");
         }
 
-        RankFacts today = facts.factsFor(owner, TODAY);
+        RankFacts today = facts.factsFor(household, TODAY);
 
         assertThat(today.investedAssets()).isEqualByComparingTo("200.00");
         assertThat(today.investedAssetsAverage()).isEqualByComparingTo("133.33");
@@ -439,7 +468,7 @@ class RankFactsServiceTest {
             snapshot(brokerage, TODAY.minusDays(i), i < 10 ? "200.00" : "100.00");
         }
 
-        assertThat(facts.factsFor(owner, TODAY).investedAssetsAverage())
+        assertThat(facts.factsFor(household, TODAY).investedAssetsAverage())
                 .isEqualByComparingTo("200.00");
     }
 
@@ -449,7 +478,7 @@ class RankFactsServiceTest {
         snapshot(brokerage, TODAY.minusDays(2), "100.00");
 
         // No row today: the account's latest balance (100.00) stands in.
-        assertThat(facts.factsFor(owner, TODAY).investedAssetsAverage())
+        assertThat(facts.factsFor(household, TODAY).investedAssetsAverage())
                 .isEqualByComparingTo("100.00");
     }
 
@@ -472,12 +501,12 @@ class RankFactsServiceTest {
         // Flagged today, after every snapshot in the window was written.
         accounts.setPrimaryResidence(TestOwner.householdOf(jdbc, owner), home, true);
 
-        RankFacts today = facts.factsFor(owner, TODAY);
+        RankFacts today = facts.factsFor(household, TODAY);
 
         // The rental's 100,000.00 of equity plus the brokerage, on every day of the window.
         assertThat(today.investedAssets()).isEqualByComparingTo("101000.00");
         assertThat(today.investedAssetsAverage()).isEqualByComparingTo("101000.00");
-        assertThat(facts.factsFor(owner, TODAY.minusDays(29)).investedAssets())
+        assertThat(facts.factsFor(household, TODAY.minusDays(29)).investedAssets())
                 .isEqualByComparingTo("101000.00");
         assertThat(today.accounts())
                 .filteredOn(RankFacts.FactAccount::countsTowardLegend)
@@ -504,12 +533,12 @@ class RankFactsServiceTest {
             snapshot(brokerage, TODAY.minusDays(i), "1000.00");
         }
 
-        RankFacts early = facts.factsFor(owner, TODAY.minusDays(20));
+        RankFacts early = facts.factsFor(household, TODAY.minusDays(20));
 
         assertThat(early.investedAssets()).isEqualByComparingTo("101000.00");
         assertThat(early.unchosenPropertyId()).isNull();
         assertThat(early.unlinkedRentalId()).isNull();
-        assertThat(facts.factsFor(owner, TODAY).investedAssetsAverage())
+        assertThat(facts.factsFor(household, TODAY).investedAssetsAverage())
                 .isEqualByComparingTo("101000.00");
     }
 
@@ -523,12 +552,12 @@ class RankFactsServiceTest {
         snapshot(rental, TODAY, "400000.00");
         account(AccountKind.INVESTMENT, TODAY, "1000.00");
 
-        RankFacts unanswered = facts.factsFor(owner, TODAY);
+        RankFacts unanswered = facts.factsFor(household, TODAY);
         assertThat(unanswered.investedAssets()).isEqualByComparingTo("1000.00");
         assertThat(unanswered.unchosenPropertyId()).isEqualTo(rental);
 
         users.setOwnsNoHome(owner, true);
-        RankFacts today = facts.factsFor(owner, TODAY);
+        RankFacts today = facts.factsFor(household, TODAY);
 
         assertThat(today.investedAssets()).isEqualByComparingTo("101000.00");
         assertThat(today.unchosenPropertyId()).isNull();
@@ -546,7 +575,7 @@ class RankFactsServiceTest {
         snapshot(rental, TODAY, "400000.00");
         accounts.setPrimaryResidence(TestOwner.householdOf(jdbc, owner), home, true);
 
-        RankFacts today = facts.factsFor(owner, TODAY);
+        RankFacts today = facts.factsFor(household, TODAY);
 
         assertThat(today.unchosenPropertyId()).isNull();
         assertThat(today.unlinkedRentalId()).isEqualTo(rental);
@@ -592,7 +621,7 @@ class RankFactsServiceTest {
                 .param("id", linked)
                 .update();
 
-        RankFactsService.Context range = facts.context(owner, TODAY, TODAY.minusDays(1), TODAY);
+        RankFactsService.Context range = facts.context(household, TODAY, TODAY.minusDays(1), TODAY);
 
         assertThat(facts.factsFor(range, TODAY).accounts())
                 .containsExactly(
@@ -632,12 +661,12 @@ class RankFactsServiceTest {
         }
         monthlyTotals.recompute(TestOwner.householdOf(jdbc, owner), months);
 
-        RankFactsService.Context range = facts.context(owner, TODAY, from, TODAY);
+        RankFactsService.Context range = facts.context(household, TODAY, from, TODAY);
 
         for (LocalDate day : from.datesUntil(TODAY.plusDays(1)).toList()) {
             assertThat(facts.factsFor(range, day))
                     .as("%s", day)
-                    .isEqualTo(facts.factsFor(owner, day));
+                    .isEqualTo(facts.factsFor(household, day));
         }
         // Nov 28 reads Nov 2025 to October (100 to 1,200); Dec 6 reads Dec 2025 to November.
         assertThat(facts.factsFor(range, from).monthlySpending().orElseThrow())

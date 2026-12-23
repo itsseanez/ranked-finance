@@ -10,7 +10,7 @@ import com.rankedfinance.ranks.RankResult.Progress;
 import com.rankedfinance.ranks.RankResult.Remaining;
 import com.rankedfinance.ranks.RankResult.Status;
 import com.rankedfinance.ranks.RankResult.Target;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -45,7 +45,7 @@ public class RankService {
     private final RankRepository ranks;
     private final RankFactsService facts;
     private final RankPaceService pace;
-    private final UserRepository users;
+    private final HouseholdRepository households;
     private final Clock clock;
     // A lazy, optional lookup (like a dynamic import): ranks starts with no plan bean present.
     private final ObjectProvider<RankDates> dates;
@@ -54,13 +54,13 @@ public class RankService {
             RankRepository ranks,
             RankFactsService facts,
             RankPaceService pace,
-            UserRepository users,
+            HouseholdRepository households,
             Clock clock,
             ObjectProvider<RankDates> dates) {
         this.ranks = ranks;
         this.facts = facts;
         this.pace = pace;
-        this.users = users;
+        this.households = households;
         this.clock = clock;
         this.dates = dates;
     }
@@ -73,35 +73,36 @@ public class RankService {
             List<HistoryEntry> history,
             Map<UUID, AtRiskAccountView> accounts) {}
 
-    /** Today's snapshot, without any date estimate. */
-    public RankToday today(UUID userId) {
-        return load(userId).today();
+    /** The household's snapshot today, without any date estimate. */
+    public RankToday today(UUID householdId) {
+        return load(householdId).today();
     }
 
-    public RanksResponse ranks(UUID userId) {
-        Loaded loaded = load(userId);
+    /** The household's Ranks page: one rank, the same for everyone in it. */
+    public RanksResponse ranks(UUID householdId) {
+        Loaded loaded = load(householdId);
         RankToday today = loaded.today();
         return response(
                 loaded.state(),
                 loaded.days(),
                 loaded.history(),
                 today.result(),
-                projections(userId, today),
+                projections(householdId, today),
                 today.rules(),
                 today.currency(),
                 loaded.accounts());
     }
 
-    private Loaded load(UUID userId) {
-        // "Today" is the owner's date, not the server's.
-        LocalDate today = LocalDate.now(clock.withZone(users.timeZone(userId)));
-        RankFactsService.Context context = facts.context(userId, today, today, today);
+    private Loaded load(UUID householdId) {
+        // "Today" is the household's date, not the server's.
+        LocalDate today = LocalDate.now(clock.withZone(households.timeZone(householdId)));
+        RankFactsService.Context context = facts.context(householdId, today, today, today);
         RankRules rules = context.rules();
         RankFacts todayFacts = facts.factsFor(context, today);
         RankResult result = RankEvaluator.evaluate(todayFacts, rules);
-        Optional<State> state = ranks.state(userId);
-        List<Day> days = ranks.lastDays(userId, rules.longestGrace());
-        List<HistoryEntry> history = ranks.history(userId, HISTORY_LIMIT);
+        Optional<State> state = ranks.state(householdId);
+        List<Day> days = ranks.lastDays(householdId, rules.longestGrace());
+        List<HistoryEntry> history = ranks.history(householdId, HISTORY_LIMIT);
         Optional<Rank> held = state.flatMap(State::rank);
         RankToday snapshot =
                 new RankToday(
@@ -140,11 +141,11 @@ public class RankService {
      * display only, so a failure here must never take the Ranks page down: it is logged and every
      * rank shows "reached" if it is held today, else "unknown" (no date).
      */
-    Map<Rank, Projection> projections(UUID userId, RankToday today) {
+    Map<Rank, Projection> projections(UUID householdId, RankToday today) {
         try {
             Optional<Map<Rank, Projection>> planned =
                     Optional.ofNullable(dates.getIfAvailable())
-                            .flatMap(source -> source.datesFor(userId, today));
+                            .flatMap(source -> source.datesFor(householdId, today));
             if (planned.isPresent()) {
                 return planned.get();
             }
@@ -153,7 +154,7 @@ public class RankService {
         }
         try {
             return pace.project(
-                    userId,
+                    householdId,
                     today.facts(),
                     today.result(),
                     today.today(),
@@ -183,7 +184,10 @@ public class RankService {
                 trace.length > 0 ? trace[0] : "unknown");
     }
 
-    /** The user's accounts by id, for naming the ones the warning says to reconnect. */
+    /**
+     * The household's shared accounts by id, for naming the ones the warning says to reconnect. A
+     * private account is never among them, so the warning never names one.
+     */
     private static Map<UUID, AtRiskAccountView> accountViews(RankFactsService.Context context) {
         Map<UUID, AtRiskAccountView> views = new HashMap<>();
         for (Account account : context.accounts()) {

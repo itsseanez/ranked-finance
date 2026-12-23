@@ -215,6 +215,25 @@ public class UserRepository {
                 .single();
     }
 
+    /**
+     * The household's answer to "do you own your home?": true when any of its current members said
+     * they don't. The rank reads this, since the household has one rank and the answer is stored
+     * per person.
+     */
+    public boolean householdOwnsNoHome(UUID householdId) {
+        return jdbcClient
+                .sql(
+                        """
+                        select exists (
+                            select 1 from household_members m
+                            join users u on u.id = m.user_id
+                            where m.household_id = :householdId and u.owns_no_home)
+                        """)
+                .param("householdId", householdId)
+                .query(Boolean.class)
+                .single();
+    }
+
     public void setOwnsNoHome(UUID userId, boolean value) {
         jdbcClient
                 .sql("update users set owns_no_home = :value where id = :id")

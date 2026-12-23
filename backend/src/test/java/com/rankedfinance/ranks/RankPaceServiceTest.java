@@ -46,6 +46,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     StarterData.class,
     AccountRepository.class,
     UserRepository.class,
+    com.rankedfinance.user.HouseholdRepository.class,
     HouseholdWriteLock.class
 })
 class RankPaceServiceTest {
@@ -299,15 +300,30 @@ class RankPaceServiceTest {
         RankResult result = RankEvaluator.evaluate(today, definitions.rules());
 
         LocalDate lower =
-                pace.project(owner, today, result, TODAY, new BigDecimal("0.05"))
+                pace.project(
+                                TestOwner.householdOf(jdbc, owner),
+                                today,
+                                result,
+                                TODAY,
+                                new BigDecimal("0.05"))
                         .get(Rank.MASTER)
                         .projectedOn();
         LocalDate seven =
-                pace.project(owner, today, result, TODAY, new BigDecimal("0.07"))
+                pace.project(
+                                TestOwner.householdOf(jdbc, owner),
+                                today,
+                                result,
+                                TODAY,
+                                new BigDecimal("0.07"))
                         .get(Rank.MASTER)
                         .projectedOn();
         LocalDate higher =
-                pace.project(owner, today, result, TODAY, new BigDecimal("0.09"))
+                pace.project(
+                                TestOwner.householdOf(jdbc, owner),
+                                today,
+                                result,
+                                TODAY,
+                                new BigDecimal("0.09"))
                         .get(Rank.MASTER)
                         .projectedOn();
 
@@ -426,7 +442,8 @@ class RankPaceServiceTest {
         }
         RankFacts today = facts.build();
         RankResult result = RankEvaluator.evaluate(today, definitions.rules());
-        return pace.project(owner, today, result, TODAY, new BigDecimal("0.07"));
+        return pace.project(
+                TestOwner.householdOf(jdbc, owner), today, result, TODAY, new BigDecimal("0.07"));
     }
 
     /** A marked emergency fund cash account with two snapshots. */

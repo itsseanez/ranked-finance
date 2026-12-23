@@ -20,7 +20,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The stored rank rows: every rank's outcome per day, or a skipped day ({@code rank_days}), the
  * rank held now ({@code rank_state}), and each change ({@code rank_history}). Every method scopes
- * to the user. An empty rank means "below Iron" and is stored as null.
+ * to the household: it has one rank, whoever in it is asking. An empty rank means "below Iron" and
+ * is stored as null.
  */
 @Repository
 public class RankRepository {
@@ -50,19 +51,19 @@ public class RankRepository {
     }
 
     /**
-     * One row per user per evaluated day: a second write on the same day replaces its statuses. The
-     * statuses are a JSON object from rank key to outcome, such as {@code {"iron": "met", "bronze":
-     * "failed", ...}}. The days go to the database in batches, so a replay over years is a few
-     * round trips, not one per day.
+     * One row per household per evaluated day: a second write on the same day replaces its
+     * statuses. The statuses are a JSON object from rank key to outcome, such as {@code {"iron":
+     * "met", "bronze": "failed", ...}}. The days go to the database in batches, so a replay over
+     * years is a few round trips, not one per day.
      */
-    public void upsertDays(UUID userId, Map<LocalDate, Day> days) {
+    public void upsertDays(UUID householdId, Map<LocalDate, Day> days) {
         List<SqlParameterSource> rows =
                 days.entrySet().stream()
                         .map(
                                 e ->
                                         (SqlParameterSource)
                                                 new MapSqlParameterSource()
-                                                        .addValue("userId", userId)
+                                                        .addValue("householdId", householdId)
                                                         .addValue("date", e.getKey())
                                                         .addValue(
                                                                 "statuses",
@@ -70,9 +71,9 @@ public class RankRepository {
                         .toList();
         batch(
                 """
-                insert into rank_days (user_id, date, statuses, skipped)
-                values (:userId, :date, cast(:statuses as jsonb), false)
-                on conflict (user_id, date) do update
+                insert into rank_days (household_id, date, statuses, skipped)
+                values (:householdId, :date, cast(:statuses as jsonb), false)
+                on conflict (household_id, date) do update
                   set statuses = excluded.statuses, skipped = false
                 """,
                 rows);
@@ -82,21 +83,21 @@ public class RankRepository {
      * Stores days the app missed. They hold no statuses, and a day already stored is left as it is
      * (the daily job only skips days after the newest stored one).
      */
-    public void upsertSkipped(UUID userId, List<LocalDate> dates) {
+    public void upsertSkipped(UUID householdId, List<LocalDate> dates) {
         List<SqlParameterSource> rows =
                 dates.stream()
                         .map(
                                 date ->
                                         (SqlParameterSource)
                                                 new MapSqlParameterSource()
-                                                        .addValue("userId", userId)
+                                                        .addValue("householdId", householdId)
                                                         .addValue("date", date))
                         .toList();
         batch(
                 """
-                insert into rank_days (user_id, date, statuses, skipped)
-                values (:userId, :date, null, true)
-                on conflict (user_id, date) do nothing
+                insert into rank_days (household_id, date, statuses, skipped)
+                values (:householdId, :date, null, true)
+                on conflict (household_id, date) do nothing
                 """,
                 rows);
     }
@@ -111,40 +112,40 @@ public class RankRepository {
     }
 
     /** The newest evaluated days, newest first. Skipped days are left out. */
-    public List<Day> lastDays(UUID userId, int limit) {
+    public List<Day> lastDays(UUID householdId, int limit) {
         return jdbcClient
                 .sql(
                         """
                         select statuses::text as statuses from rank_days
-                        where user_id = :userId and not skipped
+                        where household_id = :householdId and not skipped
                         order by date desc
                         limit :limit
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("limit", limit)
                 .query((rs, rowNum) -> day(rs.getString("statuses")))
                 .list();
     }
 
     /** The newest stored day, skipped or not, so the next run knows which days are already in. */
-    public Optional<LocalDate> latestDay(UUID userId) {
+    public Optional<LocalDate> latestDay(UUID householdId) {
         return jdbcClient
-                .sql("select max(date) from rank_days where user_id = :userId")
-                .param("userId", userId)
+                .sql("select max(date) from rank_days where household_id = :householdId")
+                .param("householdId", householdId)
                 .query((rs, rowNum) -> Optional.ofNullable(rs.getDate(1)).map(Date::toLocalDate))
                 .single();
     }
 
     /** Whether any stored day falls before {@code from} or after {@code to}. */
-    public boolean hasDayOutside(UUID userId, LocalDate from, LocalDate to) {
+    public boolean hasDayOutside(UUID householdId, LocalDate from, LocalDate to) {
         return jdbcClient
                 .sql(
                         """
                         select exists (
                             select 1 from rank_days
-                            where user_id = :userId and (date < :from or date > :to))
+                            where household_id = :householdId and (date < :from or date > :to))
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("from", from)
                 .param("to", to)
                 .query(Boolean.class)
@@ -152,10 +153,10 @@ public class RankRepository {
     }
 
     /** Empty until the first evaluation. */
-    public Optional<State> state(UUID userId) {
+    public Optional<State> state(UUID householdId) {
         return jdbcClient
-                .sql("select rank, since from rank_state where user_id = :userId")
-                .param("userId", userId)
+                .sql("select rank, since from rank_state where household_id = :householdId")
+                .param("householdId", householdId)
                 .query(
                         (rs, rowNum) ->
                                 new State(
@@ -164,31 +165,35 @@ public class RankRepository {
                 .optional();
     }
 
-    public void saveState(UUID userId, Optional<Rank> rank, LocalDate since) {
+    public void saveState(UUID householdId, Optional<Rank> rank, LocalDate since) {
         jdbcClient
                 .sql(
                         """
-                        insert into rank_state (user_id, rank, since)
-                        values (:userId, :rank, :since)
-                        on conflict (user_id) do update
+                        insert into rank_state (household_id, rank, since)
+                        values (:householdId, :rank, :since)
+                        on conflict (household_id) do update
                           set rank = excluded.rank, since = excluded.since
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("rank", key(rank))
                 .param("since", since)
                 .update();
     }
 
     public void addHistory(
-            UUID userId, LocalDate date, Optional<Rank> rank, Change change, boolean comeback) {
+            UUID householdId,
+            LocalDate date,
+            Optional<Rank> rank,
+            Change change,
+            boolean comeback) {
         jdbcClient
                 .sql(
                         """
-                        insert into rank_history (id, user_id, date, rank, kind, comeback)
-                        values (:id, :userId, :date, :rank, :kind, :comeback)
+                        insert into rank_history (id, household_id, date, rank, kind, comeback)
+                        values (:id, :householdId, :date, :rank, :kind, :comeback)
                         """)
                 .param("id", UUID.randomUUID())
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("date", date)
                 .param("rank", key(rank))
                 .param("kind", change.name().toLowerCase(Locale.ROOT))
@@ -200,16 +205,16 @@ public class RankRepository {
      * Moves the first rank while it is still its first day: the state and the one "started" row
      * change in place, so the history never shows the steps of setting up.
      */
-    public void moveStart(UUID userId, Optional<Rank> rank, LocalDate date) {
-        saveState(userId, rank, date);
+    public void moveStart(UUID householdId, Optional<Rank> rank, LocalDate date) {
+        saveState(householdId, rank, date);
         jdbcClient
                 .sql(
                         """
                         update rank_history set rank = :rank
-                        where user_id = :userId and kind = 'started' and date = :date
+                        where household_id = :householdId and kind = 'started' and date = :date
                         """)
                 .param("rank", key(rank))
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("date", date)
                 .update();
     }
@@ -218,28 +223,29 @@ public class RankRepository {
      * Takes the first rank back on its first day (the day ended up qualifying for nothing), as if
      * it had never started. The next day that qualifies starts it again.
      */
-    public void clearStart(UUID userId) {
+    public void clearStart(UUID householdId) {
         jdbcClient
-                .sql("delete from rank_history where user_id = :userId and kind = 'started'")
-                .param("userId", userId)
+                .sql(
+                        "delete from rank_history where household_id = :householdId and kind = 'started'")
+                .param("householdId", householdId)
                 .update();
         jdbcClient
-                .sql("delete from rank_state where user_id = :userId")
-                .param("userId", userId)
+                .sql("delete from rank_state where household_id = :householdId")
+                .param("householdId", householdId)
                 .update();
     }
 
     /** The newest changes first; changes on one date in the reverse of the order written. */
-    public List<HistoryEntry> history(UUID userId, int limit) {
+    public List<HistoryEntry> history(UUID householdId, int limit) {
         return jdbcClient
                 .sql(
                         """
                         select date, rank, kind, comeback from rank_history
-                        where user_id = :userId
+                        where household_id = :householdId
                         order by date desc, seq desc
                         limit :limit
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("limit", limit)
                 .query(
                         (rs, rowNum) ->
@@ -253,15 +259,15 @@ public class RankRepository {
     }
 
     /** Changes dated from through to (both included), oldest first, in the order written. */
-    public List<HistoryEntry> historyBetween(UUID userId, LocalDate from, LocalDate to) {
+    public List<HistoryEntry> historyBetween(UUID householdId, LocalDate from, LocalDate to) {
         return jdbcClient
                 .sql(
                         """
                         select date, rank, kind, comeback from rank_history
-                        where user_id = :userId and date >= :from and date <= :to
+                        where household_id = :householdId and date >= :from and date <= :to
                         order by date asc, seq asc
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("from", from)
                 .param("to", to)
                 .query(
@@ -276,10 +282,10 @@ public class RankRepository {
     }
 
     /**
-     * Whether the user has ever started at or earned this rank or a higher one, which makes earning
-     * it now a comeback. The ladder order is the table's {@code position}, not a constant.
+     * Whether the household has ever started at or earned this rank or a higher one, which makes
+     * earning it now a comeback. The ladder order is the table's {@code position}, not a constant.
      */
-    public boolean heldBefore(UUID userId, Rank rank) {
+    public boolean heldBefore(UUID householdId, Rank rank) {
         return jdbcClient
                 .sql(
                         """
@@ -287,12 +293,12 @@ public class RankRepository {
                             select 1
                             from rank_history h
                             join rank_definitions d on d.key = h.rank
-                            where h.user_id = :userId
+                            where h.household_id = :householdId
                               and h.kind in ('started', 'earned')
                               and d.position >= (
                                   select position from rank_definitions where key = :rank))
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("rank", rank.key())
                 .query(Boolean.class)
                 .single();

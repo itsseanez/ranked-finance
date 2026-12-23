@@ -1,5 +1,6 @@
 package com.rankedfinance.ranks;
 
+import com.rankedfinance.common.Visibility;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.Timestamp;
@@ -16,10 +17,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Spending, income, and investing facts for the rank rules. Every method scopes to the user and
- * reads counted accounts only: no open duplicate question (the {@code counted_accounts} view), the
- * install's home currency, and not dated after the account closed. Pending rows and split parents
- * are left out, as in {@code monthly_totals}.
+ * Spending, income, and investing facts for the rank rules. Every method scopes to the household
+ * and reads its counted, shared accounts only: shared (a private account counts in no household
+ * total, see {@link Visibility}), no open duplicate question (the {@code counted_accounts} view),
+ * the household's home currency, and not dated after the account closed. Pending rows and split
+ * parents are left out, as in {@code monthly_totals}.
  */
 @Repository
 public class RankFactsRepository {
@@ -28,14 +30,16 @@ public class RankFactsRepository {
     private static final String COUNTED_ROWS =
             """
             from transactions t
-            join counted_accounts a on a.id = t.account_id and a.user_id = t.user_id
-            join users u on u.id = t.user_id
-            where t.user_id = :userId
-              and a.currency = u.home_currency
+            join counted_accounts a on a.id = t.account_id and a.household_id = t.household_id
+            join households h on h.id = t.household_id
+            where t.household_id = :householdId
+              and %s
+              and a.currency = h.home_currency
               and not (a.closed_on is not null and t.date > a.closed_on)
               and t.pending = false
               and not exists (select 1 from transactions c where c.parent_transaction_id = t.id)
-            """;
+            """
+                    .formatted(Visibility.SHARED_ONLY);
 
     private final JdbcClient jdbcClient;
 
@@ -44,10 +48,10 @@ public class RankFactsRepository {
     }
 
     /** The date of the oldest posted transaction on a counted account. */
-    public Optional<LocalDate> earliestTransaction(UUID userId) {
+    public Optional<LocalDate> earliestTransaction(UUID householdId) {
         return jdbcClient
                 .sql("select min(t.date) " + COUNTED_ROWS)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .query((rs, i) -> Optional.ofNullable(rs.getDate(1)).map(Date::toLocalDate))
                 .single();
     }
@@ -60,7 +64,7 @@ public class RankFactsRepository {
      * top of these, never in place of them.
      */
     public NavigableMap<LocalDate, BigDecimal> investedByDay(
-            UUID userId, LocalDate from, LocalDate to) {
+            UUID householdId, LocalDate from, LocalDate to) {
         return byDay(
                 """
                 select t.date, sum(-t.amount)::numeric(14,2) as total
@@ -75,7 +79,7 @@ public class RankFactsRepository {
                               where key = 'transfer.investment')
                         group by t.date
                         """,
-                userId,
+                householdId,
                 from,
                 to);
     }
@@ -86,7 +90,7 @@ public class RankFactsRepository {
      * and imported accounts have no connection, so they are never stale, and neither is anything on
      * a removed connection.
      */
-    public Set<UUID> staleAccountIds(UUID userId, Instant cutoff) {
+    public Set<UUID> staleAccountIds(UUID householdId, Instant cutoff) {
         return Set.copyOf(
                 jdbcClient
                         .sql(
@@ -94,35 +98,39 @@ public class RankFactsRepository {
                                 select a.id
                                 from counted_accounts a
                                 join connections c on c.id = a.connection_id
-                                where a.user_id = :userId
+                                where a.household_id = :householdId
+                                  and %s
                                   and a.closed_on is null
                                   and a.source = 'provider'
                                   and (c.status in ('needs_reconnect', 'revoked')
                                        or (c.status = 'active'
                                            and coalesce(c.last_successful_update, c.created_at)
                                                < :cutoff))
-                                """)
-                        .param("userId", userId)
+                                """
+                                        .formatted(Visibility.SHARED_ONLY))
+                        .param("householdId", householdId)
                         .param("cutoff", Timestamp.from(cutoff))
                         .query(UUID.class)
                         .list());
     }
 
     /** The entered monthly contributions of counted, open investment accounts, added up. */
-    public BigDecimal monthlyContributions(UUID userId) {
+    public BigDecimal monthlyContributions(UUID householdId) {
         return jdbcClient
                 .sql(
                         """
                         select coalesce(sum(a.monthly_contribution), 0)::numeric(14,2)
                         from counted_accounts a
-                        join users u on u.id = a.user_id
-                        where a.user_id = :userId
-                          and a.currency = u.home_currency
+                        join households h on h.id = a.household_id
+                        where a.household_id = :householdId
+                          and %s
+                          and a.currency = h.home_currency
                           and a.closed_on is null
                           and a.kind in ('investment', 'retirement', 'hsa')
                           and a.monthly_contribution is not null
-                        """)
-                .param("userId", userId)
+                        """
+                                .formatted(Visibility.SHARED_ONLY))
+                .param("householdId", householdId)
                 .query(BigDecimal.class)
                 .single();
     }
@@ -132,16 +140,19 @@ public class RankFactsRepository {
      * is absent, and so is an account with no row that day.
      */
     public Map<LocalDate, Map<UUID, BigDecimal>> balancesByDay(
-            UUID userId, LocalDate from, LocalDate to) {
+            UUID householdId, LocalDate from, LocalDate to) {
         Map<LocalDate, Map<UUID, BigDecimal>> balances = new HashMap<>();
         jdbcClient
                 .sql(
                         """
                         select s.date, s.account_id, s.balance
                         from balance_snapshots s
-                        where s.user_id = :userId and s.date >= :from and s.date <= :to
-                        """)
-                .param("userId", userId)
+                        join accounts a on a.id = s.account_id
+                        where s.household_id = :householdId and s.date >= :from and s.date <= :to
+                          and %s
+                        """
+                                .formatted(Visibility.SHARED_ONLY))
+                .param("householdId", householdId)
                 .param("from", from)
                 .param("to", to)
                 .query(
@@ -157,11 +168,11 @@ public class RankFactsRepository {
 
     // A TreeMap keeps its keys sorted, so a caller can take the slice of days in a window.
     private NavigableMap<LocalDate, BigDecimal> byDay(
-            String sql, UUID userId, LocalDate from, LocalDate to) {
+            String sql, UUID householdId, LocalDate from, LocalDate to) {
         NavigableMap<LocalDate, BigDecimal> totals = new TreeMap<>();
         jdbcClient
                 .sql(sql)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("from", from)
                 .param("to", to)
                 .query(

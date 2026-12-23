@@ -30,12 +30,12 @@ class RankRepositoryTest {
     @Autowired RankRepository ranks;
     @Autowired JdbcClient jdbc;
 
-    UUID owner;
+    UUID household;
 
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, TestOwner.create(jdbc));
     }
 
     @AfterEach
@@ -46,13 +46,17 @@ class RankRepositoryTest {
     @Test
     void historyBetweenIsBoundedAndOrdered() {
         LocalDate d = LocalDate.of(2026, 3, 1);
-        ranks.addHistory(owner, d, Optional.of(Rank.IRON), Change.STARTED, false);
-        ranks.addHistory(owner, d.plusMonths(2), Optional.of(Rank.BRONZE), Change.EARNED, false);
-        ranks.addHistory(owner, d.plusMonths(2), Optional.of(Rank.SILVER), Change.EARNED, false);
-        ranks.addHistory(owner, d.plusMonths(4), Optional.of(Rank.BRONZE), Change.DROPPED, false);
-        ranks.addHistory(owner, d.plusMonths(6), Optional.of(Rank.SILVER), Change.EARNED, true);
+        ranks.addHistory(household, d, Optional.of(Rank.IRON), Change.STARTED, false);
+        ranks.addHistory(
+                household, d.plusMonths(2), Optional.of(Rank.BRONZE), Change.EARNED, false);
+        ranks.addHistory(
+                household, d.plusMonths(2), Optional.of(Rank.SILVER), Change.EARNED, false);
+        ranks.addHistory(
+                household, d.plusMonths(4), Optional.of(Rank.BRONZE), Change.DROPPED, false);
+        ranks.addHistory(household, d.plusMonths(6), Optional.of(Rank.SILVER), Change.EARNED, true);
 
-        List<HistoryEntry> inRange = ranks.historyBetween(owner, d.plusMonths(2), d.plusMonths(4));
+        List<HistoryEntry> inRange =
+                ranks.historyBetween(household, d.plusMonths(2), d.plusMonths(4));
 
         assertThat(inRange)
                 .extracting(HistoryEntry::rank, HistoryEntry::change)

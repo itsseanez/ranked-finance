@@ -17,6 +17,6 @@ class RankController {
 
     @GetMapping
     RanksResponse ranks(CurrentUser user) {
-        return service.ranks(user.id());
+        return service.ranks(user.householdId());
     }
 }

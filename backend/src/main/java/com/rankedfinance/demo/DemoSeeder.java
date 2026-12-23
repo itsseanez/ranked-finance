@@ -238,7 +238,8 @@ class DemoSeeder implements ApplicationRunner {
         monthlyTotals.recompute(household, months);
 
         for (DemoData.Goal g : data.goals()) {
-            plan.insertGoal(owner, g.name(), g.targetAmount(), g.targetDate(), null, g.afterRank());
+            plan.insertGoal(
+                    household, g.name(), g.targetAmount(), g.targetDate(), null, g.afterRank());
         }
 
         // Last, because each day's rank reads the balances, categories, and monthly totals above.
@@ -249,7 +250,7 @@ class DemoSeeder implements ApplicationRunner {
                         .map(a -> a.balances().firstKey())
                         .min(LocalDate::compareTo)
                         .orElseThrow();
-        rankDaily.replay(owner, firstDay, today);
+        rankDaily.replay(household, firstDay, today);
         return new Counts(data.accounts().size(), inserted.size(), snapshots);
     }
 }
