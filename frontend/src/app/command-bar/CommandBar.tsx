@@ -76,7 +76,9 @@ export function CommandBar({
   const listboxId = useId();
   const hintId = useId();
 
-  const parsed = parse(input, ctx);
+  // Only spaces count as nothing typed, for what is listed and for whether the list is open.
+  const typed = input.trim() === "" ? "" : input;
+  const parsed = parse(typed, ctx);
   const results = useCommandResults(parsed, ctx, used);
   const run = useRunItem({ onInvite: () => setInviting(true) });
 
@@ -98,7 +100,7 @@ export function CommandBar({
   const highlighted = current >= 0 ? rows[current] : null;
   const optionId = (index: number) => `${listboxId}-${index}`;
   // Nothing opens until something is typed: `/` for the commands, other text for the search.
-  const open = focused && input.trim() !== "" && !inviting;
+  const open = focused && typed !== "" && !inviting;
   const message = rows.length === 0 ? messageFor(parsed, results) : null;
 
   // The expected word, faint after the command, until typing starts.
@@ -159,7 +161,7 @@ export function CommandBar({
     switch (event.key) {
       case "ArrowDown":
       case "ArrowUp": {
-        if (rows.length === 0) return;
+        if (!open || rows.length === 0) return;
         event.preventDefault();
         const step = event.key === "ArrowDown" ? 1 : -1;
         setHighlight((current + step + rows.length) % rows.length);
@@ -182,7 +184,8 @@ export function CommandBar({
         return;
       }
       case "Enter":
-        if (!highlighted) return;
+        // A closed list has nothing on screen to run.
+        if (!open || !highlighted) return;
         event.preventDefault();
         runRow(highlighted);
         return;

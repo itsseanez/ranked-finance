@@ -236,6 +236,23 @@ describe("CommandBar", () => {
     expect(optionTexts().some((t) => t.includes("/transactions"))).toBe(false);
   });
 
+  it("enterDoesNothingWhileTheListIsClosed", async () => {
+    const user = userEvent.setup();
+    const { router } = renderBar();
+    const input = bar();
+
+    await user.click(input);
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(router.state.location.pathname).toBe("/");
+    expect(input).toHaveFocus();
+
+    await user.keyboard("   ");
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(router.state.location.pathname).toBe("/");
+    expect(input).toHaveValue("   ");
+  });
+
   it("enterRunsTheHighlightedRow", async () => {
     const user = userEvent.setup();
     const { router } = renderBar();
