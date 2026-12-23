@@ -9,7 +9,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 
@@ -35,8 +34,11 @@ class ApplicationSmokeTest {
 
     @Test
     void appUserCannotChangeTheSchema() {
+        // Spring 4.2.1 reports Postgres's "permission denied" (42501) as
+        // PermissionDeniedDataAccessException rather than BadSqlGrammarException; either way it's
+        // a DataAccessException, and the root cause proves the database refused.
         assertThatThrownBy(() -> jdbcClient.sql("create table x (id int)").update())
-                .isInstanceOf(BadSqlGrammarException.class)
+                .isInstanceOf(DataAccessException.class)
                 .rootCause()
                 .hasMessageContaining("permission denied");
     }
