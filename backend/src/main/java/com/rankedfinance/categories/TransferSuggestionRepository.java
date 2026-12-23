@@ -93,8 +93,8 @@ public class TransferSuggestionRepository {
                 rs.getObject("in_transaction_id", UUID.class));
     }
 
-    /** Every open suggestion of the household, whoever may see it (for jobs and tests). */
-    public List<TransferSuggestion> open(UUID householdId) {
+    /** Every open suggestion of the household, whoever may see it (for tests only). */
+    List<TransferSuggestion> open(UUID householdId) {
         return jdbcClient
                 .sql(
                         COLUMNS
