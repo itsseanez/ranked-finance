@@ -792,7 +792,7 @@ class RankDailyTest {
         balance(savings(false), 0, "500.00");
         goTo(0);
 
-        daily.run();
+        TestHousehold.runWithNone(daily::run);
 
         assertThat(held()).contains(Rank.IRON);
     }
@@ -804,7 +804,7 @@ class RankDailyTest {
         balance(savings(false), 0, "500.00");
         goTo(0);
 
-        daily.run();
+        TestHousehold.runWithNone(daily::run);
 
         assertThat(
                         jdbc.sql(

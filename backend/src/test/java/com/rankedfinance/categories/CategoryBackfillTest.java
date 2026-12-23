@@ -2,6 +2,7 @@ package com.rankedfinance.categories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
@@ -16,15 +17,20 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+// No test transaction: the backfill sets each household on the connections it borrows itself.
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({
     com.rankedfinance.common.HouseholdWriteLock.class,
     TestcontainersConfiguration.class,
@@ -52,6 +58,11 @@ class CategoryBackfillTest {
     @Autowired MonthlyTotalsRepository monthlyTotals;
     @Autowired TransferSuggestionRepository suggestions;
     @Autowired JdbcClient jdbc;
+
+    @AfterEach
+    void cleanUp() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
 
     @Test
     void rowsSyncedBeforeCategoriesExistedGetOne() {
@@ -108,7 +119,7 @@ class CategoryBackfillTest {
                             null));
         }
 
-        backfill.run();
+        TestHousehold.runWithNone(backfill::run);
 
         assertThat(
                         jdbc.sql(
@@ -164,7 +175,7 @@ class CategoryBackfillTest {
         transactions.upsert(
                 TestOwner.householdOf(jdbc, owner), savings, row("in", "acc-2", 11, "500.00"));
 
-        backfill.run();
+        TestHousehold.runWithNone(backfill::run);
 
         assertThat(suggestions.open(TestOwner.householdOf(jdbc, owner))).hasSize(1);
     }

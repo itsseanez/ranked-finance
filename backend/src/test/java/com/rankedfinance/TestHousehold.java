@@ -65,6 +65,56 @@ public final class TestHousehold {
         setOnTestTransaction(household.toString());
     }
 
+    /** Leaves the household entered with {@link #enter}: from here on the test works in none. */
+    public static void leave() {
+        context().remove();
+        setOnTestTransaction("");
+    }
+
+    /** Work that may throw a checked exception, such as a MockMvc request. */
+    @FunctionalInterface
+    public interface Work<T> {
+        T get() throws Exception;
+    }
+
+    /**
+     * Runs {@code work} with no household, then goes back to the one the test entered. A job or a
+     * webhook starts with no household and must set its own; calling it inside the test's household
+     * would hide a job that forgot to. Needs a test without a test transaction: a job can't change
+     * the household of a connection the test transaction already holds.
+     */
+    public static <T> T callWithNone(Work<T> work) throws Exception {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(
+                    "A job sets its own household on the connections it borrows; run this test"
+                            + " without a test transaction (Propagation.NOT_SUPPORTED)");
+        }
+        UUID entered = context().get();
+        leave();
+        try {
+            return work.get();
+        } finally {
+            if (entered != null) {
+                enter(entered);
+            }
+        }
+    }
+
+    /** Like {@link #callWithNone}, for work with no result that throws no checked exception. */
+    public static void runWithNone(Runnable work) {
+        try {
+            callWithNone(
+                    () -> {
+                        work.run();
+                        return null;
+                    });
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /**
      * HouseholdContext keeps its value private, so the app can only set it for a block; a test that
      * works in one household throughout gets to set it outright. Reflection reads the private field

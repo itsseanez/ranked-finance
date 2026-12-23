@@ -89,6 +89,52 @@ class RowLevelSecurityTest {
     }
 
     @Test
+    void theAppRunsAsItsOwnRole() {
+        // The policies apply to this role only because it doesn't own the tables (ADR 0015).
+        assertThat(app.sql("select current_user").query(String.class).single())
+                .isEqualTo("rankedfinance_app");
+    }
+
+    @Test
+    void everyTableWithAHouseholdHasThePolicy() {
+        // A household table added later can't be forgotten: any table with household_id needs
+        // row-level security and the household_only policy. The one exception is
+        // household_members, which CurrentHouseholdFilter reads before any household is set.
+        List<String> tables =
+                owner.sql(
+                                """
+                                select c.relname from pg_class c
+                                join pg_namespace n on n.oid = c.relnamespace
+                                join pg_attribute a on a.attrelid = c.oid
+                                where n.nspname = 'public' and c.relkind = 'r'
+                                  and a.attname = 'household_id' and not a.attisdropped
+                                  and c.relname <> 'household_members'
+                                order by c.relname
+                                """)
+                        .query(String.class)
+                        .list();
+        assertThat(tables).containsExactlyInAnyOrderElementsOf(POLICY_TABLES);
+        for (String table : tables) {
+            assertThat(
+                            owner.sql(
+                                            """
+                                            select c.relrowsecurity and exists (
+                                              select 1 from pg_policies p
+                                              where p.schemaname = 'public'
+                                                and p.tablename = c.relname
+                                                and p.policyname = 'household_only'
+                                                and p.cmd = 'ALL')
+                                            from pg_class c where c.oid = :table::regclass
+                                            """)
+                                    .param("table", table)
+                                    .query(Boolean.class)
+                                    .single())
+                    .as(table)
+                    .isTrue();
+        }
+    }
+
+    @Test
     void noHouseholdSetSeesNoRows() {
         assertThat(HouseholdContext.current()).isEmpty();
         for (String table : POLICY_TABLES) {

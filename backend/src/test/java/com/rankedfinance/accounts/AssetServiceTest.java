@@ -216,7 +216,7 @@ class AssetServiceTest {
                                 new BigDecimal("480000"),
                                 new BigDecimal("520000")));
 
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
 
         assertThat(accounts.findById(household, ownerId, stale).orElseThrow().balance())
                 .isEqualByComparingTo("500000");
@@ -246,7 +246,7 @@ class AssetServiceTest {
                                 new BigDecimal("480000"),
                                 new BigDecimal("520000")));
 
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
 
         assertThat(valuer.calls).isEqualTo(1);
         assertThat(accounts.findById(household, ownerId, id).orElseThrow().balance())
@@ -260,7 +260,7 @@ class AssetServiceTest {
         age(stale, 40);
         valuer.answer = Optional.empty();
 
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
 
         assertThat(accounts.findById(household, ownerId, stale).orElseThrow().balance())
                 .isEqualByComparingTo("420000");
@@ -273,8 +273,8 @@ class AssetServiceTest {
         valuer.answer = Optional.empty();
         valuer.calls = 0;
 
-        refresh.run();
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
+        TestHousehold.runWithNone(refresh::run);
 
         assertThat(valuer.calls).isEqualTo(1);
 
@@ -282,7 +282,7 @@ class AssetServiceTest {
                 .param("d", TODAY.minusDays(1))
                 .param("id", stale)
                 .update();
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
 
         assertThat(valuer.calls).isEqualTo(2);
     }
@@ -294,8 +294,8 @@ class AssetServiceTest {
         valuer.failure = new ApiException(ErrorCode.PROVIDER_UNAVAILABLE, "down");
         valuer.calls = 0;
 
-        refresh.run();
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
+        TestHousehold.runWithNone(refresh::run);
 
         assertThat(valuer.calls).isEqualTo(1);
         assertThat(accounts.findById(household, ownerId, stale).orElseThrow().balance())
@@ -348,7 +348,7 @@ class AssetServiceTest {
                                 .with(asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf()))
                 .andExpect(jsonPath("$.error").value("provider_not_configured"));
-        refresh.run();
+        TestHousehold.runWithNone(refresh::run);
 
         assertThat(valuer.calls).isZero();
     }

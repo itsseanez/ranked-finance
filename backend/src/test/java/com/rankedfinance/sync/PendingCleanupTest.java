@@ -160,7 +160,7 @@ class PendingCleanupTest {
     void pendingFifteenDaysOldIsDropped() {
         add("old", "2026-11-20", true);
 
-        cleanup.run();
+        TestHousehold.runWithNone(cleanup::run);
 
         assertThat(exists("old")).isFalse();
         TransactionsChanged event = events.stream(TransactionsChanged.class).findFirst().get();
@@ -173,7 +173,7 @@ class PendingCleanupTest {
     void pendingFourteenDaysOldIsKept() {
         add("edge", "2026-11-21", true);
 
-        cleanup.run();
+        TestHousehold.runWithNone(cleanup::run);
 
         assertThat(exists("edge")).isTrue();
         assertThat(events.stream(TransactionsChanged.class)).isEmpty();
@@ -183,7 +183,7 @@ class PendingCleanupTest {
     void postedRowsAreNeverDropped() {
         add("posted", "2026-10-01", false);
 
-        cleanup.run();
+        TestHousehold.runWithNone(cleanup::run);
 
         assertThat(exists("posted")).isTrue();
     }
@@ -194,7 +194,7 @@ class PendingCleanupTest {
         add("la-edge", "2026-11-21", true);
         add("before", "2026-11-20", true);
 
-        cleanup.run();
+        TestHousehold.runWithNone(cleanup::run);
 
         assertThat(exists("la-edge")).isTrue();
         assertThat(exists("before")).isFalse();
@@ -210,7 +210,7 @@ class PendingCleanupTest {
         // In UTC it's already Dec 6, so Nov 21 is past the cutoff there.
         add(othersHousehold, othersAccount, "utc-edge", "2026-11-21", true);
 
-        cleanup.run();
+        TestHousehold.runWithNone(cleanup::run);
 
         assertThat(exists("la-edge")).isTrue();
         assertThat(TestHousehold.call(othersHousehold, () -> exists("utc-edge"))).isFalse();

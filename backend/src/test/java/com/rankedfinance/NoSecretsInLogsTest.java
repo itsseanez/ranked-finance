@@ -148,11 +148,16 @@ class NoSecretsInLogsTest {
                                 + ITEM_ID
                                 + "\"}")
                         .getBytes(StandardCharsets.UTF_8);
-        mvc.perform(
-                        post("/api/v1/webhooks/plaid")
-                                .header("Plaid-Verification", sign(webhookKey, webhook))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(webhook))
+        // As Plaid sends it: with no household, which the handler finds itself.
+        TestHousehold.callWithNone(
+                        () ->
+                                mvc.perform(
+                                        post("/api/v1/webhooks/plaid")
+                                                .header(
+                                                        "Plaid-Verification",
+                                                        sign(webhookKey, webhook))
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(webhook)))
                 .andExpect(status().isOk());
 
         // a Plaid error response

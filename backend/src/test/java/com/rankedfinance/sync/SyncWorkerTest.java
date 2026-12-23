@@ -94,7 +94,7 @@ class SyncWorkerTest {
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
         jobs.enqueue(household, connection, NOW);
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(jobRows())
                 .containsExactly(new JobRow("queued", 1, NOW.plus(Duration.ofMinutes(1))));
@@ -108,7 +108,7 @@ class SyncWorkerTest {
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.LOGIN_REQUIRED);
         jobs.enqueue(household, connection, NOW);
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(jobRows()).isEmpty();
         assertThat(connections.findById(household, connection).orElseThrow().status())
@@ -119,7 +119,7 @@ class SyncWorkerTest {
     void successCompletesTheJob() {
         jobs.enqueue(household, connection, NOW);
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(jobRows()).isEmpty();
         assertThat(fake.listAccountsCalls).hasValue(1);
@@ -130,7 +130,7 @@ class SyncWorkerTest {
     void aSyncThatCommitsHasTheRankEvaluated() {
         jobs.enqueue(household, connection, NOW);
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(
                         jdbc.sql("select count(*) from rank_days where household_id = :h")
@@ -146,7 +146,7 @@ class SyncWorkerTest {
         jobs.enqueue(household, connection, NOW);
         jdbc.sql("update sync_jobs set attempts = 7").update();
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(jobRows()).containsExactly(new JobRow("failed", 8, NOW));
     }
@@ -157,7 +157,7 @@ class SyncWorkerTest {
         fake.batch = null; // makes the syncer throw a NullPointerException
         jobs.enqueue(household, connection, NOW);
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(jobRows())
                 .containsExactly(new JobRow("queued", 1, NOW.plus(Duration.ofMinutes(1))));
@@ -193,7 +193,7 @@ class SyncWorkerTest {
         jdbc.sql("update sync_jobs set state = 'running'").update();
         jobs.enqueue(household, connection, NOW);
 
-        worker.onStartup();
+        TestHousehold.runWithNone(worker::onStartup);
 
         assertThat(jdbc.sql("select state from sync_jobs").query(String.class).list())
                 .containsExactly("queued");
@@ -222,7 +222,7 @@ class SyncWorkerTest {
                         cipher.encrypt("s"));
         connections.markSyncAttempt(household, recent, NOW.minus(Duration.ofHours(2)));
 
-        worker.catchUp();
+        TestHousehold.runWithNone(worker::catchUp);
 
         // The never-tried connection from setUp and the stale one, not the recent one.
         List<UUID> queued =
@@ -238,7 +238,7 @@ class SyncWorkerTest {
         jdbc.sql("update sync_jobs set state = 'running'").update();
         connections.markSyncAttempt(household, connection, NOW);
 
-        worker.onStartup();
+        TestHousehold.runWithNone(worker::onStartup);
 
         assertThat(jobRows())
                 .containsExactly(new JobRow("queued", 0, NOW.plus(Duration.ofDays(1))));
@@ -279,7 +279,7 @@ class SyncWorkerTest {
                 bobsHousehold,
                 () -> jobs.enqueue(bobsHousehold, bobsConnection, NOW.minusSeconds(1)));
 
-        worker.drain();
+        TestHousehold.runWithNone(worker::drain);
 
         assertThat(jobRows()).isEmpty();
         assertThat(TestHousehold.call(bobsHousehold, this::jobRows)).isEmpty();
@@ -316,7 +316,7 @@ class SyncWorkerTest {
         jobs.enqueue(household, connection, NOW);
         jdbc.sql("update sync_jobs set state = 'running'").update();
 
-        worker.onStartup();
+        TestHousehold.runWithNone(worker::onStartup);
 
         assertThat(queuedJobs()).containsExactly(household + " " + connection);
         assertThat(TestHousehold.call(bobsHousehold, this::queuedJobs))

@@ -2,6 +2,7 @@ package com.rankedfinance.categories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
@@ -15,15 +16,20 @@ import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+// No test transaction: the backfill sets each household on the connections it borrows itself.
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({
     com.rankedfinance.common.HouseholdWriteLock.class,
     TestcontainersConfiguration.class,
@@ -39,6 +45,11 @@ class MerchantKeyBackfillTest {
     @Autowired TransactionRepository transactions;
     @Autowired AccountRepository accounts;
     @Autowired JdbcClient jdbc;
+
+    @AfterEach
+    void cleanUp() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
 
     private UUID account(UUID owner) {
         return accounts.insertManual(
@@ -100,7 +111,7 @@ class MerchantKeyBackfillTest {
                 .param("id", hasKey)
                 .update();
 
-        backfill.run();
+        TestHousehold.runWithNone(backfill::run);
 
         assertThat(keyOf(missing)).isEqualTo("BLUE BOTTLE");
         assertThat(keyOf(hasKey)).isEqualTo("KEEP");

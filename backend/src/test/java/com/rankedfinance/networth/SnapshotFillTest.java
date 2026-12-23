@@ -258,7 +258,7 @@ class SnapshotFillTest {
         UUID id = account(owner);
         snap(owner, id, dec(4), "100.00");
 
-        fill.run();
+        TestHousehold.runWithNone(fill::run);
 
         assertThat(rows(id).keySet()).containsExactly(dec(4), dec(5), dec(6));
     }
@@ -285,7 +285,7 @@ class SnapshotFillTest {
                                 "private"));
         snap(owner, mine, dec(4), "100.00");
 
-        fill.run();
+        TestHousehold.runWithNone(fill::run);
 
         assertThat(rows(mine).keySet()).containsExactly(dec(4), dec(5), dec(6));
         assertThat(

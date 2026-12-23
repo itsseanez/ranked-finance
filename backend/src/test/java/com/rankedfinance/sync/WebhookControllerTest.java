@@ -26,6 +26,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
+import org.springframework.test.web.servlet.ResultActions;
 
 /** No session and no CSRF token anywhere: the signature is the only credential. */
 @SpringBootTest
@@ -81,9 +83,17 @@ class WebhookControllerTest {
                 .single();
     }
 
+    /**
+     * Sends a webhook as Plaid does: with no household on the thread, so the handler must find the
+     * connection's household itself (WebhookEvents), not borrow the test's.
+     */
+    private ResultActions webhook(RequestBuilder request) throws Exception {
+        return TestHousehold.callWithNone(() -> mvc.perform(request));
+    }
+
     @Test
     void unsignedWebhookIs401() throws Exception {
-        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.error").value("unauthenticated"))
@@ -95,7 +105,7 @@ class WebhookControllerTest {
     void webhookNeedsNoSessionOrCsrf() throws Exception {
         fake.webhookResult = Optional.of(new ProviderEvent.Ignored("test"));
 
-        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(content().string(""));
     }
@@ -104,7 +114,7 @@ class WebhookControllerTest {
     void webhookForAnUnknownItemIsOkAndIgnored(CapturedOutput output) throws Exception {
         fake.webhookResult = Optional.of(new ProviderEvent.SyncAvailable("item-never-seen-xyz"));
 
-        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
         assertThat(queuedJobs()).isZero();
@@ -117,7 +127,7 @@ class WebhookControllerTest {
     void aMissingItemIdIsTreatedAsUnknown() throws Exception {
         fake.webhookResult = Optional.of(new ProviderEvent.SyncAvailable(null));
 
-        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
         assertThat(queuedJobs()).isZero();
@@ -128,7 +138,7 @@ class WebhookControllerTest {
         fake.webhookResult = Optional.of(new ProviderEvent.SyncAvailable("item-secret-1"));
 
         for (int i = 0; i < 3; i++) {
-            mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+            webhook(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
                     .andExpect(status().isOk());
         }
 
@@ -139,7 +149,7 @@ class WebhookControllerTest {
     void loginRequiredWebhookFlagsTheConnection() throws Exception {
         fake.webhookResult = Optional.of(new ProviderEvent.LoginRequired("item-secret-1"));
 
-        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
         assertThat(connections.findById(household, connection).orElseThrow().status())
@@ -149,13 +159,13 @@ class WebhookControllerTest {
     @Test
     void revokedAndNewAccountsWebhooksUpdateTheConnection() throws Exception {
         fake.webhookResult = Optional.of(new ProviderEvent.NewAccountsAvailable("item-secret-1"));
-        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
         assertThat(connections.findById(household, connection).orElseThrow().newAccountsAvailable())
                 .isTrue();
 
         fake.webhookResult = Optional.of(new ProviderEvent.Revoked("item-secret-1"));
-        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
         assertThat(connections.findById(household, connection).orElseThrow().status())
                 .isEqualTo("revoked");
@@ -166,7 +176,7 @@ class WebhookControllerTest {
         Instant at = Instant.parse("2027-01-15T00:00:00Z");
         fake.webhookResult = Optional.of(new ProviderEvent.DisconnectSoon("item-secret-1", at));
 
-        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
         assertThat(connections.findById(household, connection).orElseThrow().disconnectAt())
@@ -177,7 +187,7 @@ class WebhookControllerTest {
     void aVerifiedBodyThatIsNotJsonIs400() throws Exception {
         fake.webhookFailure = new IllegalArgumentException("not json");
 
-        mvc.perform(post(URL).content("nope").contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content("nope").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("validation_failed"));
     }
@@ -188,7 +198,7 @@ class WebhookControllerTest {
         byte[] big = new byte[65_537];
         java.util.Arrays.fill(big, (byte) 'a');
 
-        mvc.perform(post(URL).content(big).contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content(big).contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("validation_failed"));
     }
@@ -203,14 +213,14 @@ class WebhookControllerTest {
         new com.rankedfinance.user.UserRepository(jdbc).setCurrentHousehold(owner, other);
         fake.webhookResult = Optional.of(new ProviderEvent.SyncAvailable("item-secret-1"));
 
-        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
         assertThat(jdbc.sql("select household_id from sync_jobs").query(UUID.class).list())
                 .containsExactly(household);
 
         fake.webhookResult = Optional.of(new ProviderEvent.LoginRequired("item-secret-1"));
-        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
         assertThat(connections.findById(household, connection).orElseThrow().status())
                 .isEqualTo("needs_reconnect");
@@ -221,7 +231,7 @@ class WebhookControllerTest {
         connections.setStatus(household, connection, "removed");
         fake.webhookResult = Optional.of(new ProviderEvent.SyncAvailable("item-secret-1"));
 
-        mvc.perform(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
+        webhook(post(URL).content("{}").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
         assertThat(queuedJobs()).isZero();
