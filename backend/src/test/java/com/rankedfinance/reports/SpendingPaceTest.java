@@ -245,6 +245,63 @@ class SpendingPaceTest {
     }
 
     @Test
+    void aRunningYearComparesWithLastYearUpToTheSameDay() {
+        ReportRange ytd = new ReportRange("ytd", day(2026, 1, 1), day(2026, 12, 22));
+        assertThat(SpendingPace.previousMonthToDate(ytd))
+                .get()
+                .extracting(ReportRange::from, ReportRange::to)
+                .containsExactly(day(2025, 12, 1), day(2025, 12, 22));
+        Map<YearMonth, BigDecimal> cur = new TreeMap<>();
+        Map<YearMonth, BigDecimal> prev = new TreeMap<>();
+        for (int m = 1; m <= 12; m++) {
+            cur.put(YearMonth.of(2026, m), d("100.00"));
+            prev.put(YearMonth.of(2025, m), d("100.00"));
+        }
+        // Last December: 60.00 by the 22nd, then 900.00 after it, which must not count.
+        prev.put(YearMonth.of(2025, 12), d("960.00"));
+
+        Pace pace = SpendingPace.monthly(ytd, cur, prev, d("60.00"));
+
+        assertThat(pace.currentToDate()).isEqualByComparingTo("1200.00");
+        assertThat(pace.previousAtSamePoint()).isEqualByComparingTo("1160.00"); // 1100 + 60
+        assertThat(pace.difference()).isEqualByComparingTo("40.00");
+        // The line still shows last year's whole December.
+        assertThat(at(pace, 12).previous()).isEqualByComparingTo("2060.00");
+    }
+
+    @Test
+    void aRunningYearOnFebruary29thComparesWithFebruary28th() {
+        ReportRange ytd = new ReportRange("ytd", day(2028, 1, 1), day(2028, 2, 29));
+        // Feb 29 is the month's last day: the whole month counts, no partial read.
+        assertThat(SpendingPace.previousMonthToDate(ytd)).isEmpty();
+        ReportRange leapDayYear = new ReportRange("year:2025", day(2025, 1, 1), day(2025, 3, 10));
+        assertThat(SpendingPace.previousMonthToDate(leapDayYear))
+                .get()
+                .extracting(ReportRange::from, ReportRange::to)
+                .containsExactly(day(2024, 3, 1), day(2024, 3, 10));
+        ReportRange afterLeap = new ReportRange("ytd", day(2029, 1, 1), day(2029, 1, 31));
+        assertThat(SpendingPace.previousMonthToDate(afterLeap)).isEmpty();
+    }
+
+    @Test
+    void onlyARunningYearReadsAPartialMonth() {
+        assertThat(
+                        SpendingPace.previousMonthToDate(
+                                new ReportRange("year:2025", day(2025, 1, 1), day(2025, 12, 31))))
+                .isEmpty();
+        assertThat(
+                        SpendingPace.previousMonthToDate(
+                                new ReportRange(
+                                        "last_12_months", day(2025, 12, 1), day(2026, 11, 30))))
+                .isEmpty();
+        // A custom range compares whole windows of the same length, even one ending today.
+        assertThat(
+                        SpendingPace.previousMonthToDate(
+                                new ReportRange("custom:x", day(2026, 1, 15), day(2026, 12, 22))))
+                .isEmpty();
+    }
+
+    @Test
     void aYearInJanuaryStillShowsLastYearsTwelveMonths() {
         ReportRange ytd = new ReportRange("ytd", day(2027, 1, 1), day(2027, 1, 5));
         Pace pace =

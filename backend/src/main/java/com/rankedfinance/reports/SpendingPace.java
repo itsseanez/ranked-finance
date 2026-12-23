@@ -9,6 +9,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Function;
 
@@ -154,6 +155,7 @@ public final class SpendingPace {
                 days(previous.from(), previous.to()),
                 currentByDay,
                 previousByDay,
+                null,
                 LocalDate::toString);
     }
 
@@ -165,6 +167,36 @@ public final class SpendingPace {
             ReportRange current,
             Map<YearMonth, BigDecimal> currentByMonth,
             Map<YearMonth, BigDecimal> previousByMonth) {
+        return monthly(current, currentByMonth, previousByMonth, null);
+    }
+
+    /**
+     * For a year cut partway through a month (a running year ending today): last year's same month
+     * from its 1st to the same day (clamped to that month's length). Empty for any other range,
+     * whose months are whole or whose windows are compared whole.
+     */
+    public static Optional<ReportRange> previousMonthToDate(ReportRange current) {
+        LocalDate to = current.to();
+        if (periodOf(current.key()) != Period.YEAR
+                || to.equals(YearMonth.from(to).atEndOfMonth())) {
+            return Optional.empty();
+        }
+        YearMonth month = YearMonth.from(to).minusYears(1);
+        int day = Math.min(to.getDayOfMonth(), month.lengthOfMonth());
+        return Optional.of(new ReportRange(current.key(), month.atDay(1), month.atDay(day)));
+    }
+
+    /**
+     * The same, with {@code previousMonthToDate}: last year's spending over {@link
+     * #previousMonthToDate}'s days, or null when it has none. With it, the summary compares a
+     * running year with last year up to the same day (whole months before, plus that partial
+     * month); the line still shows last year's whole months.
+     */
+    public static Pace monthly(
+            ReportRange current,
+            Map<YearMonth, BigDecimal> currentByMonth,
+            Map<YearMonth, BigDecimal> previousByMonth,
+            BigDecimal previousMonthToDate) {
         ReportRange previous = previous(current);
         return build(
                 current,
@@ -175,6 +207,7 @@ public final class SpendingPace {
                 previous.months(),
                 currentByMonth,
                 previousByMonth,
+                previousMonthToDate,
                 YearMonth::toString);
     }
 
@@ -200,6 +233,7 @@ public final class SpendingPace {
             List<K> before,
             Map<K, BigDecimal> currentAmounts,
             Map<K, BigDecimal> previousAmounts,
+            BigDecimal previousPartialLast,
             Function<K, String> label) {
         boolean hasPrevious = previousAmounts != null;
         List<BigDecimal> currentRunning = running(counted, currentAmounts);
@@ -230,6 +264,12 @@ public final class SpendingPace {
                             ? previousRunning.size() - 1
                             : Math.min(currentRunning.size(), previousRunning.size()) - 1;
             samePoint = previousRunning.get(at);
+            if (previousPartialLast != null && at == currentRunning.size() - 1) {
+                // The current last bucket is partial: whole previous buckets before it, plus the
+                // previous bucket's part up to the same day.
+                BigDecimal wholeBefore = at == 0 ? BigDecimal.ZERO : previousRunning.get(at - 1);
+                samePoint = wholeBefore.add(previousPartialLast);
+            }
             difference = round(toDate.subtract(samePoint));
         }
         return new Pace(

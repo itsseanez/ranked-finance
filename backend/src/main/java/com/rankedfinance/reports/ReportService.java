@@ -11,6 +11,7 @@ import com.rankedfinance.ranks.RankRepository;
 import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
 import com.rankedfinance.reports.ReportTransactionsRepository.MerchantOption;
 import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -246,8 +247,9 @@ public class ReportService {
      * Spending's running total against the previous period's. A daily chart sums spending per day
      * over each period's indexed date range; a monthly one reuses the month totals already read for
      * the range (and for a custom range, the previous range's, which is the same days), reading
-     * only the previous calendar year or 12 months when that differs. With no transaction on or
-     * before the previous period's end there is no previous line, and nothing is read for it.
+     * only the previous calendar year or 12 months when that differs, plus last year's same month
+     * to today's day for a running year. With no transaction on or before the previous period's end
+     * there is no previous line, and nothing is read for it.
      */
     private SpendingPace.Pace pace(
             UUID userId,
@@ -271,10 +273,25 @@ public class ReportService {
                             ? sameDaysBefore
                             : totals.byMonthAndCategory(userId, before, filter);
         }
+        // A running year compares with last year up to the same day: one more small read of last
+        // year's same month, from its 1st to today's day of month.
+        BigDecimal monthToDate =
+                hasHistory
+                        ? SpendingPace.previousMonthToDate(range)
+                                .map(
+                                        days ->
+                                                totals
+                                                        .spendingByDay(userId, days, filter)
+                                                        .values()
+                                                        .stream()
+                                                        .reduce(BigDecimal.ZERO, BigDecimal::add))
+                                .orElse(null)
+                        : null;
         return SpendingPace.monthly(
                 range,
                 SpendingPace.spendingByMonth(current),
-                previousMonths == null ? null : SpendingPace.spendingByMonth(previousMonths));
+                previousMonths == null ? null : SpendingPace.spendingByMonth(previousMonths),
+                monthToDate);
     }
 
     /** Every category's and group's name by key, for the CSV's name columns. */

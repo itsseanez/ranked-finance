@@ -333,8 +333,13 @@ class ReportServiceTest {
         YearMonth december = YearMonth.of(lastYear, 12);
         add(card, march.atDay(10), "-100.00", "food.groceries", "Safeway");
         add(card, december.atDay(2), "-40.00", "food.groceries", "Safeway");
-        monthlyTotals.recompute(ownerId, Set.of(march, december));
-        int thisMonth = today().getMonthValue();
+        // Last year's same month: one day before today's day of month, one after it.
+        YearMonth sameMonth = YearMonth.of(lastYear, today().getMonthValue());
+        LocalDate after = sameMonth.atDay(today().getDayOfMonth()).plusDays(1);
+        assertThat(after.getMonth()).isEqualTo(today().getMonth()); // the clock is mid-month
+        add(card, sameMonth.atDay(1), "-5.00", "food.groceries", "Safeway");
+        add(card, after, "-900.00", "food.groceries", "Safeway");
+        monthlyTotals.recompute(ownerId, Set.of(march, sameMonth, december));
 
         ReportResponse.SpendingPaceView pace =
                 service.report(ownerId, ReportRange.parse("ytd", today()), NONE).spending().pace();
@@ -345,9 +350,9 @@ class ReportServiceTest {
         assertThat(pace.points().get(1).previous()).isEqualTo("0.00");
         assertThat(pace.points().get(2).previous()).isEqualTo("100.00");
         assertThat(pace.points().get(2).previousDate()).isEqualTo(march.toString());
-        assertThat(pace.points().get(11).previous()).isEqualTo("140.00");
-        // Compared month for month: last year's total through the same month.
-        assertThat(pace.previousAtSamePoint()).isEqualTo(thisMonth == 12 ? "140.00" : "100.00");
+        assertThat(pace.points().get(11).previous()).isEqualTo("1045.00");
+        // Up to the same day last year: March, plus this month's 1st; never the 900.00 after.
+        assertThat(pace.previousAtSamePoint()).isEqualTo("105.00");
         assertThat(pace.difference())
                 .isEqualTo(
                         new BigDecimal(pace.currentToDate())

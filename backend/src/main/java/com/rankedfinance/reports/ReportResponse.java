@@ -103,9 +103,10 @@ public record ReportResponse(
      * number of days just before, {@code previousDays}). {@code through} is the last counted day or
      * month and {@code currentToDate} the running total then; {@code previousAtSamePoint} is the
      * previous running total at the same position (its whole total when it is shorter, and always
-     * for a custom range, whose two windows have the same number of days), and {@code difference}
-     * is current minus previous. Both are null, and every point's {@code previous} too, when no
-     * transaction is that old.
+     * for a custom range, whose two windows have the same number of days; for a running year, last
+     * year's whole months before this one plus its same month up to the same day), and {@code
+     * difference} is current minus previous. Both are null, and every point's {@code previous} too,
+     * when no transaction is that old.
      */
     public record SpendingPaceView(
             String period,
