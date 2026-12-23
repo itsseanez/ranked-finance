@@ -16,6 +16,8 @@ vi.mock("@/features/households/shrink-photo", async (importOriginal) => ({
 }));
 
 const t = text.profile;
+/** The upload button's name: "Upload photo" with "(optional)" beside it. */
+const uploadPhoto = `${t.addPhoto} ${t.optional}`;
 
 type Call = { path: string; method: string; body: unknown };
 
@@ -137,7 +139,7 @@ describe("ProfileSettingsPage", () => {
       type: "image/jpeg",
     });
 
-    await screen.findByRole("button", { name: t.addPhoto });
+    await screen.findByRole("button", { name: uploadPhoto });
     await userEvent.upload(screen.getByLabelText(t.choosePhoto), photo);
 
     await waitFor(() =>
@@ -168,7 +170,7 @@ describe("ProfileSettingsPage", () => {
     vi.mocked(shrinkPhoto).mockRejectedValue(new NotAnImageError());
     renderPage();
 
-    await screen.findByRole("button", { name: t.addPhoto });
+    await screen.findByRole("button", { name: uploadPhoto });
     await userEvent.upload(
       screen.getByLabelText(t.choosePhoto),
       new File(["junk"], "fake.jpg", { type: "image/jpeg" }),
@@ -194,7 +196,7 @@ describe("ProfileSettingsPage", () => {
     );
     renderPage();
 
-    await screen.findByRole("button", { name: t.addPhoto });
+    await screen.findByRole("button", { name: uploadPhoto });
     await userEvent.upload(
       screen.getByLabelText(t.choosePhoto),
       new File(["x"], "big.jpg", { type: "image/jpeg" }),
@@ -210,7 +212,7 @@ describe("ProfileSettingsPage", () => {
     vi.mocked(shrinkPhoto).mockRejectedValue(new UnreadablePhotoError());
     renderPage();
 
-    await screen.findByRole("button", { name: t.addPhoto });
+    await screen.findByRole("button", { name: uploadPhoto });
     await userEvent.upload(
       screen.getByLabelText(t.choosePhoto),
       new File(["heic"], "IMG_0001.heic", { type: "image/heic" }),
@@ -236,7 +238,7 @@ describe("ProfileSettingsPage", () => {
 
     // Not "Add photo" first, then "Change photo" a moment later.
     expect(
-      screen.queryByRole("button", { name: t.addPhoto }),
+      screen.queryByRole("button", { name: uploadPhoto }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: t.changePhoto }),
@@ -264,7 +266,7 @@ describe("ProfileSettingsPage", () => {
     expect(screen.queryByText(t.saved)).not.toBeInTheDocument();
   });
 
-  it("removePhotoFallsBackToInitials", async () => {
+  it("removePhotoEmptiesTheAvatar", async () => {
     const calls = stubFetch({
       displayName: "Sam Rivera",
       hasPhoto: true,
@@ -276,14 +278,64 @@ describe("ProfileSettingsPage", () => {
       await screen.findByRole("button", { name: t.removePhoto }),
     );
 
-    expect(await screen.findByText("SR")).toBeInTheDocument();
-    expect(container.querySelector("img")).toBeNull();
+    await waitFor(() => expect(container.querySelector("img")).toBeNull());
     expect(calls.some((c) => c.method === "DELETE")).toBe(true);
-    // The Remove button is gone; focus moves to Add photo instead of the page.
-    const add = screen.getByRole("button", { name: t.addPhoto });
+    // The Remove button is gone; focus moves to Upload photo instead of the page.
+    const add = screen.getByRole("button", { name: uploadPhoto });
     await waitFor(() => expect(add).toHaveFocus());
     expect(
       screen.queryByRole("button", { name: t.removePhoto }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("removeButtonOnTheAvatarRemovesThePhoto", async () => {
+    const calls = stubFetch({
+      displayName: "Sam Rivera",
+      hasPhoto: true,
+      photoVersion: "1",
+    });
+    const { container } = renderPage();
+
+    const remove = await screen.findByRole("button", { name: t.removePhoto });
+    expect(container.querySelector("img")).toHaveAttribute(
+      "src",
+      "/api/v1/people/p1/photo?v=1",
+    );
+    await userEvent.click(remove);
+
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "DELETE")).toBe(true),
+    );
+    const upload = await screen.findByRole("button", { name: uploadPhoto });
+    await waitFor(() => expect(upload).toHaveFocus());
+    expect(container.querySelector("img")).toBeNull();
+    // With no photo there's nothing to remove.
+    expect(
+      screen.queryByRole("button", { name: t.removePhoto }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("uploadButtonSaysChangePhotoOnceThereIsOne", async () => {
+    stubFetch({ displayName: "Sam", hasPhoto: false });
+    vi.mocked(shrinkPhoto).mockResolvedValue(
+      new Blob([new Uint8Array(10)], { type: "image/webp" }),
+    );
+    renderPage();
+
+    await screen.findByRole("button", { name: uploadPhoto });
+    expect(
+      screen.queryByRole("button", { name: t.changePhoto }),
+    ).not.toBeInTheDocument();
+    await userEvent.upload(
+      screen.getByLabelText(t.choosePhoto),
+      new File(["x"], "me.jpg", { type: "image/jpeg" }),
+    );
+
+    expect(
+      await screen.findByRole("button", { name: t.changePhoto }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: uploadPhoto }),
     ).not.toBeInTheDocument();
   });
 });
