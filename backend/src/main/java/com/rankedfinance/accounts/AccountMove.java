@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class AccountMove {
+
+    private static final String SAME_PROVIDER_TRANSACTION =
+            "transactions_household_provider_transaction_id_key";
 
     private final AccountRepository accounts;
     private final AccountInUse inUse;
@@ -63,8 +67,8 @@ public class AccountMove {
      * Moves the viewer's own account from {@code householdId} (their current household) to {@code
      * toHouseholdId}. Not their own account, or not a household they belong to: 404, as for one
      * that doesn't exist. A guest in either household: 403. The household relying on the account
-     * (emergency fund, a goal, ...): 409 account_in_use. Returns the account as it now is in its
-     * new household.
+     * (emergency fund, a goal, ...): 409 account_in_use. The same bank's transactions already in
+     * the target household: 409 conflict. Returns the account as it now is in its new household.
      *
      * <p>Locks in the order a sync takes them, so the two never deadlock: the account's connection
      * row first (wherever the connection lives), then both households' write locks in id order.
@@ -94,7 +98,19 @@ public class AccountMove {
         account = ownAccount(householdId, viewerId, id);
         inUse.refuseMoving(householdId, viewerId, account);
         Set<YearMonth> months = accounts.transactionMonths(householdId, id);
-        accounts.move(id, toHouseholdId);
+        try {
+            accounts.move(id, toHouseholdId);
+        } catch (DuplicateKeyException e) {
+            // A provider transaction id is unique per household, so the target already holds
+            // these transactions: the same bank is linked there too.
+            if (String.valueOf(e.getMostSpecificCause().getMessage())
+                    .contains(SAME_PROVIDER_TRANSACTION)) {
+                throw new ApiException(
+                        ErrorCode.CONFLICT,
+                        "This account's bank is also linked in that household.");
+            }
+            throw e;
+        }
         events.publishEvent(new AccountsChanged(householdId));
         events.publishEvent(new AccountsChanged(toHouseholdId));
         events.publishEvent(new AccountMoved(householdId, toHouseholdId, months));

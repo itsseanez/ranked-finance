@@ -359,6 +359,36 @@ class AccountMoveTest {
         }
     }
 
+    // The same bank linked in both households: the target already has these transactions (one
+    // provider id per household), so the move is a conflict, not a server error, and nothing moves.
+    @Test
+    void movingIntoAHouseholdWithTheSameBankTransactionsIsAConflict() throws Exception {
+        UUID mine = cash(a, ann, "Mine");
+        UUID bobs = cash(b, bob, "Bob's copy");
+        UUID moving = transaction(a, mine, OCT_5, "-25.00");
+        UUID theirs = transaction(b, bobs, OCT_5, "-25.00");
+        TestHousehold.run(
+                b,
+                () ->
+                        jdbc.sql(
+                                        "update transactions set provider_transaction_id = :p"
+                                                + " where id = :id")
+                                .param("p", moving.toString())
+                                .param("id", theirs)
+                                .update());
+
+        move(asAnn, mine, b)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("conflict"))
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value("This account's bank is also linked in that household."));
+
+        assertThat(count(a, "transactions", mine)).isEqualTo(1);
+        assertThat(count(a, "balance_snapshots", mine)).isEqualTo(2);
+        mvc.perform(get("/api/v1/accounts/" + mine).with(asAnn)).andExpect(status().isOk());
+    }
+
     @Test
     void moveRequiresMembershipInBoth() throws Exception {
         UUID account = cash(a, ann, "Mine");
