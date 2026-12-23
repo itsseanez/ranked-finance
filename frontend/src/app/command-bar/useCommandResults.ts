@@ -100,8 +100,8 @@ function usePurchases(q: string, enabled: boolean) {
 }
 
 /**
- * Merchants for /merchant, from Reports' merchant list (the server's, so nothing private leaks).
- * Like purchases, an older search's merchants never show while the next loads.
+ * Merchants for /merchant and plain text, from Reports' merchant list (the server's, so nothing
+ * private leaks). Like purchases, an older search's merchants never show while the next loads.
  */
 function useMerchants(q: string, enabled: boolean, canEdit: boolean) {
   const typed = q.trim();
@@ -168,6 +168,12 @@ function rankAccounts(
   return [...byName, ...byBank].slice(0, n);
 }
 
+const merchantItem = (m: MerchantOption): ResultItem => ({
+  kind: "merchant",
+  id: m.merchantKey ?? "",
+  label: m.merchant ?? "",
+});
+
 const hitItem = (hit: TransactionHit): ResultItem => ({
   kind: "transaction",
   id: hit.id ?? "",
@@ -193,14 +199,18 @@ export function useCommandResults(
 
   const accountsQuery = useAccounts(active);
   const savedQuery = useSavedReports(active);
-  const categoriesQuery = useCategories(active && command === "category");
+  // Plain text searches merchants and categories too, once it's long enough to be worth asking.
+  const textSearch = parsed.kind === "text" && text.trim().length >= MIN_SEARCH;
+  const categoriesQuery = useCategories(
+    active && (command === "category" || textSearch),
+  );
   const purchases = usePurchases(
     command === "transactions" ? arg : text,
     active && (command === "transactions" || parsed.kind === "text"),
   );
   const merchants = useMerchants(
-    arg,
-    active && command === "merchant",
+    command === "merchant" ? arg : text,
+    active && (command === "merchant" || textSearch),
     canEdit,
   );
 
@@ -217,6 +227,17 @@ export function useCommandResults(
       institution,
     };
   });
+  // Every category a person can pick (transfers are never spending), groups and their children.
+  const categories: ResultItem[] = (categoriesQuery.data ?? [])
+    .filter((g) => g.kind !== "TRANSFER")
+    .flatMap((g) => [
+      { kind: "category" as const, id: g.key ?? "", label: g.name ?? "" },
+      ...(g.categories ?? []).map((c) => ({
+        kind: "category" as const,
+        id: c.key ?? "",
+        label: c.name ?? "",
+      })),
+    ]);
   const reports: ResultItem[] = (savedQuery.data ?? []).map((r) => ({
     kind: "report",
     id: r.id ?? "",
@@ -259,6 +280,16 @@ export function useCommandResults(
           title: barText.groups.accounts,
           items: rankAccounts(accounts, text, PER_GROUP),
         },
+        {
+          title: barText.groups.merchants,
+          items: textSearch
+            ? merchants.merchants.slice(0, PER_GROUP).map(merchantItem)
+            : [],
+        },
+        {
+          title: barText.groups.categories,
+          items: textSearch ? top(categories, text, PER_GROUP) : [],
+        },
         { title: barText.groups.reports, items: top(reports, text, PER_GROUP) },
         {
           title: barText.groups.purchases,
@@ -266,7 +297,7 @@ export function useCommandResults(
         },
       ],
       {
-        loading: purchases.loading,
+        loading: purchases.loading || (textSearch && merchants.loading),
         failed: purchases.failed,
         purchases: { loading: purchases.loading, failed: purchases.failed },
         reportsLink: purchases.merchant,
@@ -309,30 +340,18 @@ export function useCommandResults(
         [
           {
             title: barText.groups.merchants,
-            items: merchants.merchants.slice(0, PER_LIST).map((m) => ({
-              kind: "merchant",
-              id: m.merchantKey ?? "",
-              label: m.merchant ?? "",
-            })),
+            items: merchants.merchants.slice(0, PER_LIST).map(merchantItem),
           },
         ],
         { loading: merchants.loading, failed: merchants.failed },
       );
-    case "category": {
-      const items: ResultItem[] = (categoriesQuery.data ?? [])
-        .filter((g) => g.kind !== "TRANSFER")
-        .flatMap((g) => [
-          { kind: "category" as const, id: g.key ?? "", label: g.name ?? "" },
-          ...(g.categories ?? []).map((c) => ({
-            kind: "category" as const,
-            id: c.key ?? "",
-            label: c.name ?? "",
-          })),
-        ]);
+    case "category":
       return result([
-        { title: barText.groups.categories, items: top(items, arg, PER_LIST) },
+        {
+          title: barText.groups.categories,
+          items: top(categories, arg, PER_LIST),
+        },
       ]);
-    }
     case "household": {
       const items: ResultItem[] = (me?.households ?? [])
         .filter((h) => h.id !== me?.household?.id)

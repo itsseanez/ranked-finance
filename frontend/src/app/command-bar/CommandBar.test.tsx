@@ -457,6 +457,57 @@ describe("CommandBar", () => {
     expect(router.state.location.pathname).toBe("/accounts/acc-3");
   });
 
+  it("plainTextAlsoListsMerchantsAndCategories", async () => {
+    const user = userEvent.setup();
+    const { router, paths } = renderBar({
+      handler: (path) => {
+        if (path === "/api/v1/reports/merchants?scope=household&q=gro")
+          return Response.json([
+            {
+              merchantKey: "grocery-outlet",
+              merchant: "Grocery Outlet",
+              count: 4,
+            },
+          ]);
+        if (path === "/api/v1/categories")
+          return Response.json([
+            {
+              key: "food",
+              name: "Food",
+              kind: "SPENDING",
+              categories: [{ key: "food.groceries", name: "Groceries" }],
+            },
+            {
+              key: "transfer",
+              name: "Transfers",
+              kind: "TRANSFER",
+              categories: [],
+            },
+          ]);
+        return undefined;
+      },
+    });
+    await user.click(bar());
+    await user.keyboard("gro");
+
+    await screen.findByRole("option", { name: /Grocery Outlet/ });
+    await screen.findByRole("option", { name: /Groceries/ });
+    expect(
+      screen.getAllByRole("group").map((g) => g.getAttribute("aria-label")),
+    ).toEqual(["Merchants", "Categories"]);
+    expect(paths).toContain("/api/v1/reports/merchants?scope=household&q=gro");
+
+    await user.keyboard("{Enter}");
+    expect(router.state.location.pathname).toBe("/reports");
+    expect(router.state.location.search).toBe("?merchantKey=grocery-outlet");
+
+    await user.click(bar());
+    await user.keyboard("groc");
+    await screen.findByRole("option", { name: /Groceries/ });
+    await user.click(screen.getByRole("option", { name: /Groceries/ }));
+    expect(router.state.location.search).toBe("?categoryKey=food.groceries");
+  });
+
   it("theReportsLinkOpensReportsForThatMerchant", async () => {
     const user = userEvent.setup();
     const { router } = renderBar({
