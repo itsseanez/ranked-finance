@@ -6,7 +6,7 @@
 
 ## Intent and why
 
-The maintainer wants to use Ranked Finance with their own family now, not after 1.0. Couples and families share money, so the app has to stop being one person's tool and become a household's: several people sign in, each with their own passkey, and climb **one household rank** together. The model is Sure's (sure.am), the open-source finance app: a family owns the accounts; people are invited as admin, member, or guest; each account has an owner and can be shared or private.
+The maintainer wants to use Ranked Finance with their own family now, not after 1.0. Couples and families share money, so the app has to stop being one person's tool and become a household's: several people sign in, each with their own passkey, and climb **one household rank** together. A person can belong to **several households**, like circles in Life360 (maintainer, Dec 22, 2026), and switches between them. The model is Sure's (sure.am), the open-source finance app: a family owns the accounts; people are invited as admin, member, or guest; each account has an owner and can be shared or private.
 
 It comes before 5C because 5C compares "you" with peers, and the surveys it uses (SIPP, SCF) measure households. Once the household is the unit, 5C compares the household.
 
@@ -14,17 +14,19 @@ This reverses design.md's Dec 5, 2026 decision "No shared accounts… no joint-a
 
 ## Goals
 
-- **One household per install,** owning the money: accounts, connections, transactions, snapshots, category rules, tags (once built), plan, ranks, and reports. One net worth, one emergency fund, one debt list, one rank, one plan.
+- **Several households per install; a person can be in several** (maintainer, Dec 22, 2026), with a role in each. Each household owns its money: accounts, connections, transactions, snapshots, category rules, tags (once built), plan, ranks, and reports. One net worth, one emergency fund, one debt list, one rank, one plan.
 - **People join by invitation** and sign in with their own passkey. Roles are admin, member, and guest (see Roles).
 - **Each account has an owner** (the person who linked or added it) and is **shared** or **private**. Shared accounts count toward the household's totals, rank, and plan. A private account is seen only by its owner and counts toward nothing in the household.
 - **Money moving between a private and a shared account is a transfer,** never spending or income. Other people see it labeled "Moved to a private account" (or "From a private account"), with no account name or balance.
 - **When someone leaves or is removed,** the shared accounts they linked stay with the household (an admin becomes the owner) and their private accounts are deleted from the install.
 - **Household scoping is enforced twice:** in application code and by Postgres row-level security, so a forgotten `WHERE household_id = ?` returns nothing instead of another household's rows.
 - **The existing install becomes a household** with no data loss: today's owner becomes its first admin.
+- **Each account belongs to exactly one household** (maintainer, Dec 22, 2026). You pick the household when you link or add it, and its owner can move it to another household they're a member (or admin) of. An account never counts in two households at once.
 
 ## Non-goals
 
-- Several households per install, or signing up without an invite. One install, one household. (The schema carries `household_id` everywhere, so a hosted multi-household version later adds signup, not a rewrite.)
+- Signing up without an invite. New people still arrive only through first-run setup or an invite; anyone already signed in can create a household.
+- An account counting in more than one household (decided against: option B, accounts owned by the person and shared into several households, was rejected because transactions and history would stop belonging to a household).
 - Per-person ranks or plans. Decided: one household rank only.
 - Personal budgets, and a personal net worth on Home. Outside Reports' "Just me" view (below), private accounts show only in their owner's accounts panel and on Account detail.
 - Email delivery of invites. Self-hosters usually have no mail set up; the admin copies the link.
@@ -34,7 +36,7 @@ This reverses design.md's Dec 5, 2026 decision "No shared accounts… no joint-a
 ## Anti-goals (a failure even if it works)
 
 - **A private account leaking.** Its name, balance, transactions, or existence-beyond-the-transfer-label reaching anyone but its owner, through any page, total, report, export, CSV, rank explanation, or API response. Admins included.
-- **A query that crosses households.** With one household per install this can't happen in practice, but the guard exists so it never can when a hosted version holds many.
+- **A query that crosses households.** A person in two households must never see one household's data while working in the other, through any page, total, export, or background job.
 - **Household history silently changing for reasons other than visibility.** Removing a person must not change net worth history or rank history.
 - **A guest changing anything** other than their own passkeys, profile, and sign-out.
 
@@ -59,7 +61,12 @@ This reverses design.md's Dec 5, 2026 decision "No shared accounts… no joint-a
 
 - A `households` table: id, name (defaults to "<admin's display name>'s household", editable by admins), time zone, home currency, created at. (5C adds the comparison reference person; it isn't part of 5H.)
 - **Time zone and home currency move from `users` to `households`.** Spending dates, rank days, and monthly totals are computed in the household's time zone. The household's time zone is set from the first admin's browser at first sign-in, as today's user time zone is (nullable until then, V6), and admins can change it. **Home currency stays set-once at setup until M8** (Claude's call: changing it would flip which accounts count and rebuild every total; M8 brings conversion).
-- **One household per install.** First-run setup (ADR 0010, 0013) creates the household along with its first admin; the `users_single_owner` index (V2) is dropped and replaced by "one household per install".
+- **Memberships:** a `household_members` table (household id, user id, role, joined at; one row per person per household) holds roles; `users` has no role. First-run setup (ADR 0010, 0013) creates the first household and its first admin; the `users_single_owner` index (V2) is dropped.
+- **The current household** (Claude's calls): every request works in one household. The person's last-used household is stored on `users` (`current_household_id`) and becomes the session's current household at sign-in; a switcher at the top of the rail (and in the phone menu) changes it, which reloads the page's data. A request in a household the person isn't a member of is refused (403) and the session falls back to another of their households.
+- **Creating a household:** any signed-in person can create one ("New household", in the switcher); they become its admin. It starts empty, with its own time zone (from their browser) and home currency (their choice, set once).
+- **A person with no household** (left or removed from all of them) can still sign in, and sees only "Create a household" until they create one or accept an invite.
+- **Invites to someone who already has a login:** if the invitee's email already belongs to a person, accepting adds the membership after they sign in with their existing passkey; no new passkey.
+- **Moving an account to another household** (its owner, who must be a member or admin of both): the account, its transactions, snapshots, and transfer suggestions move together; both households' monthly totals for the months it touches are recomputed and both re-evaluate today's rank. Neither household's stored rank history is rewritten. A matched transfer whose other half stays behind keeps its transfer category on both sides, as permanent delete does. A connection with accounts in two households stays with the household it was linked in; the moved account keeps syncing through it.
 - **Migration of existing data:** new Flyway migrations create one household, attach today's owner as admin, copy their time zone and home currency to it, add `household_id` to household-owned tables filled from each row's `user_id`, set every existing account's owner to the owner and visibility to shared, rename `connections.user_id` to `linked_by_user_id`, then drop `user_id` where it no longer belongs. The `counted_accounts` view is dropped and recreated in the migration that changes `accounts` (the V16 pattern).
 
 ### What belongs to whom
@@ -67,7 +74,7 @@ This reverses design.md's Dec 5, 2026 decision "No shared accounts… no joint-a
 | Owner | Tables (today's names) |
 | --- | --- |
 | Household | connections, accounts, deleted_provider_accounts, transactions, balance_snapshots, monthly_totals, transfer_suggestions, category_rules (user rules), tags and tag rules (once built), plan_settings, plan_goals, plan_loan_routes, rank_days, rank_state, rank_history, saved_reports, sync_jobs (its own `household_id`), merchant_logos (per user today, V24) |
-| Person | users (display name, email, About you, role), user_credentials and user_entities (passkeys), report_layouts, Ask chat history (M6), notification read state (M7) |
+| Person | users (display name, email, About you, current household), household_members (role per household), user_credentials and user_entities (passkeys), report_layouts, Ask chat history (M6), notification read state (M7) |
 | Install | households (outside row-level security), rank_definitions, categories (starter set) |
 
 - **Saved reports are shared** in the household; the Reports layout is per person. (Claude's call: a family wants the same saved reports; layout is taste.)
@@ -87,7 +94,7 @@ This reverses design.md's Dec 5, 2026 decision "No shared accounts… no joint-a
 | Own profile, About you, passkeys, sign out, leave | ✓ | ✓ | ✓ |
 
 - Spring Security roles become `ROLE_ADMIN`, `ROLE_MEMBER`, `ROLE_GUEST` (replacing `ROLE_OWNER`). **Role and membership are read from the database on every request**, not frozen into the 30-day session at sign-in, so a removal or role change takes effect on the person's next request; a removed person's requests get 401. Guests are refused every non-GET request except their own profile, passkeys, Ask (when it exists; it reads only), and sign-out, with a 403 Problem Details response.
-- **The household always has at least one admin.** The last admin can't leave, be removed, or be demoted.
+- **Every household always has at least one admin.** Its last admin can't be removed or demoted, and can leave only after making someone else admin, or, when they are its only member, by deleting the household (which permanently deletes its accounts and history, after typing its name to confirm).
 - Hiding, closing, renaming, and deleting a shared account: admins and members, as today. Deleting a private account: its owner only.
 
 ### Invites
@@ -114,8 +121,8 @@ This reverses design.md's Dec 5, 2026 decision "No shared accounts… no joint-a
 
 - A person can leave; an admin can remove anyone except the last admin.
 - **Shared accounts they own stay**, and the removing admin (or, when someone leaves, the longest-standing admin) becomes the owner. Their connections stay with the household too.
-- **Their private accounts are deleted** with the permanent account delete that already exists (transactions, snapshots, provider items removed; Plaid item removed for a private-only connection). The person is told this before confirming.
-- Their passkeys and sessions end at once. Their user row is kept as "Former member" for the "linked by" history, with About you cleared.
+- **Their private accounts in that household are deleted** with the permanent account delete that already exists (transactions, snapshots, provider items removed; Plaid item removed for a private-only connection), unless they first move them to another household they belong to; someone leaving is offered that move. The person is told before confirming.
+- Their access to that household ends on their next request (their sessions move to another of their households, or to "Create a household"). In that household they show as "Former member" in the "linked by" history; their login and other households are untouched.
 - Household net worth history and rank history do not change on removal.
 
 ### Row-level security
@@ -143,7 +150,8 @@ Added by the maintainer at approval (Dec 22, 2026): people can see their own rep
 
 ### Screens
 
-- **Settings → Household** (admins): name, time zone, home currency; People: each person with role, change role, remove; pending invites with revoke; "Invite someone". Members and guests see the list of people, read-only, and "Leave household".
+- **Household switcher** at the top of the rail and in the phone menu: your households, the current one checked, and "New household".
+- **Settings → Household** (admins, for the current household): name, time zone, home currency; People: each person with role, change role, remove; pending invites with revoke; "Invite someone". Members and guests see the list of people, read-only, and "Leave household".
 - **Reports:** the Household | Just me switch (segmented control), remembered in the browser.
 - **Settings → Profile** (everyone): display name, About you (5C), passkeys.
 - **Accounts panel:** "Private" label on your own private accounts. Account detail shows "Linked by <name>" on shared accounts.
