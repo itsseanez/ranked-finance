@@ -102,7 +102,7 @@ export const text = {
     removeConfirm: "Remove",
     guestTitle: (name: string) => `Make ${name} a guest?`,
     guestBody: (name: string) =>
-      `${name} will see this household's money read-only. Their private accounts move to a new household of their own.`,
+      `${name} will see this household's money read-only. If they have private accounts here, they move to a new household of their own.`,
     guestConfirm: "Make guest",
     invitesHeading: "Pending invites",
     noInvites: "No pending invites.",

@@ -134,7 +134,7 @@ class HouseholdController {
 
     /**
      * Removes someone from the household. Admin only. Removing yourself is leaving, with the same
-     * rules (your private accounts here are deleted).
+     * rules (your private accounts here move to a new household of your own).
      */
     @DeleteMapping("/household/people/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

@@ -121,7 +121,10 @@ export function useChangeRole() {
   });
 }
 
-/** Removing someone hands their shared accounts to you and deletes their private ones. */
+/**
+ * Removing someone hands their shared accounts to you; their private ones move to a new household
+ * of their own.
+ */
 export function useRemovePerson() {
   const queryClient = useQueryClient();
   return useMutation({
