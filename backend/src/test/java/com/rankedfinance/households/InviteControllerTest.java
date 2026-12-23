@@ -625,6 +625,92 @@ class InviteControllerTest {
         }
     }
 
+    // An invite session started from the old link before Copy link refreshed it: the old link
+    // stopped working, so finishing that registration is refused too. The new link still works.
+    @Test
+    void refreshedLinkEndsInviteSessionsFromTheOldLink() throws Exception {
+        String old = createInvite(Role.MEMBER, null);
+        MockHttpSession stale = inviteSession(old, "stale@example.com");
+
+        String body =
+                freshLink(onlyInviteId())
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String url = json.readTree(body).get("url").asString();
+        String fresh = url.substring(url.indexOf('#') + 1);
+
+        mvc.perform(post("/webauthn/register/options").session(stale).with(csrf()))
+                .andExpect(status().isForbidden());
+        register(stale).andExpect(status().isForbidden());
+        assertThat(users.findByEmail("stale@example.com")).isEmpty();
+        assertThat(usedAt()).isNull();
+
+        register(inviteSession(fresh, "new@example.com")).andExpect(status().isOk());
+        assertThat(users.findByEmail("new@example.com")).isPresent();
+    }
+
+    @Test
+    void freshLinkForAnotherHouseholdsInviteIs404() throws Exception {
+        UUID pat = TestOwner.createPerson(jdbc, "pat@example.com", "Pat");
+        UUID patsHousehold = TestOwner.householdOf(jdbc, pat);
+        mvc.perform(
+                        post("/api/v1/household/invites")
+                                .with(asAdmin(pat, "pat@example.com"))
+                                .with(TestOwner.inHousehold(patsHousehold))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"role\":\"member\"}"))
+                .andExpect(status().isCreated());
+        String patsInvite =
+                TestHousehold.call(
+                        patsHousehold,
+                        () ->
+                                jdbc.sql("select id from invitations")
+                                        .query(UUID.class)
+                                        .single()
+                                        .toString());
+
+        freshLink(patsInvite)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
+    }
+
+    // The same limit as renaming yourself (PATCH /me): 60 characters, counted as code points, so
+    // a name of emoji isn't cut short.
+    @Test
+    void acceptNameIsAtMostSixtyCharacters() throws Exception {
+        String token = createInvite(Role.MEMBER, null);
+
+        acceptNamed(token, "long@example.com", "x".repeat(61))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("displayName"));
+        acceptNamed(token, "emoji@example.com", "\uD83D\uDE00".repeat(60))
+                .andExpect(status().isOk());
+        acceptNamed(token, "sixty@example.com", "x".repeat(60)).andExpect(status().isOk());
+    }
+
+    private ResultActions acceptNamed(String token, String email, String name) throws Exception {
+        return mvc.perform(
+                post("/api/v1/invites/accept")
+                        .session(new MockHttpSession())
+                        .with(csrf())
+                        .with(
+                                request -> {
+                                    request.setRemoteAddr(clientIp);
+                                    return request;
+                                })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                json.writeValueAsString(
+                                        java.util.Map.of(
+                                                "token", token,
+                                                "displayName", name,
+                                                "email", email))));
+    }
+
     private ResultActions preview(String token) throws Exception {
         return mvc.perform(
                 post("/api/v1/invites/preview")

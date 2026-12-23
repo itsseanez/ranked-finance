@@ -40,11 +40,17 @@ class InviteSession {
      * Who is joining which household, kept in the session until the passkey is registered.
      * Serializable because the session stores it.
      */
-    record Pending(UUID invitationId, UUID householdId, Role role, String email, String displayName)
+    record Pending(
+            UUID invitationId,
+            UUID householdId,
+            Role role,
+            byte[] tokenHash,
+            String email,
+            String displayName)
             implements Serializable {
 
         InviteService.Invitation invitation() {
-            return new InviteService.Invitation(invitationId, householdId, role);
+            return new InviteService.Invitation(invitationId, householdId, role, tokenHash);
         }
 
         @Override
@@ -91,6 +97,7 @@ class InviteSession {
                                 invitation.id(),
                                 invitation.householdId(),
                                 invitation.role(),
+                                invitation.tokenHash(),
                                 email,
                                 displayName));
         SecurityContext context = securityContextHolder.createEmptyContext();
@@ -101,7 +108,8 @@ class InviteSession {
 
     /**
      * The join this request's invite session is waiting to make, if it is one and its invite is
-     * still open: an invite used, revoked, or expired since the session started ends its powers.
+     * still open: an invite used, revoked, expired, or given a new link since the session started
+     * ends its powers.
      */
     Optional<Pending> pending(HttpServletRequest request, Authentication authentication) {
         if (authentication == null || !isInviteSession(authentication)) {

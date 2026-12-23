@@ -41,7 +41,8 @@ class InviteAcceptController {
 
     // user_entities.name (the passkey's user name, which is the email) holds 100 characters.
     private static final int MAX_EMAIL_LENGTH = 100;
-    private static final int MAX_NAME_LENGTH = 100;
+    // The same limit as renaming yourself (PATCH /me, MeController), counted in code points.
+    private static final int MAX_NAME_LENGTH = 60;
 
     record AcceptInviteRequest(String token, String displayName, String email) {
         // Spring MVC logs parsed request bodies at DEBUG; keep the token out of the logs.
@@ -182,7 +183,7 @@ class InviteAcceptController {
         if (name.isEmpty()) {
             throw ApiException.invalidField("displayName", "Name is required.");
         }
-        if (name.length() > MAX_NAME_LENGTH) {
+        if (name.codePointCount(0, name.length()) > MAX_NAME_LENGTH) {
             throw ApiException.invalidField(
                     "displayName", "Name must be at most " + MAX_NAME_LENGTH + " characters.");
         }

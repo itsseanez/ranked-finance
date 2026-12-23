@@ -61,8 +61,16 @@ public class InviteService {
      */
     public record InvitePreview(String householdName, String invitedBy, Role role) {}
 
-    /** An open invite found by its token. */
-    public record Invitation(UUID id, UUID householdId, Role role) {}
+    /**
+     * An open invite found by its token. It keeps the token's hash, so a link replaced since (Copy
+     * link, {@link #refreshToken}) no longer counts as this invite.
+     */
+    public record Invitation(UUID id, UUID householdId, Role role, byte[] tokenHash) {
+        @Override
+        public String toString() {
+            return "Invitation[id=" + id + ", householdId=" + householdId + "]";
+        }
+    }
 
     /** What happened when a signed-in person used an invite. */
     public enum Joined {
@@ -192,23 +200,33 @@ public class InviteService {
             return Optional.empty();
         }
         Instant now = clock.instant();
-        return invites.findByTokenHash(hash(token))
+        byte[] tokenHash = hash(token);
+        return invites.findByTokenHash(tokenHash)
                 .filter(
                         found ->
                                 found.usedAt() == null
                                         && found.revokedAt() == null
                                         && found.expiresAt().isAfter(now))
-                .map(found -> new Invitation(found.id(), found.householdId(), found.role()));
+                .map(
+                        found ->
+                                new Invitation(
+                                        found.id(), found.householdId(), found.role(), tokenHash));
     }
 
     /**
-     * Whether an invite found earlier is still open (not used, revoked, or expired since). Sets the
-     * invite's household itself, so it works from an invite session, which has none.
+     * Whether an invite found earlier is still open (not used, revoked, expired, or given a new
+     * link since). Sets the invite's household itself, so it works from an invite session, which
+     * has none.
      */
     public boolean isOpen(Invitation invitation) {
         return HouseholdContext.call(
                 invitation.householdId(),
-                () -> invites.isOpen(invitation.householdId(), invitation.id(), clock.instant()));
+                () ->
+                        invites.isOpen(
+                                invitation.householdId(),
+                                invitation.id(),
+                                invitation.tokenHash(),
+                                clock.instant()));
     }
 
     /**
@@ -226,7 +244,10 @@ public class InviteService {
                                         return Joined.ALREADY_MEMBER;
                                     }
                                     if (!invites.markUsed(
-                                            household, invitation.id(), clock.instant())) {
+                                            household,
+                                            invitation.id(),
+                                            invitation.tokenHash(),
+                                            clock.instant())) {
                                         return Joined.UNAVAILABLE;
                                     }
                                     memberships.add(household, personId, invitation.role());
@@ -249,7 +270,11 @@ public class InviteService {
             throw new IllegalStateException("join in the invite's household");
         }
         if (users.findByEmailIgnoringCase(email).isPresent()
-                || !invites.markUsed(invitation.householdId(), invitation.id(), clock.instant())) {
+                || !invites.markUsed(
+                        invitation.householdId(),
+                        invitation.id(),
+                        invitation.tokenHash(),
+                        clock.instant())) {
             throw new InviteUnavailableException();
         }
         UUID person = users.createPerson(email, displayName);

@@ -93,7 +93,7 @@ class MeController {
         if (name.isEmpty()) {
             throw ApiException.invalidField("displayName", "Name is required.");
         }
-        if (name.length() > MAX_DISPLAY_NAME_LENGTH) {
+        if (name.codePointCount(0, name.length()) > MAX_DISPLAY_NAME_LENGTH) {
             throw ApiException.invalidField(
                     "displayName",
                     "Name must be at most " + MAX_DISPLAY_NAME_LENGTH + " characters.");

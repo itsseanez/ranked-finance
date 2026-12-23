@@ -123,36 +123,44 @@ class InviteRepository {
     }
 
     /**
-     * Marks an open invite used. One statement checks and marks, so of two people finishing at once
-     * only one gets {@code true}.
+     * Marks an open invite used, if its link is still the one with this token hash (a refreshed
+     * link replaces it). One statement checks and marks, so of two people finishing at once only
+     * one gets {@code true}.
      */
-    boolean markUsed(UUID householdId, UUID id, Instant now) {
+    boolean markUsed(UUID householdId, UUID id, byte[] tokenHash, Instant now) {
         return jdbcClient
                         .sql(
                                 """
                                 update invitations set used_at = :now
                                 where id = :id and household_id = :household
+                                  and token_hash = :tokenHash
                                   and used_at is null and revoked_at is null and expires_at > :now
                                 """)
                         .param("now", Timestamp.from(now))
                         .param("id", id)
                         .param("household", householdId)
+                        .param("tokenHash", tokenHash)
                         .update()
                 > 0;
     }
 
-    /** Whether the invite is still open. Run in its household. */
-    boolean isOpen(UUID householdId, UUID id, Instant now) {
+    /**
+     * Whether the invite is still open and its link is still the one with this token hash. Run in
+     * its household.
+     */
+    boolean isOpen(UUID householdId, UUID id, byte[] tokenHash, Instant now) {
         return jdbcClient
                 .sql(
                         """
                         select exists (
                             select 1 from invitations
                             where id = :id and household_id = :household
+                              and token_hash = :tokenHash
                               and used_at is null and revoked_at is null and expires_at > :now)
                         """)
                 .param("id", id)
                 .param("household", householdId)
+                .param("tokenHash", tokenHash)
                 .param("now", Timestamp.from(now))
                 .query(Boolean.class)
                 .single();

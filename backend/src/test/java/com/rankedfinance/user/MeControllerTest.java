@@ -254,6 +254,19 @@ class MeControllerTest {
         assertThat(users.findById(id).orElseThrow().displayName()).isEqualTo("x".repeat(60));
     }
 
+    // Counted as code points, not UTF-16 units: 60 emoji is 60 characters.
+    @Test
+    void nameLimitCountsCodePoints() throws Exception {
+        UUID id = TestOwner.create(jdbcClient);
+        String emoji = "\uD83D\uDE00";
+
+        rename(asAdmin(id, TestOwner.EMAIL), emoji.repeat(60)).andExpect(status().isOk());
+        assertThat(users.findById(id).orElseThrow().displayName()).isEqualTo(emoji.repeat(60));
+        rename(asAdmin(id, TestOwner.EMAIL), emoji.repeat(61))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("displayName"));
+    }
+
     @Test
     void guestMayRename() throws Exception {
         UUID owner = TestOwner.create(jdbcClient);
