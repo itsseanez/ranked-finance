@@ -1070,7 +1070,9 @@ class ConnectionSyncerTest {
 
     // Sync finds a connection's accounts by household and connection, not by who owns or sees
     // them, so a linked account merged into another person's account (which they then made
-    // private) keeps syncing into it rather than coming back as a new account.
+    // Sync finds a connection's accounts by household and connection, not by who owns or sees
+    // them, so a linked account merged into another person's account keeps syncing into it,
+    // even after it is made private, rather than coming back as a new account.
     @Test
     void aMergedAccountKeepsSyncingWhoeverOwnsItAndWhateverItsVisibility() {
         UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");

@@ -32,7 +32,8 @@ public class AccountMerge {
             BigDecimal lastPaymentAmount,
             BigDecimal lastStatementInterest,
             String debtType,
-            String taxTreatment) {}
+            String taxTreatment,
+            UUID ownerUserId) {}
 
     private final JdbcClient jdbcClient;
 
@@ -127,7 +128,7 @@ public class AccountMerge {
                                 select connection_id, provider_account_id, mask, raw_type, raw_subtype,
                                        institution_name, apr, minimum_payment, last_statement_balance,
                                        last_payment_amount, last_statement_interest, debt_type,
-                                       tax_treatment
+                                       tax_treatment, owner_user_id
                                 from accounts where id = :linkedId and household_id = :householdId
                                 """)
                         .param("linkedId", linkedId)
@@ -147,7 +148,8 @@ public class AccountMerge {
                                                 rs.getBigDecimal("last_payment_amount"),
                                                 rs.getBigDecimal("last_statement_interest"),
                                                 rs.getString("debt_type"),
-                                                rs.getString("tax_treatment")))
+                                                rs.getString("tax_treatment"),
+                                                rs.getObject("owner_user_id", UUID.class)))
                         .single();
         // Other linked accounts asked "same as this one?" too (a manual account with no last 4
         // matches every account of its kind at the bank). It's linked now, so those questions are
@@ -180,7 +182,8 @@ public class AccountMerge {
                             debt_type = coalesce(:bankDebtType, debt_type, :debtType),
                             pays_in_full = pays_in_full and coalesce(:bankDebtType, debt_type) = 'card',
                             tax_treatment = coalesce(tax_treatment, :bankTaxTreatment),
-                            source = 'provider', possible_duplicate_of = null
+                            source = 'provider', possible_duplicate_of = null,
+                            owner_user_id = :linkedOwner
                         where id = :manualId and household_id = :householdId
                         """)
                         .param("connectionId", linked.connectionId())
@@ -204,6 +207,9 @@ public class AccountMerge {
                         // What the owner chose stays; otherwise the bank's answer (Roth) carries
                         // over.
                         .param("bankTaxTreatment", linked.taxTreatment())
+                        // The bank feed stays its linker's: the merged account takes the linked
+                        // account's owner, so someone else can't take it over and hide it.
+                        .param("linkedOwner", linked.ownerUserId())
                         .param("manualId", manualId)
                         .param("householdId", householdId)
                         .update();

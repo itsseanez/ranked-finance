@@ -2,6 +2,7 @@ package com.rankedfinance.sync;
 
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.user.CurrentUser;
+import com.rankedfinance.user.Role;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -98,6 +99,6 @@ class ConnectionController {
                                 () ->
                                         ApiException.invalidField(
                                                 "accounts", "Use keep, close, or delete."));
-        service.disconnect(user.householdId(), user.id(), id, mode);
+        service.disconnect(user.householdId(), user.id(), user.role() == Role.ADMIN, id, mode);
     }
 }

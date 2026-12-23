@@ -79,18 +79,22 @@ public class ConnectionService {
         this.clock = clock;
     }
 
+    /**
+     * The connections the viewer sees. {@code itemsUsed} counts only those (removed ones included),
+     * so a bank the viewer can't see isn't revealed by the number; the limit check in {@link
+     * #newLinkToken} still counts every connection on the server.
+     */
     public ConnectionsResponse list(UUID householdId, UUID viewerId) {
         boolean configured = provider(PLAID) != null;
+        List<Connection> seen = connections.findVisible(householdId, viewerId);
         List<ConnectionResponse> visible =
-                connections.findVisible(householdId, viewerId).stream()
+                seen.stream()
                         .filter(c -> !REMOVED.equals(c.status()))
                         .map(ConnectionResponse::of)
                         .toList();
+        int used = (int) seen.stream().filter(c -> PLAID.equals(c.provider())).count();
         return new ConnectionsResponse(
-                configured,
-                configured ? plaid.itemLimit() : null,
-                connections.countAll(PLAID),
-                visible);
+                configured, configured ? plaid.itemLimit() : null, used, visible);
     }
 
     /**
@@ -109,9 +113,11 @@ public class ConnectionService {
     }
 
     /**
-     * A token for repairing a login ({@code reconnect}) or picking more accounts ({@code
-     * add_accounts}). Picking more accounts also records the visibility they get, which only the
-     * person who linked the bank may make private: the accounts are theirs.
+     * A token for repairing a login ({@code reconnect}, anyone who sees the bank) or picking more
+     * accounts ({@code add_accounts}). The accounts added are the linker's, so only the person who
+     * linked the bank may add them or change who sees them (403 for anyone else). A visibility
+     * given with add_accounts is stored once the token is issued, so an abandoned Link changes
+     * nothing; none keeps the current choice.
      */
     public LinkTokenResponse linkToken(
             UUID householdId, UUID viewerId, UUID connectionId, LinkTokenRequest request) {
@@ -120,23 +126,28 @@ public class ConnectionService {
         if (!"reconnect".equals(mode) && !"add_accounts".equals(mode)) {
             throw ApiException.invalidField("mode", "Use reconnect or add_accounts.");
         }
-        if ("add_accounts".equals(mode)) {
-            String visibility = parseVisibility(request.visibility());
-            if (Visibility.PRIVATE.equals(visibility)
-                    && !viewerId.equals(connection.linkedByUserId())) {
+        boolean adding = "add_accounts".equals(mode);
+        String visibility = null;
+        if (adding) {
+            if (!viewerId.equals(connection.linkedByUserId())) {
                 throw new ApiException(
-                        ErrorCode.CONFLICT,
-                        "Only the person who linked this bank can add private accounts from it.");
+                        ErrorCode.FORBIDDEN,
+                        "Only the person who linked this bank can add accounts from it.");
             }
-            connections.setDefaultVisibility(householdId, connectionId, visibility);
+            visibility =
+                    request.visibility() == null ? null : parseVisibility(request.visibility());
         }
         DataProvider provider = requireProvider(connection.provider());
         ProviderCredential credential = credential(connection);
         ConnectMode connectMode =
-                "reconnect".equals(mode)
-                        ? new ConnectMode.Reconnect(credential)
-                        : new ConnectMode.AddAccounts(credential);
-        return linkToken(provider, viewerId, connectMode);
+                adding
+                        ? new ConnectMode.AddAccounts(credential)
+                        : new ConnectMode.Reconnect(credential);
+        LinkTokenResponse token = linkToken(provider, viewerId, connectMode);
+        if (visibility != null) {
+            connections.setDefaultVisibility(householdId, connectionId, visibility);
+        }
+        return token;
     }
 
     private static LinkTokenResponse linkToken(
@@ -218,10 +229,22 @@ public class ConnectionService {
      * viewer sees is deleted permanently instead (tombstoned, its months recomputed), in the same
      * transaction that holds the connection lock. Someone else's private account on it is only ever
      * kept as manual: deleting a private account is its owner's call.
+     *
+     * <p>Only the person who linked the bank, or a household admin, may remove it (403 for anyone
+     * else).
      */
     public void disconnect(
-            UUID householdId, UUID viewerId, UUID connectionId, DisconnectAccounts mode) {
+            UUID householdId,
+            UUID viewerId,
+            boolean viewerIsAdmin,
+            UUID connectionId,
+            DisconnectAccounts mode) {
         Connection connection = find(householdId, viewerId, connectionId);
+        if (!viewerIsAdmin && !viewerId.equals(connection.linkedByUserId())) {
+            throw new ApiException(
+                    ErrorCode.FORBIDDEN,
+                    "Only the person who linked this bank, or an admin, can remove it.");
+        }
         DataProvider provider = requireProvider(connection.provider());
         try {
             provider.disconnect(credential(connection));

@@ -494,8 +494,8 @@ public class AccountService {
                     "Only accounts that are both shared or both private can be merged.");
         }
         // The two may have different owners: sync finds a connection's accounts and rows by
-        // household and connection, not by person, so the manual account (and its owner) simply
-        // takes over the linked one's place on the connection.
+        // household and connection, not by person. The merged account takes the linked one's
+        // owner (who linked the bank), so the feed stays theirs (AccountMerge).
         // Throws conflict unless id is linked and the other is manual.
         merge.mergeLinkedIntoManual(householdId, id, manual.id());
         return respond(householdId, viewerId, manual.id());

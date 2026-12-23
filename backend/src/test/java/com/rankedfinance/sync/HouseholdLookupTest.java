@@ -114,7 +114,9 @@ class HouseholdLookupTest {
                             .singleRow();
             assertThat(row.get("prosecdef")).as(name).isEqualTo(true);
             assertThat(row.get("owner")).as(name).isEqualTo("rankedfinance");
-            assertThat((String) row.get("config")).as(name).startsWith("search_path=public");
+            assertThat((String) row.get("config"))
+                    .as(name)
+                    .isEqualTo("search_path=public, pg_temp");
             assertThat(row.get("app")).as(name).isEqualTo(true);
             assertThat(row.get("everyone")).as(name).isEqualTo(false);
         }

@@ -709,7 +709,14 @@ class ConnectionControllerTest {
                 .andExpect(status().isOk());
         assertThat(visibilityOf(id)).isEqualTo("private");
 
+        // Leaving it out keeps the choice the linker made.
         send(post("/api/v1/connections/" + id + "/link-token"), "{\"mode\":\"add_accounts\"}")
+                .andExpect(status().isOk());
+        assertThat(visibilityOf(id)).isEqualTo("private");
+
+        send(
+                        post("/api/v1/connections/" + id + "/link-token"),
+                        "{\"mode\":\"add_accounts\",\"visibility\":\"shared\"}")
                 .andExpect(status().isOk());
         assertThat(visibilityOf(id)).isEqualTo("shared");
 
@@ -722,25 +729,74 @@ class ConnectionControllerTest {
         assertThat(visibilityOf(id)).isEqualTo("private");
     }
 
-    // The new accounts would be the linker's, whom the member can't make private accounts for.
+    // The accounts added are the linker's, and so is the choice of who sees them.
     @Test
-    void onlyTheLinkerMayAddPrivateAccountsFromABank() throws Exception {
+    void onlyTheLinkerMayAddAccountsFromABank() throws Exception {
+        UUID id = connection("active");
+        linkedAccount(id, "Plaid Checking", "0000");
+        connections.setDefaultVisibility(household, id, "private");
+        UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");
+        RequestPostProcessor asMember = TestOwner.asMember(member, "m@example.com");
+
+        for (String body :
+                List.of(
+                        "{\"mode\":\"add_accounts\",\"visibility\":\"shared\"}",
+                        "{\"mode\":\"add_accounts\"}")) {
+            sendAs(asMember, post("/api/v1/connections/" + id + "/link-token"), body)
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").value("forbidden"));
+        }
+        assertThat(visibilityOf(id)).isEqualTo("private");
+        assertThat(fake.modesSeen).isEmpty();
+        // Repairing the login is anyone's to do.
+        sendAs(
+                        asMember,
+                        post("/api/v1/connections/" + id + "/link-token"),
+                        "{\"mode\":\"reconnect\"}")
+                .andExpect(status().isOk());
+    }
+
+    // An abandoned Link changes nothing: the choice is stored only once the token is issued.
+    @Test
+    void aFailedAddAccountsTokenKeepsTheVisibility() throws Exception {
+        UUID id = connection("active");
+        fake.connectFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
+
+        send(
+                        post("/api/v1/connections/" + id + "/link-token"),
+                        "{\"mode\":\"add_accounts\",\"visibility\":\"private\"}")
+                .andExpect(status().isServiceUnavailable());
+
+        assertThat(visibilityOf(id)).isEqualTo("shared");
+    }
+
+    // Removing a bank ends the linker's connection: theirs to do, or an admin's.
+    @Test
+    void onlyTheLinkerOrAnAdminMayDisconnect() throws Exception {
         UUID id = connection("active");
         linkedAccount(id, "Plaid Checking", "0000");
         UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");
         RequestPostProcessor asMember = TestOwner.asMember(member, "m@example.com");
 
-        sendAs(
-                        asMember,
-                        post("/api/v1/connections/" + id + "/link-token"),
-                        "{\"mode\":\"add_accounts\",\"visibility\":\"private\"}")
-                .andExpect(status().isConflict());
-        assertThat(visibilityOf(id)).isEqualTo("shared");
-        sendAs(
-                        asMember,
-                        post("/api/v1/connections/" + id + "/link-token"),
-                        "{\"mode\":\"add_accounts\"}")
-                .andExpect(status().isOk());
+        sendAs(asMember, delete("/api/v1/connections/" + id), "")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("forbidden"));
+        assertThat(reload(id).status()).isEqualTo("active");
+        assertThat(fake.disconnected).isEmpty();
+
+        // The member's own bank is theirs to remove.
+        UUID membersBank =
+                connections.insert(
+                        household, member, "plaid", "item-m", "ins_1", "Bank", cipher.encrypt("m"));
+        sendAs(asMember, delete("/api/v1/connections/" + membersBank), "")
+                .andExpect(status().isNoContent());
+        // And an admin may remove anyone's (the owner is the household's admin).
+        UUID othersBank =
+                connections.insert(
+                        household, member, "plaid", "item-n", "ins_1", "Bank", cipher.encrypt("n"));
+        linkedAccount(othersBank, "Joint", "1111");
+        send(delete("/api/v1/connections/" + othersBank), "").andExpect(status().isNoContent());
+        assertThat(reload(othersBank).status()).isEqualTo("removed");
     }
 
     @Test
@@ -751,8 +807,8 @@ class ConnectionControllerTest {
 
         mvc.perform(get("/api/v1/connections").with(owner))
                 .andExpect(jsonPath("$.connections.length()").value(0))
-                // The server-wide limit still counts it.
-                .andExpect(jsonPath("$.itemsUsed").value(1));
+                // Counting it would reveal it; the limit check still counts it.
+                .andExpect(jsonPath("$.itemsUsed").value(0));
         send(post("/api/v1/connections/" + id + "/reconnected"), "")
                 .andExpect(status().isNotFound());
         send(post("/api/v1/connections/" + id + "/link-token"), "{\"mode\":\"reconnect\"}")
@@ -780,5 +836,17 @@ class ConnectionControllerTest {
         assertThat(kept.source()).isEqualTo(AccountSource.MANUAL);
         assertThat(kept.isPrivate()).isTrue();
         assertThat(kept.closedOn()).isNull();
+    }
+
+    @Test
+    void theLimitCountsBanksTheViewerCannotSee() throws Exception {
+        UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");
+        membersPrivateBank(TestOwner.asMember(member, "m@example.com"));
+        connection("active");
+
+        // The limit is 2: the member's hidden bank and the owner's use it up.
+        send(post("/api/v1/connections/link-token"), "")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("connection_limit_reached"));
     }
 }

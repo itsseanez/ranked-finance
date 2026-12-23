@@ -410,6 +410,13 @@ class AccountVisibilityTest {
         assertThat(accounts.findById(household, member, adminsLinked)).isEmpty();
         assertThat(accounts.findById(household, member, membersManual).orElseThrow().connectionId())
                 .isNotNull();
+        // The bank feed stays its linker's: the member can't take it over (and then hide it).
+        assertThat(accounts.findById(household, admin, membersManual).orElseThrow().ownerUserId())
+                .isEqualTo(admin);
+        mvc.perform(get("/api/v1/accounts/" + membersManual).with(asMember))
+                .andExpect(jsonPath("$.ownedByYou").value(false));
+        mvc.perform(get("/api/v1/accounts/" + membersManual).with(asAdmin))
+                .andExpect(jsonPath("$.ownedByYou").value(true));
     }
 
     // Folding a shared account into a private one would take it out of the household.
