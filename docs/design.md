@@ -512,7 +512,7 @@ Built around what people most often ask finance apps for on Reddit (r/personalfi
 
 - **Reports page** with a period and filters by account, category, and merchant:
   - **Cash flow:** income to spending, savings, and investing as a flow (Sankey) diagram, with a table behind it.
-  - **Spending:** by category and by merchant, as a month-by-category table (a heatmap) plus a trend, with this period compared against the previous one and the 12-month average.
+  - **Spending:** by category and by merchant, plus a monthly trend, with this period compared against the previous one and the 12-month average (the month-by-category heatmap was removed Dec 22, 2026: it repeated the group bars).
   - **Income vs spending over time,** with the savings rate per month.
   - **Net worth over time:** the default view is the net worth line, drawn like Home's chart; **By type** shows the stacked groups with the net worth line on top; Table is unchanged (Dec 22, 2026; before, the chart was only the stacked groups with no net worth line). The groups use the accounts panel's groups (cash, investments, credit cards, loans, property & other; credit cards and loans below zero in By type, and the CSV has one column per group; Dec 22, 2026), and its change split into what you added, market moves, and debt paid down.
   - **Hover tooltips** list their series in the order they appear on the chart at that point, top to bottom (Dec 22, 2026). A stacked band counts at its middle. A line on its own scale (Income vs spending's savings rate, in percent) is listed last, since its height can't be compared with dollar amounts.
