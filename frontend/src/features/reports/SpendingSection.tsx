@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { Fragment, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useState } from "react";
 import {
   CartesianGrid,
   Cell,
@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { categoryLook, contrastRatio } from "@/components/category-icons";
+import { categoryLook } from "@/components/category-icons";
 import {
   ACCENT,
   LINE,
@@ -42,7 +42,6 @@ import {
   formatMonth,
   formatShortMonth,
 } from "@/lib/money";
-import { useAppliedTheme } from "@/lib/theme";
 
 type Spending = NonNullable<Report["spending"]>;
 type Line = NonNullable<Spending["groups"]>[number];
@@ -268,193 +267,6 @@ function MerchantsTable({
         ];
       })}
     />
-  );
-}
-
-// The heatmap's colors are computed here, so each cell's text color can be checked against its
-// shade. The cell runs from the card color to the accent fill (the same purple in both themes).
-const SHADE_TO = "#5B3FD6";
-const THEMES = {
-  light: { card: "#FFFFFF", text: ["#0A0A0A", "#FFFFFF", "#000000"] },
-  dark: { card: "#16161B", text: ["#F4F4F5", "#FFFFFF", "#0A0A0A", "#000000"] },
-};
-const AA = 4.5;
-
-function mix(from: string, to: string, t: number): string {
-  const channel = (hex: string, i: number) =>
-    parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
-  return `#${[0, 1, 2]
-    .map((i) =>
-      Math.round(channel(from, i) + (channel(to, i) - channel(from, i)) * t)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-}
-
-/** The theme's text color if it meets AA on this shade, else the first that does, else the best. */
-function readableOn(background: string, candidates: string[]): string {
-  const passing = candidates.find((c) => contrastRatio(background, c) >= AA);
-  if (passing) return passing;
-  return candidates.reduce((best, c) =>
-    contrastRatio(background, c) > contrastRatio(background, best) ? c : best,
-  );
-}
-
-/**
- * Months across, groups down. Each cell prints its amount; its shade is its share of the largest
- * cell on screen. A cell where refunds beat purchases is dashed and neutral instead. Arrow keys move
- * between cells (one tab stop for the whole grid); Enter opens a cell's transactions.
- */
-function Heatmap({
-  spending,
-  currency,
-  params,
-  nameOf,
-  onDrill,
-}: {
-  spending: Spending;
-  currency: string;
-  params: ReportParams;
-  nameOf: (key: string | undefined) => string;
-  onDrill: OnDrill;
-}) {
-  const theme = THEMES[useAppliedTheme()];
-  const months = spending.months ?? [];
-  const groups = (spending.groups ?? [])
-    .map((g) => g.key ?? "")
-    .filter((key) => months.some((m) => m.byGroup?.[key] != null));
-  const [active, setActive] = useState<[number, number]>([0, 0]);
-  const cells = useRef(new Map<string, HTMLButtonElement>());
-  if (groups.length === 0 || months.length === 0)
-    return <p className="text-sm text-ink/70">{text.section.empty}</p>;
-
-  const value = (r: number, c: number) =>
-    Number(months[c]?.byGroup?.[groups[r]] ?? 0);
-  let max = 0;
-  for (let r = 0; r < groups.length; r++)
-    for (let c = 0; c < months.length; c++) max = Math.max(max, value(r, c));
-  const [row, col] = [
-    Math.min(active[0], groups.length - 1),
-    Math.min(active[1], months.length - 1),
-  ];
-
-  const move = (event: KeyboardEvent, r: number, c: number) => {
-    const next: Record<string, [number, number]> = {
-      ArrowRight: [r, c + 1],
-      ArrowLeft: [r, c - 1],
-      ArrowDown: [r + 1, c],
-      ArrowUp: [r - 1, c],
-      Home: [r, 0],
-      End: [r, months.length - 1],
-    };
-    const target = next[event.key];
-    if (!target) return;
-    event.preventDefault();
-    const nr = Math.max(0, Math.min(groups.length - 1, target[0]));
-    const nc = Math.max(0, Math.min(months.length - 1, target[1]));
-    setActive([nr, nc]);
-    cells.current.get(`${nr}:${nc}`)?.focus();
-  };
-
-  return (
-    <figure aria-label={text.spending.heatmapLabel} className="overflow-x-auto">
-      <div
-        className="grid gap-1 text-[13px]"
-        style={{
-          gridTemplateColumns: `minmax(7rem, max-content) repeat(${months.length}, minmax(4.75rem, 1fr))`,
-        }}
-      >
-        <span aria-hidden className="sticky left-0 z-10 bg-card" />
-        {months.map((m) => (
-          <span
-            key={m.month}
-            aria-hidden
-            className="px-1 pb-1 text-right text-xs whitespace-nowrap text-ink/70"
-          >
-            {m.month ? formatShortMonth(m.month) : ""}
-          </span>
-        ))}
-        {groups.map((key, r) => {
-          const name = nameOf(key);
-          return (
-            <Fragment key={key}>
-              <span
-                aria-hidden
-                className="sticky left-0 z-10 flex items-center bg-card pr-3 font-medium whitespace-nowrap"
-              >
-                {name}
-              </span>
-              {months.map((m, c) => {
-                const raw = m.byGroup?.[key] ?? "0";
-                const amount = Number(raw);
-                const shown = formatMoney(
-                  Math.round(amount).toFixed(0),
-                  currency,
-                );
-                const negative = amount < 0;
-                const empty = amount === 0;
-                const background =
-                  negative || empty
-                    ? undefined
-                    : mix(theme.card, SHADE_TO, 0.08 + 0.84 * (amount / max));
-                const month = m.month ?? "";
-                return (
-                  <button
-                    key={month}
-                    ref={(el) => {
-                      if (el) cells.current.set(`${r}:${c}`, el);
-                      else cells.current.delete(`${r}:${c}`);
-                    }}
-                    type="button"
-                    tabIndex={r === row && c === col ? 0 : -1}
-                    aria-label={text.spending.heatmapCell(
-                      name,
-                      formatMonth(month),
-                      formatMoney(raw, currency),
-                    )}
-                    aria-disabled={empty || undefined}
-                    onFocus={() => setActive([r, c])}
-                    onKeyDown={(event) => move(event, r, c)}
-                    onClick={() => {
-                      if (empty) return;
-                      onDrill(
-                        groupDrill(
-                          params,
-                          key,
-                          {
-                            title: text.drill.inMonth(name, formatMonth(month)),
-                            total: formatMoney(raw, currency),
-                          },
-                          month,
-                        ),
-                      );
-                    }}
-                    className={`h-10 rounded-md px-2 text-right whitespace-nowrap tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                      negative
-                        ? "cursor-pointer border border-dashed border-ink/40 text-ink/70"
-                        : empty
-                          ? "cursor-default bg-ink/[0.03] text-ink/70"
-                          : "cursor-pointer hover:ring-2 hover:ring-ink/30"
-                    }`}
-                    style={
-                      background
-                        ? {
-                            background,
-                            color: readableOn(background, theme.text),
-                          }
-                        : undefined
-                    }
-                  >
-                    {shown}
-                  </button>
-                );
-              })}
-            </Fragment>
-          );
-        })}
-      </div>
-    </figure>
   );
 }
 
@@ -847,7 +659,7 @@ function Subheading({ children }: { children: string }) {
 }
 
 /**
- * Spending by group and category, top merchants, a month-by-group heatmap, and the monthly trend.
+ * Spending by group and category, top merchants, and the monthly trend.
  * Bars and Donut draw the breakdown two ways; Table shows every number in rows.
  */
 export function SpendingSection({
@@ -865,11 +677,6 @@ export function SpendingSection({
   const shared = { currency, params, onDrill };
   const overTime = (
     <>
-      <div className="flex flex-col gap-3">
-        <Subheading>{text.spending.heatmap}</Subheading>
-        <Heatmap spending={sp} nameOf={nameOf} {...shared} />
-        <p className="text-sm text-ink/70">{text.spending.heatmapNote}</p>
-      </div>
       <div className="flex flex-col gap-3">
         <Subheading>{text.spending.trend}</Subheading>
         <Trend spending={sp} currency={currency} />

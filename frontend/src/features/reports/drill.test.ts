@@ -26,14 +26,10 @@ describe("drill", () => {
     expect(drill.target).toEqual({ flow: "spending" });
   });
 
-  it("aHeatmapCellIsItsGroupAndMonth", () => {
-    const drill = groupDrill(params, "food", shown, "2026-03");
+  it("aGroupIsItsKeyOverTheWholePeriod", () => {
+    const drill = groupDrill(params, "food", shown);
     expect(drill.params).toBe(params);
-    expect(drill.target).toEqual({
-      groupKey: "food",
-      flow: "spending",
-      month: "2026-03",
-    });
+    expect(drill.target).toEqual({ groupKey: "food", flow: "spending" });
   });
 
   it("anIncomeOrSpendingMonthIsThatFlowInThatMonth", () => {

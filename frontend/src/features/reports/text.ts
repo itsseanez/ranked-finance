@@ -211,12 +211,6 @@ export const text = {
     expand: (name: string) => `Show the categories in ${name}`,
     collapse: (name: string) => `Hide the categories in ${name}`,
     drill: (name: string) => `Show the transactions for ${name}`,
-    heatmap: "Month by month",
-    heatmapLabel: "Spending by category group and month",
-    heatmapCell: (group: string, month: string, amount: string) =>
-      `${group}, ${month}: ${amount}. Show these transactions`,
-    heatmapNote:
-      "Darker cells spent more. A dashed cell had more refunds than purchases.",
     trend: "Monthly total",
     trendLabel: "Line chart of total spending per month",
     monthsTable: "Spending by month",

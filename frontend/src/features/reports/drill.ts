@@ -30,14 +30,13 @@ export function categoryDrill(
   };
 }
 
-/** A spending group: its table row, its Sankey node, or (with `month`) a heatmap cell. */
+/** A spending group: its table row or its Sankey node. */
 export function groupDrill(
   params: ReportParams,
   groupKey: string,
   shown: Shown,
-  month?: string,
 ): Drill {
-  return { ...shown, params, target: { groupKey, flow: "spending", month } };
+  return { ...shown, params, target: { groupKey, flow: "spending" } };
 }
 
 /** One merchant in Top merchants. */
