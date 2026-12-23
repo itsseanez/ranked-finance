@@ -3,16 +3,12 @@ package com.rankedfinance.sync;
 import com.rankedfinance.common.HouseholdContext;
 import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.user.HouseholdRepository;
-import com.rankedfinance.user.MembershipRepository;
-import com.rankedfinance.user.Role;
-import com.rankedfinance.user.UserRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -34,9 +30,7 @@ public class PendingCleanup {
     static final int KEEP_DAYS = 14;
 
     private final TransactionRepository transactions;
-    private final UserRepository users;
     private final HouseholdRepository households;
-    private final MembershipRepository memberships;
     private final HouseholdWriteLock writeLock;
     private final TransactionTemplate transaction;
     private final ApplicationEventPublisher events;
@@ -44,17 +38,13 @@ public class PendingCleanup {
 
     public PendingCleanup(
             TransactionRepository transactions,
-            UserRepository users,
             HouseholdRepository households,
-            MembershipRepository memberships,
             HouseholdWriteLock writeLock,
             PlatformTransactionManager transactionManager,
             ApplicationEventPublisher events,
             Clock clock) {
         this.transactions = transactions;
-        this.users = users;
         this.households = households;
-        this.memberships = memberships;
         this.writeLock = writeLock;
         this.transaction = new TransactionTemplate(transactionManager);
         this.events = events;
@@ -76,8 +66,7 @@ public class PendingCleanup {
         }
         for (UUID householdId : householdIds) {
             try {
-                HouseholdContext.run(
-                        householdId, () -> adminOf(householdId).ifPresent(this::cleanUp));
+                HouseholdContext.run(householdId, () -> cleanUp(householdId));
             } catch (RuntimeException e) {
                 // Nothing from the exception is logged: it could carry ids.
                 log.warn("Could not drop old pending transactions");
@@ -85,32 +74,21 @@ public class PendingCleanup {
         }
     }
 
-    private void cleanUp(UUID userId) {
-        // "Today" is the owner's date, not the server's.
-        ZoneId zone = users.timeZone(userId);
+    private void cleanUp(UUID householdId) {
+        // "Today" is the household's date, not the server's.
+        ZoneId zone = households.timeZone(householdId);
         LocalDate cutoff = LocalDate.now(clock.withZone(zone)).minusDays(KEEP_DAYS);
         transaction.executeWithoutResult(
                 status -> {
-                    writeLock.lockForUser(userId);
-                    List<LocalDate> dropped = transactions.deletePendingBefore(userId, cutoff);
+                    writeLock.lock(householdId);
+                    List<LocalDate> dropped = transactions.deletePendingBefore(householdId, cutoff);
                     if (dropped.isEmpty()) {
                         return;
                     }
                     Set<YearMonth> months = new HashSet<>();
                     dropped.forEach(d -> months.add(YearMonth.from(d)));
                     // Inside the transaction, so monthly totals are recomputed before the commit.
-                    events.publishEvent(new TransactionsChanged(userId, Set.of(), months));
+                    events.publishEvent(new TransactionsChanged(householdId, Set.of(), months));
                 });
-    }
-
-    /**
-     * The household's first admin, whose rows the per-person body above still works on. Temporary:
-     * deleted when the cleanup moves to the household (its feature task).
-     */
-    private Optional<UUID> adminOf(UUID householdId) {
-        return memberships.members(householdId).stream()
-                .filter(m -> m.role() == Role.ADMIN)
-                .map(MembershipRepository.Member::userId)
-                .findFirst();
     }
 }

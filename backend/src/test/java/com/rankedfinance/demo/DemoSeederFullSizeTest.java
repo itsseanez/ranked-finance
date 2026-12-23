@@ -301,7 +301,6 @@ class DemoSeederFullSizeTest {
         // so all five runs do the full work, not just the first.
         rules.saveUserRule(
                 household,
-                owner,
                 "STARBUCKS",
                 categories.findByKey("food.restaurants").orElseThrow().id());
         List<Map<String, Object>> before =

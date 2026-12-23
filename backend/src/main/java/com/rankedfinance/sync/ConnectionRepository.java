@@ -9,23 +9,44 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Every method takes the user id first and scopes its SQL to it, except the two noted below. */
+/**
+ * Every method takes the household id first and scopes its SQL to it, except the two lookups that
+ * work with no household yet ({@link #householdFor}, {@link #countAll}), which go through narrow
+ * database functions (V36).
+ */
 @Repository
 public class ConnectionRepository {
 
     private static final String SELECT =
             """
-            select id, linked_by_user_id, provider, external_id, institution_id, institution_name,
-                   encrypted_credential, status, sync_cursor, last_successful_update, disconnect_at,
-                   new_accounts_available, last_sync_attempt_at
-            from connections
+            select c.id, c.household_id, c.linked_by_user_id, c.default_visibility, c.provider,
+                   c.external_id, c.institution_id, c.institution_name, c.encrypted_credential,
+                   c.status, c.sync_cursor, c.last_successful_update, c.disconnect_at,
+                   c.new_accounts_available, c.last_sync_attempt_at
+            from connections c
+            where c.household_id = :householdId
+            """;
+
+    /**
+     * Which connections a person sees: the ones they linked, and any with a shared account on it. A
+     * bank whose accounts are all someone else's private ones stays out of sight, like those
+     * accounts.
+     */
+    private static final String VISIBLE_TO_VIEWER =
+            """
+             and (c.linked_by_user_id = :viewerId
+                  or exists (select 1 from accounts a
+                             where a.connection_id = c.id and a.household_id = c.household_id
+                               and a.visibility = 'shared'))
             """;
 
     private static final RowMapper<Connection> ROW_MAPPER =
             (rs, rowNum) ->
                     new Connection(
                             rs.getObject("id", UUID.class),
+                            rs.getObject("household_id", UUID.class),
                             rs.getObject("linked_by_user_id", UUID.class),
+                            rs.getString("default_visibility"),
                             rs.getString("provider"),
                             rs.getString("external_id"),
                             rs.getString("institution_id"),
@@ -48,44 +69,56 @@ public class ConnectionRepository {
         this.jdbcClient = jdbcClient;
     }
 
+    /** A connection whose new accounts are shared, with no logo. */
     public UUID insert(
-            UUID userId,
+            UUID householdId,
+            UUID linkedByUserId,
             String provider,
             String externalId,
             String institutionId,
             String institutionName,
             byte[] encryptedCredential) {
         return insert(
-                userId,
+                householdId,
+                linkedByUserId,
                 provider,
                 externalId,
                 institutionId,
                 institutionName,
                 null,
-                encryptedCredential);
+                encryptedCredential,
+                com.rankedfinance.common.Visibility.SHARED);
     }
 
-    /** {@code institutionLogo} is the bank's logo as PNG bytes, or null. */
+    /**
+     * {@code institutionLogo} is the bank's logo as PNG bytes, or null. {@code defaultVisibility}
+     * is what its accounts get ("shared" or "private").
+     */
     public UUID insert(
-            UUID userId,
+            UUID householdId,
+            UUID linkedByUserId,
             String provider,
             String externalId,
             String institutionId,
             String institutionName,
             byte[] institutionLogo,
-            byte[] encryptedCredential) {
+            byte[] encryptedCredential,
+            String defaultVisibility) {
         UUID id = UUID.randomUUID();
         jdbcClient
                 .sql(
                         """
-                        insert into connections (id, linked_by_user_id, provider, external_id, institution_id,
-                                                 institution_name, institution_logo,
-                                                 encrypted_credential)
-                        values (:id, :userId, :provider, :externalId, :institutionId,
-                                :institutionName, :logo, :credential)
+                        insert into connections (id, household_id, linked_by_user_id, provider,
+                                                 external_id, institution_id, institution_name,
+                                                 institution_logo, encrypted_credential,
+                                                 default_visibility)
+                        values (:id, :householdId, :linkedBy, :provider, :externalId,
+                                :institutionId, :institutionName, :logo, :credential,
+                                :visibility)
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
+                .param("linkedBy", linkedByUserId)
                 .param("provider", provider)
                 .param("externalId", externalId)
                 .param("institutionId", institutionId)
@@ -93,46 +126,91 @@ public class ConnectionRepository {
                 // A typed null: Postgres can't infer bytea from an untyped one.
                 .param("logo", institutionLogo, java.sql.Types.BINARY)
                 .param("credential", encryptedCredential)
+                .param("visibility", defaultVisibility)
                 .update();
         return id;
     }
 
-    /** The bank's logo for a connection that isn't removed, when it has one. */
-    public Optional<byte[]> logo(UUID userId, UUID connectionId) {
+    /**
+     * The household a provider's connection belongs to, for a webhook, which arrives with no
+     * household. It goes through {@code household_for_connection} (V36), which sees every
+     * household's connections and returns only the household id.
+     */
+    public Optional<UUID> householdFor(String provider, String externalId) {
         return jdbcClient
                 .sql(
                         """
-                        select institution_logo from connections
-                        where id = :id and linked_by_user_id = :userId and status <> 'removed'
-                          and institution_logo is not null
+                        select h.id from household_for_connection(:provider, :externalId) as h(id)
+                        where h.id is not null
                         """)
+                .param("provider", provider)
+                .param("externalId", externalId)
+                .query(UUID.class)
+                .optional();
+    }
+
+    /** The bank's logo for a connection the person sees that isn't removed, when it has one. */
+    public Optional<byte[]> logo(UUID householdId, UUID viewerId, UUID connectionId) {
+        return jdbcClient
+                .sql(
+                        """
+                        select c.institution_logo from connections c
+                        where c.household_id = :householdId and c.id = :id
+                          and c.status <> 'removed' and c.institution_logo is not null
+                        """
+                                + VISIBLE_TO_VIEWER)
+                .param("householdId", householdId)
+                .param("viewerId", viewerId)
                 .param("id", connectionId)
-                .param("userId", userId)
                 .query((rs, rowNum) -> rs.getBytes("institution_logo"))
                 .optional();
     }
 
-    public List<Connection> findAll(UUID userId) {
+    /** Every connection of the household, whoever sees it. */
+    public List<Connection> findAll(UUID householdId) {
         return jdbcClient
-                .sql(SELECT + " where linked_by_user_id = :userId order by created_at, id")
-                .param("userId", userId)
+                .sql(SELECT + " order by c.created_at, c.id")
+                .param("householdId", householdId)
                 .query(ROW_MAPPER)
                 .list();
     }
 
-    public Optional<Connection> findById(UUID userId, UUID id) {
+    /** The household's connections this person sees. */
+    public List<Connection> findVisible(UUID householdId, UUID viewerId) {
         return jdbcClient
-                .sql(SELECT + " where linked_by_user_id = :userId and id = :id")
-                .param("userId", userId)
+                .sql(SELECT + VISIBLE_TO_VIEWER + " order by c.created_at, c.id")
+                .param("householdId", householdId)
+                .param("viewerId", viewerId)
+                .query(ROW_MAPPER)
+                .list();
+    }
+
+    public Optional<Connection> findById(UUID householdId, UUID id) {
+        return jdbcClient
+                .sql(SELECT + " and c.id = :id")
+                .param("householdId", householdId)
                 .param("id", id)
                 .query(ROW_MAPPER)
                 .optional();
     }
 
-    /** No user id on purpose: a webhook carries only the provider's own id for the connection. */
-    public Optional<Connection> findByExternalId(String provider, String externalId) {
+    /** One connection, when this person sees it. */
+    public Optional<Connection> findVisibleById(UUID householdId, UUID viewerId, UUID id) {
         return jdbcClient
-                .sql(SELECT + " where provider = :provider and external_id = :externalId")
+                .sql(SELECT + " and c.id = :id" + VISIBLE_TO_VIEWER)
+                .param("householdId", householdId)
+                .param("viewerId", viewerId)
+                .param("id", id)
+                .query(ROW_MAPPER)
+                .optional();
+    }
+
+    /** A connection by the provider's own id for it (a webhook's), within the household. */
+    public Optional<Connection> findByExternalId(
+            UUID householdId, String provider, String externalId) {
+        return jdbcClient
+                .sql(SELECT + " and c.provider = :provider and c.external_id = :externalId")
+                .param("householdId", householdId)
                 .param("provider", provider)
                 .param("externalId", externalId)
                 .query(ROW_MAPPER)
@@ -143,27 +221,28 @@ public class ConnectionRepository {
     // same connection queue up instead of running at once. It is the weaker row lock on purpose: it
     // still blocks another sync, but not an insert that only references the row (a webhook queueing
     // a sync job), so webhooks answer straight away while a sync runs.
-    public Optional<Connection> lockForSync(UUID userId, UUID id) {
+    public Optional<Connection> lockForSync(UUID householdId, UUID id) {
         return jdbcClient
-                .sql(SELECT + " where linked_by_user_id = :userId and id = :id for no key update")
-                .param("userId", userId)
+                .sql(SELECT + " and c.id = :id for no key update")
+                .param("householdId", householdId)
                 .param("id", id)
                 .query(ROW_MAPPER)
                 .optional();
     }
 
     /** A null update time is stored as unknown. */
-    public void saveSyncResult(UUID userId, UUID id, String cursor, Instant lastSuccessfulUpdate) {
+    public void saveSyncResult(
+            UUID householdId, UUID id, String cursor, Instant lastSuccessfulUpdate) {
         jdbcClient
                 .sql(
                         """
                         update connections
                         set sync_cursor = :cursor, last_successful_update = :updated,
                             status = 'active'
-                        where id = :id and linked_by_user_id = :userId
+                        where id = :id and household_id = :householdId
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("cursor", cursor)
                 .param(
                         "updated",
@@ -171,73 +250,97 @@ public class ConnectionRepository {
                 .update();
     }
 
-    public void setStatus(UUID userId, UUID id, String status) {
+    public void setStatus(UUID householdId, UUID id, String status) {
         jdbcClient
                 .sql(
-                        "update connections set status = :status where id = :id and linked_by_user_id = :userId")
+                        """
+                        update connections set status = :status
+                        where id = :id and household_id = :householdId
+                        """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("status", status)
                 .update();
     }
 
-    public void setDisconnectAt(UUID userId, UUID id, Instant disconnectAt) {
+    public void setDisconnectAt(UUID householdId, UUID id, Instant disconnectAt) {
         jdbcClient
                 .sql(
-                        "update connections set disconnect_at = :at where id = :id and linked_by_user_id = :userId")
+                        """
+                        update connections set disconnect_at = :at
+                        where id = :id and household_id = :householdId
+                        """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("at", disconnectAt == null ? null : Timestamp.from(disconnectAt))
                 .update();
     }
 
-    public void setNewAccountsAvailable(UUID userId, UUID id, boolean available) {
+    public void setNewAccountsAvailable(UUID householdId, UUID id, boolean available) {
         jdbcClient
                 .sql(
                         """
                         update connections set new_accounts_available = :available
-                        where id = :id and linked_by_user_id = :userId
+                        where id = :id and household_id = :householdId
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("available", available)
                 .update();
     }
 
-    public void markSyncAttempt(UUID userId, UUID id, Instant attemptedAt) {
+    /** What the connection's next new accounts get ("shared" or "private"). */
+    public void setDefaultVisibility(UUID householdId, UUID id, String visibility) {
+        jdbcClient
+                .sql(
+                        """
+                        update connections set default_visibility = :visibility
+                        where id = :id and household_id = :householdId
+                        """)
+                .param("id", id)
+                .param("householdId", householdId)
+                .param("visibility", visibility)
+                .update();
+    }
+
+    public void markSyncAttempt(UUID householdId, UUID id, Instant attemptedAt) {
         jdbcClient
                 .sql(
                         """
                         update connections set last_sync_attempt_at = :at
-                        where id = :id and linked_by_user_id = :userId
+                        where id = :id and household_id = :householdId
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("at", Timestamp.from(attemptedAt))
                 .update();
     }
 
-    /** Every row counts, removed ones included: Plaid's Trial plan limits lifetime connections. */
-    public int countAll(UUID userId, String provider) {
+    /**
+     * Every connection on the server, every household's and removed ones included: Plaid's Trial
+     * plan limits the server's lifetime connections. Counted by {@code connection_count} (V36), so
+     * it still sees every household once row-level security is on.
+     */
+    public int countAll(String provider) {
         return jdbcClient
-                .sql(
-                        "select count(*) from connections where linked_by_user_id = :userId and provider = :provider")
-                .param("userId", userId)
+                .sql("select connection_count(:provider)")
                 .param("provider", provider)
                 .query(Integer.class)
                 .single();
     }
 
-    /** Across all users, for the daily catch-up job. */
-    public List<Connection> dueForCatchUp(Instant attemptedBefore) {
+    /** The household's connections due for the daily catch-up. */
+    public List<Connection> dueForCatchUp(UUID householdId, Instant attemptedBefore) {
         return jdbcClient
                 .sql(
                         SELECT
                                 + """
-                                 where status in ('active', 'needs_reconnect')
-                                   and (last_sync_attempt_at is null or last_sync_attempt_at < :cutoff)
-                                 order by created_at, id
+                                 and c.status in ('active', 'needs_reconnect')
+                                 and (c.last_sync_attempt_at is null
+                                      or c.last_sync_attempt_at < :cutoff)
+                                 order by c.created_at, c.id
                                 """)
+                .param("householdId", householdId)
                 .param("cutoff", Timestamp.from(attemptedBefore))
                 .query(ROW_MAPPER)
                 .list();

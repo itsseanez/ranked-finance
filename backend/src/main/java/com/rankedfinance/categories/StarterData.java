@@ -104,12 +104,12 @@ public class StarterData {
     }
 
     private void replaceStarterRules(JsonNode rules) {
-        jdbcClient.sql("delete from category_rules where user_id is null").update();
+        jdbcClient.sql("delete from category_rules where household_id is null").update();
         for (JsonNode rule : rules) {
             jdbcClient
                     .sql(
                             """
-                            insert into category_rules (id, user_id, pattern, match, category_id, priority)
+                            insert into category_rules (id, household_id, pattern, match, category_id, priority)
                             select :id, null, :pattern, 'contains', id, :priority
                             from categories where key = :category
                             """)

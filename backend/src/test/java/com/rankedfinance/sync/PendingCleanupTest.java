@@ -72,6 +72,7 @@ class PendingCleanupTest {
     @Autowired ApplicationEvents events;
 
     UUID owner;
+    UUID household;
     UUID accountId;
 
     @BeforeEach
@@ -79,29 +80,34 @@ class PendingCleanupTest {
         TestDatabase.deleteAllRows(jdbc);
         owner = TestOwner.create(jdbc);
         users.updateTimeZone(owner, "America/Los_Angeles");
+        household = TestOwner.householdOf(jdbc, owner);
+        accountId = linkedAccount(household, owner, "item-1");
+    }
+
+    private UUID linkedAccount(UUID householdId, UUID person, String item) {
         UUID connectionId =
-                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
-        accountId =
-                accounts.insertLinked(
-                        TestOwner.householdOf(jdbc, owner),
-                        owner,
-                        new NewLinkedAccount(
-                                connectionId,
-                                "acc-1",
-                                "Checking",
-                                "Bank",
-                                "0000",
-                                "depository",
-                                "checking",
-                                AccountKind.CASH,
-                                true,
-                                "USD",
-                                null,
-                                null,
-                                null,
-                                null,
-                                null,
-                                null));
+                connections.insert(
+                        householdId, person, "plaid", item, "ins_1", "Bank", new byte[] {1});
+        return accounts.insertLinked(
+                householdId,
+                person,
+                new NewLinkedAccount(
+                        connectionId,
+                        "acc-1",
+                        "Checking",
+                        "Bank",
+                        "0000",
+                        "depository",
+                        "checking",
+                        AccountKind.CASH,
+                        true,
+                        "USD",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
     }
 
     @AfterEach
@@ -110,9 +116,13 @@ class PendingCleanupTest {
     }
 
     private void add(String id, String date, boolean pending) {
+        add(household, accountId, id, date, pending);
+    }
+
+    private void add(UUID householdId, UUID account, String id, String date, boolean pending) {
         transactions.upsert(
-                owner,
-                accountId,
+                householdId,
+                account,
                 new ProviderTransaction(
                         id,
                         "acc-1",
@@ -144,7 +154,7 @@ class PendingCleanupTest {
 
         assertThat(exists("old")).isFalse();
         TransactionsChanged event = events.stream(TransactionsChanged.class).findFirst().get();
-        assertThat(event.userId()).isEqualTo(owner);
+        assertThat(event.householdId()).isEqualTo(household);
         assertThat(event.transactionIds()).isEmpty();
         assertThat(event.months()).containsExactly(YearMonth.of(2026, 11));
     }
@@ -169,7 +179,7 @@ class PendingCleanupTest {
     }
 
     @Test
-    void cutoffUsesTheOwnersZone() {
+    void cutoffUsesTheHouseholdsZone() {
         // UTC's date is Dec 6, so a UTC cutoff would be Nov 22 and drop the Nov 21 row.
         add("la-edge", "2026-11-21", true);
         add("before", "2026-11-20", true);
@@ -178,5 +188,24 @@ class PendingCleanupTest {
 
         assertThat(exists("la-edge")).isTrue();
         assertThat(exists("before")).isFalse();
+    }
+
+    @Test
+    void eachHouseholdIsCleanedInItsOwnZone() {
+        UUID other = TestOwner.createPerson(jdbc, "o@example.com", "O");
+        UUID othersHousehold = TestOwner.householdOf(jdbc, other);
+        users.updateTimeZone(other, "UTC");
+        UUID othersAccount = linkedAccount(othersHousehold, other, "item-2");
+        add("la-edge", "2026-11-21", true);
+        // In UTC it's already Dec 6, so Nov 21 is past the cutoff there.
+        add(othersHousehold, othersAccount, "utc-edge", "2026-11-21", true);
+
+        cleanup.run();
+
+        assertThat(exists("la-edge")).isTrue();
+        assertThat(exists("utc-edge")).isFalse();
+        assertThat(events.stream(TransactionsChanged.class))
+                .singleElement()
+                .satisfies(e -> assertThat(e.householdId()).isEqualTo(othersHousehold));
     }
 }

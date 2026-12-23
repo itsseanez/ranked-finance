@@ -69,7 +69,14 @@ class CategorizationServiceTest {
         owner = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, owner);
         UUID connectionId =
-                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-1",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
         linked =
                 accounts.insertLinked(
                         TestOwner.householdOf(jdbc, owner),
@@ -124,7 +131,7 @@ class CategorizationServiceTest {
     }
 
     private UUID save(UUID accountId, ProviderTransaction t) {
-        return transactions.upsert(owner, accountId, t).id();
+        return transactions.upsert(household, accountId, t).id();
     }
 
     private UUID categoryId(String key) {
@@ -190,7 +197,7 @@ class CategorizationServiceTest {
         UUID other = save(linked, tx("t-3", DEC_4, "-6.00", "Philz", null));
         service.categorize(household, Set.of(past, handSet, other));
         setByHand(handSet, "food.restaurants");
-        rules.saveUserRule(household, owner, "BLUE BOTTLE", categoryId("food.groceries"));
+        rules.saveUserRule(household, "BLUE BOTTLE", categoryId("food.groceries"));
 
         Set<YearMonth> months = service.applyNewRule(household, "BLUE BOTTLE");
 
@@ -221,7 +228,7 @@ class CategorizationServiceTest {
     void recategorizeAllPicksUpANewRule() {
         UUID id = save(linked, tx("t-1", DEC_4, "-6.00", "Philz", null));
         service.categorize(household, Set.of(id));
-        rules.saveUserRule(household, owner, "PHILZ", categoryId("food.groceries"));
+        rules.saveUserRule(household, "PHILZ", categoryId("food.groceries"));
 
         service.recategorizeAll(household);
 
@@ -262,7 +269,7 @@ class CategorizationServiceTest {
         UUID other = save(linked, tx("t-4", DEC_4, "-6.00", "Philz", null));
         service.categorize(household, Set.of(s1, s2, handSet, other));
         setByHand(handSet, "food.restaurants");
-        rules.saveUserRule(household, owner, "STARBUCKS", categoryId("food.groceries"));
+        rules.saveUserRule(household, "STARBUCKS", categoryId("food.groceries"));
 
         Set<YearMonth> months = service.applyNewRule(household, "STARBUCKS");
 
@@ -282,7 +289,7 @@ class CategorizationServiceTest {
         jdbc.sql("update transactions set merchant_key = null where id = :id")
                 .param("id", id)
                 .update();
-        rules.saveUserRule(household, owner, "ZZYZX", categoryId("food.groceries"));
+        rules.saveUserRule(household, "ZZYZX", categoryId("food.groceries"));
 
         service.applyNewRule(household, "ZZYZX");
 

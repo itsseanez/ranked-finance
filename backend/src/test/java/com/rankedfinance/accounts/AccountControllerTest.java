@@ -931,6 +931,7 @@ class AccountControllerTest {
     private UUID linked(AccountKind kind, UUID possibleDuplicateOf) {
         UUID connectionId =
                 connections.insert(
+                        TestOwner.householdOf(jdbcClient, ownerId),
                         ownerId,
                         "plaid",
                         "item-" + UUID.randomUUID(),

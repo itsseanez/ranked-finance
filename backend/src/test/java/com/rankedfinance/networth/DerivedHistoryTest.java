@@ -140,7 +140,7 @@ class DerivedHistoryTest {
                         status ->
                                 publisher.publishEvent(
                                         new TransactionsChanged(
-                                                owner,
+                                                TestOwner.householdOf(jdbc, owner),
                                                 Set.of(ids),
                                                 Set.of(YearMonth.of(2026, 10)))));
     }
@@ -272,7 +272,7 @@ class DerivedHistoryTest {
                         status ->
                                 publisher.publishEvent(
                                         new TransactionsChanged(
-                                                owner,
+                                                TestOwner.householdOf(jdbc, owner),
                                                 Set.of(recent),
                                                 Set.of(YearMonth.of(2027, 1)))));
 

@@ -2,7 +2,6 @@ package com.rankedfinance.categories;
 
 import com.rankedfinance.common.HouseholdContext;
 import com.rankedfinance.sync.MerchantLogosOffered;
-import com.rankedfinance.user.UserRepository;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -29,15 +28,13 @@ public class MerchantLogosListener implements DisposableBean {
     static final int QUEUE_SIZE = 20;
 
     private final MerchantLogos merchantLogos;
-    private final UserRepository users;
     private final ExecutorService executor;
 
     // @Autowired tells Spring which constructor to use when a class has several.
     @Autowired
-    public MerchantLogosListener(MerchantLogos merchantLogos, UserRepository users) {
+    public MerchantLogosListener(MerchantLogos merchantLogos) {
         this(
                 merchantLogos,
-                users,
                 new ThreadPoolExecutor(
                         1,
                         1,
@@ -52,10 +49,8 @@ public class MerchantLogosListener implements DisposableBean {
     }
 
     // Package-private so a test can pass its own executor.
-    MerchantLogosListener(
-            MerchantLogos merchantLogos, UserRepository users, ExecutorService executor) {
+    MerchantLogosListener(MerchantLogos merchantLogos, ExecutorService executor) {
         this.merchantLogos = merchantLogos;
-        this.users = users;
         this.executor = executor;
     }
 
@@ -69,19 +64,10 @@ public class MerchantLogosListener implements DisposableBean {
             executor.execute(
                     () -> {
                         try {
-                            // Temporary until the sync task puts the household on the event: the
-                            // person's current household, the one the sync wrote their rows to
-                            // (V35's fill trigger). This thread has no request, so the household
-                            // is set for it here.
-                            users.currentHouseholdId(event.userId())
-                                    .ifPresent(
-                                            householdId ->
-                                                    HouseholdContext.run(
-                                                            householdId,
-                                                            () ->
-                                                                    merchantLogos.store(
-                                                                            householdId,
-                                                                            event.logos())));
+                            // This thread has no request, so the household is set for it here.
+                            HouseholdContext.run(
+                                    event.householdId(),
+                                    () -> merchantLogos.store(event.householdId(), event.logos()));
                         } catch (RuntimeException e) {
                             log.warn("Could not store merchant logos after a sync");
                         }

@@ -140,7 +140,14 @@ class AccountsMergedListenerTest {
             row(manual, dec(d), "1000.00", false, true);
         }
         UUID connection =
-                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-1",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
         UUID linked =
                 accounts.insertLinked(
                         TestOwner.householdOf(jdbc, owner),

@@ -6,7 +6,8 @@ import com.rankedfinance.accounts.AccountSource;
 import com.rankedfinance.accounts.AccountsChanged;
 import com.rankedfinance.accounts.NewLinkedAccount;
 import com.rankedfinance.common.HouseholdWriteLock;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.common.Visibility;
+import com.rankedfinance.user.HouseholdRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -34,11 +35,16 @@ import org.springframework.transaction.support.TransactionTemplate;
  * ({@code select ... for no key update}), so a second sync of the same connection waits until the
  * first commits and then starts from the cursor the first one saved. After the provider calls and
  * before the first row write it takes the {@link HouseholdWriteLock}, so a Review change of the
- * same user's rows never interleaves with the writes. A {@link ProviderException} rolls the whole
- * run back; only then, in a fresh transaction, is the connection's status changed.
+ * same household's rows never interleaves with the writes. A {@link ProviderException} rolls the
+ * whole run back; only then, in a fresh transaction, is the connection's status changed.
  *
  * <p>Saving transactions publishes {@link TransactionsChanged} inside that same transaction, and
  * the {@code categories} module handles it before the commit (ADR 0021).
+ *
+ * <p>A sync works for the connection's household, not for a person: it reads and writes by
+ * household and connection, and new accounts belong to whoever linked the bank, with the visibility
+ * they chose then. So it keeps working after that person leaves the household, or while they work
+ * in another one.
  */
 @Service
 public class ConnectionSyncer {
@@ -46,7 +52,7 @@ public class ConnectionSyncer {
     private final ConnectionRepository connections;
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
-    private final UserRepository users;
+    private final HouseholdRepository households;
     private final HouseholdWriteLock writeLock;
     private final TokenCipher cipher;
     private final ObjectProvider<DataProvider> providers;
@@ -58,7 +64,7 @@ public class ConnectionSyncer {
             ConnectionRepository connections,
             AccountRepository accounts,
             TransactionRepository transactions,
-            UserRepository users,
+            HouseholdRepository households,
             HouseholdWriteLock writeLock,
             TokenCipher cipher,
             ObjectProvider<DataProvider> providers,
@@ -68,7 +74,7 @@ public class ConnectionSyncer {
         this.connections = connections;
         this.accounts = accounts;
         this.transactions = transactions;
-        this.users = users;
+        this.households = households;
         this.writeLock = writeLock;
         this.cipher = cipher;
         this.providers = providers;
@@ -81,24 +87,24 @@ public class ConnectionSyncer {
         this.clock = clock;
     }
 
-    public SyncOutcome sync(UUID userId, UUID connectionId) {
-        return run(userId, connectionId, true).outcome();
+    public SyncOutcome sync(UUID householdId, UUID connectionId) {
+        return run(householdId, connectionId, true).outcome();
     }
 
     /**
      * The accounts step only, for the screen straight after Link. Transactions come later. The
      * result names the accounts left out (another currency) so the screen can list them.
      */
-    public ImportResult importAccounts(UUID userId, UUID connectionId) {
-        return run(userId, connectionId, false);
+    public ImportResult importAccounts(UUID householdId, UUID connectionId) {
+        return run(householdId, connectionId, false);
     }
 
-    private ImportResult run(UUID userId, UUID connectionId, boolean withTransactions) {
+    private ImportResult run(UUID householdId, UUID connectionId, boolean withTransactions) {
         try {
             return transaction.execute(
-                    status -> syncLocked(userId, connectionId, withTransactions));
+                    status -> syncLocked(householdId, connectionId, withTransactions));
         } catch (ProviderException e) {
-            return outcome(recordFailure(userId, connectionId, e.kind()));
+            return outcome(recordFailure(householdId, connectionId, e.kind()));
         }
     }
 
@@ -106,8 +112,8 @@ public class ConnectionSyncer {
         return new ImportResult(outcome, List.of());
     }
 
-    private ImportResult syncLocked(UUID userId, UUID connectionId, boolean withTransactions) {
-        Optional<Connection> locked = connections.lockForSync(userId, connectionId);
+    private ImportResult syncLocked(UUID householdId, UUID connectionId, boolean withTransactions) {
+        Optional<Connection> locked = connections.lockForSync(householdId, connectionId);
         if (locked.isEmpty() || "removed".equals(locked.get().status())) {
             return outcome(SyncOutcome.REMOVED);
         }
@@ -117,10 +123,10 @@ public class ConnectionSyncer {
             return outcome(SyncOutcome.FAILED);
         }
         var credential = new ProviderCredential(cipher.decrypt(connection.encryptedCredential()));
-        LocalDate today = clock.instant().atZone(users.timeZone(userId)).toLocalDate();
+        LocalDate today = clock.instant().atZone(households.timeZone(householdId)).toLocalDate();
 
         // Every provider call first: a first history sync can page for many seconds, and the
-        // owner's own changes shouldn't wait for it.
+        // household's own changes shouldn't wait for it.
         List<ProviderAccount> incoming = provider.listAccounts(credential);
         TransactionBatch batch = null;
         Instant updated = null;
@@ -130,20 +136,18 @@ public class ConnectionSyncer {
         }
 
         // Then the household write lock, before the first row write, so this sync and a Review
-        // change
-        // of the same household's rows run one after the other instead of locking rows in different
-        // orders and deadlocking. Order: connection row, then household lock. Nothing that takes
-        // the
-        // household lock first goes on to lock a connection row, so the order can't form a cycle.
-        writeLock.lockForUser(userId);
+        // change of the same household's rows run one after the other instead of locking rows in
+        // different orders and deadlocking. Order: connection row, then household lock. Nothing
+        // that takes the household lock first goes on to lock a connection row, so the order
+        // can't form a cycle.
+        writeLock.lock(householdId);
         // Heard once this sync commits, so the rank is worked out from the new balances at once.
-        UUID householdId = householdOf(userId);
         events.publishEvent(new AccountsChanged(householdId));
-        SavedAccounts saved = saveAccounts(householdId, userId, connection, incoming, today);
+        SavedAccounts saved = saveAccounts(householdId, connection, incoming, today);
         if (withTransactions) {
-            saveTransactions(userId, saved.ids(), batch);
+            saveTransactions(householdId, saved.ids(), batch);
             connections.saveSyncResult(
-                    userId,
+                    householdId,
                     connectionId,
                     batch.nextCursor(),
                     updated != null ? updated : connection.lastSuccessfulUpdate());
@@ -156,7 +160,6 @@ public class ConnectionSyncer {
 
     private SavedAccounts saveAccounts(
             UUID householdId,
-            UUID userId,
             Connection connection,
             List<ProviderAccount> listed,
             LocalDate today) {
@@ -173,22 +176,29 @@ public class ConnectionSyncer {
                                                 connection.id(),
                                                 a.providerAccountId()))
                         .toList();
-        List<Account> onConnection =
-                accounts.findByConnection(householdId, userId, connection.id());
+        List<Account> onConnection = accounts.findOnConnectionForJob(householdId, connection.id());
+        UUID owner = connection.linkedByUserId();
+        String visibility = connection.defaultVisibility();
+        // A new account asks "same as …?" only about an account everyone who sees it may see: a
+        // shared one asks about shared accounts only (a private one would show to everyone in
+        // the question); a private one, which only its owner sees, about the owner's accounts.
         List<Account> openManual =
-                accounts.findAll(householdId, userId).stream()
-                        .filter(a -> a.source() == AccountSource.MANUAL && a.closedOn() == null)
-                        // A new linked account is shared, so it may only ask "same as …?" about
-                        // a shared account; a private one would show to everyone in the question.
-                        .filter(a -> !a.isPrivate())
-                        .toList();
+                (Visibility.PRIVATE.equals(visibility)
+                                ? accounts.findAll(householdId, owner)
+                                : accounts.findShared(householdId))
+                        .stream()
+                                .filter(
+                                        a ->
+                                                a.source() == AccountSource.MANUAL
+                                                        && a.closedOn() == null)
+                                .toList();
         AccountPlan plan =
                 LinkedAccountPlanner.plan(
                         onConnection,
                         incoming,
                         openManual,
                         connection.institutionName(),
-                        users.homeCurrency(userId),
+                        households.homeCurrency(householdId),
                         today);
 
         Map<String, UUID> ids = new HashMap<>();
@@ -198,7 +208,8 @@ public class ConnectionSyncer {
             UUID id =
                     accounts.insertLinked(
                             householdId,
-                            userId,
+                            owner,
+                            visibility,
                             new NewLinkedAccount(
                                     connection.id(),
                                     a.providerAccountId(),
@@ -243,7 +254,7 @@ public class ConnectionSyncer {
     }
 
     private void saveTransactions(
-            UUID userId, Map<String, UUID> accountIds, TransactionBatch batch) {
+            UUID householdId, Map<String, UUID> accountIds, TransactionBatch batch) {
         Set<YearMonth> months = new HashSet<>();
         Set<UUID> saved = new HashSet<>();
         List<MerchantLogosOffered.OfferedLogo> logos = new ArrayList<>();
@@ -261,7 +272,7 @@ public class ConnectionSyncer {
             if (accountId == null) {
                 continue;
             }
-            UpsertedTransaction upserted = transactions.upsert(userId, accountId, t);
+            UpsertedTransaction upserted = transactions.upsert(householdId, accountId, t);
             UUID id = upserted.id();
             saved.add(id);
             months.add(YearMonth.from(t.date()));
@@ -277,14 +288,14 @@ public class ConnectionSyncer {
             // A posted row keeps the category you set on its pending row, so carry it over
             // before the pending row is deleted below (whether it came in removed or not).
             if (t.replacesPendingId() != null) {
-                transactions.carryCategory(userId, t.replacesPendingId(), id);
+                transactions.carryCategory(householdId, t.replacesPendingId(), id);
             }
         }
-        addMonths(months, transactions.deleteByProviderIds(userId, toDelete));
+        addMonths(months, transactions.deleteByProviderIds(householdId, toDelete));
         // Still inside the sync's transaction: listeners run before it commits (ADR 0021).
-        events.publishEvent(new TransactionsChanged(userId, saved, months));
+        events.publishEvent(new TransactionsChanged(householdId, saved, months));
         if (!logos.isEmpty()) {
-            events.publishEvent(new MerchantLogosOffered(userId, logos));
+            events.publishEvent(new MerchantLogosOffered(householdId, logos));
         }
     }
 
@@ -292,14 +303,15 @@ public class ConnectionSyncer {
         dates.forEach(d -> months.add(YearMonth.from(d)));
     }
 
-    private SyncOutcome recordFailure(UUID userId, UUID connectionId, ProviderException.Kind kind) {
+    private SyncOutcome recordFailure(
+            UUID householdId, UUID connectionId, ProviderException.Kind kind) {
         return switch (kind) {
             case LOGIN_REQUIRED -> {
-                setStatus(userId, connectionId, "needs_reconnect");
+                setStatus(householdId, connectionId, "needs_reconnect");
                 yield SyncOutcome.LOGIN_REQUIRED;
             }
             case REVOKED, NOT_FOUND -> {
-                setStatus(userId, connectionId, "revoked");
+                setStatus(householdId, connectionId, "revoked");
                 yield SyncOutcome.REVOKED;
             }
             case UNAVAILABLE -> SyncOutcome.UNAVAILABLE;
@@ -307,26 +319,20 @@ public class ConnectionSyncer {
         };
     }
 
-    // Locks the row again so a connection the owner removed in the meantime stays removed.
-    private void setStatus(UUID userId, UUID connectionId, String status) {
+    // Locks the row again so a connection someone removed in the meantime stays removed.
+    private void setStatus(UUID householdId, UUID connectionId, String status) {
         transaction.executeWithoutResult(
                 tx ->
                         connections
-                                .lockForSync(userId, connectionId)
+                                .lockForSync(householdId, connectionId)
                                 .filter(c -> !"removed".equals(c.status()))
                                 .ifPresent(
-                                        c -> connections.setStatus(userId, connectionId, status)));
+                                        c ->
+                                                connections.setStatus(
+                                                        householdId, connectionId, status)));
     }
 
     private DataProvider providerFor(String id) {
         return providers.orderedStream().filter(p -> p.id().equals(id)).findFirst().orElse(null);
-    }
-
-    /**
-     * The person's current household, the one their rows are written to (V35's fill trigger).
-     * Temporary: sync still works per person until its own household task.
-     */
-    private UUID householdOf(UUID userId) {
-        return users.currentHouseholdId(userId).orElseThrow();
     }
 }

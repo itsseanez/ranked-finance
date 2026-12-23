@@ -57,7 +57,7 @@ class MerchantKeyBackfillTest {
     private UUID row(UUID owner, UUID account, String id, String merchant) {
         return transactions
                 .upsert(
-                        owner,
+                        TestOwner.householdOf(jdbc, owner),
                         account,
                         new ProviderTransaction(
                                 id,

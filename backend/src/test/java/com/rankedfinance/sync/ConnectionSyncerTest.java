@@ -127,6 +127,7 @@ class ConnectionSyncerTest {
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     UUID owner;
+    UUID household;
     UUID connection;
 
     @BeforeEach
@@ -135,9 +136,16 @@ class ConnectionSyncerTest {
         fake.reset();
         owner = TestOwner.create(jdbc);
         users.updateTimeZone(owner, "America/Los_Angeles");
+        household = TestOwner.householdOf(jdbc, owner);
         connection =
                 connections.insert(
-                        owner, "plaid", "item-1", "ins_1", "Test Bank", cipher.encrypt(SECRET));
+                        household,
+                        owner,
+                        "plaid",
+                        "item-1",
+                        "ins_1",
+                        "Test Bank",
+                        cipher.encrypt(SECRET));
     }
 
     @AfterEach
@@ -211,26 +219,25 @@ class ConnectionSyncerTest {
     }
 
     private Account onlyAccount() {
-        List<Account> all =
-                accounts.findByConnection(TestOwner.householdOf(jdbc, owner), owner, connection);
+        List<Account> all = accounts.findByConnection(household, owner, connection);
         assertThat(all).hasSize(1);
         return all.getFirst();
     }
 
     private List<StoredTransaction> storedTransactions() {
-        return transactions.findByAccount(owner, onlyAccount().id());
+        return transactions.findByAccount(household, onlyAccount().id());
     }
 
     private int count(String table) {
         // Every counted table is household data (V35); some rows no longer carry user_id.
         return jdbc.sql("select count(*) from " + table + " where household_id = :h")
-                .param("h", TestOwner.householdOf(jdbc, owner))
+                .param("h", household)
                 .query(Integer.class)
                 .single();
     }
 
     private Connection reload() {
-        return connections.findById(owner, connection).orElseThrow();
+        return connections.findById(household, connection).orElseThrow();
     }
 
     // A new linked account is shared, so it may only ask "same as …?" about a shared account:
@@ -238,7 +245,6 @@ class ConnectionSyncerTest {
     // from the household's totals.
     @Test
     void aNewLinkedAccountIsNeverADuplicateOfAPrivateAccount() {
-        UUID household = TestOwner.householdOf(jdbc, owner);
         accounts.insertManual(
                 household,
                 owner,
@@ -255,14 +261,13 @@ class ConnectionSyncerTest {
                         "private"));
         fake.accounts = List.of(checking("110.00"));
 
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
 
         assertThat(onlyAccount().possibleDuplicateOf()).isNull();
     }
 
     @Test
     void aNewLinkedAccountMayBeADuplicateOfASharedAccount() {
-        UUID household = TestOwner.householdOf(jdbc, owner);
         UUID manual =
                 accounts.insertManual(
                         household,
@@ -278,7 +283,7 @@ class ConnectionSyncerTest {
                                 com.rankedfinance.accounts.UpdateReminder.MONTHLY));
         fake.accounts = List.of(checking("110.00"));
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         assertThat(onlyAccount().possibleDuplicateOf()).isEqualTo(manual);
     }
@@ -287,7 +292,7 @@ class ConnectionSyncerTest {
     void balanceIsDatedTodayInTheOwnersZone() {
         fake.accounts = List.of(checking("110.00"));
 
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
 
         Account account = onlyAccount();
         assertThat(account.balanceAsOf()).isEqualTo(OWNER_TODAY);
@@ -299,10 +304,10 @@ class ConnectionSyncerTest {
     @Test
     void secondSyncTheSameDayOverwritesTodaysSnapshot() {
         fake.accounts = List.of(checking("110.00"));
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
         fake.accounts = List.of(checking("120.00"));
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         assertThat(count("balance_snapshots")).isEqualTo(1);
         assertThat(onlyAccount().balance()).isEqualByComparingTo("120.00");
@@ -312,10 +317,10 @@ class ConnectionSyncerTest {
     void postedTransactionReplacesPending() {
         fake.accounts = List.of(checking("110.00"));
         fake.batch = added("c1", tx("pending-1", "acc-1", true, null));
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
         fake.batch = added("c2", tx("posted-1", "acc-1", false, "pending-1"));
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         assertThat(storedTransactions())
                 .singleElement()
@@ -330,28 +335,28 @@ class ConnectionSyncerTest {
     void postedRowKeepsTheCategoryYouSetOnItsPendingRow() {
         fake.accounts = List.of(checking("110.00"));
         fake.batch = added("c1", tx("pending-1", "acc-1", true, null));
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
         UUID groceries = categories.findByKey("food.groceries").orElseThrow().id();
         jdbc.sql(
                         """
                         update transactions set category_id = :c, category_source = 'user'
-                        where user_id = :u and provider_transaction_id = 'pending-1'
+                        where household_id = :u and provider_transaction_id = 'pending-1'
                         """)
                 .param("c", groceries)
-                .param("u", owner)
+                .param("u", household)
                 .update();
         fake.batch = added("c2", tx("posted-1", "acc-1", false, "pending-1"));
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         assertThat(
                         jdbc.sql(
                                         """
                                         select provider_transaction_id, category_id,
                                                category_source
-                                        from transactions where user_id = :u
+                                        from transactions where household_id = :u
                                         """)
-                                .param("u", owner)
+                                .param("u", household)
                                 .query()
                                 .listOfRows())
                 .singleElement()
@@ -367,15 +372,15 @@ class ConnectionSyncerTest {
     void postedRowKeepsTheCategoryWhenPlaidAlsoRemovesThePendingId() {
         fake.accounts = List.of(checking("110.00"));
         fake.batch = added("c1", tx("pending-1", "acc-1", true, null));
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
         UUID groceries = categories.findByKey("food.groceries").orElseThrow().id();
         jdbc.sql(
                         """
                         update transactions set category_id = :c, category_source = 'user'
-                        where user_id = :u and provider_transaction_id = 'pending-1'
+                        where household_id = :u and provider_transaction_id = 'pending-1'
                         """)
                 .param("c", groceries)
-                .param("u", owner)
+                .param("u", household)
                 .update();
         // What /transactions/sync really sends: the pending id in removed, the posted row added.
         fake.batch =
@@ -385,16 +390,16 @@ class ConnectionSyncerTest {
                         List.of("pending-1"),
                         "c2");
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         assertThat(
                         jdbc.sql(
                                         """
                                         select provider_transaction_id, category_id,
                                                category_source
-                                        from transactions where user_id = :u
+                                        from transactions where household_id = :u
                                         """)
-                                .param("u", owner)
+                                .param("u", household)
                                 .query()
                                 .listOfRows())
                 .singleElement()
@@ -415,7 +420,7 @@ class ConnectionSyncerTest {
                         tx("gone", LocalDate.of(2026, 9, 15), false, null),
                         tx("pending-1", LocalDate.of(2026, 10, 31), true, null),
                         tx("moved", LocalDate.of(2026, 11, 30), false, null));
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
         events.clear();
         fake.batch =
                 new TransactionBatch(
@@ -424,22 +429,22 @@ class ConnectionSyncerTest {
                         List.of("gone"),
                         "c2");
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         List<UUID> saved =
                 jdbc.sql(
                                 """
                                 select id from transactions
-                                where user_id = :u and provider_transaction_id in ('posted-1', 'moved')
+                                where household_id = :u and provider_transaction_id in ('posted-1', 'moved')
                                 """)
-                        .param("u", owner)
+                        .param("u", household)
                         .query(UUID.class)
                         .list();
         assertThat(events.stream(TransactionsChanged.class))
                 .singleElement()
                 .satisfies(
                         e -> {
-                            assertThat(e.userId()).isEqualTo(owner);
+                            assertThat(e.householdId()).isEqualTo(household);
                             assertThat(e.transactionIds())
                                     .containsExactlyInAnyOrderElementsOf(saved);
                             assertThat(e.months())
@@ -456,15 +461,15 @@ class ConnectionSyncerTest {
         fake.accounts = List.of(checking("110.00"));
         fake.batch = added("c1", tx("t-1", "acc-1", false, null));
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         assertThat(
                         jdbc.sql(
                                         """
                                         select count(*) from transactions
-                                        where user_id = :u and category_id is not null
+                                        where household_id = :u and category_id is not null
                                         """)
-                                .param("u", owner)
+                                .param("u", household)
                                 .query(Integer.class)
                                 .single())
                 .isEqualTo(1);
@@ -507,7 +512,7 @@ class ConnectionSyncerTest {
                                 null,
                                 null));
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         assertThat(count("transfer_suggestions")).isEqualTo(1);
     }
@@ -518,7 +523,7 @@ class ConnectionSyncerTest {
         ProviderTransaction t = tx("t-1", "acc-1", false, null);
         fake.batch = added("c1", t);
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         assertThat(
                         jdbc.sql(
@@ -527,7 +532,7 @@ class ConnectionSyncerTest {
                                         join categories c on c.id = m.category_id
                                         where m.household_id = :u
                                         """)
-                                .param("u", TestOwner.householdOf(jdbc, owner))
+                                .param("u", household)
                                 .query(String.class)
                                 .list())
                 .containsExactly("food.restaurants=-12.34");
@@ -555,11 +560,11 @@ class ConnectionSyncerTest {
                                 t.providerCategory(),
                                 null));
 
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
 
         assertThat(
-                        jdbc.sql("select currency from transactions where user_id = :u")
-                                .param("u", owner)
+                        jdbc.sql("select currency from transactions where household_id = :u")
+                                .param("u", household)
                                 .query(String.class)
                                 .list())
                 .containsExactly("USD");
@@ -569,10 +574,10 @@ class ConnectionSyncerTest {
     void removedTransactionsAreDeleted() {
         fake.accounts = List.of(checking("110.00"));
         fake.batch = added("c1", tx("t-1", "acc-1", false, null), tx("t-2", "acc-1", false, null));
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
         fake.batch = new TransactionBatch(List.of(), List.of(), List.of("t-1"), "c2");
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         assertThat(storedTransactions())
                 .extracting(StoredTransaction::providerTransactionId)
@@ -589,8 +594,8 @@ class ConnectionSyncerTest {
                         List.of("t-gone"),
                         "c1");
 
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
 
         assertThat(storedTransactions())
                 .extracting(StoredTransaction::providerTransactionId)
@@ -601,17 +606,16 @@ class ConnectionSyncerTest {
     @Test
     void failedRunChangesNothing() {
         Instant earlier = Instant.parse("2026-12-01T00:00:00Z");
-        connections.saveSyncResult(owner, connection, "c0", earlier);
-        connections.setStatus(owner, connection, "needs_reconnect");
+        connections.saveSyncResult(household, connection, "c0", earlier);
+        connections.setStatus(household, connection, "needs_reconnect");
         fake.accounts = List.of(checking("110.00"));
         fake.batch = added("c1", tx("t-1", "acc-1", false, null));
         fake.syncFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
 
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.UNAVAILABLE);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.UNAVAILABLE);
 
         assertThat(fake.listAccountsCalls).hasValue(1);
-        assertThat(accounts.findByConnection(TestOwner.householdOf(jdbc, owner), owner, connection))
-                .isEmpty();
+        assertThat(accounts.findByConnection(household, owner, connection)).isEmpty();
         assertThat(count("balance_snapshots")).isZero();
         assertThat(count("transactions")).isZero();
         Connection after = reload();
@@ -624,7 +628,7 @@ class ConnectionSyncerTest {
     void loginRequiredMarksNeedsReconnect() {
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.LOGIN_REQUIRED);
 
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.LOGIN_REQUIRED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.LOGIN_REQUIRED);
 
         assertThat(reload().status()).isEqualTo("needs_reconnect");
     }
@@ -632,34 +636,34 @@ class ConnectionSyncerTest {
     @Test
     void revokedMarksRevoked() {
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.REVOKED);
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.REVOKED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.REVOKED);
         assertThat(reload().status()).isEqualTo("revoked");
 
         // A connection the provider no longer knows can't be repaired either.
-        connections.setStatus(owner, connection, "active");
+        connections.setStatus(household, connection, "active");
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.NOT_FOUND);
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.REVOKED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.REVOKED);
         assertThat(reload().status()).isEqualTo("revoked");
     }
 
     @Test
     void unavailableLeavesTheStatusAlone() {
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.UNAVAILABLE);
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.UNAVAILABLE);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.UNAVAILABLE);
         assertThat(reload().status()).isEqualTo("active");
 
         fake.listAccountsFailure = new ProviderException(ProviderException.Kind.FAILED);
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.FAILED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.FAILED);
         assertThat(reload().status()).isEqualTo("active");
     }
 
     @Test
     void successClearsNeedsReconnectButKeepsTheDisconnectDate() {
-        connections.setStatus(owner, connection, "needs_reconnect");
-        connections.setDisconnectAt(owner, connection, Instant.parse("2026-12-20T00:00:00Z"));
+        connections.setStatus(household, connection, "needs_reconnect");
+        connections.setDisconnectAt(household, connection, Instant.parse("2026-12-20T00:00:00Z"));
         fake.batch = FakeDataProvider.emptyBatch("c1");
 
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
 
         Connection after = reload();
         assertThat(after.status()).isEqualTo("active");
@@ -671,10 +675,10 @@ class ConnectionSyncerTest {
     @Test
     void unknownUpdateTimeKeepsThePreviousOne() {
         Instant earlier = Instant.parse("2026-12-01T00:00:00Z");
-        connections.saveSyncResult(owner, connection, "c0", earlier);
+        connections.saveSyncResult(household, connection, "c0", earlier);
         fake.lastSuccessfulUpdate = null;
 
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
 
         assertThat(reload().lastSuccessfulUpdate()).isEqualTo(earlier);
     }
@@ -690,10 +694,10 @@ class ConnectionSyncerTest {
                                 false,
                                 "USD",
                                 "500.00"));
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
         Account first = onlyAccount();
         accounts.update(
-                TestOwner.householdOf(jdbc, owner),
+                household,
                 first.id(),
                 "My Brokerage",
                 first.institutionName(),
@@ -702,10 +706,9 @@ class ConnectionSyncerTest {
                 first.minimumPayment(),
                 first.updateReminder(),
                 first.hidden());
-        accounts.setKindByOwner(
-                TestOwner.householdOf(jdbc, owner), first.id(), AccountKind.RETIREMENT);
+        accounts.setKindByOwner(household, first.id(), AccountKind.RETIREMENT);
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         Account after = onlyAccount();
         assertThat(after.name()).isEqualTo("My Brokerage");
@@ -742,13 +745,13 @@ class ConnectionSyncerTest {
                         withLogo(tx("t-2", "acc-cad", false, null), "https://logo.example/x.png"),
                         tx("t-3", "acc-1", false, null));
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         assertThat(events.stream(MerchantLogosOffered.class))
                 .singleElement()
                 .satisfies(
                         e -> {
-                            assertThat(e.userId()).isEqualTo(owner);
+                            assertThat(e.householdId()).isEqualTo(household);
                             assertThat(e.logos())
                                     .containsExactly(
                                             new MerchantLogosOffered.OfferedLogo(
@@ -763,7 +766,7 @@ class ConnectionSyncerTest {
         fake.accounts = List.of(checking("110.00"));
         fake.batch = added("c1", tx("t-1", "acc-1", false, null));
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
         assertThat(events.stream(MerchantLogosOffered.class)).isEmpty();
     }
@@ -777,7 +780,7 @@ class ConnectionSyncerTest {
         fake.batch =
                 added("c1", tx("t-1", "acc-1", false, null), tx("t-2", "acc-cad", false, null));
 
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
 
         assertThat(onlyAccount().providerAccountId()).isEqualTo("acc-1");
         assertThat(count("transactions")).isEqualTo(1);
@@ -790,7 +793,7 @@ class ConnectionSyncerTest {
                         checking("110.00"),
                         account("acc-cad", "Loonie", AccountKind.CASH, true, "CAD", "50.00"));
 
-        assertThat(syncer.importAccounts(owner, connection))
+        assertThat(syncer.importAccounts(household, connection))
                 .isEqualTo(
                         new ImportResult(
                                 SyncOutcome.SYNCED, List.of(new SkippedAccount("Loonie", "CAD"))));
@@ -799,16 +802,16 @@ class ConnectionSyncerTest {
     @Test
     void missingAccountIsClosedAndReturningOneReopened() {
         fake.accounts = List.of(checking("110.00"));
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
         fake.accounts = List.of();
 
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
         Account closed = onlyAccount();
         assertThat(closed.closedOn()).isEqualTo(OWNER_TODAY);
         assertThat(closed.closedByProvider()).isTrue();
 
         fake.accounts = List.of(checking("115.00"));
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
         Account reopened = onlyAccount();
         assertThat(reopened.closedOn()).isNull();
         assertThat(reopened.closedByProvider()).isFalse();
@@ -817,11 +820,11 @@ class ConnectionSyncerTest {
 
     @Test
     void removedOrMissingConnectionIsNotSynced() {
-        connections.setStatus(owner, connection, "removed");
+        connections.setStatus(household, connection, "removed");
 
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.REMOVED);
-        assertThat(syncer.sync(owner, UUID.randomUUID())).isEqualTo(SyncOutcome.REMOVED);
-        assertThat(syncer.importAccounts(owner, connection).outcome())
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.REMOVED);
+        assertThat(syncer.sync(household, UUID.randomUUID())).isEqualTo(SyncOutcome.REMOVED);
+        assertThat(syncer.importAccounts(household, connection).outcome())
                 .isEqualTo(SyncOutcome.REMOVED);
         assertThat(fake.listAccountsCalls).hasValue(0);
     }
@@ -831,7 +834,7 @@ class ConnectionSyncerTest {
         fake.accounts = List.of(checking("110.00"));
         fake.batch = added("c1", tx("t-1", "acc-1", false, null));
 
-        assertThat(syncer.importAccounts(owner, connection))
+        assertThat(syncer.importAccounts(household, connection))
                 .isEqualTo(new ImportResult(SyncOutcome.SYNCED, List.of()));
 
         assertThat(onlyAccount().balance()).isEqualByComparingTo("110.00");
@@ -849,10 +852,10 @@ class ConnectionSyncerTest {
         fake.batch = FakeDataProvider.emptyBatch("c1");
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<SyncOutcome> first = pool.submit(() -> syncer.sync(owner, connection));
+            Future<SyncOutcome> first = pool.submit(() -> syncer.sync(household, connection));
             assertThat(entered.await(10, SECONDS)).isTrue();
 
-            Future<SyncOutcome> second = pool.submit(() -> syncer.sync(owner, connection));
+            Future<SyncOutcome> second = pool.submit(() -> syncer.sync(household, connection));
             // The first sync holds the row lock, so the second waits before calling the provider.
             assertThatThrownBy(() -> second.get(500, MILLISECONDS))
                     .isInstanceOf(TimeoutException.class);
@@ -869,7 +872,7 @@ class ConnectionSyncerTest {
     }
 
     @Test
-    void theUserLockIsFreeWhileTheSyncWaitsOnTheProvider() throws Exception {
+    void theHouseholdLockIsFreeWhileTheSyncWaitsOnTheProvider() throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         fake.blockSyncTransactions(entered, release);
@@ -877,7 +880,7 @@ class ConnectionSyncerTest {
         fake.batch = added("c1", tx("t-1", "acc-1", false, null));
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
-            Future<SyncOutcome> sync = pool.submit(() -> syncer.sync(owner, connection));
+            Future<SyncOutcome> sync = pool.submit(() -> syncer.sync(household, connection));
             assertThat(entered.await(10, SECONDS)).isTrue();
 
             // A Review write for the same user gets the lock at once (within 200 ms) while the
@@ -886,7 +889,7 @@ class ConnectionSyncerTest {
                     .executeWithoutResult(
                             s -> {
                                 jdbc.sql("set local lock_timeout = '200ms'").update();
-                                writeLock.lockForUser(owner);
+                                writeLock.lock(household);
                             });
 
             release.countDown();
@@ -903,11 +906,11 @@ class ConnectionSyncerTest {
         ProviderAccount savings =
                 account("acc-2", "Plaid Saving", AccountKind.CASH, true, "USD", "500.00");
         fake.accounts = List.of(checking("110.00"), savings);
-        accounts.tombstone(TestOwner.householdOf(jdbc, owner), connection, "acc-2");
+        accounts.tombstone(household, connection, "acc-2");
         // The provider still lists the deleted account and its transactions.
         fake.batch = added("c1", tx("t-1", "acc-1", false, null), tx("t-2", "acc-2", false, null));
 
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
 
         assertThat(onlyAccount().providerAccountId()).isEqualTo("acc-1");
         assertThat(count("transactions")).isEqualTo(1);
@@ -921,7 +924,7 @@ class ConnectionSyncerTest {
     void deleteWaitsForARunningSync() throws Exception {
         fake.accounts = List.of(checking("110.00"));
         fake.batch = added("c1", tx("t-1", "acc-1", false, null));
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
         UUID deleted = onlyAccount().id();
 
         CountDownLatch entered = new CountDownLatch(1);
@@ -930,15 +933,11 @@ class ConnectionSyncerTest {
         fake.batch = added("c2", tx("t-2", "acc-1", false, null));
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<SyncOutcome> sync = pool.submit(() -> syncer.sync(owner, connection));
+            Future<SyncOutcome> sync = pool.submit(() -> syncer.sync(household, connection));
             assertThat(entered.await(10, SECONDS)).isTrue();
 
             // The account page's delete takes the same connection lock, so it waits for the sync.
-            Future<?> delete =
-                    pool.submit(
-                            () ->
-                                    accountService.delete(
-                                            TestOwner.householdOf(jdbc, owner), owner, deleted));
+            Future<?> delete = pool.submit(() -> accountService.delete(household, owner, deleted));
             assertThatThrownBy(() -> delete.get(500, MILLISECONDS))
                     .isInstanceOf(TimeoutException.class);
 
@@ -949,16 +948,14 @@ class ConnectionSyncerTest {
             release.countDown();
             pool.shutdownNow();
         }
-        assertThat(accounts.findByConnection(TestOwner.householdOf(jdbc, owner), owner, connection))
-                .isEmpty();
+        assertThat(accounts.findByConnection(household, owner, connection)).isEmpty();
         assertThat(count("transactions")).isZero();
 
         // The provider still lists it, but the next sync doesn't bring it back.
         fake.blockSyncTransactions(null, null);
         fake.batch = added("c3", tx("t-3", "acc-1", false, null));
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
-        assertThat(accounts.findByConnection(TestOwner.householdOf(jdbc, owner), owner, connection))
-                .isEmpty();
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(accounts.findByConnection(household, owner, connection)).isEmpty();
         assertThat(count("transactions")).isZero();
         assertThat(count("balance_snapshots")).isZero();
     }
@@ -967,18 +964,153 @@ class ConnectionSyncerTest {
     void deletingTheLastAccountKeepsTheConnectionAndKeepsSkippingIt() {
         fake.accounts = List.of(checking("110.00"));
         fake.batch = added("c1", tx("t-1", "acc-1", false, null));
-        syncer.sync(owner, connection);
+        syncer.sync(household, connection);
 
-        accountService.delete(TestOwner.householdOf(jdbc, owner), owner, onlyAccount().id());
+        accountService.delete(household, owner, onlyAccount().id());
 
         assertThat(reload().status()).isEqualTo("active");
         fake.batch = added("c2", tx("t-2", "acc-1", false, null));
-        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
-        assertThat(syncer.importAccounts(owner, connection).outcome())
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.importAccounts(household, connection).outcome())
                 .isEqualTo(SyncOutcome.SYNCED);
-        assertThat(accounts.findByConnection(TestOwner.householdOf(jdbc, owner), owner, connection))
-                .isEmpty();
+        assertThat(accounts.findByConnection(household, owner, connection)).isEmpty();
         assertThat(count("transactions")).isZero();
         assertThat(reload().status()).isEqualTo("active");
+    }
+
+    // --- Households (Task 7) ---
+
+    /** Makes the person a member of a second household and switches them to it. */
+    private UUID switchToAnotherHousehold(UUID person) {
+        UUID other = new com.rankedfinance.user.HouseholdRepository(jdbc).create("Other", "USD");
+        new com.rankedfinance.user.MembershipRepository(jdbc)
+                .add(other, person, com.rankedfinance.user.Role.ADMIN);
+        users.setCurrentHousehold(person, other);
+        return other;
+    }
+
+    private int categorizedRowsIn(UUID household) {
+        return jdbc.sql(
+                        """
+                        select count(*) from transactions
+                        where household_id = :h and category_id is not null
+                        """)
+                .param("h", household)
+                .query(Integer.class)
+                .single();
+    }
+
+    @Test
+    void aSyncForOneHouseholdCategorizesItsRowsWhileTheLinkerWorksInAnother() {
+        UUID other = switchToAnotherHousehold(owner);
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(categorizedRowsIn(household)).isEqualTo(1);
+        assertThat(categorizedRowsIn(other)).isZero();
+        assertThat(
+                        jdbc.sql("select count(*) from monthly_totals where household_id = :h")
+                                .param("h", household)
+                                .query(Integer.class)
+                                .single())
+                .isPositive();
+    }
+
+    @Test
+    void syncedAccountsTakeTheLinkersOwnershipAndChosenVisibility() {
+        UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");
+        jdbc.sql(
+                        """
+                        update connections set linked_by_user_id = :m,
+                                               default_visibility = 'private'
+                        where id = :c
+                        """)
+                .param("m", member)
+                .param("c", connection)
+                .update();
+        fake.accounts = List.of(checking("110.00"));
+
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        var row =
+                jdbc.sql(
+                                """
+                                select household_id, owner_user_id, visibility from accounts
+                                where connection_id = :c
+                                """)
+                        .param("c", connection)
+                        .query()
+                        .singleRow();
+        assertThat(row.get("household_id")).isEqualTo(household);
+        assertThat(row.get("owner_user_id")).isEqualTo(member);
+        assertThat(row.get("visibility")).isEqualTo("private");
+    }
+
+    @Test
+    void aRemovedLinkersConnectionKeepsSyncing() {
+        UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");
+        jdbc.sql("update connections set linked_by_user_id = :m where id = :c")
+                .param("m", member)
+                .param("c", connection)
+                .update();
+        fake.accounts = List.of(checking("110.00"));
+        syncer.sync(household, connection);
+        // The linker leaves: no membership and no household of their own.
+        new com.rankedfinance.user.MembershipRepository(jdbc).remove(household, member);
+        users.setCurrentHousehold(member, null);
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(categorizedRowsIn(household)).isEqualTo(1);
+        assertThat(onlyAccount().balance()).isEqualByComparingTo("110.00");
+    }
+
+    // Sync finds a connection's accounts by household and connection, not by who owns or sees
+    // them, so a linked account merged into another person's account (which they then made
+    // private) keeps syncing into it rather than coming back as a new account.
+    @Test
+    void aMergedAccountKeepsSyncingWhoeverOwnsItAndWhateverItsVisibility() {
+        UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");
+        fake.accounts = List.of(checking("110.00"));
+        syncer.sync(household, connection);
+        UUID linked = onlyAccount().id();
+        UUID manual =
+                accounts.insertManual(
+                        household,
+                        member,
+                        new com.rankedfinance.accounts.NewManualAccount(
+                                "Checking",
+                                "Test Bank",
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                com.rankedfinance.accounts.UpdateReminder.MONTHLY));
+        accountService.sameAs(
+                household, member, linked, new com.rankedfinance.accounts.SameAsRequest(manual));
+        jdbc.sql("update accounts set visibility = 'private' where id = :id")
+                .param("id", manual)
+                .update();
+        fake.accounts = List.of(checking("120.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(
+                        jdbc.sql("select id from accounts where connection_id = :c")
+                                .param("c", connection)
+                                .query(UUID.class)
+                                .list())
+                .containsExactly(manual);
+        assertThat(
+                        jdbc.sql("select account_id from transactions where household_id = :h")
+                                .param("h", household)
+                                .query(UUID.class)
+                                .list())
+                .containsExactly(manual);
     }
 }

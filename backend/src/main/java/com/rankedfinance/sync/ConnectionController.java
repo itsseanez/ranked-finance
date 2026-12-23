@@ -21,7 +21,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Bank connections: link, repair, and remove. Owner only and CSRF-protected (SecurityConfig). */
+/**
+ * Bank connections of the current household: link, repair, and remove. CSRF-protected, and guests
+ * can only read (SecurityConfig).
+ */
 @RestController
 @RequestMapping("/api/v1/connections")
 class ConnectionController {
@@ -34,19 +37,19 @@ class ConnectionController {
 
     @GetMapping
     ConnectionsResponse list(CurrentUser user) {
-        return service.list(user.id());
+        return service.list(user.householdId(), user.id());
     }
 
     /**
      * The bank's logo, as an image the page can put in an img tag. The browser may keep it for a
-     * day; it is private to the signed-in owner.
+     * day; it is private to the signed-in person.
      */
     @GetMapping("/{id}/logo")
     ResponseEntity<byte[]> logo(CurrentUser user, @PathVariable UUID id) {
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_PNG)
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate())
-                .body(service.logo(user.id(), id));
+                .body(service.logo(user.householdId(), user.id(), id));
     }
 
     @PostMapping("/link-token")
@@ -57,18 +60,18 @@ class ConnectionController {
     @PostMapping("/{id}/link-token")
     LinkTokenResponse linkToken(
             CurrentUser user, @PathVariable UUID id, @RequestBody LinkTokenRequest r) {
-        return service.linkToken(user.id(), id, r);
+        return service.linkToken(user.householdId(), user.id(), id, r);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     LinkedConnectionResponse exchange(CurrentUser user, @Valid @RequestBody ExchangeRequest r) {
-        return service.exchange(user.id(), r);
+        return service.exchange(user.householdId(), user.id(), r);
     }
 
     @PostMapping("/{id}/reconnected")
     ConnectionResponse reconnected(CurrentUser user, @PathVariable UUID id) {
-        return service.reconnected(user.id(), id);
+        return service.reconnected(user.householdId(), user.id(), id);
     }
 
     /**
@@ -95,6 +98,6 @@ class ConnectionController {
                                 () ->
                                         ApiException.invalidField(
                                                 "accounts", "Use keep, close, or delete."));
-        service.disconnect(user.id(), id, mode);
+        service.disconnect(user.householdId(), user.id(), id, mode);
     }
 }

@@ -47,27 +47,22 @@ public class CategoryRuleRepository {
 
     /**
      * Saves "this merchant is this category" for the household: an exact rule, replacing any
-     * earlier one, whoever made it.
-     *
-     * <p>{@code user_id} (who made it) is still written until V40 drops the column: the V9 index
-     * {@code category_rules_starter_pattern} treats a rule with no user as a starter rule, so a
-     * household rule without one would clash with a starter rule of the same pattern.
+     * earlier one, whoever made it. Keyed by household and pattern (V36), so one person may keep
+     * the same merchant rule in each of their households.
      */
-    public CategoryRule saveUserRule(
-            UUID householdId, UUID userId, String merchantKey, UUID categoryId) {
+    public CategoryRule saveUserRule(UUID householdId, String merchantKey, UUID categoryId) {
         return jdbcClient
                 .sql(
                         """
                         insert into category_rules
-                          (id, household_id, user_id, pattern, match, category_id, priority)
-                        values (:id, :householdId, :userId, :pattern, 'exact', :categoryId, 0)
+                          (id, household_id, pattern, match, category_id, priority)
+                        values (:id, :householdId, :pattern, 'exact', :categoryId, 0)
                         on conflict (household_id, pattern)
                         do update set category_id = excluded.category_id
                         returning id, household_id, pattern, match, category_id, priority
                         """)
                 .param("id", UUID.randomUUID())
                 .param("householdId", householdId)
-                .param("userId", userId)
                 .param("pattern", merchantKey)
                 .param("categoryId", categoryId)
                 .query(ROW_MAPPER)

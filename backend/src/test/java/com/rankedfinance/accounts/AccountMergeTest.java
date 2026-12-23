@@ -45,7 +45,14 @@ class AccountMergeTest {
         owner = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, owner);
         connectionId =
-                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-1",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
     }
 
     private UUID manual(AccountKind kind, BigDecimal apr) {
@@ -324,7 +331,14 @@ class AccountMergeTest {
     void aProviderAccountAsTheTargetIsRejected() {
         UUID linked = linked(AccountKind.CASH, null);
         UUID otherConnection =
-                connections.insert(owner, "plaid", "item-2", "ins_2", "Bank 2", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-2",
+                        "ins_2",
+                        "Bank 2",
+                        new byte[] {1});
         UUID target =
                 accounts.insertLinked(
                         household,

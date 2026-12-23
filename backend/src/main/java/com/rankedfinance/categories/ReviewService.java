@@ -226,7 +226,7 @@ public class ReviewService {
         transfers.suggest(householdId, Set.of(id));
         if (always) {
             // A household rule: it applies to every account of the household, private ones too.
-            rules.saveUserRule(householdId, viewerId, row.merchantKey(), category.id());
+            rules.saveUserRule(householdId, row.merchantKey(), category.id());
             // Also refreshes the cards and totals of the rows the rule changes.
             categorization.applyNewRule(householdId, row.merchantKey());
         }

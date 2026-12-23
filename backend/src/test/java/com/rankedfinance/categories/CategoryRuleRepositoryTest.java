@@ -47,8 +47,8 @@ class CategoryRuleRepositoryTest {
 
     @Test
     void savingTheSameMerchantTwiceKeepsOneRule() {
-        rules.saveUserRule(household, owner, "BLUE BOTTLE", groceries);
-        CategoryRule second = rules.saveUserRule(household, owner, "BLUE BOTTLE", restaurants);
+        rules.saveUserRule(household, "BLUE BOTTLE", groceries);
+        CategoryRule second = rules.saveUserRule(household, "BLUE BOTTLE", restaurants);
 
         List<CategoryRule> saved = rules.householdRules(household);
         assertThat(saved).hasSize(1);
@@ -59,17 +59,45 @@ class CategoryRuleRepositoryTest {
         assertThat(second.householdIdOrNull()).isEqualTo(household);
     }
 
+    // A person in two households keeps a rule per household: the key is the household's, not
+    // theirs.
     @Test
-    void aRuleIsTheHouseholdsWhoeverMadeIt() {
-        UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Sam");
-        rules.saveUserRule(household, owner, "SHELL", groceries);
+    void onePersonSavesTheSameMerchantRuleInTwoHouseholds() {
+        UUID second = new com.rankedfinance.user.HouseholdRepository(jdbc).create("Two", "USD");
+        new com.rankedfinance.user.MembershipRepository(jdbc)
+                .add(second, owner, com.rankedfinance.user.Role.ADMIN);
 
-        // Another member changing the same merchant replaces the household's one rule.
-        rules.saveUserRule(household, member, "SHELL", restaurants);
+        rules.saveUserRule(household, "BLUE BOTTLE", groceries);
+        rules.saveUserRule(second, "BLUE BOTTLE", restaurants);
 
         assertThat(rules.householdRules(household))
                 .singleElement()
+                .satisfies(r -> assertThat(r.categoryId()).isEqualTo(groceries));
+        assertThat(rules.householdRules(second))
+                .singleElement()
                 .satisfies(r -> assertThat(r.categoryId()).isEqualTo(restaurants));
+    }
+
+    @Test
+    void aHouseholdRuleMayShareAStarterRulesPattern() {
+        String starter =
+                jdbc.sql("select pattern from category_rules where household_id is null limit 1")
+                        .query(String.class)
+                        .single();
+
+        rules.saveUserRule(household, starter, groceries);
+
+        assertThat(rules.householdRules(household)).singleElement();
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        select count(*) from category_rules
+                                        where pattern = :p and household_id is null
+                                        """)
+                                .param("p", starter)
+                                .query(Integer.class)
+                                .single())
+                .isEqualTo(1);
     }
 
     @Test
@@ -77,7 +105,7 @@ class CategoryRuleRepositoryTest {
         UUID other =
                 TestOwner.householdOf(
                         jdbc, TestOwner.createPerson(jdbc, "other@example.com", "Other"));
-        rules.saveUserRule(household, owner, "SHELL", groceries);
+        rules.saveUserRule(household, "SHELL", groceries);
 
         assertThat(rules.householdRules(household))
                 .extracting(CategoryRule::pattern)

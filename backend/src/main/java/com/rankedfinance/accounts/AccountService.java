@@ -493,13 +493,9 @@ public class AccountService {
                     ErrorCode.CONFLICT,
                     "Only accounts that are both shared or both private can be merged.");
         }
-        // Interim: until sync moves to the household (Task 7) and V40 drops accounts.user_id, a
-        // linked account's synced rows are keyed by its owner, so the two must have one owner.
-        // Lift this once sync writes by household.
-        if (!linked.ownerUserId().equals(manual.ownerUserId())) {
-            throw new ApiException(
-                    ErrorCode.CONFLICT, "Only accounts added by the same person can be merged.");
-        }
+        // The two may have different owners: sync finds a connection's accounts and rows by
+        // household and connection, not by person, so the manual account (and its owner) simply
+        // takes over the linked one's place on the connection.
         // Throws conflict unless id is linked and the other is manual.
         merge.mergeLinkedIntoManual(householdId, id, manual.id());
         return respond(householdId, viewerId, manual.id());

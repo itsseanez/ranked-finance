@@ -13,7 +13,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
-/** Every method takes the user id first and scopes its SQL to it. */
+/**
+ * Every method takes the household id first and scopes its SQL to it. Rows still get {@code
+ * user_id} (their account's) until V40 drops it, because features not yet moved to the household
+ * read it.
+ */
 @Repository
 public class TransactionRepository {
 
@@ -32,9 +36,9 @@ public class TransactionRepository {
     /**
      * Inserts posted rows in batches and returns their new ids, in order. Nothing is published and
      * the category and transfer columns stay empty; the caller runs the pipeline afterwards. A row
-     * whose account isn't the user's is skipped, so only the user's own accounts get rows.
+     * whose account isn't the household's is skipped, so only the household's accounts get rows.
      */
-    public List<UUID> insertBatch(UUID userId, List<NewTransaction> rows) {
+    public List<UUID> insertBatch(UUID householdId, List<NewTransaction> rows) {
         List<UUID> ids = new ArrayList<>(rows.size());
         List<SqlParameterSource> batch = new ArrayList<>(BATCH_SIZE);
         for (NewTransaction t : rows) {
@@ -43,7 +47,7 @@ public class TransactionRepository {
             batch.add(
                     new MapSqlParameterSource()
                             .addValue("id", id)
-                            .addValue("userId", userId)
+                            .addValue("householdId", householdId)
                             .addValue("accountId", t.accountId())
                             .addValue("sourceId", t.sourceId())
                             .addValue("date", Date.valueOf(t.date()))
@@ -65,12 +69,13 @@ public class TransactionRepository {
     private void insert(List<SqlParameterSource> batch) {
         batchJdbc.batchUpdate(
                 """
-                insert into transactions (id, user_id, account_id, provider_transaction_id, date,
-                                          amount, currency, pending, description, merchant)
-                select :id, a.user_id, a.id, :sourceId, :date, :amount, :currency, false,
-                       :description, :merchant
+                insert into transactions (id, household_id, user_id, account_id,
+                                          provider_transaction_id, date, amount, currency, pending,
+                                          description, merchant)
+                select :id, a.household_id, a.user_id, a.id, :sourceId, :date, :amount, :currency,
+                       false, :description, :merchant
                 from accounts a
-                where a.id = :accountId and a.user_id = :userId
+                where a.id = :accountId and a.household_id = :householdId
                 """,
                 batch.toArray(SqlParameterSource[]::new));
     }
@@ -80,22 +85,22 @@ public class TransactionRepository {
      * transaction with no currency is in its account's currency. Returns the row's id and, for an
      * existing row, its date before the update. The category and transfer columns are never written
      * here, so a provider update keeps what the pipeline or the owner set; the categorizer runs
-     * afterwards.
+     * afterwards. The provider id is unique within the household, whoever owns the account.
      */
-    public UpsertedTransaction upsert(UUID userId, UUID accountId, ProviderTransaction t) {
+    public UpsertedTransaction upsert(UUID householdId, UUID accountId, ProviderTransaction t) {
         return jdbcClient
                 .sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
-                                                  date, authorized_date, amount, currency, pending,
-                                                  description, merchant, provider_category)
-                        values (:id, :userId, :accountId, :providerId, :date, :authorizedDate,
-                                :amount,
-                                coalesce(cast(:currency as text),
-                                         (select currency from accounts
-                                          where id = :accountId and user_id = :userId)),
-                                :pending, :description, :merchant, :category)
-                        on conflict (user_id, provider_transaction_id) do update set
+                        insert into transactions (id, household_id, user_id, account_id,
+                                                  provider_transaction_id, date, authorized_date,
+                                                  amount, currency, pending, description,
+                                                  merchant, provider_category)
+                        select :id, a.household_id, a.user_id, a.id, :providerId, :date,
+                               :authorizedDate, :amount, coalesce(cast(:currency as text), a.currency),
+                               :pending, :description, :merchant, :category
+                        from accounts a
+                        where a.id = :accountId and a.household_id = :householdId
+                        on conflict (household_id, provider_transaction_id) do update set
                             account_id = excluded.account_id, date = excluded.date,
                             authorized_date = excluded.authorized_date, amount = excluded.amount,
                             currency = excluded.currency, pending = excluded.pending,
@@ -104,7 +109,7 @@ public class TransactionRepository {
                         returning id, old.date as previous_date
                         """)
                 .param("id", UUID.randomUUID())
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("accountId", accountId)
                 .param("providerId", t.providerTransactionId())
                 .param("date", Date.valueOf(t.date()))
@@ -131,7 +136,7 @@ public class TransactionRepository {
 
     /** Deletes the rows and returns their dates, so the months they were in can be recomputed. */
     public List<LocalDate> deleteByProviderIds(
-            UUID userId, Collection<String> providerTransactionIds) {
+            UUID householdId, Collection<String> providerTransactionIds) {
         if (providerTransactionIds.isEmpty()) {
             return List.of();
         }
@@ -139,10 +144,10 @@ public class TransactionRepository {
                 .sql(
                         """
                         delete from transactions
-                        where user_id = :userId and provider_transaction_id = any(:ids)
+                        where household_id = :householdId and provider_transaction_id = any(:ids)
                         returning date
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 // One array parameter, not one per id: a large sync can exceed the driver's
                 // 65,535-parameter limit.
                 .param("ids", new SqlArrayValue("text", providerTransactionIds.toArray()))
@@ -151,23 +156,23 @@ public class TransactionRepository {
     }
 
     /**
-     * Deletes the user's pending rows dated before the cutoff (a pending transaction that never
-     * posted) and returns their dates, so the months they were in can be recomputed.
+     * Deletes the household's pending rows dated before the cutoff (a pending transaction that
+     * never posted) and returns their dates, so the months they were in can be recomputed.
      *
      * <p>Safe to delete: transfer matching only loads rows that are not pending and not yet paired
      * (TransferService), and confirming a suggestion refuses a pending row, so a pending row is
      * never in a pair or an open suggestion (see TransferServiceTest
      * pendingAndAlreadyPairedRowsAreNotSuggested).
      */
-    public List<LocalDate> deletePendingBefore(UUID userId, LocalDate cutoff) {
+    public List<LocalDate> deletePendingBefore(UUID householdId, LocalDate cutoff) {
         return jdbcClient
                 .sql(
                         """
                         delete from transactions
-                        where user_id = :userId and pending and date < :cutoff
+                        where household_id = :householdId and pending and date < :cutoff
                         returning date
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("cutoff", Date.valueOf(cutoff))
                 .query((rs, rowNum) -> rs.getDate("date").toLocalDate())
                 .list();
@@ -177,33 +182,33 @@ public class TransactionRepository {
      * Copies a category the owner set by hand from one row (a pending transaction) to another (the
      * posted row replacing it). Does nothing when the source row's category wasn't set by hand.
      */
-    public void carryCategory(UUID userId, String fromProviderId, UUID toId) {
+    public void carryCategory(UUID householdId, String fromProviderId, UUID toId) {
         jdbcClient
                 .sql(
                         """
                         update transactions t
                         set category_id = p.category_id, category_source = p.category_source
                         from transactions p
-                        where t.user_id = :userId and t.id = :toId
-                          and p.user_id = :userId and p.provider_transaction_id = :fromId
+                        where t.household_id = :householdId and t.id = :toId
+                          and p.household_id = :householdId and p.provider_transaction_id = :fromId
                           and p.category_source = 'user'
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("toId", toId)
                 .param("fromId", fromProviderId)
                 .update();
     }
 
-    public List<StoredTransaction> findByAccount(UUID userId, UUID accountId) {
+    public List<StoredTransaction> findByAccount(UUID householdId, UUID accountId) {
         return jdbcClient
                 .sql(
                         """
                         select id, provider_transaction_id, date, amount, pending
                         from transactions
-                        where user_id = :userId and account_id = :accountId
+                        where household_id = :householdId and account_id = :accountId
                         order by date desc, id
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("accountId", accountId)
                 .query(
                         (rs, rowNum) ->

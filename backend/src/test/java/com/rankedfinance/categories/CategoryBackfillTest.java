@@ -57,7 +57,14 @@ class CategoryBackfillTest {
         starterData.load();
         UUID owner = TestOwner.create(jdbc);
         UUID connectionId =
-                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-1",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
         UUID account =
                 accounts.insertLinked(
                         TestOwner.householdOf(jdbc, owner),
@@ -82,7 +89,7 @@ class CategoryBackfillTest {
         // upsert never writes a category, like a row synced in M2b before categories existed.
         for (int i = 0; i < 3; i++) {
             transactions.upsert(
-                    owner,
+                    TestOwner.householdOf(jdbc, owner),
                     account,
                     new ProviderTransaction(
                             "t-" + i,
@@ -139,11 +146,20 @@ class CategoryBackfillTest {
         starterData.load();
         UUID owner = TestOwner.create(jdbc);
         UUID connectionId =
-                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-1",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
         UUID checking = linked(owner, connectionId, "acc-1", "Checking");
         UUID savings = linked(owner, connectionId, "acc-2", "Savings");
-        transactions.upsert(owner, checking, row("out", "acc-1", 10, "-500.00"));
-        transactions.upsert(owner, savings, row("in", "acc-2", 11, "500.00"));
+        transactions.upsert(
+                TestOwner.householdOf(jdbc, owner), checking, row("out", "acc-1", 10, "-500.00"));
+        transactions.upsert(
+                TestOwner.householdOf(jdbc, owner), savings, row("in", "acc-2", 11, "500.00"));
 
         backfill.run();
 

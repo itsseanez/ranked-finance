@@ -555,9 +555,34 @@ public class AccountRepository {
     }
 
     /**
+     * Every account on one connection, private ones included, for a sync, which acts for the
+     * household rather than a person: an account on the connection is the connection's, whoever
+     * owns it now and whoever may see it. Never answer a person's request with it: use {@link
+     * #findByConnection}.
+     */
+    public List<Account> findOnConnectionForJob(UUID householdId, UUID connectionId) {
+        return jdbcClient
+                .sql(SELECT + " and a.connection_id = :connectionId order by a.created_at, a.id")
+                .param("householdId", householdId)
+                .param("viewerId", null, Types.OTHER)
+                .param("connectionId", connectionId)
+                .query(ROW_MAPPER)
+                .list();
+    }
+
+    /**
      * A linked account of the household, owned by {@code ownerId} (who linked the bank), shared.
      */
     public UUID insertLinked(UUID householdId, UUID ownerId, NewLinkedAccount account) {
+        return insertLinked(householdId, ownerId, Visibility.SHARED, account);
+    }
+
+    /**
+     * A linked account of the household, owned by {@code ownerId} (who linked the bank), with the
+     * visibility chosen when the bank was linked ("shared" or "private").
+     */
+    public UUID insertLinked(
+            UUID householdId, UUID ownerId, String visibility, NewLinkedAccount account) {
         UUID id = UUID.randomUUID();
         jdbcClient
                 .sql(
@@ -568,18 +593,19 @@ public class AccountRepository {
                                               provider_account_id, raw_type, raw_subtype,
                                               possible_duplicate_of, last_statement_balance,
                                               last_payment_amount, last_statement_interest,
-                                              debt_type, tax_treatment)
+                                              debt_type, tax_treatment, visibility)
                         values (:id, :householdId, :ownerId, :ownerId,
                                 :connectionId, 'provider', :name, :institutionName,
                                 :mask, :kind, :kindConfirmed, :currency, :apr, :minimumPayment,
                                 :providerAccountId, :rawType, :rawSubtype,
                                 :possibleDuplicateOf, :lastStatementBalance,
                                 :lastPaymentAmount, :lastStatementInterest, :debtType,
-                                :taxTreatment)
+                                :taxTreatment, :visibility)
                         """)
                 .param("id", id)
                 .param("householdId", householdId)
                 .param("ownerId", ownerId)
+                .param("visibility", visibility)
                 .param("connectionId", account.connectionId())
                 .param("name", account.name())
                 .param("institutionName", account.institutionName())

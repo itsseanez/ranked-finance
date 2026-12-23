@@ -311,6 +311,7 @@ class AccountVisibilityTest {
     private UUID linked(UUID ownerId) {
         UUID connectionId =
                 connections.insert(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         "plaid",
                         "item-" + UUID.randomUUID(),
@@ -393,20 +394,22 @@ class AccountVisibilityTest {
                 .andExpect(jsonPath("$.possibleDuplicate.id").value(mine.toString()));
     }
 
-    // Until sync moves to the household (Task 7) its rows are still keyed by the linker, so a
-    // merge must not move one person's linked account onto another person's account.
+    // Sync keys a connection's rows by household and account, not by person, so a linked account
+    // may fold into an account another person added.
     @Test
-    void sameAsNeedsBothAccountsToHaveOneOwner() throws Exception {
+    void sameAsMergesAccountsAddedByDifferentPeople() throws Exception {
         UUID adminsLinked = linked(admin);
         UUID membersManual = create(asMember, "Checking", "10.00", null);
 
-        String body =
-                send(
-                        asMember,
-                        post("/api/v1/accounts/" + adminsLinked + "/same-as"),
-                        "{\"manualAccountId\":\"" + membersManual + "\"}",
-                        409);
-        assertThat(JsonPath.<String>read(body, "$.error")).isEqualTo("conflict");
+        send(
+                asMember,
+                post("/api/v1/accounts/" + adminsLinked + "/same-as"),
+                "{\"manualAccountId\":\"" + membersManual + "\"}",
+                200);
+
+        assertThat(accounts.findById(household, member, adminsLinked)).isEmpty();
+        assertThat(accounts.findById(household, member, membersManual).orElseThrow().connectionId())
+                .isNotNull();
     }
 
     // Folding a shared account into a private one would take it out of the household.

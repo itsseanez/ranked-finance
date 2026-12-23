@@ -329,6 +329,7 @@ class AccountRepositoryTest {
     private UUID linkedAccount(AccountKind kind, BigDecimal apr, UUID duplicateOf) {
         UUID connectionId =
                 connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         "plaid",
                         UUID.randomUUID().toString(),
@@ -472,13 +473,16 @@ class AccountRepositoryTest {
         UUID linked = linkedAccount(AccountKind.CASH, null, null);
         UUID connectionId =
                 accounts.findById(household, owner, linked).orElseThrow().connectionId();
-        connections.setDisconnectAt(owner, connectionId, java.time.Instant.now().plusSeconds(3600));
-        connections.setNewAccountsAvailable(owner, connectionId, true);
+        connections.setDisconnectAt(
+                TestOwner.householdOf(jdbc, owner),
+                connectionId,
+                java.time.Instant.now().plusSeconds(3600));
+        connections.setNewAccountsAvailable(TestOwner.householdOf(jdbc, owner), connectionId, true);
 
         assertThat(accounts.connectionFlags(household))
                 .containsExactly(new ConnectionFlags("active", true, true));
 
-        connections.setStatus(owner, connectionId, "removed");
+        connections.setStatus(TestOwner.householdOf(jdbc, owner), connectionId, "removed");
         assertThat(accounts.connectionFlags(household)).isEmpty();
     }
 
@@ -547,6 +551,7 @@ class AccountRepositoryTest {
     private UUID linkedWith(String rawType, String rawSubtype, AccountKind kind) {
         UUID connectionId =
                 connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         "plaid",
                         UUID.randomUUID().toString(),
@@ -875,9 +880,23 @@ class AccountRepositoryTest {
     @Test
     void aTombstoneIsPerConnectionAndHousehold() {
         UUID connectionId =
-                connections.insert(owner, "plaid", "item-t", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-t",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
         UUID otherConnection =
-                connections.insert(owner, "plaid", "item-u", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-u",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
 
         assertThat(accounts.isTombstoned(household, connectionId, "acc-1")).isFalse();
         accounts.tombstone(household, connectionId, "acc-1");
@@ -893,7 +912,14 @@ class AccountRepositoryTest {
     @Test
     void lockingAConnectionFindsOnlyTheHouseholdsRow() {
         UUID connectionId =
-                connections.insert(owner, "plaid", "item-l", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-l",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
 
         assertThat(accounts.lockConnection(household, connectionId)).isTrue();
         UUID stranger = UUID.randomUUID();

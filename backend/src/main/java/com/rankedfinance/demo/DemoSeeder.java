@@ -224,7 +224,7 @@ class DemoSeeder implements ApplicationRunner {
                                                 t.description(),
                                                 t.merchant()))
                         .toList();
-        List<UUID> inserted = transactions.insertBatch(owner, rows);
+        List<UUID> inserted = transactions.insertBatch(household, rows);
 
         categorization.recategorizeAll(household);
         // In date-ordered chunks, so each call's window stays small.

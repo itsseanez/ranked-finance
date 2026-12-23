@@ -5,10 +5,11 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.AccountService;
 import com.rankedfinance.accounts.AccountSource;
 import com.rankedfinance.accounts.AccountsChanged;
+import com.rankedfinance.common.Visibility;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.sync.plaid.PlaidProperties;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -26,6 +27,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Linking, repairing, and removing bank connections. Provider calls happen outside any database
  * transaction, and a failed one changes nothing. Provider error messages never reach a problem
  * detail; each failure becomes one of our own codes.
+ *
+ * <p>Connections belong to the household. Each method takes the household and the person asking
+ * (the viewer): a person sees the connections they linked and any with a shared account on it, so a
+ * bank whose accounts are all someone else's private ones answers 404, as for one that doesn't
+ * exist.
  */
 @Service
 public class ConnectionService {
@@ -39,7 +45,7 @@ public class ConnectionService {
     private final ConnectionSyncer syncer;
     private final SyncJobRepository jobs;
     private final TokenCipher cipher;
-    private final UserRepository users;
+    private final HouseholdRepository households;
     private final ObjectProvider<DataProvider> providers;
     private final PlaidProperties plaid;
     private final TransactionTemplate transaction;
@@ -53,7 +59,7 @@ public class ConnectionService {
             ConnectionSyncer syncer,
             SyncJobRepository jobs,
             TokenCipher cipher,
-            UserRepository users,
+            HouseholdRepository households,
             ObjectProvider<DataProvider> providers,
             PlaidProperties plaid,
             PlatformTransactionManager transactionManager,
@@ -65,7 +71,7 @@ public class ConnectionService {
         this.syncer = syncer;
         this.jobs = jobs;
         this.cipher = cipher;
-        this.users = users;
+        this.households = households;
         this.providers = providers;
         this.plaid = plaid;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -73,25 +79,28 @@ public class ConnectionService {
         this.clock = clock;
     }
 
-    public ConnectionsResponse list(UUID userId) {
+    public ConnectionsResponse list(UUID householdId, UUID viewerId) {
         boolean configured = provider(PLAID) != null;
         List<ConnectionResponse> visible =
-                connections.findAll(userId).stream()
+                connections.findVisible(householdId, viewerId).stream()
                         .filter(c -> !REMOVED.equals(c.status()))
                         .map(ConnectionResponse::of)
                         .toList();
         return new ConnectionsResponse(
                 configured,
                 configured ? plaid.itemLimit() : null,
-                connections.countAll(userId, PLAID),
+                connections.countAll(PLAID),
                 visible);
     }
 
-    /** A token for linking a new bank, refused once the lifetime item limit is used up. */
+    /**
+     * A token for linking a new bank, refused once the server's lifetime item limit is used up
+     * (every household's connections count). {@code userId} is who links it, which Plaid asks for.
+     */
     public LinkTokenResponse newLinkToken(UUID userId) {
         DataProvider provider = requirePlaid();
         Integer limit = plaid.itemLimit();
-        if (limit != null && connections.countAll(userId, PLAID) >= limit) {
+        if (limit != null && connections.countAll(PLAID) >= limit) {
             throw new ApiException(
                     ErrorCode.CONNECTION_LIMIT_REACHED,
                     "This server has used all " + limit + " of its bank connections.");
@@ -99,12 +108,27 @@ public class ConnectionService {
         return linkToken(provider, userId, new ConnectMode.New());
     }
 
-    /** A token for repairing a login ({@code reconnect}) or picking more accounts. */
-    public LinkTokenResponse linkToken(UUID userId, UUID connectionId, LinkTokenRequest request) {
-        Connection connection = find(userId, connectionId);
+    /**
+     * A token for repairing a login ({@code reconnect}) or picking more accounts ({@code
+     * add_accounts}). Picking more accounts also records the visibility they get, which only the
+     * person who linked the bank may make private: the accounts are theirs.
+     */
+    public LinkTokenResponse linkToken(
+            UUID householdId, UUID viewerId, UUID connectionId, LinkTokenRequest request) {
+        Connection connection = find(householdId, viewerId, connectionId);
         String mode = request == null ? null : request.mode();
         if (!"reconnect".equals(mode) && !"add_accounts".equals(mode)) {
             throw ApiException.invalidField("mode", "Use reconnect or add_accounts.");
+        }
+        if ("add_accounts".equals(mode)) {
+            String visibility = parseVisibility(request.visibility());
+            if (Visibility.PRIVATE.equals(visibility)
+                    && !viewerId.equals(connection.linkedByUserId())) {
+                throw new ApiException(
+                        ErrorCode.CONFLICT,
+                        "Only the person who linked this bank can add private accounts from it.");
+            }
+            connections.setDefaultVisibility(householdId, connectionId, visibility);
         }
         DataProvider provider = requireProvider(connection.provider());
         ProviderCredential credential = credential(connection);
@@ -112,7 +136,7 @@ public class ConnectionService {
                 "reconnect".equals(mode)
                         ? new ConnectMode.Reconnect(credential)
                         : new ConnectMode.AddAccounts(credential);
-        return linkToken(provider, userId, connectMode);
+        return linkToken(provider, viewerId, connectMode);
     }
 
     private static LinkTokenResponse linkToken(
@@ -127,12 +151,17 @@ public class ConnectionService {
     /**
      * Finishes linking: refuses a login that's already linked (before exchanging, so no second
      * connection is created), stores the credential encrypted, brings in the accounts, and queues
-     * the first full sync for the transactions.
+     * the first full sync for the transactions. The connection is the household's; its accounts are
+     * the viewer's, with the visibility they chose.
      */
-    public LinkedConnectionResponse exchange(UUID userId, ExchangeRequest request) {
+    public LinkedConnectionResponse exchange(
+            UUID householdId, UUID viewerId, ExchangeRequest request) {
+        String visibility = parseVisibility(request.visibility());
         DataProvider provider = requirePlaid();
         if (DuplicateItemCheck.isDuplicate(
-                request.institutionId(), request.accounts(), linkedAccounts(userId))) {
+                request.institutionId(),
+                request.accounts(),
+                linkedAccounts(householdId, viewerId))) {
             throw new ApiException(
                     ErrorCode.DUPLICATE_CONNECTION, "This bank login is already connected.");
         }
@@ -144,7 +173,8 @@ public class ConnectionService {
         }
         UUID id =
                 connections.insert(
-                        userId,
+                        householdId,
+                        viewerId,
                         provider.id(),
                         created.externalId(),
                         created.institutionId() != null
@@ -152,30 +182,31 @@ public class ConnectionService {
                                 : request.institutionId(),
                         created.institutionName(),
                         created.institutionLogo(),
-                        cipher.encrypt(created.credential().secret()));
+                        cipher.encrypt(created.credential().secret()),
+                        visibility);
         // Queued before the import, so even an unexpected failure there leaves the new connection
         // with a sync to run rather than an orphan a retried Link would duplicate.
-        jobs.enqueue(userId, id, clock.instant());
-        ImportResult imported = syncer.importAccounts(userId, id);
+        jobs.enqueue(householdId, id, clock.instant());
+        ImportResult imported = syncer.importAccounts(householdId, id);
         return new LinkedConnectionResponse(
-                ConnectionResponse.of(find(userId, id)),
-                accountService.listByConnection(householdOf(userId), userId, id),
+                ConnectionResponse.of(find(householdId, viewerId, id)),
+                accountService.listByConnection(householdId, viewerId, id),
                 imported.skipped());
     }
 
     /**
-     * After the owner went through Link again: syncs now and reports the status that results, which
+     * After someone went through Link again: syncs now and reports the status that results, which
      * may still be {@code needs_reconnect}.
      */
-    public ConnectionResponse reconnected(UUID userId, UUID connectionId) {
-        find(userId, connectionId);
-        if (syncer.sync(userId, connectionId) == SyncOutcome.SYNCED) {
-            connections.setNewAccountsAvailable(userId, connectionId, false);
+    public ConnectionResponse reconnected(UUID householdId, UUID viewerId, UUID connectionId) {
+        find(householdId, viewerId, connectionId);
+        if (syncer.sync(householdId, connectionId) == SyncOutcome.SYNCED) {
+            connections.setNewAccountsAvailable(householdId, connectionId, false);
             // Plaid's "reconnect before" warning ends only with a reconnect through Link; routine
             // syncs keep succeeding right up to the cutoff, so they leave it alone.
-            connections.setDisconnectAt(userId, connectionId, null);
+            connections.setDisconnectAt(householdId, connectionId, null);
         }
-        return ConnectionResponse.of(find(userId, connectionId));
+        return ConnectionResponse.of(find(householdId, viewerId, connectionId));
     }
 
     /**
@@ -183,12 +214,14 @@ public class ConnectionService {
      * here. A permanent refusal doesn't stop the removal. Then the connection is marked removed (it
      * still counts toward the item limit) and every account on it becomes manual, keeping its
      * balance and history. With {@link DisconnectAccounts#CLOSE} the open ones are also closed
-     * today, in the owner's time zone. With {@link DisconnectAccounts#DELETE} each account is
-     * deleted permanently instead (tombstoned, its months recomputed), in the same transaction that
-     * holds the connection lock.
+     * today, in the household's time zone. With {@link DisconnectAccounts#DELETE} each account the
+     * viewer sees is deleted permanently instead (tombstoned, its months recomputed), in the same
+     * transaction that holds the connection lock. Someone else's private account on it is only ever
+     * kept as manual: deleting a private account is its owner's call.
      */
-    public void disconnect(UUID userId, UUID connectionId, DisconnectAccounts mode) {
-        Connection connection = find(userId, connectionId);
+    public void disconnect(
+            UUID householdId, UUID viewerId, UUID connectionId, DisconnectAccounts mode) {
+        Connection connection = find(householdId, viewerId, connectionId);
         DataProvider provider = requireProvider(connection.provider());
         try {
             provider.disconnect(credential(connection));
@@ -200,35 +233,38 @@ public class ConnectionService {
                 throw new ApiException(ErrorCode.PROVIDER_UNAVAILABLE, unavailableDetail());
             }
         }
-        LocalDate today = LocalDate.now(clock.withZone(users.timeZone(userId)));
+        LocalDate today = LocalDate.now(clock.withZone(households.timeZone(householdId)));
         transaction.executeWithoutResult(
                 tx -> {
                     // Waits for a running sync of this connection to finish first.
                     boolean stillThere =
                             connections
-                                    .lockForSync(userId, connectionId)
+                                    .lockForSync(householdId, connectionId)
                                     .filter(c -> !REMOVED.equals(c.status()))
                                     .isPresent();
                     if (!stillThere) {
                         return;
                     }
-                    connections.setStatus(userId, connectionId, REMOVED);
+                    connections.setStatus(householdId, connectionId, REMOVED);
                     // The accounts below change (and may close), so the rank is worked out
                     // again once this commits.
-                    UUID householdId = householdOf(userId);
                     events.publishEvent(new AccountsChanged(householdId));
+                    // Every account on it, private ones included: none may stay linked to a
+                    // removed connection.
                     for (Account account :
-                            accounts.findByConnection(householdId, userId, connectionId)) {
-                        if (mode == DisconnectAccounts.DELETE) {
+                            accounts.findOnConnectionForJob(householdId, connectionId)) {
+                        boolean seen =
+                                !account.isPrivate() || viewerId.equals(account.ownerUserId());
+                        if (mode == DisconnectAccounts.DELETE && seen) {
                             // Joins this transaction; the connection row is already locked above.
                             accountService.deleteHoldingConnectionLock(
-                                    householdId, userId, account.id());
+                                    householdId, viewerId, account.id());
                             continue;
                         }
                         LocalDate closedOn =
                                 account.closedOn() != null
                                         ? account.closedOn()
-                                        : mode == DisconnectAccounts.CLOSE ? today : null;
+                                        : mode == DisconnectAccounts.CLOSE && seen ? today : null;
                         accounts.convertToManual(householdId, account.id());
                         if (closedOn != null) {
                             accounts.setClosedOn(householdId, account.id(), closedOn);
@@ -237,13 +273,17 @@ public class ConnectionService {
                 });
     }
 
-    /** Open linked accounts on connections that aren't removed, with their institution. */
-    private List<LinkedAccountRef> linkedAccounts(UUID userId) {
+    /**
+     * Open linked accounts the viewer sees, on connections that aren't removed, with their
+     * institution. Someone else's private account isn't checked: refusing because of it would
+     * reveal it.
+     */
+    private List<LinkedAccountRef> linkedAccounts(UUID householdId, UUID viewerId) {
         Map<UUID, Connection> live =
-                connections.findAll(userId).stream()
+                connections.findAll(householdId).stream()
                         .filter(c -> !REMOVED.equals(c.status()))
                         .collect(Collectors.toMap(Connection::id, Function.identity()));
-        return accounts.findAll(householdOf(userId), userId).stream()
+        return accounts.findAll(householdId, viewerId).stream()
                 .filter(a -> a.source() == AccountSource.PROVIDER && a.closedOn() == null)
                 .filter(a -> live.containsKey(a.connectionId()))
                 .map(
@@ -256,16 +296,16 @@ public class ConnectionService {
     }
 
     /** The bank's logo as PNG bytes; not found when the connection has none. */
-    public byte[] logo(UUID userId, UUID connectionId) {
+    public byte[] logo(UUID householdId, UUID viewerId, UUID connectionId) {
         return connections
-                .logo(userId, connectionId)
+                .logo(householdId, viewerId, connectionId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Logo not found."));
     }
 
-    /** A removed connection is gone as far as the owner is concerned. */
-    private Connection find(UUID userId, UUID connectionId) {
+    /** A removed connection, or one the viewer doesn't see, is not found. */
+    private Connection find(UUID householdId, UUID viewerId, UUID connectionId) {
         return connections
-                .findById(userId, connectionId)
+                .findVisibleById(householdId, viewerId, connectionId)
                 .filter(c -> !REMOVED.equals(c.status()))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Connection not found."));
     }
@@ -304,11 +344,14 @@ public class ConnectionService {
         return "The bank connection service couldn't be reached. Try again in a few minutes.";
     }
 
-    /**
-     * The person's current household, the one their rows are written to (V35's fill trigger).
-     * Temporary: sync still works per person until its own household task.
-     */
-    private UUID householdOf(UUID userId) {
-        return users.currentHouseholdId(userId).orElseThrow();
+    /** "shared" when absent; otherwise "shared" or "private", or a 400 on visibility. */
+    private static String parseVisibility(String value) {
+        if (value == null) {
+            return Visibility.SHARED;
+        }
+        if (!Visibility.isValid(value)) {
+            throw ApiException.invalidField("visibility", "Use shared or private.");
+        }
+        return value;
     }
 }

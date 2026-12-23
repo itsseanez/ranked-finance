@@ -171,7 +171,14 @@ class AccountServiceTest {
     @Test
     void aLinkedAccountIsDeletedAndTombstoned() {
         UUID connectionId =
-                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-1",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
         UUID id = linked(connectionId, "acc-1", null);
         accounts.setClosedOn(household, id, LocalDate.of(2026, 11, 2));
 
@@ -180,13 +187,30 @@ class AccountServiceTest {
         assertThat(accounts.findById(household, owner, id)).isEmpty();
         assertThat(accounts.isTombstoned(household, connectionId, "acc-1")).isTrue();
         // The connection stays: it still counts toward the provider's limit.
-        assertThat(connections.findById(owner, connectionId)).isPresent();
+        assertThat(connections.findById(TestOwner.householdOf(jdbc, owner), connectionId))
+                .isPresent();
     }
 
     @Test
     void aDeleteRefusesWhenTheAccountMovedConnectionsWhileItWaited() throws Exception {
-        UUID first = connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
-        UUID second = connections.insert(owner, "plaid", "item-2", "ins_1", "Bank", new byte[] {2});
+        UUID first =
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-1",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
+        UUID second =
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-2",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {2});
         UUID id = linked(first, "acc-1", null);
         // TransactionTemplate runs a lambda in its own transaction, like a function wrapped in
         // BEGIN ... COMMIT; each thread gets its own database connection.
@@ -291,7 +315,14 @@ class AccountServiceTest {
     void aPossibleDuplicateOfTheAccountIsNoLongerAsked() {
         UUID handTyped = manual("Hand typed");
         UUID connectionId =
-                connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+                connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
+                        owner,
+                        "plaid",
+                        "item-1",
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
         UUID duplicate = linked(connectionId, "acc-1", handTyped);
         assertThat(
                         accounts.findById(household, owner, duplicate)

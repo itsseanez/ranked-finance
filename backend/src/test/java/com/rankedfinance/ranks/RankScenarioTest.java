@@ -233,6 +233,7 @@ class RankScenarioTest {
     private UUID linkedCash(String name, String balance) {
         UUID connection =
                 connections.insert(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         "plaid",
                         "item-" + UUID.randomUUID(),
@@ -240,7 +241,8 @@ class RankScenarioTest {
                         "Test Bank",
                         cipher.encrypt("access-sandbox-test-secret"));
         // Synced today: the connection is active and not stale. No provider is called.
-        connections.saveSyncResult(owner, connection, "cursor", clock.instant());
+        connections.saveSyncResult(
+                TestOwner.householdOf(jdbc, owner), connection, "cursor", clock.instant());
         UUID id =
                 accounts.insertLinked(
                         TestOwner.householdOf(jdbc, owner),
@@ -361,7 +363,8 @@ class RankScenarioTest {
         nextDay();
         markEmergencyFund(linked, true);
         endOfDay().andExpect(jsonPath("$.atRisk").value((Object) null));
-        connections.setStatus(owner, linkedConnection, "needs_reconnect");
+        connections.setStatus(
+                TestOwner.householdOf(jdbc, owner), linkedConnection, "needs_reconnect");
         // The event is held until the transaction commits, so it is published inside one.
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(
