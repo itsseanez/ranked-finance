@@ -158,6 +158,43 @@ class InviteRepository {
                 .single();
     }
 
+    /**
+     * Gives an open invite a new token hash and expiry; false when there is no such open invite.
+     * The old hash is gone, so the old link no longer finds it. Run in its household.
+     */
+    boolean replaceToken(
+            UUID householdId, UUID id, byte[] tokenHash, Instant now, Instant expiresAt) {
+        return jdbcClient
+                        .sql(
+                                """
+                                update invitations
+                                set token_hash = :tokenHash, expires_at = :expiresAt
+                                where id = :id and household_id = :household
+                                  and used_at is null and revoked_at is null and expires_at > :now
+                                """)
+                        .param("tokenHash", tokenHash)
+                        .param("expiresAt", Timestamp.from(expiresAt))
+                        .param("id", id)
+                        .param("household", householdId)
+                        .param("now", Timestamp.from(now))
+                        .update()
+                > 0;
+    }
+
+    /** Who created the invite; empty when that person's account is gone. Run in its household. */
+    Optional<UUID> createdBy(UUID householdId, UUID id) {
+        return jdbcClient
+                .sql(
+                        """
+                        select created_by from invitations
+                        where id = :id and household_id = :household and created_by is not null
+                        """)
+                .param("id", id)
+                .param("household", householdId)
+                .query(UUID.class)
+                .optional();
+    }
+
     private static Instant instant(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toInstant();
     }

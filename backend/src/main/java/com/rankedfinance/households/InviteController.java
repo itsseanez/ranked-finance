@@ -21,7 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * An admin's invites to the current household: create one (the link is shown once), list the open
- * ones, revoke one. Admins only (SecurityConfig). Accepting is auth's InviteAcceptController.
+ * ones, give one a fresh link, revoke one. Admins only (SecurityConfig). Accepting is auth's
+ * InviteAcceptController.
  */
 @RestController
 @RequestMapping("/api/v1/household/invites")
@@ -37,6 +38,14 @@ class InviteController {
         @Override
         public String toString() {
             return "CreatedInviteResponse[id=" + id + ", url=<redacted>]";
+        }
+    }
+
+    /** A pending invite's new link, which holds the token and is never shown again. */
+    record InviteLinkResponse(String url) {
+        @Override
+        public String toString() {
+            return "InviteLinkResponse[url=<redacted>]";
         }
     }
 
@@ -82,6 +91,22 @@ class InviteController {
                                         invite.createdAt(),
                                         invite.expiresAt()))
                 .toList();
+    }
+
+    /**
+     * A fresh link for a pending invite (plan Decisions): links are stored only as a hash, so "copy
+     * link" issues a new token, the old link stops working, and the 3 days restart.
+     */
+    @PostMapping("/{id}/link")
+    InviteLinkResponse freshLink(
+            CurrentUser current, @PathVariable UUID id, HttpServletRequest request) {
+        String token =
+                invites.refreshToken(current.householdId(), id)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND, "That invite isn't open."));
+        return new InviteLinkResponse(invites.url(token, request.getHeader(HttpHeaders.ORIGIN)));
     }
 
     @DeleteMapping("/{id}")

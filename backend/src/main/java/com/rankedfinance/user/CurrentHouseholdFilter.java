@@ -66,11 +66,14 @@ public class CurrentHouseholdFilter extends OncePerRequestFilter {
     private static final RequestMatcher WITHOUT_HOUSEHOLD =
             new OrRequestMatcher(
                     path(HttpMethod.GET, "/api/v1/me"),
+                    // Renaming yourself needs no household.
+                    path(HttpMethod.PATCH, "/api/v1/me"),
                     // The browser's time-zone sync, a no-op without a household.
                     path(HttpMethod.PUT, "/api/v1/me/time-zone"),
                     path(HttpMethod.POST, "/api/v1/households"),
                     path(HttpMethod.POST, "/api/v1/households/current"),
                     path(HttpMethod.POST, "/api/v1/invites/accept"),
+                    path(HttpMethod.POST, "/api/v1/invites/preview"),
                     path(null, "/webauthn/**"),
                     path(null, "/logout"));
 

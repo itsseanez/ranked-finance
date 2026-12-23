@@ -6,6 +6,7 @@ import static com.rankedfinance.TestOwner.asMember;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -211,6 +212,77 @@ class MeControllerTest {
 
         putZone(asAdmin(id, TestOwner.EMAIL), "America/Los_Angeles")
                 .andExpect(status().isNoContent());
+    }
+
+    // Profile lets you change your name (households UX polish).
+    @Test
+    void renameYourself() throws Exception {
+        UUID id = TestOwner.create(jdbcClient);
+
+        rename(asAdmin(id, TestOwner.EMAIL), "  Sean E.  ")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.displayName").value("Sean E."));
+
+        assertThat(users.findById(id).orElseThrow().displayName()).isEqualTo("Sean E.");
+        // Someone with no household may rename too.
+        UUID pat = TestOwner.createPerson(jdbcClient, "pat@example.com", "Pat");
+        memberships.remove(TestOwner.householdOf(jdbcClient, pat), pat);
+        users.setCurrentHousehold(pat, null);
+        rename(asAdmin(pat, "pat@example.com"), "Patricia").andExpect(status().isOk());
+        assertThat(users.findById(pat).orElseThrow().displayName()).isEqualTo("Patricia");
+    }
+
+    @Test
+    void blankNameIsValidationFailed() throws Exception {
+        UUID id = TestOwner.create(jdbcClient);
+
+        for (String bad : new String[] {"", "   ", "x".repeat(61)}) {
+            rename(asAdmin(id, TestOwner.EMAIL), bad)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("validation_failed"))
+                    .andExpect(jsonPath("$.errors[0].field").value("displayName"));
+        }
+        mvc.perform(
+                        patch("/api/v1/me")
+                                .with(asAdmin(id, TestOwner.EMAIL))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("displayName"));
+        rename(asAdmin(id, TestOwner.EMAIL), "x".repeat(60)).andExpect(status().isOk());
+        assertThat(users.findById(id).orElseThrow().displayName()).isEqualTo("x".repeat(60));
+    }
+
+    @Test
+    void guestMayRename() throws Exception {
+        UUID owner = TestOwner.create(jdbcClient);
+        UUID household = TestOwner.householdOf(jdbcClient, owner);
+        UUID sam = TestOwner.createPerson(jdbcClient, "sam@example.com", "Sam");
+        memberships.add(household, sam, Role.GUEST);
+        users.setCurrentHousehold(sam, household);
+
+        mvc.perform(
+                        patch("/api/v1/me")
+                                .with(asGuest(sam, "sam@example.com"))
+                                .with(TestOwner.inHousehold(household))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"displayName\":\"Samantha\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.displayName").value("Samantha"))
+                .andExpect(jsonPath("$.role").value("guest"));
+
+        assertThat(users.findById(sam).orElseThrow().displayName()).isEqualTo("Samantha");
+    }
+
+    private ResultActions rename(RequestPostProcessor who, String name) throws Exception {
+        return mvc.perform(
+                patch("/api/v1/me")
+                        .with(who)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"" + name + "\"}"));
     }
 
     private ResultActions putZone(RequestPostProcessor who, String zone) throws Exception {

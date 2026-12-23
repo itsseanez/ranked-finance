@@ -232,7 +232,30 @@ class NoSecretsInLogsTest {
         assertThat(token).matches("[A-Za-z0-9_-]{43}");
         String wrongToken = "w".repeat(43);
 
+        // Preview the invite, with the real token and a wrong one.
         for (String sent : new String[] {wrongToken, token}) {
+            mvc.perform(
+                    post("/api/v1/invites/preview")
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"token\":\"" + sent + "\"}"));
+        }
+        // A fresh link for the same invite: a new token, which mustn't be logged either.
+        String inviteId = jdbcIdOfOnlyInvite(ownerId);
+        String freshBody =
+                mvc.perform(
+                                post("/api/v1/household/invites/" + inviteId + "/link")
+                                        .with(TestOwner.asAdmin(ownerId, TestOwner.EMAIL))
+                                        .with(csrf()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String freshToken =
+                freshBody.substring(freshBody.indexOf('#') + 1, freshBody.indexOf('#') + 44);
+        assertThat(freshToken).matches("[A-Za-z0-9_-]{43}").isNotEqualTo(token);
+
+        for (String sent : new String[] {wrongToken, freshToken}) {
             mvc.perform(
                     post("/api/v1/invites/accept")
                             .with(csrf())
@@ -246,8 +269,17 @@ class NoSecretsInLogsTest {
 
         String logs = output.getAll();
         assertThat(logs).contains("/api/v1/invites/accept");
+        assertThat(logs).contains("/api/v1/invites/preview");
+        assertThat(logs).contains("/link");
         assertThat(logs).doesNotContain(token);
+        assertThat(logs).doesNotContain(freshToken);
         assertThat(logs).doesNotContain(wrongToken);
+    }
+
+    private String jdbcIdOfOnlyInvite(UUID ownerId) {
+        return TestHousehold.call(
+                TestOwner.householdOf(jdbc, ownerId),
+                () -> jdbc.sql("select id from invitations").query(UUID.class).single().toString());
     }
 
     private void expectPlaid(ECKey webhookKey, AtomicBoolean plaidFails) {

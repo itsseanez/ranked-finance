@@ -170,6 +170,15 @@ public class UserRepository {
                 .optional();
     }
 
+    /** Changes a person's display name, the name others in their households see. */
+    public void setDisplayName(UUID id, String displayName) {
+        jdbcClient
+                .sql("update users set display_name = :displayName where id = :id")
+                .param("displayName", displayName)
+                .param("id", id)
+                .update();
+    }
+
     /** The household the user is currently working in; empty before setup creates one. */
     public Optional<UUID> currentHouseholdId(UUID userId) {
         return jdbcClient

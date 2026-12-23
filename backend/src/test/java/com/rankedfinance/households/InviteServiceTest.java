@@ -56,6 +56,7 @@ class InviteServiceTest {
     @Autowired InviteRepository repository;
     @Autowired UserRepository users;
     @Autowired MembershipRepository memberships;
+    @Autowired HouseholdRepository households;
     @Autowired TransactionTemplate transactions;
     @Autowired Clock clock;
     @Autowired JdbcClient jdbc;
@@ -272,6 +273,7 @@ class InviteServiceTest {
                 repository,
                 users,
                 memberships,
+                households,
                 transactions,
                 Clock.offset(clock, by),
                 java.util.List.of("https://money.example.com"));

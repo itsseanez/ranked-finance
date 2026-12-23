@@ -5,6 +5,7 @@ import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.households.InviteService;
 import com.rankedfinance.user.CurrentHouseholdFilter;
 import com.rankedfinance.user.PersonPrincipal;
+import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -57,6 +58,17 @@ class InviteAcceptController {
      */
     record AcceptInviteResponse(boolean signInFirst, boolean joined) {}
 
+    record PreviewInviteRequest(String token) {
+        // Spring MVC logs parsed request bodies at DEBUG; keep the token out of the logs.
+        @Override
+        public String toString() {
+            return "PreviewInviteRequest[token=<redacted>]";
+        }
+    }
+
+    /** {@code invitedBy} is null when the person who made the invite is no longer a member. */
+    record InvitePreviewResponse(String householdName, String invitedBy, Role role) {}
+
     private final InviteService invites;
     private final InviteSession inviteSession;
     private final AttemptLimiter limiter;
@@ -73,24 +85,29 @@ class InviteAcceptController {
         this.users = users;
     }
 
+    /**
+     * What the invite page shows before anyone joins (plan Decisions): the household, who invited
+     * them, and the role. Only a token holder learns these; a bad token gets the same answer as
+     * accept's and counts toward the same limit. It doesn't use the invite.
+     */
+    @PostMapping("/api/v1/invites/preview")
+    InvitePreviewResponse preview(
+            @RequestBody PreviewInviteRequest body, HttpServletRequest request) {
+        String client = allowedClient(request);
+        InviteService.InvitePreview preview =
+                invites.preview(body.token()).orElseThrow(() -> invalid(client));
+        return new InvitePreviewResponse(
+                preview.householdName(), preview.invitedBy(), preview.role());
+    }
+
     @PostMapping("/api/v1/invites/accept")
     AcceptInviteResponse accept(
             @RequestBody AcceptInviteRequest body,
             HttpServletRequest request,
             HttpServletResponse response) {
-        // No forwarded-headers setup exists, so this is the direct peer (see the task report).
-        String client = AttemptLimiter.clientKey(request.getRemoteAddr());
-        if (!limiter.allow(client)) {
-            throw new ApiException(
-                    ErrorCode.TOO_MANY_ATTEMPTS, "Too many tries. Wait a few minutes, then retry.");
-        }
+        String client = allowedClient(request);
         InviteService.Invitation invitation =
-                invites.find(body.token())
-                        .orElseThrow(
-                                () -> {
-                                    limiter.fail(client);
-                                    return new ApiException(ErrorCode.INVITE_INVALID, INVALID);
-                                });
+                invites.find(body.token()).orElseThrow(() -> invalid(client));
         String email = email(body.email());
         Authentication signedIn =
                 SecurityContextHolder.getContextHolderStrategy().getContext().getAuthentication();
@@ -104,6 +121,23 @@ class InviteAcceptController {
         }
         inviteSession.start(invitation, email, displayName(body.displayName()), request, response);
         return new AcceptInviteResponse(false, false);
+    }
+
+    /** The client's limiter key, after checking it isn't over the limit. */
+    private String allowedClient(HttpServletRequest request) {
+        // No forwarded-headers setup exists, so this is the direct peer (see the task report).
+        String client = AttemptLimiter.clientKey(request.getRemoteAddr());
+        if (!limiter.allow(client)) {
+            throw new ApiException(
+                    ErrorCode.TOO_MANY_ATTEMPTS, "Too many tries. Wait a few minutes, then retry.");
+        }
+        return client;
+    }
+
+    /** Counts a bad token against the client and answers with the one invalid message. */
+    private ApiException invalid(String client) {
+        limiter.fail(client);
+        return new ApiException(ErrorCode.INVITE_INVALID, INVALID);
     }
 
     private AcceptInviteResponse joinAsSignedIn(

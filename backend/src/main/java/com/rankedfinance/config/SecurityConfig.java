@@ -78,7 +78,12 @@ public class SecurityConfig {
                                         .permitAll()
                                         // Opening an invite link: anyone, signed in or not
                                         // (InviteAcceptController decides), a guest included.
-                                        .requestMatchers(HttpMethod.POST, "/api/v1/invites/accept")
+                                        // Its preview too: only a token holder learns
+                                        // anything, and bad tokens count like accept's.
+                                        .requestMatchers(
+                                                HttpMethod.POST,
+                                                "/api/v1/invites/accept",
+                                                "/api/v1/invites/preview")
                                         .permitAll()
                                         // Plaid calls this with a signed body, not a session.
                                         .requestMatchers(HttpMethod.POST, WEBHOOK_PATH)
@@ -105,7 +110,8 @@ public class SecurityConfig {
                                                                 .passkeyRegistrationAccess()))
                                         // What every signed-in person may do, guests and people
                                         // with no household included: their passkeys, their own
-                                        // profile, switching, creating or leaving a household.
+                                        // profile (renaming included), switching, creating or
+                                        // leaving a household.
                                         // The time-zone sync is a no-op unless an admin's.
                                         .requestMatchers(
                                                 "/webauthn/**",

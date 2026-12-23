@@ -454,6 +454,227 @@ class InviteControllerTest {
         accept(new MockHttpSession(), token, "new@example.com").andExpect(status().isOk());
     }
 
+    // The invite page says who invited you, to which household, and as what (plan Decisions).
+    @Test
+    void previewNamesHouseholdInviterAndRole() throws Exception {
+        String token = createInvite(Role.GUEST, null);
+
+        preview(token)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.householdName").value("Owner's household"))
+                .andExpect(jsonPath("$.invitedBy").value("Owner"))
+                .andExpect(jsonPath("$.role").value("guest"));
+
+        // An inviter who has since left the household isn't named.
+        UUID ada = TestOwner.addMember(jdbc, household, "ada@example.com", "Ada");
+        memberships.setRole(household, ada, Role.ADMIN);
+        String fromAda = createInvite(ada, "ada@example.com", Role.MEMBER);
+        memberships.remove(household, ada);
+
+        preview(fromAda)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.householdName").value("Owner's household"))
+                .andExpect(jsonPath("$.invitedBy").isEmpty())
+                .andExpect(jsonPath("$.role").value("member"));
+    }
+
+    @Test
+    void previewOfABadTokenIsInviteInvalidAndCounts() throws Exception {
+        String token = createInvite(Role.MEMBER, null);
+        String used = createInvite(Role.MEMBER, null);
+        UUID pat = TestOwner.createPerson(jdbc, "pat@example.com", "Pat");
+        mvc.perform(acceptRequest(used, "pat@example.com").with(asAdmin(pat, "pat@example.com")))
+                .andExpect(status().isOk());
+
+        List<String> bodies = new ArrayList<>();
+        for (String bad : List.of("no-such-token", used, "x".repeat(500))) {
+            bodies.add(
+                    preview(bad)
+                            .andExpect(status().isBadRequest())
+                            .andExpect(jsonPath("$.error").value("invite_invalid"))
+                            .andExpect(jsonPath("$.detail").value(INVALID))
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString());
+        }
+        assertThat(bodies.stream().map(this::withoutInstance).distinct()).hasSize(1);
+        for (int i = 3; i < 10; i++) {
+            preview("wrong-" + i).andExpect(status().isBadRequest());
+        }
+
+        // Over the limit, even the right token is refused.
+        preview(token)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error").value("too_many_attempts"));
+    }
+
+    @Test
+    void previewDoesNotUseTheInvite() throws Exception {
+        String token = createInvite(Role.MEMBER, null);
+
+        preview(token).andExpect(status().isOk());
+        preview(token).andExpect(status().isOk());
+
+        assertThat(usedAt()).isNull();
+        accept(new MockHttpSession(), token, "new@example.com").andExpect(status().isOk());
+    }
+
+    // Copy link on a pending invite issues a new token; the old link stops working (plan
+    // Decisions).
+    @Test
+    void freshLinkReplacesTheOldOne() throws Exception {
+        String old = createInvite(Role.MEMBER, "Sam");
+        String id = onlyInviteId();
+
+        String fresh =
+                freshLink(id)
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String url = json.readTree(fresh).get("url").asString();
+        assertThat(url).matches("http://localhost:5173/invite#[A-Za-z0-9_-]{43}");
+        String token = url.substring(url.indexOf('#') + 1);
+        assertThat(token).isNotEqualTo(old);
+
+        preview(old)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("invite_invalid"));
+        preview(token).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("member"));
+        // Still the same invite.
+        assertThat(onlyInviteId()).isEqualTo(id);
+        assertThat(invitationCount()).isEqualTo(1);
+    }
+
+    @Test
+    void freshLinkRestartsTheExpiry() throws Exception {
+        createInvite(Role.MEMBER, null);
+        String id = onlyInviteId();
+        TestHousehold.run(
+                household,
+                () ->
+                        jdbc.sql("update invitations set expires_at = now() + interval '1 hour'")
+                                .update());
+
+        Instant before = Instant.now();
+        freshLink(id).andExpect(status().isOk());
+        Instant after = Instant.now();
+
+        Instant expiresAt =
+                TestHousehold.call(
+                        household,
+                        () ->
+                                jdbc.sql("select expires_at from invitations")
+                                        .query(Instant.class)
+                                        .single());
+        assertThat(expiresAt)
+                .isBetween(
+                        before.plus(java.time.Duration.ofDays(3)).minusSeconds(1),
+                        after.plus(java.time.Duration.ofDays(3)).plusSeconds(1));
+    }
+
+    @Test
+    void onlyAdminsMakeFreshLinks() throws Exception {
+        String token = createInvite(Role.MEMBER, null);
+        String id = onlyInviteId();
+        UUID member = TestOwner.addMember(jdbc, household, "mo@example.com", "Mo");
+        UUID guest = TestOwner.addMember(jdbc, household, "gil@example.com", "Gil");
+        memberships.setRole(household, guest, Role.GUEST);
+
+        for (RequestPostProcessor notAdmin :
+                List.of(asMember(member, "mo@example.com"), asGuest(guest, "gil@example.com"))) {
+            mvc.perform(
+                            post("/api/v1/household/invites/" + id + "/link")
+                                    .with(notAdmin)
+                                    .with(csrf()))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").value("forbidden"));
+        }
+        preview(token).andExpect(status().isOk());
+    }
+
+    @Test
+    void freshLinkForAUsedInviteIs404() throws Exception {
+        String used = createInvite(Role.MEMBER, null);
+        UUID pat = TestOwner.createPerson(jdbc, "pat@example.com", "Pat");
+        mvc.perform(acceptRequest(used, "pat@example.com").with(asAdmin(pat, "pat@example.com")))
+                .andExpect(status().isOk());
+        String usedId = inviteIdWhere("used_at is not null");
+        createInvite(Role.MEMBER, null);
+        String revokedId = inviteIdWhere("used_at is null");
+        mvc.perform(
+                        delete("/api/v1/household/invites/" + revokedId)
+                                .with(asAdmin(admin, TestOwner.EMAIL))
+                                .with(csrf()))
+                .andExpect(status().isNoContent());
+        createInvite(Role.MEMBER, null);
+        String expiredId = inviteIdWhere("used_at is null and revoked_at is null");
+        TestHousehold.run(
+                household,
+                () ->
+                        jdbc.sql(
+                                        "update invitations set expires_at = now() - interval '1 second'"
+                                                + " where id = :id")
+                                .param("id", UUID.fromString(expiredId))
+                                .update());
+
+        for (String id : List.of(usedId, revokedId, expiredId, UUID.randomUUID().toString())) {
+            freshLink(id)
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error").value("not_found"));
+        }
+    }
+
+    private ResultActions preview(String token) throws Exception {
+        return mvc.perform(
+                post("/api/v1/invites/preview")
+                        .with(csrf())
+                        .with(
+                                request -> {
+                                    request.setRemoteAddr(clientIp);
+                                    return request;
+                                })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"" + token + "\"}"));
+    }
+
+    private ResultActions freshLink(String id) throws Exception {
+        return mvc.perform(
+                post("/api/v1/household/invites/" + id + "/link")
+                        .with(asAdmin(admin, TestOwner.EMAIL))
+                        .with(csrf())
+                        .header("Origin", "http://localhost:5173"));
+    }
+
+    private String onlyInviteId() {
+        return inviteIdWhere("true");
+    }
+
+    private String inviteIdWhere(String condition) {
+        return TestHousehold.call(
+                household,
+                () ->
+                        jdbc.sql("select id from invitations where " + condition)
+                                .query(UUID.class)
+                                .single()
+                                .toString());
+    }
+
+    private String createInvite(UUID by, String email, Role role) throws Exception {
+        MvcResult result =
+                mvc.perform(
+                                post("/api/v1/household/invites")
+                                        .with(asAdmin(by, email))
+                                        .with(TestOwner.inHousehold(household))
+                                        .with(csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"role\":\"" + role.db() + "\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String url = json.readTree(result.getResponse().getContentAsString()).get("url").asString();
+        return url.substring(url.indexOf('#') + 1);
+    }
+
     private String createInvite(Role role, String name) throws Exception {
         String body =
                 name == null

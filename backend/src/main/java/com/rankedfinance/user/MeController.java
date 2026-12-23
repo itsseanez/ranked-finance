@@ -7,6 +7,7 @@ import java.time.ZoneId;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,6 +17,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1")
 class MeController {
+
+    private static final int MAX_DISPLAY_NAME_LENGTH = 60;
+
+    /** A change to your own profile; today only your name. */
+    record UpdateMeRequest(String displayName) {}
 
     private final UserRepository users;
     private final MembershipRepository memberships;
@@ -69,6 +75,25 @@ class MeController {
                                         new MeResponse.HouseholdMembership(
                                                 m.householdId(), m.name(), m.role()))
                         .toList());
+    }
+
+    /**
+     * Renames the signed-in person (trimmed, 1 to 60 characters) and returns the updated /me.
+     * Anyone signed in may, guests and people with no household included.
+     */
+    @PatchMapping("/me")
+    MeResponse update(CurrentUser current, @RequestBody UpdateMeRequest request) {
+        String name = request.displayName() == null ? "" : request.displayName().strip();
+        if (name.isEmpty()) {
+            throw ApiException.invalidField("displayName", "Name is required.");
+        }
+        if (name.length() > MAX_DISPLAY_NAME_LENGTH) {
+            throw ApiException.invalidField(
+                    "displayName",
+                    "Name must be at most " + MAX_DISPLAY_NAME_LENGTH + " characters.");
+        }
+        users.setDisplayName(current.id(), name);
+        return me(current);
     }
 
     /**

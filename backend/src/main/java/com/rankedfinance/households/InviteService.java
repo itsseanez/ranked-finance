@@ -1,6 +1,8 @@
 package com.rankedfinance.households;
 
 import com.rankedfinance.common.HouseholdContext;
+import com.rankedfinance.user.Household;
+import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;
@@ -53,6 +55,12 @@ public class InviteService {
     public record PendingInvite(
             UUID id, Role role, String name, Instant createdAt, Instant expiresAt) {}
 
+    /**
+     * What an invite link's holder may see before joining: the household, who invited them (null
+     * when that person is no longer a member), and the role.
+     */
+    public record InvitePreview(String householdName, String invitedBy, Role role) {}
+
     /** An open invite found by its token. */
     public record Invitation(UUID id, UUID householdId, Role role) {}
 
@@ -76,6 +84,7 @@ public class InviteService {
     private final InviteRepository invites;
     private final UserRepository users;
     private final MembershipRepository memberships;
+    private final HouseholdRepository households;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final List<String> origins;
@@ -88,12 +97,14 @@ public class InviteService {
             InviteRepository invites,
             UserRepository users,
             MembershipRepository memberships,
+            HouseholdRepository households,
             TransactionTemplate transactions,
             Clock clock,
             @Value("${app.webauthn.origins}") List<String> origins) {
         this.invites = invites;
         this.users = users;
         this.memberships = memberships;
+        this.households = households;
         this.transactions = transactions;
         this.clock = clock;
         this.origins = origins;
@@ -101,9 +112,7 @@ public class InviteService {
 
     /** Creates an invite to the current household. Run in that household. */
     public CreatedInvite create(UUID householdId, UUID createdBy, Role role, String name) {
-        byte[] bytes = new byte[TOKEN_BYTES];
-        random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String token = newToken();
         UUID id = UUID.randomUUID();
         Instant now = clock.instant();
         invites.insert(
@@ -135,6 +144,43 @@ public class InviteService {
     /** Revokes an open invite; false when the household has no such open invite. */
     public boolean revoke(UUID householdId, UUID inviteId) {
         return invites.revoke(householdId, inviteId, clock.instant());
+    }
+
+    /**
+     * A new token for an open invite, replacing the old one (which stops working) and restarting
+     * its 3 days. Empty when the household has no such open invite. Run in that household.
+     */
+    public Optional<String> refreshToken(UUID householdId, UUID inviteId) {
+        String token = newToken();
+        Instant now = clock.instant();
+        return invites.replaceToken(householdId, inviteId, hash(token), now, now.plus(LIFETIME))
+                ? Optional.of(token)
+                : Optional.empty();
+    }
+
+    /**
+     * What the holder of this token may see (plan Decisions): empty for any reason the invite can't
+     * be used, like {@link #find}. Finds the household with no household set, then reads inside it.
+     * Doesn't use the invite.
+     */
+    public Optional<InvitePreview> preview(String token) {
+        return find(token)
+                .map(
+                        invitation ->
+                                HouseholdContext.call(
+                                        invitation.householdId(), () -> previewOf(invitation)));
+    }
+
+    private InvitePreview previewOf(Invitation invitation) {
+        UUID household = invitation.householdId();
+        String householdName = households.find(household).map(Household::name).orElse(null);
+        String invitedBy =
+                invites.createdBy(household, invitation.id())
+                        .filter(person -> memberships.role(household, person).isPresent())
+                        .flatMap(users::findById)
+                        .map(user -> user.displayName())
+                        .orElse(null);
+        return new InvitePreview(householdName, invitedBy, invitation.role());
     }
 
     /**
@@ -210,6 +256,12 @@ public class InviteService {
         memberships.add(invitation.householdId(), person, invitation.role());
         users.setCurrentHousehold(person, invitation.householdId());
         return person;
+    }
+
+    private String newToken() {
+        byte[] bytes = new byte[TOKEN_BYTES];
+        random.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private static byte[] hash(String token) {
