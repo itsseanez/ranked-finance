@@ -1,0 +1,162 @@
+/** UI text for households: the switcher, the new-household dialog, invites, and Settings. */
+
+type Role = "admin" | "member" | "guest";
+
+const roleNames: Record<Role, string> = {
+  admin: "Admin",
+  member: "Member",
+  guest: "Guest",
+};
+
+export const text = {
+  roles: roleNames,
+  roleHints: {
+    admin: "Everything, plus people, invites, and household settings.",
+    member: "Sees and edits the household's money. Can own private accounts.",
+    guest: "Sees the household's money, read-only.",
+  } satisfies Record<Role, string>,
+  switcher: {
+    /** The button's accessible name: what it does and which household is current. */
+    buttonLabel: (name: string) => `Household: ${name}. Switch household`,
+    menuLabel: "Households",
+    newHousehold: "New household",
+    switchFailed: "Couldn't switch households. Try again.",
+  },
+  notice: {
+    accessEnded: (lost: string, now: string | null) =>
+      now
+        ? `You're no longer a member of ${lost}. You're now in ${now}.`
+        : `You're no longer a member of ${lost}.`,
+    dismiss: "Dismiss",
+  },
+  newHousehold: {
+    title: "New household",
+    nameLabel: "Name",
+    defaultName: (displayName: string) => `${displayName}'s household`,
+    currencyLabel: "Home currency",
+    currencyHint:
+      "Set once. Accounts in other currencies don't count toward its totals yet.",
+    currencies: { USD: "US dollar (USD)", CAD: "Canadian dollar (CAD)" },
+    timeZoneHint: (zone: string) =>
+      `Dates use this browser's time zone, ${zone}. Admins can change it in Settings.`,
+    create: "Create household",
+    creating: "Creating…",
+    cancel: "Cancel",
+  },
+  noHousehold: {
+    title: "No household",
+    body: "You're not in a household yet. Create one, or open an invite link.",
+    create: "Create a household",
+    signOut: "Sign out",
+  },
+  invite: {
+    title: "Join a household",
+    subtitle:
+      "You've been invited. Enter your name and email, then create a passkey on this device.",
+    nameLabel: "Your name",
+    emailLabel: "Email",
+    submit: "Continue",
+    working: "Joining…",
+    invalid: "This invite link isn't valid. Ask for a new one.",
+    signInFirstTitle: "Sign in to join",
+    signInFirst:
+      "You already have a login with this email. Sign in with your passkey to join the household.",
+    signIn: "Sign in with passkey",
+    signOutFirst: "Sign out first",
+    signOutFirstBody:
+      "You're signed in as someone else. Sign out, then join with your own login.",
+    signOut: "Sign out",
+    passkeyCancelled: "Passkey setup was cancelled. Try again.",
+    signInCancelled: "Sign-in was cancelled. Try again.",
+    unsupported:
+      "This browser doesn't support passkeys. Try the latest Chrome, Safari, or Edge.",
+    passkeyCreatedSignInFailed:
+      "Your passkey is set up. Sign in with it to finish joining.",
+    alreadyMember: "You're already a member of that household.",
+    failed: "Couldn't join. Try again.",
+  },
+  settings: {
+    title: "Household",
+    subtitle: "The household you're in now, and the people in it.",
+    loading: "Loading your household…",
+    detailsHeading: "Details",
+    nameLabel: "Name",
+    timeZoneLabel: "Time zone",
+    timeZoneHint: "Spending dates and rank days follow this zone.",
+    chooseTimeZone: "Choose a time zone",
+    currencyLabel: "Home currency",
+    currencyHint: "Set when the household was created.",
+    save: "Save",
+    saving: "Saving…",
+    saved: "Saved.",
+    peopleHeading: "People",
+    you: "You",
+    roleFor: (name: string) => `Role for ${name}`,
+    remove: "Remove",
+    removeLabel: (name: string) => `Remove ${name}`,
+    removeTitle: (name: string) => `Remove ${name}?`,
+    removeBody: (name: string) =>
+      `${name} loses access to this household. Shared accounts they own stay, and you become their owner. Their private accounts here are deleted.`,
+    removeConfirm: "Remove",
+    invitesHeading: "Pending invites",
+    noInvites: "No pending invites.",
+    inviteFor: (name: string | undefined, role: string) =>
+      name ? `${name} · ${role}` : role,
+    expires: (date: string) => `Expires ${date}`,
+    revoke: "Revoke",
+    revokeLabel: (name: string) => `Revoke invite: ${name}`,
+    cancel: "Cancel",
+  },
+  inviteDialog: {
+    open: "Invite someone",
+    title: "Invite someone",
+    roleLabel: "Role",
+    nameLabel: "Name (optional)",
+    nameHint: "Only you see this, in the list of pending invites.",
+    create: "Create link",
+    creating: "Creating…",
+    linkLabel: "Invite link",
+    copy: "Copy link",
+    copied: "Copied",
+    copyFailed: "Couldn't copy. Select the link and copy it yourself.",
+    onceNote: "This link works once and expires in 3 days.",
+    shownOnce: "It's shown only now. Send it to the person you're inviting.",
+    done: "Done",
+  },
+  leave: {
+    button: "Leave household",
+    title: (name: string) => `Leave ${name}?`,
+    body: "You lose access to this household. Shared accounts you own stay with it.",
+    privateNote:
+      "Your private accounts here are deleted, unless you move them to another of your households.",
+    moveLabel: "Your private accounts",
+    deleteThem: "Delete them",
+    moveTo: (name: string) => `Move them to ${name}`,
+    confirm: "Leave household",
+    cancel: "Cancel",
+  },
+  deleteHousehold: {
+    heading: "Delete household",
+    explain:
+      "You're the only one here. Deleting the household removes everything in it.",
+    button: "Delete household",
+    body: (name: string) =>
+      `Delete ${name}? This permanently deletes its accounts, transactions, and history for everyone in it. This can't be undone.`,
+    confirmLabel: (name: string) => `Type ${name} to confirm`,
+    confirm: "Delete permanently",
+    cancel: "Cancel",
+  },
+  profile: {
+    title: "Profile",
+    subtitle: "Who you are in every household you belong to.",
+    nameLabel: "Name",
+    emailLabel: "Email",
+    passkeysHeading: "Passkeys",
+    passkeysBody:
+      "You sign in with a passkey. Add one on each device you use, so losing one never locks you out.",
+    addPasskey: "Add a passkey",
+    adding: "Adding…",
+    added: "Passkey added.",
+    signOut: "Sign out",
+  },
+};

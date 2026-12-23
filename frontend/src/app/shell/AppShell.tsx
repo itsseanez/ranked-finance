@@ -8,6 +8,7 @@ import { SidePanelProvider } from "@/app/shell/SidePanel";
 import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
 import { Sidebar } from "@/app/shell/Sidebar";
 import { TopBar } from "@/app/shell/TopBar";
+import { HouseholdNotice } from "@/features/households/HouseholdNotice";
 import { useMediaQuery } from "@/lib/use-media-query";
 
 /**
@@ -95,6 +96,7 @@ function ShellLayout() {
                 : "py-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] print:p-0"
             }`}
           >
+            <HouseholdNotice />
             <Outlet />
           </main>
         </div>

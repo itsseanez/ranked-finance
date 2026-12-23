@@ -10,6 +10,10 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { PlaidOAuthPage } from "@/features/connections/PlaidOAuthPage";
 import { HomePage } from "@/features/home/HomePage";
+import { HouseholdSettingsPage } from "@/features/households/HouseholdSettingsPage";
+import { InvitePage } from "@/features/households/InvitePage";
+import { ProfileSettingsPage } from "@/features/households/ProfileSettingsPage";
+import { RequireHousehold } from "@/features/households/RequireHousehold";
 import { MoneyPage } from "@/features/money/MoneyPage";
 import { NotificationsPage } from "@/features/notifications/NotificationsPage";
 import { PlanPage } from "@/features/plan/PlanPage";
@@ -30,15 +34,21 @@ export const settingsRoute: RouteObject = {
     { index: true, element: <SettingsIndex /> },
     { path: "accounts", element: <SettingsAccountsPage /> },
     { path: "institutions", element: <SettingsInstitutionsPage /> },
+    { path: "household", element: <HouseholdSettingsPage /> },
+    { path: "profile", element: <ProfileSettingsPage /> },
   ],
 };
 
 export const routes: RouteObject[] = [
   { path: "login", element: <LoginPage /> },
+  // An invite link (`/invite#<token>`): works signed out, signed in, or with no household.
+  { path: "invite", element: <InvitePage /> },
   {
     element: (
       <RequireAuth>
-        <AppShell />
+        <RequireHousehold>
+          <AppShell />
+        </RequireHousehold>
       </RequireAuth>
     ),
     children: [

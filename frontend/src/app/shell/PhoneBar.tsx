@@ -1,12 +1,13 @@
 import { Menu, MessageCircle, PanelLeftOpen, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { NavLink } from "react-router";
+import { NavLink, useLocation } from "react-router";
 import { HeaderIcons } from "@/app/shell/HeaderIcons";
 import { navItems } from "@/app/shell/nav";
 import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
 import { Modal } from "@/components/Modal";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Wordmark } from "@/components/Wordmark";
+import { HouseholdSwitcher } from "@/features/households/HouseholdSwitcher";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 
 type PhoneBarProps = { unreadCount: number; onAsk: () => void };
@@ -22,6 +23,13 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
   const { sheetOpen, setSheetOpen } = panel;
   const close = () => setMenuOpen(false);
   useScrollLock(menuOpen);
+  // Switching households goes Home from inside the menu: any page change closes it.
+  const { pathname } = useLocation();
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
+    setMenuOpen(false);
+  }
 
   // Escape closes the menu, as it does for any menu or dialog.
   useEffect(() => {
@@ -97,6 +105,9 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
               aria-label="Main"
               className="relative h-full overflow-y-auto overscroll-contain bg-card pt-4 pr-4 pl-[max(1rem,env(safe-area-inset-left))] motion-safe:animate-menu-down sm:w-80 sm:motion-safe:animate-drawer-in sm:border-r sm:border-line sm:shadow-xl"
             >
+              <div className="mb-3 border-b border-line pb-3">
+                <HouseholdSwitcher variant="menu" />
+              </div>
               {navItems.map(({ to, label, icon: Icon }) => (
                 <NavLink
                   key={to}

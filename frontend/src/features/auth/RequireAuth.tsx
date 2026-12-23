@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
-import { useMe } from "@/features/auth/use-me";
+import { useMe } from "@/lib/me";
 import { signedOutRedirect } from "@/features/auth/session";
 import { useSyncTimeZone } from "@/features/auth/time-zone";
 

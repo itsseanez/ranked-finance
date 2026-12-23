@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transfers/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["pair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/setup": {
         parameters: {
             query?: never;
@@ -206,6 +222,86 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["createGoal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/households": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/households/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["switchTo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/household/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/household/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["pending"];
+        put?: never;
+        post: operations["create_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -324,6 +420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{id}/close": {
         parameters: {
             query?: never;
@@ -381,7 +493,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["create"];
+        post: operations["create_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -436,6 +548,38 @@ export interface paths {
         patch: operations["updateGoal"];
         trace?: never;
     };
+    "/api/v1/household": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["details"];
+        put?: never;
+        post?: never;
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch: operations["update"];
+        trace?: never;
+    };
+    "/api/v1/household/people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove"];
+        options?: never;
+        head?: never;
+        patch: operations["setRole"];
+        trace?: never;
+    };
     "/api/v1/accounts/{id}": {
         parameters: {
             query?: never;
@@ -446,10 +590,26 @@ export interface paths {
         get: operations["get"];
         put?: never;
         post?: never;
-        delete: operations["delete"];
+        delete: operations["delete_1"];
         options?: never;
         head?: never;
-        patch: operations["update"];
+        patch: operations["update_1"];
+        trace?: never;
+    };
+    "/api/v1/accounts/{id}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["setVisibility"];
         trace?: never;
     };
     "/api/v1/review/uncategorized": {
@@ -772,6 +932,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/household/invites/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connections/{id}": {
         parameters: {
             query?: never;
@@ -806,6 +982,7 @@ export interface components {
             sections?: components["schemas"]["SectionSetup"][];
             period?: components["schemas"]["PeriodSetup"];
             filters?: components["schemas"]["FilterSetup"];
+            scope?: string;
         };
         SectionSetup: {
             key?: string;
@@ -892,11 +1069,26 @@ export interface components {
             primaryResidence?: boolean;
             monthlyContribution?: string;
             taxTreatment?: string;
+            visibility?: string;
+            owner?: components["schemas"]["Owner"];
+            ownedByYou?: boolean;
+        };
+        Owner: {
+            /** Format: uuid */
+            id?: string;
+            displayName?: string;
+            formerMember?: boolean;
         };
         ResidenceRequest: {
             /** Format: uuid */
             accountId?: string;
             ownsNoHome?: boolean;
+        };
+        TransferPairRequest: {
+            /** Format: uuid */
+            outTransactionId: string;
+            /** Format: uuid */
+            inTransactionId: string;
         };
         SetupRequest: {
             code?: string;
@@ -918,10 +1110,47 @@ export interface components {
             /** Format: uuid */
             id?: string;
         };
+        AcceptInviteRequest: {
+            token?: string;
+            displayName?: string;
+            email?: string;
+        };
+        AcceptInviteResponse: {
+            signInFirst?: boolean;
+            joined?: boolean;
+        };
+        CreateHouseholdRequest: {
+            name?: string;
+            homeCurrency?: string;
+            timeZone?: string;
+        };
+        HouseholdResponse: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+        };
+        SwitchHouseholdRequest: {
+            /** Format: uuid */
+            householdId?: string;
+        };
+        LeaveRequest: {
+            /** Format: uuid */
+            movePrivateTo?: string;
+        };
+        CreateInviteRequest: {
+            role?: string;
+            name?: string;
+        };
+        CreatedInviteResponse: {
+            /** Format: uuid */
+            id?: string;
+            url?: string;
+        };
         ExchangeRequest: {
             publicToken: string;
             institutionId: string;
             accounts?: components["schemas"]["LinkAccount"][];
+            visibility?: string;
         };
         LinkAccount: {
             name?: string;
@@ -950,6 +1179,7 @@ export interface components {
         };
         LinkTokenRequest: {
             mode?: string;
+            visibility?: string;
         };
         LinkTokenResponse: {
             linkToken?: string;
@@ -957,6 +1187,10 @@ export interface components {
         SameAsRequest: {
             /** Format: uuid */
             manualAccountId?: string;
+        };
+        MoveRequest: {
+            /** Format: uuid */
+            householdId: string;
         };
         CloseAccountRequest: {
             /** Format: date */
@@ -973,6 +1207,7 @@ export interface components {
             updateReminder?: string;
             currency?: string;
             debtType?: string;
+            visibility?: string;
         };
         CreateAssetRequest: {
             kind: string;
@@ -981,6 +1216,7 @@ export interface components {
             value?: string;
             /** Format: uuid */
             linkedLoanId?: string;
+            visibility?: string;
         };
         EstimateRequest: {
             address: string;
@@ -1014,6 +1250,8 @@ export interface components {
             /** Format: uuid */
             merchantLogoId?: string;
             merchantLogoColor?: string;
+            /** @enum {string|null} */
+            transferCounterpart?: "private" | null;
         };
         GoalUpdateRequest: {
             name?: string;
@@ -1025,6 +1263,30 @@ export interface components {
             afterRank?: string;
             clearAccount?: boolean;
             clearTargetDate?: boolean;
+        };
+        UpdateHouseholdRequest: {
+            name?: string;
+            timeZone?: string;
+            homeCurrency?: string;
+        };
+        HouseholdDetailsResponse: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            timeZone?: string;
+            homeCurrency?: string;
+            people?: components["schemas"]["PersonResponse"][];
+        };
+        PersonResponse: {
+            /** Format: uuid */
+            id?: string;
+            displayName?: string;
+            /** @enum {string} */
+            role?: "admin" | "member" | "guest";
+            you?: boolean;
+        };
+        RoleRequest: {
+            role?: string;
         };
         UpdateAccountRequest: {
             name?: string;
@@ -1043,6 +1305,9 @@ export interface components {
             primaryResidence?: boolean;
             monthlyContribution?: string;
             taxTreatment?: string;
+        };
+        VisibilityRequest: {
+            visibility: string;
         };
         TransactionPage: {
             items?: components["schemas"]["TransactionRow"][];
@@ -1390,12 +1655,39 @@ export interface components {
             value?: string;
             derived?: boolean;
         };
+        HouseholdMembership: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            /** @enum {string} */
+            role?: "admin" | "member" | "guest";
+        };
+        HouseholdSummary: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+        };
         MeResponse: {
             /** Format: uuid */
             id?: string;
             displayName?: string;
             email?: string;
             timeZone?: string;
+            household?: components["schemas"]["HouseholdSummary"];
+            /** @enum {string} */
+            role?: "admin" | "member" | "guest";
+            households?: components["schemas"]["HouseholdMembership"][];
+        };
+        PendingInviteResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            role?: "admin" | "member" | "guest";
+            name?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            expiresAt?: string;
         };
         ConnectionsResponse: {
             plaidConfigured?: boolean;
@@ -1437,6 +1729,9 @@ export interface components {
         AssetOptionsResponse: {
             addressLookup?: boolean;
         };
+        DeleteHouseholdRequest: {
+            confirmName?: string;
+        };
         /** @description An RFC 9457 problem detail with an error code (ADR 0014). */
         ApiProblem: {
             /** Format: uri */
@@ -1449,7 +1744,7 @@ export interface components {
              * @description Machine-readable code; clients must handle codes they don't know.
              * @enum {string}
              */
-            error: "unauthenticated" | "setup_incomplete" | "forbidden" | "setup_closed" | "invalid_setup_code" | "not_found" | "validation_failed" | "conflict" | "method_not_allowed" | "internal_error" | "last_passkey" | "owner_mismatch" | "provider_not_configured" | "connection_limit_reached" | "duplicate_connection" | "provider_unavailable" | "link_failed";
+            error: "unauthenticated" | "setup_incomplete" | "forbidden" | "setup_closed" | "invalid_setup_code" | "not_found" | "validation_failed" | "conflict" | "method_not_allowed" | "internal_error" | "last_passkey" | "owner_mismatch" | "provider_not_configured" | "connection_limit_reached" | "duplicate_connection" | "provider_unavailable" | "link_failed" | "no_household" | "household_access_ended" | "invite_invalid" | "sign_out_first" | "too_many_attempts" | "account_in_use" | "last_admin";
             errors?: {
                 field: string;
                 message: string;
@@ -1988,6 +2283,46 @@ export interface operations {
             };
         };
     };
+    pair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferPairRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     setup: {
         parameters: {
             query?: never;
@@ -2128,6 +2463,250 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GoalCreated"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AcceptInviteResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHouseholdRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HouseholdResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    switchTo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchHouseholdRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LeaveRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    pending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PendingInviteResponse"][];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CreatedInviteResponse"];
                 };
             };
             /** @description Client error */
@@ -2476,6 +3055,50 @@ export interface operations {
             };
         };
     };
+    move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     close: {
         parameters: {
             query?: never;
@@ -2604,7 +3227,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -2812,6 +3435,206 @@ export interface operations {
             };
         };
     };
+    details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HouseholdDetailsResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteHouseholdRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateHouseholdRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HouseholdDetailsResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    setRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     get: {
         parameters: {
             query?: never;
@@ -2852,7 +3675,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    delete_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -2890,7 +3713,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    update_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -2902,6 +3725,50 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    setVisibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisibilityRequest"];
             };
         };
         responses: {
@@ -3057,6 +3924,7 @@ export interface operations {
     report: {
         parameters: {
             query?: {
+                scope?: string;
                 range?: string;
                 accountId?: string[];
                 categoryKey?: string[];
@@ -3100,6 +3968,7 @@ export interface operations {
     csv: {
         parameters: {
             query?: {
+                scope?: string;
                 range?: string;
                 accountId?: string[];
                 categoryKey?: string[];
@@ -3145,6 +4014,7 @@ export interface operations {
     transactions: {
         parameters: {
             query?: {
+                scope?: string;
                 range?: string;
                 accountId?: string[];
                 categoryKey?: string[];
@@ -3193,6 +4063,7 @@ export interface operations {
     merchants: {
         parameters: {
             query?: {
+                scope?: string;
                 q?: string;
             };
             header?: never;
@@ -3716,6 +4587,44 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["AssetOptionsResponse"];
                 };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Client error */
             "4XX": {

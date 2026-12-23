@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
-import { meQueryKey, type Me } from "@/features/auth/use-me";
+import { meQueryKey, type Me } from "@/lib/me";
 
 /** The browser's IANA time zone, such as "America/Los_Angeles". */
 export function browserTimeZone(): string {

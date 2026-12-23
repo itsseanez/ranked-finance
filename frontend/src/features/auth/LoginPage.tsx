@@ -7,9 +7,9 @@ import {
   PasskeyCancelledError,
   PasskeyUnsupportedError,
   registerPasskey,
-} from "@/features/auth/passkey";
+} from "@/lib/passkey";
 import { safeNext } from "@/features/auth/session";
-import { meQueryKey, useMe } from "@/features/auth/use-me";
+import { meQueryKey, useMe } from "@/lib/me";
 import { ApiError, apiFetch, UnauthorizedError } from "@/lib/api-client";
 import { messageFor } from "@/lib/errors";
 import { Wordmark } from "@/components/Wordmark";

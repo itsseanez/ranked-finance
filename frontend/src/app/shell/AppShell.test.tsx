@@ -13,6 +13,9 @@ const responses: Record<string, () => Response> = {
       id: "1",
       displayName: "Owner",
       email: "owner@example.com",
+      household: { id: "h1", name: "Owner's household" },
+      role: "admin",
+      households: [{ id: "h1", name: "Owner's household", role: "admin" }],
     }),
   "/api/v1/net-worth": () =>
     Response.json({

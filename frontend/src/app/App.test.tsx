@@ -10,7 +10,14 @@ import { apiFetch } from "@/lib/api-client";
 type Responses = Record<string, () => Response>;
 
 const signedIn = () =>
-  Response.json({ id: "1", displayName: "Owner", email: "owner@example.com" });
+  Response.json({
+    id: "1",
+    displayName: "Owner",
+    email: "owner@example.com",
+    household: { id: "h1", name: "Owner's household" },
+    role: "admin",
+    households: [{ id: "h1", name: "Owner's household", role: "admin" }],
+  });
 const problem = (code: number, error: string) => () =>
   new Response(JSON.stringify({ status: code, error }), {
     status: code,
@@ -175,5 +182,58 @@ describe("auth gate", () => {
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/");
+  });
+
+  // Left or removed from every household: only "Create a household" until they join one.
+  it("noHouseholdShowsOnlyTheNoHouseholdPage", async () => {
+    renderApp("/money", {
+      "/api/v1/me": () =>
+        Response.json({
+          id: "1",
+          displayName: "Owner",
+          email: "owner@example.com",
+          households: [],
+        }),
+    });
+
+    expect(
+      await screen.findByText(
+        "You're not in a household yet. Create one, or open an invite link.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Create a household" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Main" }),
+    ).not.toBeInTheDocument();
+  });
+
+  // The last household ended mid-use: a 409 no_household from any request refetches who is
+  // signed in, and the app gives way to the no-household page.
+  it("noHouseholdMidUseShowsTheNoHouseholdPage", async () => {
+    let gone = false;
+    const { queryClient } = renderApp("/", {
+      "/api/v1/me": () =>
+        gone
+          ? Response.json({ id: "1", displayName: "Owner", households: [] })
+          : signedIn(),
+      "/api/v1/other": () => {
+        gone = true;
+        return problem(409, "no_household")();
+      },
+    });
+    await screen.findByRole("heading", { name: "Home" });
+
+    await queryClient
+      .fetchQuery({
+        queryKey: ["other"],
+        queryFn: () => apiFetch("/api/v1/other"),
+      })
+      .catch(() => {});
+
+    expect(
+      await screen.findByRole("button", { name: "Create a household" }),
+    ).toBeInTheDocument();
   });
 });

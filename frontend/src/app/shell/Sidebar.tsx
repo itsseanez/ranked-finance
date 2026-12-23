@@ -1,12 +1,14 @@
 import { NavLink } from "react-router";
 import { navItems } from "@/app/shell/nav";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { HouseholdSwitcher } from "@/features/households/HouseholdSwitcher";
 import { Wordmark } from "@/components/Wordmark";
 import { shellHeaderRow } from "@/lib/shell-layout";
 
 /**
  * Desktop navigation (≥900px): a fixed 72px rail where each page's icon sits above its name in
- * small text, the compact wordmark at the top and the theme button at the foot. The
+ * small text, the compact wordmark at the top with the household switcher under it, and the theme
+ * button at the foot. The
  * column runs the full height of the page, so its background and border never end partway down a
  * long page; its contents stay pinned to the window as the page scrolls.
  */
@@ -15,9 +17,13 @@ export function Sidebar() {
     <aside className="w-[72px] shrink-0 border-r border-line bg-card">
       {/* Sticky lives here, not on the aside: overflow on an ancestor would make that ancestor
           the scroll container and stop this column sticking to the window. */}
-      <div className="sticky top-0 flex h-screen flex-col overflow-hidden">
+      {/* No overflow clipping: the household switcher's menu opens past the rail's edge. */}
+      <div className="sticky top-0 flex h-screen flex-col">
         <div className={`${shellHeaderRow} justify-center`}>
           <Wordmark compact className="text-[24px] leading-none" />
+        </div>
+        <div className="relative z-30 mb-2 border-b border-line px-1.5 pb-2">
+          <HouseholdSwitcher variant="rail" />
         </div>
         {/* Each link is a 60px column (6px either side of 72px): the icon centered over its name. */}
         <nav aria-label="Main" className="flex flex-col gap-1 px-1.5">

@@ -29,6 +29,8 @@ type MenuProps<K extends string> = {
   /** Visible button content. Without it the button is the ··· icon. */
   children?: ReactNode;
   buttonClassName?: string;
+  /** Which edge of the button the menu lines up with: its right (default) or its left edge. */
+  align?: "start" | "end";
 };
 
 const iconButton =
@@ -44,6 +46,7 @@ export function Menu<K extends string>({
   onSelect,
   children,
   buttonClassName = iconButton,
+  align = "end",
 }: MenuProps<K>) {
   const menuId = useId();
   const hasChecks = items.some((item) => item.checked !== undefined);
@@ -140,7 +143,7 @@ export function Menu<K extends string>({
           tabIndex={-1}
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          className="absolute top-full right-0 z-20 mt-1 min-w-44 rounded-xl border border-line bg-card py-1 shadow-lg"
+          className={`absolute top-full ${align === "start" ? "left-0" : "right-0"} z-20 mt-1 min-w-44 rounded-xl border border-line bg-card py-1 shadow-lg`}
         >
           {items.map((item) => (
             <button

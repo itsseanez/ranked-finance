@@ -61,4 +61,15 @@ describe("createSessionQueryClient", () => {
       .catch(() => {});
     expect(navigate).toHaveBeenCalledWith("/login?next=%2Floginfoo");
   });
+
+  // An invite link opened while signed out: its own /me check is a 401, and the page must stay,
+  // or the invitee could never join.
+  it("staysOnTheInvitePageWhenSignedOut", async () => {
+    const navigate = vi.fn();
+    const client = createSessionQueryClient(navigate, () => "/invite");
+    await client
+      .fetchQuery({ queryKey: ["a"], queryFn: signedOut })
+      .catch(() => {});
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });

@@ -1,0 +1,170 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
+import { apiFetch } from "@/lib/api-client";
+import type { components } from "@/lib/api-schema";
+import { startOverInHousehold } from "@/lib/household-session";
+
+export type HouseholdDetails =
+  components["schemas"]["HouseholdDetailsResponse"];
+export type Person = components["schemas"]["PersonResponse"];
+export type PendingInvite = components["schemas"]["PendingInviteResponse"];
+export type CreatedInvite = components["schemas"]["CreatedInviteResponse"];
+export type CreateHouseholdRequest =
+  components["schemas"]["CreateHouseholdRequest"];
+export type UpdateHouseholdRequest =
+  components["schemas"]["UpdateHouseholdRequest"];
+export type AcceptInviteRequest = components["schemas"]["AcceptInviteRequest"];
+export type AcceptInviteResponse =
+  components["schemas"]["AcceptInviteResponse"];
+export type Role = NonNullable<Person["role"]>;
+
+export const roles: Role[] = ["admin", "member", "guest"];
+
+export const householdQueryKey = ["household"] as const;
+export const invitesQueryKey = ["household", "invites"] as const;
+
+/** The current household, its settings and people. */
+export function useHousehold() {
+  return useQuery({
+    queryKey: householdQueryKey,
+    queryFn: () => apiFetch<HouseholdDetails>("/api/v1/household"),
+  });
+}
+
+/** The current household's open invites. Admins only, so it waits for `enabled`. */
+export function useInvites(enabled: boolean) {
+  return useQuery({
+    queryKey: invitesQueryKey,
+    queryFn: () => apiFetch<PendingInvite[]>("/api/v1/household/invites"),
+    enabled,
+  });
+}
+
+/**
+ * A mutation after which the session works in another household (or none): on success, every
+ * query starts over and the app goes Home.
+ */
+function useHouseholdChange<T, V>(mutationFn: (variables: V) => Promise<T>) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn,
+    onSuccess: () =>
+      startOverInHousehold(queryClient, (to) => void navigate(to)),
+  });
+}
+
+export function useSwitchHousehold() {
+  return useHouseholdChange((householdId: string) =>
+    apiFetch<void>("/api/v1/households/current", {
+      method: "POST",
+      body: JSON.stringify({ householdId }),
+    }),
+  );
+}
+
+export function useCreateHousehold() {
+  return useHouseholdChange((body: CreateHouseholdRequest) =>
+    apiFetch<components["schemas"]["HouseholdResponse"]>("/api/v1/households", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+export function useLeaveHousehold() {
+  return useHouseholdChange((movePrivateTo: string | null) =>
+    apiFetch<void>("/api/v1/household/leave", {
+      method: "POST",
+      body: JSON.stringify(movePrivateTo ? { movePrivateTo } : {}),
+    }),
+  );
+}
+
+export function useDeleteHousehold() {
+  return useHouseholdChange((confirmName: string) =>
+    apiFetch<void>("/api/v1/household", {
+      method: "DELETE",
+      body: JSON.stringify({ confirmName }),
+    }),
+  );
+}
+
+/** Renaming or a new time zone: the household, and `me` (which shows its name), change. */
+export function useUpdateHousehold() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateHouseholdRequest) =>
+      apiFetch<HouseholdDetails>("/api/v1/household", {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: (household) => {
+      queryClient.setQueryData(householdQueryKey, household);
+      // A new time zone moves which day every balance and transaction falls on.
+      void queryClient.invalidateQueries();
+    },
+  });
+}
+
+export function useChangeRole() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, role }: { id: string; role: Role }) =>
+      apiFetch<void>(`/api/v1/household/people/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ role }),
+      }),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: householdQueryKey }),
+  });
+}
+
+/** Removing someone hands their shared accounts to you and deletes their private ones. */
+export function useRemovePerson() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<void>(`/api/v1/household/people/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
+}
+
+export function useCreateInvite() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { role: Role; name?: string }) =>
+      apiFetch<CreatedInvite>("/api/v1/household/invites", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: invitesQueryKey }),
+  });
+}
+
+export function useRevokeInvite() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<void>(`/api/v1/household/invites/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: invitesQueryKey }),
+  });
+}
+
+export function acceptInvite(body: AcceptInviteRequest) {
+  return apiFetch<AcceptInviteResponse>("/api/v1/invites/accept", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+/** Ends the session (Spring Security's logout answers 204). */
+export function signOut() {
+  return apiFetch<void>("/logout", { method: "POST" });
+}
