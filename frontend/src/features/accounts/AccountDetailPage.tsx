@@ -1,7 +1,13 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
 import { ChevronLeft, Lock, Search } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { Avatar } from "@/components/Avatar";
 import { FormError } from "@/components/Field";
 import { badge, card, inputClass, secondaryButton } from "@/components/styles";
@@ -24,6 +30,8 @@ import { PageTitle } from "@/components/PageTitle";
 type NetWorth = components["schemas"]["NetWorthResponse"];
 
 const SEARCH_DELAY_MS = 300;
+/** How long the row the command bar opened stays tinted. */
+const HIGHLIGHT_MS = 2000;
 
 type Status = keyof typeof text.detail.status;
 
@@ -209,12 +217,50 @@ function useDebounced(value: string) {
   return debounced;
 }
 
+/**
+ * `?tx=<id>` (the command bar's purchase result): the list opens at that row, which is marked for
+ * two seconds. The id leaves the address at once (`replace`), so a reload or Back doesn't repeat it.
+ */
+function useOpenedPurchase() {
+  const [params, setParams] = useSearchParams();
+  const tx = params.get("tx");
+  const [opened, setOpened] = useState<string | null>(null);
+  const [highlightId, setHighlightId] = useState<string | undefined>();
+  const [handled, setHandled] = useState<string | null>(null);
+  // Taken in during render, not in an effect, so the first request already carries `around`.
+  if (tx !== handled && (tx || handled)) {
+    setHandled(tx);
+    if (tx) {
+      setOpened(tx);
+      setHighlightId(tx);
+    }
+  }
+  useEffect(() => {
+    if (!tx) return;
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("tx");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [tx, setParams]);
+  useEffect(() => {
+    if (!highlightId) return;
+    const timer = setTimeout(() => setHighlightId(undefined), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlightId]);
+  return { opened: opened ?? undefined, highlightId };
+}
+
 export function AccountDetailPage() {
   const { id = "" } = useParams();
   const account = useAccount(id);
   const netWorth = useNetWorth();
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim());
+  const { opened, highlightId } = useOpenedPurchase();
   const t = text.detail;
   const navigate = useNavigate();
   const canEdit = useCanEdit();
@@ -337,9 +383,11 @@ export function AccountDetailPage() {
             />
           </label>
           <TransactionList
-            key={q}
+            key={`${q}|${opened ?? ""}`}
             accountId={id}
             q={q}
+            around={q ? undefined : opened}
+            highlightId={highlightId}
             currency={data.currency ?? "USD"}
           />
         </div>

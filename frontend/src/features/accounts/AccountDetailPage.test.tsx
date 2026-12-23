@@ -24,6 +24,7 @@ function renderAt(
   entries: string[],
   account?: Partial<Account>,
   me: Record<string, unknown> = { id: "u1", role: "member" },
+  transactions?: (url: string) => Response,
 ) {
   // Without an account, nothing loads: Back is on the loading screen too, and that's all most
   // tests need. With one, its own request answers and the rest return empty. After a DELETE the
@@ -57,6 +58,10 @@ function renderAt(
               )
             : Response.json({ ...baseAccount, ...account }),
         );
+      if (String(input) === "/api/v1/categories")
+        return Promise.resolve(Response.json([]));
+      if (transactions && String(input).includes("/transactions"))
+        return Promise.resolve(transactions(String(input)));
       return Promise.resolve(Response.json({}));
     }),
   );
@@ -302,5 +307,69 @@ describe("AccountDetailPage", () => {
     expect(
       screen.queryByRole("menuitem", { name: "Make private" }),
     ).not.toBeInTheDocument();
+  });
+
+  describe("opening a purchase from the command bar", () => {
+    const page = {
+      items: [
+        {
+          id: "t1",
+          date: "2026-11-20",
+          merchant: "Corner Cafe",
+          amount: "-4.50",
+          currency: "USD",
+        },
+        {
+          id: "t2",
+          date: "2026-11-19",
+          merchant: "Hardware Store",
+          amount: "-31.00",
+          currency: "USD",
+        },
+      ],
+      months: [],
+    };
+
+    it("openingWithTxLoadsAroundThatRowAndHighlightsIt", async () => {
+      const urls: string[] = [];
+      const router = renderAt(["/accounts/a1?tx=t2"], {}, undefined, (url) => {
+        urls.push(url);
+        return Response.json(page);
+      });
+
+      const row = (await screen.findByText("Hardware Store")).closest(
+        "[aria-current]",
+      );
+      expect(row).toHaveAttribute("aria-current", "true");
+      expect(urls.some((u) => u.includes("around=t2"))).toBe(true);
+      expect(
+        screen.getByText("Corner Cafe").closest("[aria-current]"),
+      ).toBeNull();
+      // The id is spent: it leaves the address so a reload or Back doesn't repeat it.
+      expect(router.state.location.search).toBe("");
+    });
+
+    it("unknownTxShowsTheListWithoutError", async () => {
+      renderAt(["/accounts/a1?tx=nope"], {}, undefined, (url) =>
+        url.includes("around=")
+          ? Response.json(
+              {
+                type: "about:blank",
+                title: "Not Found",
+                status: 404,
+                error: "not_found",
+              },
+              {
+                status: 404,
+                headers: { "content-type": "application/problem+json" },
+              },
+            )
+          : Response.json(page),
+      );
+
+      expect(await screen.findByText("Corner Cafe")).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(document.querySelector("[aria-current]")).toBeNull();
+    });
   });
 });

@@ -5,7 +5,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { apiFetch } from "@/lib/api-client";
+import { ApiError, apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
 import { invalidateTransactionData } from "@/lib/categories";
 import {
@@ -62,18 +62,33 @@ export function useAccount(id: string) {
   });
 }
 
-/** Cursor pages of one account's transactions, newest first; a new search starts from the top. */
-export function useAccountTransactions(id: string, q: string) {
+/**
+ * Cursor pages of one account's transactions, newest first; a new search starts from the top.
+ * With `around` (a transaction id, from the command bar) the first page is the one holding that
+ * row. An id the account doesn't have answers 404, which opens the normal first page instead.
+ */
+export function useAccountTransactions(id: string, q: string, around?: string) {
   return useInfiniteQuery({
-    queryKey: [...accountTransactionsQueryKey, id, q],
+    queryKey: [...accountTransactionsQueryKey, id, q, around ?? null],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => {
-      const params = new URLSearchParams();
-      if (pageParam) params.set("cursor", pageParam);
-      if (q) params.set("q", q);
-      return apiFetch<AccountTransactionPage>(
-        `${BASE}/${id}/transactions?${params}`,
-      );
+    queryFn: async ({ pageParam }) => {
+      const fetchPage = (anchor?: string) => {
+        const params = new URLSearchParams();
+        if (pageParam) params.set("cursor", pageParam);
+        if (q) params.set("q", q);
+        if (anchor) params.set("around", anchor);
+        return apiFetch<AccountTransactionPage>(
+          `${BASE}/${id}/transactions?${params}`,
+        );
+      };
+      if (!around || pageParam) return fetchPage();
+      try {
+        return await fetchPage(around);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404)
+          return fetchPage();
+        throw error;
+      }
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });

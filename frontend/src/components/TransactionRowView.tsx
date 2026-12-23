@@ -31,6 +31,7 @@ export function TransactionRowView({
   categories,
   lastInMonth,
   prompted,
+  highlighted = false,
   onChanged,
   onDismiss,
 }: {
@@ -40,6 +41,8 @@ export function TransactionRowView({
   lastInMonth: boolean;
   /** True when this row was the last one changed; only it offers "Always do this". */
   prompted: boolean;
+  /** The row the command bar opened: tinted for a moment, and marked for assistive tech too. */
+  highlighted?: boolean;
   onChanged: () => void;
   onDismiss: () => void;
 }) {
@@ -56,9 +59,10 @@ export function TransactionRowView({
       : null;
   return (
     <div
-      className={`flex items-center gap-4 border-x border-b border-line bg-card px-5 py-3 ${
-        lastInMonth ? "rounded-b-2xl" : ""
-      }`}
+      aria-current={highlighted ? "true" : undefined}
+      className={`flex items-center gap-4 border-x border-b border-line px-5 py-3 transition-colors ${
+        highlighted ? "bg-accent-tint" : "bg-card"
+      } ${lastInMonth ? "rounded-b-2xl" : ""}`}
     >
       <span className="w-14 shrink-0 text-sm text-ink/70 tabular-nums">
         {row.date && formatShortDate(row.date)}
