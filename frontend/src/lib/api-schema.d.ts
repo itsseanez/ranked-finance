@@ -4180,7 +4180,9 @@ export interface operations {
     };
     netWorth: {
         parameters: {
-            query?: never;
+            query?: {
+                scope?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4218,7 +4220,9 @@ export interface operations {
     };
     sparklines: {
         parameters: {
-            query?: never;
+            query?: {
+                scope?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4259,6 +4263,7 @@ export interface operations {
             query: {
                 range: string;
                 group?: string;
+                scope?: string;
             };
             header?: never;
             path?: never;

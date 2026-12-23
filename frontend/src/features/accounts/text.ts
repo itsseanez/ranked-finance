@@ -96,7 +96,7 @@ export const text = {
   /** The add forms' switch: a new account is shared with the household unless this is on. */
   keepPrivate: {
     label: "Keep this account private",
-    hint: "Only you will see it. It won't count toward the household's net worth, rank, or plan.",
+    hint: "Only you see it. It counts in your Just me view, not toward the household's net worth or rank.",
   },
   add: {
     title: "Add an account by hand",

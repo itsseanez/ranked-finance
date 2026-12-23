@@ -14,9 +14,10 @@ import org.springframework.stereotype.Repository;
 
 /**
  * Net worth read from the daily snapshots. Counted means: shared with the household
- * (Visibility.SHARED_ONLY), in counted_accounts (no open duplicate question), in the home currency,
- * and not closed on that day. Every method scopes to the household; the one per-account read also
- * applies the viewer's visibility rule.
+ * (Visibility.SHARED_ONLY; or, for Just me, owned by one person, private ones included), in
+ * counted_accounts (no open duplicate question), in the home currency, and not closed on that day.
+ * Every method scopes to the household; the one per-account read also applies the viewer's
+ * visibility rule.
  */
 @Repository
 public class NetWorthRepository {
@@ -25,6 +26,10 @@ public class NetWorthRepository {
     // "step"-th day counting back from :anchor (step 1 is every day).
     // The same rule as AccountGroups.of (a test keeps the two equal): a debt with no type is a
     // loan.
+    // Just me: the accounts one person owns, private ones included. A predicate, never a list of
+    // ids, so owning nothing returns nothing.
+    private static final String OWNED = "a.owner_user_id = :ownerId";
+
     private static final String GROUP_SQL =
             """
             case a.kind
@@ -37,8 +42,13 @@ public class NetWorthRepository {
                 else 'property'
             end""";
 
-    private static final String HISTORY =
-            """
+    private static final String HISTORY = history(Visibility.SHARED_ONLY);
+
+    /** HISTORY for one person's own accounts (Home's Just me), private ones included. */
+    private static final String HISTORY_OWNED = history(OWNED);
+
+    private static String history(String accountCondition) {
+        return """
             select s.date,
                    sum(case when a.kind = 'debt' then -s.balance else s.balance end) as value,
                    bool_or(s.derived) as derived
@@ -56,7 +66,8 @@ public class NetWorthRepository {
             group by s.date
             order by s.date
             """
-                    .formatted(Visibility.SHARED_ONLY, GROUP_SQL);
+                .formatted(accountCondition, GROUP_SQL);
+    }
 
     // Same counting rules as HISTORY, one row per day and group (GROUP_SQL, the panel's groups),
     // debts negated. The month-end filter keeps each calendar month's last day, plus the range's
@@ -64,7 +75,7 @@ public class NetWorthRepository {
     private static final String BY_TYPE = byType(Visibility.SHARED_ONLY);
 
     /** BY_TYPE for one person's own accounts (Reports' Just me), private ones included. */
-    private static final String BY_TYPE_OWNED = byType("a.owner_user_id = :ownerId");
+    private static final String BY_TYPE_OWNED = byType(OWNED);
 
     private static String byType(String accountCondition) {
         return """
@@ -130,8 +141,13 @@ public class NetWorthRepository {
                     .formatted(Visibility.VISIBLE_TO_VIEWER);
 
     // Raw balances (debts stay positive), with history's counting rules, every group in one pass.
-    private static final String GROUP_DAYS =
-            """
+    private static final String GROUP_DAYS = groupDays(Visibility.SHARED_ONLY);
+
+    /** GROUP_DAYS for one person's own accounts (Home's Just me), private ones included. */
+    private static final String GROUP_DAYS_OWNED = groupDays(OWNED);
+
+    private static String groupDays(String accountCondition) {
+        return """
             select s.date, %s as group_key, sum(s.balance) as value
             from balance_snapshots s
             join counted_accounts a on a.id = s.account_id
@@ -144,7 +160,8 @@ public class NetWorthRepository {
               and s.date <= cast(:to as date)
             group by s.date, group_key
             """
-                    .formatted(GROUP_SQL, Visibility.SHARED_ONLY);
+                .formatted(GROUP_SQL, accountCondition);
+    }
 
     private final JdbcClient jdbcClient;
 
@@ -166,9 +183,26 @@ public class NetWorthRepository {
             LocalDate anchor,
             int step,
             String group) {
-        return jdbcClient
-                .sql(HISTORY)
-                .param("householdId", householdId)
+        return history(householdId, null, currency, from, anchor, step, group);
+    }
+
+    /**
+     * The same, for the accounts {@code ownerId} owns (private ones included) instead of the
+     * household's shared accounts; a null {@code ownerId} is the household's.
+     */
+    public List<Day> history(
+            UUID householdId,
+            UUID ownerId,
+            String currency,
+            LocalDate from,
+            LocalDate anchor,
+            int step,
+            String group) {
+        var sql = jdbcClient.sql(ownerId == null ? HISTORY : HISTORY_OWNED);
+        if (ownerId != null) {
+            sql = sql.param("ownerId", ownerId);
+        }
+        return sql.param("householdId", householdId)
                 .param("currency", currency)
                 .param("from", from)
                 .param("anchor", anchor)
@@ -217,10 +251,18 @@ public class NetWorthRepository {
      */
     public Map<String, NavigableMap<LocalDate, BigDecimal>> groupDays(
             UUID householdId, String currency, LocalDate from, LocalDate to) {
+        return groupDays(householdId, null, currency, from, to);
+    }
+
+    /** The same, for the accounts {@code ownerId} owns; a null {@code ownerId} is the household. */
+    public Map<String, NavigableMap<LocalDate, BigDecimal>> groupDays(
+            UUID householdId, UUID ownerId, String currency, LocalDate from, LocalDate to) {
         Map<String, NavigableMap<LocalDate, BigDecimal>> result = new HashMap<>();
-        jdbcClient
-                .sql(GROUP_DAYS)
-                .param("householdId", householdId)
+        var sql = jdbcClient.sql(ownerId == null ? GROUP_DAYS : GROUP_DAYS_OWNED);
+        if (ownerId != null) {
+            sql = sql.param("ownerId", ownerId);
+        }
+        sql.param("householdId", householdId)
                 .param("currency", currency)
                 .param("from", from)
                 .param("to", to)

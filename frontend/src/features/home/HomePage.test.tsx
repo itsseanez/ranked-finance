@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -12,23 +12,32 @@ class NoResize {
   disconnect() {}
 }
 
-function renderAt(path: string) {
+function renderAt(path: string, role?: "admin" | "member" | "guest") {
   const fetch = vi.fn(async (url: string) =>
-    url === "/api/v1/net-worth"
-      ? Response.json({
-          total: "1234.56",
-          changeThisWeek: "12.00",
-          currency: "USD",
-          groups: [],
-        })
-      : url.startsWith("/api/v1/net-worth/history")
+    url === "/api/v1/me" && role
+      ? Response.json({ id: "u1", role })
+      : url === "/api/v1/net-worth?scope=me"
         ? Response.json({
-            points: [
-              { date: "2026-12-21", value: "1200.00" },
-              { date: "2026-12-22", value: "1210.00" },
-            ],
+            total: "999.50",
+            changeThisWeek: null,
+            currency: "USD",
+            groups: [],
           })
-        : Response.json({}, { status: 500 }),
+        : url === "/api/v1/net-worth"
+          ? Response.json({
+              total: "1234.56",
+              changeThisWeek: "12.00",
+              currency: "USD",
+              groups: [],
+            })
+          : url.startsWith("/api/v1/net-worth/history")
+            ? Response.json({
+                points: [
+                  { date: "2026-12-21", value: "1200.00" },
+                  { date: "2026-12-22", value: "1210.00" },
+                ],
+              })
+            : Response.json({}, { status: 500 }),
   );
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("ResizeObserver", NoResize);
@@ -45,7 +54,11 @@ function renderAt(path: string) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.localStorage.removeItem("home-scope");
 });
+
+const urls = (fetch: ReturnType<typeof vi.fn>) =>
+  fetch.mock.calls.map(([url]) => String(url));
 
 describe("HomePage", () => {
   it("homeShowsTheTypeFilterAndKeepsTheRange", async () => {
@@ -63,5 +76,44 @@ describe("HomePage", () => {
         "/api/v1/net-worth/history?range=1y&group=loans",
       ),
     );
+  });
+
+  it("homeScopeRoundTripsThroughTheUrlAndThisBrowser", async () => {
+    const first = renderAt("/", "member");
+    await screen.findByText("$1,234.56");
+
+    await userEvent.click(
+      await screen.findByRole("radio", { name: "Just me" }),
+    );
+
+    expect(first.router.state.location.search).toBe("?scope=me");
+    await screen.findByText("$999.50");
+    await vi.waitFor(() =>
+      expect(urls(first.fetch)).toContain(
+        "/api/v1/net-worth/history?range=30d&scope=me",
+      ),
+    );
+    expect(window.localStorage.getItem("home-scope")).toBe("me");
+    cleanup();
+
+    // Next visit, no scope in the link: this browser remembers Just me.
+    const second = renderAt("/", "member");
+    expect(await screen.findByRole("radio", { name: "Just me" })).toBeChecked();
+    await screen.findByText("$999.50");
+
+    await userEvent.click(screen.getByRole("radio", { name: "Household" }));
+    expect(second.router.state.location.search).toBe("");
+    await screen.findByText("$1,234.56");
+    expect(window.localStorage.getItem("home-scope")).toBe("household");
+  });
+
+  it("guestsSeeNoScopeSwitchAndOnlyTheHousehold", async () => {
+    window.localStorage.setItem("home-scope", "me");
+    const { fetch } = renderAt("/?scope=me", "guest");
+    await screen.findByText("$1,234.56");
+    await vi.waitFor(() => expect(urls(fetch)).toContain("/api/v1/me"));
+
+    expect(screen.queryByRole("radio", { name: "Just me" })).toBeNull();
+    expect(urls(fetch).some((url) => url.includes("scope=me"))).toBe(false);
   });
 });

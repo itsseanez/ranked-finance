@@ -8,18 +8,20 @@ import {
   rangeOf,
   type Period,
 } from "@/features/reports/period";
+import {
+  rememberedScope as rememberedViewScope,
+  rememberScope as rememberViewScope,
+  scopeOf,
+  type ViewScope,
+} from "@/lib/view-scope";
 
 /**
  * Whose accounts the report covers: the household's shared accounts, or Just me (the accounts the
- * viewer owns: their private ones plus the shared ones they linked).
+ * viewer owns: their private ones plus the shared ones they own).
  */
-export type ReportScope = "household" | "me";
-const SCOPES: ReportScope[] = ["household", "me"];
+export type ReportScope = ViewScope;
+export { scopeOf };
 const SCOPE_KEY = "scope";
-
-/** A stored or written scope as one this page knows; anything else is null. */
-export const scopeOf = (value: string | null | undefined): ReportScope | null =>
-  SCOPES.find((s) => s === value) ?? null;
 
 /** The report's period, scope, and filters, kept in the URL so a view can be bookmarked and reloaded. */
 export type ReportParams = {
@@ -169,25 +171,13 @@ export const scopeFor = (
 
 const SCOPE_STORAGE_KEY = "reports-scope";
 
-/** The scope last picked in this browser (Household when none, or when storage is unavailable). */
-export function rememberedScope(): ReportScope {
-  try {
-    return (
-      scopeOf(window.localStorage.getItem(SCOPE_STORAGE_KEY)) ?? "household"
-    );
-  } catch {
-    return "household";
-  }
-}
+/** The scope last picked on Reports in this browser (Household when none, or no storage). */
+export const rememberedScope = (): ReportScope =>
+  rememberedViewScope(SCOPE_STORAGE_KEY);
 
-/** Remembers the scope for the next visit; a browser that refuses storage just doesn't remember. */
-export function rememberScope(scope: ReportScope) {
-  try {
-    window.localStorage.setItem(SCOPE_STORAGE_KEY, scope);
-  } catch {
-    // Private windows and blocked storage: the URL still carries it for this visit.
-  }
-}
+/** Remembers Reports' scope for the next visit; a browser that refuses storage just doesn't. */
+export const rememberScope = (scope: ReportScope) =>
+  rememberViewScope(SCOPE_STORAGE_KEY, scope);
 
 export const hasFilters = (params: ReportParams) =>
   params.accountIds.length +

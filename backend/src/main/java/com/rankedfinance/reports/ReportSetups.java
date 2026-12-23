@@ -1,5 +1,6 @@
 package com.rankedfinance.reports;
 
+import com.rankedfinance.common.ViewScope;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.reports.ReportSetup.FilterSetup;
@@ -60,7 +61,7 @@ public final class ReportSetups {
     public record AccountChoices(Set<UUID> visible, Set<UUID> owned) {
 
         Set<UUID> forScope(String scope) {
-            return ReportScope.ME.value().equals(scope) ? owned : visible;
+            return ViewScope.ME.value().equals(scope) ? owned : visible;
         }
     }
 
@@ -98,9 +99,9 @@ public final class ReportSetups {
 
     private static String validScope(String scope) {
         if (scope == null) {
-            return ReportScope.HOUSEHOLD.value();
+            return ViewScope.HOUSEHOLD.value();
         }
-        for (ReportScope known : ReportScope.values()) {
+        for (ViewScope known : ViewScope.values()) {
             if (known.value().equals(scope)) {
                 return scope;
             }
@@ -167,9 +168,9 @@ public final class ReportSetups {
      */
     public static Reconciled reconcile(ReportSetup stored, AccountChoices choices) {
         String scope =
-                stored != null && ReportScope.ME.value().equals(stored.scope())
-                        ? ReportScope.ME.value()
-                        : ReportScope.HOUSEHOLD.value();
+                stored != null && ViewScope.ME.value().equals(stored.scope())
+                        ? ViewScope.ME.value()
+                        : ViewScope.HOUSEHOLD.value();
         Set<UUID> userAccountIds = choices.forScope(scope);
         // LinkedHashMap keeps insertion order, so known keys stay in their stored order.
         Map<String, SectionSetup> byKey = new LinkedHashMap<>();

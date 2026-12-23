@@ -39,6 +39,7 @@ export const text = {
     loadFailed: "Your rank couldn't be loaded.",
     loading: "Loading…",
     eyebrow: "ROAD TO LEGEND",
+    householdEyebrow: "HOUSEHOLD RANK · ROAD TO LEGEND",
     allRanks: "All ranks",
     stepOne: "Step 1 of your plan",
     you: "You",
@@ -66,4 +67,11 @@ export const text = {
     atYourPace: (phrase: string) => `${phrase} on current pace`,
   },
   page: { title: "Home" },
+  scope: {
+    legend: "Whose accounts",
+    household: "Household",
+    me: "Just me",
+    /** Beside the rank in Just me: the rank is always the household's. */
+    householdRank: "Household rank",
+  },
 };

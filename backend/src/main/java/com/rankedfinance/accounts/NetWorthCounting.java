@@ -23,7 +23,15 @@ public final class NetWorthCounting {
      * on "Is this the same as …?"), or null when it counts.
      */
     public static String notCountedReason(Account a, String homeCurrency) {
-        if (a.isPrivate()) {
+        return notCountedReason(a, homeCurrency, false);
+    }
+
+    /**
+     * The same, for one person's own view (Home's and Reports' Just me) when {@code ownView}: their
+     * private accounts count there, so "private" never applies; the other reasons still do.
+     */
+    public static String notCountedReason(Account a, String homeCurrency, boolean ownView) {
+        if (a.isPrivate() && !ownView) {
             return "private";
         }
         if (!a.currency().equals(homeCurrency)) {
@@ -36,6 +44,12 @@ public final class NetWorthCounting {
     }
 
     public static boolean counted(Account a, String homeCurrency, LocalDate today) {
-        return open(a, today) && notCountedReason(a, homeCurrency) == null;
+        return counted(a, homeCurrency, today, false);
+    }
+
+    /** Counted in the household view, or in one person's own view when {@code ownView}. */
+    public static boolean counted(
+            Account a, String homeCurrency, LocalDate today, boolean ownView) {
+        return open(a, today) && notCountedReason(a, homeCurrency, ownView) == null;
     }
 }

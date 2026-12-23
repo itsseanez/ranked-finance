@@ -57,7 +57,14 @@ function paceLine(
 }
 
 /** The full-width band: where you are on the nine ranks and what the next one asks for. */
-export function RoadToLegend({ view }: { view: RanksView }) {
+export function RoadToLegend({
+  view,
+  household = false,
+}: {
+  view: RanksView;
+  /** Just me on Home: the eyebrow says this is the household's rank. */
+  household?: boolean;
+}) {
   const ladder = view.ladder ?? [];
   const { today, timeZone } = useProjectionClock();
   const currency = view.currency ?? "USD";
@@ -103,7 +110,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
     <section aria-labelledby="road-to-legend" className={`${card} p-6`}>
       <div className="flex items-start justify-between gap-4">
         <p className="text-xs font-semibold tracking-wider text-accent">
-          {text.ranks.eyebrow}
+          {household ? text.ranks.householdEyebrow : text.ranks.eyebrow}
         </p>
         <Link
           to="/ranks"

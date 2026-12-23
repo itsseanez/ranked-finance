@@ -266,6 +266,56 @@ class DemoSeederFullSizeTest {
                         7,
                         200));
 
+        // Home's Just me: the same reads over the accounts the owner owns (private ones included).
+        timings.add(
+                time(
+                        "NetWorthService.summary (just me)",
+                        100,
+                        () -> netWorth.netWorth(household, owner, owner)));
+        timings.add(
+                historyTiming(
+                        owner,
+                        home,
+                        NetWorthRange.THIRTY_DAYS,
+                        today.minusDays(29),
+                        yesterday,
+                        1,
+                        100,
+                        true));
+        timings.add(
+                historyTiming(
+                        owner,
+                        home,
+                        NetWorthRange.ONE_YEAR,
+                        today.minusDays(364),
+                        yesterday,
+                        1,
+                        150,
+                        true));
+        timings.add(
+                historyTiming(
+                        owner,
+                        home,
+                        NetWorthRange.ALL,
+                        LocalDate.of(1900, 1, 1),
+                        yesterday,
+                        7,
+                        200,
+                        true));
+        timings.add(
+                time(
+                        "NetWorthService.sparklines (just me)",
+                        100,
+                        () -> netWorth.sparklines(household, owner, owner),
+                        explain(
+                                constant(NET_WORTH_REPOSITORY, "GROUP_DAYS_OWNED"),
+                                Map.of(
+                                        "householdId", household,
+                                        "ownerId", owner,
+                                        "currency", home,
+                                        "from", today.minusDays(30),
+                                        "to", yesterday))));
+
         var firstPage = transactions.firstPage(household, owner, checking, null);
         YearMonth newest = YearMonth.parse(firstPage.months().getFirst().month());
         YearMonth oldest = YearMonth.parse(firstPage.months().getLast().month());
@@ -843,6 +893,19 @@ class DemoSeederFullSizeTest {
             LocalDate anchor,
             int step,
             long budget) {
+        return historyTiming(owner, home, range, from, anchor, step, budget, false);
+    }
+
+    /** The same, for Home's Just me ({@code justMe}: the owner's own accounts) or the household. */
+    private Timing historyTiming(
+            UUID owner,
+            String home,
+            NetWorthRange range,
+            LocalDate from,
+            LocalDate anchor,
+            int step,
+            long budget,
+            boolean justMe) {
         // Map.of refuses nulls, and HISTORY needs :group (null means every group).
         Map<String, Object> historyParams =
                 new java.util.HashMap<>(
@@ -853,11 +916,17 @@ class DemoSeederFullSizeTest {
                                 "anchor", anchor,
                                 "step", step));
         historyParams.put("group", null);
+        if (justMe) {
+            historyParams.put("ownerId", owner);
+        }
+        UUID household = TestOwner.householdOf(jdbc, owner);
         return time(
-                "history " + range.key(),
+                "history " + range.key() + (justMe ? " (just me)" : ""),
                 budget,
-                () -> netWorth.history(TestOwner.householdOf(jdbc, owner), range),
-                explain(constant(NET_WORTH_REPOSITORY, "HISTORY"), historyParams));
+                () -> netWorth.history(household, justMe ? owner : null, range, null),
+                explain(
+                        constant(NET_WORTH_REPOSITORY, justMe ? "HISTORY_OWNED" : "HISTORY"),
+                        historyParams));
     }
 
     @SafeVarargs

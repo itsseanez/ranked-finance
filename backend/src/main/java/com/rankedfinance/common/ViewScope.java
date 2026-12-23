@@ -1,18 +1,18 @@
-package com.rankedfinance.reports;
+package com.rankedfinance.common;
 
 import com.rankedfinance.errors.ApiException;
 
 /**
- * Whose money a report counts: {@code household} (the default) is the household's shared accounts;
- * {@code me} is the accounts the viewer owns, their private ones included.
+ * Whose money a view counts (Reports and Home): {@code household} (the default) is the household's
+ * shared accounts; {@code me} is the accounts the viewer owns, their private ones included.
  */
-public enum ReportScope {
+public enum ViewScope {
     HOUSEHOLD("household"),
     ME("me");
 
     private final String value;
 
-    ReportScope(String value) {
+    ViewScope(String value) {
         this.value = value;
     }
 
@@ -22,11 +22,11 @@ public enum ReportScope {
     }
 
     /** Blank means household; anything other than the two values is a 400 on {@code scope}. */
-    public static ReportScope parse(String text) {
+    public static ViewScope parse(String text) {
         if (text == null || text.isBlank()) {
             return HOUSEHOLD;
         }
-        for (ReportScope scope : values()) {
+        for (ViewScope scope : values()) {
             if (scope.value.equals(text.strip())) {
                 return scope;
             }

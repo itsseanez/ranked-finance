@@ -12,7 +12,6 @@ import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
 import com.rankedfinance.reports.ReportTransactionsRepository.MerchantOption;
 import com.rankedfinance.user.CurrentUser;
 import com.rankedfinance.user.HouseholdRepository;
-import com.rankedfinance.user.Role;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -91,13 +90,7 @@ public class ReportService {
      * no accounts), is a {@code validation_failed} on {@code scope}.
      */
     public UUID ownerFor(CurrentUser viewer, String scope) {
-        if (ReportScope.parse(scope) == ReportScope.HOUSEHOLD) {
-            return null;
-        }
-        if (viewer.role() == Role.GUEST) {
-            throw ApiException.invalidField("scope", "Guests see the household view only.");
-        }
-        return viewer.id();
+        return viewer.ownerFor(scope);
     }
 
     /**

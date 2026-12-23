@@ -50,7 +50,7 @@ export const text = {
   },
   keepPrivate: {
     label: "Keep this account private",
-    hint: "Only you will see it. It won't count toward the household's net worth, rank, or plan.",
+    hint: "Only you see it. It counts in your Just me view, not toward the household's net worth or rank.",
   },
   manual: {
     label: "Add manually",

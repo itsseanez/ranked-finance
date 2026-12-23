@@ -58,6 +58,14 @@ public class NetWorthService {
         return NetWorthCounting.counted(a, home, today);
     }
 
+    /** The accounts a view lists and counts: all of them (household), or one person's own. */
+    private static List<Account> ownedBy(List<Account> all, UUID ownerId) {
+        if (ownerId == null) {
+            return all;
+        }
+        return all.stream().filter(a -> ownerId.equals(a.ownerUserId())).toList();
+    }
+
     /** Shown in the panel and in /net-worth's groups: open on the day and not hidden. */
     private static boolean listed(Account a, LocalDate today) {
         return open(a, today) && !a.hidden();
@@ -80,7 +88,8 @@ public class NetWorthService {
      * linked loan. A loan that is closed or not counted (an open duplicate question, the other
      * currency) is no longer owed against the home, so equity is the whole value.
      */
-    private static String equity(Account a, Map<UUID, Account> byId, String home, LocalDate today) {
+    private static String equity(
+            Account a, Map<UUID, Account> byId, String home, LocalDate today, boolean ownView) {
         if (a.kind() != AccountKind.PROPERTY || a.linkedLoanId() == null || a.balance() == null) {
             return null;
         }
@@ -88,7 +97,7 @@ public class NetWorthService {
         if (loan == null) {
             return null;
         }
-        if (!counted(loan, home, today) || loan.balance() == null) {
+        if (!NetWorthCounting.counted(loan, home, today, ownView) || loan.balance() == null) {
             return money(a.balance());
         }
         return money(a.balance().subtract(loan.balance()));
@@ -100,10 +109,24 @@ public class NetWorthService {
      * viewer sees, so their own private accounts appear in their panel, not counted ("private").
      */
     public NetWorthResponse netWorth(UUID householdId, UUID viewerId) {
-        return netWorth(householdId, accounts.findAll(householdId, viewerId));
+        return netWorth(householdId, viewerId, null);
     }
 
-    private NetWorthResponse netWorth(UUID householdId, List<Account> all) {
+    /**
+     * The same for a scope: a null {@code ownerId} is the household view above; otherwise Just me,
+     * the accounts that person owns, their private ones counted (other reasons still apply).
+     */
+    public NetWorthResponse netWorth(UUID householdId, UUID viewerId, UUID ownerId) {
+        List<Account> visible = accounts.findAll(householdId, viewerId);
+        return netWorth(householdId, ownedBy(visible, ownerId), visible, ownerId != null);
+    }
+
+    /**
+     * {@code all} are the accounts the view lists and counts; {@code visible} is every account the
+     * viewer sees, for a home's linked loan owned by someone else.
+     */
+    private NetWorthResponse netWorth(
+            UUID householdId, List<Account> all, List<Account> visible, boolean ownView) {
         LocalDate today = today(householdId);
         String home = households.homeCurrency(householdId);
         Map<String, BigDecimal> totals = new LinkedHashMap<>();
@@ -113,14 +136,14 @@ public class NetWorthService {
             listed.put(key, new ArrayList<>());
         }
         Map<UUID, Account> byId = new HashMap<>();
-        all.forEach(a -> byId.put(a.id(), a));
+        visible.forEach(a -> byId.put(a.id(), a));
         for (Account a : all) {
             if (!open(a, today)) {
                 continue;
             }
             String kind = kind(a);
             String group = group(a);
-            boolean counted = counted(a, home, today);
+            boolean counted = NetWorthCounting.counted(a, home, today, ownView);
             if (counted && a.balance() != null) {
                 totals.merge(group, NetWorthMath.signed(kind, a.balance()), BigDecimal::add);
             }
@@ -139,13 +162,13 @@ public class NetWorthService {
                                         UpdateReminders.needsUpdate(a, today),
                                         a.connectionStatus(),
                                         counted,
-                                        NetWorthCounting.notCountedReason(a, home),
-                                        equity(a, byId, home, today)));
+                                        NetWorthCounting.notCountedReason(a, home, ownView),
+                                        equity(a, byId, home, today, ownView)));
             }
         }
         BigDecimal total =
                 totals.values().stream().reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
-        String change = weekChange(householdId, all, home, today);
+        String change = weekChange(householdId, all, home, today, ownView);
         List<NetWorthGroup> groups =
                 GROUP_KEYS.stream()
                         .map(
@@ -164,13 +187,16 @@ public class NetWorthService {
      * adding an account never looks like a gain and a closed one never like a loss. Null when no
      * account is in both.
      */
-    private String weekChange(UUID householdId, List<Account> all, String home, LocalDate today) {
+    private String weekChange(
+            UUID householdId, List<Account> all, String home, LocalDate today, boolean ownView) {
         Map<UUID, BigDecimal> then = repository.balancesOn(householdId, today.minusDays(7));
         BigDecimal change = BigDecimal.ZERO.setScale(2);
         boolean any = false;
         for (Account a : all) {
             BigDecimal before = then.get(a.id());
-            if (before == null || a.balance() == null || !counted(a, home, today)) {
+            if (before == null
+                    || a.balance() == null
+                    || !NetWorthCounting.counted(a, home, today, ownView)) {
                 continue;
             }
             String kind = kind(a);
@@ -189,6 +215,12 @@ public class NetWorthService {
 
     /** Same, for one account group (an AccountGroups key); a null group is everything. */
     public NetWorthHistoryResponse history(UUID householdId, NetWorthRange range, String group) {
+        return history(householdId, null, range, group);
+    }
+
+    /** The same for a scope: a null {@code ownerId} is the household; otherwise Just me. */
+    public NetWorthHistoryResponse history(
+            UUID householdId, UUID ownerId, NetWorthRange range, String group) {
         LocalDate today = today(householdId);
         String home = households.homeCurrency(householdId);
         LocalDate yesterday = today.minusDays(1);
@@ -197,6 +229,7 @@ public class NetWorthService {
         for (NetWorthRepository.Day day :
                 repository.history(
                         householdId,
+                        ownerId,
                         home,
                         from == null ? EARLIEST : from,
                         yesterday,
@@ -204,7 +237,15 @@ public class NetWorthService {
                         group)) {
             points.add(new NetWorthPoint(day.date(), money(day.value()), day.derived()));
         }
-        NetWorthResponse live = netWorth(householdId, accounts.findShared(householdId));
+        NetWorthResponse live;
+        if (ownerId == null) {
+            List<Account> shared = accounts.findShared(householdId);
+            live = netWorth(householdId, shared, shared, false);
+        } else {
+            // The owner sees all their own accounts, so reading as them finds every owned one.
+            List<Account> visible = accounts.findAll(householdId, ownerId);
+            live = netWorth(householdId, ownedBy(visible, ownerId), visible, true);
+        }
         String liveTotal =
                 group == null
                         ? live.total()
@@ -223,10 +264,19 @@ public class NetWorthService {
      * account today.
      */
     public SparklinesResponse sparklines(UUID householdId, UUID viewerId) {
+        return sparklines(householdId, viewerId, null);
+    }
+
+    /**
+     * The same for a scope: a null {@code ownerId} is the household; otherwise Just me, a line per
+     * account that person owns and group lines over them, private ones counted.
+     */
+    public SparklinesResponse sparklines(UUID householdId, UUID viewerId, UUID ownerId) {
         LocalDate today = today(householdId);
         LocalDate from = today.minusDays(SPARKLINE_DAYS);
         String home = households.homeCurrency(householdId);
-        List<Account> all = accounts.findAll(householdId, viewerId);
+        List<Account> all = ownedBy(accounts.findAll(householdId, viewerId), ownerId);
+        boolean ownView = ownerId != null;
 
         Map<UUID, NavigableMap<LocalDate, BigDecimal>> snapshots =
                 repository.accountSnapshots(householdId, viewerId, from, today);
@@ -249,7 +299,7 @@ public class NetWorthService {
         // Today's live sum per group, raw (debts positive), over the accounts that count today.
         Map<String, BigDecimal> live = new LinkedHashMap<>();
         for (Account a : all) {
-            if (counted(a, home, today)) {
+            if (NetWorthCounting.counted(a, home, today, ownView)) {
                 live.merge(
                         group(a),
                         a.balance() == null ? BigDecimal.ZERO.setScale(2) : a.balance(),
@@ -257,7 +307,7 @@ public class NetWorthService {
             }
         }
         Map<String, NavigableMap<LocalDate, BigDecimal>> days =
-                repository.groupDays(householdId, home, from, today.minusDays(1));
+                repository.groupDays(householdId, ownerId, home, from, today.minusDays(1));
         List<SparklinesResponse.GroupSparkline> groups = new ArrayList<>();
         for (String key : GROUP_KEYS) {
             if (!live.containsKey(key)) {
