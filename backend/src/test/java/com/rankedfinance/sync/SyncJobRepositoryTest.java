@@ -3,6 +3,7 @@ package com.rankedfinance.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.user.UserRepository;
@@ -56,6 +57,7 @@ class SyncJobRepositoryTest {
     void setUp() {
         owner = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         connectionId =
                 connections.insert(
                         household, owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});

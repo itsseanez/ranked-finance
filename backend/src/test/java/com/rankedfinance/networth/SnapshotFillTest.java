@@ -3,6 +3,7 @@ package com.rankedfinance.networth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -76,6 +77,7 @@ class SnapshotFillTest {
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
         owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
     }
 
     @AfterEach

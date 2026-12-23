@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import java.util.List;
@@ -57,6 +58,7 @@ class AccountVisibilityTest {
     void createHousehold() {
         admin = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, admin);
+        TestHousehold.enter(household);
         member = TestOwner.addMember(jdbc, household, "member@example.com", "Sam");
         asAdmin = asAdmin(admin, TestOwner.EMAIL);
         asMember = asMember(member, "member@example.com");

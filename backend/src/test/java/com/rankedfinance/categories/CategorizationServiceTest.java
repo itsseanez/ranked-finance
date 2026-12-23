@@ -2,6 +2,7 @@ package com.rankedfinance.categories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -68,6 +69,7 @@ class CategorizationServiceTest {
         starterData.load();
         owner = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         UUID connectionId =
                 connections.insert(
                         TestOwner.householdOf(jdbc, owner),

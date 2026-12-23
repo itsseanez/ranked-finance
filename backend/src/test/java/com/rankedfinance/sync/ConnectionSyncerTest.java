@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.Account;
@@ -137,6 +138,7 @@ class ConnectionSyncerTest {
         owner = TestOwner.create(jdbc);
         users.updateTimeZone(owner, "America/Los_Angeles");
         household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         connection =
                 connections.insert(
                         household,
@@ -852,10 +854,18 @@ class ConnectionSyncerTest {
         fake.batch = FakeDataProvider.emptyBatch("c1");
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<SyncOutcome> first = pool.submit(() -> syncer.sync(household, connection));
+            Future<SyncOutcome> first =
+                    pool.submit(
+                            () ->
+                                    TestHousehold.call(
+                                            household, () -> syncer.sync(household, connection)));
             assertThat(entered.await(10, SECONDS)).isTrue();
 
-            Future<SyncOutcome> second = pool.submit(() -> syncer.sync(household, connection));
+            Future<SyncOutcome> second =
+                    pool.submit(
+                            () ->
+                                    TestHousehold.call(
+                                            household, () -> syncer.sync(household, connection)));
             // The first sync holds the row lock, so the second waits before calling the provider.
             assertThatThrownBy(() -> second.get(500, MILLISECONDS))
                     .isInstanceOf(TimeoutException.class);
@@ -880,7 +890,11 @@ class ConnectionSyncerTest {
         fake.batch = added("c1", tx("t-1", "acc-1", false, null));
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
-            Future<SyncOutcome> sync = pool.submit(() -> syncer.sync(household, connection));
+            Future<SyncOutcome> sync =
+                    pool.submit(
+                            () ->
+                                    TestHousehold.call(
+                                            household, () -> syncer.sync(household, connection)));
             assertThat(entered.await(10, SECONDS)).isTrue();
 
             // A Review write for the same user gets the lock at once (within 200 ms) while the
@@ -933,11 +947,22 @@ class ConnectionSyncerTest {
         fake.batch = added("c2", tx("t-2", "acc-1", false, null));
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<SyncOutcome> sync = pool.submit(() -> syncer.sync(household, connection));
+            Future<SyncOutcome> sync =
+                    pool.submit(
+                            () ->
+                                    TestHousehold.call(
+                                            household, () -> syncer.sync(household, connection)));
             assertThat(entered.await(10, SECONDS)).isTrue();
 
             // The account page's delete takes the same connection lock, so it waits for the sync.
-            Future<?> delete = pool.submit(() -> accountService.delete(household, owner, deleted));
+            Future<?> delete =
+                    pool.submit(
+                            () ->
+                                    TestHousehold.run(
+                                            household,
+                                            () ->
+                                                    accountService.delete(
+                                                            household, owner, deleted)));
             assertThatThrownBy(() -> delete.get(500, MILLISECONDS))
                     .isInstanceOf(TimeoutException.class);
 

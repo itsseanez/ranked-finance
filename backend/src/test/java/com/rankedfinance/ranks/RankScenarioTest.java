@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -105,6 +106,7 @@ class RankScenarioTest {
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
         owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
     }
 
     @AfterEach

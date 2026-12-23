@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -100,6 +101,7 @@ class RankDailyTest {
         TestDatabase.deleteAllRows(jdbc);
         owner = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
     }
 
     @AfterEach

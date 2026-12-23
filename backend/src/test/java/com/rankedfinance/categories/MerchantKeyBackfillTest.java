@@ -2,6 +2,7 @@ package com.rankedfinance.categories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -88,6 +89,7 @@ class MerchantKeyBackfillTest {
     @Test
     void backfillFillsMissingKeys() {
         UUID owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
         UUID account = account(owner);
         UUID missing = row(owner, account, "t-1", "SQ *Blue Bottle #9");
         UUID hasKey = row(owner, account, "t-2", "Philz");

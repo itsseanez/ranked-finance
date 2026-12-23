@@ -28,6 +28,12 @@ import org.springframework.stereotype.Component;
  * the value, with or without a household, so even a connection whose reset failed is overwritten
  * before anyone uses it.
  *
+ * <p>It extends Spring's {@code DelegatingDataSource}, a DataSource that passes every call to the
+ * one it wraps, so only the two {@code getConnection} methods change. The connection it hands out
+ * is a JDK dynamic proxy: an object Java creates at runtime that implements {@code Connection} by
+ * sending every method call to one {@code InvocationHandler} (like a JavaScript {@code Proxy} with
+ * a single trap), here {@link ResetOnClose}.
+ *
  * <p>Flyway is untouched: with {@code spring.flyway.user} set, Boot gives it a separate DataSource
  * as the schema owner, which isn't a bean and isn't wrapped.
  */
@@ -47,7 +53,7 @@ public class HouseholdDataSource extends DelegatingDataSource {
      * DataSource" gets the wrapper.
      */
     @Component
-    static class Installer implements BeanPostProcessor {
+    public static class Installer implements BeanPostProcessor {
 
         @Override
         public Object postProcessAfterInitialization(Object bean, String beanName) {

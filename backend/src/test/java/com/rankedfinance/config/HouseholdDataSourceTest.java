@@ -33,7 +33,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({TestcontainersConfiguration.class, HouseholdDataSource.Installer.class})
+@Import(TestcontainersConfiguration.class)
 class HouseholdDataSourceTest {
 
     @Autowired DataSource appDataSource;
@@ -112,6 +112,41 @@ class HouseholdDataSourceTest {
                                                                             .single();
                                                                 })))
                 .hasMessageContaining("division by zero");
+
+        try (Connection raw = pool.getConnection()) {
+            assertThat(setting(raw)).isNullOrEmpty();
+        }
+    }
+
+    @Test
+    void aNestedHouseholdPutsTheOuterOneBack() {
+        UUID householdB = UUID.randomUUID();
+        JdbcClient jdbc = JdbcClient.create(wrapped);
+
+        HouseholdContext.run(
+                householdA,
+                () -> {
+                    HouseholdContext.run(
+                            householdB,
+                            () -> assertThat(setting(jdbc)).isEqualTo(householdB.toString()));
+                    assertThat(HouseholdContext.current()).contains(householdA);
+                    assertThat(setting(jdbc)).isEqualTo(householdA.toString());
+                });
+        assertThat(HouseholdContext.current()).isEmpty();
+    }
+
+    @Test
+    void closeWithAutocommitOffStillResetsTheSetting() throws SQLException {
+        HouseholdContext.run(
+                householdA,
+                () -> {
+                    try (Connection connection = wrapped.getConnection()) {
+                        connection.setAutoCommit(false);
+                        assertThat(setting(connection)).isEqualTo(householdA.toString());
+                    } catch (SQLException e) {
+                        throw new IllegalStateException(e);
+                    }
+                });
 
         try (Connection raw = pool.getConnection()) {
             assertThat(setting(raw)).isNullOrEmpty();

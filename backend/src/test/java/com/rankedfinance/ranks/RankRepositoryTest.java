@@ -3,6 +3,7 @@ package com.rankedfinance.ranks;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.ranks.RankRepository.Change;
@@ -36,6 +37,7 @@ class RankRepositoryTest {
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
         household = TestOwner.householdOf(jdbc, TestOwner.create(jdbc));
+        TestHousehold.enter(household);
     }
 
     @AfterEach

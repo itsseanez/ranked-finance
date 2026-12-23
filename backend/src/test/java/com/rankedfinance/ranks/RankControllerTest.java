@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -62,6 +63,7 @@ class RankControllerTest {
     @BeforeEach
     void setUp() {
         ownerId = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, ownerId));
     }
 
     /**

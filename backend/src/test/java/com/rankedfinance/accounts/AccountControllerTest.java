@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.sync.ConnectionRepository;
@@ -55,6 +56,7 @@ class AccountControllerTest {
     void createOwner() {
         ownerId = TestOwner.create(jdbcClient);
         household = TestOwner.householdOf(jdbcClient, ownerId);
+        TestHousehold.enter(household);
         jdbcClient
                 .sql("update households set time_zone = 'America/Los_Angeles' where id = :id")
                 .param("id", household)

@@ -2,6 +2,7 @@ package com.rankedfinance.categories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.user.UserRepository;
@@ -33,6 +34,7 @@ class MerchantLogoRepositoryTest {
     void setUp() {
         // The household's id; every logo belongs to a household.
         owner = TestOwner.householdOf(jdbc, TestOwner.create(jdbc));
+        TestHousehold.enter(owner);
     }
 
     private UUID idOf(UUID householdId, String key) {
@@ -74,15 +76,21 @@ class MerchantLogoRepositoryTest {
                 TestOwner.householdOf(
                         jdbc, TestOwner.createPerson(jdbc, "other@example.com", "Other"));
         logos.save(owner, "KROGER", new byte[] {1}, null, T1);
+        UUID ownersLogo = idOf(owner, "KROGER");
 
-        // Another household neither reads this household's image nor counts its tries...
-        assertThat(logos.image(other, idOf(owner, "KROGER"))).isEmpty();
-        assertThat(logos.attempts(other, List.of("KROGER"))).isEmpty();
+        TestHousehold.run(
+                other,
+                () -> {
+                    // Another household neither reads this household's image nor counts its
+                    // tries...
+                    assertThat(logos.image(other, ownersLogo)).isEmpty();
+                    assertThat(logos.attempts(other, List.of("KROGER"))).isEmpty();
 
-        // ...and keeps its own row for the same merchant.
-        logos.save(other, "KROGER", new byte[] {2}, null, T2);
-        assertThat(logos.image(other, idOf(other, "KROGER"))).contains(new byte[] {2});
-        assertThat(logos.image(owner, idOf(owner, "KROGER"))).contains(new byte[] {1});
+                    // ...and keeps its own row for the same merchant.
+                    logos.save(other, "KROGER", new byte[] {2}, null, T2);
+                    assertThat(logos.image(other, idOf(other, "KROGER"))).contains(new byte[] {2});
+                });
+        assertThat(logos.image(owner, ownersLogo)).contains(new byte[] {1});
     }
 
     @Test

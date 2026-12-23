@@ -2,6 +2,7 @@ package com.rankedfinance.reports;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -67,6 +68,7 @@ class ReportTransactionsRepositoryTest {
         starterData.load();
         owner = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         checking = account("Checking", AccountKind.CASH);
         brokerage = account("Brokerage", AccountKind.INVESTMENT);
     }

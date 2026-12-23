@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.errors.ApiException;
@@ -68,6 +69,7 @@ class AssetServiceTest {
     void setUp() {
         ownerId = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, ownerId);
+        TestHousehold.enter(household);
         jdbc.sql("update households set time_zone = 'America/Los_Angeles' where id = :id")
                 .param("id", household)
                 .update();

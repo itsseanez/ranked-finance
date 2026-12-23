@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -43,6 +44,7 @@ class NetWorthControllerTest {
     @BeforeEach
     void setUp() {
         ownerId = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, ownerId));
     }
 
     @AfterEach

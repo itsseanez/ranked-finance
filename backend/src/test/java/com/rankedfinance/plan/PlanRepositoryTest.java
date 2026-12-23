@@ -2,6 +2,7 @@ package com.rankedfinance.plan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -42,6 +43,7 @@ class PlanRepositoryTest {
     void setUp() {
         owner = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         // rank_definitions is loaded at app startup, which a slice test doesn't run.
         for (Rank rank : Rank.values()) {
             jdbc.sql(

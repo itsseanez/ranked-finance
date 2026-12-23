@@ -3,6 +3,7 @@ package com.rankedfinance.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -81,10 +82,16 @@ class PendingCleanupTest {
         owner = TestOwner.create(jdbc);
         users.updateTimeZone(owner, "America/Los_Angeles");
         household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         accountId = linkedAccount(household, owner, "item-1");
     }
 
     private UUID linkedAccount(UUID householdId, UUID person, String item) {
+        return TestHousehold.call(
+                householdId, () -> insertLinkedAccount(householdId, person, item));
+    }
+
+    private UUID insertLinkedAccount(UUID householdId, UUID person, String item) {
         UUID connectionId =
                 connections.insert(
                         householdId, person, "plaid", item, "ins_1", "Bank", new byte[] {1});
@@ -120,22 +127,25 @@ class PendingCleanupTest {
     }
 
     private void add(UUID householdId, UUID account, String id, String date, boolean pending) {
-        transactions.upsert(
+        TestHousehold.run(
                 householdId,
-                account,
-                new ProviderTransaction(
-                        id,
-                        "acc-1",
-                        LocalDate.parse(date),
-                        null,
-                        new BigDecimal("-5.00"),
-                        "USD",
-                        pending,
-                        null,
-                        "Coffee",
-                        "Cafe",
-                        null,
-                        null));
+                () ->
+                        transactions.upsert(
+                                householdId,
+                                account,
+                                new ProviderTransaction(
+                                        id,
+                                        "acc-1",
+                                        LocalDate.parse(date),
+                                        null,
+                                        new BigDecimal("-5.00"),
+                                        "USD",
+                                        pending,
+                                        null,
+                                        "Coffee",
+                                        "Cafe",
+                                        null,
+                                        null)));
     }
 
     private boolean exists(String id) {
@@ -203,7 +213,7 @@ class PendingCleanupTest {
         cleanup.run();
 
         assertThat(exists("la-edge")).isTrue();
-        assertThat(exists("utc-edge")).isFalse();
+        assertThat(TestHousehold.call(othersHousehold, () -> exists("utc-edge"))).isFalse();
         assertThat(events.stream(TransactionsChanged.class))
                 .singleElement()
                 .satisfies(e -> assertThat(e.householdId()).isEqualTo(othersHousehold));

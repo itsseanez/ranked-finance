@@ -3,6 +3,7 @@ package com.rankedfinance.categories;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -68,6 +69,7 @@ class MonthlyTotalsConcurrencyTest {
     void setUp() {
         starterData.load();
         owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
         checking =
                 accounts.insertManual(
                         TestOwner.householdOf(jdbc, owner),

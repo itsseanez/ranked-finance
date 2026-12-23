@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -65,6 +66,7 @@ class HouseholdRankTest {
     void setUp() {
         admin = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, admin);
+        TestHousehold.enter(household);
         member = TestOwner.addMember(jdbc, household, MEMBER_EMAIL, "Member");
     }
 
@@ -210,7 +212,7 @@ class HouseholdRankTest {
         // Another household's money never reaches it.
         cash(admin, Visibility.SHARED, "5000.00", true);
         daily.evaluate(household);
-        daily.evaluate(otherHousehold);
+        TestHousehold.run(otherHousehold, () -> daily.evaluate(otherHousehold));
 
         mvc.perform(get("/api/v1/ranks").with(asAdmin(other, "new@example.com")))
                 .andExpect(status().isOk())
@@ -219,10 +221,15 @@ class HouseholdRankTest {
         mvc.perform(get("/api/v1/plan").with(asAdmin(other, "new@example.com")))
                 .andExpect(status().isOk());
         assertThat(
-                        jdbc.sql("select count(*) from rank_state where household_id = :h")
-                                .param("h", otherHousehold)
-                                .query(Integer.class)
-                                .single())
+                        TestHousehold.call(
+                                otherHousehold,
+                                () ->
+                                        jdbc.sql(
+                                                        "select count(*) from rank_state"
+                                                                + " where household_id = :h")
+                                                .param("h", otherHousehold)
+                                                .query(Integer.class)
+                                                .single()))
                 .isZero();
     }
 

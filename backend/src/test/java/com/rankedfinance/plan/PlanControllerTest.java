@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -55,6 +56,7 @@ class PlanControllerTest {
     void setUp() {
         ownerId = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, ownerId);
+        TestHousehold.enter(household);
     }
 
     @AfterEach

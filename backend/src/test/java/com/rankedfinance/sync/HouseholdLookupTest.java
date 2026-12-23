@@ -2,6 +2,7 @@ package com.rankedfinance.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.common.HouseholdContext;
@@ -49,8 +50,30 @@ class HouseholdLookupTest {
         UUID bob = TestOwner.createPerson(jdbc, "bob@example.com", "Bob");
         a = TestOwner.householdOf(jdbc, ann);
         b = TestOwner.householdOf(jdbc, bob);
-        inA = connections.insert(a, ann, "plaid", "item-a", "ins_1", "Bank", new byte[] {1});
-        inB = connections.insert(b, bob, "plaid", "item-b", "ins_1", "Bank", new byte[] {1});
+        inA =
+                TestHousehold.call(
+                        a,
+                        () ->
+                                connections.insert(
+                                        a,
+                                        ann,
+                                        "plaid",
+                                        "item-a",
+                                        "ins_1",
+                                        "Bank",
+                                        new byte[] {1}));
+        inB =
+                TestHousehold.call(
+                        b,
+                        () ->
+                                connections.insert(
+                                        b,
+                                        bob,
+                                        "plaid",
+                                        "item-b",
+                                        "ins_1",
+                                        "Bank",
+                                        new byte[] {1}));
     }
 
     @Test
@@ -71,8 +94,8 @@ class HouseholdLookupTest {
 
     @Test
     void claimNextSyncJobReturnsTheJobsHousehold() {
-        jobs.enqueue(b, inB, NOW.minusSeconds(60));
-        jobs.enqueue(a, inA, NOW);
+        TestHousehold.run(b, () -> jobs.enqueue(b, inB, NOW.minusSeconds(60)));
+        TestHousehold.run(a, () -> jobs.enqueue(a, inA, NOW));
 
         SyncJob first = jobs.claimNext(NOW).orElseThrow();
         SyncJob second = jobs.claimNext(NOW).orElseThrow();
@@ -82,8 +105,16 @@ class HouseholdLookupTest {
         assertThat(first.connectionId()).isEqualTo(inB);
         assertThat(second.householdId()).isEqualTo(a);
         assertThat(jobs.claimNext(NOW)).isEmpty();
-        assertThat(jdbc.sql("select state from sync_jobs").query(String.class).list())
-                .containsOnly("running");
+        for (UUID household : List.of(a, b)) {
+            TestHousehold.run(
+                    household,
+                    () ->
+                            assertThat(
+                                            jdbc.sql("select state from sync_jobs")
+                                                    .query(String.class)
+                                                    .list())
+                                    .containsExactly("running"));
+        }
     }
 
     @Test

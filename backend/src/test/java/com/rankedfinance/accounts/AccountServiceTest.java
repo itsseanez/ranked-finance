@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.common.HouseholdWriteLock;
@@ -62,6 +63,7 @@ class AccountServiceTest {
     void createOwner() {
         owner = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         jdbc.sql("update households set time_zone = 'America/Los_Angeles' where id = :id")
                 .param("id", household)
                 .update();
@@ -224,20 +226,27 @@ class AccountServiceTest {
             Future<?> mover =
                     pool.submit(
                             () ->
-                                    tx.executeWithoutResult(
-                                            s -> {
-                                                writeLock.lock(household);
-                                                jdbc.sql(
-                                                                "update accounts set connection_id"
-                                                                        + " = :c where id = :id")
-                                                        .param("c", second)
-                                                        .param("id", id)
-                                                        .update();
-                                                held.countDown();
-                                                await(release);
-                                            }));
+                                    TestHousehold.run(
+                                            household,
+                                            () ->
+                                                    tx.executeWithoutResult(
+                                                            s -> {
+                                                                writeLock.lock(household);
+                                                                jdbc.sql(
+                                                                                "update accounts set connection_id"
+                                                                                        + " = :c where id = :id")
+                                                                        .param("c", second)
+                                                                        .param("id", id)
+                                                                        .update();
+                                                                held.countDown();
+                                                                await(release);
+                                                            })));
             assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-            Future<?> deleter = pool.submit(() -> service.delete(household, owner, id));
+            Future<?> deleter =
+                    pool.submit(
+                            () ->
+                                    TestHousehold.run(
+                                            household, () -> service.delete(household, owner, id)));
             awaitAWaitingAdvisoryLock();
             release.countDown();
             mover.get(10, TimeUnit.SECONDS);

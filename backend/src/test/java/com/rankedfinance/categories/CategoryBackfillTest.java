@@ -2,6 +2,7 @@ package com.rankedfinance.categories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -56,6 +57,7 @@ class CategoryBackfillTest {
     void rowsSyncedBeforeCategoriesExistedGetOne() {
         starterData.load();
         UUID owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
         UUID connectionId =
                 connections.insert(
                         TestOwner.householdOf(jdbc, owner),
@@ -145,6 +147,7 @@ class CategoryBackfillTest {
     void backfilledRowsGetTransferSuggestions() {
         starterData.load();
         UUID owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
         UUID connectionId =
                 connections.insert(
                         TestOwner.householdOf(jdbc, owner),

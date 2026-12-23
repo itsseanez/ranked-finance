@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -89,6 +90,7 @@ class JustMeTest {
     void setUp() {
         admin = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, admin);
+        TestHousehold.enter(household);
         member = TestOwner.addMember(jdbc, household, MEMBER_EMAIL, "Member");
         adminChecking = account(admin, "Checking", Visibility.SHARED, "1000.00");
         memberCard = account(member, "Card", Visibility.SHARED, "300.00");

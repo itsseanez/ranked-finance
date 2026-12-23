@@ -9,6 +9,7 @@ import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategorizationService;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.TransferService;
+import com.rankedfinance.common.HouseholdContext;
 import com.rankedfinance.demo.DemoData.Account;
 import com.rankedfinance.demo.DemoData.Transaction;
 import com.rankedfinance.plan.PlanRepository;
@@ -111,7 +112,14 @@ class DemoSeeder implements ApplicationRunner {
         // TransactionTemplate runs the callback in one database transaction: commit on return,
         // roll back if it throws. (Calling an @Transactional method on this would skip Spring's
         // proxy, so the template is used instead.)
-        Counts counts = transaction.execute(status -> write(years));
+        // Row-level security (ADR 0030) admits only the household on the connection, so the
+        // transaction opens inside the owner's household. users has no policy.
+        UUID owner = theOwner();
+        UUID household = users.currentHouseholdId(owner).orElseThrow();
+        Counts counts =
+                HouseholdContext.call(
+                        household,
+                        () -> transaction.execute(status -> write(owner, household, years)));
         long millis = (System.nanoTime() - started) / 1_000_000;
         log.info(
                 "Demo data seeded: {} accounts, {} transactions, {} balance snapshots in {} ms",
@@ -121,15 +129,18 @@ class DemoSeeder implements ApplicationRunner {
                 millis);
     }
 
-    private Counts write(int years) {
+    /** The install's one person, whose household first-run setup created. */
+    private UUID theOwner() {
         List<UUID> owners = users.allIds();
         if (owners.size() != 1) {
             throw new IllegalStateException(
                     "Demo data needs the owner: finish first-run setup, then run --seed-demo.");
         }
-        UUID owner = owners.getFirst();
-        // The owner's household, which first-run setup created (Task 16 seeds per household).
-        UUID household = users.currentHouseholdId(owner).orElseThrow();
+        return owners.getFirst();
+    }
+
+    // The owner's household (Task 16 seeds per household).
+    private Counts write(UUID owner, UUID household, int years) {
         if (!accounts.findAll(household, owner).isEmpty()) {
             throw new IllegalStateException(
                     "Demo data is only written to an install with no accounts; this owner has some.");

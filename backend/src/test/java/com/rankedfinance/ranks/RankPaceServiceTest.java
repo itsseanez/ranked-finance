@@ -7,6 +7,7 @@ import static com.rankedfinance.ranks.RankFactsBuilder.aSilverPerson;
 import static com.rankedfinance.ranks.RankFactsBuilder.anIronPerson;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.accounts.AccountKind;
@@ -68,6 +69,7 @@ class RankPaceServiceTest {
         starterData.load();
         definitions.load();
         owner = TestOwner.create(jdbc);
+        TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
     }
 
     @Test

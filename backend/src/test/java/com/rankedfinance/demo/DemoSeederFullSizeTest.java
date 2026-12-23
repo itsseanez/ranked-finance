@@ -1,6 +1,7 @@
 package com.rankedfinance.demo;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.categories.AccountTransactionsProbe;
@@ -155,6 +156,7 @@ class DemoSeederFullSizeTest {
     void tenYearsSeedsInUnderTwoMinutesAndQueriesStayFast() {
         UUID owner = TestOwner.create(jdbc);
         UUID household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
 
         long started = System.nanoTime();
         seeder.seed(DemoSeeder.YEARS);

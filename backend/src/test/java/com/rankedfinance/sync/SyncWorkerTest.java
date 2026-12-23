@@ -3,6 +3,7 @@ package com.rankedfinance.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import java.time.Clock;
@@ -64,6 +65,7 @@ class SyncWorkerTest {
         fake.reset();
         owner = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         connection =
                 connections.insert(
                         household, owner, "plaid", "item-1", "ins_1", "Bank", cipher.encrypt("s"));
@@ -248,14 +250,17 @@ class SyncWorkerTest {
         UUID bob = TestOwner.createPerson(jdbc, "bob@example.com", "Bob");
         UUID bobsHousehold = TestOwner.householdOf(jdbc, bob);
         UUID bobsConnection =
-                connections.insert(
+                TestHousehold.call(
                         bobsHousehold,
-                        bob,
-                        "plaid",
-                        "item-b",
-                        "ins_1",
-                        "Bank",
-                        cipher.encrypt("b"));
+                        () ->
+                                connections.insert(
+                                        bobsHousehold,
+                                        bob,
+                                        "plaid",
+                                        "item-b",
+                                        "ins_1",
+                                        "Bank",
+                                        cipher.encrypt("b")));
         // Bob now works in the owner's household too; his bank still belongs to his own.
         new com.rankedfinance.user.MembershipRepository(jdbc)
                 .add(ownersHousehold, bob, com.rankedfinance.user.Role.MEMBER);
@@ -270,15 +275,19 @@ class SyncWorkerTest {
                                 "USD",
                                 "10.00"));
         jobs.enqueue(household, connection, NOW);
-        jobs.enqueue(bobsHousehold, bobsConnection, NOW.minusSeconds(1));
+        TestHousehold.run(
+                bobsHousehold,
+                () -> jobs.enqueue(bobsHousehold, bobsConnection, NOW.minusSeconds(1)));
 
         worker.drain();
 
         assertThat(jobRows()).isEmpty();
+        assertThat(TestHousehold.call(bobsHousehold, this::jobRows)).isEmpty();
         assertThat(fake.householdsSeen)
                 .containsExactly(bobsHousehold.toString(), ownersHousehold.toString());
         assertThat(householdOfAccountOn(connection)).isEqualTo(ownersHousehold);
-        assertThat(householdOfAccountOn(bobsConnection)).isEqualTo(bobsHousehold);
+        assertThat(TestHousehold.call(bobsHousehold, () -> householdOfAccountOn(bobsConnection)))
+                .isEqualTo(bobsHousehold);
     }
 
     private UUID householdOfAccountOn(UUID connectionId) {
@@ -293,28 +302,34 @@ class SyncWorkerTest {
         UUID bob = TestOwner.createPerson(jdbc, "bob@example.com", "Bob");
         UUID bobsHousehold = TestOwner.householdOf(jdbc, bob);
         UUID bobsConnection =
-                connections.insert(
+                TestHousehold.call(
                         bobsHousehold,
-                        bob,
-                        "plaid",
-                        "item-b",
-                        "ins_1",
-                        "Bank",
-                        cipher.encrypt("b"));
+                        () ->
+                                connections.insert(
+                                        bobsHousehold,
+                                        bob,
+                                        "plaid",
+                                        "item-b",
+                                        "ins_1",
+                                        "Bank",
+                                        cipher.encrypt("b")));
         jobs.enqueue(household, connection, NOW);
         jdbc.sql("update sync_jobs set state = 'running'").update();
 
         worker.onStartup();
 
-        assertThat(
-                        jdbc.sql(
-                                        """
-                                        select household_id || ' ' || connection_id
-                                        from sync_jobs where state = 'queued'
-                                        """)
-                                .query(String.class)
-                                .list())
-                .containsExactlyInAnyOrder(
-                        household + " " + connection, bobsHousehold + " " + bobsConnection);
+        assertThat(queuedJobs()).containsExactly(household + " " + connection);
+        assertThat(TestHousehold.call(bobsHousehold, this::queuedJobs))
+                .containsExactly(bobsHousehold + " " + bobsConnection);
+    }
+
+    private List<String> queuedJobs() {
+        return jdbc.sql(
+                        """
+                        select household_id || ' ' || connection_id
+                        from sync_jobs where state = 'queued'
+                        """)
+                .query(String.class)
+                .list();
     }
 }

@@ -2,6 +2,7 @@ package com.rankedfinance.categories;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.user.UserRepository;
@@ -41,6 +42,7 @@ class CategoryRuleRepositoryTest {
         starterData.load();
         owner = TestOwner.create(jdbc);
         household = TestOwner.householdOf(jdbc, owner);
+        TestHousehold.enter(household);
         groceries = categories.findByKey("food.groceries").orElseThrow().id();
         restaurants = categories.findByKey("food.restaurants").orElseThrow().id();
     }
@@ -68,12 +70,12 @@ class CategoryRuleRepositoryTest {
                 .add(second, owner, com.rankedfinance.user.Role.ADMIN);
 
         rules.saveUserRule(household, "BLUE BOTTLE", groceries);
-        rules.saveUserRule(second, "BLUE BOTTLE", restaurants);
+        TestHousehold.run(second, () -> rules.saveUserRule(second, "BLUE BOTTLE", restaurants));
 
         assertThat(rules.householdRules(household))
                 .singleElement()
                 .satisfies(r -> assertThat(r.categoryId()).isEqualTo(groceries));
-        assertThat(rules.householdRules(second))
+        assertThat(TestHousehold.call(second, () -> rules.householdRules(second)))
                 .singleElement()
                 .satisfies(r -> assertThat(r.categoryId()).isEqualTo(restaurants));
     }
@@ -110,7 +112,7 @@ class CategoryRuleRepositoryTest {
         assertThat(rules.householdRules(household))
                 .extracting(CategoryRule::pattern)
                 .containsExactly("SHELL");
-        assertThat(rules.householdRules(other)).isEmpty();
+        assertThat(TestHousehold.call(other, () -> rules.householdRules(other))).isEmpty();
         assertThat(rules.starterRules()).isNotEmpty().allMatch(r -> r.householdIdOrNull() == null);
     }
 }
