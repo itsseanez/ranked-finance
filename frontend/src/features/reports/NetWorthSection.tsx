@@ -23,6 +23,7 @@ import {
   tooltipStyle,
 } from "@/features/reports/chart-style";
 import { DataTable } from "@/features/reports/DataTable";
+import { printRows } from "@/features/reports/print-rows";
 import { SectionCard } from "@/features/reports/SectionCard";
 import type { SectionProps } from "@/features/reports/drill";
 import type { SectionView } from "@/features/reports/SectionCard";
@@ -223,7 +224,7 @@ export function NetWorthSection({ report, params, frame }: SectionProps) {
       </div>
     );
 
-  const tableContent = (
+  const tableOf = (rows: typeof points) => (
     <DataTable
       caption={text.netWorth.title}
       head={[
@@ -234,7 +235,7 @@ export function NetWorthSection({ report, params, frame }: SectionProps) {
         })),
         { value: text.netWorth.total, numeric: true },
       ]}
-      rows={points.map((p) => [
+      rows={rows.map((p) => [
         { value: p.date ? formatDate(p.date) : "" },
         ...present.map((g) => ({
           value: money(p.byGroup?.[g]),
@@ -244,6 +245,7 @@ export function NetWorthSection({ report, params, frame }: SectionProps) {
       ])}
     />
   );
+  const tableContent = tableOf(points);
 
   const views: SectionView[] = [
     { value: "chart", label: text.section.chart, content: chartContent(false) },
@@ -262,6 +264,7 @@ export function NetWorthSection({ report, params, frame }: SectionProps) {
       {...frame}
       note={hasFilters(params) ? text.page.netWorthIgnoresFilters : undefined}
       views={views}
+      printTable={points.length > 0 ? tableOf(printRows(points)) : undefined}
     />
   );
 }

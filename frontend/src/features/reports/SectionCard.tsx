@@ -33,6 +33,7 @@ export function SectionCard({
   note,
   dragHandle,
   menu,
+  printTable: printOverride,
 }: {
   title: string;
   chart?: ReactNode;
@@ -45,6 +46,8 @@ export function SectionCard({
   note?: ReactNode;
   dragHandle?: ReactNode;
   menu?: ReactNode;
+  /** A shorter table for paper, printed in place of the Table view (Net worth: not one row a day). */
+  printTable?: ReactNode;
 }) {
   const headingId = useId();
   const options = views ?? [
@@ -55,11 +58,14 @@ export function SectionCard({
   const view = controlled ?? local;
   const setView = onViewChange ?? setLocal;
   const shown = options.find((o) => o.value === view) ?? options[0];
-  // Print follows each chart with its table, whichever view is on screen.
+  // Print follows each chart with its table, whichever view is on screen; a section's own print
+  // table replaces the Table view on paper.
   const printTable =
-    shown.value === "table"
+    printOverride ??
+    (shown.value === "table"
       ? null
-      : options.find((o) => o.value === "table")?.content;
+      : options.find((o) => o.value === "table")?.content);
+  const hideOnPrint = printOverride != null && shown.value === "table";
   const [params] = useReportParams();
   return (
     <section
@@ -95,7 +101,9 @@ export function SectionCard({
           {menu}
         </div>
       </div>
-      <div className="min-w-0">{shown.content}</div>
+      <div className={`min-w-0 ${hideOnPrint ? "print:hidden" : ""}`}>
+        {shown.content}
+      </div>
       {printTable && (
         <div data-print-table className="hidden min-w-0 print:block">
           {printTable}

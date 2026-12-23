@@ -86,7 +86,9 @@ describe("NetWorthSection groups", () => {
     renderSection();
     await userEvent.click(screen.getByRole("radio", { name: "Table" }));
 
-    const table = screen.getByRole("table");
+    // The first table is the one on screen; the second is the shorter one printed in its place
+    // (hidden on screen by CSS, which jsdom doesn't apply).
+    const table = screen.getAllByRole("table")[0];
     const head = within(table)
       .getAllByRole("columnheader")
       .map((h) => h.textContent);
