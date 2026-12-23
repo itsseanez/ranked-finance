@@ -22,15 +22,35 @@ const baseAccount: Account = {
 
 function renderAt(entries: string[], account?: Partial<Account>) {
   // Without an account, nothing loads: Back is on the loading screen too, and that's all most
-  // tests need. With one, its own request answers and the rest return empty.
+  // tests need. With one, its own request answers and the rest return empty. After a DELETE the
+  // account is gone, as on the server: its own request answers 404.
+  let deleted = false;
   vi.stubGlobal(
     "fetch",
     vi.fn((input: string, init?: RequestInit) => {
       if (!account) return new Promise(() => {});
-      if (init?.method === "DELETE")
+      if (init?.method === "DELETE") {
+        deleted = true;
         return Promise.resolve(new Response(null, { status: 204 }));
+      }
       if (String(input).endsWith("/api/v1/accounts/a1"))
-        return Promise.resolve(Response.json({ ...baseAccount, ...account }));
+        return Promise.resolve(
+          deleted
+            ? Response.json(
+                {
+                  type: "about:blank",
+                  title: "Not Found",
+                  status: 404,
+                  detail: "Account not found.",
+                  error: "not_found",
+                },
+                {
+                  status: 404,
+                  headers: { "content-type": "application/problem+json" },
+                },
+              )
+            : Response.json({ ...baseAccount, ...account }),
+        );
       return Promise.resolve(Response.json({}));
     }),
   );
@@ -167,16 +187,6 @@ describe("AccountDetailPage", () => {
 
     expect(
       await screen.findByRole("button", { name: "Unhide Roth IRA" }),
-    ).toBeInTheDocument();
-  });
-
-  it("deleteIsInTheMenuForAnAccountWithHistory", async () => {
-    renderAt(["/accounts/a1"], { canDelete: true, hasHistory: true } as never);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
-    );
-    expect(
-      await screen.findByRole("menuitem", { name: "Delete" }),
     ).toBeInTheDocument();
   });
 

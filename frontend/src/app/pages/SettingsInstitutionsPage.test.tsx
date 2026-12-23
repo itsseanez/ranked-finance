@@ -107,9 +107,7 @@ describe("SettingsInstitutionsPage", () => {
     renderAt("/settings/institutions");
 
     expect(await screen.findByText("Ally")).toBeInTheDocument();
-    expect(
-      await screen.findByText(/No accounts in your home currency yet/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/^No accounts$/)).toBeInTheDocument();
   });
 
   it("cardsStillRenderWhenTheAccountsFail", async () => {
@@ -128,7 +126,7 @@ describe("SettingsInstitutionsPage", () => {
       within(section).getAllByText(/Couldn't load the accounts/i).length,
     ).toBeGreaterThan(0);
     expect(
-      within(section).queryByText(/No accounts in your home currency yet/i),
+      within(section).queryByText(/^No accounts$/),
     ).not.toBeInTheDocument();
   });
 

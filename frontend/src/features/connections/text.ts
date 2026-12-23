@@ -20,7 +20,8 @@ export const text = {
     add: "Add",
     disconnect: "Disconnect",
     menu: (name: string) => `More actions for ${name}`,
-    noAccounts: "No accounts in your home currency yet",
+    /** No open accounts: all deleted or closed, or only other-currency ones (the review says why). */
+    noAccounts: "No accounts",
   },
   disconnect: {
     title: (name: string) => `Disconnect ${name}?`,

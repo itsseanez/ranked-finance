@@ -8,7 +8,7 @@ import { messageFor } from "@/lib/errors";
 
 /**
  * Confirms deleting an account for good. The button stays off until the account's name is typed
- * exactly (case matters, surrounding spaces don't).
+ * exactly (case matters, surrounding spaces and how an accent is encoded don't).
  */
 export function DeleteAccountDialog({
   account,
@@ -22,23 +22,24 @@ export function DeleteAccountDialog({
 }) {
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const remove = useDeleteAccount();
+  const remove = useDeleteAccount({
+    onDeleted: () => {
+      onClose();
+      onDeleted?.();
+    },
+  });
   const warningId = useId();
   const name = account.name ?? "";
   const linked = account.source === "provider";
-  const matches = name.trim() !== "" && typed.trim() === name.trim();
+  // NFC folds "E" plus a combining accent into "É", so a name stored either way matches what's typed.
+  const wanted = name.trim().normalize("NFC");
+  const matches = wanted !== "" && typed.trim().normalize("NFC") === wanted;
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!account.id || !matches) return;
     setError(null);
-    remove.mutate(account.id, {
-      onSuccess: () => {
-        onClose();
-        onDeleted?.();
-      },
-      onError: (e) => setError(messageFor(e)),
-    });
+    remove.mutate(account.id, { onError: (e) => setError(messageFor(e)) });
   };
 
   return (

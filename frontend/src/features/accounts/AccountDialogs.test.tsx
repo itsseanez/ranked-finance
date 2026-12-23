@@ -135,6 +135,18 @@ describe("deleteAccountConfirm", () => {
     expect(confirm()).toBeEnabled();
   });
 
+  it("aDecomposedNameMatchesTheComposedTyping", async () => {
+    // "E" plus a combining acute accent, as some systems store it; the keyboard types "É".
+    renderWith((onClose) => (
+      <DeleteAccountDialog
+        account={{ ...account, name: "E\u0301pargne" }}
+        onClose={onClose}
+      />
+    ));
+    await userEvent.type(screen.getByLabelText(/Type/), "\u00C9pargne");
+    expect(confirm()).toBeEnabled();
+  });
+
   it("showsThePermanentCopyAndNoLinkedWarningForHandEntered", () => {
     renderWith((onClose) => (
       <DeleteAccountDialog
