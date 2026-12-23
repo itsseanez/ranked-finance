@@ -1,19 +1,63 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Account } from "@/features/accounts/api";
 import { AccountDetailPage } from "@/features/accounts/AccountDetailPage";
 
-function renderAt(entries: string[]) {
-  // The account never loads: Back is on the loading screen too, and that's all these tests need.
+const baseAccount: Account = {
+  id: "a1",
+  source: "manual",
+  name: "Roth IRA",
+  kind: "retirement",
+  currency: "USD",
+  balance: "8950.00",
+  balanceAsOf: "2026-11-28",
+  updateReminder: "monthly",
+  hidden: false,
+  needsUpdate: false,
+  canDelete: true,
+};
+
+function renderAt(entries: string[], account?: Partial<Account>) {
+  // Without an account, nothing loads: Back is on the loading screen too, and that's all most
+  // tests need. With one, its own request answers and the rest return empty. After a DELETE the
+  // account is gone, as on the server: its own request answers 404.
+  let deleted = false;
   vi.stubGlobal(
     "fetch",
-    vi.fn(() => new Promise(() => {})),
+    vi.fn((input: string, init?: RequestInit) => {
+      if (!account) return new Promise(() => {});
+      if (init?.method === "DELETE") {
+        deleted = true;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (String(input).endsWith("/api/v1/accounts/a1"))
+        return Promise.resolve(
+          deleted
+            ? Response.json(
+                {
+                  type: "about:blank",
+                  title: "Not Found",
+                  status: 404,
+                  detail: "Account not found.",
+                  error: "not_found",
+                },
+                {
+                  status: 404,
+                  headers: { "content-type": "application/problem+json" },
+                },
+              )
+            : Response.json({ ...baseAccount, ...account }),
+        );
+      return Promise.resolve(Response.json({}));
+    }),
   );
   const router = createMemoryRouter(
     [
       { path: "/", element: <p>Home page</p> },
+      { path: "/settings/accounts", element: <p>Settings accounts</p> },
       { path: "/ranks", element: <p>Ranks page</p> },
       { path: "/accounts/:id", element: <AccountDetailPage /> },
     ],
@@ -46,5 +90,143 @@ describe("AccountDetailPage", () => {
     await userEvent.click(screen.getByRole("link", { name: "Back" }));
 
     expect(await screen.findByText("Home page")).toBeInTheDocument();
+  });
+
+  it("detailHasTheAccountMenu", async () => {
+    renderAt(["/accounts/a1"], {});
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+
+    expect(
+      await screen.findByRole("menuitem", { name: "Rename" }),
+    ).toBeInTheDocument();
+  });
+
+  it("manualAccountShowsTheBalanceField", async () => {
+    renderAt(["/accounts/a1"], {});
+
+    expect(await screen.findByLabelText(/Balance today/)).toBeInTheDocument();
+  });
+
+  it("duplicateQuestionIsOnDetail", async () => {
+    renderAt(["/accounts/a1"], {
+      source: "provider",
+      possibleDuplicate: { id: "m1", name: "Old Roth" },
+    });
+
+    expect(
+      await screen.findByText("Is this the same as Old Roth?"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Yes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No" })).toBeInTheDocument();
+  });
+
+  it("duplicateNoteHasNoLinkAndTheAnswerIsOnThePage", async () => {
+    renderAt(["/accounts/a1"], {
+      source: "provider",
+      inNetWorth: false,
+      notCountedReason: "duplicate",
+      possibleDuplicate: { id: "m1", name: "Old Roth" },
+    });
+
+    const note = await screen.findByText(/Not in net worth until you answer/);
+    expect(note).toHaveTextContent("Answer the question above.");
+    expect(within(note).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Yes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No" })).toBeInTheDocument();
+  });
+
+  it("noAccountSettingsLink", async () => {
+    renderAt(["/accounts/a1"], {});
+    await screen.findByRole("button", { name: "More actions for Roth IRA" });
+
+    expect(
+      screen
+        .queryAllByRole("link")
+        .filter((l) =>
+          l.getAttribute("href")?.startsWith("/accounts?account="),
+        ),
+    ).toHaveLength(0);
+  });
+
+  it("deletingFromDetailLandsOnSettingsAccounts", async () => {
+    document.cookie = "XSRF-TOKEN=test-token";
+    renderAt(["/accounts/a1"], {});
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Delete" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(/Type/), "Roth IRA");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Delete permanently" }),
+    );
+
+    expect(await screen.findByText("Settings accounts")).toBeInTheDocument();
+  });
+
+  it("closedAccountOffersReopenInTheMenu", async () => {
+    renderAt(["/accounts/a1"], { closedOn: "2026-10-01" });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+
+    expect(
+      await screen.findByRole("menuitem", { name: "Reopen" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hiddenAccountOffersShow", async () => {
+    renderAt(["/accounts/a1"], { hidden: true });
+
+    expect(
+      await screen.findByRole("button", { name: "Unhide Roth IRA" }),
+    ).toBeInTheDocument();
+  });
+
+  it("deleteIsInTheMenuForALinkedAccount", async () => {
+    renderAt(["/accounts/a1"], {
+      source: "provider",
+      institutionName: "Chase",
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Delete" }),
+    ).toBeInTheDocument();
+  });
+
+  it("deleteIsInTheMenuEvenWhenCanDeleteIsFalse", async () => {
+    renderAt(["/accounts/a1"], { canDelete: false });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Delete" }),
+    ).toBeInTheDocument();
+  });
+
+  it("linkedAccountWarnsItWontComeBack", async () => {
+    renderAt(["/accounts/a1"], {
+      source: "provider",
+      institutionName: "Chase",
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Roth IRA" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Delete" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(/It won't come back when Chase syncs\./),
+    ).toBeInTheDocument();
   });
 });

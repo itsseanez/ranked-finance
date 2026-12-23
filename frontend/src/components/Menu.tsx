@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide-react";
+import { Check, Ellipsis } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -12,6 +12,13 @@ export type MenuItem<K extends string> = {
   id: K;
   label: string;
   danger?: boolean;
+  /** Shown but not selectable (for example Move up on the first item). */
+  disabled?: boolean;
+  /**
+   * For a pick-one item (which saved report is open): true shows a check. Set it, true or false, on
+   * every item of the group; the item is then a menuitemradio, so the check is also read out.
+   */
+  checked?: boolean;
 };
 
 type MenuProps<K extends string> = {
@@ -39,12 +46,14 @@ export function Menu<K extends string>({
   buttonClassName = iconButton,
 }: MenuProps<K>) {
   const menuId = useId();
+  const hasChecks = items.some((item) => item.checked !== undefined);
   const [open, setOpen] = useState(false);
   const [initialFocus, setInitialFocus] = useState<"first" | "last">("first");
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const menuItems = () => [
-    ...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
+    ...(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ??
+      []),
   ];
 
   useEffect(() => {
@@ -137,16 +146,26 @@ export function Menu<K extends string>({
             <button
               key={item.id}
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+              aria-checked={item.checked}
               tabIndex={-1}
+              // aria-disabled, not disabled, so arrow keys still land on it and it can be read out.
+              aria-disabled={item.disabled || undefined}
               onClick={() => {
+                if (item.disabled) return;
                 close();
                 onSelect(item.id);
               }}
               className={`block w-full px-4 py-2.5 text-left text-[15px] whitespace-nowrap hover:bg-ink/5 focus:bg-accent-tint focus:outline-2 focus:-outline-offset-2 focus:outline-accent ${
                 item.danger ? "text-debt" : ""
-              }`}
+              } ${item.disabled ? "text-ink/40" : ""}`}
             >
+              {hasChecks && (
+                <Check
+                  aria-hidden
+                  className={`mr-2 inline size-4 align-[-3px] ${item.checked ? "" : "invisible"}`}
+                />
+              )}
               {item.label}
             </button>
           ))}

@@ -1,0 +1,363 @@
+import { useCallback, useEffect, useState } from "react";
+import { PageSubtitle } from "@/components/PageSubtitle";
+import { PageTitle } from "@/components/PageTitle";
+import { textLink } from "@/components/styles";
+import { CashFlowSection } from "@/features/reports/CashFlowSection";
+import { DrillDown } from "@/features/reports/DrillDown";
+import { HiddenSections } from "@/features/reports/HiddenSections";
+import { FilterBar } from "@/features/reports/FilterBar";
+import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection";
+import { NetWorthSection } from "@/features/reports/NetWorthSection";
+import { PeriodPicker } from "@/features/reports/PeriodPicker";
+import { RankLine } from "@/features/reports/RankLine";
+import { SavedReportsHeader } from "@/features/reports/SavedReportsHeader";
+import {
+  filtersOf,
+  fromSetup as savedStateOf,
+  paramsOf,
+  type ReportState,
+} from "@/features/reports/saved";
+import { SortableSections } from "@/features/reports/SortableSections";
+import { SpendingSection } from "@/features/reports/SpendingSection";
+import {
+  useAccountOptions,
+  useReport,
+  type SavedDetail,
+} from "@/features/reports/api";
+import type { Drill } from "@/features/reports/drill";
+import {
+  CURRENT_MONTH,
+  describePeriod,
+  resolveLegacy,
+  type Period,
+  type ShownPeriod,
+} from "@/features/reports/period";
+import {
+  move,
+  setHidden,
+  setView,
+  type SectionKey,
+  type SectionState,
+} from "@/features/reports/layout";
+import { text } from "@/features/reports/text";
+import { useLayoutSections } from "@/features/reports/useLayoutSections";
+import { useOpenReport } from "@/features/reports/useOpenReport";
+import {
+  hasSpendingView,
+  parseSpendingView,
+  useReportId,
+  useReportParams,
+  useSpendingView,
+  type ReportParams,
+} from "@/features/reports/url-state";
+import { useSearchParams } from "react-router";
+import { useCategories } from "@/lib/categories";
+import { fieldErrors, messageFor } from "@/lib/errors";
+import { formatDate } from "@/lib/money";
+
+export function ReportsPage() {
+  const [params, setParams] = useReportParams();
+  const report = useReport(params);
+  const [reportId, showReport] = useReportId();
+  // With a saved report open, its sections are the page's and your layout is left alone.
+  const layout = useLayoutSections(reportId === null);
+  const opened = useOpenReport(reportId);
+  const reportOpen = reportId !== null && !opened.detail.isError;
+  const { sections, setSections } = reportOpen ? opened : layout;
+  const isPending = layout.isPending || (reportOpen && opened.detail.isPending);
+  const { saveFailed, retry } = layout;
+  const [search] = useSearchParams();
+  const [, setUrlSpendingView] = useSpendingView();
+  const [drill, setDrill] = useState<Drill | null>(null);
+  const categories = useCategories();
+  const data = report.data;
+  const errors = fieldErrors(report.error);
+  const { range: rangeError, ...otherErrors } = errors;
+  const otherMessages = Object.values(otherErrors);
+
+  // An old link's preset (last month, last 12 months) depends on today, which only the server
+  // knows: once its report arrives, the URL switches to the period the server resolved.
+  const { period } = params;
+  const legacyRange = period.kind === "legacy" ? period.range : null;
+  const resolvedRange = data?.range;
+  const resolvedFrom = data?.from;
+  const resolvedTo = data?.to;
+  useEffect(() => {
+    if (!legacyRange || resolvedRange !== legacyRange) return;
+    if (!resolvedFrom || !resolvedTo) return;
+    setParams({
+      ...params,
+      period: resolveLegacy(
+        { kind: "legacy", range: legacyRange },
+        resolvedFrom,
+        resolvedTo,
+      ),
+    });
+  }, [legacyRange, resolvedRange, resolvedFrom, resolvedTo, params, setParams]);
+  const shownPeriod: ShownPeriod =
+    period.kind === "legacy" ? CURRENT_MONTH : period;
+
+  // Stable, so the picker's effect (a period after today → the current month) runs only on change.
+  const setPeriod = useCallback(
+    (next: Period) => setParams({ ...params, period: next }),
+    [params, setParams],
+  );
+
+  const names = new Map<string, string>();
+  for (const g of categories.data ?? []) {
+    if (g.key) names.set(g.key, g.name ?? g.key);
+    for (const c of g.categories ?? [])
+      if (c.key) names.set(c.key, c.name ?? c.key);
+  }
+  const nameOf = (key: string | undefined) =>
+    key ? (text.flowNames[key] ?? names.get(key) ?? key) : "";
+
+  // Merchants picked from a search keep their names after the search changes (chips and print).
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const merchantNames = {
+    ...Object.fromEntries(
+      (data?.spending?.topMerchants ?? []).map((m) => [
+        m.merchantKey ?? "",
+        m.merchant ?? "",
+      ]),
+    ),
+    ...picked,
+  };
+  const accounts = useAccountOptions();
+  const accountNames = new Map(
+    (accounts.data ?? []).map((a) => [a.id ?? "", a.name ?? ""]),
+  );
+
+  const sectionProps = data && {
+    report: data,
+    params,
+    nameOf,
+    onDrill: setDrill,
+  };
+
+  const titles: Record<SectionKey, string> = {
+    cash_flow: text.cashFlow.title,
+    spending: text.spending.title,
+    income_spending: text.incomeSpending.title,
+    net_worth: text.netWorth.title,
+  };
+  const titleOf = (key: SectionKey) => titles[key];
+  const shown = sections.filter((s) => !s.hidden);
+  const hiddenKeys = sections.filter((s) => s.hidden).map((s) => s.key);
+  const components = {
+    cash_flow: CashFlowSection,
+    spending: SpendingSection,
+    income_spending: IncomeSpendingSection,
+    net_worth: NetWorthSection,
+  };
+  // A valid Spending view in the URL (a bookmark, or what was last picked) beats the layout's.
+  const viewOf = (key: SectionKey, view: string) =>
+    key === "spending" && hasSpendingView(search)
+      ? parseSpendingView(search)
+      : view;
+  const asSpendingView = (view: string) =>
+    parseSpendingView(new URLSearchParams({ spendingView: view }));
+  // What the page shows now, for "Unsaved changes" and for saving: the Spending view on screen.
+  const current: ReportState = {
+    period,
+    filters: filtersOf(params),
+    sections: sections.map((s) => ({ ...s, view: viewOf(s.key, s.view) })),
+  };
+  const spendingViewOf = (list: SectionState[]) =>
+    asSpendingView(list.find((s) => s.key === "spending")?.view ?? "");
+  const openReport = (saved: SavedDetail | null) => {
+    opened.reset();
+    if (!saved?.id)
+      // Your layout supplies the Spending view, so the URL leaves it out.
+      return showReport(
+        null,
+        {
+          period: CURRENT_MONTH,
+          accountIds: [],
+          categoryKeys: [],
+          merchantKeys: [],
+        },
+        "bars",
+      );
+    const state = savedStateOf(saved.setup);
+    showReport(saved.id, paramsOf(state), spendingViewOf(state.sections));
+  };
+  const openName =
+    reportOpen && opened.detail.data?.id === reportId
+      ? opened.detail.data.name
+      : undefined;
+
+  const changeView = (key: SectionKey, view: string) => {
+    setSections((now) => setView(now, key, view));
+    if (key === "spending") setUrlSpendingView(asSpendingView(view));
+  };
+
+  return (
+    <div className="flex flex-col gap-6 print:gap-4">
+      <div data-testid="print-title" className="hidden print:block">
+        <h1 className="text-xl font-semibold">
+          {openName ? text.print.titleWith(openName) : text.print.title}
+        </h1>
+        <p className="text-[15px]">
+          {describePeriod(shownPeriod, data?.today)}
+        </p>
+        <p className="text-sm">
+          {filterWords(params, {
+            accounts: (id) => accountNames.get(id) || id,
+            categories: (key) => names.get(key) ?? key,
+            merchants: (key) => merchantNames[key] ?? key,
+          })}
+        </p>
+      </div>
+
+      <SavedReportsHeader
+        title={
+          <>
+            <PageTitle>{text.page.title}</PageTitle>
+            {data?.from && data.to && (
+              <PageSubtitle>
+                {text.page.covers(formatDate(data.from), formatDate(data.to))}
+              </PageSubtitle>
+            )}
+          </>
+        }
+        openId={reportOpen ? reportId : null}
+        detail={opened.detail.data}
+        current={current}
+        today={data?.today}
+        onOpen={openReport}
+        onSaved={openReport}
+      />
+
+      {reportId !== null && opened.detail.isError && (
+        <p role="alert" className="text-sm text-warn print:hidden">
+          {text.saved.loadFailed} {messageFor(opened.detail.error)}
+        </p>
+      )}
+
+      {/* The period sets what every section shows, so it comes first, right under the title. */}
+      <div className="print:hidden">
+        <PeriodPicker
+          period={shownPeriod}
+          from={data?.from}
+          to={data?.to}
+          today={data?.today}
+          error={rangeError}
+          onChange={setPeriod}
+        />
+      </div>
+
+      {data?.rank && <RankLine line={data.rank} />}
+
+      <div className="print:hidden">
+        <FilterBar
+          params={params}
+          onChange={setParams}
+          merchantNames={merchantNames}
+          onMerchantPicked={(key, name) =>
+            setPicked((now) => ({ ...now, [key]: name }))
+          }
+        />
+      </div>
+
+      <HiddenSections
+        hidden={hiddenKeys}
+        titleOf={titleOf}
+        onShow={(key) => setSections((now) => setHidden(now, key, false))}
+      />
+
+      {saveFailed && (
+        <p role="alert" className="text-sm text-ink/70 print:hidden">
+          {text.layout.saveFailed}{" "}
+          <button type="button" onClick={retry} className={textLink}>
+            {text.layout.retry}
+          </button>
+        </p>
+      )}
+
+      {report.isPending || isPending ? (
+        <p className="text-sm text-ink/70">{text.page.loading}</p>
+      ) : report.isError ? (
+        // A refused period is already explained beside the picker.
+        rangeError && otherMessages.length === 0 ? null : (
+          <div role="alert" className="text-sm text-warn">
+            {otherMessages.length > 0 ? (
+              otherMessages.map((m) => <p key={m}>{m}</p>)
+            ) : (
+              <p>
+                {text.page.loadFailed} {messageFor(report.error)}
+              </p>
+            )}
+          </div>
+        )
+      ) : sectionProps ? (
+        <div
+          className={`transition-opacity motion-reduce:transition-none ${report.isPlaceholderData ? "opacity-60" : ""}`}
+          aria-busy={report.isFetching}
+        >
+          {shown.length === 0 ? (
+            <p className="text-[15px] text-ink/70">{text.layout.allHidden}</p>
+          ) : (
+            <SortableSections
+              keys={shown.map((s) => s.key)}
+              titleOf={titleOf}
+              onMove={(key, toIndex) =>
+                setSections((now) =>
+                  move(
+                    now,
+                    key,
+                    now.findIndex((s) => s.key === shown[toIndex].key),
+                  ),
+                )
+              }
+              onHide={(key) => setSections((now) => setHidden(now, key, true))}
+            >
+              {(key, frame) => {
+                const Section = components[key];
+                const state = sections.find((s) => s.key === key);
+                return (
+                  <Section
+                    {...sectionProps}
+                    frame={{
+                      ...frame,
+                      view: viewOf(key, state?.view ?? ""),
+                      onViewChange: (view) => changeView(key, view),
+                    }}
+                  />
+                );
+              }}
+            </SortableSections>
+          )}
+        </div>
+      ) : null}
+
+      {drill && (
+        <div className="print:hidden">
+          <DrillDown drill={drill} onClose={() => setDrill(null)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The active filters in words for the printed title: "Accounts: Checking, Savings · Merchant: Starbucks". */
+function filterWords(
+  params: ReportParams,
+  nameOf: Record<
+    "accounts" | "categories" | "merchants",
+    (key: string) => string
+  >,
+): string {
+  const lists = [
+    ["accounts", params.accountIds],
+    ["categories", params.categoryKeys],
+    ["merchants", params.merchantKeys],
+  ] as const;
+  return lists
+    .filter(([, keys]) => keys.length > 0)
+    .map(([field, keys]) => {
+      const [one, many] = text.print[field];
+      return text.print.filter(one, many, keys.map(nameOf[field]));
+    })
+    .join(text.print.separator);
+}

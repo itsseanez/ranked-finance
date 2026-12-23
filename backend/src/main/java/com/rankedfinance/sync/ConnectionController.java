@@ -2,6 +2,8 @@ package com.rankedfinance.sync;
 
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.user.CurrentUser;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import java.time.Duration;
 import java.util.UUID;
@@ -69,16 +71,30 @@ class ConnectionController {
         return service.reconnected(user.id(), id);
     }
 
-    /** {@code accounts=keep} (the default) keeps them as manual; {@code close} also closes them. */
+    /**
+     * {@code accounts=keep} (the default) keeps them as manual; {@code close} also closes them;
+     * {@code delete} deletes them permanently.
+     */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void disconnect(
             CurrentUser user,
             @PathVariable UUID id,
-            @RequestParam(defaultValue = "keep") String accounts) {
-        if (!"keep".equals(accounts) && !"close".equals(accounts)) {
-            throw ApiException.invalidField("accounts", "Use keep or close.");
-        }
-        service.disconnect(user.id(), id, "close".equals(accounts));
+            // @Parameter/@Schema only describe the value in the OpenAPI spec (so the generated
+            // type is "keep" | "close" | "delete"); the check below is what enforces it.
+            @Parameter(
+                            schema =
+                                    @Schema(
+                                            allowableValues = {"keep", "close", "delete"},
+                                            defaultValue = "keep"))
+                    @RequestParam(defaultValue = "keep")
+                    String accounts) {
+        DisconnectAccounts mode =
+                DisconnectAccounts.fromParam(accounts)
+                        .orElseThrow(
+                                () ->
+                                        ApiException.invalidField(
+                                                "accounts", "Use keep, close, or delete."));
+        service.disconnect(user.id(), id, mode);
     }
 }

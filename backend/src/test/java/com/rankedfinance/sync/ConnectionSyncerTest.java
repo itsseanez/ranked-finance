@@ -67,6 +67,9 @@ import org.springframework.transaction.support.TransactionTemplate;
     ConnectionRepository.class,
     TransactionRepository.class,
     AccountRepository.class,
+    com.rankedfinance.accounts.AccountService.class,
+    com.rankedfinance.accounts.AccountMerge.class,
+    com.rankedfinance.categories.AccountDeletedListener.class,
     UserRepository.class,
     CategorizationService.class,
     MonthlyTotalsRepository.class,
@@ -111,6 +114,7 @@ class ConnectionSyncerTest {
     @Autowired TokenCipher cipher;
     @Autowired ConnectionRepository connections;
     @Autowired AccountRepository accounts;
+    @Autowired com.rankedfinance.accounts.AccountService accountService;
     @Autowired TransactionRepository transactions;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
@@ -836,5 +840,82 @@ class ConnectionSyncerTest {
             release.countDown();
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void syncSkipsATombstonedAccount() {
+        ProviderAccount savings =
+                account("acc-2", "Plaid Saving", AccountKind.CASH, true, "USD", "500.00");
+        fake.accounts = List.of(checking("110.00"), savings);
+        accounts.tombstone(owner, connection, "acc-2");
+        // The provider still lists the deleted account and its transactions.
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null), tx("t-2", "acc-2", false, null));
+
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(onlyAccount().providerAccountId()).isEqualTo("acc-1");
+        assertThat(count("transactions")).isEqualTo(1);
+        assertThat(count("balance_snapshots")).isEqualTo(1);
+        assertThat(storedTransactions())
+                .extracting(StoredTransaction::providerTransactionId)
+                .containsExactly("t-1");
+    }
+
+    @Test
+    void deleteWaitsForARunningSync() throws Exception {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+        syncer.sync(owner, connection);
+        UUID deleted = onlyAccount().id();
+
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        fake.blockSyncTransactions(entered, release);
+        fake.batch = added("c2", tx("t-2", "acc-1", false, null));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<SyncOutcome> sync = pool.submit(() -> syncer.sync(owner, connection));
+            assertThat(entered.await(10, SECONDS)).isTrue();
+
+            // The account page's delete takes the same connection lock, so it waits for the sync.
+            Future<?> delete = pool.submit(() -> accountService.delete(owner, deleted));
+            assertThatThrownBy(() -> delete.get(500, MILLISECONDS))
+                    .isInstanceOf(TimeoutException.class);
+
+            release.countDown();
+            assertThat(sync.get(10, SECONDS)).isEqualTo(SyncOutcome.SYNCED);
+            delete.get(10, SECONDS);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+        assertThat(accounts.findByConnection(owner, connection)).isEmpty();
+        assertThat(count("transactions")).isZero();
+
+        // The provider still lists it, but the next sync doesn't bring it back.
+        fake.blockSyncTransactions(null, null);
+        fake.batch = added("c3", tx("t-3", "acc-1", false, null));
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(accounts.findByConnection(owner, connection)).isEmpty();
+        assertThat(count("transactions")).isZero();
+        assertThat(count("balance_snapshots")).isZero();
+    }
+
+    @Test
+    void deletingTheLastAccountKeepsTheConnectionAndKeepsSkippingIt() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null));
+        syncer.sync(owner, connection);
+
+        accountService.delete(owner, onlyAccount().id());
+
+        assertThat(reload().status()).isEqualTo("active");
+        fake.batch = added("c2", tx("t-2", "acc-1", false, null));
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+        assertThat(syncer.importAccounts(owner, connection).outcome())
+                .isEqualTo(SyncOutcome.SYNCED);
+        assertThat(accounts.findByConnection(owner, connection)).isEmpty();
+        assertThat(count("transactions")).isZero();
+        assertThat(reload().status()).isEqualTo("active");
     }
 }

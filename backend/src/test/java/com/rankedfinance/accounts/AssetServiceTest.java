@@ -420,10 +420,10 @@ class AssetServiceTest {
 
         mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.groups[3].accounts[0].id").value(r.id().toString()))
-                .andExpect(jsonPath("$.groups[3].accounts[0].equity").value("170000.00"));
+                .andExpect(jsonPath("$.groups[4].accounts[0].id").value(r.id().toString()))
+                .andExpect(jsonPath("$.groups[4].accounts[0].equity").value("170000.00"));
         mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
-                .andExpect(jsonPath("$.groups[2].accounts[0].equity").doesNotExist());
+                .andExpect(jsonPath("$.groups[3].accounts[0].equity").doesNotExist());
     }
 
     @Test
@@ -433,9 +433,9 @@ class AssetServiceTest {
 
         mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
                 .andExpect(jsonPath("$.total").value("438000.00"))
-                .andExpect(jsonPath("$.groups[3].key").value("property"))
-                .andExpect(jsonPath("$.groups[3].total").value("438000.00"))
-                .andExpect(jsonPath("$.groups[3].accounts.length()").value(2));
+                .andExpect(jsonPath("$.groups[4].key").value("property"))
+                .andExpect(jsonPath("$.groups[4].total").value("438000.00"))
+                .andExpect(jsonPath("$.groups[4].accounts.length()").value(2));
     }
 
     private String debtTypeOf(UUID id) {

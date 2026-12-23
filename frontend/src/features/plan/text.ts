@@ -28,7 +28,9 @@ function facts(step: PlanStep, currency: string): string[] {
     case "add_account":
       return ["Link a bank or add an account by hand"];
     case "choose_emergency_fund":
-      return ["Mark the savings account that holds it on Accounts"];
+      return [
+        "Mark the savings account that holds it: on its page, choose Edit details",
+      ];
     case "save_emergency_fund":
     case "build_cover": {
       if (!step.current) return [];
@@ -195,7 +197,8 @@ export const text = {
       title: (name: string) => `Delete ${name}?`,
       body: "The goal leaves your plan. Your accounts and their money stay as they are.",
       confirm: "Delete goal",
-      cancel: "Cancel",
+      /** The hint row's Enter key, with focus on Delete goal: "Enter to delete". */
+      enterHint: "to delete",
     },
     dialog: {
       addTitle: "Add a personal goal",
@@ -212,7 +215,8 @@ export const text = {
       after: (rankName: string) => `After ${rankName}`,
       add: "Add goal",
       save: "Save",
-      cancel: "Cancel",
+      /** The hint row's Enter key: "Enter to save". */
+      enterHint: "to save",
       nameRequired: "Enter a name.",
       amountRequired: "Enter an amount, like 5,000.",
     },

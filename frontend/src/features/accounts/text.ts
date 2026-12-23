@@ -1,40 +1,17 @@
+import { netWorthCardText } from "@/components/net-worth-card-text";
 import { debtTypeLabels, kindLabels } from "@/lib/account-kinds";
+import { formatPercent } from "@/lib/percent";
 
-/** Every piece of UI text for the accounts feature and the Accounts page. */
+/** Every piece of UI text for the accounts feature. */
 export const text = {
-  page: {
-    title: "Accounts",
-    subtitle:
-      "Connections, hand-entered balances, and which goal each account funds.",
-    connect: "Connect an account",
-    phoneConnect: "Connect",
-  },
-  list: {
-    loading: "Loading accounts…",
-    empty:
-      "No accounts yet. Connect one, or enter a balance by hand, to start counting your net worth.",
-  },
+  /** Account detail's prompts and actions (AccountActions). */
   card: {
-    enteredByHand: "Entered by hand",
-    updated: (relative: string) => `updated ${relative}`,
-    separator: " · ",
-    accountCount: (n: number) => `${n} accounts`,
-    hidden: "Hidden",
-    needsUpdate: "Needs an update",
-    closed: (date: string) => `Closed ${date}`,
     unhideAccount: (name: string) => `Unhide ${name}`,
-    confirmType: "Confirm type",
-    confirmTypeFor: (name: string) => `Confirm the type of ${name}`,
     sameQuestion: (name: string) => `Is this the same as ${name}?`,
     yes: "Yes",
     no: "No",
     enterApr: "Enter APR",
     enterAprFor: (name: string) => `Enter the APR for ${name}`,
-    closedByBank: (date: string) => `Closed by bank ${date}`,
-    reopen: "Reopen",
-    reopenAccount: (name: string) => `Reopen ${name}`,
-    reopenHint:
-      "The bank no longer sends this account. Reopening keeps it as a hand-entered account at its last balance.",
   },
   balanceForm: {
     label: "Balance today",
@@ -75,8 +52,10 @@ export const text = {
     apr: "Interest rate (APR %)",
     minimumPayment: "Minimum payment (optional)",
     reminder: "Remind me to update it",
-    cancel: "Cancel",
+    back: "Back",
     save: "Save",
+    /** The hint row's Enter key: "Enter to save". */
+    enterHint: "to save",
     saving: "Saving…",
     nameRequired: "Enter a name.",
     invalidAmount: "Enter an amount like 1,250.00.",
@@ -107,6 +86,7 @@ export const text = {
     title: "Add an account by hand",
     submit: "Add account",
     checking: "Checking…",
+    enterHint: "to add",
     duplicateQuestion: (name: string) => `Is this the same as ${name}?`,
     duplicateHint:
       "If it is, its balance is updated instead, so nothing is counted twice.",
@@ -127,22 +107,14 @@ export const text = {
     },
     emergencyFund: "Emergency fund",
     updated: (relative: string) => `Updated ${relative}`,
-    settings: "Account settings",
     balance: "Balance",
-    // Same group names as Home's cards.
-    groups: {
-      cash: "Cash",
-      investments: "Investments",
-      liabilities: "Liabilities",
-      property: "Property & other",
-    } as Record<string, string>,
     countedIn: (group: string, total: string) =>
       `Counted in ${group} · part of your ${total} net worth`,
     notInNetWorth: {
       currency: "Not in net worth until currency support",
       duplicate:
         "Not in net worth until you answer whether it's the same as another account.",
-      answer: "Answer on the Accounts page",
+      answer: "Answer the question above.",
     },
     range: (low: string, high: string) => `Range ${low} to ${high}`,
     valued: (date: string) => `valued ${date}`,
@@ -157,14 +129,6 @@ export const text = {
     empty: "No transactions yet.",
     noMatches: (q: string) => `No transactions match “${q}”.`,
     monthFlow: { in: "In", out: "Out", separator: " · " },
-    pending: "Pending",
-    uncategorized: "Uncategorized",
-    categoryFor: (name: string) => `Category for ${name}`,
-    alwaysPrompt: (name: string) => `Do this for every “${name}”?`,
-    always: "Always do this",
-    dismiss: "Dismiss",
-    alwaysDone: (name: string, category: string) =>
-      `Done: every “${name}” is now ${category}.`,
   },
   rename: { title: "Rename account" },
   edit: {
@@ -176,10 +140,95 @@ export const text = {
     body: "A closed account counts as zero from the day it closes. Its history stays, and you can reopen it.",
     date: "Closed on",
     confirm: "Mark closed",
+    /** The hint row's Enter key: "Enter to mark closed". */
+    enterHint: "to mark closed",
   },
   remove: {
     title: (name: string) => `Delete ${name}?`,
-    body: "This removes the account and its balance. It can't be undone.",
-    confirm: "Delete",
+    body: (name: string) =>
+      `This permanently deletes ${name}, its transactions, and its balance history. Your net worth chart will no longer include it. Your past ranks stay as they were. This can't be undone.`,
+    linked: (institution: string) =>
+      `It won't come back when ${institution} syncs.`,
+    confirmLabel: (name: string) => `Type ${name} to confirm`,
+    confirm: "Delete permanently",
+  },
+  hiddenAndClosed: {
+    title: "Hidden and closed",
+    count: (n: number) => `${n} ${n === 1 ? "account" : "accounts"}`,
+    hidden: "Hidden",
+    closed: "Closed",
+  },
+  typeGroups: netWorthCardText.typeGroups,
+  panel: {
+    tabsLegend: "Account type",
+    tabs: { all: "All", assets: "Assets", debts: "Debts" },
+    /** The "+" button, by tab. */
+    newAccount: { all: "New account", assets: "New asset", debts: "New debt" },
+    expandAll: "Expand all",
+    collapseAll: "Collapse all",
+    /** The button at the foot of each open group, by group key. */
+    newInGroup: {
+      cash: "New cash account",
+      investments: "New investment",
+      credit_cards: "New credit card",
+      loans: "New loan",
+      property: "New property",
+    } as Record<string, string>,
+    empty: "No accounts yet",
+    loading: "Loading accounts…",
+  },
+  /** An account row's warning line (AccountRow). */
+  row: {
+    enteredByHand: (when: string) => `Entered by hand · ${when}`,
+    needsReconnect: "Needs reconnect",
+    /** The link's name: "Checking, $3,100.00, down 24.0% in 30 days". `change` is formatted. */
+    trend: {
+      up: (change: string) => `up ${change} in 30 days`,
+      down: (change: string) => `down ${change} in 30 days`,
+      none: "no change in 30 days",
+    },
+    notInNetWorth: {
+      currency: "Not in net worth until currency support",
+      duplicate:
+        "Not in net worth until you answer whether it's the same as another account",
+    },
+  },
+  asset: {
+    title: "Add an asset",
+    tabs: "Kind of asset",
+    home: "Home",
+    other: "Car or other",
+    address: "Address",
+    addressRequired: "Enter the home's address.",
+    estimatedValue: "Estimated value",
+    estimating: "Looking up an estimate…",
+    range: (low: string, high: string) => `Range ${low} to ${high}`,
+    estimateSource: "from nearby sales · updated monthly",
+    estimateNotFound:
+      "We couldn't find an estimate for that address. Enter the value yourself.",
+    estimateUnavailable:
+      "The estimate service can't be reached right now. Enter the value yourself.",
+    mortgage: "Mortgage on this home",
+    linkLoan: "Link a loan",
+    noLoan: "No loan",
+    name: "Name",
+    nameHint: "For example, 2019 Honda Civic.",
+    nameRequired: "Enter a name.",
+    value: "Value",
+    valueRequired: "Enter a value, like 18000.",
+    footer:
+      "Counts toward your net worth, and toward your rank if it's a rental or second home. You can override the estimate any time. Cars and other assets are entered by hand.",
+    enterHint: "to add",
+    addHome: "Add home",
+    addOther: "Add asset",
+    saving: "Adding…",
   },
 };
+
+/** "up 12.3% in 30 days": the direction is the sign of the server's percent, for debts too. */
+export function trendPhrase(percent: string): string {
+  const n = Number(percent);
+  if (n === 0) return text.row.trend.none;
+  const change = formatPercent(percent.replace(/^-/, ""));
+  return n > 0 ? text.row.trend.up(change) : text.row.trend.down(change);
+}

@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
 import {
@@ -7,6 +12,7 @@ import {
   netWorthQueryKey,
   planQueryKey,
   ranksQueryKey,
+  reportsQueryKey,
   reviewQueryKey,
 } from "@/lib/query-keys";
 
@@ -16,6 +22,19 @@ import {
  */
 export type CategoryGroup = components["schemas"]["CategoryGroupResponse"];
 export type TransactionRow = components["schemas"]["TransactionRow"];
+
+/**
+ * What's built from transactions: Money's Review, every account's transaction list, and Reports
+ * (its totals, and saved reports, whose account filters drop a deleted account). A category
+ * change or a delete that removes transactions refreshes them.
+ */
+export function invalidateTransactionData(client: QueryClient) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: reviewQueryKey }),
+    client.invalidateQueries({ queryKey: accountTransactionsQueryKey }),
+    client.invalidateQueries({ queryKey: reportsQueryKey }),
+  ]);
+}
 
 /** Leaf categories by group; Uncategorized is left out (it can't be chosen). */
 export function useCategories() {
@@ -47,8 +66,7 @@ export function useSetCategory() {
     // are stale.
     onSettled: () =>
       Promise.all([
-        client.invalidateQueries({ queryKey: reviewQueryKey }),
-        client.invalidateQueries({ queryKey: accountTransactionsQueryKey }),
+        invalidateTransactionData(client),
         client.invalidateQueries({ queryKey: netWorthQueryKey }),
         // Spending, income, and money invested are read by category, and ranks read those.
         client.invalidateQueries({ queryKey: ranksQueryKey }),

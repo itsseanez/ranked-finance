@@ -27,18 +27,24 @@ type Errors = Record<string, string>;
  */
 export function AddManualAccountDialog({
   onClose,
+  onBack,
   initialKind = "cash",
+  initialDebtType = "",
 }: {
   onClose: () => void;
-  /** The kind the form opens on, e.g. "debt" when it was opened from Home's Liabilities card. */
+  /** Set when a type list came first: the form's header shows a back arrow to it. */
+  onBack?: () => void;
+  /** The kind the form opens on, e.g. "debt" when it was opened from the Liabilities sections on Accounts. */
   initialKind?: string;
+  /** The debt type the form opens on, e.g. "card" from the credit cards section's Add button. */
+  initialDebtType?: string;
 }) {
   const [name, setName] = useState("");
   const [institution, setInstitution] = useState("");
   const [kind, setKind] = useState(initialKind);
   const [balance, setBalance] = useState("");
   const [mask, setMask] = useState("");
-  const [debtType, setDebtType] = useState("");
+  const [debtType, setDebtType] = useState(initialDebtType);
   const [apr, setApr] = useState("");
   const [minimumPayment, setMinimumPayment] = useState("");
   const [reminder, setReminder] = useState("monthly");
@@ -171,7 +177,13 @@ export function AddManualAccountDialog({
   }
 
   return (
-    <Modal key="form" title={text.add.title} onClose={onClose}>
+    <Modal
+      key="form"
+      title={text.add.title}
+      onClose={onClose}
+      hints={{ enter: text.add.enterHint }}
+      back={onBack && { label: text.form.back, onClick: onBack }}
+    >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <Field label={text.form.name} error={errors.name}>
           {(props) => (
@@ -314,9 +326,6 @@ export function AddManualAccountDialog({
         </Field>
         <FormError message={requestError} />
         <div className="mt-2 flex justify-end gap-3">
-          <button type="button" className={secondaryButton} onClick={onClose}>
-            {text.form.cancel}
-          </button>
           <button type="submit" className={primaryButton} disabled={busy}>
             {busy ? text.add.checking : text.add.submit}
           </button>

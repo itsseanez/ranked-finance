@@ -102,3 +102,30 @@ const monthFormatter = new Intl.DateTimeFormat(undefined, {
 export function formatMonth(isoMonth: string): string {
   return monthFormatter.format(localDate(`${isoMonth}-01`));
 }
+
+const shortMonthFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  year: "numeric",
+});
+
+/** An API month ("2026-11") in a chart axis or a narrow column, e.g. "Nov 2026". */
+export function formatShortMonth(isoMonth: string): string {
+  return shortMonthFormatter.format(localDate(`${isoMonth}-01`));
+}
+
+const compactFormatters = new Map<string, Intl.NumberFormat>();
+
+/** A chart axis tick ("$1.2K", "-$40K"). Never for an amount someone reads as the figure itself. */
+export function formatMoneyCompact(value: number, currency: string): string {
+  let formatter = compactFormatters.get(currency);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      notation: "compact",
+      maximumFractionDigits: 1,
+    });
+    compactFormatters.set(currency, formatter);
+  }
+  return formatter.format(value);
+}

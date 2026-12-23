@@ -17,11 +17,13 @@ import { ReviewLinkedAccountsDialog } from "@/features/connections/ReviewLinkedA
 import { text } from "@/features/connections/text";
 import { errorMessages, messageFor } from "@/lib/errors";
 
-const SETTINGS = "/accounts";
+/** Where a new link ends up (Settings, Accounts); a reconnect goes back to Settings, Institutions. */
+const NEW_LINK_RETURN_TO = "/settings/accounts";
+const RECONNECT_RETURN_TO = "/settings/institutions";
 
 /**
  * Where an OAuth bank sends the browser back (PLAID_REDIRECT_URI). It resumes the Link session
- * saved before Link opened, then finishes the same way as on the Accounts page.
+ * saved before Link opened, then finishes the same way as the add-account pop-up.
  */
 export function PlaidOAuthPage() {
   const navigate = useNavigate();
@@ -32,6 +34,10 @@ export function PlaidOAuthPage() {
   const [linked, setLinked] = useState<LinkedConnection | null>(null);
   const [error, setError] = useState<string | null>(null);
   const exchange = useExchange();
+  // The saved session names the connection only when Link was opened to reconnect it.
+  const returnTo = session?.connectionId
+    ? RECONNECT_RETURN_TO
+    : NEW_LINK_RETURN_TO;
   const reconnected = useReconnected();
 
   const onSuccess = (
@@ -43,7 +49,7 @@ export function PlaidOAuthPage() {
     const onError = (e: unknown) => setError(messageFor(e));
     if (session?.connectionId) {
       reconnected.mutate(session.connectionId, {
-        onSuccess: () => navigate(SETTINGS, { replace: true }),
+        onSuccess: () => navigate(returnTo, { replace: true }),
         onError,
       });
     } else {
@@ -58,7 +64,7 @@ export function PlaidOAuthPage() {
     setLinking(false);
     clearLinkSession();
     if (failed) setError(errorMessages.link_failed);
-    else navigate(SETTINGS, { replace: true });
+    else navigate(returnTo, { replace: true });
   };
 
   const message = !session
@@ -73,7 +79,7 @@ export function PlaidOAuthPage() {
       <FormError message={error} />
       {(!session || error) && (
         <Link
-          to={SETTINGS}
+          to={returnTo}
           className="mt-4 inline-block rounded-lg text-[15px] font-medium text-accent underline hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           {text.oauth.back}
@@ -90,7 +96,7 @@ export function PlaidOAuthPage() {
       {linked && (
         <ReviewLinkedAccountsDialog
           linked={linked}
-          onClose={() => navigate(SETTINGS, { replace: true })}
+          onClose={() => navigate(returnTo, { replace: true })}
         />
       )}
     </div>

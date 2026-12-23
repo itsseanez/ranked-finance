@@ -1,19 +1,16 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
-import { ChevronLeft, Search, Settings } from "lucide-react";
+import { ChevronLeft, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { FormError } from "@/components/Field";
 import { badge, card, inputClass, secondaryButton } from "@/components/styles";
-import {
-  useAccount,
-  useNetWorthSummary,
-  useRevalue,
-  type Account,
-} from "@/features/accounts/api";
+import { useAccount, useRevalue, type Account } from "@/features/accounts/api";
+import { AccountActions } from "@/features/accounts/AccountActions";
 import { text } from "@/features/accounts/text";
 import { TransactionList } from "@/features/accounts/TransactionList";
 import type { components } from "@/lib/api-schema";
 import { rankName, stepTitle } from "@/lib/plan-text";
+import { useNetWorth } from "@/lib/net-worth";
 import { usePlan, type PlanStep } from "@/lib/plan";
 import { useRanks } from "@/lib/ranks";
 import { messageFor } from "@/lib/errors";
@@ -29,7 +26,7 @@ type Status = keyof typeof text.detail.status;
 
 function status(account: Account): Status {
   if (account.closedOn != null) return "closed";
-  // A revoked login is fixed the same way, with Reconnect on its card on the Accounts page.
+  // A revoked login is fixed the same way, with Reconnect on its card in Settings.
   if (
     account.connectionStatus === "needs_reconnect" ||
     account.connectionStatus === "revoked"
@@ -90,13 +87,7 @@ function BalanceCard({
       </p>
       {account.notCountedReason === "duplicate" ? (
         <p className="mt-2 text-sm font-medium text-warn">
-          {t.notInNetWorth.duplicate}{" "}
-          <Link
-            to="/accounts"
-            className="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            {t.notInNetWorth.answer}
-          </Link>
+          {t.notInNetWorth.duplicate} {t.notInNetWorth.answer}
         </p>
       ) : account.notCountedReason === "currency" ? (
         <p className="mt-2 text-sm font-medium text-warn">
@@ -105,7 +96,7 @@ function BalanceCard({
       ) : account.inNetWorth && netWorth ? (
         <p className="mt-2 text-sm text-ink/70">
           {t.countedIn(
-            t.groups[group] ?? group,
+            text.typeGroups[group] ?? group,
             formatMoney(netWorth.total ?? "0", netWorth.currency ?? currency),
           )}
         </p>
@@ -212,7 +203,7 @@ function useDebounced(value: string) {
 export function AccountDetailPage() {
   const { id = "" } = useParams();
   const account = useAccount(id);
-  const netWorth = useNetWorthSummary();
+  const netWorth = useNetWorth();
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim());
   const t = text.detail;
@@ -288,14 +279,14 @@ export function AccountDetailPage() {
             </div>
           </div>
         </div>
-        <Link to={`/accounts?account=${id}`} className={secondaryButton}>
-          <Settings className="mr-2 size-4" aria-hidden />
-          {t.settings}
-        </Link>
+        <AccountActions
+          account={data}
+          onDeleted={() => navigate("/settings/accounts", { replace: true })}
+        />
       </header>
 
-      <div className="grid gap-6 min-[1100px]:grid-cols-[minmax(0,1fr)_436px] min-[1100px]:items-start">
-        <div className="order-2 flex flex-col gap-5 min-[1100px]:order-1">
+      <div className="grid gap-6 @min-[61rem]:grid-cols-[minmax(0,1fr)_436px] @min-[61rem]:items-start">
+        <div className="order-2 flex flex-col gap-5 @min-[61rem]:order-1">
           <label className="relative block">
             <span className="sr-only">{t.search}</span>
             <Search
@@ -317,7 +308,7 @@ export function AccountDetailPage() {
             currency={data.currency ?? "USD"}
           />
         </div>
-        <div className="order-1 min-[1100px]:order-2">
+        <div className="order-1 @min-[61rem]:order-2">
           <div className="flex flex-col gap-4">
             <BalanceCard account={data} netWorth={netWorth.data} />
             <FundsLines accountId={id} />

@@ -224,16 +224,19 @@ describe("atRiskFix", () => {
     );
     expect(fix.links).toEqual([
       {
-        href: "/accounts#connection-c-Chase",
+        href: "/settings/institutions#connection-c-Chase",
         label: "Reconnect Chase",
         ariaLabel: "Reconnect Chase (Checking)",
       },
       {
-        href: "/accounts#connection-c-Chase",
+        href: "/settings/institutions#connection-c-Chase",
         label: "Reconnect Chase",
         ariaLabel: "Reconnect Chase (Savings)",
       },
-      { href: "/accounts#connection-c-Amex", label: "Reconnect Amex" },
+      {
+        href: "/settings/institutions#connection-c-Amex",
+        label: "Reconnect Amex",
+      },
     ]);
   });
 
@@ -247,7 +250,7 @@ describe("atRiskFix", () => {
     );
     expect(fix.links).toEqual([
       {
-        href: "/accounts#connection-c-a1",
+        href: "/settings/institutions#connection-c-a1",
         label: "Reconnect Joint checking",
       },
     ]);
@@ -405,28 +408,16 @@ describe("projection wording", () => {
   });
 
   it("diamondNamesTheAssumption", () => {
-    const estimates = {
-      chosen: "conservative",
-      options: [
-        { view: "conservative", annualGrowth: "0.05" },
-        { view: "standard", annualGrowth: "0.07" },
-        { view: "generous", annualGrowth: "0.09" },
-      ],
-    };
+    // The rate is the server's `growth` field, not a number written here.
     const rank = projected("diamond", "2027-06-29");
-    expect(projectionText(rank, today, zone, [rank], estimates)).toBe(
-      "Around June, 2027 on current pace · assumes 5% a year investment return, after inflation (conservative)",
+    expect(projectionText(rank, today, zone, [rank], "0.07")).toBe(
+      "Around June, 2027 on current pace · assumes 7% a year investment return, after inflation",
+    );
+    expect(projectionText(rank, today, zone, [rank], "0.06")).toBe(
+      "Around June, 2027 on current pace · assumes 6% a year investment return, after inflation",
     );
     expect(
-      projectionText(rank, today, zone, [rank], {
-        ...estimates,
-        chosen: "generous",
-      }),
-    ).toBe(
-      "Around June, 2027 on current pace · assumes 9% a year investment return, after inflation (generous)",
-    );
-    expect(
-      projectionText(projected("gold", "2027-06-29"), today, zone),
+      projectionText(projected("gold", "2027-06-29"), today, zone, [], "0.07"),
     ).not.toContain("assumes");
   });
 });

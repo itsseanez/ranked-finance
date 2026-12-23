@@ -1,25 +1,26 @@
 import {
   ChartColumn,
+  ChartPie,
   House,
   List,
   Trophy,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
 export type NavItem = { to: string; label: string; icon: LucideIcon };
 
-/** Main navigation, in the order the sidebar and the phone menu show it. */
+/** Main navigation, in the order the rail and the phone menu show it. */
 export const navItems: NavItem[] = [
   { to: "/", label: "Home", icon: House },
   { to: "/plan", label: "Plan", icon: List },
+  { to: "/reports", label: "Reports", icon: ChartPie },
   { to: "/money", label: "Money", icon: ChartColumn },
-  { to: "/accounts", label: "Accounts", icon: Wallet },
   { to: "/ranks", label: "Ranks", icon: Trophy },
 ];
 
-/** The desktop sidebar's own words. */
-export const sidebarText = {
-  collapse: "Collapse sidebar",
-  expand: "Expand sidebar",
+/** The side panel's own words: its default label, and the edge tab's two labels. */
+export const panelText = {
+  accounts: "Accounts",
+  hide: "Hide accounts",
+  show: "Show accounts",
 };

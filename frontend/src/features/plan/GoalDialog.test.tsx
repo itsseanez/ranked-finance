@@ -250,4 +250,71 @@ describe("GoalCard menu", () => {
       ]),
     );
   });
+
+  it("deleteConfirmClosesWithTheX", async () => {
+    stubFetch({
+      "GET /api/v1/me": () => Response.json({ timeZone: "America/Toronto" }),
+      "GET /api/v1/plan": () => Response.json(plan),
+      "GET /api/v1/ranks": () => Response.json({ ladder }),
+    });
+    render(
+      withClient(
+        <PlanRoute
+          plan={plan}
+          context={{ currency: "USD", ladder }}
+          onEditGoal={vi.fn()}
+        />,
+      ),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "More for Trip to Japan" }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("menu")).getByRole("menuitem", {
+        name: "Delete",
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    // Confirm dialogs: focus starts on the confirm button.
+    expect(
+      within(dialog).getByRole("button", { name: "Delete goal" }),
+    ).toHaveFocus();
+    expect(
+      within(dialog).getByText(
+        (_, el) => el?.tagName === "LI" && el.textContent === "Enter to delete",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Cancel" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Delete goal" }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Close" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("GoalDialog close", () => {
+  it("closesWithTheXAndHintsEnterToSave", async () => {
+    stubFetch({ "GET /api/v1/accounts": () => Response.json([savings]) });
+    const onClose = vi.fn();
+    render(
+      withClient(<GoalDialog plan={plan} ladder={ladder} onClose={onClose} />),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Cancel" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, el) => el?.tagName === "LI" && el.textContent === "Enter to save",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

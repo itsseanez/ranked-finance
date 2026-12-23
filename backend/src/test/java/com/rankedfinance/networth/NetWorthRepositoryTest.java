@@ -1,12 +1,15 @@
 package com.rankedfinance.networth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.AccountGroups;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.DebtType;
 import com.rankedfinance.accounts.NewAsset;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
@@ -115,6 +118,9 @@ class NetWorthRepositoryTest {
         jdbc.sql("update accounts set hidden = true where id = :id").param("id", savings).update();
         UUID card = account("Card", AccountKind.DEBT, "USD");
         snap(card, dec(6), "300.00");
+        jdbc.sql("update accounts set debt_type = 'card' where id = :id")
+                .param("id", card)
+                .update();
         UUID duplicate = cash("Linked checking");
         snap(duplicate, dec(6), "2000.00");
         jdbc.sql("update accounts set possible_duplicate_of = :of where id = :id")
@@ -130,9 +136,10 @@ class NetWorthRepositoryTest {
         assertThat(r.currency()).isEqualTo("USD");
         assertThat(r.groups())
                 .extracting(NetWorthGroup::key)
-                .containsExactly("cash", "investments", "liabilities", "property");
+                .containsExactly("cash", "investments", "credit_cards", "loans", "property");
         assertThat(group(r, "cash").total()).isEqualTo("2500.00");
-        assertThat(group(r, "liabilities").total()).isEqualTo("-300.00");
+        assertThat(group(r, "credit_cards").total()).isEqualTo("-300.00");
+        assertThat(group(r, "loans").total()).isEqualTo("0.00");
         assertThat(group(r, "investments").total()).isEqualTo("0.00");
         NetWorthGroup cash = group(r, "cash");
         assertThat(cash.accounts())
@@ -165,7 +172,37 @@ class NetWorthRepositoryTest {
                             assertThat(a.notCountedReason()).isNull();
                             assertThat(a.balance()).isEqualTo("2000.00");
                         });
-        assertThat(group(r, "liabilities").accounts().get(0).balance()).isEqualTo("300.00");
+        assertThat(group(r, "credit_cards").accounts().get(0).balance()).isEqualTo("300.00");
+    }
+
+    @Test
+    void aCardAndAMortgageSitInSeparateGroupsAndTheTotalIsUnchanged() {
+        UUID checking = cash("Checking");
+        snap(checking, dec(2), "1000.00");
+        UUID card = account("Card", AccountKind.DEBT, "USD");
+        snap(card, dec(2), "300.00");
+        jdbc.sql("update accounts set debt_type = 'card' where id = :id")
+                .param("id", card)
+                .update();
+        UUID mortgage = account("Mortgage", AccountKind.DEBT, "USD");
+        snap(mortgage, dec(2), "5000.00");
+        jdbc.sql("update accounts set debt_type = 'mortgage' where id = :id")
+                .param("id", mortgage)
+                .update();
+        UUID otherDebt = account("Default-type debt", AccountKind.DEBT, "USD");
+        snap(otherDebt, dec(2), "100.00");
+
+        NetWorthResponse r = service.netWorth(owner);
+
+        assertThat(group(r, "credit_cards").total()).isEqualTo("-300.00");
+        assertThat(group(r, "credit_cards").accounts())
+                .extracting(NetWorthAccount::name)
+                .containsExactly("Card");
+        assertThat(group(r, "loans").total()).isEqualTo("-5100.00");
+        assertThat(group(r, "loans").accounts())
+                .extracting(NetWorthAccount::name)
+                .containsExactlyInAnyOrder("Mortgage", "Default-type debt");
+        assertThat(r.total()).isEqualTo("-4400.00");
     }
 
     private String equityOfHome() {
@@ -371,8 +408,288 @@ class NetWorthRepositoryTest {
         snap(a, dec(5), "100.00");
         UUID stranger = UUID.randomUUID();
 
-        assertThat(repository.history(stranger, "USD", dec(1), dec(6), 1)).isEmpty();
+        assertThat(repository.history(stranger, "USD", dec(1), dec(6), 1, null)).isEmpty();
         assertThat(repository.balancesOn(stranger, dec(5))).isEmpty();
-        assertThat(repository.history(owner, "USD", dec(1), dec(6), 1)).hasSize(1);
+        assertThat(repository.history(owner, "USD", dec(1), dec(6), 1, null)).hasSize(1);
+    }
+
+    /**
+     * A debt of the given type, or of the type the account helper gives by default when null. A
+     * debt with no type at all is impossible in the database (accounts_debt_has_type); that case is
+     * covered in AccountGroupsTest.
+     */
+    private UUID debt(String name, String debtType) {
+        UUID id = account(name, AccountKind.DEBT, "USD");
+        if (debtType != null) {
+            jdbc.sql("update accounts set debt_type = :t where id = :id")
+                    .param("t", debtType)
+                    .param("id", id)
+                    .update();
+        }
+        return id;
+    }
+
+    private List<String> values(String group) {
+        return service.history(owner, NetWorthRange.THIRTY_DAYS, group).points().stream()
+                .filter(p -> p.date().isBefore(dec(6)))
+                .map(NetWorthPoint::value)
+                .toList();
+    }
+
+    @Test
+    void historyForCreditCardsCountsOnlyCards() {
+        UUID checking = cash("Checking");
+        UUID card = debt("Card", "card");
+        UUID mortgage = debt("Mortgage", "mortgage");
+        UUID otherDebt = debt("Default-type debt", null);
+        for (int d = 1; d <= 3; d++) {
+            snap(checking, dec(d), "1000.00");
+            snap(card, dec(d), "300.00");
+            snap(mortgage, dec(d), "5000.00");
+            snap(otherDebt, dec(d), "100.00");
+        }
+
+        assertThat(values("credit_cards")).containsExactly("-300.00", "-300.00", "-300.00");
+    }
+
+    @Test
+    void historyForLoansIncludesDebtOfTheDefaultType() {
+        UUID card = debt("Card", "card");
+        UUID mortgage = debt("Mortgage", "mortgage");
+        UUID otherDebt = debt("Default-type debt", null);
+        for (int d = 1; d <= 3; d++) {
+            snap(card, dec(d), "300.00");
+            snap(mortgage, dec(d), "5000.00");
+            snap(otherDebt, dec(d), "100.00");
+        }
+
+        assertThat(values("loans")).containsExactly("-5100.00", "-5100.00", "-5100.00");
+    }
+
+    @Test
+    void historyWithNoGroupIsUnchanged() {
+        UUID checking = cash("Checking");
+        UUID card = debt("Card", "card");
+        UUID otherDebt = debt("Default-type debt", null);
+        for (int d = 1; d <= 3; d++) {
+            snap(checking, dec(d), "1000.00");
+            snap(card, dec(d), "300.00");
+            snap(otherDebt, dec(d), "100.00");
+        }
+
+        assertThat(values(null)).containsExactly("600.00", "600.00", "600.00");
+    }
+
+    @Test
+    void theLastPointOfAGroupIsThatGroupsLiveTotal() {
+        UUID checking = cash("Checking");
+        UUID card = debt("Card", "card");
+        snap(checking, dec(6), "1000.00");
+        snap(card, dec(6), "300.00");
+
+        List<NetWorthPoint> points =
+                service.history(owner, NetWorthRange.THIRTY_DAYS, "credit_cards").points();
+
+        assertThat(points.get(points.size() - 1).value()).isEqualTo("-300.00");
+    }
+
+    static LocalDate nov(int day) {
+        return LocalDate.of(2026, 11, day);
+    }
+
+    @Test
+    void accountSnapshotsReadsTheRangeAndOneCarryIn() {
+        UUID checking = cash("Checking");
+        snap(checking, nov(1), "900.00");
+        snap(checking, nov(20), "1000.00");
+        snap(checking, dec(5), "1100.00");
+
+        var snapshots = repository.accountSnapshots(owner, nov(22), dec(22));
+
+        assertThat(snapshots).containsOnlyKeys(checking);
+        // v1 allows one user (users_single_owner), so another user is a random id, as elsewhere.
+        assertThat(repository.accountSnapshots(UUID.randomUUID(), nov(22), dec(22))).isEmpty();
+        assertThat(snapshots.get(checking))
+                .containsExactly(
+                        java.util.Map.entry(nov(20), new BigDecimal("1000.00")),
+                        java.util.Map.entry(dec(5), new BigDecimal("1100.00")));
+    }
+
+    @Test
+    void groupDaysSumsRawBalancesPerGroup() {
+        UUID card = debt("Card", "card");
+        UUID otherCard = debt("Other card", "card");
+        snap(card, dec(1), "3000.00");
+        snap(otherCard, dec(1), "1000.00");
+        UUID cad = account("CAD cash", AccountKind.CASH, "CAD");
+        UUID old = cash("Old");
+        for (int d = 1; d <= 5; d++) {
+            snap(cad, dec(d), "1000.00");
+            snap(old, dec(d), "100.00");
+        }
+        accounts.setClosedOn(owner, old, dec(3));
+
+        var days = repository.groupDays(owner, "USD", nov(22), dec(22));
+
+        assertThat(days).containsOnlyKeys("credit_cards", "cash");
+        assertThat(days.get("credit_cards"))
+                .containsExactly(java.util.Map.entry(dec(1), new BigDecimal("4000.00")));
+        assertThat(days.get("cash"))
+                .containsExactly(
+                        java.util.Map.entry(dec(1), new BigDecimal("100.00")),
+                        java.util.Map.entry(dec(2), new BigDecimal("100.00")));
+        assertThat(repository.groupDays(UUID.randomUUID(), "USD", nov(22), dec(22))).isEmpty();
+    }
+
+    // The SQL group expression and AccountGroups.of are two copies of one rule; this keeps them
+    // equal.
+    @Test
+    void sqlGroupMatchesAccountGroupsForEveryValidCombination() {
+        record Combo(AccountKind kind, DebtType debtType) {}
+        List<Combo> combos = new java.util.ArrayList<>();
+        for (AccountKind kind : AccountKind.values()) {
+            // The database requires a debt_type on a debt (accounts_debt_has_type), so a null
+            // type is only ever seen in Java; AccountGroupsTest covers it.
+            if (kind == AccountKind.DEBT) {
+                for (DebtType t : DebtType.values()) {
+                    combos.add(new Combo(kind, t));
+                }
+            } else {
+                combos.add(new Combo(kind, null));
+            }
+        }
+        for (Combo c : combos) {
+            UUID id = account("A " + c, AccountKind.CASH, "USD");
+            jdbc.sql("update accounts set kind = :k, debt_type = :t where id = :id")
+                    .param("k", c.kind().name().toLowerCase())
+                    .param("t", c.debtType() == null ? null : c.debtType().name().toLowerCase())
+                    .param("id", id)
+                    .update();
+            snap(id, dec(1), "10.00");
+            String expected = AccountGroups.of(c.kind(), c.debtType());
+            for (String key : AccountGroups.KEYS) {
+                List<NetWorthRepository.Day> days =
+                        repository.history(owner, "USD", dec(1), dec(1), 1, key);
+                assertThat(!days.isEmpty())
+                        .as("%s in group %s", c, key)
+                        .isEqualTo(key.equals(expected));
+            }
+            jdbc.sql("delete from balance_snapshots where account_id = :id")
+                    .param("id", id)
+                    .update();
+            jdbc.sql("delete from accounts where id = :id").param("id", id).update();
+        }
+    }
+
+    private static java.util.Map<String, BigDecimal> on(
+            List<NetWorthRepository.TypeDay> rows, LocalDate date) {
+        java.util.Map<String, BigDecimal> out = new java.util.HashMap<>();
+        rows.stream()
+                .filter(r -> r.date().equals(date))
+                .forEach(r -> out.put(r.group(), r.value()));
+        return out;
+    }
+
+    @Test
+    void byTypeUsesThePanelsGroupsWithDebtsNegative() {
+        for (AccountKind kind : AccountKind.values()) {
+            if (kind != AccountKind.DEBT) {
+                snap(account(kind.name(), kind, "USD"), dec(6), "100.00");
+            }
+        }
+        snap(debt("Card", "card"), dec(6), "100.00");
+        snap(debt("Mortgage", "mortgage"), dec(6), "250.00");
+        snap(debt("Student", "student"), dec(6), "50.00");
+        // An untyped debt: the database can't hold a null debt_type (accounts_debt_has_type), so a
+        // debt added without one is stored as OTHER, the unknown type. It still counts as a loan.
+        snap(debt("Other", null), dec(6), "40.00");
+
+        List<NetWorthRepository.TypeDay> rows =
+                repository.byTypeBetween(owner, "USD", dec(1), dec(6), false);
+
+        NetWorthResponse home = service.netWorth(owner);
+        java.util.Map<String, BigDecimal> last = on(rows, dec(6));
+        assertThat(last).containsOnlyKeys(AccountGroups.KEYS);
+        for (NetWorthGroup g : home.groups()) {
+            assertThat(last.get(g.key())).isEqualByComparingTo(g.total());
+        }
+        assertThat(last.get("cash")).isEqualByComparingTo("100.00");
+        assertThat(last.get("investments")).isEqualByComparingTo("400.00");
+        assertThat(last.get("credit_cards")).isEqualByComparingTo("-100.00");
+        assertThat(last.get("loans")).isEqualByComparingTo("-340.00");
+        assertThat(last.get("property")).isEqualByComparingTo("200.00");
+    }
+
+    @Test
+    void monthEndsKeepsLastDayOfEachMonthAndTheEnd() {
+        UUID a = cash("A");
+        for (LocalDate d :
+                List.of(
+                        LocalDate.of(2026, 9, 29),
+                        LocalDate.of(2026, 9, 30),
+                        LocalDate.of(2026, 10, 15),
+                        LocalDate.of(2026, 10, 31),
+                        LocalDate.of(2026, 11, 30),
+                        LocalDate.of(2026, 12, 2),
+                        LocalDate.of(2026, 12, 5))) {
+            snap(a, d, "100.00");
+        }
+
+        List<NetWorthRepository.TypeDay> rows =
+                repository.byTypeBetween(owner, "USD", LocalDate.of(2026, 9, 1), dec(5), true);
+
+        assertThat(rows)
+                .extracting(NetWorthRepository.TypeDay::date)
+                .containsExactly(
+                        LocalDate.of(2026, 9, 30),
+                        LocalDate.of(2026, 10, 31),
+                        LocalDate.of(2026, 11, 30),
+                        dec(5));
+    }
+
+    @Test
+    void closedAccountDropsAfterItsCloseDate() {
+        UUID id = cash("Old");
+        for (int d = 1; d <= 5; d++) {
+            snap(id, dec(d), "100.00");
+        }
+        accounts.setClosedOn(owner, id, dec(4));
+
+        List<NetWorthRepository.TypeDay> rows =
+                repository.byTypeBetween(owner, "USD", dec(1), dec(6), false);
+
+        assertThat(rows)
+                .extracting(NetWorthRepository.TypeDay::date)
+                .containsExactly(dec(1), dec(2), dec(3));
+    }
+
+    @Test
+    void monthEndPointsCountOnlyCountedHomeCurrencyOpenAccounts() {
+        LocalDate monthEnd = LocalDate.of(2026, 10, 31);
+        LocalDate to = LocalDate.of(2026, 11, 2);
+        UUID counted = cash("Counted");
+        UUID cad = account("CAD cash", AccountKind.CASH, "CAD");
+        UUID closed = cash("Closed");
+        UUID duplicate = cash("Duplicate");
+        accounts.setClosedOn(owner, closed, LocalDate.of(2026, 10, 15));
+        jdbc.sql("update accounts set possible_duplicate_of = :of where id = :id")
+                .param("of", counted)
+                .param("id", duplicate)
+                .update();
+        for (LocalDate d : List.of(monthEnd, to)) {
+            snap(counted, d, "100.00");
+            snap(cad, d, "900.00");
+            snap(closed, d, "50.00");
+            snap(duplicate, d, "70.00");
+        }
+
+        List<NetWorthRepository.TypeDay> rows =
+                repository.byTypeBetween(owner, "USD", LocalDate.of(2026, 10, 1), to, true);
+
+        assertThat(rows)
+                .extracting(NetWorthRepository.TypeDay::date, NetWorthRepository.TypeDay::value)
+                .containsExactly(
+                        tuple(monthEnd, new BigDecimal("100.00")),
+                        tuple(to, new BigDecimal("100.00")));
     }
 }

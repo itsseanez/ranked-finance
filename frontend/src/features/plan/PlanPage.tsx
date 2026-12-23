@@ -85,7 +85,7 @@ export function PlanPage() {
           {text.loadFailed}
         </p>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
+        <div className="grid items-start gap-6 @min-[52rem]:grid-cols-[3fr_2fr]">
           <section aria-labelledby="route" className="flex flex-col gap-4">
             <h2 id="route" className={cardHeading}>
               {text.routeHeading}

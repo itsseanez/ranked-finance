@@ -4,6 +4,10 @@ export const text = {
     button: "Connect an account",
     phoneButton: "Connect",
   },
+  link: {
+    button: "Link a bank",
+    phoneButton: "Link",
+  },
   status: {
     connected: "Connected",
     needsReconnect: "Needs reconnect",
@@ -20,18 +24,24 @@ export const text = {
     add: "Add",
     disconnect: "Disconnect",
     menu: (name: string) => `More actions for ${name}`,
-    noAccounts: "No accounts in your home currency yet",
+    /** No open accounts: all deleted or closed, or only other-currency ones (the review says why). */
+    noAccounts: "No accounts",
   },
   disconnect: {
     title: (name: string) => `Disconnect ${name}?`,
     body: "The app stops syncing this bank login. Choose what happens to its accounts.",
     choices: "Its accounts",
-    keep: "Keep the accounts with their last balances",
-    keepHint: "They stay as hand-entered accounts you can update yourself.",
-    close: "Close the accounts",
+    keep: "Keep its accounts (they become hand-entered)",
+    keepHint: "They stay as accounts you can update yourself.",
+    close: "Keep them and mark them closed",
     closeHint: "They count as zero from today. Their history stays.",
-    cancel: "Cancel",
+    delete: "Delete its accounts permanently",
+    deleteHint:
+      "This permanently deletes the accounts, their transactions, and their balance history. This can't be undone.",
+    deleteList: "Accounts that will be deleted",
     confirm: "Disconnect",
+    /** The hint row's Enter key: "Enter to disconnect". */
+    enterHint: "to disconnect",
   },
   review: {
     title: (institution: string) => `Accounts from ${institution}`,
@@ -53,7 +63,6 @@ export const text = {
     skippedTitle: "Not added yet",
     skipped: (currency: string) =>
       `Accounts in ${currency} arrive with currency support.`,
-    done: "Done",
   },
   limit: {
     title: "Bank connections",
@@ -65,7 +74,7 @@ export const text = {
   oauth: {
     finishing: "Finishing your bank connection…",
     expired:
-      "This bank connection can't be resumed. Start again from the Accounts page.",
-    back: "Back to Accounts",
+      "This bank connection can't be resumed. Start again from Settings.",
+    back: "Back to Settings",
   },
 };

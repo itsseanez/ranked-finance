@@ -1,14 +1,19 @@
 import { useId, useState, type FormEvent } from "react";
 import { FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
-import { dangerButton, secondaryButton } from "@/components/styles";
-import { useDisconnect, type Connection } from "@/features/connections/api";
+import { dangerButton } from "@/components/styles";
+import {
+  useAccountList,
+  useDisconnect,
+  type Connection,
+  type DisconnectAccounts,
+} from "@/features/connections/api";
 import { text } from "@/features/connections/text";
 import { messageFor } from "@/lib/errors";
 
-type Choice = "keep" | "close";
+type Choice = DisconnectAccounts;
 
-/** Disconnects a bank login, keeping its accounts as hand-entered (the default) or closing them. */
+/** Disconnects a bank login: keep its accounts as hand-entered (the default), close them, or delete them. */
 export function DisconnectDialog({
   connection,
   onClose,
@@ -20,6 +25,10 @@ export function DisconnectDialog({
   const [choice, setChoice] = useState<Choice>("keep");
   const [error, setError] = useState<string | null>(null);
   const disconnect = useDisconnect();
+  const accounts = useAccountList();
+  const doomed = (accounts.data ?? []).filter(
+    (a) => a.connectionId != null && a.connectionId === connection.id,
+  );
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -42,12 +51,18 @@ export function DisconnectDialog({
       label: text.disconnect.close,
       hint: text.disconnect.closeHint,
     },
+    {
+      value: "delete",
+      label: text.disconnect.delete,
+      hint: text.disconnect.deleteHint,
+    },
   ];
 
   return (
     <Modal
       title={text.disconnect.title(connection.institutionName ?? "")}
       onClose={onClose}
+      hints={{ enter: text.disconnect.enterHint }}
     >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <p className="text-sm text-ink/70">{text.disconnect.body}</p>
@@ -81,18 +96,26 @@ export function DisconnectDialog({
                 >
                   {option.hint}
                 </p>
+                {option.value === "delete" && choice === "delete" && (
+                  <ul
+                    aria-label={text.disconnect.deleteList}
+                    className="mt-2 list-disc pl-5 text-[13px]"
+                  >
+                    {doomed.map((a) => (
+                      <li key={a.id}>{a.name}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
           ))}
         </fieldset>
         <FormError message={error} />
-        <div className="mt-2 flex justify-end gap-3">
-          <button type="button" className={secondaryButton} onClick={onClose}>
-            {text.disconnect.cancel}
-          </button>
+        <div className="mt-2">
           <button
             type="submit"
-            className={dangerButton}
+            className={`${dangerButton} w-full`}
+            data-autofocus
             disabled={disconnect.isPending}
           >
             {text.disconnect.confirm}

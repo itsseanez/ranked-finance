@@ -59,12 +59,15 @@ export function CheckboxField({
   hints = [],
   error,
   checked,
+  disabled,
   onChange,
 }: {
   label: string;
   hints?: string[];
   error?: string;
   checked: boolean;
+  /** Shown but fixed, for a choice that doesn't apply (a hint should say why). */
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   const id = useId();
@@ -81,10 +84,11 @@ export function CheckboxField({
           id={id}
           type="checkbox"
           checked={checked}
+          disabled={disabled}
           onChange={(e) => onChange(e.target.checked)}
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
-          className="size-5 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="size-5 accent-accent disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         />
         <label htmlFor={id} className="text-sm font-medium">
           {label}

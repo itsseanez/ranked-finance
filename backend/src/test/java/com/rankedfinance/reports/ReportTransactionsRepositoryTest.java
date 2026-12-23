@@ -1,0 +1,322 @@
+package com.rankedfinance.reports;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NewManualAccount;
+import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.categories.CategoryRepository;
+import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.categories.StarterData;
+import com.rankedfinance.categories.TransactionPage;
+import com.rankedfinance.categories.TransactionRow;
+import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+@JdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({
+    com.rankedfinance.common.UserWriteLock.class,
+    TestcontainersConfiguration.class,
+    MonthlyTotalsRepository.class,
+    CategoryRepository.class,
+    StarterData.class,
+    AccountRepository.class,
+    UserRepository.class,
+    ReportTotals.class,
+    ReportTransactionsRepository.class
+})
+class ReportTransactionsRepositoryTest {
+
+    static final YearMonth NOV = YearMonth.of(2026, 11);
+    static final ReportRange NOV_RANGE =
+            new ReportRange("last_month", NOV.atDay(1), NOV.atEndOfMonth());
+    static final ReportFilter NONE = new ReportFilter(null, null, null);
+
+    @Autowired ReportTransactionsRepository repo;
+    @Autowired ReportTotals totals;
+    @Autowired CategoryRepository categories;
+    @Autowired StarterData starterData;
+    @Autowired AccountRepository accounts;
+    @Autowired UserRepository users;
+    @Autowired JdbcClient jdbc;
+
+    UUID owner;
+    UUID checking;
+    UUID brokerage;
+
+    @BeforeEach
+    void setUp() {
+        starterData.load();
+        owner = TestOwner.create(users);
+        checking = account("Checking", AccountKind.CASH);
+        brokerage = account("Brokerage", AccountKind.INVESTMENT);
+    }
+
+    private UUID account(String name, AccountKind kind) {
+        return accounts.insertManual(
+                owner,
+                new NewManualAccount(
+                        name, null, null, kind, "USD", null, null, UpdateReminder.MONTHLY));
+    }
+
+    private UUID add(
+            UUID accountId,
+            int day,
+            String amount,
+            String categoryKey,
+            boolean pending,
+            String merchantKey) {
+        return addOn(accountId, NOV.atDay(day), amount, categoryKey, pending, merchantKey);
+    }
+
+    private UUID addOn(
+            UUID accountId,
+            LocalDate date,
+            String amount,
+            String categoryKey,
+            boolean pending,
+            String merchantKey) {
+        UUID id = UUID.randomUUID();
+        UUID categoryId =
+                categoryKey == null ? null : categories.findByKey(categoryKey).orElseThrow().id();
+        jdbc.sql(
+                        """
+                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                          date, amount, currency, pending, description, category_id,
+                          merchant, merchant_key)
+                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, 'x', :c,
+                          :merchant, :mk)
+                        """)
+                .param("id", id)
+                .param("u", owner)
+                .param("a", accountId)
+                .param("p", id.toString())
+                .param("date", date)
+                .param("amount", new BigDecimal(amount))
+                .param("pending", pending)
+                .param("c", categoryId)
+                .param("merchant", merchantKey == null ? null : merchantKey.toUpperCase())
+                .param("mk", merchantKey)
+                .update();
+        return id;
+    }
+
+    private static final DrillDown ALL = new DrillDown(null, null, null, null, null);
+
+    private List<TransactionRow> everyPage(ReportRange range, ReportFilter filter, DrillDown d) {
+        List<TransactionRow> rows = new ArrayList<>();
+        String cursor = null;
+        do {
+            TransactionPage page = repo.page(owner, range, filter, d, cursor, 2);
+            rows.addAll(page.items());
+            cursor = page.next();
+        } while (cursor != null);
+        return rows;
+    }
+
+    private static BigDecimal sum(List<TransactionRow> rows) {
+        return rows.stream()
+                .map(r -> new BigDecimal(r.amount()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    @Test
+    void drillDownTotalsMatchReportTotals() {
+        for (int day = 1; day <= 7; day++) {
+            add(checking, day, "-" + (10 + day) + ".25", "food.groceries", false, "TRADER");
+        }
+        add(checking, 8, "-5.00", "food.restaurants", false, "CAFE");
+        add(checking, 9, "-9.00", null, false, "MYSTERY");
+        add(checking, 9, "4.00", "food.groceries", false, "TRADER"); // refund
+
+        BigDecimal reported =
+                totals.fromTransactions(owner, NOV_RANGE, NONE).stream()
+                        .filter(t -> t.categoryKey().equals("food.groceries"))
+                        .map(MonthCategoryTotal::amount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        List<TransactionRow> rows =
+                everyPage(NOV_RANGE, NONE, new DrillDown("food.groceries", null, null, null, null));
+
+        assertThat(rows).hasSize(8);
+        assertThat(sum(rows)).isEqualByComparingTo(reported);
+    }
+
+    @Test
+    void pagesAreStableAcrossTwoCalls() {
+        for (int day = 1; day <= 5; day++) {
+            add(checking, day, "-1.00", "food.groceries", false, "TRADER");
+        }
+        add(checking, 5, "-2.00", "food.groceries", false, "TRADER"); // same date, tie on id
+
+        TransactionPage first = repo.page(owner, NOV_RANGE, NONE, ALL, null, 4);
+        TransactionPage again = repo.page(owner, NOV_RANGE, NONE, ALL, null, 4);
+        assertThat(again).isEqualTo(first);
+        assertThat(first.items()).hasSize(4);
+        assertThat(first.next()).isNotNull();
+
+        TransactionPage second = repo.page(owner, NOV_RANGE, NONE, ALL, first.next(), 4);
+        assertThat(second.items()).hasSize(2);
+        assertThat(second.next()).isNull();
+        assertThat(second.items()).doesNotContainAnyElementsOf(first.items());
+        assertThat(first.items().getFirst().date())
+                .isAfterOrEqualTo(second.items().getFirst().date());
+    }
+
+    @Test
+    void merchantSearchFindsBySubstring() {
+        add(checking, 1, "-1.00", "food.groceries", false, "TRADER JOES");
+        add(checking, 2, "-1.00", "food.groceries", false, "TRADER JOES");
+        add(checking, 3, "-1.00", "food.groceries", false, "WHOLE TRADERS");
+        add(checking, 4, "-1.00", "food.groceries", false, "COSTCO");
+        add(checking, 5, "-1.00", "food.groceries", false, "100% FARM");
+
+        List<ReportTransactionsRepository.MerchantOption> found =
+                repo.merchants(owner, "trader", 20);
+        assertThat(found)
+                .extracting(m -> m.merchantKey() + ":" + m.count())
+                .containsExactly("TRADER JOES:2", "WHOLE TRADERS:1");
+        assertThat(found.getFirst().merchant()).isEqualTo("TRADER JOES");
+
+        assertThat(repo.merchants(owner, "%", 20))
+                .extracting(ReportTransactionsRepository.MerchantOption::merchantKey)
+                .containsExactly("100% FARM");
+        assertThat(repo.merchants(owner, "  ", 20)).hasSize(4);
+        assertThat(repo.merchants(owner, "", 2)).hasSize(2);
+        assertThat(repo.merchants(UUID.randomUUID(), "trader", 20)).isEmpty();
+    }
+
+    @Test
+    void pendingRowsAreNotInDrillDown() {
+        add(checking, 1, "-1.00", "food.groceries", false, "TRADER");
+        add(checking, 2, "-7.00", "food.groceries", true, "TRADER");
+
+        List<TransactionRow> rows = everyPage(NOV_RANGE, NONE, ALL);
+        assertThat(rows).hasSize(1);
+        assertThat(rows.getFirst().pending()).isFalse();
+    }
+
+    @Test
+    void groupMonthAndMerchantNarrowTheRows() {
+        add(checking, 1, "-1.00", "food.groceries", false, "TRADER");
+        add(checking, 2, "-2.00", "food.restaurants", false, "CAFE");
+        add(checking, 3, "-4.00", "shopping.clothing", false, "SHOP");
+        addOn(
+                checking,
+                NOV.minusMonths(1).atEndOfMonth(),
+                "-8.00",
+                "food.groceries",
+                false,
+                "TRADER");
+        ReportRange twoMonths =
+                new ReportRange("custom", NOV.minusMonths(1).atDay(1), NOV.atEndOfMonth());
+
+        assertThat(everyPage(twoMonths, NONE, new DrillDown(null, "food", null, null, null)))
+                .hasSize(3);
+        assertThat(everyPage(twoMonths, NONE, new DrillDown(null, "food", null, NOV, null)))
+                .hasSize(2);
+        assertThat(everyPage(twoMonths, NONE, new DrillDown(null, null, "CAFE", null, null)))
+                .hasSize(1);
+        assertThat(
+                        everyPage(
+                                NOV_RANGE,
+                                NONE,
+                                new DrillDown(null, null, null, YearMonth.of(2026, 9), null)))
+                .isEmpty();
+    }
+
+    @Test
+    void flowsSelectIncomeSpendingAndInvested() {
+        add(checking, 1, "3000.00", "income.paycheck", false, "ACME");
+        add(checking, 2, "-10.00", "food.groceries", false, "TRADER");
+        add(checking, 3, "-6.00", null, false, "MYSTERY");
+        add(checking, 4, "-500.00", "transfer.investment", false, "VANGUARD");
+        add(brokerage, 4, "-50.00", "transfer.investment", false, "VANGUARD");
+        add(checking, 5, "20.00", "transfer.investment", false, "VANGUARD");
+
+        assertThat(sum(everyPage(NOV_RANGE, NONE, new DrillDown(null, null, null, null, "income"))))
+                .isEqualByComparingTo("3000.00");
+        assertThat(
+                        sum(
+                                everyPage(
+                                        NOV_RANGE,
+                                        NONE,
+                                        new DrillDown(null, null, null, null, "spending"))))
+                .isEqualByComparingTo("-16.00");
+        List<TransactionRow> invested =
+                everyPage(NOV_RANGE, NONE, new DrillDown(null, null, null, null, "invested"));
+        assertThat(invested).hasSize(1);
+        assertThat(sum(invested)).isEqualByComparingTo("-500.00");
+        assertThat(totals.investedByMonth(owner, NOV_RANGE, NONE).get(NOV))
+                .isEqualByComparingTo("500.00");
+    }
+
+    @Test
+    void reportFilterAppliesToTheDrillDown() {
+        add(checking, 1, "-1.00", "food.groceries", false, "TRADER");
+        add(checking, 2, "-2.00", "food.groceries", false, "COSTCO");
+        ReportFilter costco = new ReportFilter(null, null, java.util.Set.of("COSTCO"));
+        assertThat(everyPage(NOV_RANGE, costco, ALL)).hasSize(1);
+    }
+
+    @Test
+    void unknownFlowIsRejected() {
+        for (String bad : List.of("spend", "Income")) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                            () ->
+                                    repo.page(
+                                            owner,
+                                            NOV_RANGE,
+                                            NONE,
+                                            new DrillDown(null, null, null, null, bad),
+                                            null,
+                                            10))
+                    .isInstanceOfSatisfying(
+                            com.rankedfinance.errors.ApiException.class,
+                            e -> assertThat(e.fieldErrors().getFirst().field()).isEqualTo("flow"));
+        }
+    }
+
+    @Test
+    void pagesNeverShowAnotherUsersRows() {
+        // v1 allows one user row (users_single_owner), so "another user" is an id with no rows,
+        // asking for exactly the owner's category, merchant and date.
+        add(checking, 10, "-1.00", "food.groceries", false, "KROGER");
+        UUID stranger = UUID.randomUUID();
+        ReportFilter groceries = new ReportFilter(null, Set.of("food.groceries"), null);
+        ReportFilter kroger = new ReportFilter(null, null, Set.of("KROGER"));
+
+        for (DrillDown d :
+                List.of(
+                        ALL,
+                        new DrillDown("food.groceries", null, null, null, null),
+                        new DrillDown(null, "food", null, NOV, null),
+                        new DrillDown(null, null, "KROGER", null, null),
+                        new DrillDown(null, null, null, null, "spending"))) {
+            for (ReportFilter f : List.of(NONE, groceries, kroger)) {
+                assertThat(repo.page(stranger, NOV_RANGE, f, d, null, 50).items())
+                        .as(d + " " + f)
+                        .isEmpty();
+                assertThat(everyPage(NOV_RANGE, f, d)).as("owner " + d + " " + f).hasSize(1);
+            }
+        }
+    }
+}

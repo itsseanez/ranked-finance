@@ -4,7 +4,7 @@ import { useState, type CSSProperties } from "react";
 import { FormError } from "@/components/Field";
 import { Menu, type MenuItem } from "@/components/Menu";
 import { Modal } from "@/components/Modal";
-import { badge, dangerButton, secondaryButton } from "@/components/styles";
+import { badge, dangerButton } from "@/components/styles";
 import {
   CardFrame,
   StatusWord,
@@ -34,16 +34,18 @@ function DeleteGoalDialog({
   const remove = useDeleteGoal();
   const t = text.goals.remove;
   return (
-    <Modal title={t.title(title)} onClose={onClose}>
+    <Modal
+      title={t.title(title)}
+      onClose={onClose}
+      hints={{ enter: t.enterHint }}
+    >
       <p className="text-sm text-ink/70">{t.body}</p>
       <FormError message={error} />
-      <div className="mt-6 flex justify-end gap-3">
-        <button type="button" className={secondaryButton} onClick={onClose}>
-          {t.cancel}
-        </button>
+      <div className="mt-6">
         <button
           type="button"
-          className={dangerButton}
+          className={`${dangerButton} w-full`}
+          data-autofocus
           disabled={remove.isPending}
           onClick={() =>
             step.id &&

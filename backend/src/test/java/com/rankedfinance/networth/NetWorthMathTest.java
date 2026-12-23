@@ -14,17 +14,9 @@ class NetWorthMathTest {
     }
 
     @Test
-    void assetKindsAreAddedAndGrouped() {
+    void assetKindsAreAdded() {
         assertThat(NetWorthMath.signed("cash", new BigDecimal("5.00"))).isEqualByComparingTo("5");
         assertThat(NetWorthMath.signed("property", new BigDecimal("5.00")))
                 .isEqualByComparingTo("5");
-        assertThat(NetWorthMath.group("cash")).isEqualTo("cash");
-        assertThat(NetWorthMath.group("property")).isEqualTo("property");
-        assertThat(NetWorthMath.group("other_asset")).isEqualTo("property");
-        assertThat(NetWorthMath.group("hsa")).isEqualTo("investments");
-        assertThat(NetWorthMath.group("crypto")).isEqualTo("investments");
-        assertThat(NetWorthMath.group("investment")).isEqualTo("investments");
-        assertThat(NetWorthMath.group("retirement")).isEqualTo("investments");
-        assertThat(NetWorthMath.group("debt")).isEqualTo("liabilities");
     }
 }

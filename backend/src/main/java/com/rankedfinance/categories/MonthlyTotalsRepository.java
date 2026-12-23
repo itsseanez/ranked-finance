@@ -24,6 +24,26 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public class MonthlyTotalsRepository {
 
+    /**
+     * The rows that count, shared by the monthly totals and the report queries so they can't drift:
+     * not pending, not a split parent (its lines count), not dated after the account closed, and
+     * only accounts in the home currency. Callers append further {@code and} conditions and need
+     * the aliases {@code t} (transactions), {@code a} (accounts) and {@code u} (users), and the
+     * {@code :userId} parameter.
+     */
+    public static final String COUNTED_ROWS =
+            """
+            from transactions t
+            join accounts a on a.id = t.account_id and a.user_id = t.user_id
+            join users u on u.id = t.user_id
+            where t.user_id = :userId
+              and a.currency = u.home_currency
+              and t.pending = false
+              and not exists (
+                  select 1 from transactions c where c.parent_transaction_id = t.id)
+              and not (a.closed_on is not null and t.date > a.closed_on)
+            """;
+
     /** One category's total for a month. Money out is negative, as in {@code transactions}. */
     public record MonthTotal(String categoryKey, CategoryKind kind, BigDecimal amount) {}
 
@@ -94,19 +114,13 @@ public class MonthlyTotalsRepository {
                        coalesce(t.category_id,
                                 (select id from categories where key = 'uncategorized')),
                        sum(t.amount)
-                from transactions t
-                join accounts a on a.id = t.account_id and a.user_id = t.user_id
-                join users u on u.id = t.user_id
-                where t.user_id = :userId
+                """
+                + COUNTED_ROWS
+                + """
                   and (%s)
-                  and a.currency = u.home_currency
-                  and t.pending = false
-                  and not exists (
-                      select 1 from transactions c where c.parent_transaction_id = t.id)
-                  and not (a.closed_on is not null and t.date > a.closed_on)
                 group by 1, 2, 3
                 """
-                .formatted(ranges);
+                        .formatted(ranges);
     }
 
     /**

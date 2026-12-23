@@ -15,7 +15,6 @@ import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.ranks.Rank;
 import com.rankedfinance.ranks.RankRepository;
 import com.rankedfinance.ranks.RankService;
-import com.rankedfinance.user.EstimateView;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -287,21 +286,21 @@ class PlanServiceTest {
     }
 
     @Test
-    void planDatesFollowTheChosenView() {
-        // 100,000.00 invested and no money free after Gold's step: Legend (25 x 24,000.00) is
-        // reached by growth alone, so its date moves with the view's rate.
+    void planDatesAssumeSevenPercentGrowth() {
+        // Legend is 25 x 24,000.00 = 600,000.00. Worked by hand, apart from the code:
+        // - The emergency fund goes from 1,500.00 to 6,000.00 at 1,000.00 a month, so it fills in
+        //   5 months (4.5 rounded up).
+        // - After that, 1,000.00 a month plus the 100,000.00 invested compound monthly at
+        //   1.07^(1/12) - 1, and about 6,500.00 of cash (checking plus the full fund) counts toward
+        //   the target without growing.
+        // - The target is first met at month 185. At 5% it would be month 222, and at 9%, month
+        // 159.
         silverPerson(3);
         account("Brokerage", AccountKind.INVESTMENT, "100000.00");
 
-        LocalDate standard = step(service.plan(ownerId), "legend:reach_livable").projectedOn();
-        users.updateEstimateView(ownerId, EstimateView.CONSERVATIVE);
-        LocalDate conservative = step(service.plan(ownerId), "legend:reach_livable").projectedOn();
-        users.updateEstimateView(ownerId, EstimateView.GENEROUS);
-        LocalDate generous = step(service.plan(ownerId), "legend:reach_livable").projectedOn();
+        LocalDate legend = step(service.plan(ownerId), "legend:reach_livable").projectedOn();
 
-        assertThat(standard).isNotNull();
-        assertThat(conservative).isAfter(standard);
-        assertThat(generous).isBefore(standard);
+        assertThat(legend).isEqualTo(today().plusMonths(185));
         // The Ranks page reads the same plan dates.
         assertThat(
                         rankService.ranks(ownerId).ladder().stream()
@@ -309,7 +308,7 @@ class PlanServiceTest {
                                 .findFirst()
                                 .orElseThrow()
                                 .projectedOn())
-                .isEqualTo(generous);
+                .isEqualTo(legend);
     }
 
     @Test

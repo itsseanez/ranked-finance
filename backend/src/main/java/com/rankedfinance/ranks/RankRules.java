@@ -1,6 +1,5 @@
 package com.rankedfinance.ranks;
 
-import com.rankedfinance.user.EstimateView;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -30,7 +29,7 @@ public final class RankRules {
     private final int averageMonths;
     private final int minMonths;
     private final BigDecimal coverBelowApr;
-    private final Map<EstimateView, BigDecimal> annualGrowth;
+    private final BigDecimal annualGrowth;
     private final BigDecimal preTaxDiscount;
     private final OptionalInt sharedWindowDays;
 
@@ -58,18 +57,11 @@ public final class RankRules {
         this.averageMonths = integer(Rank.GOLD, "averageMonths");
         this.minMonths = integer(Rank.GOLD, "minMonths");
         this.coverBelowApr = decimal(Rank.PLATINUM, "coverBelowApr");
-        this.annualGrowth = new EnumMap<>(EstimateView.class);
-        BigDecimal previous = null;
-        for (EstimateView view : EstimateView.values()) {
-            BigDecimal rate = decimal(Rank.LEGEND, view.key() + "Growth");
-            // At -100% a year or below, the monthly rate (1 + g)^(1/12) - 1 has no real answer.
-            // Each view must be at least as hopeful as the one before it, or the names would lie.
-            if (rate.compareTo(BigDecimal.ONE.negate()) <= 0
-                    || (previous != null && rate.compareTo(previous) < 0)) {
-                throw incomplete();
-            }
-            annualGrowth.put(view, rate);
-            previous = rate;
+        this.annualGrowth = decimal(Rank.LEGEND, "growth");
+        // Projected dates name this rate ("assumes 7% a year"), so no growth or a loss is refused.
+        // signum() is a BigDecimal's sign as -1, 0, or 1, like Math.sign in JS.
+        if (annualGrowth.signum() <= 0) {
+            throw incomplete();
         }
         this.preTaxDiscount = decimal(Rank.LEGEND, "preTaxDiscount");
         // A share of the balance: nothing off is 0, and all of it off (1) would count nothing.
@@ -146,11 +138,11 @@ public final class RankRules {
     }
 
     /**
-     * The yearly growth, after inflation, a view assumes for invested balances in projected dates,
-     * such as 0.07 for standard. Always above -1, and conservative ≤ standard ≤ generous.
+     * The yearly growth, after inflation, projected dates assume for invested balances, such as
+     * 0.07. Always above 0. Never used to decide a rank.
      */
-    public BigDecimal annualGrowth(EstimateView view) {
-        return annualGrowth.get(view);
+    public BigDecimal annualGrowth() {
+        return annualGrowth;
     }
 
     /**

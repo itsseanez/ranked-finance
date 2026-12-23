@@ -1,11 +1,29 @@
-/** UI text for the app-level pages (Settings). */
+/** UI text for the app-level pages (Settings and its sections). */
 export const text = {
   settings: {
     title: "Settings",
-    comingSoon:
-      "More settings are on the way: about you, appearance, time zone, and AI.",
-    accountsPrefix: "Looking for your accounts? They're on the ",
-    accountsLink: "Accounts page",
-    accountsSuffix: ".",
+    /** Names the side panel's landmark, the phone button that opens it, and its sheet. */
+    panelLabel: "Settings",
+    sectionsLabel: "Settings sections",
+    general: "General",
+    accounts: "Accounts",
+    institutions: "Institutions",
+    back: "Settings",
+    backLabel: "Back to Settings",
+  },
+  accounts: {
+    title: "Accounts",
+    subtitle:
+      "Every account, including hidden and closed ones. Open one to edit, hide, or close it.",
+    loading: "Loading your accounts…",
+    empty: "No accounts yet",
+  },
+  institutions: {
+    title: "Institutions",
+    subtitle: "Your bank logins: reconnect or disconnect them here.",
+    loading: "Loading your banks…",
+    accountsFailed:
+      "Couldn't load the accounts for this bank. Reload to try again.",
+    noBanks: "No banks linked yet.",
   },
 };
