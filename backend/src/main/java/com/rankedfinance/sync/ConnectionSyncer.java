@@ -9,6 +9,7 @@ import com.rankedfinance.common.HouseholdSwitch;
 import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.common.Visibility;
 import com.rankedfinance.user.HouseholdRepository;
+import com.rankedfinance.user.MembershipRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -25,6 +26,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -55,14 +58,23 @@ import org.springframework.transaction.support.TransactionTemplate;
  * id order, and writes each account's balances and transactions in the account's own household,
  * switching the transaction's row-level security setting to it for those writes ({@link
  * HouseholdSwitch}). New accounts always go to the connection's household.
+ *
+ * <p>Unless the person who linked the bank has left that household: a bank that kept no shared
+ * account there stays theirs when they leave (households.PeopleService), so the accounts the bank
+ * lists from then on are theirs, and putting them in a household they left would show them to
+ * people they no longer share with. The sync then brings in no new accounts; the ones it already
+ * knows, in any household, keep syncing.
  */
 @Service
 public class ConnectionSyncer {
+
+    private static final Logger log = LoggerFactory.getLogger(ConnectionSyncer.class);
 
     private final ConnectionRepository connections;
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
     private final HouseholdRepository households;
+    private final MembershipRepository memberships;
     private final HouseholdWriteLock writeLock;
     private final HouseholdSwitch householdSwitch;
     private final TokenCipher cipher;
@@ -76,6 +88,7 @@ public class ConnectionSyncer {
             AccountRepository accounts,
             TransactionRepository transactions,
             HouseholdRepository households,
+            MembershipRepository memberships,
             HouseholdWriteLock writeLock,
             HouseholdSwitch householdSwitch,
             TokenCipher cipher,
@@ -87,6 +100,7 @@ public class ConnectionSyncer {
         this.accounts = accounts;
         this.transactions = transactions;
         this.households = households;
+        this.memberships = memberships;
         this.writeLock = writeLock;
         this.householdSwitch = householdSwitch;
         this.cipher = cipher;
@@ -240,7 +254,15 @@ public class ConnectionSyncer {
 
         Map<String, UUID> ids = new HashMap<>();
         onConnection.forEach(a -> ids.put(a.providerAccountId(), a.id()));
-        for (AccountPlan.Insert insert : plan.inserts()) {
+        // The linker left the household (see the class comment): no new accounts here. With no
+        // id below, their transactions are skipped too.
+        boolean linkerIsMember = memberships.role(householdId, owner).isPresent();
+        if (!linkerIsMember && !plan.inserts().isEmpty()) {
+            // A fixed message: ids stay out of logs.
+            log.info("Skipped new accounts on a bank whose linker left its household");
+        }
+        for (AccountPlan.Insert insert :
+                linkerIsMember ? plan.inserts() : List.<AccountPlan.Insert>of()) {
             ProviderAccount a = insert.account();
             UUID id =
                     accounts.insertLinked(

@@ -268,6 +268,29 @@ public class ConnectionRepository {
                 .update();
     }
 
+    /**
+     * Like {@link #reassignLinker}, for someone leaving or removed: only the banks that still have
+     * a shared account in the household. A bank with none (its accounts were their private ones,
+     * now moved to another of their households) stays theirs, so the household never sees the
+     * accounts it brings in later (ConnectionSyncer adds none while its linker isn't a member).
+     */
+    public void reassignLinkerOfShared(UUID householdId, UUID fromUserId, UUID toUserId) {
+        jdbcClient
+                .sql(
+                        """
+                        update connections c set linked_by_user_id = :to
+                        where c.household_id = :householdId and c.linked_by_user_id = :from
+                          and exists (
+                            select 1 from accounts a
+                            where a.connection_id = c.id and a.household_id = :householdId
+                              and a.visibility = 'shared')
+                        """)
+                .param("to", toUserId)
+                .param("householdId", householdId)
+                .param("from", fromUserId)
+                .update();
+    }
+
     public void setStatus(UUID householdId, UUID id, String status) {
         jdbcClient
                 .sql(

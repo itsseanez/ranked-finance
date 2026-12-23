@@ -349,6 +349,45 @@ class ConnectionSyncerTest {
                 .contains(household, other);
     }
 
+    // A bank whose linker left its household (keeping the bank: its accounts moved with them)
+    // brings no new accounts into that household; the moved account keeps syncing where it is.
+    @Test
+    void aLinkerWhoLeftBringsInNoNewAccounts() {
+        fake.accounts = List.of(checking("110.00"));
+        syncer.sync(household, connection);
+        UUID moved =
+                accounts.findByProviderAccount(household, connection, "acc-1").orElseThrow().id();
+        UUID bob = TestOwner.createPerson(jdbc, "bob@example.com", "Bob");
+        UUID other = TestOwner.householdOf(jdbc, bob);
+        com.rankedfinance.user.MembershipRepository memberships =
+                new com.rankedfinance.user.MembershipRepository(jdbc);
+        memberships.add(other, owner, com.rankedfinance.user.Role.MEMBER);
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(s -> accounts.move(moved, other));
+        memberships.remove(household, owner);
+
+        fake.accounts = List.of(checking("120.00"), savings("510.00"));
+        fake.batch = added("c1", tx("t-1", "acc-1", false, null), tx("t-2", "acc-2", false, null));
+        assertThat(syncer.sync(household, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(accounts.findOnConnectionForJob(household, connection)).isEmpty();
+        assertThat(
+                        jdbc.sql("select count(*) from transactions where household_id = :h")
+                                .param("h", household)
+                                .query(Integer.class)
+                                .single())
+                .isZero();
+        TestHousehold.run(
+                other,
+                () -> {
+                    assertThat(accounts.findForJob(other, moved).orElseThrow().balance())
+                            .isEqualByComparingTo("120.00");
+                    assertThat(transactions.findByAccount(other, moved))
+                            .extracting(StoredTransaction::providerTransactionId)
+                            .containsExactly("t-1");
+                });
+    }
+
     @Test
     void aMovedAccountDeletedInItsNewHouseholdStaysDeleted() {
         fake.accounts = List.of(checking("110.00"));

@@ -26,7 +26,10 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.common.Visibility;
 import com.rankedfinance.sync.ConnectionRepository;
+import com.rankedfinance.sync.ConnectionSyncer;
 import com.rankedfinance.sync.FakeDataProvider;
+import com.rankedfinance.sync.ProviderAccount;
+import com.rankedfinance.sync.SyncOutcome;
 import com.rankedfinance.sync.TokenCipher;
 import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.MembershipRepository;
@@ -85,6 +88,7 @@ class PeopleServiceTest {
     @Autowired HouseholdRepository households;
     @Autowired UserRepository users;
     @Autowired TokenCipher cipher;
+    @Autowired ConnectionSyncer syncer;
 
     /** Ann is the household's admin; Pat is a member, and admin of a household of their own. */
     UUID ann;
@@ -347,8 +351,11 @@ class PeopleServiceTest {
         memberships.setRole(household, sam, Role.ADMIN);
         UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
         UUID bank = connection(pat, "access-sandbox-pat", Visibility.SHARED);
+        UUID checking = linked(bank, pat, Visibility.SHARED, "Pat Checking");
 
         leave(asPat, "{}").andExpect(status().isNoContent());
+
+        assertThat(account(household, checking).ownerUserId()).isEqualTo(ann);
 
         assertThat(account(household, joint).ownerUserId()).isEqualTo(ann);
         assertThat(connections.findById(household, bank).orElseThrow().linkedByUserId())
@@ -444,6 +451,58 @@ class PeopleServiceTest {
                 .andExpect(jsonPath("$.household.id").value(patsOwn.toString()));
     }
 
+    // A bank whose accounts all moved with the person who leaves stays theirs: the household
+    // never sees it, nor the accounts it lists later; the moved accounts keep syncing.
+    @Test
+    void leaveWithMoveKeepsThePrivateBankOutOfTheHousehold() throws Exception {
+        UUID bank = connection(pat, "access-sandbox-private", Visibility.PRIVATE);
+        UUID hidden = linked(bank, pat, Visibility.PRIVATE, "Pat Private");
+        String hiddenProviderId = account(household, hidden).providerAccountId();
+
+        leave(asPat, "{\"movePrivateTo\":\"" + patsOwn + "\"}").andExpect(status().isNoContent());
+
+        assertThat(fake.disconnected).isEmpty();
+        assertThat(connections.findById(household, bank).orElseThrow().linkedByUserId())
+                .isEqualTo(pat);
+        mvc.perform(get("/api/v1/connections").with(asAnn))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.connections.length()").value(0));
+
+        // The bank now lists a new account too.
+        fake.accounts =
+                List.of(
+                        providerAccount(hiddenProviderId, "Pat Private", "130.00"),
+                        providerAccount("acc-new", "Pat New Savings", "900.00"));
+        assertThat(syncer.sync(household, bank)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(rows(household, "accounts")).isZero();
+        assertThat(rows(household, "balance_snapshots")).isZero();
+        Account moved = account(patsOwn, hidden);
+        assertThat(moved.balance()).isEqualByComparingTo("130.00");
+        assertThat(moved.ownerUserId()).isEqualTo(pat);
+        mvc.perform(get("/api/v1/accounts").with(asAnn))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    private static ProviderAccount providerAccount(String id, String name, String balance) {
+        return new ProviderAccount(
+                id,
+                name,
+                "depository",
+                "savings",
+                AccountKind.CASH,
+                true,
+                "0000",
+                "USD",
+                new BigDecimal(balance),
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
     @Test
     void removalLeavesNetWorthAndRankHistoryUnchanged() throws Exception {
         UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
@@ -503,8 +562,9 @@ class PeopleServiceTest {
                 .andExpect(jsonPath("$.owner.displayName").value("Pat"))
                 .andExpect(jsonPath("$.owner.formerMember").value(false));
 
-        // An owner with no membership here (their membership ended) reads as a former member,
-        // with no name.
+        // Leaving and removal hand shared accounts to an admin, so the label is the fallback for
+        // an owner who isn't a member by any other path (here, a membership ended by hand). Their
+        // name isn't shown.
         memberships.remove(household, pat);
 
         mvc.perform(get("/api/v1/accounts/" + joint).with(asAnn))

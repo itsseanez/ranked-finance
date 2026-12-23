@@ -36,10 +36,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * someone, leaving, and deleting the household. Every household always keeps an admin (409
  * last_admin otherwise).
  *
- * <p>When a person leaves or is removed, their shared accounts and the banks they linked stay with
- * the household under an admin; their private accounts there are deleted permanently (a bank with
- * only those on it is removed at Plaid too) or, when leaving, moved to another of their households.
- * The household's net worth history and rank history don't change.
+ * <p>When a person leaves or is removed, their shared accounts, and the banks they linked that have
+ * a shared account here, stay with the household under an admin; their private accounts there are
+ * deleted permanently (a bank with only those on it is removed at Plaid too) or, when leaving,
+ * moved to another of their households. A bank whose accounts all moved with them stays theirs, and
+ * brings no new accounts into the household (ConnectionSyncer). The household's net worth history
+ * and rank history don't change.
  *
  * <p>Membership changes take the household's write lock first, so two admins changing roles at once
  * run one after the other and can't both step down.
@@ -140,6 +142,8 @@ class PeopleService {
         transaction.executeWithoutResult(
                 tx -> {
                     writeLock.lock(household);
+                    // Again under the lock: the caller may have been demoted meanwhile.
+                    requireStillAdmin(household, current.id());
                     Role now = roleOf(household, personId);
                     if (now == Role.ADMIN
                             && role != Role.ADMIN
@@ -152,8 +156,8 @@ class PeopleService {
 
     /**
      * Removes someone else from the household (removing yourself is leaving: {@link #leave}). Their
-     * shared accounts and banks go to the admin removing them; their private accounts here are
-     * deleted. Their access ends on their next request (CurrentHouseholdFilter).
+     * shared accounts (and the banks holding one) go to the admin removing them; their private
+     * accounts here are deleted. Their access ends on their next request (CurrentHouseholdFilter).
      */
     void remove(CurrentUser current, UUID personId) {
         requireAdmin(current);
@@ -250,17 +254,19 @@ class PeopleService {
         // Locks in the order a sync takes them: the connections of accounts moved in from a bank
         // linked elsewhere (in that bank's household), then every household involved, in id order.
         List<HouseholdDataRepository.LinkedRow> movedIn = new ArrayList<>();
+        Set<UUID> involved = new LinkedHashSet<>();
+        involved.add(household);
         for (HouseholdDataRepository.LinkedRow row : householdData.linkedAccounts(household)) {
             Optional<UUID> home = accounts.connectionHousehold(row.accountId());
             if (home.isPresent() && !home.get().equals(household)) {
                 householdSwitch.run(
                         home.get(), () -> accounts.lockConnection(home.get(), row.connectionId()));
                 movedIn.add(row);
+                // Its tombstone is written in the bank's household.
+                involved.add(home.get());
             }
         }
         List<Connection> own = connections.findAll(household);
-        Set<UUID> involved = new LinkedHashSet<>();
-        involved.add(household);
         for (Connection c : own) {
             involved.addAll(accounts.connectionAccountHouseholds(c.id()));
         }
@@ -292,8 +298,8 @@ class PeopleService {
     /**
      * Ends a person's membership: their banks with only their private accounts on them are removed
      * at the provider first (when the accounts aren't moving), then, in one transaction, their
-     * private accounts are moved or deleted, their shared accounts and banks go to {@code heir},
-     * and their membership row is deleted.
+     * private accounts are moved or deleted, their shared accounts (and the banks they linked that
+     * still have one here) go to {@code heir}, and their membership row is deleted.
      */
     private void endMembership(UUID household, UUID person, UUID heir, UUID movePrivateTo) {
         if (movePrivateTo == null) {
@@ -319,10 +325,9 @@ class PeopleService {
                     // Again under the lock: a change that committed meanwhile may have changed it.
                     roleOf(household, person);
                     refuseLastAdmin(household, person);
-                    if (memberships.role(household, heir).isEmpty()) {
-                        throw new ApiException(
-                                ErrorCode.CONFLICT, "The household just changed. Try again.");
-                    }
+                    // The heir (the removing admin, or on leave the first admin) must still be
+                    // an admin: the remover may have been demoted, the first admin may have left.
+                    requireStillAdmin(household, heir);
                     for (Account account : privateAccounts(household, person)) {
                         if (movePrivateTo != null) {
                             accountMove.move(household, person, account.id(), movePrivateTo);
@@ -331,7 +336,9 @@ class PeopleService {
                         }
                     }
                     accounts.reassignShared(household, person, heir);
-                    connections.reassignLinker(household, person, heir);
+                    // Only banks with a shared account left here; the rest stay the person's
+                    // (ConnectionSyncer brings in no new accounts for a linker who left).
+                    connections.reassignLinkerOfShared(household, person, heir);
                     memberships.remove(household, person);
                 });
     }
@@ -377,6 +384,13 @@ class PeopleService {
                                         () ->
                                                 accounts.lockConnection(
                                                         home, account.connectionId())));
+    }
+
+    /** Under the household lock: this person is still an admin here, or 409 to try again. */
+    private void requireStillAdmin(UUID household, UUID personId) {
+        if (memberships.role(household, personId).orElse(null) != Role.ADMIN) {
+            throw new ApiException(ErrorCode.CONFLICT, "The household just changed. Try again.");
+        }
     }
 
     private Role roleOf(UUID household, UUID personId) {
