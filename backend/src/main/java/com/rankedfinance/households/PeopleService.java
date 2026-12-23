@@ -111,7 +111,8 @@ class PeopleService {
                                                 m.displayName(),
                                                 m.role(),
                                                 m.userId().equals(current.id()),
-                                                m.hasPhoto()))
+                                                m.hasPhoto(),
+                                                m.photoVersion()))
                         .toList();
         return new HouseholdDetailsResponse(
                 household.id(),

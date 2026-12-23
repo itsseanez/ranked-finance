@@ -920,27 +920,51 @@ class PeopleServiceTest {
     void peopleAndAccountPeopleReportHasPhoto() throws Exception {
         UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
         givePhoto(pat);
+        // The photo's ETag value: updated_at in microseconds since the epoch.
+        String version =
+                jdbc.sql(
+                                """
+                                select (extract(epoch from updated_at) * 1000000)::bigint::text
+                                from user_photos where user_id = :id
+                                """)
+                        .param("id", pat)
+                        .query(String.class)
+                        .single();
 
         mvc.perform(get("/api/v1/household").with(asAnn))
                 .andExpect(jsonPath("$.people[0].id").value(ann.toString()))
                 .andExpect(jsonPath("$.people[0].hasPhoto").value(false))
+                .andExpect(
+                        jsonPath("$.people[0].photoVersion")
+                                .value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.people[1].id").value(pat.toString()))
-                .andExpect(jsonPath("$.people[1].hasPhoto").value(true));
+                .andExpect(jsonPath("$.people[1].hasPhoto").value(true))
+                .andExpect(jsonPath("$.people[1].photoVersion").value(version));
         mvc.perform(get("/api/v1/accounts/" + joint).with(asAnn))
                 .andExpect(jsonPath("$.owner.hasPhoto").value(true))
-                .andExpect(jsonPath("$.addedBy.hasPhoto").value(true));
+                .andExpect(jsonPath("$.owner.photoVersion").value(version))
+                .andExpect(jsonPath("$.addedBy.hasPhoto").value(true))
+                .andExpect(jsonPath("$.addedBy.photoVersion").value(version));
         mvc.perform(get("/api/v1/accounts").with(asAnn))
                 .andExpect(
                         jsonPath("$[?(@.id == '" + joint + "')].owner.hasPhoto")
-                                .value(org.hamcrest.Matchers.contains(true)));
+                                .value(org.hamcrest.Matchers.contains(true)))
+                .andExpect(
+                        jsonPath("$[?(@.id == '" + joint + "')].owner.photoVersion")
+                                .value(org.hamcrest.Matchers.contains(version)));
 
         // Pat leaves: Ann (no photo) owns it now, and Pat, a former member, shows no photo.
         leave(asPat, "{}").andExpect(status().isNoContent());
 
         mvc.perform(get("/api/v1/accounts/" + joint).with(asAnn))
                 .andExpect(jsonPath("$.owner.hasPhoto").value(false))
+                .andExpect(
+                        jsonPath("$.owner.photoVersion").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.addedBy.formerMember").value(true))
-                .andExpect(jsonPath("$.addedBy.hasPhoto").value(false));
+                .andExpect(jsonPath("$.addedBy.hasPhoto").value(false))
+                .andExpect(
+                        jsonPath("$.addedBy.photoVersion")
+                                .value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test

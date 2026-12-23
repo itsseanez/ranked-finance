@@ -8,8 +8,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -103,7 +101,8 @@ class PhotoController {
     /**
      * A person's photo, for you or someone you share a household with (current or not). Anyone
      * else, a missing person, and someone with no photo all get the same 404. Browsers may keep it
-     * five minutes, then revalidate with the ETag.
+     * five minutes, then revalidate with the ETag; a changed photo has a new {@code photoVersion},
+     * so the URL the frontend builds changes with it.
      */
     @GetMapping("/people/{userId}/photo")
     @ApiResponse(
@@ -125,14 +124,17 @@ class PhotoController {
                         .orElseThrow(
                                 () -> new ApiException(ErrorCode.NOT_FOUND, "No photo found."));
         // Spring answers 304 by itself when the request's If-None-Match matches this ETag.
-        long micros = ChronoUnit.MICROS.between(Instant.EPOCH, photo.updatedAt().toInstant());
+        // The frontend adds ?v=<photoVersion> to the URL, which this ignores; the ETag is the same
+        // value.
         return ResponseEntity.ok()
-                .eTag("\"" + micros + "\"")
+                .eTag("\"" + PhotoVersion.of(photo.updatedAt()) + "\"")
                 .header(HttpHeaders.CACHE_CONTROL, "private, max-age=300")
                 // Never let a browser treat the bytes as anything but the stored image type, nor
                 // run anything from them if the URL is opened directly.
                 .header("X-Content-Type-Options", "nosniff")
                 .header("Content-Security-Policy", "default-src 'none'")
+                // Only this app's own pages may embed it.
+                .header("Cross-Origin-Resource-Policy", "same-origin")
                 .contentType(MediaType.parseMediaType(photo.contentType()))
                 .body(photo.bytes());
     }

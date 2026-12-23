@@ -1,10 +1,12 @@
 package com.rankedfinance.accounts;
 
 import com.rankedfinance.common.Visibility;
+import com.rankedfinance.user.PhotoVersion;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.Types;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.util.HashSet;
 import java.util.List;
@@ -58,13 +60,10 @@ public class AccountRepository {
                    a.added_by_user_id,
                    case when am.user_id is not null then ab.display_name end as added_by_name,
                    -- Photos only for people still here; a former member shows none.
-                   om.user_id is not null
-                       and exists (select 1 from user_photos op where op.user_id = a.owner_user_id)
-                       as owner_has_photo,
-                   am.user_id is not null
-                       and exists (
-                           select 1 from user_photos ap where ap.user_id = a.added_by_user_id)
-                       as added_by_has_photo,
+                   case when om.user_id is not null then op.updated_at end
+                       as owner_photo_updated_at,
+                   case when am.user_id is not null then ap.updated_at end
+                       as added_by_photo_updated_at,
                    latest.balance, recent.balance_as_of, recent.snapshot_count
             from accounts a
             join users o on o.id = a.owner_user_id
@@ -73,6 +72,8 @@ public class AccountRepository {
             join users ab on ab.id = a.added_by_user_id
             left join household_members am
                 on am.household_id = a.household_id and am.user_id = a.added_by_user_id
+            left join user_photos op on op.user_id = a.owner_user_id
+            left join user_photos ap on ap.user_id = a.added_by_user_id
             left join connections c on c.id = a.connection_id
             -- The duplicate question and the loan against a home only name an account the viewer
             -- may see; otherwise they read as null, so nothing tells them it exists.
@@ -159,8 +160,10 @@ public class AccountRepository {
                         rs.getString("visibility"),
                         rs.getObject("added_by_user_id", UUID.class),
                         rs.getString("added_by_name"),
-                        rs.getBoolean("owner_has_photo"),
-                        rs.getBoolean("added_by_has_photo"));
+                        PhotoVersion.of(
+                                rs.getObject("owner_photo_updated_at", OffsetDateTime.class)),
+                        PhotoVersion.of(
+                                rs.getObject("added_by_photo_updated_at", OffsetDateTime.class)));
             };
 
     private static final String UPSERT_SNAPSHOT =

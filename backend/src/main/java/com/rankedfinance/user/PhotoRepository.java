@@ -48,12 +48,13 @@ class PhotoRepository {
                 .update();
     }
 
-    boolean exists(UUID userId) {
+    /** When the person's photo last changed; empty when they have none. */
+    Optional<OffsetDateTime> updatedAt(UUID userId) {
         return jdbcClient
-                .sql("select exists (select 1 from user_photos where user_id = :user)")
+                .sql("select updated_at from user_photos where user_id = :user")
                 .param("user", userId)
-                .query(Boolean.class)
-                .single();
+                .query(OffsetDateTime.class)
+                .optional();
     }
 
     /**

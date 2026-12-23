@@ -112,6 +112,7 @@ class PhotoControllerTest {
                         .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                         .andExpect(header().string("Content-Security-Policy", "default-src 'none'"))
                         .andExpect(header().string("Cache-Control", "private, max-age=300"))
+                        .andExpect(header().string("Cross-Origin-Resource-Policy", "same-origin"))
                         .andExpect(header().exists("ETag"))
                         .andReturn()
                         .getResponse()
@@ -119,14 +120,36 @@ class PhotoControllerTest {
         // The browser revalidates with the ETag and gets 304 while the photo hasn't changed.
         mvc.perform(get("/api/v1/people/" + id + "/photo").with(me).header("If-None-Match", etag))
                 .andExpect(status().isNotModified());
+        // /me's photoVersion is the ETag's value, so the frontend's ?v= changes with the photo.
+        String version = photoVersion(me);
+        assertThat("\"" + version + "\"").isEqualTo(etag);
+        // The server ignores the query the frontend adds.
+        mvc.perform(get("/api/v1/people/" + id + "/photo").param("v", version).with(me))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(photo));
 
         // JPEG and WebP too; the stored type is the one the bytes say, whatever the header said.
         upload(me, "image/png", jpeg(1_000)).andExpect(status().isNoContent());
         fetch(me, id).andExpect(content().contentType("image/jpeg"));
         upload(me, "application/octet-stream", webp(1_000)).andExpect(status().isNoContent());
-        fetch(me, id)
-                .andExpect(content().contentType("image/webp"))
-                .andExpect(header().string("ETag", org.hamcrest.Matchers.not(etag)));
+        String newEtag =
+                fetch(me, id)
+                        .andExpect(content().contentType("image/webp"))
+                        .andExpect(header().string("ETag", org.hamcrest.Matchers.not(etag)))
+                        .andReturn()
+                        .getResponse()
+                        .getHeader("ETag");
+        assertThat(photoVersion(me)).isNotEqualTo(version);
+        assertThat("\"" + photoVersion(me) + "\"").isEqualTo(newEtag);
+    }
+
+    private String photoVersion(RequestPostProcessor who) throws Exception {
+        String body =
+                mvc.perform(get("/api/v1/me").with(who))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        return com.jayway.jsonpath.JsonPath.read(body, "$.photoVersion");
     }
 
     @Test
@@ -223,7 +246,9 @@ class PhotoControllerTest {
                 .andExpect(status().isNoContent());
 
         fetch(me, id).andExpect(status().isNotFound());
-        mvc.perform(get("/api/v1/me").with(me)).andExpect(jsonPath("$.hasPhoto").value(false));
+        mvc.perform(get("/api/v1/me").with(me))
+                .andExpect(jsonPath("$.hasPhoto").value(false))
+                .andExpect(jsonPath("$.photoVersion").value(org.hamcrest.Matchers.nullValue()));
         // Removing a photo that isn't there is fine too.
         mvc.perform(delete("/api/v1/me/photo").with(me).with(csrf()))
                 .andExpect(status().isNoContent());
@@ -260,11 +285,17 @@ class PhotoControllerTest {
     void meReportsHasPhoto() throws Exception {
         UUID id = TestOwner.create(jdbcClient);
         RequestPostProcessor me = asAdmin(id, TestOwner.EMAIL);
-        mvc.perform(get("/api/v1/me").with(me)).andExpect(jsonPath("$.hasPhoto").value(false));
+        mvc.perform(get("/api/v1/me").with(me))
+                .andExpect(jsonPath("$.hasPhoto").value(false))
+                .andExpect(jsonPath("$.photoVersion").value(org.hamcrest.Matchers.nullValue()));
 
         upload(me, "image/png", png(500)).andExpect(status().isNoContent());
 
-        mvc.perform(get("/api/v1/me").with(me)).andExpect(jsonPath("$.hasPhoto").value(true));
+        mvc.perform(get("/api/v1/me").with(me))
+                .andExpect(jsonPath("$.hasPhoto").value(true))
+                .andExpect(
+                        jsonPath("$.photoVersion")
+                                .value(org.hamcrest.Matchers.matchesRegex("\\d+")));
         assertThat(
                         jdbcClient
                                 .sql("select content_type from user_photos where user_id = :id")

@@ -14,6 +14,8 @@ import java.util.UUID;
  * @param role the person's role there; null when they have no household
  * @param households every household the person belongs to, oldest membership first
  * @param hasPhoto whether they have a profile photo ({@code GET /api/v1/people/{id}/photo})
+ * @param photoVersion the photo's version, to add as {@code ?v=} so a change shows at once; null
+ *     when there's no photo
  */
 public record MeResponse(
         UUID id,
@@ -23,7 +25,8 @@ public record MeResponse(
         HouseholdSummary household,
         Role role,
         List<HouseholdMembership> households,
-        boolean hasPhoto) {
+        boolean hasPhoto,
+        String photoVersion) {
 
     /** The current household. */
     public record HouseholdSummary(UUID id, String name) {}

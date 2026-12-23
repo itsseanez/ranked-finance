@@ -65,6 +65,7 @@ class MeController {
                                 .map(Household::timeZone)
                                 .map(ZoneId::getId)
                                 .orElse(null);
+        String photoVersion = PhotoVersion.of(photos.updatedAt(user.id()).orElse(null));
         return new MeResponse(
                 user.id(),
                 user.displayName(),
@@ -78,7 +79,8 @@ class MeController {
                                         new MeResponse.HouseholdMembership(
                                                 m.householdId(), m.name(), m.role()))
                         .toList(),
-                photos.exists(user.id()));
+                photoVersion != null,
+                photoVersion);
     }
 
     /**

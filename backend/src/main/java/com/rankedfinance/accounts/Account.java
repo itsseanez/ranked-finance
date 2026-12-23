@@ -14,9 +14,10 @@ import java.util.UUID;
  * ownerUserId and ownerName are the person who owns it (null on a candidate not yet saved;
  * ownerName is also null when the owner is no longer in the household, a former member), and
  * visibility is "shared" or "private" (see Visibility). addedByUserId and addedByName are the
- * person who added it, by the same rules; unlike the owner, that never changes. ownerHasPhoto and
- * addedByHasPhoto say whether that person has a profile photo; always false for a former member,
- * and false on a candidate not yet saved (only rows read from the database know).
+ * person who added it, by the same rules; unlike the owner, that never changes. ownerPhotoVersion
+ * and addedByPhotoVersion are that person's profile photo version (PhotoVersion), or null when they
+ * have none; always null for a former member, and on a candidate not yet saved (only rows read from
+ * the database know).
  */
 public record Account(
         UUID id,
@@ -62,8 +63,8 @@ public record Account(
         String visibility,
         UUID addedByUserId,
         String addedByName,
-        boolean ownerHasPhoto,
-        boolean addedByHasPhoto) {
+        String ownerPhotoVersion,
+        String addedByPhotoVersion) {
 
     /** True when only its owner sees it, and it counts in no household total. */
     public boolean isPrivate() {
@@ -144,8 +145,8 @@ public record Account(
                 Visibility.SHARED,
                 null,
                 null,
-                false,
-                false);
+                null,
+                null);
     }
 
     /** An account whose people's photos aren't known (a candidate, a demo or test account). */
@@ -237,7 +238,7 @@ public record Account(
                 visibility,
                 addedByUserId,
                 addedByName,
-                false,
-                false);
+                null,
+                null);
     }
 }

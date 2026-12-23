@@ -694,9 +694,10 @@ public class AccountService {
                 money(a.monthlyContribution()),
                 a.effectiveTaxTreatment(),
                 a.visibility(),
-                AccountResponse.Owner.of(a.ownerUserId(), a.ownerName(), a.ownerHasPhoto()),
+                AccountResponse.Owner.of(a.ownerUserId(), a.ownerName(), a.ownerPhotoVersion()),
                 a.ownerUserId().equals(viewerId),
-                AccountResponse.Owner.of(a.addedByUserId(), a.addedByName(), a.addedByHasPhoto()));
+                AccountResponse.Owner.of(
+                        a.addedByUserId(), a.addedByName(), a.addedByPhotoVersion()));
     }
 
     /** "shared" when absent; otherwise "shared" or "private", or a 400 on visibility. */

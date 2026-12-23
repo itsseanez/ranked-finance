@@ -1,5 +1,6 @@
 package com.rankedfinance.user;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,9 +14,14 @@ public class MembershipRepository {
     /** One household a person belongs to, with their role in it. */
     public record Membership(UUID householdId, String name, Role role) {}
 
-    /** One person in a household; hasPhoto says whether they have a profile photo. */
+    /** One person in a household; photoVersion is their profile photo's, or null without one. */
     public record Member(
-            UUID userId, String displayName, String email, Role role, boolean hasPhoto) {}
+            UUID userId, String displayName, String email, Role role, String photoVersion) {
+
+        public boolean hasPhoto() {
+            return photoVersion != null;
+        }
+    }
 
     private final JdbcClient jdbcClient;
 
@@ -76,10 +82,10 @@ public class MembershipRepository {
                 .sql(
                         """
                         select u.id, u.display_name, u.email, m.role,
-                               exists (select 1 from user_photos p where p.user_id = u.id)
-                                   as has_photo
+                               p.updated_at as photo_updated_at
                         from household_members m
                         join users u on u.id = m.user_id
+                        left join user_photos p on p.user_id = u.id
                         where m.household_id = :household
                         order by m.joined_at, u.id
                         """)
@@ -91,7 +97,9 @@ public class MembershipRepository {
                                         rs.getString("display_name"),
                                         rs.getString("email"),
                                         Role.fromDb(rs.getString("role")),
-                                        rs.getBoolean("has_photo")))
+                                        PhotoVersion.of(
+                                                rs.getObject(
+                                                        "photo_updated_at", OffsetDateTime.class))))
                 .list();
     }
 
