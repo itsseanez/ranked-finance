@@ -1,5 +1,12 @@
 import { Plus } from "lucide-react";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Avatar } from "@/components/Avatar";
 import { Field, FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
@@ -362,13 +369,32 @@ type CopyState =
  * A pending invite in the people list. Links are stored only as a hash, so "Copy link" makes a new
  * one (the old link stops working) and copies it; if the browser won't copy, the link is shown.
  */
-function InviteRow({ invite }: { invite: PendingInvite }) {
+function InviteRow({
+  invite,
+  hintId,
+  revoking,
+  onRevoke,
+}: {
+  invite: PendingInvite;
+  /** The visible "the old link stops working" line under the list, which describes Copy link. */
+  hintId: string;
+  revoking: boolean;
+  onRevoke: (id: string) => void;
+}) {
   const fresh = useFreshInviteLink();
-  const revoke = useRevokeInvite();
   const [copy, setCopy] = useState<CopyState>({ state: "idle" });
-  const hintId = useId();
   const role = invite.role ?? "member";
   const label = invite.name || t.invitedAs[role];
+  const expires = invite.expiresAt
+    ? t.expires(dateFormat.format(new Date(invite.expiresAt)))
+    : "";
+
+  // "Copied" clears after a while, so copying again is announced again.
+  useEffect(() => {
+    if (copy.state !== "copied") return;
+    const timer = setTimeout(() => setCopy({ state: "idle" }), 5000);
+    return () => clearTimeout(timer);
+  }, [copy]);
 
   const copyLink = async () => {
     if (!invite.id) return;
@@ -396,12 +422,8 @@ function InviteRow({ invite }: { invite: PendingInvite }) {
             </span>
           </div>
           <p className="text-[13px] text-ink/70">
-            {t.inviteDetail(
-              text.roles[role],
-              invite.expiresAt
-                ? t.expires(dateFormat.format(new Date(invite.expiresAt)))
-                : "",
-            )}
+            {/* An unnamed invite's label already says the role. */}
+            {invite.name ? t.inviteDetail(text.roles[role], expires) : expires}
           </p>
         </div>
       </div>
@@ -416,15 +438,12 @@ function InviteRow({ invite }: { invite: PendingInvite }) {
         >
           {t.copyLink}
         </button>
-        <span id={hintId} hidden>
-          {t.copyLinkHint}
-        </span>
         <button
           type="button"
           className={smallButton}
           aria-label={t.revokeLabel(label)}
-          disabled={revoke.isPending}
-          onClick={() => invite.id && revoke.mutate(invite.id)}
+          disabled={revoking}
+          onClick={() => invite.id && onRevoke(invite.id)}
         >
           {t.revoke}
         </button>
@@ -452,11 +471,6 @@ function InviteRow({ invite }: { invite: PendingInvite }) {
           <FormError message={messageFor(fresh.error)} />
         </div>
       )}
-      {revoke.isError && (
-        <div className="basis-full">
-          <FormError message={messageFor(revoke.error)} />
-        </div>
-      )}
     </li>
   );
 }
@@ -473,14 +487,22 @@ function PeopleSection({
   isAdmin: boolean;
 }) {
   const invites = useInvites(isAdmin);
+  const revoke = useRevokeInvite();
   const [inviting, setInviting] = useState(false);
+  const inviteButton = useRef<HTMLButtonElement>(null);
+  const hintId = useId();
   const people = household.people ?? [];
+  const pending = isAdmin ? (invites.data ?? []) : [];
+  // The revoked row disappears, so focus moves to the invite button instead of the page body.
+  const onRevoke = (id: string) =>
+    revoke.mutate(id, { onSuccess: () => inviteButton.current?.focus() });
   return (
     <Section
       title={t.peopleHeading(household.name ?? "", people.length)}
       action={
         isAdmin && (
           <button
+            ref={inviteButton}
             type="button"
             className={accentButton}
             onClick={() => setInviting(true)}
@@ -495,11 +517,29 @@ function PeopleSection({
         {people.map((person) => (
           <PersonRow key={person.id} person={person} isAdmin={isAdmin} />
         ))}
-        {isAdmin &&
-          invites.data?.map((invite) => (
-            <InviteRow key={invite.id} invite={invite} />
-          ))}
+        {pending.map((invite) => (
+          <InviteRow
+            key={invite.id}
+            invite={invite}
+            hintId={hintId}
+            revoking={revoke.isPending}
+            onRevoke={onRevoke}
+          />
+        ))}
       </ul>
+      {pending.length > 0 && (
+        <p
+          id={hintId}
+          className="border-t border-line px-4 py-3 text-[13px] text-ink/70"
+        >
+          {t.copyLinkHint}
+        </p>
+      )}
+      {revoke.isError && (
+        <div className="border-t border-line p-4">
+          <FormError message={messageFor(revoke.error)} />
+        </div>
+      )}
       {isAdmin && invites.isError && (
         <div className="border-t border-line p-4">
           <FormError message={messageFor(invites.error)} />

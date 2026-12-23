@@ -118,6 +118,8 @@ describe("HouseholdSettingsPage", () => {
 
     const row = (await screen.findByText("Jo")).closest("li")!;
     expect(within(row).getByText(t.pending)).toBeInTheDocument();
+    // The warning is on screen before the click, not only after it.
+    expect(screen.getByText(t.copyLinkHint)).toBeVisible();
     await user.click(
       within(row).getByRole("button", { name: t.copyLinkLabel("Jo") }),
     );
@@ -152,10 +154,28 @@ describe("HouseholdSettingsPage", () => {
 
     await waitFor(() => expect(screen.queryByText("Jo")).toBeNull());
     expect(screen.queryByRole("dialog")).toBeNull();
+    // Focus lands somewhere useful, not on the page body.
+    expect(
+      screen.getByRole("button", { name: text.inviteDialog.open }),
+    ).toHaveFocus();
     expect(calls).toContainEqual({
       path: "/api/v1/household/invites/i1",
       method: "DELETE",
     });
+  });
+
+  it("unnamedInviteSaysItsRoleOnce", async () => {
+    stubFetch("admin", ({ path, method }) => {
+      if (path === "/api/v1/household/invites" && method === "GET") {
+        return Response.json([{ ...invite, name: undefined, role: "guest" }]);
+      }
+      return undefined;
+    });
+    renderPage();
+
+    const row = (await screen.findByText(t.invitedAs.guest)).closest("li")!;
+    expect(within(row).queryByText(/^Guest/)).toBeNull();
+    expect(within(row).getByText(/^Expires /)).toBeInTheDocument();
   });
 
   it("membersSeeNoInviteControls", async () => {

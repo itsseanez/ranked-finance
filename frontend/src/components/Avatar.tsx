@@ -1,6 +1,6 @@
 import { UserRound } from "lucide-react";
 import { useState } from "react";
-import { initials } from "@/lib/initials";
+import { personInitials } from "@/lib/initials";
 
 type AvatarProps = {
   /** The person's name; its initials show when there's no photo. Omit for a placeholder (a pending invite). */
@@ -51,7 +51,7 @@ export function Avatar({ name, photoUrl, size = "md" }: AvatarProps) {
   }
   return (
     <span className={`${circle} bg-ink/10 font-semibold text-ink`} aria-hidden>
-      {initials(name)}
+      {personInitials(name)}
     </span>
   );
 }

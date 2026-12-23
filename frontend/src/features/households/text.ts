@@ -108,7 +108,10 @@ export const text = {
     /** The People section's heading: "Rivera household · 2 people". */
     peopleHeading: (household: string, count: number) =>
       `${household} · ${new Intl.NumberFormat().format(count)} ${
-        new Intl.PluralRules().select(count) === "one" ? "person" : "people"
+        // Pinned to English so the rule matches the English words beside it.
+        new Intl.PluralRules("en-US").select(count) === "one"
+          ? "person"
+          : "people"
       }`,
     you: "You",
     roleFor: (name: string) => `Role for ${name}`,
@@ -133,7 +136,8 @@ export const text = {
     expires: (date: string) => `Expires ${date}`,
     copyLink: "Copy link",
     copyLinkLabel: (name: string) => `Copy link for ${name}`,
-    copyLinkHint: "Makes a new link. The old link stops working.",
+    copyLinkHint:
+      "Copy link makes a new link for that invite. The old link stops working.",
     copiedOldStops: "Copied. The old link stops working.",
     copyFailedShowLink:
       "Couldn't copy. Copy this new link yourself; the old link stops working.",

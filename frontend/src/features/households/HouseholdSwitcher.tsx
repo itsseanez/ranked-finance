@@ -3,7 +3,7 @@ import { useState } from "react";
 import { FormError } from "@/components/Field";
 import { Menu, type MenuItem } from "@/components/Menu";
 import { useSwitchHousehold } from "@/features/households/api";
-import { initials } from "@/lib/initials";
+import { householdInitials } from "@/lib/initials";
 import { NewHouseholdDialog } from "@/features/households/NewHouseholdDialog";
 import { text } from "@/features/households/text";
 import { useMe } from "@/lib/me";
@@ -39,7 +39,7 @@ function Badge({
         backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)`,
       }}
     >
-      {initials(name)}
+      {householdInitials(name)}
     </span>
   );
 }
