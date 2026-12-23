@@ -51,6 +51,8 @@ export const barText = {
   /** A Settings section, as /go lists it. */
   settingsSection: (section: string) => `${section} settings`,
   mask: (mask: string) => `··${mask}`,
+  /** Between an account's bank and its mask: "Chase · ··1234". */
+  detailSeparator: " · ",
   reportsLink: (merchant: string) => `Show '${merchant}' in Reports →`,
   noCommands: (typed: string) => `No commands match '${typed}'`,
   noPurchases: (typed: string) => `No purchases match '${typed}'`,

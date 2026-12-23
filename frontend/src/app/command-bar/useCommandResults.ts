@@ -149,6 +149,25 @@ const byLabel = (item: ResultItem) => item.label;
 const top = (items: ResultItem[], q: string, n: number) =>
   rank(items, q.trim(), byLabel).slice(0, n);
 
+/**
+ * Accounts by name, then those whose bank's name matches (prefix before substring in each), so
+ * "chase" finds "Everyday Checking" at Chase. An account with no bank matches by name only.
+ */
+function rankAccounts(
+  items: (ResultItem & { institution?: string })[],
+  q: string,
+  n: number,
+) {
+  const byName = rank(items, q.trim(), byLabel);
+  const named = new Set(byName);
+  const byBank = rank(
+    items.filter((a) => !named.has(a) && a.institution),
+    q.trim(),
+    (a) => a.institution ?? "",
+  );
+  return [...byName, ...byBank].slice(0, n);
+}
+
 const hitItem = (hit: TransactionHit): ResultItem => ({
   kind: "transaction",
   id: hit.id ?? "",
@@ -185,12 +204,19 @@ export function useCommandResults(
     canEdit,
   );
 
-  const accounts: ResultItem[] = (accountsQuery.data ?? []).map((a) => ({
-    kind: "account",
-    id: a.id ?? "",
-    label: a.name ?? "",
-    detail: a.mask ? barText.mask(a.mask) : undefined,
-  }));
+  const accounts = (accountsQuery.data ?? []).map((a) => {
+    const institution = a.institutionName?.trim() || undefined;
+    const detail = [institution, a.mask ? barText.mask(a.mask) : undefined]
+      .filter(Boolean)
+      .join(barText.detailSeparator);
+    return {
+      kind: "account" as const,
+      id: a.id ?? "",
+      label: a.name ?? "",
+      detail: detail || undefined,
+      institution,
+    };
+  });
   const reports: ResultItem[] = (savedQuery.data ?? []).map((r) => ({
     kind: "report",
     id: r.id ?? "",
@@ -231,7 +257,7 @@ export function useCommandResults(
         { title: barText.groups.pages, items: top(pages, text, PER_GROUP) },
         {
           title: barText.groups.accounts,
-          items: top(accounts, text, PER_GROUP),
+          items: rankAccounts(accounts, text, PER_GROUP),
         },
         { title: barText.groups.reports, items: top(reports, text, PER_GROUP) },
         {
@@ -265,7 +291,10 @@ export function useCommandResults(
       );
     case "accounts":
       return result([
-        { title: barText.groups.accounts, items: top(accounts, arg, PER_LIST) },
+        {
+          title: barText.groups.accounts,
+          items: rankAccounts(accounts, arg, PER_LIST),
+        },
       ]);
     case "go":
       return result([

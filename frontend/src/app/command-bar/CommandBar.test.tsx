@@ -404,6 +404,59 @@ describe("CommandBar", () => {
     expect(screen.getByRole("option", { name: /Chase checking/ })).toBeTruthy();
   });
 
+  it("accountsAlsoMatchTheirBanksName", async () => {
+    const user = userEvent.setup();
+    const { router } = renderBar({
+      handler: (path) =>
+        path === "/api/v1/accounts"
+          ? Response.json([
+              {
+                id: "acc-3",
+                name: "Everyday Checking",
+                institutionName: "Chase",
+                mask: "5555",
+                currency: "USD",
+              },
+              { id: "acc-4", name: "Cash jar", currency: "USD" },
+              {
+                id: "acc-1",
+                name: "Chase checking",
+                institutionName: "Chase",
+                mask: "1234",
+                currency: "USD",
+              },
+            ])
+          : undefined,
+    });
+    await user.click(bar());
+    await user.keyboard("chase");
+
+    const group = await screen.findByRole("group", { name: "Accounts" });
+    await within(group).findByRole("option", { name: /Everyday Checking/ });
+    // A name match comes before a bank-only match; the bank shows in the detail.
+    expect(
+      within(group)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "Chase checkingChase · ··1234",
+      "Everyday CheckingChase · ··5555",
+    ]);
+
+    await user.clear(bar());
+    await user.keyboard("/accounts chase");
+    await screen.findByRole("option", { name: /Everyday Checking/ });
+    expect(optionTexts()).toEqual([
+      "Chase checkingChase · ··1234",
+      "Everyday CheckingChase · ··5555",
+    ]);
+    // Tab completes to the account's own name.
+    await user.keyboard("{ArrowDown}{Tab}");
+    expect(bar()).toHaveValue("/accounts Everyday Checking");
+    await user.keyboard("{Enter}");
+    expect(router.state.location.pathname).toBe("/accounts/acc-3");
+  });
+
   it("theReportsLinkOpensReportsForThatMerchant", async () => {
     const user = userEvent.setup();
     const { router } = renderBar({
