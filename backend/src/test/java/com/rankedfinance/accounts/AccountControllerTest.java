@@ -992,9 +992,10 @@ class AccountControllerTest {
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, household_id, owner_user_id, source, name, kind,
-                                              currency)
-                        values (:id, :householdId, :userId, :source, 'Imported', 'cash', 'USD')
+                        insert into accounts (id, household_id, owner_user_id, added_by_user_id,
+                                              source, name, kind, currency)
+                        values (:id, :householdId, :userId, :userId, :source, 'Imported', 'cash',
+                                'USD')
                         """)
                 .param("id", id)
                 .param("householdId", household)

@@ -695,7 +695,9 @@ public class AccountService {
                 a.effectiveTaxTreatment(),
                 a.visibility(),
                 new AccountResponse.Owner(a.ownerUserId(), a.ownerName(), a.ownerName() == null),
-                a.ownerUserId().equals(viewerId));
+                a.ownerUserId().equals(viewerId),
+                new AccountResponse.Owner(
+                        a.addedByUserId(), a.addedByName(), a.addedByName() == null));
     }
 
     /** "shared" when absent; otherwise "shared" or "private", or a 400 on visibility. */

@@ -213,6 +213,8 @@ public final class AccountBuilder {
                 taxTreatment,
                 ownerUserId,
                 "Owner",
-                visibility);
+                visibility,
+                ownerUserId,
+                "Owner");
     }
 }

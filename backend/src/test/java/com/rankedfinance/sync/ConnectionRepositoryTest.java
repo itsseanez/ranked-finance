@@ -172,10 +172,10 @@ class ConnectionRepositoryTest {
         connections.setDefaultVisibility(household, membersPrivate, "private");
         jdbc.sql(
                         """
-                        insert into accounts (id, household_id, owner_user_id, connection_id,
-                                              source, name, kind, currency, provider_account_id,
-                                              visibility)
-                        values (gen_random_uuid(), :h, :m, :c, 'provider', 'Secret', 'cash',
+                        insert into accounts (id, household_id, owner_user_id, added_by_user_id,
+                                              connection_id, source, name, kind, currency,
+                                              provider_account_id, visibility)
+                        values (gen_random_uuid(), :h, :m, :m, :c, 'provider', 'Secret', 'cash',
                                 'USD', 'acc-1', 'private')
                         """)
                 .param("h", household)

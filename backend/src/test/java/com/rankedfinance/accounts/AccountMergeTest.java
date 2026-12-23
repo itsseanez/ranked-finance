@@ -124,6 +124,33 @@ class AccountMergeTest {
         assertThat(accounts.findById(household, owner, linked)).isEmpty();
     }
 
+    // The merged account takes the bank's owner, but it is still the account Sam typed in.
+    @Test
+    void mergeKeepsTheManualAccountsAddedBy() {
+        UUID sam = TestOwner.addMember(jdbc, household, "sam@example.com", "Sam");
+        UUID manual =
+                accounts.insertManual(
+                        household,
+                        sam,
+                        new NewManualAccount(
+                                "Sam's Card",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.NEVER));
+        UUID linked = linked(AccountKind.CASH, null);
+
+        merge.mergeLinkedIntoManual(household, linked, manual);
+
+        Account merged = accounts.findById(household, owner, manual).orElseThrow();
+        assertThat(merged.ownerUserId()).isEqualTo(owner);
+        assertThat(merged.addedByUserId()).isEqualTo(sam);
+        assertThat(merged.addedByName()).isEqualTo("Sam");
+    }
+
     @Test
     void linkedBalanceWinsOnTheSameDay() {
         UUID manual = manual(AccountKind.CASH, null);

@@ -290,11 +290,11 @@ export function AccountDetailPage() {
                   {t.updated(relativeDay(data.balanceAsOf))}
                 </span>
               )}
-              {data.visibility !== "private" && data.owner && (
+              {data.visibility !== "private" && data.addedBy && (
                 <span className="text-sm text-ink/70">
-                  {data.owner.formerMember || !data.owner.displayName
-                    ? t.linkedByFormerMember
-                    : t.linkedBy(data.owner.displayName)}
+                  {data.addedBy.formerMember || !data.addedBy.displayName
+                    ? t.addedByFormerMember
+                    : t.addedBy(data.addedBy.displayName)}
                 </span>
               )}
             </div>

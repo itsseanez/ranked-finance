@@ -28,7 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
  * found the account through the viewer's rule, so someone else's private account is a 404 before
  * any write.
  *
- * <p>New rows set {@code household_id}, {@code owner_user_id}, and {@code visibility}.
+ * <p>New rows set {@code household_id}, {@code owner_user_id}, {@code added_by_user_id} (the owner
+ * at insert: whoever entered the account or linked the bank; it never changes after), and {@code
+ * visibility}.
  */
 @Repository
 public class AccountRepository {
@@ -53,11 +55,16 @@ public class AccountRepository {
                    a.owner_user_id, a.visibility,
                    -- No name for an owner who is no longer in the household: a former member.
                    case when om.user_id is not null then o.display_name end as owner_name,
+                   a.added_by_user_id,
+                   case when am.user_id is not null then ab.display_name end as added_by_name,
                    latest.balance, recent.balance_as_of, recent.snapshot_count
             from accounts a
             join users o on o.id = a.owner_user_id
             left join household_members om
                 on om.household_id = a.household_id and om.user_id = a.owner_user_id
+            join users ab on ab.id = a.added_by_user_id
+            left join household_members am
+                on am.household_id = a.household_id and am.user_id = a.added_by_user_id
             left join connections c on c.id = a.connection_id
             -- The duplicate question and the loan against a home only name an account the viewer
             -- may see; otherwise they read as null, so nothing tells them it exists.
@@ -141,7 +148,9 @@ public class AccountRepository {
                         rs.getString("tax_treatment"),
                         rs.getObject("owner_user_id", UUID.class),
                         rs.getString("owner_name"),
-                        rs.getString("visibility"));
+                        rs.getString("visibility"),
+                        rs.getObject("added_by_user_id", UUID.class),
+                        rs.getString("added_by_name"));
             };
 
     private static final String UPSERT_SNAPSHOT =
@@ -285,12 +294,12 @@ public class AccountRepository {
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, household_id, owner_user_id, visibility,
-                                              source, name, institution_name, mask,
+                        insert into accounts (id, household_id, owner_user_id, added_by_user_id,
+                                              visibility, source, name, institution_name, mask,
                                               kind, currency, apr, minimum_payment, update_reminder,
                                               debt_type)
-                        values (:id, :householdId, :ownerId, :visibility,
-                                'manual', :name, :institutionName, :mask,
+                        values (:id, :householdId, :ownerId, :ownerId,
+                                :visibility, 'manual', :name, :institutionName, :mask,
                                 :kind, :currency, :apr, :minimumPayment, :updateReminder,
                                 :debtType)
                         """)
@@ -320,12 +329,12 @@ public class AccountRepository {
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, household_id, owner_user_id, visibility,
-                                              source, name, kind, currency,
+                        insert into accounts (id, household_id, owner_user_id, added_by_user_id,
+                                              visibility, source, name, kind, currency,
                                               update_reminder, address, valuation_source,
                                               value_low, value_high, valued_on, linked_loan_id)
-                        values (:id, :householdId, :ownerId, :visibility,
-                                'manual', :name, :kind, :currency,
+                        values (:id, :householdId, :ownerId, :ownerId,
+                                :visibility, 'manual', :name, :kind, :currency,
                                 :updateReminder, :address, :valuationSource,
                                 :valueLow, :valueHigh, :valuedOn, :linkedLoanId)
                         """)
@@ -598,14 +607,14 @@ public class AccountRepository {
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, household_id, owner_user_id,
+                        insert into accounts (id, household_id, owner_user_id, added_by_user_id,
                                               connection_id, source, name, institution_name,
                                               mask, kind, kind_confirmed, currency, apr, minimum_payment,
                                               provider_account_id, raw_type, raw_subtype,
                                               possible_duplicate_of, last_statement_balance,
                                               last_payment_amount, last_statement_interest,
                                               debt_type, tax_treatment, visibility)
-                        values (:id, :householdId, :ownerId,
+                        values (:id, :householdId, :ownerId, :ownerId,
                                 :connectionId, 'provider', :name, :institutionName,
                                 :mask, :kind, :kindConfirmed, :currency, :apr, :minimumPayment,
                                 :providerAccountId, :rawType, :rawSubtype,

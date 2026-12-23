@@ -286,14 +286,15 @@ describe("AccountDetailPage", () => {
     ).toEqual(["Parents"]);
   });
 
-  it("someoneElsesSharedAccountShowsWhoLinkedItAndNoVisibilityChoice", async () => {
+  it("someoneElsesSharedAccountShowsWhoAddedItAndNoVisibilityChoice", async () => {
     renderAt(["/accounts/a1"], {
       ownedByYou: false,
       visibility: "shared",
       owner: { id: "u9", displayName: "Alex", formerMember: false },
+      addedBy: { id: "u8", displayName: "Sam", formerMember: false },
     });
 
-    expect(await screen.findByText("Linked by Alex")).toBeInTheDocument();
+    expect(await screen.findByText("Added by Sam")).toBeInTheDocument();
     await userEvent.click(
       await screen.findByRole("button", { name: "More actions for Roth IRA" }),
     );

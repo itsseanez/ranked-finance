@@ -1072,6 +1072,7 @@ export interface components {
             visibility?: string;
             owner?: components["schemas"]["Owner"];
             ownedByYou?: boolean;
+            addedBy?: components["schemas"]["Owner"];
         };
         Owner: {
             /** Format: uuid */

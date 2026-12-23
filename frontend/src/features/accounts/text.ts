@@ -123,8 +123,8 @@ export const text = {
     },
     emergencyFund: "Emergency fund",
     private: "Private",
-    linkedBy: (name: string) => `Linked by ${name}`,
-    linkedByFormerMember: "Linked by a former member",
+    addedBy: (name: string) => `Added by ${name}`,
+    addedByFormerMember: "Added by a former member",
     notInHouseholdTotals:
       "Not in household totals. Only you can see this account.",
     updated: (relative: string) => `Updated ${relative}`,

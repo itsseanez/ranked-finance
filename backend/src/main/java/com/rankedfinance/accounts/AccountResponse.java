@@ -15,8 +15,10 @@ import java.util.UUID;
  * effective value ("pre_tax" or "roth") on a retirement account and null on every other kind.
  * canDelete is always true since Dec 22, 2026 (any account can be deleted permanently); it stays so
  * v1 clients that read it keep working. visibility is "shared" or "private"; owner is the person
- * who added the account, and ownedByYou says whether that is the person asking (only they can make
- * it private or shared again). A private account reaches no one but its owner.
+ * who owns the account (whoever added it, until they leave and it passes to an admin), and
+ * ownedByYou says whether that is the person asking (only they can make it private or shared
+ * again). addedBy is the person who added it, which never changes. A private account reaches no one
+ * but its owner.
  */
 public record AccountResponse(
         UUID id,
@@ -58,12 +60,13 @@ public record AccountResponse(
         String taxTreatment,
         String visibility,
         Owner owner,
-        boolean ownedByYou) {
+        boolean ownedByYou,
+        Owner addedBy) {
 
     /**
-     * Who added the account: their id and the name the household sees. formerMember is true when
-     * they are no longer in the household, and displayName is then null ("Linked by a former
-     * member").
+     * A person on the account (its owner, or who added it): their id and the name the household
+     * sees. formerMember is true when they are no longer in the household, and displayName is then
+     * null ("Added by a former member").
      */
     public record Owner(UUID id, String displayName, boolean formerMember) {}
 }

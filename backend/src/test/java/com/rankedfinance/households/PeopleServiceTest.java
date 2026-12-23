@@ -829,6 +829,46 @@ class PeopleServiceTest {
                 .andExpect(jsonPath("$.owner.formerMember").value(true));
     }
 
+    // --- Who added an account (Dec 23, 2026) ---
+
+    // Leaving hands Pat's shared accounts (and bank) to Ann, but they were still added by Pat.
+    @Test
+    void addedBySurvivesHandover() throws Exception {
+        UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
+        UUID bank = connection(pat, "access-sandbox-pat", Visibility.SHARED);
+        UUID checking = linked(bank, pat, Visibility.SHARED, "Pat Checking");
+
+        leave(asPat, "{}").andExpect(status().isNoContent());
+
+        for (UUID id : List.of(joint, checking)) {
+            assertThat(account(household, id).ownerUserId()).isEqualTo(ann);
+            assertThat(account(household, id).addedByUserId()).isEqualTo(pat);
+        }
+    }
+
+    // After the handover the owner is Ann, by name; the person who added it is a former member,
+    // and their name stays out of the response.
+    @Test
+    void addedByShowsFormerMember() throws Exception {
+        UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
+        mvc.perform(get("/api/v1/accounts/" + joint).with(asAnn))
+                .andExpect(jsonPath("$.addedBy.id").value(pat.toString()))
+                .andExpect(jsonPath("$.addedBy.displayName").value("Pat"))
+                .andExpect(jsonPath("$.addedBy.formerMember").value(false));
+
+        remove(asAnn, pat).andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/v1/accounts/" + joint).with(asAnn))
+                .andExpect(jsonPath("$.owner.id").value(ann.toString()))
+                .andExpect(jsonPath("$.owner.formerMember").value(false))
+                .andExpect(jsonPath("$.addedBy.id").value(pat.toString()))
+                .andExpect(jsonPath("$.addedBy.displayName").doesNotExist())
+                .andExpect(jsonPath("$.addedBy.formerMember").value(true));
+        mvc.perform(get("/api/v1/accounts").with(asAnn))
+                .andExpect(
+                        jsonPath("$[?(@.id == '" + joint + "')].addedBy.formerMember").value(true));
+    }
+
     @Test
     void removingYourselfIsLeaving() throws Exception {
         setRole(asAnn, pat, "admin").andExpect(status().isNoContent());

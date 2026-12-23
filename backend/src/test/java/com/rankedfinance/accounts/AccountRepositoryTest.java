@@ -757,11 +757,12 @@ class AccountRepositoryTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into legacy_accounts (id, household_id, owner_user_id, source, name,
-                                                     kind, currency, update_reminder, raw_type,
+                        insert into legacy_accounts (id, household_id, owner_user_id,
+                                                     added_by_user_id, source, name, kind,
+                                                     currency, update_reminder, raw_type,
                                                      raw_subtype, linked_loan_id)
-                        values (:id, :householdId, :userId, 'manual', 'Legacy', :kind, 'USD',
-                                'monthly', :rawType, :rawSubtype, :linkedLoan)
+                        values (:id, :householdId, :userId, :userId, 'manual', 'Legacy', :kind,
+                                'USD', 'monthly', :rawType, :rawSubtype, :linkedLoan)
                         """)
                 .param("id", id)
                 .param("userId", owner)

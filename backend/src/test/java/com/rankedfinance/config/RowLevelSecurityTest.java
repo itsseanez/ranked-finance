@@ -344,8 +344,10 @@ class RowLevelSecurityTest {
                             (id, household_id, linked_by_user_id, provider, encrypted_credential)
                           values (:connection, :h, :person, 'plaid', '\\x01');
                         insert into accounts
-                            (id, household_id, owner_user_id, source, name, kind, currency)
-                          values (:account, :h, :person, 'manual', 'Checking', 'cash', 'USD');
+                            (id, household_id, owner_user_id, added_by_user_id, source, name,
+                             kind, currency)
+                          values (:account, :h, :person, :person, 'manual', 'Checking', 'cash',
+                                  'USD');
                         insert into deleted_provider_accounts
                             (household_id, connection_id, provider_account_id)
                           values (:h, :connection, 'gone');
