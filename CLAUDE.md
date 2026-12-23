@@ -89,7 +89,7 @@ Test what matters, and keep it fast.
 - Exploring an unfamiliar API (Plaid Sandbox, SimpleFIN's demo token)? Spike without tests, then rebuild what you keep test-first.
 
 ## Design tokens
-Accent #5B3FD6 (tint #F1EEFC) · gain #15803D · debt #B91C1C · warning #A16207 · text #0A0A0A · page #FAFAFA · card #FFFFFF · border #E3E3E3 · Inter (text) · Sora (logo). Fixed icon rail with labels (Home, Plan, Reports, Money, Ranks); an accounts panel beside it, open by default and hideable; Ask alone top right; a profile button at the bottom of the rail opens a menu with Notifications, Settings, theme (Light / Dark / Match system), and Sign out; phone width uses a top bar with a menu, never bottom tabs. Net worth is always first on Home.
+Accent #5B3FD6 (tint #F1EEFC) · gain #15803D · debt #B91C1C · warning #A16207 · text #0A0A0A · page #FAFAFA · card #FFFFFF · border #E3E3E3 · Inter (text) · Sora (logo). Fixed icon rail with labels (Home, Plan, Reports, Money, Ranks); an accounts panel beside it, open by default and hideable; a search and command bar alone top right; a profile button at the bottom of the rail opens a menu with Notifications, Settings, theme (Light / Dark / Match system), and Sign out; phone width uses a top bar with a menu, never bottom tabs. Net worth is always first on Home.
 
 ## How to work
 - The maintainer knows JavaScript/React better than Java: explain a Java or Spring concept in a sentence the first time it appears.

@@ -10,8 +10,8 @@ The top-right Ask button becomes a search bar that works like Claude Code's slas
 
 ## Goals
 
-- A search bar at the top right of every page (replacing Ask), focused from anywhere with `/` or `⌘K` / `Ctrl+K`.
-- Typing `/` lists commands. Each row shows the command, the word it expects after it in angle brackets, and what it does, like Claude Code: `/transactions <merchant or keyword>   Find a purchase`.
+- A search bar at the top right of every page (replacing Ask), focused from anywhere with `/` or `⌘K` / `Ctrl+K`. *(Changed Dec 23: the placeholder is "Search or Type /" with a ⌘K / Ctrl K chip at rest and stays on focus; focusing the empty bar opens nothing.)*
+- Typing `/` lists commands. *(Changed Dec 23: the list opens only after typing "/", not on focus.)* Each row shows the command, the word it expects after it in angle brackets, and what it does, like Claude Code: `/transactions <merchant or keyword>   Find a purchase`.
 - Typing narrows the list (`/tr` leaves `/transactions`). Before anything is typed after a chosen command, the bar shows the expected word as faint hint text (`/transactions merchant or keyword`).
 - **Tab autocompletes to the closest recommendation:** while typing a command it completes the command (`/tr` → `/transactions `); while typing the word after it, it completes that word to the top suggestion (`/accounts ch` → `/accounts Chase checking`, `/go rep` → `/go Reports`). The top suggestion is the highlighted row; ↓/↑ move the highlight first, so Tab can take another.
 - Results for purchases show date, merchant, account (name ··mask), category, and amount, with a link to Reports (see Claude's calls).
