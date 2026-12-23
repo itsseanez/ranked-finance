@@ -1,6 +1,6 @@
 package com.rankedfinance.user;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -34,6 +34,7 @@ class MeControllerTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbcClient;
     @Autowired UserRepository users;
+    @Autowired MembershipRepository memberships;
 
     @AfterEach
     void deleteEverything() {
@@ -53,7 +54,7 @@ class MeControllerTest {
 
         User owner = users.findByEmail(TestOwner.EMAIL).orElseThrow();
 
-        mvc.perform(get("/api/v1/me").with(asOwner(owner.id(), owner.email())))
+        mvc.perform(get("/api/v1/me").with(asAdmin(owner.id(), owner.email())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(owner.id().toString()))
                 .andExpect(jsonPath("$.displayName").value("Owner"))
@@ -68,11 +69,11 @@ class MeControllerTest {
     // balance belongs to, so a West Coast evening must not land on tomorrow.
     @Test
     void setsTheTimeZoneFromTheBrowser() throws Exception {
-        UUID id = TestOwner.create(users);
+        UUID id = TestOwner.create(jdbcClient);
 
         mvc.perform(
                         put("/api/v1/me/time-zone")
-                                .with(asOwner(id, TestOwner.EMAIL))
+                                .with(asAdmin(id, TestOwner.EMAIL))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"timeZone\":\"America/Los_Angeles\"}"))
@@ -83,12 +84,12 @@ class MeControllerTest {
 
     @Test
     void anUnknownTimeZoneIsAValidationError() throws Exception {
-        UUID id = TestOwner.create(users);
+        UUID id = TestOwner.create(jdbcClient);
 
         for (String zone : new String[] {"Mars/Olympus", "", "+99:00"}) {
             mvc.perform(
                             put("/api/v1/me/time-zone")
-                                    .with(asOwner(id, TestOwner.EMAIL))
+                                    .with(asAdmin(id, TestOwner.EMAIL))
                                     .with(csrf())
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content("{\"timeZone\":\"" + zone + "\"}"))
@@ -98,7 +99,7 @@ class MeControllerTest {
         }
         mvc.perform(
                         put("/api/v1/me/time-zone")
-                                .with(asOwner(id, TestOwner.EMAIL))
+                                .with(asAdmin(id, TestOwner.EMAIL))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{}"))
@@ -106,5 +107,33 @@ class MeControllerTest {
                 .andExpect(jsonPath("$.errors[0].field").value("timeZone"));
 
         assertThat(users.timeZone(id)).isEqualTo(ZoneId.of("America/New_York"));
+    }
+
+    // The switcher lists every household with the person's role in each (spec, The household).
+    @Test
+    void meListsHouseholdsAndRole() throws Exception {
+        UUID id = TestOwner.create(jdbcClient);
+        UUID own = TestOwner.householdOf(jdbcClient, id);
+        UUID other = TestOwner.createPerson(jdbcClient, "sam@example.com", "Sam");
+        UUID sams = TestOwner.householdOf(jdbcClient, other);
+        memberships.add(sams, id, Role.GUEST);
+
+        mvc.perform(get("/api/v1/me").with(asAdmin(id, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.household.id").value(own.toString()))
+                .andExpect(jsonPath("$.household.name").value("Owner's household"))
+                .andExpect(jsonPath("$.role").value("admin"))
+                .andExpect(jsonPath("$.households.length()").value(2))
+                .andExpect(jsonPath("$.households[0].id").value(own.toString()))
+                .andExpect(jsonPath("$.households[0].role").value("admin"))
+                .andExpect(jsonPath("$.households[1].id").value(sams.toString()))
+                .andExpect(jsonPath("$.households[1].name").value("Sam's household"))
+                .andExpect(jsonPath("$.households[1].role").value("guest"));
+        mvc.perform(
+                        get("/api/v1/me")
+                                .with(asAdmin(id, TestOwner.EMAIL))
+                                .with(TestOwner.inHousehold(sams)))
+                .andExpect(jsonPath("$.household.id").value(sams.toString()))
+                .andExpect(jsonPath("$.role").value("guest"));
     }
 }

@@ -1,6 +1,6 @@
 package com.rankedfinance.categories;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -56,8 +56,8 @@ class ReviewControllerTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
-        owner = asOwner(ownerId, TestOwner.EMAIL);
+        ownerId = TestOwner.create(jdbc);
+        owner = asAdmin(ownerId, TestOwner.EMAIL);
         checking = account("Checking");
     }
 
@@ -295,7 +295,10 @@ class ReviewControllerTest {
         // The database allows one user, so a second user row can't exist. Instead the session
         // belongs to someone other than the row's owner, which is what the user_id scope guards.
         UUID id = uncategorized("2026-11-02", "A SHOP");
-        RequestPostProcessor stranger = asOwner(UUID.randomUUID(), "stranger@example.com");
+        RequestPostProcessor stranger =
+                asAdmin(
+                        TestOwner.createPerson(jdbc, "stranger@example.com", "Stranger"),
+                        "stranger@example.com");
         mvc.perform(
                         patch("/api/v1/transactions/" + id + "/category")
                                 .with(stranger)

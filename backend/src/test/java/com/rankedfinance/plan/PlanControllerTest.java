@@ -1,6 +1,6 @@
 package com.rankedfinance.plan;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -52,7 +52,7 @@ class PlanControllerTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
     }
 
     @AfterEach
@@ -63,7 +63,7 @@ class PlanControllerTest {
     private ResultActions send(MockHttpServletRequestBuilder request, String json)
             throws Exception {
         return mvc.perform(
-                request.with(asOwner(ownerId, TestOwner.EMAIL))
+                request.with(asAdmin(ownerId, TestOwner.EMAIL))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json));
@@ -220,7 +220,7 @@ class PlanControllerTest {
     // A new owner with nothing linked: the route starts at Iron's "add an account".
     @Test
     void getPlanReturnsSections() throws Exception {
-        mvc.perform(get("/api/v1/plan").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/plan").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currency").value("USD"))
                 .andExpect(jsonPath("$.payoffOrder").value("highest_apr"))

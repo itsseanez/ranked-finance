@@ -11,6 +11,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public class UserRepository {
 
+    /**
+     * The Postgres advisory lock that makes two first-run setups take turns. Any number works as
+     * long as nothing else uses it.
+     */
+    private static final long FIRST_RUN_SETUP_LOCK = 34001;
+
     private final JdbcClient jdbcClient;
 
     public UserRepository(JdbcClient jdbcClient) {
@@ -48,7 +54,11 @@ public class UserRepository {
         // The database no longer allows only one user (households can have several), so this
         // method keeps the rule: setup creates a user only on an empty install. The advisory lock
         // (a named lock Postgres releases at commit) makes two setups at once take turns.
-        jdbcClient.sql("select pg_advisory_xact_lock(34001)").query().singleValue();
+        jdbcClient
+                .sql("select pg_advisory_xact_lock(:key)")
+                .param("key", FIRST_RUN_SETUP_LOCK)
+                .query()
+                .singleValue();
         if (count() > 0) {
             return findByEmail(email);
         }
@@ -153,6 +163,7 @@ public class UserRepository {
                 .optional();
     }
 
+    /** Remembers the household the user last worked in; null when they have none left. */
     public void setCurrentHousehold(UUID userId, UUID householdId) {
         jdbcClient
                 .sql("update users set current_household_id = :household where id = :id")

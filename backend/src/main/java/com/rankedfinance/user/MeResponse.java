@@ -1,9 +1,29 @@
 package com.rankedfinance.user;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
- * Who is signed in. The frontend uses it to show the user's name, to detect an expired session, and
- * to send the browser's time zone when it differs from {@code timeZone}.
+ * Who is signed in. The frontend uses it to show the user's name, to detect an expired session, to
+ * send the browser's time zone when it differs from {@code timeZone}, and to fill the household
+ * switcher.
+ *
+ * @param household the household this session works in; null when the person has none
+ * @param role the person's role there; null when they have no household
+ * @param households every household the person belongs to, oldest membership first
  */
-public record MeResponse(UUID id, String displayName, String email, String timeZone) {}
+public record MeResponse(
+        UUID id,
+        String displayName,
+        String email,
+        String timeZone,
+        HouseholdSummary household,
+        Role role,
+        List<HouseholdMembership> households) {
+
+    /** The current household. */
+    public record HouseholdSummary(UUID id, String name) {}
+
+    /** One household the person belongs to, with their role in it. */
+    public record HouseholdMembership(UUID id, String name, Role role) {}
+}

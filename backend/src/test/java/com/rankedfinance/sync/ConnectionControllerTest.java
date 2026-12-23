@@ -1,6 +1,6 @@
 package com.rankedfinance.sync;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -86,9 +86,9 @@ class ConnectionControllerTest {
     @BeforeEach
     void setUp() {
         fake.reset();
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
         users.updateTimeZone(ownerId, "America/Los_Angeles");
-        owner = asOwner(ownerId, TestOwner.EMAIL);
+        owner = asAdmin(ownerId, TestOwner.EMAIL);
     }
 
     @AfterEach

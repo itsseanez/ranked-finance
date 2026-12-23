@@ -1,6 +1,6 @@
 package com.rankedfinance.networth;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -42,7 +42,7 @@ class NetWorthControllerTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
     }
 
     @AfterEach
@@ -63,14 +63,14 @@ class NetWorthControllerTest {
         mvc.perform(
                         get("/api/v1/net-worth/history")
                                 .param("range", "week")
-                                .with(asOwner(ownerId, TestOwner.EMAIL)))
+                                .with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("validation_failed"));
     }
 
     @Test
     void anEmptyInstallHasFiveEmptyGroups() throws Exception {
-        mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/net-worth").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value("0.00"))
                 .andExpect(jsonPath("$.groups.length()").value(5));
@@ -82,7 +82,7 @@ class NetWorthControllerTest {
                         get("/api/v1/net-worth/history")
                                 .param("range", "30d")
                                 .param("group", "liabilities")
-                                .with(asOwner(ownerId, TestOwner.EMAIL)))
+                                .with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("validation_failed"))
                 .andExpect(jsonPath("$.errors[0].field").value("group"));
@@ -124,7 +124,7 @@ class NetWorthControllerTest {
                 .update();
         accounts.upsertSnapshot(ownerId, card, today, new BigDecimal("300.00"));
 
-        mvc.perform(get("/api/v1/net-worth/sparklines").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/net-worth/sparklines").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.to").value(today.toString()))
                 .andExpect(jsonPath("$.from").value(today.minusDays(30).toString()))

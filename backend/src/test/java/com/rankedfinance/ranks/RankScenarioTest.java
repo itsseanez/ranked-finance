@@ -1,6 +1,6 @@
 package com.rankedfinance.ranks;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -102,7 +102,7 @@ class RankScenarioTest {
     @BeforeEach
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
     }
 
     @AfterEach
@@ -151,14 +151,14 @@ class RankScenarioTest {
     }
 
     private ResultActions ranksPage() throws Exception {
-        return mvc.perform(get("/api/v1/ranks").with(asOwner(owner, TestOwner.EMAIL)))
+        return mvc.perform(get("/api/v1/ranks").with(asAdmin(owner, TestOwner.EMAIL)))
                 .andExpect(status().isOk());
     }
 
     /** Runs the daily job for today, then reads the page. */
     private ResultActions endOfDay() throws Exception {
         daily.evaluate(owner);
-        return mvc.perform(get("/api/v1/ranks").with(asOwner(owner, TestOwner.EMAIL)))
+        return mvc.perform(get("/api/v1/ranks").with(asAdmin(owner, TestOwner.EMAIL)))
                 .andExpect(status().isOk());
     }
 
@@ -266,7 +266,7 @@ class RankScenarioTest {
             String json)
             throws Exception {
         return mvc.perform(
-                request.with(asOwner(owner, TestOwner.EMAIL))
+                request.with(asAdmin(owner, TestOwner.EMAIL))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json));

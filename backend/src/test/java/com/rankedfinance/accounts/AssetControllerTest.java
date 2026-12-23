@@ -1,6 +1,6 @@
 package com.rankedfinance.accounts;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,7 +37,7 @@ class AssetControllerTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
     }
 
     @AfterEach
@@ -47,7 +47,7 @@ class AssetControllerTest {
 
     @Test
     void optionsSayAddressLookupIsOffWithoutAKey() throws Exception {
-        mvc.perform(get("/api/v1/accounts/assets/options").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/accounts/assets/options").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.addressLookup").value(false));
     }
@@ -56,7 +56,7 @@ class AssetControllerTest {
     void estimateWithoutAKeyIsProviderNotConfigured() throws Exception {
         mvc.perform(
                         post("/api/v1/accounts/assets/estimate")
-                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"address\":\"1 Main St, Austin, TX 78701\"}"))
@@ -68,7 +68,7 @@ class AssetControllerTest {
     void aHomeWithAnAddressAndNoValueNeedsALookup() throws Exception {
         mvc.perform(
                         post("/api/v1/accounts/assets")
-                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
@@ -83,7 +83,7 @@ class AssetControllerTest {
         users.setOwnsNoHome(ownerId, true);
         mvc.perform(
                         post("/api/v1/accounts/assets")
-                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
@@ -98,7 +98,7 @@ class AssetControllerTest {
         users.setOwnsNoHome(ownerId, true);
         mvc.perform(
                         post("/api/v1/accounts/assets")
-                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(

@@ -1,6 +1,6 @@
 package com.rankedfinance.categories;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -38,8 +38,8 @@ class MerchantLogoControllerTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
-        owner = asOwner(ownerId, TestOwner.EMAIL);
+        ownerId = TestOwner.create(jdbc);
+        owner = asAdmin(ownerId, TestOwner.EMAIL);
     }
 
     @AfterEach
@@ -85,7 +85,11 @@ class MerchantLogoControllerTest {
 
         mvc.perform(
                         get("/api/v1/merchant-logos/" + id)
-                                .with(asOwner(UUID.randomUUID(), "stranger@example.com")))
+                                .with(
+                                        asAdmin(
+                                                TestOwner.createPerson(
+                                                        jdbc, "stranger@example.com", "Stranger"),
+                                                "stranger@example.com")))
                 .andExpect(status().isNotFound());
     }
 

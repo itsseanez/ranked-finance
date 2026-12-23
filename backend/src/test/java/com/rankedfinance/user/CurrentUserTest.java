@@ -1,6 +1,6 @@
 package com.rankedfinance.user;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -37,9 +37,9 @@ class CurrentUserTest {
 
     @Test
     void controllerReceivesTheOwnersId() throws Exception {
-        UUID id = TestOwner.create(users);
+        UUID id = TestOwner.create(jdbcClient);
 
-        mvc.perform(get("/api/v1/me").with(asOwner(id, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/me").with(asAdmin(id, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id.toString()));
     }
@@ -47,19 +47,19 @@ class CurrentUserTest {
     // A setup session can only register the first passkey (ADR 0013).
     @Test
     void setupSessionNeverReachesAController() throws Exception {
-        TestOwner.create(users);
+        TestOwner.create(jdbcClient);
 
         mvc.perform(get("/api/v1/me").with(user(TestOwner.EMAIL).roles(Roles.SETUP)))
                 .andExpect(status().isForbidden());
     }
 
-    // The URL rule lets ROLE_OWNER through, so this 403 comes from CurrentUserArgumentResolver:
-    // without the owner's id, a controller must never run.
+    // The URL rule lets ROLE_ADMIN through, so this 403 comes from CurrentUserArgumentResolver:
+    // without a signed-in person (and the household the filter read), a controller must never run.
     @Test
     void ownerRoleWithoutTheOwnersIdIsRefused() throws Exception {
-        TestOwner.create(users);
+        TestOwner.create(jdbcClient);
 
-        mvc.perform(get("/api/v1/me").with(user(TestOwner.EMAIL).roles(Roles.OWNER)))
+        mvc.perform(get("/api/v1/me").with(user(TestOwner.EMAIL).roles(Roles.ADMIN)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("forbidden"));
     }

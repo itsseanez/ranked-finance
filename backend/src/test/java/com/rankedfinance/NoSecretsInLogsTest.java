@@ -117,7 +117,7 @@ class NoSecretsInLogsTest {
         AtomicBoolean plaidFails = new AtomicBoolean(false);
         expectPlaid(webhookKey, plaidFails);
 
-        UUID ownerId = TestOwner.create(users);
+        UUID ownerId = TestOwner.create(jdbc);
         users.updateTimeZone(ownerId, "America/Los_Angeles");
 
         // link token
@@ -226,7 +226,7 @@ class NoSecretsInLogsTest {
             throws Exception {
         var result =
                 mvc.perform(
-                        request.with(TestOwner.asOwner(ownerId, TestOwner.EMAIL))
+                        request.with(TestOwner.asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(json));

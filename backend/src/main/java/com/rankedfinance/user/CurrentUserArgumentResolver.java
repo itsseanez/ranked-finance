@@ -2,17 +2,17 @@ package com.rankedfinance.user;
 
 import org.springframework.core.MethodParameter;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
 /**
- * Builds the {@link CurrentUser} controller parameter from the signed-in {@link OwnerPrincipal}.
- * Spring MVC asks each registered resolver whether it can fill a parameter, much like Express
- * middleware that sets {@code req.user}. Anyone else (a setup session) is refused.
+ * Builds the {@link CurrentUser} controller parameter from what CurrentHouseholdFilter read for
+ * this request. Spring MVC asks each registered resolver whether it can fill a parameter, much like
+ * Express middleware that sets {@code req.user}. Anyone else (a setup session, or a request the
+ * filter didn't see) is refused.
  */
 class CurrentUserArgumentResolver implements HandlerMethodArgumentResolver {
 
@@ -27,11 +27,12 @@ class CurrentUserArgumentResolver implements HandlerMethodArgumentResolver {
             ModelAndViewContainer mavContainer,
             NativeWebRequest webRequest,
             WebDataBinderFactory binderFactory) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null
-                && authentication.getPrincipal() instanceof OwnerPrincipal owner) {
-            return new CurrentUser(owner.id());
+        if (webRequest.getAttribute(
+                        CurrentHouseholdFilter.CURRENT_USER_ATTRIBUTE,
+                        RequestAttributes.SCOPE_REQUEST)
+                instanceof CurrentUser current) {
+            return current;
         }
-        throw new AccessDeniedException("not signed in as the owner");
+        throw new AccessDeniedException("not signed in as a person");
     }
 }

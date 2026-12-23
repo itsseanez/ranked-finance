@@ -2,6 +2,7 @@ package com.rankedfinance.auth;
 
 import com.rankedfinance.households.HouseholdRepository;
 import com.rankedfinance.user.MembershipRepository;
+import com.rankedfinance.user.PersonPrincipal;
 import com.rankedfinance.user.Role;
 import com.rankedfinance.user.User;
 import com.rankedfinance.user.UserRepository;
@@ -14,9 +15,11 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * First-run setup (ADR 0010, 0012, 0013). Until the first passkey exists, the setup code creates
@@ -49,6 +52,7 @@ public class FirstRunSetup {
     private final HouseholdRepository households;
     private final MembershipRepository memberships;
     private final OwnerProperties owner;
+    private final TransactionTemplate transactions;
 
     FirstRunSetup(
             SetupCode setupCode,
@@ -56,7 +60,9 @@ public class FirstRunSetup {
             UserRepository users,
             HouseholdRepository households,
             MembershipRepository memberships,
-            OwnerProperties owner) {
+            OwnerProperties owner,
+            TransactionTemplate transactions) {
+        this.transactions = transactions;
         this.households = households;
         this.memberships = memberships;
         this.setupCode = setupCode;
@@ -88,19 +94,25 @@ public class FirstRunSetup {
 
     /**
      * Gives the owner a household with them as admin, once. A retried setup finds the household and
-     * does nothing. The household starts with the owner's currency and time zone.
+     * does nothing. The household starts with the owner's currency and time zone. Its writes are
+     * one transaction (TransactionTemplate runs a block in one, like wrapping it in BEGIN/COMMIT),
+     * so a failure can't leave a household with no admin.
      */
     private void ensureHousehold(User user) {
-        if (users.currentHouseholdId(user.id()).isPresent()) {
-            return;
-        }
-        UUID household =
-                households.create(user.displayName() + "'s household", user.homeCurrency());
-        memberships.add(household, user.id(), Role.ADMIN);
-        users.setCurrentHousehold(user.id(), household);
-        if (user.timeZone() != null) {
-            households.setTimeZone(household, user.timeZone());
-        }
+        transactions.executeWithoutResult(
+                status -> {
+                    if (users.currentHouseholdId(user.id()).isPresent()) {
+                        return;
+                    }
+                    UUID household =
+                            households.create(
+                                    user.displayName() + "'s household", user.homeCurrency());
+                    memberships.add(household, user.id(), Role.ADMIN);
+                    users.setCurrentHousehold(user.id(), household);
+                    if (user.timeZone() != null) {
+                        households.setTimeZone(household, user.timeZone());
+                    }
+                });
     }
 
     /**
@@ -114,18 +126,30 @@ public class FirstRunSetup {
     }
 
     /**
-     * Who may register a passkey: the owner, or a setup session while setup is open. A setup
-     * session left over from before the first passkey existed gets 403.
+     * Who may register a passkey: any signed-in person (whatever their role, or with no household),
+     * or a setup session while setup is open. A setup session left over from before the first
+     * passkey existed gets 403.
      */
     public AuthorizationManager<RequestAuthorizationContext> passkeyRegistrationAccess() {
         return (authentication, context) -> {
-            Set<String> authorities =
-                    AuthorityUtils.authorityListToSet(authentication.get().getAuthorities());
-            boolean isOwner = authorities.contains(Roles.authority(Roles.OWNER));
+            Authentication current = authentication.get();
+            Set<String> authorities = AuthorityUtils.authorityListToSet(current.getAuthorities());
+            boolean isPerson = current.getPrincipal() instanceof PersonPrincipal;
             boolean isOpenSetupSession =
                     authorities.contains(Roles.authority(Roles.SETUP)) && isOpen();
-            return new AuthorizationDecision(isOwner || isOpenSetupSession);
+            return new AuthorizationDecision(isPerson || isOpenSetupSession);
         };
+    }
+
+    /**
+     * Allows any signed-in person: an admin, member or guest of their current household, or someone
+     * with no household. For the few endpoints everyone may use (SecurityConfig). An
+     * AuthorizationManager is Spring Security's yes/no check for one URL rule.
+     */
+    public static AuthorizationManager<RequestAuthorizationContext> signedInPerson() {
+        return (authentication, context) ->
+                new AuthorizationDecision(
+                        authentication.get().getPrincipal() instanceof PersonPrincipal);
     }
 
     /**

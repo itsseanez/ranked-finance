@@ -25,7 +25,11 @@ public enum ErrorCode {
     CONNECTION_LIMIT_REACHED(HttpStatus.CONFLICT, "connection_limit_reached"),
     DUPLICATE_CONNECTION(HttpStatus.CONFLICT, "duplicate_connection"),
     PROVIDER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "provider_unavailable"),
-    LINK_FAILED(HttpStatus.BAD_GATEWAY, "link_failed");
+    LINK_FAILED(HttpStatus.BAD_GATEWAY, "link_failed"),
+    // Households (5H): a signed-in person with no household can only create one or join one.
+    NO_HOUSEHOLD(HttpStatus.CONFLICT, "no_household"),
+    // The person's membership in the session's household ended; the session moved elsewhere.
+    HOUSEHOLD_ACCESS_ENDED(HttpStatus.FORBIDDEN, "household_access_ended");
 
     private final HttpStatus status;
     private final String code;

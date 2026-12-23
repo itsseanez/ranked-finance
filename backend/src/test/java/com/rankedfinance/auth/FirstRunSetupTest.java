@@ -16,6 +16,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.web.webauthn.management.JdbcUserCredentialRepository;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // First-run setup's rules (ADR 0010, 0012, 0013), tested through the module against real Postgres.
 // The HTTP side (sessions, CSRF, status codes) is in SetupTest.
@@ -28,6 +30,7 @@ class FirstRunSetupTest {
 
     @Autowired JdbcClient jdbcClient;
     @Autowired JdbcOperations jdbcOperations;
+    @Autowired PlatformTransactionManager transactionManager;
 
     @Test
     void opensSetupWithTheRightCode() {
@@ -124,7 +127,8 @@ class FirstRunSetupTest {
                 new UserRepository(jdbcClient),
                 new HouseholdRepository(jdbcClient),
                 new MembershipRepository(jdbcClient),
-                new OwnerProperties("owner@example.com", "Owner"));
+                new OwnerProperties("owner@example.com", "Owner"),
+                new TransactionTemplate(transactionManager));
     }
 
     private void addPasskey() {

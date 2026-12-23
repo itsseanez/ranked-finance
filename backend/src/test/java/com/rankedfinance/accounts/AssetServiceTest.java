@@ -1,6 +1,6 @@
 package com.rankedfinance.accounts;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -63,7 +63,7 @@ class AssetServiceTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
         jdbc.sql("update users set time_zone = 'America/Los_Angeles' where id = :id")
                 .param("id", ownerId)
                 .update();
@@ -297,6 +297,10 @@ class AssetServiceTest {
         jdbc.sql("update users set home_currency = 'CAD' where id = :id")
                 .param("id", ownerId)
                 .update();
+        // The household's currency is the one that counts once the owner has a household.
+        jdbc.sql("update households set home_currency = 'CAD' where id = :id")
+                .param("id", TestOwner.householdOf(jdbc, ownerId))
+                .update();
     }
 
     @Test
@@ -306,11 +310,11 @@ class AssetServiceTest {
         makeCanadian();
         valuer.calls = 0;
 
-        mvc.perform(get("/api/v1/accounts/assets/options").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/accounts/assets/options").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(jsonPath("$.addressLookup").value(false));
         mvc.perform(
                         post("/api/v1/accounts/assets/estimate")
-                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"address\":\"1 Main St, Toronto, ON\"}"))
@@ -318,7 +322,7 @@ class AssetServiceTest {
                 .andExpect(jsonPath("$.error").value("provider_not_configured"));
         mvc.perform(
                         post("/api/v1/accounts/assets")
-                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
@@ -327,7 +331,7 @@ class AssetServiceTest {
                 .andExpect(jsonPath("$.error").value("provider_not_configured"));
         mvc.perform(
                         post("/api/v1/accounts/" + us + "/revalue")
-                                .with(asOwner(ownerId, TestOwner.EMAIL))
+                                .with(asAdmin(ownerId, TestOwner.EMAIL))
                                 .with(csrf()))
                 .andExpect(jsonPath("$.error").value("provider_not_configured"));
         refresh.run();
@@ -337,7 +341,7 @@ class AssetServiceTest {
 
     @Test
     void lookupIsOnForAUsInstall() throws Exception {
-        mvc.perform(get("/api/v1/accounts/assets/options").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/accounts/assets/options").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(jsonPath("$.addressLookup").value(true));
     }
 
@@ -418,11 +422,11 @@ class AssetServiceTest {
         UUID loan = debt("250000");
         AccountResponse r = home("1 Main St, Austin, TX 78701", null, loan);
 
-        mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/net-worth").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.groups[4].accounts[0].id").value(r.id().toString()))
                 .andExpect(jsonPath("$.groups[4].accounts[0].equity").value("170000.00"));
-        mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/net-worth").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(jsonPath("$.groups[3].accounts[0].equity").doesNotExist());
     }
 
@@ -431,7 +435,7 @@ class AssetServiceTest {
         home("1 Main St, Austin, TX 78701", null, null);
         service.create(ownerId, new CreateAssetRequest("other_asset", "Car", null, "18000", null));
 
-        mvc.perform(get("/api/v1/net-worth").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/net-worth").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(jsonPath("$.total").value("438000.00"))
                 .andExpect(jsonPath("$.groups[4].key").value("property"))
                 .andExpect(jsonPath("$.groups[4].total").value("438000.00"))

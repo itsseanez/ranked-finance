@@ -1,6 +1,6 @@
 package com.rankedfinance.ranks;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -61,7 +61,7 @@ class RankControllerTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
     }
 
     /**
@@ -84,7 +84,7 @@ class RankControllerTest {
 
     @Test
     void aNewOwnerSeesTheWholeLadderUnranked() throws Exception {
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rank").value((Object) null))
                 .andExpect(jsonPath("$.since").value((Object) null))
@@ -113,7 +113,7 @@ class RankControllerTest {
         UUID home = property("Home");
         accounts.upsertSnapshot(ownerId, home, today(), new BigDecimal("500000.00"));
 
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ladder[5].hint").value("choose_primary_residence"))
                 .andExpect(jsonPath("$.ladder[5].hintAccountId").value(home.toString()))
@@ -145,7 +145,7 @@ class RankControllerTest {
         accounts.upsertSnapshot(ownerId, mortgage, today, new BigDecimal("300000.00"));
         accounts.setPrimaryResidence(ownerId, home, true);
 
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ladder[5].hint").value("link_rental_loan"))
                 .andExpect(jsonPath("$.ladder[5].hintAccountId").value(rental.toString()))
@@ -178,7 +178,7 @@ class RankControllerTest {
         }
         monthlyTotals.recompute(ownerId, months);
 
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ladder[5].key").value("diamond"))
                 .andExpect(jsonPath("$.ladder[5].params.spendingMultiple").value("1"))
@@ -219,7 +219,7 @@ class RankControllerTest {
         }
         monthlyTotals.recompute(ownerId, months);
 
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ladder[0].projection").value("reached"))
                 .andExpect(jsonPath("$.ladder[0].projectedOn").value((Object) null))
@@ -261,7 +261,7 @@ class RankControllerTest {
         monthlyTotals.recompute(ownerId, months);
 
         String plan =
-                mvc.perform(get("/api/v1/plan").with(asOwner(ownerId, TestOwner.EMAIL)))
+                mvc.perform(get("/api/v1/plan").with(asAdmin(ownerId, TestOwner.EMAIL)))
                         .andExpect(status().isOk())
                         .andReturn()
                         .getResponse()
@@ -274,7 +274,7 @@ class RankControllerTest {
         // 4,500.00 to go at 1,000.00 a month.
         assertThat(goldStep).isEqualTo(today().plusMonths(5).toString());
 
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ladder[3].key").value("gold"))
                 .andExpect(jsonPath("$.ladder[3].projection").value("projected"))
@@ -332,7 +332,7 @@ class RankControllerTest {
                         today.minusDays(2), TestDays.metUpTo(Rank.IRON)));
 
         String json =
-                mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+                mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.atRisk.rank").value("bronze"))
                         .andExpect(jsonPath("$.atRisk.daysLeft").value(12))
@@ -347,7 +347,7 @@ class RankControllerTest {
     /** Reading the page never writes: no rank day, state, or history row appears. */
     @Test
     void readingWritesNothing() throws Exception {
-        mvc.perform(get("/api/v1/ranks").with(asOwner(ownerId, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk());
 
         for (String table : new String[] {"rank_days", "rank_state", "rank_history"}) {

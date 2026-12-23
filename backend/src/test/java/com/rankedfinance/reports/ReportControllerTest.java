@@ -1,6 +1,6 @@
 package com.rankedfinance.reports;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -40,7 +40,7 @@ class ReportControllerTest {
 
     @BeforeEach
     void setUp() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbc);
     }
 
     @AfterEach
@@ -49,7 +49,7 @@ class ReportControllerTest {
     }
 
     private RequestPostProcessor owner() {
-        return asOwner(ownerId, TestOwner.EMAIL);
+        return asAdmin(ownerId, TestOwner.EMAIL);
     }
 
     @Test

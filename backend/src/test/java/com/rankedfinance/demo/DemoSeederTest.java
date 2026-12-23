@@ -1,6 +1,6 @@
 package com.rankedfinance.demo;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -76,7 +76,7 @@ class DemoSeederTest {
 
     @BeforeEach
     void createOwner() {
-        owner = TestOwner.create(users);
+        owner = TestOwner.create(jdbc);
     }
 
     @AfterEach
@@ -176,7 +176,7 @@ class DemoSeederTest {
                                         + " and h.valuation_source = 'manual'"
                                         + " and h.address is null and m.name = 'Mortgage'"))
                 .isEqualTo(1);
-        mvc.perform(get("/api/v1/net-worth").with(asOwner(owner, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/net-worth").with(asAdmin(owner, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.groups[?(@.key == 'property')].accountCount").value(2))
                 .andExpect(
@@ -198,7 +198,7 @@ class DemoSeederTest {
     }
 
     private void expectSilverCloseToGold() throws Exception {
-        mvc.perform(get("/api/v1/ranks").with(asOwner(owner, TestOwner.EMAIL)))
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(owner, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rank").value("silver"))
                 .andExpect(jsonPath("$.ladder[2].key").value("silver"))

@@ -4,6 +4,7 @@ import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import java.time.DateTimeException;
 import java.time.ZoneId;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -17,24 +18,42 @@ import org.springframework.web.bind.annotation.RestController;
 class MeController {
 
     private final UserRepository users;
+    private final MembershipRepository memberships;
 
-    MeController(UserRepository users) {
+    MeController(UserRepository users, MembershipRepository memberships) {
         this.users = users;
+        this.memberships = memberships;
     }
 
-    /** The signed-in user. */
+    /** The signed-in user, their current household and role, and every household they're in. */
     @GetMapping("/me")
     MeResponse me(CurrentUser current) {
-        return users.findById(current.id())
-                .map(
-                        user ->
-                                new MeResponse(
-                                        user.id(),
-                                        user.displayName(),
-                                        user.email(),
-                                        user.timeZone()))
-                .orElseThrow(
-                        () -> new ApiException(ErrorCode.NOT_FOUND, "Your account wasn't found."));
+        User user =
+                users.findById(current.id())
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND, "Your account wasn't found."));
+        List<MembershipRepository.Membership> all = memberships.householdsOf(user.id());
+        MeResponse.HouseholdSummary household =
+                all.stream()
+                        .filter(m -> m.householdId().equals(current.householdId()))
+                        .findFirst()
+                        .map(m -> new MeResponse.HouseholdSummary(m.householdId(), m.name()))
+                        .orElse(null);
+        return new MeResponse(
+                user.id(),
+                user.displayName(),
+                user.email(),
+                user.timeZone(),
+                household,
+                current.role(),
+                all.stream()
+                        .map(
+                                m ->
+                                        new MeResponse.HouseholdMembership(
+                                                m.householdId(), m.name(), m.role()))
+                        .toList());
     }
 
     /**

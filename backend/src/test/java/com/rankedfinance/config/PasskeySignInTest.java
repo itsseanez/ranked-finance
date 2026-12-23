@@ -13,7 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
-import com.rankedfinance.user.OwnerPrincipal;
+import com.rankedfinance.user.PersonPrincipal;
 import com.rankedfinance.user.UserRepository;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -93,7 +93,7 @@ class PasskeySignInTest {
                         session.getAttribute(
                                 HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
         assertThat(context.getAuthentication().getPrincipal())
-                .isEqualTo(new OwnerPrincipal(id, TestOwner.EMAIL));
+                .isEqualTo(new PersonPrincipal(id, TestOwner.EMAIL));
         mvc.perform(get("/api/v1/me").session(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id.toString()));

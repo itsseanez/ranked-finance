@@ -1,6 +1,6 @@
 package com.rankedfinance.accounts;
 
-import static com.rankedfinance.TestOwner.asOwner;
+import static com.rankedfinance.TestOwner.asAdmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -52,12 +52,12 @@ class AccountControllerTest {
 
     @BeforeEach
     void createOwner() {
-        ownerId = TestOwner.create(users);
+        ownerId = TestOwner.create(jdbcClient);
         jdbcClient
                 .sql("update users set time_zone = 'America/Los_Angeles' where id = :id")
                 .param("id", ownerId)
                 .update();
-        owner = asOwner(ownerId, TestOwner.EMAIL);
+        owner = asAdmin(ownerId, TestOwner.EMAIL);
     }
 
     @AfterEach
@@ -144,7 +144,10 @@ class AccountControllerTest {
     @Test
     void getAnotherUsersOrUnknownAccountIsNotFound() throws Exception {
         UUID id = create("Theirs", "cash", "7");
-        RequestPostProcessor stranger = asOwner(UUID.randomUUID(), "stranger@example.com");
+        RequestPostProcessor stranger =
+                asAdmin(
+                        TestOwner.createPerson(jdbcClient, "stranger@example.com", "Stranger"),
+                        "stranger@example.com");
 
         mvc.perform(get("/api/v1/accounts/" + id).with(stranger))
                 .andExpect(status().isNotFound())
@@ -857,7 +860,10 @@ class AccountControllerTest {
     @Test
     void anotherUsersAccountIsNotFoundAndStaysUnchanged() throws Exception {
         UUID id = create("Theirs", "cash", "7");
-        RequestPostProcessor stranger = asOwner(UUID.randomUUID(), "stranger@example.com");
+        RequestPostProcessor stranger =
+                asAdmin(
+                        TestOwner.createPerson(jdbcClient, "stranger@example.com", "Stranger"),
+                        "stranger@example.com");
         String url = "/api/v1/accounts/" + id;
         mvc.perform(
                         put(url + "/balance")
