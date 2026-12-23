@@ -54,11 +54,7 @@ public class UserRepository {
         // The database no longer allows only one user (households can have several), so this
         // method keeps the rule: setup creates a user only on an empty install. The advisory lock
         // (a named lock Postgres releases at commit) makes two setups at once take turns.
-        jdbcClient
-                .sql("select pg_advisory_xact_lock(:key)")
-                .param("key", FIRST_RUN_SETUP_LOCK)
-                .query()
-                .singleValue();
+        lockFirstRunSetup();
         if (count() > 0) {
             return findByEmail(email);
         }
@@ -74,6 +70,44 @@ public class UserRepository {
                 .param("displayName", displayName)
                 .update();
         return findByEmail(email);
+    }
+
+    /**
+     * Makes concurrent first-run setups take turns until the caller's transaction ends. Call it
+     * inside a transaction, first.
+     */
+    public void lockFirstRunSetup() {
+        jdbcClient
+                .sql("select pg_advisory_xact_lock(:key)")
+                .param("key", FIRST_RUN_SETUP_LOCK)
+                .query()
+                .singleValue();
+    }
+
+    /**
+     * Sets the household's time zone from an admin's browser only while it has none yet (the spec's
+     * "set from the first admin's browser at first sign-in"), and the user's own column with it
+     * until Task 16 drops that column. Afterwards admins change it in household settings.
+     */
+    @Transactional
+    public void setTimeZoneIfUnset(UUID userId, UUID householdId, String timeZone) {
+        int set =
+                jdbcClient
+                        .sql(
+                                """
+                                update households set time_zone = :timeZone
+                                where id = :household and time_zone is null
+                                """)
+                        .param("timeZone", timeZone)
+                        .param("household", householdId)
+                        .update();
+        if (set > 0) {
+            jdbcClient
+                    .sql("update users set time_zone = :timeZone where id = :id")
+                    .param("timeZone", timeZone)
+                    .param("id", userId)
+                    .update();
+        }
     }
 
     /** Finds a user by sign-in email. Passkey login uses it to load the signed-in user. */

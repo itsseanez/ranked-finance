@@ -57,7 +57,7 @@ class HouseholdController {
             throw new ApiException(ErrorCode.FORBIDDEN, "You aren't a member of that household.");
         }
         users.setCurrentHousehold(current.id(), householdId);
-        request.getSession().setAttribute(CurrentHouseholdFilter.SESSION_ATTRIBUTE, householdId);
+        CurrentHouseholdFilter.remember(request.getSession(), current.id(), householdId);
     }
 
     /**
@@ -83,7 +83,7 @@ class HouseholdController {
         }
         ZoneId zone = parseZone(body.timeZone());
         UUID id = households.create(current.id(), name, body.homeCurrency(), zone);
-        request.getSession().setAttribute(CurrentHouseholdFilter.SESSION_ATTRIBUTE, id);
+        CurrentHouseholdFilter.remember(request.getSession(), current.id(), id);
         return new HouseholdResponse(id, name);
     }
 

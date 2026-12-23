@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.io.Serializable;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,10 +48,13 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * Not a bean on purpose: Spring Boot would also register a Filter bean as a plain servlet filter
  * that runs before sign-in. SecurityConfig creates it.
+ *
+ * <p>Async and error dispatches skip it (OncePerRequestFilter's shouldNotFilterAsyncDispatch and
+ * shouldNotFilterErrorDispatch); revisit that if an async endpoint is ever added.
  */
 public class CurrentHouseholdFilter extends OncePerRequestFilter {
 
-    /** The session attribute holding the current household's id. */
+    /** The session attribute holding the current household and whose it is (see remember). */
     public static final String SESSION_ATTRIBUTE = "householdId";
 
     /** The request attribute CurrentUserArgumentResolver reads. */
@@ -60,6 +64,8 @@ public class CurrentHouseholdFilter extends OncePerRequestFilter {
     private static final RequestMatcher WITHOUT_HOUSEHOLD =
             new OrRequestMatcher(
                     path(HttpMethod.GET, "/api/v1/me"),
+                    // The browser's time-zone sync, a no-op without a household.
+                    path(HttpMethod.PUT, "/api/v1/me/time-zone"),
                     path(HttpMethod.POST, "/api/v1/households"),
                     path(HttpMethod.POST, "/api/v1/households/current"),
                     path(HttpMethod.POST, "/api/v1/invites/accept"),
@@ -149,14 +155,20 @@ public class CurrentHouseholdFilter extends OncePerRequestFilter {
      */
     private Outcome resolve(UUID personId, HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        UUID remembered = session == null ? null : (UUID) session.getAttribute(SESSION_ATTRIBUTE);
+        // Only this person's: someone else may have signed in on the same browser session since.
+        UUID remembered =
+                session != null
+                                && session.getAttribute(SESSION_ATTRIBUTE) instanceof Remembered r
+                                && r.personId().equals(personId)
+                        ? r.householdId()
+                        : null;
         UUID household =
                 remembered != null ? remembered : users.currentHouseholdId(personId).orElse(null);
         if (household != null) {
             Optional<Role> role = memberships.role(household, personId);
             if (role.isPresent()) {
                 if (remembered == null) {
-                    request.getSession().setAttribute(SESSION_ATTRIBUTE, household);
+                    remember(request.getSession(), personId, household);
                 }
                 return new Member(household, role.get());
             }
@@ -164,22 +176,37 @@ public class CurrentHouseholdFilter extends OncePerRequestFilter {
         if (users.findById(personId).isEmpty()) {
             return new PersonGone();
         }
-        List<MembershipRepository.Membership> left = memberships.householdsOf(personId);
-        UUID fallback = left.isEmpty() ? null : left.getFirst().householdId();
+        Member fallback = fallback(personId, household);
         if (household != null || fallback != null) {
-            users.setCurrentHousehold(personId, fallback);
+            users.setCurrentHousehold(personId, fallback == null ? null : fallback.householdId());
         }
-        if (fallback == null) {
-            if (session != null) {
-                session.removeAttribute(SESSION_ATTRIBUTE);
-            }
-        } else {
-            request.getSession().setAttribute(SESSION_ATTRIBUTE, fallback);
+        if (fallback != null) {
+            remember(request.getSession(), personId, fallback.householdId());
+        } else if (session != null) {
+            session.removeAttribute(SESSION_ATTRIBUTE);
         }
         if (household != null) {
             return new AccessEnded();
         }
-        return fallback == null ? new NoHousehold() : new Member(fallback, left.getFirst().role());
+        return fallback == null ? new NoHousehold() : fallback;
+    }
+
+    /**
+     * Where to go when the household is gone: the person's last-used household (chosen in another
+     * tab, say) if they're still in it, else their oldest membership, else none.
+     */
+    private Member fallback(UUID personId, UUID ended) {
+        UUID lastUsed = users.currentHouseholdId(personId).orElse(null);
+        if (lastUsed != null && !lastUsed.equals(ended)) {
+            Optional<Role> role = memberships.role(lastUsed, personId);
+            if (role.isPresent()) {
+                return new Member(lastUsed, role.get());
+            }
+        }
+        List<MembershipRepository.Membership> left = memberships.householdsOf(personId);
+        return left.isEmpty()
+                ? null
+                : new Member(left.getFirst().householdId(), left.getFirst().role());
     }
 
     /**
@@ -196,6 +223,17 @@ public class CurrentHouseholdFilter extends OncePerRequestFilter {
         context.setAuthentication(withRole);
         securityContextHolder.setContext(context);
     }
+
+    /**
+     * Makes this household the session's current one for this person. The person is stored with it,
+     * so a different person signing in on the same browser session doesn't inherit it.
+     */
+    public static void remember(HttpSession session, UUID personId, UUID householdId) {
+        session.setAttribute(SESSION_ATTRIBUTE, new Remembered(personId, householdId));
+    }
+
+    /** The session attribute's value. Serializable because the session stores it. */
+    private record Remembered(UUID personId, UUID householdId) implements Serializable {}
 
     private static RequestMatcher path(HttpMethod method, String pattern) {
         return PathPatternRequestMatcher.withDefaults().matcher(method, pattern);

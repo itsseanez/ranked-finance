@@ -5,7 +5,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -128,16 +127,6 @@ class SecurityTest {
                                                 + "\"balance\":\"10\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.error").value("forbidden"));
-        // The household's time zone is a household setting, not the guest's own profile.
-        mvc.perform(
-                        put("/api/v1/me/time-zone")
-                                .with(TestOwner.asGuest(guest, "guest@example.com"))
-                                .with(TestOwner.inHousehold(household))
-                                .with(csrf())
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"timeZone\":\"America/Chicago\"}"))
-                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("forbidden"));
         // Reading is fine.
         mvc.perform(

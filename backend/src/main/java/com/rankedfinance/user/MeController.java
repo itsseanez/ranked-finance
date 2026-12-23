@@ -57,13 +57,18 @@ class MeController {
     }
 
     /**
-     * Sets the user's time zone. The frontend sends the browser's zone after sign-in when it
-     * differs, so "today" (and the date on every balance) matches where the user is.
+     * The browser's time zone, sent after sign-in when it differs from {@code timeZone}. It sets
+     * the household's zone only when an admin sends it and the household has none yet; for everyone
+     * else (members, guests, people with no household) it's a successful no-op, so the automatic
+     * sync never fails. Admins change a set zone in household settings.
      */
     @PutMapping("/me/time-zone")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void setTimeZone(CurrentUser current, @RequestBody TimeZoneRequest request) {
-        users.updateTimeZone(current.id(), parseZone(request.timeZone()).getId());
+        ZoneId zone = parseZone(request.timeZone());
+        if (current.role() == Role.ADMIN) {
+            users.setTimeZoneIfUnset(current.id(), current.householdId(), zone.getId());
+        }
     }
 
     private static ZoneId parseZone(String value) {

@@ -6,7 +6,7 @@ import static com.rankedfinance.TestOwner.inHousehold;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -53,17 +53,18 @@ class CurrentHouseholdFilterTest {
         UUID pat = TestOwner.createPerson(jdbc, EMAIL, "Pat");
         memberships.add(household, pat, Role.MEMBER);
         MockHttpSession session = new MockHttpSession();
-        session.setAttribute("householdId", household);
+        CurrentHouseholdFilter.remember(session, pat, household);
 
-        setTimeZone(session, pat).andExpect(status().isNoContent());
+        // An empty body: past the URL rules, a member gets 400; a guest never gets that far.
+        addAccount(session, pat).andExpect(status().isBadRequest());
 
         memberships.setRole(household, pat, Role.GUEST);
-        setTimeZone(session, pat)
+        addAccount(session, pat)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("forbidden"));
 
         memberships.setRole(household, pat, Role.ADMIN);
-        setTimeZone(session, pat).andExpect(status().isNoContent());
+        addAccount(session, pat).andExpect(status().isBadRequest());
     }
 
     // Review focus 3: a removed person's open tab must not reach the household. They get 403 once,
@@ -139,14 +140,59 @@ class CurrentHouseholdFilterTest {
                 .andExpect(jsonPath("$.error").value("household_access_ended"));
     }
 
-    private ResultActions setTimeZone(MockHttpSession session, UUID id) throws Exception {
+    // The session remembers a household for the person who used it. Someone else signing in on
+    // the same browser session must not inherit it (they'd get 403 or, worse, its data).
+    @Test
+    void anotherPersonOnTheSameSessionGetsTheirOwnHousehold() throws Exception {
+        UUID owner = TestOwner.create(jdbc);
+        UUID household = TestOwner.householdOf(jdbc, owner);
+        UUID pat = TestOwner.createPerson(jdbc, EMAIL, "Pat");
+        UUID patsOwn = TestOwner.householdOf(jdbc, pat);
+        MockHttpSession session = new MockHttpSession();
+        mvc.perform(get("/api/v1/me").session(session).with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(jsonPath("$.household.id").value(household.toString()));
+
+        mvc.perform(get("/api/v1/me").session(session).with(asAdmin(pat, EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.household.id").value(patsOwn.toString()));
+        assertThat(users.currentHouseholdId(pat)).contains(patsOwn);
+    }
+
+    // After a removal, the household the person last chose (in another tab, say) wins over the
+    // oldest one, as long as they're still in it.
+    @Test
+    void fallbackPrefersTheLastUsedHousehold() throws Exception {
+        UUID owner = TestOwner.create(jdbc);
+        UUID removedFrom = TestOwner.householdOf(jdbc, owner);
+        UUID sam = TestOwner.createPerson(jdbc, "sam@example.com", "Sam");
+        UUID lastUsed = TestOwner.householdOf(jdbc, sam);
+        UUID pat = TestOwner.createPerson(jdbc, EMAIL, "Pat");
+        UUID oldest = TestOwner.householdOf(jdbc, pat);
+        memberships.add(removedFrom, pat, Role.MEMBER);
+        memberships.add(lastUsed, pat, Role.MEMBER);
+        MockHttpSession session = new MockHttpSession();
+        CurrentHouseholdFilter.remember(session, pat, removedFrom);
+        users.setCurrentHousehold(pat, lastUsed);
+
+        memberships.remove(removedFrom, pat);
+
+        mvc.perform(get("/api/v1/accounts").session(session).with(asMember(pat, EMAIL)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("household_access_ended"));
+        assertThat(users.currentHouseholdId(pat)).contains(lastUsed);
+        assertThat(lastUsed).isNotEqualTo(oldest);
+        mvc.perform(get("/api/v1/me").session(session).with(asMember(pat, EMAIL)))
+                .andExpect(jsonPath("$.household.id").value(lastUsed.toString()));
+    }
+
+    private ResultActions addAccount(MockHttpSession session, UUID id) throws Exception {
         // The principal says admin; the database's role is what counts.
         return mvc.perform(
-                put("/api/v1/me/time-zone")
+                post("/api/v1/accounts/manual")
                         .session(session)
                         .with(asAdmin(id, EMAIL))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"timeZone\":\"America/Chicago\"}"));
+                        .content("{}"));
     }
 }

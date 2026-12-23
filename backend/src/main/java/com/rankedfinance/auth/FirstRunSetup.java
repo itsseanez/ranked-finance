@@ -101,6 +101,8 @@ public class FirstRunSetup {
     private void ensureHousehold(User user) {
         transactions.executeWithoutResult(
                 status -> {
+                    // Two setups at once take turns, so only one creates the household.
+                    users.lockFirstRunSetup();
                     if (users.currentHouseholdId(user.id()).isPresent()) {
                         return;
                     }

@@ -4,6 +4,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
 import com.rankedfinance.auth.Roles;
 import com.rankedfinance.households.HouseholdRepository;
+import com.rankedfinance.user.CurrentHouseholdFilter;
 import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.PersonPrincipal;
 import com.rankedfinance.user.Role;
@@ -27,8 +28,8 @@ public final class TestOwner {
 
     public static final String EMAIL = "owner@example.com";
 
-    /** The session attribute that holds the current household (CurrentHouseholdFilter). */
-    private static final String HOUSEHOLD_ATTRIBUTE = "householdId";
+    /** Lets inHousehold know who the request signs in as. */
+    private static final String PERSON_ATTRIBUTE = TestOwner.class.getName() + ".person";
 
     private TestOwner() {}
 
@@ -84,20 +85,29 @@ public final class TestOwner {
 
     /**
      * Makes the request in this household, as if the person had switched to it in this session. The
-     * person must still be a member, or the request gets 403.
+     * person must still be a member, or the request gets 403. Use it after {@code asAdmin}, {@code
+     * asMember} or {@code asGuest}: the session remembers the household for that person.
      */
     public static RequestPostProcessor inHousehold(UUID householdId) {
         return request -> {
-            request.getSession(true).setAttribute(HOUSEHOLD_ATTRIBUTE, householdId);
+            if (!(request.getAttribute(PERSON_ATTRIBUTE) instanceof UUID person)) {
+                throw new IllegalStateException("use inHousehold after asAdmin/asMember/asGuest");
+            }
+            CurrentHouseholdFilter.remember(request.getSession(true), person, householdId);
             return request;
         };
     }
 
     private static RequestPostProcessor as(UUID id, String email, String role) {
-        return authentication(
-                UsernamePasswordAuthenticationToken.authenticated(
-                        new PersonPrincipal(id, email),
-                        null,
-                        List.of(new SimpleGrantedAuthority(Roles.authority(role)))));
+        RequestPostProcessor signIn =
+                authentication(
+                        UsernamePasswordAuthenticationToken.authenticated(
+                                new PersonPrincipal(id, email),
+                                null,
+                                List.of(new SimpleGrantedAuthority(Roles.authority(role)))));
+        return request -> {
+            request.setAttribute(PERSON_ATTRIBUTE, id);
+            return signIn.postProcessRequest(request);
+        };
     }
 }

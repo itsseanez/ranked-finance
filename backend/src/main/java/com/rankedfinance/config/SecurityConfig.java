@@ -95,7 +95,11 @@ public class SecurityConfig {
                                         // What every signed-in person may do, guests and people
                                         // with no household included: their passkeys, their own
                                         // profile, switching, creating or leaving a household.
-                                        .requestMatchers("/webauthn/**", "/api/v1/me")
+                                        // The time-zone sync is a no-op unless an admin's.
+                                        .requestMatchers(
+                                                "/webauthn/**",
+                                                "/api/v1/me",
+                                                "/api/v1/me/time-zone")
                                         .access(anyPerson)
                                         .requestMatchers(
                                                 HttpMethod.POST,
