@@ -76,8 +76,7 @@ export function CommandBar({
   const listboxId = useId();
   const hintId = useId();
 
-  // Focused with nothing typed, the bar lists the commands, as if `/` were typed.
-  const parsed = parse(input === "" ? "/" : input, ctx);
+  const parsed = parse(input, ctx);
   const results = useCommandResults(parsed, ctx, used);
   const run = useRunItem({ onInvite: () => setInviting(true) });
 
@@ -98,7 +97,8 @@ export function CommandBar({
   const current = rows.length > 0 ? Math.min(highlight, rows.length - 1) : -1;
   const highlighted = current >= 0 ? rows[current] : null;
   const optionId = (index: number) => `${listboxId}-${index}`;
-  const open = focused && !inviting;
+  // Nothing opens until something is typed: `/` for the commands, other text for the search.
+  const open = focused && input.trim() !== "" && !inviting;
   const message = rows.length === 0 ? messageFor(parsed, results) : null;
 
   // The expected word, faint after the command, until typing starts.
@@ -175,8 +175,8 @@ export function CommandBar({
         if (!open || event.shiftKey) return;
         const suggestion =
           highlighted && !highlighted.reportsLink ? highlighted.item : null;
-        const next = complete(input === "" ? "/" : input, suggestion, ctx);
-        if (next === input || next === "/") return;
+        const next = complete(input, suggestion, ctx);
+        if (next === input) return;
         event.preventDefault();
         change(next);
         return;

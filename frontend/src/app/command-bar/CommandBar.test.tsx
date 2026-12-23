@@ -193,21 +193,47 @@ describe("CommandBar", () => {
     expect(input).toHaveAccessibleName("Search or run a command");
     expect(screen.getByText("Ctrl K")).toHaveAttribute("aria-hidden", "true");
 
-    // Focused with nothing typed: the same placeholder, and the command list opens.
+    // Focused with nothing typed: the same placeholder; the chip goes.
     await user.click(input);
     expect(input).toHaveAttribute("placeholder", "Search or Type /");
-    expect(input).toHaveAttribute("aria-expanded", "true");
-    await waitFor(() =>
-      expect(optionTexts().some((t) => t.includes("/transactions"))).toBe(true),
-    );
     expect(screen.queryByText("Ctrl K")).not.toBeInTheDocument();
 
     // After a command is chosen, the expected word shows faintly as before.
-    await user.keyboard("{Tab}");
+    await user.keyboard("/tr{Tab}");
     expect(input).toHaveValue("/transactions ");
     expect(screen.getByTestId("command-hint")).toHaveTextContent(
       "merchant or keyword",
     );
+  });
+
+  it("focusingTheEmptyBarShowsNoList", async () => {
+    const user = userEvent.setup();
+    renderBar();
+    const input = bar();
+
+    await user.click(input);
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    // Tab with nothing typed completes nothing.
+    await user.keyboard("{Tab}");
+    expect(input).toHaveValue("");
+
+    // A slash opens the commands; deleting back to empty closes them again.
+    await user.click(input);
+    await user.keyboard("/");
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(optionTexts().some((t) => t.includes("/transactions"))).toBe(true);
+    await user.keyboard("{Backspace}");
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    // Plain text still searches everything in groups.
+    await user.keyboard("cha");
+    expect(
+      await screen.findByRole("option", { name: /Chase checking/ }),
+    ).toBeInTheDocument();
+    expect(optionTexts().some((t) => t.includes("/transactions"))).toBe(false);
   });
 
   it("enterRunsTheHighlightedRow", async () => {
