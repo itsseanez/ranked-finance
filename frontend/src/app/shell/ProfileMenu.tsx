@@ -93,7 +93,10 @@ export function ProfileMenu({ unreadCount }: { unreadCount: number }) {
           )}
         </span>
         {/* Like the household badge's chevron: says the avatar opens a menu. */}
-        <ChevronDown className="ml-0.5 size-3 shrink-0" aria-hidden />
+        <ChevronDown
+          className={`ml-0.5 size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+          aria-hidden
+        />
       </button>
       {open && (
         // A non-modal <dialog open>: no backdrop and the page stays usable. The UA's centering
