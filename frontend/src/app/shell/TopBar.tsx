@@ -7,7 +7,7 @@ type TopBarProps = {
 };
 
 /**
- * Desktop top bar: only Ask, at the right. Notifications, Settings, and the theme live in the
+ * Desktop top bar: only Ask, as an icon button at the right (its name stays "Ask"). Notifications, Settings, and the theme live in the
  * profile menu at the foot of the rail.
  */
 export function TopBar({ askOpen, onAskToggle }: TopBarProps) {
@@ -19,10 +19,11 @@ export function TopBar({ askOpen, onAskToggle }: TopBarProps) {
           aria-expanded={askOpen}
           aria-controls="ask-panel"
           onClick={onAskToggle}
-          className="flex h-10 items-center gap-2 rounded-full border border-accent px-4 text-sm font-medium text-accent hover:bg-accent-tint"
+          aria-label={shellText.ask}
+          title={shellText.ask}
+          className="grid size-10 place-items-center rounded-full text-accent hover:bg-accent-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          <MessageCircle className="size-4" aria-hidden />
-          {shellText.ask}
+          <MessageCircle className="size-5" aria-hidden />
         </button>
       </div>
     </header>

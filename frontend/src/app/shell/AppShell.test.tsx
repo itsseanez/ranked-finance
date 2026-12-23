@@ -251,7 +251,7 @@ describe("app shell", () => {
     expect(
       within(header)
         .getAllByRole("button")
-        .map((b) => b.textContent),
+        .map((b) => b.getAttribute("aria-label")),
     ).toEqual(["Ask"]);
     expect(within(header).queryAllByRole("link")).toHaveLength(0);
     // No theme button left at the rail's foot either: the theme lives in the profile menu.
