@@ -280,22 +280,66 @@ class InviteControllerTest {
         register(after).andExpect(status().isForbidden());
     }
 
-    // Two people opened the same link: the first to finish registering joins; the second's
-    // registration is refused and rolled back.
+    // Two people opened the same link: the first to finish registering joins. The second's
+    // invite session is then spent: it can't start or finish a registration. (A true race, both
+    // registering at once, is refused inside the join's transaction; InviteServiceTest.)
     @Test
-    void secondRegistrationOnTheSameInviteIsRefused() throws Exception {
+    void spentInviteSessionCannotRegister() throws Exception {
         String token = createInvite(Role.MEMBER, null);
         MockHttpSession first = inviteSession(token, "first@example.com");
         MockHttpSession second = inviteSession(token, "second@example.com");
 
         register(first).andExpect(status().isOk());
-        register(second)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("invite_invalid"))
-                .andExpect(jsonPath("$.detail").value(INVALID));
 
+        mvc.perform(post("/webauthn/register/options").session(second).with(csrf()))
+                .andExpect(status().isForbidden());
+        register(second).andExpect(status().isForbidden());
         assertThat(users.findByEmail("first@example.com")).isPresent();
         assertThat(users.findByEmail("second@example.com")).isEmpty();
+    }
+
+    // Revoked or expired after the session started: the session can't start a ceremony.
+    @Test
+    void inviteSessionEndsWithItsInvite() throws Exception {
+        String revoked = createInvite(Role.MEMBER, null);
+        MockHttpSession revokedSession = inviteSession(revoked, "rev@example.com");
+        String expired = createInvite(Role.MEMBER, null);
+        MockHttpSession expiredSession = inviteSession(expired, "exp@example.com");
+        TestHousehold.run(
+                household,
+                () -> {
+                    jdbc.sql(
+                                    "update invitations set revoked_at = now() where id = (select id"
+                                            + " from invitations order by created_at, id limit 1)")
+                            .update();
+                    jdbc.sql(
+                                    "update invitations set expires_at = now() - interval '1 second'"
+                                            + " where revoked_at is null")
+                            .update();
+                });
+
+        for (MockHttpSession spent : List.of(revokedSession, expiredSession)) {
+            mvc.perform(post("/webauthn/register/options").session(spent).with(csrf()))
+                    .andExpect(status().isForbidden());
+            register(spent).andExpect(status().isForbidden());
+        }
+        assertThat(users.findByEmail("rev@example.com")).isEmpty();
+        assertThat(users.findByEmail("exp@example.com")).isEmpty();
+    }
+
+    // One valid token mustn't let a client probe which emails have accounts without limit.
+    @Test
+    void signInFirstAnswersCountTowardTheLimit() throws Exception {
+        String token = createInvite(Role.MEMBER, null);
+        for (int i = 0; i < 10; i++) {
+            TestOwner.createPerson(jdbc, "p" + i + "@example.com", "P" + i);
+            accept(new MockHttpSession(), token, "p" + i + "@example.com")
+                    .andExpect(jsonPath("$.signInFirst").value(true));
+        }
+
+        accept(new MockHttpSession(), token, "someone@example.com")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error").value("too_many_attempts"));
     }
 
     @Test

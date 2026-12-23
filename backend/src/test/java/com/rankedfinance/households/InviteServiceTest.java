@@ -212,6 +212,26 @@ class InviteServiceTest {
                         });
     }
 
+    // An invite session re-checks its invite on every registration step, with no household set
+    // (the session's person doesn't exist yet), so a spent invite ends the session's powers.
+    @Test
+    void isOpenUntilUsedRevokedOrExpired() {
+        InviteService.Invitation used =
+                invites.find(create(Role.MEMBER, null).token()).orElseThrow();
+        InviteService.CreatedInvite revokedInvite = create(Role.MEMBER, null);
+        InviteService.Invitation revoked = invites.find(revokedInvite.token()).orElseThrow();
+        InviteService.Invitation open =
+                invites.find(create(Role.MEMBER, null).token()).orElseThrow();
+        invites.joinExisting(used, TestOwner.createPerson(jdbc, "ann@example.com", "Ann"));
+        invites.revoke(household, revokedInvite.id());
+        TestHousehold.leave();
+
+        assertThat(invites.isOpen(open)).isTrue();
+        assertThat(invites.isOpen(used)).isFalse();
+        assertThat(invites.isOpen(revoked)).isFalse();
+        assertThat(later(Duration.ofDays(3)).isOpen(open)).isFalse();
+    }
+
     // The accept path has no household yet: it finds the invite through V38's narrow definer
     // function, as the app's role, with no household set.
     @Test

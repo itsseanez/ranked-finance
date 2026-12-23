@@ -53,12 +53,17 @@ class InviteSession {
         }
     }
 
+    private final InviteService invites;
     private final CsrfTokenRepository csrfTokens;
     private final SecurityContextRepository securityContexts;
     private final SecurityContextHolderStrategy securityContextHolder =
             SecurityContextHolder.getContextHolderStrategy();
 
-    InviteSession(CsrfTokenRepository csrfTokens, SecurityContextRepository securityContexts) {
+    InviteSession(
+            InviteService invites,
+            CsrfTokenRepository csrfTokens,
+            SecurityContextRepository securityContexts) {
+        this.invites = invites;
         this.csrfTokens = csrfTokens;
         this.securityContexts = securityContexts;
     }
@@ -94,14 +99,17 @@ class InviteSession {
         securityContexts.saveContext(context, request, response);
     }
 
-    /** The join this request's invite session is waiting to make, if it is one. */
+    /**
+     * The join this request's invite session is waiting to make, if it is one and its invite is
+     * still open: an invite used, revoked, or expired since the session started ends its powers.
+     */
     Optional<Pending> pending(HttpServletRequest request, Authentication authentication) {
         if (authentication == null || !isInviteSession(authentication)) {
             return Optional.empty();
         }
         HttpSession session = request.getSession(false);
         return session != null && session.getAttribute(SESSION_ATTRIBUTE) instanceof Pending p
-                ? Optional.of(p)
+                ? Optional.of(p).filter(open -> invites.isOpen(open.invitation()))
                 : Optional.empty();
     }
 
@@ -138,7 +146,7 @@ class InviteSession {
                         pending(context.getRequest(), authentication.get()).isPresent());
     }
 
-    private static boolean isInviteSession(Authentication authentication) {
+    static boolean isInviteSession(Authentication authentication) {
         Set<String> authorities =
                 AuthorityUtils.authorityListToSet(authentication.getAuthorities());
         return authorities.contains(Roles.authority(Roles.INVITE));

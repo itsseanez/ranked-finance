@@ -156,6 +156,16 @@ public class InviteService {
     }
 
     /**
+     * Whether an invite found earlier is still open (not used, revoked, or expired since). Sets the
+     * invite's household itself, so it works from an invite session, which has none.
+     */
+    public boolean isOpen(Invitation invitation) {
+        return HouseholdContext.call(
+                invitation.householdId(),
+                () -> invites.isOpen(invitation.householdId(), invitation.id(), clock.instant()));
+    }
+
+    /**
      * Adds a signed-in person to the invite's household and makes it their last-used one, in one
      * transaction in that household.
      */

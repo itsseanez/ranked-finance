@@ -147,6 +147,9 @@ public class SecurityConfig {
                 .addFilterBefore(
                         new CurrentHouseholdFilter(users, memberships, json),
                         AuthorizationFilter.class)
+                // Also before the URL rules, ahead of Spring's own filter for the passkey options
+                // step, which doesn't consult them.
+                .addFilterBefore(inviteRegistration.optionsGuard(), AuthorizationFilter.class)
                 // Same spot Spring puts WebAuthnRegistrationFilter; added first, so it runs just
                 // before it.
                 .addFilterAfter(lastPasskeyGuard.filter(), AuthorizationFilter.class)

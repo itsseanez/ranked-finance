@@ -15,6 +15,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -43,6 +44,10 @@ public class InviteRegistration {
     private static final RequestMatcher REGISTER =
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/webauthn/register");
 
+    private static final RequestMatcher REGISTER_OPTIONS =
+            PathPatternRequestMatcher.withDefaults()
+                    .matcher(HttpMethod.POST, "/webauthn/register/options");
+
     private final InviteSession inviteSession;
     private final InviteService invites;
     private final TransactionTemplate transactions;
@@ -62,6 +67,34 @@ public class InviteRegistration {
     /** Who may register a passkey through an invite: an invite session whose join is pending. */
     public AuthorizationManager<RequestAuthorizationContext> passkeyRegistrationAccess() {
         return inviteSession.passkeyRegistrationAccess();
+    }
+
+    /**
+     * Refuses to start a passkey ceremony ({@code POST /webauthn/register/options}) for an invite
+     * session whose join is spent (done, or its invite used, revoked, or expired). Spring answers
+     * that endpoint itself for any signed-in session, before the URL rules, so SecurityConfig adds
+     * this before AuthorizationFilter, ahead of Spring's filter for it.
+     */
+    public Filter optionsGuard() {
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(
+                    HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+                    throws ServletException, IOException {
+                Authentication authentication =
+                        SecurityContextHolder.getContextHolderStrategy()
+                                .getContext()
+                                .getAuthentication();
+                if (REGISTER_OPTIONS.matches(request)
+                        && authentication != null
+                        && InviteSession.isInviteSession(authentication)
+                        && inviteSession.pending(request, authentication).isEmpty()) {
+                    ApiProblems.write(response, ErrorCode.FORBIDDEN, "You can't do that.", json);
+                    return;
+                }
+                chain.doFilter(request, response);
+            }
+        };
     }
 
     /**

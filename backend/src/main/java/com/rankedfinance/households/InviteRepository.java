@@ -141,6 +141,23 @@ class InviteRepository {
                 > 0;
     }
 
+    /** Whether the invite is still open. Run in its household. */
+    boolean isOpen(UUID householdId, UUID id, Instant now) {
+        return jdbcClient
+                .sql(
+                        """
+                        select exists (
+                            select 1 from invitations
+                            where id = :id and household_id = :household
+                              and used_at is null and revoked_at is null and expires_at > :now)
+                        """)
+                .param("id", id)
+                .param("household", householdId)
+                .param("now", Timestamp.from(now))
+                .query(Boolean.class)
+                .single();
+    }
+
     private static Instant instant(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toInstant();
     }

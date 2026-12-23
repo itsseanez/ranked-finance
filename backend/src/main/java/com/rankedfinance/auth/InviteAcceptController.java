@@ -79,7 +79,7 @@ class InviteAcceptController {
             HttpServletRequest request,
             HttpServletResponse response) {
         // No forwarded-headers setup exists, so this is the direct peer (see the task report).
-        String client = request.getRemoteAddr();
+        String client = AttemptLimiter.clientKey(request.getRemoteAddr());
         if (!limiter.allow(client)) {
             throw new ApiException(
                     ErrorCode.TOO_MANY_ATTEMPTS, "Too many tries. Wait a few minutes, then retry.");
@@ -98,6 +98,8 @@ class InviteAcceptController {
             return joinAsSignedIn(invitation, person, email, request, response);
         }
         if (users.findByEmailIgnoringCase(email).isPresent()) {
+            // Counted like a failure: one valid token mustn't allow probing emails without limit.
+            limiter.fail(client);
             return new AcceptInviteResponse(true, false);
         }
         inviteSession.start(invitation, email, displayName(body.displayName()), request, response);
