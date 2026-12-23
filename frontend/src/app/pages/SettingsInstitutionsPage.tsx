@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { Link2 } from "lucide-react";
+import { useId } from "react";
 import { FormError } from "@/components/Field";
 import { useLinkBank } from "@/lib/add-account";
 import { errorMessages, messageFor } from "@/lib/errors";
@@ -26,6 +27,7 @@ export function SettingsInstitutionsPage() {
   const connections = useConnections();
   const accounts = useAccounts();
   const linkBank = useLinkBank();
+  const linkNoteId = useId();
   const itemLimit = connections.data?.itemLimit;
   const itemsUsed = connections.data?.itemsUsed;
   const notConfigured = connections.data?.plaidConfigured === false;
@@ -57,6 +59,7 @@ export function SettingsInstitutionsPage() {
           type="button"
           onClick={linkBank.start}
           disabled={linkDisabled}
+          aria-describedby={linkNote ? linkNoteId : undefined}
           aria-label={connectionText.link.button}
           className={linkButtonClass}
         >
@@ -69,7 +72,11 @@ export function SettingsInstitutionsPage() {
           </span>
         </button>
       </header>
-      {linkNote && <p className="mt-2 text-[13px] text-ink/70">{linkNote}</p>}
+      {linkNote && (
+        <p id={linkNoteId} className="mt-2 text-[13px] text-ink/70">
+          {linkNote}
+        </p>
+      )}
       {linkBank.error && (
         <div className="mt-2">
           <FormError message={linkBank.error} />
