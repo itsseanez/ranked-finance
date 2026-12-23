@@ -95,6 +95,7 @@ class NetWorthControllerTest {
         LocalDate today = LocalDate.now(users.timeZone(ownerId));
         UUID checking =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Checking",
@@ -105,10 +106,16 @@ class NetWorthControllerTest {
                                 null,
                                 null,
                                 UpdateReminder.NEVER));
-        accounts.upsertSnapshot(ownerId, checking, today.minusDays(30), new BigDecimal("1000.00"));
-        accounts.upsertSnapshot(ownerId, checking, today, new BigDecimal("760.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId),
+                checking,
+                today.minusDays(30),
+                new BigDecimal("1000.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), checking, today, new BigDecimal("760.00"));
         UUID card =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Card",
@@ -122,7 +129,8 @@ class NetWorthControllerTest {
         jdbc.sql("update accounts set debt_type = 'card' where id = :id")
                 .param("id", card)
                 .update();
-        accounts.upsertSnapshot(ownerId, card, today, new BigDecimal("300.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), card, today, new BigDecimal("300.00"));
 
         mvc.perform(get("/api/v1/net-worth/sparklines").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())

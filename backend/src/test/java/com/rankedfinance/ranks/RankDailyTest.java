@@ -122,6 +122,7 @@ class RankDailyTest {
     private UUID savings(boolean emergencyFund) {
         UUID id =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Savings",
@@ -147,6 +148,7 @@ class RankDailyTest {
     /** A card at 24%, which blocks Silver while it carries a balance. */
     private UUID card() {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         "Card",
@@ -162,6 +164,7 @@ class RankDailyTest {
 
     private UUID loanWithNoApr() {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         "Loan",
@@ -176,7 +179,8 @@ class RankDailyTest {
     }
 
     private void balance(UUID accountId, int day, String amount) {
-        accounts.upsertSnapshot(owner, accountId, day(day), new BigDecimal(amount));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner), accountId, day(day), new BigDecimal(amount));
     }
 
     /** One row per day, the way the snapshot fill leaves them. */
@@ -413,7 +417,10 @@ class RankDailyTest {
         evaluateOn(0);
         assertThat(held()).contains(Rank.IRON);
 
-        accounts.setClosedOn(owner, checking, day(0)); // added by mistake and closed again
+        accounts.setClosedOn(
+                TestOwner.householdOf(jdbc, owner),
+                checking,
+                day(0)); // added by mistake and closed again
         evaluateOn(0);
 
         assertThat(ranks.state(owner)).isEmpty();

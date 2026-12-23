@@ -103,7 +103,7 @@ public class RankPaceService {
         RankRules rules = definitions.rules();
         Window window = window(today);
 
-        List<Account> all = accounts.findAll(userId);
+        List<Account> all = accounts.findAll(householdOf(userId), userId);
         String homeCurrency = users.homeCurrency(userId);
         boolean residenceAnswered = LegendAssets.residenceAnswered(users.ownsNoHome(userId), all);
         // From the first month-end through today: never further back.
@@ -379,5 +379,13 @@ public class RankPaceService {
             // for having no exact decimal answer.
             return change.divide(BigDecimal.valueOf(months), MathContext.DECIMAL64);
         }
+    }
+
+    /**
+     * The person's current household, the one their rows are written to (V35's fill trigger).
+     * Temporary: this feature still works per person until its own household task.
+     */
+    private UUID householdOf(UUID userId) {
+        return users.currentHouseholdId(userId).orElseThrow();
     }
 }

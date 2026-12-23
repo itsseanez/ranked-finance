@@ -95,7 +95,9 @@ public class ReportService {
         Set<UUID> accountSet = new HashSet<>();
         if (accountIds != null && !accountIds.isEmpty()) {
             Set<UUID> owned =
-                    accounts.findAll(userId).stream().map(Account::id).collect(Collectors.toSet());
+                    accounts.findAll(householdOf(userId), userId).stream()
+                            .map(Account::id)
+                            .collect(Collectors.toSet());
             for (String text : accountIds) {
                 UUID id;
                 try {
@@ -191,7 +193,11 @@ public class ReportService {
         NetWorthByType.NetWorthView worth =
                 NetWorthByType.of(
                         netWorth.byTypeBetween(
-                                userId, currency, range.from(), range.to(), monthEnds));
+                                householdOf(userId),
+                                currency,
+                                range.from(),
+                                range.to(),
+                                monthEnds));
 
         ReportRankLine.RankLineView rank =
                 ReportRankLine.of(
@@ -344,5 +350,13 @@ public class ReportService {
     /** Merchants for the filter's search box. */
     public List<MerchantOption> merchants(UUID userId, String q) {
         return transactions.merchants(userId, q, ReportTransactionsRepository.MAX_MERCHANTS);
+    }
+
+    /**
+     * The person's current household, the one their rows are written to (V35's fill trigger).
+     * Temporary: this feature still works per person until its own household task.
+     */
+    private UUID householdOf(UUID userId) {
+        return users.currentHouseholdId(userId).orElseThrow();
     }
 }

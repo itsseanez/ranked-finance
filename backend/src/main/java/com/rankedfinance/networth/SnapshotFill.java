@@ -3,13 +3,9 @@ package com.rankedfinance.networth;
 import com.rankedfinance.common.HouseholdContext;
 import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.households.HouseholdRepository;
-import com.rankedfinance.user.MembershipRepository;
-import com.rankedfinance.user.Role;
-import com.rankedfinance.user.UserRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,8 +25,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * updating a balance. It never touches a row that exists, and stops the day before an account
  * closes.
  *
- * <p>Runs at startup and every 15 minutes (like a JS setInterval); each user's fill only writes
- * once that user's local clock has passed 6:00 AM. Scheduling follows SchedulingConfig.
+ * <p>Runs at startup and every 15 minutes (like a JS setInterval); each household's fill only
+ * writes once the household's local clock has passed 6:00 AM. It fills every account of the
+ * household, private ones included. Scheduling follows SchedulingConfig.
  */
 @Component
 public class SnapshotFill {
@@ -45,8 +42,8 @@ public class SnapshotFill {
     // "least(through, closed_on - 1)" keeps closed accounts from getting rows after they close.
     private static final String FILL =
             """
-            insert into balance_snapshots (account_id, user_id, date, balance, filled)
-            select a.id, a.user_id, cast(d as date), prior.balance, true
+            insert into balance_snapshots (account_id, user_id, household_id, date, balance, filled)
+            select a.id, a.user_id, a.household_id, cast(d as date), prior.balance, true
             from accounts a
             cross join lateral (
                 select min(s.date) as first_date from balance_snapshots s where s.account_id = a.id
@@ -63,7 +60,7 @@ public class SnapshotFill {
                 order by s.date desc
                 limit 1
             ) prior
-            where a.user_id = :userId
+            where a.household_id = :householdId
               and not exists (
                   select 1 from balance_snapshots e where e.account_id = a.id and e.date = cast(d as date)
               )
@@ -71,25 +68,19 @@ public class SnapshotFill {
             """;
 
     private final JdbcClient jdbcClient;
-    private final UserRepository users;
     private final HouseholdRepository households;
-    private final MembershipRepository memberships;
     private final HouseholdWriteLock writeLock;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
     public SnapshotFill(
             JdbcClient jdbcClient,
-            UserRepository users,
             HouseholdRepository households,
-            MembershipRepository memberships,
             HouseholdWriteLock writeLock,
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.jdbcClient = jdbcClient;
-        this.users = users;
         this.households = households;
-        this.memberships = memberships;
         this.writeLock = writeLock;
         this.transaction = new TransactionTemplate(transactionManager);
         this.clock = clock;
@@ -114,8 +105,7 @@ public class SnapshotFill {
         }
         for (UUID householdId : householdIds) {
             try {
-                HouseholdContext.run(
-                        householdId, () -> adminOf(householdId).ifPresent(this::fillToday));
+                HouseholdContext.run(householdId, () -> fillToday(householdId));
             } catch (RuntimeException e) {
                 // Nothing from the exception is logged: it could carry ids.
                 log.warn("Could not fill the daily balances");
@@ -124,38 +114,29 @@ public class SnapshotFill {
     }
 
     /**
-     * Fills every missing day through the last day due now: today once the owner's clock has passed
-     * 6:00 AM, otherwise yesterday. "Today" and 6:00 AM are the owner's, not the server's.
+     * Fills every missing day through the last day due now: today once the household's clock has
+     * passed 6:00 AM, otherwise yesterday. "Today" and 6:00 AM are the household's, not the
+     * server's.
      */
-    public int fillToday(UUID userId) {
-        var zone = users.timeZone(userId);
+    public int fillToday(UUID householdId) {
+        var zone = households.timeZone(householdId);
         return fillThrough(
-                userId, SnapshotSchedule.through(clock.instant(), zone, SnapshotSchedule.FILL_AT));
+                householdId,
+                SnapshotSchedule.through(clock.instant(), zone, SnapshotSchedule.FILL_AT));
     }
 
     /** Fills every missing day through {@code through}; returns the number of rows written. */
-    public int fillThrough(UUID userId, LocalDate through) {
+    public int fillThrough(UUID householdId, LocalDate through) {
         Integer written =
                 transaction.execute(
                         status -> {
-                            writeLock.lockForUser(userId);
+                            writeLock.lock(householdId);
                             return jdbcClient
                                     .sql(FILL)
-                                    .param("userId", userId)
+                                    .param("householdId", householdId)
                                     .param("through", through)
                                     .update();
                         });
         return written == null ? 0 : written;
-    }
-
-    /**
-     * The household's first admin, whose rows the per-person body above still works on. Temporary:
-     * deleted when the fill moves to the household (its feature task).
-     */
-    private Optional<UUID> adminOf(UUID householdId) {
-        return memberships.members(householdId).stream()
-                .filter(m -> m.role() == Role.ADMIN)
-                .map(MembershipRepository.Member::userId)
-                .findFirst();
     }
 }

@@ -121,6 +121,7 @@ class ConnectionControllerTest {
     private UUID linkedAccount(UUID connectionId, String name, String mask) {
         UUID id =
                 accounts.insertLinked(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewLinkedAccount(
                                 connectionId,
@@ -139,7 +140,11 @@ class ConnectionControllerTest {
                                 null,
                                 null,
                                 null));
-        accounts.upsertSnapshot(ownerId, id, LocalDate.of(2026, 11, 20), new BigDecimal("110.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId),
+                id,
+                LocalDate.of(2026, 11, 20),
+                new BigDecimal("110.00"));
         return id;
     }
 
@@ -215,7 +220,8 @@ class ConnectionControllerTest {
                 .andExpect(jsonPath("$.newAccountsAvailable").value(false));
 
         assertThat(fake.secretsSeen).containsOnly(SECRET);
-        assertThat(accounts.findByConnection(ownerId, id)).hasSize(1);
+        assertThat(accounts.findByConnection(TestOwner.householdOf(jdbc, ownerId), ownerId, id))
+                .hasSize(1);
     }
 
     @Test
@@ -453,7 +459,9 @@ class ConnectionControllerTest {
 
         assertThat(fake.disconnected).containsExactly(SECRET);
         assertThat(reload(id).status()).isEqualTo("removed");
-        Account kept = accounts.findById(ownerId, account).orElseThrow();
+        Account kept =
+                accounts.findById(TestOwner.householdOf(jdbc, ownerId), ownerId, account)
+                        .orElseThrow();
         assertThat(kept.source()).isEqualTo(AccountSource.MANUAL);
         assertThat(kept.closedOn()).isNull();
         assertThat(kept.balance()).isEqualByComparingTo("110.00");
@@ -470,7 +478,9 @@ class ConnectionControllerTest {
         send(delete("/api/v1/connections/" + id + "?accounts=close"), "")
                 .andExpect(status().isNoContent());
 
-        Account closed = accounts.findById(ownerId, account).orElseThrow();
+        Account closed =
+                accounts.findById(TestOwner.householdOf(jdbc, ownerId), ownerId, account)
+                        .orElseThrow();
         assertThat(closed.closedOn()).isEqualTo(LocalDate.of(2026, 11, 27));
         assertThat(closed.source()).isEqualTo(AccountSource.MANUAL);
         assertThat(closed.balance()).isEqualByComparingTo("110.00");
@@ -487,7 +497,10 @@ class ConnectionControllerTest {
                 .andExpect(jsonPath("$.error").value("provider_unavailable"));
 
         assertThat(reload(id).status()).isEqualTo("active");
-        assertThat(accounts.findById(ownerId, account).orElseThrow().source())
+        assertThat(
+                        accounts.findById(TestOwner.householdOf(jdbc, ownerId), ownerId, account)
+                                .orElseThrow()
+                                .source())
                 .isEqualTo(AccountSource.PROVIDER);
     }
 
@@ -505,7 +518,10 @@ class ConnectionControllerTest {
                 .andExpect(jsonPath("$.error").value("provider_unavailable"));
 
         assertThat(reload(id).status()).isEqualTo("active");
-        assertThat(accounts.findById(ownerId, account).orElseThrow().source())
+        assertThat(
+                        accounts.findById(TestOwner.householdOf(jdbc, ownerId), ownerId, account)
+                                .orElseThrow()
+                                .source())
                 .isEqualTo(AccountSource.PROVIDER);
     }
 
@@ -518,7 +534,10 @@ class ConnectionControllerTest {
         send(delete("/api/v1/connections/" + id), "").andExpect(status().isNoContent());
 
         assertThat(reload(id).status()).isEqualTo("removed");
-        assertThat(accounts.findById(ownerId, account).orElseThrow().source())
+        assertThat(
+                        accounts.findById(TestOwner.householdOf(jdbc, ownerId), ownerId, account)
+                                .orElseThrow()
+                                .source())
                 .isEqualTo(AccountSource.MANUAL);
     }
 
@@ -532,7 +551,10 @@ class ConnectionControllerTest {
                 .andExpect(status().isNoContent());
 
         assertThat(reload(id).status()).isEqualTo("removed");
-        assertThat(accounts.findById(ownerId, account).orElseThrow().closedOn())
+        assertThat(
+                        accounts.findById(TestOwner.householdOf(jdbc, ownerId), ownerId, account)
+                                .orElseThrow()
+                                .closedOn())
                 .isEqualTo(LocalDate.of(2026, 11, 27));
     }
 
@@ -559,14 +581,17 @@ class ConnectionControllerTest {
 
         assertThat(fake.disconnected).containsExactly(SECRET);
         assertThat(reload(id).status()).isEqualTo("removed");
-        assertThat(accounts.findByConnection(ownerId, id)).isEmpty();
+        assertThat(accounts.findByConnection(TestOwner.householdOf(jdbc, ownerId), ownerId, id))
+                .isEmpty();
         assertThat(rows("accounts")).isZero();
         assertThat(rows("transactions")).isZero();
         assertThat(rows("balance_snapshots")).isZero();
         // Recomputed in the same transaction: the months that held only these rows are empty.
         assertThat(rows("monthly_totals")).isZero();
-        assertThat(accounts.isTombstoned(ownerId, id, "acc-1")).isTrue();
-        assertThat(accounts.isTombstoned(ownerId, id, "acc-2")).isTrue();
+        assertThat(accounts.isTombstoned(TestOwner.householdOf(jdbc, ownerId), id, "acc-1"))
+                .isTrue();
+        assertThat(accounts.isTombstoned(TestOwner.householdOf(jdbc, ownerId), id, "acc-2"))
+                .isTrue();
         mvc.perform(get("/api/v1/connections").with(owner))
                 .andExpect(jsonPath("$.connections.length()").value(0))
                 .andExpect(jsonPath("$.itemsUsed").value(1));
@@ -582,7 +607,8 @@ class ConnectionControllerTest {
                 .andExpect(status().isServiceUnavailable());
 
         assertThat(reload(id).status()).isEqualTo("active");
-        assertThat(accounts.findById(ownerId, account)).isPresent();
+        assertThat(accounts.findById(TestOwner.householdOf(jdbc, ownerId), ownerId, account))
+                .isPresent();
     }
 
     @Test
@@ -598,7 +624,8 @@ class ConnectionControllerTest {
 
         assertThat(fake.disconnected).isEmpty();
         assertThat(reload(id).status()).isEqualTo("active");
-        assertThat(accounts.findById(ownerId, account)).isPresent();
+        assertThat(accounts.findById(TestOwner.householdOf(jdbc, ownerId), ownerId, account))
+                .isPresent();
     }
 
     private static ProviderTransaction transaction(String id, String accountId) {

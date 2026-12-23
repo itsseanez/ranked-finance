@@ -56,12 +56,14 @@ class AccountServiceTest {
     @Autowired PlatformTransactionManager transactionManager;
 
     UUID owner;
+    UUID household;
 
     @BeforeEach
     void createOwner() {
         owner = TestOwner.create(jdbc);
-        jdbc.sql("update users set time_zone = 'America/Los_Angeles' where id = :id")
-                .param("id", owner)
+        household = TestOwner.householdOf(jdbc, owner);
+        jdbc.sql("update households set time_zone = 'America/Los_Angeles' where id = :id")
+                .param("id", household)
                 .update();
     }
 
@@ -72,6 +74,7 @@ class AccountServiceTest {
 
     private UUID manual(String name) {
         return accounts.insertManual(
+                household,
                 owner,
                 new NewManualAccount(
                         name,
@@ -86,6 +89,7 @@ class AccountServiceTest {
 
     private UUID linked(UUID connectionId, String providerAccountId, UUID duplicateOf) {
         return accounts.insertLinked(
+                household,
                 owner,
                 new NewLinkedAccount(
                         connectionId,
@@ -131,7 +135,7 @@ class AccountServiceTest {
     }
 
     private String historyOn(LocalDate day) {
-        return netWorth.history(owner, NetWorthRange.THIRTY_DAYS).points().stream()
+        return netWorth.history(household, NetWorthRange.THIRTY_DAYS).points().stream()
                 .filter(p -> p.date().equals(day))
                 .map(NetWorthPoint::value)
                 .findFirst()
@@ -141,10 +145,13 @@ class AccountServiceTest {
     @Test
     void aManualAccountWithHistoryIsDeleted() {
         UUID kept = manual("Kept");
-        accounts.upsertSnapshot(owner, kept, LocalDate.of(2026, 11, 1), new BigDecimal("100.00"));
+        accounts.upsertSnapshot(
+                household, kept, LocalDate.of(2026, 11, 1), new BigDecimal("100.00"));
         UUID gone = manual("Gone");
-        accounts.upsertSnapshot(owner, gone, LocalDate.of(2026, 11, 1), new BigDecimal("50.00"));
-        accounts.upsertSnapshot(owner, gone, LocalDate.of(2026, 11, 20), new BigDecimal("250.00"));
+        accounts.upsertSnapshot(
+                household, gone, LocalDate.of(2026, 11, 1), new BigDecimal("50.00"));
+        accounts.upsertSnapshot(
+                household, gone, LocalDate.of(2026, 11, 20), new BigDecimal("250.00"));
         transaction(gone, LocalDate.of(2026, 11, 5), "-12.00");
         transaction(gone, LocalDate.of(2026, 10, 5), "-8.00");
         // History has a point on each day with snapshots, ending with today's live total.
@@ -152,9 +159,9 @@ class AccountServiceTest {
         assertThat(historyOn(day)).isEqualTo("150.00");
         assertThat(historyOn(TODAY)).isEqualTo("350.00");
 
-        service.delete(owner, gone);
+        service.delete(household, owner, gone);
 
-        assertThat(accounts.findById(owner, gone)).isEmpty();
+        assertThat(accounts.findById(household, owner, gone)).isEmpty();
         assertThat(count("balance_snapshots", gone)).isZero();
         assertThat(count("transactions", gone)).isZero();
         assertThat(historyOn(day)).isEqualTo("100.00");
@@ -166,12 +173,12 @@ class AccountServiceTest {
         UUID connectionId =
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
         UUID id = linked(connectionId, "acc-1", null);
-        accounts.setClosedOn(owner, id, LocalDate.of(2026, 11, 2));
+        accounts.setClosedOn(household, id, LocalDate.of(2026, 11, 2));
 
-        service.delete(owner, id);
+        service.delete(household, owner, id);
 
-        assertThat(accounts.findById(owner, id)).isEmpty();
-        assertThat(accounts.isTombstoned(owner, connectionId, "acc-1")).isTrue();
+        assertThat(accounts.findById(household, owner, id)).isEmpty();
+        assertThat(accounts.isTombstoned(household, connectionId, "acc-1")).isTrue();
         // The connection stays: it still counts toward the provider's limit.
         assertThat(connections.findById(owner, connectionId)).isPresent();
     }
@@ -206,7 +213,7 @@ class AccountServiceTest {
                                                 await(release);
                                             }));
             assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-            Future<?> deleter = pool.submit(() -> service.delete(owner, id));
+            Future<?> deleter = pool.submit(() -> service.delete(household, owner, id));
             awaitAWaitingAdvisoryLock();
             release.countDown();
             mover.get(10, TimeUnit.SECONDS);
@@ -223,7 +230,7 @@ class AccountServiceTest {
                                 assertThat(e.getMessage())
                                         .isEqualTo("This account just changed. Try again.");
                             });
-            assertThat(accounts.findById(owner, id)).isPresent();
+            assertThat(accounts.findById(household, owner, id)).isPresent();
         } finally {
             release.countDown();
             pool.shutdownNow();
@@ -261,7 +268,7 @@ class AccountServiceTest {
     void aManualAccountLeavesNoTombstone() {
         UUID id = manual("Cash");
 
-        service.delete(owner, id);
+        service.delete(household, owner, id);
 
         assertThat(
                         jdbc.sql("select count(*) from deleted_provider_accounts")
@@ -275,7 +282,7 @@ class AccountServiceTest {
         UUID id = manual("Savings");
         UUID goal = plan.insertGoal(owner, "Trip", new BigDecimal("500.00"), null, id, null);
 
-        service.delete(owner, id);
+        service.delete(household, owner, id);
 
         assertThat(plan.goal(owner, goal).orElseThrow().accountId()).isNull();
     }
@@ -286,12 +293,18 @@ class AccountServiceTest {
         UUID connectionId =
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
         UUID duplicate = linked(connectionId, "acc-1", handTyped);
-        assertThat(accounts.findById(owner, duplicate).orElseThrow().possibleDuplicateOf())
+        assertThat(
+                        accounts.findById(household, owner, duplicate)
+                                .orElseThrow()
+                                .possibleDuplicateOf())
                 .isEqualTo(handTyped);
 
-        service.delete(owner, handTyped);
+        service.delete(household, owner, handTyped);
 
-        assertThat(accounts.findById(owner, duplicate).orElseThrow().possibleDuplicateOf())
+        assertThat(
+                        accounts.findById(household, owner, duplicate)
+                                .orElseThrow()
+                                .possibleDuplicateOf())
                 .isNull();
     }
 
@@ -299,6 +312,7 @@ class AccountServiceTest {
     void aPropertysLinkedLoanBecomesUnlinked() {
         UUID home =
                 accounts.insertManual(
+                        household,
                         owner,
                         new NewManualAccount(
                                 "Home",
@@ -311,6 +325,7 @@ class AccountServiceTest {
                                 UpdateReminder.MONTHLY));
         UUID loan =
                 accounts.insertManual(
+                        household,
                         owner,
                         new NewManualAccount(
                                 "Mortgage",
@@ -322,17 +337,17 @@ class AccountServiceTest {
                                 null,
                                 UpdateReminder.MONTHLY,
                                 DebtType.MORTGAGE));
-        accounts.setLinkedLoan(owner, home, loan);
+        accounts.setLinkedLoan(household, home, loan);
 
-        service.delete(owner, loan);
+        service.delete(household, owner, loan);
 
-        assertThat(accounts.findById(owner, home).orElseThrow().linkedLoanId()).isNull();
+        assertThat(accounts.findById(household, owner, home).orElseThrow().linkedLoanId()).isNull();
     }
 
     @Test
     void rankHistoryIsUnchanged() {
         UUID id = manual("Savings");
-        accounts.upsertSnapshot(owner, id, LocalDate.of(2026, 1, 1), new BigDecimal("5000.00"));
+        accounts.upsertSnapshot(household, id, LocalDate.of(2026, 1, 1), new BigDecimal("5000.00"));
         jdbc.sql(
                         """
                         insert into rank_history (id, user_id, date, rank, kind)
@@ -343,7 +358,7 @@ class AccountServiceTest {
                 .update();
         List<Map<String, Object>> before = pastRankHistory();
 
-        service.delete(owner, id);
+        service.delete(household, owner, id);
 
         assertThat(pastRankHistory()).isEqualTo(before).hasSize(2);
     }
@@ -364,10 +379,10 @@ class AccountServiceTest {
     void anotherUsersAccountIsNotFound() {
         UUID id = manual("Theirs");
 
-        assertThatThrownBy(() -> service.delete(UUID.randomUUID(), id))
+        assertThatThrownBy(() -> service.delete(UUID.randomUUID(), owner, id))
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
-        assertThat(accounts.findById(owner, id)).isPresent();
+        assertThat(accounts.findById(household, owner, id)).isPresent();
     }
 }

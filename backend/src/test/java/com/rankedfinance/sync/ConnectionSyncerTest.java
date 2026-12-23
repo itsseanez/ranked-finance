@@ -78,7 +78,9 @@ import org.springframework.transaction.support.TransactionTemplate;
     TransferSuggestionRepository.class,
     CategoryRepository.class,
     CategoryRuleRepository.class,
-    StarterData.class
+    StarterData.class,
+    com.rankedfinance.households.HouseholdRepository.class,
+    com.rankedfinance.user.MembershipRepository.class
 })
 class ConnectionSyncerTest {
 
@@ -209,7 +211,8 @@ class ConnectionSyncerTest {
     }
 
     private Account onlyAccount() {
-        List<Account> all = accounts.findByConnection(owner, connection);
+        List<Account> all =
+                accounts.findByConnection(TestOwner.householdOf(jdbc, owner), owner, connection);
         assertThat(all).hasSize(1);
         return all.getFirst();
     }
@@ -556,7 +559,8 @@ class ConnectionSyncerTest {
         assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.UNAVAILABLE);
 
         assertThat(fake.listAccountsCalls).hasValue(1);
-        assertThat(accounts.findByConnection(owner, connection)).isEmpty();
+        assertThat(accounts.findByConnection(TestOwner.householdOf(jdbc, owner), owner, connection))
+                .isEmpty();
         assertThat(count("balance_snapshots")).isZero();
         assertThat(count("transactions")).isZero();
         Connection after = reload();
@@ -638,7 +642,7 @@ class ConnectionSyncerTest {
         syncer.sync(owner, connection);
         Account first = onlyAccount();
         accounts.update(
-                owner,
+                TestOwner.householdOf(jdbc, owner),
                 first.id(),
                 "My Brokerage",
                 first.institutionName(),
@@ -647,7 +651,8 @@ class ConnectionSyncerTest {
                 first.minimumPayment(),
                 first.updateReminder(),
                 first.hidden());
-        accounts.setKindByOwner(owner, first.id(), AccountKind.RETIREMENT);
+        accounts.setKindByOwner(
+                TestOwner.householdOf(jdbc, owner), first.id(), AccountKind.RETIREMENT);
 
         syncer.sync(owner, connection);
 
@@ -847,7 +852,7 @@ class ConnectionSyncerTest {
         ProviderAccount savings =
                 account("acc-2", "Plaid Saving", AccountKind.CASH, true, "USD", "500.00");
         fake.accounts = List.of(checking("110.00"), savings);
-        accounts.tombstone(owner, connection, "acc-2");
+        accounts.tombstone(TestOwner.householdOf(jdbc, owner), connection, "acc-2");
         // The provider still lists the deleted account and its transactions.
         fake.batch = added("c1", tx("t-1", "acc-1", false, null), tx("t-2", "acc-2", false, null));
 
@@ -878,7 +883,11 @@ class ConnectionSyncerTest {
             assertThat(entered.await(10, SECONDS)).isTrue();
 
             // The account page's delete takes the same connection lock, so it waits for the sync.
-            Future<?> delete = pool.submit(() -> accountService.delete(owner, deleted));
+            Future<?> delete =
+                    pool.submit(
+                            () ->
+                                    accountService.delete(
+                                            TestOwner.householdOf(jdbc, owner), owner, deleted));
             assertThatThrownBy(() -> delete.get(500, MILLISECONDS))
                     .isInstanceOf(TimeoutException.class);
 
@@ -889,14 +898,16 @@ class ConnectionSyncerTest {
             release.countDown();
             pool.shutdownNow();
         }
-        assertThat(accounts.findByConnection(owner, connection)).isEmpty();
+        assertThat(accounts.findByConnection(TestOwner.householdOf(jdbc, owner), owner, connection))
+                .isEmpty();
         assertThat(count("transactions")).isZero();
 
         // The provider still lists it, but the next sync doesn't bring it back.
         fake.blockSyncTransactions(null, null);
         fake.batch = added("c3", tx("t-3", "acc-1", false, null));
         assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
-        assertThat(accounts.findByConnection(owner, connection)).isEmpty();
+        assertThat(accounts.findByConnection(TestOwner.householdOf(jdbc, owner), owner, connection))
+                .isEmpty();
         assertThat(count("transactions")).isZero();
         assertThat(count("balance_snapshots")).isZero();
     }
@@ -907,14 +918,15 @@ class ConnectionSyncerTest {
         fake.batch = added("c1", tx("t-1", "acc-1", false, null));
         syncer.sync(owner, connection);
 
-        accountService.delete(owner, onlyAccount().id());
+        accountService.delete(TestOwner.householdOf(jdbc, owner), owner, onlyAccount().id());
 
         assertThat(reload().status()).isEqualTo("active");
         fake.batch = added("c2", tx("t-2", "acc-1", false, null));
         assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
         assertThat(syncer.importAccounts(owner, connection).outcome())
                 .isEqualTo(SyncOutcome.SYNCED);
-        assertThat(accounts.findByConnection(owner, connection)).isEmpty();
+        assertThat(accounts.findByConnection(TestOwner.householdOf(jdbc, owner), owner, connection))
+                .isEmpty();
         assertThat(count("transactions")).isZero();
         assertThat(reload().status()).isEqualTo("active");
     }

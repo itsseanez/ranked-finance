@@ -1,7 +1,9 @@
 package com.rankedfinance.accounts;
 
+import com.rankedfinance.common.Visibility;
 import java.math.BigDecimal;
 import java.sql.Date;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.HashSet;
@@ -19,7 +21,17 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Every method takes the user id first and scopes its SQL to it. */
+/**
+ * Every method takes the household id first and scopes its SQL to it. Reads for a person also take
+ * the viewer's id and apply {@link Visibility#VISIBLE_TO_VIEWER}; reads for household totals use
+ * {@link Visibility#SHARED_ONLY}. Writes are scoped to the household only: the service has already
+ * found the account through the viewer's rule, so someone else's private account is a 404 before
+ * any write.
+ *
+ * <p>New rows set {@code household_id}, {@code owner_user_id}, and {@code visibility}. They also
+ * set {@code user_id} to the owner until V40 drops it, because features not yet moved to the
+ * household still join accounts by {@code user_id}.
+ */
 @Repository
 public class AccountRepository {
 
@@ -40,10 +52,15 @@ public class AccountRepository {
                    a.primary_residence,
                    a.monthly_contribution, a.last_statement_balance, a.last_payment_amount,
                    a.last_statement_interest, a.tax_treatment,
+                   a.owner_user_id, o.display_name as owner_name, a.visibility,
                    latest.balance, recent.balance_as_of, recent.snapshot_count
             from accounts a
+            join users o on o.id = a.owner_user_id
             left join connections c on c.id = a.connection_id
-            left join accounts dup on dup.id = a.possible_duplicate_of and dup.user_id = :userId
+            -- The duplicate's name only when the viewer may see that account.
+            left join accounts dup on dup.id = a.possible_duplicate_of
+                and dup.household_id = :householdId
+                and (dup.visibility = 'shared' or dup.owner_user_id = :viewerId)
             left join lateral (
                 select s.balance from balance_snapshots s
                 where s.account_id = a.id
@@ -58,13 +75,13 @@ public class AccountRepository {
                 select max(r.date) as balance_as_of, count(*) as snapshot_count
                 from (
                     select s.date from balance_snapshots s
-                    where s.account_id = a.id and s.user_id = :userId
+                    where s.account_id = a.id and s.household_id = :householdId
                       and not s.derived and not s.filled
                     order by s.date desc
                     limit 2
                 ) r
             ) recent
-            where a.user_id = :userId
+            where a.household_id = :householdId
             """;
 
     // JdbcClient hands each result row to a RowMapper, like a .map(row => ...) callback in JS.
@@ -115,15 +132,18 @@ public class AccountRepository {
                         rs.getBigDecimal("last_statement_balance"),
                         rs.getBigDecimal("last_payment_amount"),
                         rs.getBigDecimal("last_statement_interest"),
-                        rs.getString("tax_treatment"));
+                        rs.getString("tax_treatment"),
+                        rs.getObject("owner_user_id", UUID.class),
+                        rs.getString("owner_name"),
+                        rs.getString("visibility"));
             };
 
     private static final String UPSERT_SNAPSHOT =
             """
-            insert into balance_snapshots (account_id, user_id, date, balance)
-            select a.id, a.user_id, :date, :balance
+            insert into balance_snapshots (account_id, user_id, household_id, date, balance)
+            select a.id, a.user_id, a.household_id, :date, :balance
             from accounts a
-            where a.id = :accountId and a.user_id = :userId
+            where a.id = :accountId and a.household_id = :householdId
             on conflict (account_id, date) do update
                 set balance = excluded.balance, derived = false, filled = false
             """;
@@ -168,28 +188,66 @@ public class AccountRepository {
         return Enum.valueOf(type, value.toUpperCase(Locale.ROOT));
     }
 
-    public List<Account> findAll(UUID userId) {
+    /** The accounts this person sees: the household's shared ones and their own private ones. */
+    public List<Account> findAll(UUID householdId, UUID viewerId) {
         return jdbcClient
-                .sql(SELECT + " order by a.created_at, a.id")
-                .param("userId", userId)
+                .sql(
+                        SELECT
+                                + " and "
+                                + Visibility.VISIBLE_TO_VIEWER
+                                + " order by a.created_at, a.id")
+                .param("householdId", householdId)
+                .param("viewerId", viewerId)
                 .query(ROW_MAPPER)
                 .list();
     }
 
-    public Optional<Account> findById(UUID userId, UUID id) {
+    /** The household's shared accounts, the ones its totals count, whoever is asking. */
+    public List<Account> findShared(UUID householdId) {
         return jdbcClient
-                .sql(SELECT + " and a.id = :id")
-                .param("userId", userId)
+                .sql(SELECT + " and " + Visibility.SHARED_ONLY + " order by a.created_at, a.id")
+                .param("householdId", householdId)
+                .param("viewerId", null, Types.OTHER)
+                .query(ROW_MAPPER)
+                .list();
+    }
+
+    /**
+     * One account, when this person sees it; empty for another household's or someone else's
+     * private one.
+     */
+    public Optional<Account> findById(UUID householdId, UUID viewerId, UUID id) {
+        return jdbcClient
+                .sql(SELECT + " and " + Visibility.VISIBLE_TO_VIEWER + " and a.id = :id")
+                .param("householdId", householdId)
+                .param("viewerId", viewerId)
                 .param("id", id)
                 .query(ROW_MAPPER)
                 .optional();
     }
 
     /**
-     * An open property other than {@code exceptId} (may be null) that links this loan. Old data may
-     * link one loan to several properties, so this takes the oldest instead of requiring one.
+     * One of the household's accounts, private ones included, for background work that acts for the
+     * household rather than a person (the home value refresh). Never answer a person's request with
+     * it: use {@link #findById}.
      */
-    public Optional<Account> findPropertyLinkedTo(UUID userId, UUID loanId, UUID exceptId) {
+    public Optional<Account> findForJob(UUID householdId, UUID id) {
+        return jdbcClient
+                .sql(SELECT + " and a.id = :id")
+                .param("householdId", householdId)
+                .param("viewerId", null, Types.OTHER)
+                .param("id", id)
+                .query(ROW_MAPPER)
+                .optional();
+    }
+
+    /**
+     * An open property of the household other than {@code exceptId} (may be null) that links this
+     * loan, whoever sees it: a loan belongs to one home. Old data may link one loan to several
+     * properties, so this takes the oldest instead of requiring one.
+     */
+    public Optional<Account> findPropertyLinkedTo(
+            UUID householdId, UUID viewerId, UUID loanId, UUID exceptId) {
         return jdbcClient
                 .sql(
                         SELECT
@@ -198,27 +256,33 @@ public class AccountRepository {
                                  and a.id is distinct from cast(:exceptId as uuid)
                                  order by a.created_at, a.id limit 1
                                 """)
-                .param("userId", userId)
+                .param("householdId", householdId)
+                .param("viewerId", viewerId)
                 .param("loanId", loanId)
                 .param("exceptId", exceptId)
                 .query(ROW_MAPPER)
                 .optional();
     }
 
-    public UUID insertManual(UUID userId, NewManualAccount account) {
+    /** A hand-entered account of the household, owned by {@code ownerId}. */
+    public UUID insertManual(UUID householdId, UUID ownerId, NewManualAccount account) {
         UUID id = UUID.randomUUID();
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, user_id, source, name, institution_name, mask,
+                        insert into accounts (id, household_id, owner_user_id, user_id, visibility,
+                                              source, name, institution_name, mask,
                                               kind, currency, apr, minimum_payment, update_reminder,
                                               debt_type)
-                        values (:id, :userId, 'manual', :name, :institutionName, :mask,
+                        values (:id, :householdId, :ownerId, :ownerId, :visibility,
+                                'manual', :name, :institutionName, :mask,
                                 :kind, :currency, :apr, :minimumPayment, :updateReminder,
                                 :debtType)
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
+                .param("ownerId", ownerId)
+                .param("visibility", account.visibility())
                 .param("name", account.name())
                 .param("institutionName", account.institutionName())
                 .param("mask", account.mask())
@@ -232,21 +296,28 @@ public class AccountRepository {
         return id;
     }
 
-    /** A home, car, or other asset: always a manual account, with its valuation columns. */
-    public UUID insertAsset(UUID userId, NewAsset asset) {
+    /**
+     * A home, car, or other asset of the household, owned by {@code ownerId}: always a manual
+     * account, with its valuation columns.
+     */
+    public UUID insertAsset(UUID householdId, UUID ownerId, NewAsset asset) {
         UUID id = UUID.randomUUID();
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, user_id, source, name, kind, currency,
+                        insert into accounts (id, household_id, owner_user_id, user_id, visibility,
+                                              source, name, kind, currency,
                                               update_reminder, address, valuation_source,
                                               value_low, value_high, valued_on, linked_loan_id)
-                        values (:id, :userId, 'manual', :name, :kind, :currency,
+                        values (:id, :householdId, :ownerId, :ownerId, :visibility,
+                                'manual', :name, :kind, :currency,
                                 :updateReminder, :address, :valuationSource,
                                 :valueLow, :valueHigh, :valuedOn, :linkedLoanId)
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
+                .param("ownerId", ownerId)
+                .param("visibility", asset.visibility())
                 .param("name", asset.name())
                 .param("kind", toDb(asset.kind()))
                 .param("currency", asset.currency())
@@ -261,14 +332,14 @@ public class AccountRepository {
                 .param("linkedLoanId", asset.linkedLoanId())
                 .update();
         if (asset.linkedLoanId() != null) {
-            makeMortgage(userId, asset.linkedLoanId());
+            makeMortgage(householdId, asset.linkedLoanId());
         }
         return id;
     }
 
     /** Records where a property's value came from, with the estimate's range (null for manual). */
     public void setValuation(
-            UUID userId,
+            UUID householdId,
             UUID id,
             ValuationSource source,
             BigDecimal low,
@@ -281,10 +352,10 @@ public class AccountRepository {
                         update accounts
                         set valuation_source = :source, value_low = :low, value_high = :high,
                             valued_on = :valuedOn, update_reminder = :reminder
-                        where id = :id and user_id = :userId
+                        where id = :id and household_id = :householdId
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("source", toDb(source))
                 .param("low", low)
                 .param("high", high)
@@ -294,54 +365,55 @@ public class AccountRepository {
     }
 
     /** Where a property's value comes from now; null for other kinds or an unknown id. */
-    public ValuationSource valuationSource(UUID userId, UUID id) {
+    public ValuationSource valuationSource(UUID householdId, UUID id) {
         return jdbcClient
-                .sql("select valuation_source from accounts where id = :id and user_id = :userId")
+                .sql(
+                        "select valuation_source from accounts where id = :id and household_id = :householdId")
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .query(String.class)
                 .optional()
                 .map(v -> fromDb(ValuationSource.class, v))
                 .orElse(null);
     }
 
-    public void setValuationAttempt(UUID userId, UUID id, LocalDate date) {
+    public void setValuationAttempt(UUID householdId, UUID id, LocalDate date) {
         jdbcClient
                 .sql(
                         """
                         update accounts set valuation_attempted_on = :date
-                        where id = :id and user_id = :userId
+                        where id = :id and household_id = :householdId
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("date", date)
                 .update();
     }
 
-    public void setLinkedLoan(UUID userId, UUID id, UUID loanId) {
+    public void setLinkedLoan(UUID householdId, UUID id, UUID loanId) {
         jdbcClient
                 .sql(
-                        "update accounts set linked_loan_id = :loanId where id = :id and user_id = :userId")
+                        "update accounts set linked_loan_id = :loanId where id = :id and household_id = :householdId")
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("loanId", loanId)
                 .update();
         if (loanId != null) {
-            makeMortgage(userId, loanId);
+            makeMortgage(householdId, loanId);
         }
     }
 
     // A loan linked to a home is a mortgage (docs/design.md). It is no longer a card, so
     // "paid in full each month" goes with the old type. Runs in the caller's transaction.
-    private void makeMortgage(UUID userId, UUID loanId) {
+    private void makeMortgage(UUID householdId, UUID loanId) {
         jdbcClient
                 .sql(
                         """
                         update accounts set debt_type = 'mortgage', pays_in_full = false
-                        where id = :loanId and user_id = :userId and kind = 'debt'
+                        where id = :loanId and household_id = :householdId and kind = 'debt'
                         """)
                 .param("loanId", loanId)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .update();
     }
 
@@ -349,17 +421,17 @@ public class AccountRepository {
      * Open estimated homes last valued on or before the cutoff and not already tried today, so a
      * failing lookup is retried at most once a day.
      */
-    public List<UUID> staleEstimateIds(UUID userId, LocalDate cutoff, LocalDate today) {
+    public List<UUID> staleEstimateIds(UUID householdId, LocalDate cutoff, LocalDate today) {
         return jdbcClient
                 .sql(
                         """
                         select id from accounts
-                        where user_id = :userId and valuation_source = 'estimate'
+                        where household_id = :householdId and valuation_source = 'estimate'
                           and closed_on is null and valued_on <= :cutoff
                           and (valuation_attempted_on is null or valuation_attempted_on < :today)
                         order by valued_on, id
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("cutoff", cutoff)
                 .param("today", today)
                 .query(UUID.class)
@@ -370,11 +442,12 @@ public class AccountRepository {
      * One snapshot per account per day: a second write on the same date replaces the balance. This
      * is a real row, so it also replaces a filled or derived row on that day.
      */
-    public void upsertSnapshot(UUID userId, UUID accountId, LocalDate date, BigDecimal balance) {
+    public void upsertSnapshot(
+            UUID householdId, UUID accountId, LocalDate date, BigDecimal balance) {
         jdbcClient
                 .sql(UPSERT_SNAPSHOT)
                 .param("accountId", accountId)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("date", date)
                 .param("balance", balance)
                 .update();
@@ -382,9 +455,10 @@ public class AccountRepository {
 
     /**
      * Writes many days of one account's balances in batches, with the same rules as {@link
-     * #upsertSnapshot}: one row per day, and nothing when the account isn't the user's.
+     * #upsertSnapshot}: one row per day, and nothing when the account isn't the household's.
      */
-    public void insertSnapshots(UUID userId, UUID accountId, Map<LocalDate, BigDecimal> balances) {
+    public void insertSnapshots(
+            UUID householdId, UUID accountId, Map<LocalDate, BigDecimal> balances) {
         List<SqlParameterSource> rows =
                 balances.entrySet().stream()
                         .map(
@@ -392,7 +466,7 @@ public class AccountRepository {
                                         (SqlParameterSource)
                                                 new MapSqlParameterSource()
                                                         .addValue("accountId", accountId)
-                                                        .addValue("userId", userId)
+                                                        .addValue("householdId", householdId)
                                                         .addValue("date", e.getKey())
                                                         .addValue("balance", e.getValue()))
                         .toList();
@@ -405,7 +479,7 @@ public class AccountRepository {
     }
 
     public void update(
-            UUID userId,
+            UUID householdId,
             UUID id,
             String name,
             String institutionName,
@@ -421,10 +495,10 @@ public class AccountRepository {
                         set name = :name, institution_name = :institutionName, mask = :mask, apr = :apr,
                             minimum_payment = :minimumPayment, update_reminder = :reminder,
                             hidden = :hidden
-                        where id = :id and user_id = :userId
+                        where id = :id and household_id = :householdId
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("name", name)
                 .param("institutionName", institutionName)
                 .param("mask", mask)
@@ -435,51 +509,64 @@ public class AccountRepository {
                 .update();
     }
 
-    public void setClosedOn(UUID userId, UUID id, LocalDate closedOnOrNull) {
+    public void setClosedOn(UUID householdId, UUID id, LocalDate closedOnOrNull) {
         jdbcClient
                 .sql(
-                        "update accounts set closed_on = :closedOn where id = :id and user_id = :userId")
+                        "update accounts set closed_on = :closedOn where id = :id and household_id = :householdId")
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("closedOn", closedOnOrNull)
                 .update();
     }
 
+    /** The household's account for this provider account, whoever sees it. */
     public Optional<Account> findByProviderAccount(
-            UUID userId, UUID connectionId, String providerAccountId) {
+            UUID householdId, UUID connectionId, String providerAccountId) {
         return jdbcClient
                 .sql(
                         SELECT
                                 + " and a.connection_id = :connectionId"
                                 + " and a.provider_account_id = :providerAccountId")
-                .param("userId", userId)
+                .param("householdId", householdId)
+                .param("viewerId", null, Types.OTHER)
                 .param("connectionId", connectionId)
                 .param("providerAccountId", providerAccountId)
                 .query(ROW_MAPPER)
                 .optional();
     }
 
-    public List<Account> findByConnection(UUID userId, UUID connectionId) {
+    /** The accounts on one connection that this person sees. */
+    public List<Account> findByConnection(UUID householdId, UUID viewerId, UUID connectionId) {
         return jdbcClient
-                .sql(SELECT + " and a.connection_id = :connectionId order by a.created_at, a.id")
-                .param("userId", userId)
+                .sql(
+                        SELECT
+                                + " and "
+                                + Visibility.VISIBLE_TO_VIEWER
+                                + " and a.connection_id = :connectionId order by a.created_at, a.id")
+                .param("householdId", householdId)
+                .param("viewerId", viewerId)
                 .param("connectionId", connectionId)
                 .query(ROW_MAPPER)
                 .list();
     }
 
-    public UUID insertLinked(UUID userId, NewLinkedAccount account) {
+    /**
+     * A linked account of the household, owned by {@code ownerId} (who linked the bank), shared.
+     */
+    public UUID insertLinked(UUID householdId, UUID ownerId, NewLinkedAccount account) {
         UUID id = UUID.randomUUID();
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, user_id, connection_id, source, name, institution_name,
+                        insert into accounts (id, household_id, owner_user_id, user_id,
+                                              connection_id, source, name, institution_name,
                                               mask, kind, kind_confirmed, currency, apr, minimum_payment,
                                               provider_account_id, raw_type, raw_subtype,
                                               possible_duplicate_of, last_statement_balance,
                                               last_payment_amount, last_statement_interest,
                                               debt_type, tax_treatment)
-                        values (:id, :userId, :connectionId, 'provider', :name, :institutionName,
+                        values (:id, :householdId, :ownerId, :ownerId,
+                                :connectionId, 'provider', :name, :institutionName,
                                 :mask, :kind, :kindConfirmed, :currency, :apr, :minimumPayment,
                                 :providerAccountId, :rawType, :rawSubtype,
                                 :possibleDuplicateOf, :lastStatementBalance,
@@ -487,7 +574,8 @@ public class AccountRepository {
                                 :taxTreatment)
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
+                .param("ownerId", ownerId)
                 .param("connectionId", account.connectionId())
                 .param("name", account.name())
                 .param("institutionName", account.institutionName())
@@ -521,7 +609,7 @@ public class AccountRepository {
     }
 
     // coalesce(:x, column) keeps the current value when the update carries null for that field.
-    public void updateLinked(UUID userId, UUID id, LinkedAccountUpdate u) {
+    public void updateLinked(UUID householdId, UUID id, LinkedAccountUpdate u) {
         jdbcClient
                 .sql(
                         """
@@ -536,9 +624,9 @@ public class AccountRepository {
                             last_statement_interest = coalesce(:lastStatementInterest, last_statement_interest),
                         """
                                 + FACTS_FOLLOW_KIND
-                                + " where id = :id and user_id = :userId")
+                                + " where id = :id and household_id = :householdId")
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("mask", u.mask())
                 .param("rawType", u.rawType())
                 .param("rawSubtype", u.rawSubtype())
@@ -553,17 +641,17 @@ public class AccountRepository {
                 .update();
     }
 
-    public List<ConnectionFlags> connectionFlags(UUID userId) {
+    public List<ConnectionFlags> connectionFlags(UUID householdId) {
         return jdbcClient
                 .sql(
                         """
                         select status, disconnect_at is not null as disconnect_soon,
                                new_accounts_available
                         from connections
-                        where linked_by_user_id = :userId and status <> 'removed'
+                        where household_id = :householdId and status <> 'removed'
                         order by created_at, id
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .query(
                         (rs, rowNum) ->
                                 new ConnectionFlags(
@@ -573,41 +661,41 @@ public class AccountRepository {
                 .list();
     }
 
-    public void setPossibleDuplicateOf(UUID userId, UUID id, UUID duplicateOfOrNull) {
+    public void setPossibleDuplicateOf(UUID householdId, UUID id, UUID duplicateOfOrNull) {
         jdbcClient
                 .sql(
                         """
                         update accounts set possible_duplicate_of = :duplicateOf
-                        where id = :id and user_id = :userId
+                        where id = :id and household_id = :householdId
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("duplicateOf", duplicateOfOrNull)
                 .update();
     }
 
-    public void closeByProvider(UUID userId, UUID id, LocalDate closedOn) {
+    public void closeByProvider(UUID householdId, UUID id, LocalDate closedOn) {
         jdbcClient
                 .sql(
                         """
                         update accounts set closed_on = :closedOn, closed_by_provider = true
-                        where id = :id and user_id = :userId
+                        where id = :id and household_id = :householdId
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("closedOn", closedOn)
                 .update();
     }
 
-    public void reopenByProvider(UUID userId, UUID id) {
+    public void reopenByProvider(UUID householdId, UUID id) {
         jdbcClient
                 .sql(
                         """
                         update accounts set closed_on = null, closed_by_provider = false
-                        where id = :id and user_id = :userId
+                        where id = :id and household_id = :householdId
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .update();
     }
 
@@ -615,7 +703,7 @@ public class AccountRepository {
      * Detaches a linked account from its connection; balance and history stay. An open duplicate
      * question is dropped with the link, so the account counts again.
      */
-    public void convertToManual(UUID userId, UUID id) {
+    public void convertToManual(UUID householdId, UUID id) {
         jdbcClient
                 .sql(
                         """
@@ -623,23 +711,23 @@ public class AccountRepository {
                         set source = 'manual', connection_id = null, provider_account_id = null,
                             closed_on = null, closed_by_provider = false,
                             update_reminder = 'monthly', possible_duplicate_of = null
-                        where id = :id and user_id = :userId
+                        where id = :id and household_id = :householdId
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .update();
     }
 
-    public void setKindByOwner(UUID userId, UUID id, AccountKind kind) {
+    public void setKindByOwner(UUID householdId, UUID id, AccountKind kind) {
         // The provider's own words, if there are any, pick the debt type when the owner says
         // "debt".
         var raw =
                 jdbcClient
                         .sql(
                                 "select raw_type, raw_subtype from accounts "
-                                        + "where id = :id and user_id = :userId")
+                                        + "where id = :id and household_id = :householdId")
                         .param("id", id)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .query(
                                 (rs, rowNum) ->
                                         DebtType.fromProvider(
@@ -654,9 +742,9 @@ public class AccountRepository {
                         set kind = :kind, kind_set_by_owner = true, kind_confirmed = true,
                         """
                                 + FACTS_FOLLOW_KIND
-                                + " where id = :id and user_id = :userId")
+                                + " where id = :id and household_id = :householdId")
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("kind", toDb(kind))
                 .param("mappedDebtType", toDb(raw))
                 .update();
@@ -664,7 +752,7 @@ public class AccountRepository {
 
     /** The owner's four facts. The service has already checked them against the account's kind. */
     public void setFacts(
-            UUID userId,
+            UUID householdId,
             UUID id,
             DebtType debtType,
             boolean paysInFull,
@@ -677,10 +765,10 @@ public class AccountRepository {
                         set debt_type = :debtType, pays_in_full = :paysInFull,
                             emergency_fund = :emergencyFund,
                             monthly_contribution = :monthlyContribution
-                        where id = :id and user_id = :userId
+                        where id = :id and household_id = :householdId
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("debtType", debtType == null ? null : toDb(debtType))
                 .param("paysInFull", paysInFull)
                 .param("emergencyFund", emergencyFund)
@@ -689,52 +777,53 @@ public class AccountRepository {
     }
 
     /** The owner's choice for a retirement account. The service has checked the kind. */
-    public void setTaxTreatment(UUID userId, UUID id, String taxTreatment) {
+    public void setTaxTreatment(UUID householdId, UUID id, String taxTreatment) {
         jdbcClient
-                .sql("update accounts set tax_treatment = :t where id = :id and user_id = :userId")
+                .sql(
+                        "update accounts set tax_treatment = :t where id = :id and household_id = :householdId")
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("t", taxTreatment)
                 .update();
     }
 
     /**
-     * Makes this property the owner's primary residence (or, with false, clears it). The owner's
-     * other flags clear first, in the same transaction, so the one-per-owner unique index never
-     * trips. The service has already checked the account is a property.
+     * Makes this property the household's primary residence (or, with false, clears it). The
+     * household's other flags clear first, in the same transaction, so the one-per-household unique
+     * index never trips. The service has already checked the account is a property.
      */
     @Transactional
-    public void setPrimaryResidence(UUID userId, UUID id, boolean value) {
+    public void setPrimaryResidence(UUID householdId, UUID id, boolean value) {
         if (value) {
             jdbcClient
                     .sql(
                             """
                             update accounts set primary_residence = false
-                            where user_id = :userId and primary_residence and id <> :id
+                            where household_id = :householdId and primary_residence and id <> :id
                             """)
                     .param("id", id)
-                    .param("userId", userId)
+                    .param("householdId", householdId)
                     .update();
         }
         jdbcClient
                 .sql(
                         """
                         update accounts set primary_residence = :value
-                        where id = :id and user_id = :userId
+                        where id = :id and household_id = :householdId
                         """)
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("value", value)
                 .update();
     }
 
-    /** Clears the owner's primary residence flag, whichever property has it. */
-    public void clearPrimaryResidence(UUID userId) {
+    /** Clears the household's primary residence flag, whichever property has it. */
+    public void clearPrimaryResidence(UUID householdId) {
         jdbcClient
                 .sql(
                         "update accounts set primary_residence = false"
-                                + " where user_id = :userId and primary_residence")
-                .param("userId", userId)
+                                + " where household_id = :householdId and primary_residence")
+                .param("householdId", householdId)
                 .update();
     }
 
@@ -744,17 +833,17 @@ public class AccountRepository {
      * every one of the account's transactions once (cheap next to the delete that follows), never
      * the rest of the table.
      */
-    public Set<YearMonth> transactionMonths(UUID userId, UUID accountId) {
+    public Set<YearMonth> transactionMonths(UUID householdId, UUID accountId) {
         return new HashSet<>(
                 jdbcClient
                         .sql(
                                 """
                                 select distinct date_trunc('month', date)::date as month
                                 from transactions
-                                where account_id = :accountId and user_id = :userId
+                                where account_id = :accountId and household_id = :householdId
                                 """)
                         .param("accountId", accountId)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .query((rs, i) -> YearMonth.from(rs.getDate("month").toLocalDate()))
                         .list());
     }
@@ -763,25 +852,25 @@ public class AccountRepository {
      * Remembers a deleted linked account by its provider id on its connection, so a later sync
      * skips it. Deleting the same one twice is harmless.
      */
-    public void tombstone(UUID userId, UUID connectionId, String providerAccountId) {
+    public void tombstone(UUID householdId, UUID connectionId, String providerAccountId) {
         jdbcClient
                 .sql(
                         """
-                        insert into deleted_provider_accounts (user_id, connection_id,
+                        insert into deleted_provider_accounts (household_id, connection_id,
                                                                provider_account_id)
-                        select :userId, c.id, :providerAccountId
+                        select :householdId, c.id, :providerAccountId
                         from connections c
-                        where c.id = :connectionId and c.linked_by_user_id = :userId
+                        where c.id = :connectionId and c.household_id = :householdId
                         on conflict (connection_id, provider_account_id) do nothing
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("connectionId", connectionId)
                 .param("providerAccountId", providerAccountId)
                 .update();
     }
 
-    /** Whether the owner deleted this provider account permanently (see {@link #tombstone}). */
-    public boolean isTombstoned(UUID userId, UUID connectionId, String providerAccountId) {
+    /** Whether someone deleted this provider account permanently (see {@link #tombstone}). */
+    public boolean isTombstoned(UUID householdId, UUID connectionId, String providerAccountId) {
         return jdbcClient
                 .sql(
                         """
@@ -789,9 +878,9 @@ public class AccountRepository {
                           select 1 from deleted_provider_accounts
                           where connection_id = :connectionId
                             and provider_account_id = :providerAccountId
-                            and user_id = :userId)
+                            and household_id = :householdId)
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("connectionId", connectionId)
                 .param("providerAccountId", providerAccountId)
                 .query(Boolean.class)
@@ -802,17 +891,18 @@ public class AccountRepository {
      * Locks the connection's row for the rest of the transaction with the same lock a sync of it
      * takes ("for no key update", see the sync package's lockForSync), so a delete and a sync of
      * that connection run one after the other. This is SQL on the shared table rather than a call
-     * into the sync package, which already depends on this one. False when it isn't the owner's.
+     * into the sync package, which already depends on this one. False when it isn't the
+     * household's.
      */
-    public boolean lockConnection(UUID userId, UUID connectionId) {
+    public boolean lockConnection(UUID householdId, UUID connectionId) {
         return jdbcClient
                 .sql(
                         """
                         select id from connections
-                        where linked_by_user_id = :userId and id = :connectionId
+                        where household_id = :householdId and id = :connectionId
                         for no key update
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("connectionId", connectionId)
                 .query(UUID.class)
                 .optional()
@@ -824,11 +914,11 @@ public class AccountRepository {
      * loan routes go with it (on delete cascade); a goal, a property's linked loan, a possible
      * duplicate, or the other half of a matched transfer that pointed at it is set to null.
      */
-    public void delete(UUID userId, UUID id) {
+    public void delete(UUID householdId, UUID id) {
         jdbcClient
-                .sql("delete from accounts where id = :id and user_id = :userId")
+                .sql("delete from accounts where id = :id and household_id = :householdId")
                 .param("id", id)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .update();
     }
 }

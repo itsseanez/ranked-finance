@@ -111,7 +111,8 @@ class RankControllerTest {
     @Test
     void theLowestUnmetRankAsksWhichPropertyIsHome() throws Exception {
         UUID home = property("Home");
-        accounts.upsertSnapshot(ownerId, home, today(), new BigDecimal("500000.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), home, today(), new BigDecimal("500000.00"));
 
         mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
@@ -129,6 +130,7 @@ class RankControllerTest {
         UUID rental = property("Rental");
         UUID mortgage =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Mortgage",
@@ -140,10 +142,13 @@ class RankControllerTest {
                                 null,
                                 UpdateReminder.MONTHLY,
                                 DebtType.MORTGAGE));
-        accounts.upsertSnapshot(ownerId, home, today, new BigDecimal("500000.00"));
-        accounts.upsertSnapshot(ownerId, rental, today, new BigDecimal("400000.00"));
-        accounts.upsertSnapshot(ownerId, mortgage, today, new BigDecimal("300000.00"));
-        accounts.setPrimaryResidence(ownerId, home, true);
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), home, today, new BigDecimal("500000.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), rental, today, new BigDecimal("400000.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), mortgage, today, new BigDecimal("300000.00"));
+        accounts.setPrimaryResidence(TestOwner.householdOf(jdbc, ownerId), home, true);
 
         mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
@@ -158,6 +163,7 @@ class RankControllerTest {
     void diamondParamsCarryTheMultipleAndTarget() throws Exception {
         UUID checking =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Checking",
@@ -168,7 +174,8 @@ class RankControllerTest {
                                 null,
                                 null,
                                 UpdateReminder.MONTHLY));
-        accounts.upsertSnapshot(ownerId, checking, today(), new BigDecimal("100.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), checking, today(), new BigDecimal("100.00"));
         YearMonth thisMonth = YearMonth.from(today());
         Set<YearMonth> months = new HashSet<>();
         for (int i = 1; i <= 3; i++) {
@@ -191,6 +198,7 @@ class RankControllerTest {
     void ranksCarryTheirProjection() throws Exception {
         UUID fund =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Fund",
@@ -208,7 +216,10 @@ class RankControllerTest {
         for (int i = 6; i >= 1; i--) {
             BigDecimal balance = new BigDecimal(1000 + 500 * (6 - i) + ".00");
             accounts.upsertSnapshot(
-                    ownerId, fund, thisMonth.minusMonths(i).atEndOfMonth(), balance);
+                    TestOwner.householdOf(jdbc, ownerId),
+                    fund,
+                    thisMonth.minusMonths(i).atEndOfMonth(),
+                    balance);
         }
         Set<YearMonth> months = new HashSet<>();
         for (int i = 1; i <= 3; i++) {
@@ -236,6 +247,7 @@ class RankControllerTest {
     void rankDatesComeFromThePlan() throws Exception {
         UUID fund =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Fund",
@@ -249,7 +261,8 @@ class RankControllerTest {
         jdbc.sql("update accounts set emergency_fund = true where id = :id")
                 .param("id", fund)
                 .update();
-        accounts.upsertSnapshot(ownerId, fund, today(), new BigDecimal("1500.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), fund, today(), new BigDecimal("1500.00"));
         YearMonth thisMonth = YearMonth.from(today());
         Set<YearMonth> months = new HashSet<>();
         for (int i = 1; i <= 3; i++) {
@@ -305,6 +318,7 @@ class RankControllerTest {
 
     private UUID property(String name) {
         return accounts.insertAsset(
+                TestOwner.householdOf(jdbc, ownerId),
                 ownerId,
                 new NewAsset(
                         name,

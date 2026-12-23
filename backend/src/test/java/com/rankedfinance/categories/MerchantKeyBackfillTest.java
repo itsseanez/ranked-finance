@@ -40,6 +40,7 @@ class MerchantKeyBackfillTest {
 
     private UUID account(UUID owner) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         "Wallet",

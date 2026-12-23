@@ -72,6 +72,7 @@ class DerivedHistoryTest {
 
     private UUID account(AccountKind kind) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         "Account",
@@ -85,7 +86,8 @@ class DerivedHistoryTest {
     }
 
     private void snap(UUID accountId, LocalDate date, String balance) {
-        accounts.upsertSnapshot(owner, accountId, date, new BigDecimal(balance));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner), accountId, date, new BigDecimal(balance));
     }
 
     private UUID tx(UUID accountId, LocalDate date, String amount, boolean pending, UUID parent) {
@@ -301,7 +303,10 @@ class DerivedHistoryTest {
     private int rebuild(UUID accountId) {
         Integer n =
                 new TransactionTemplate(transactionManager)
-                        .execute(status -> history.rebuild(owner, accountId));
+                        .execute(
+                                status ->
+                                        history.rebuild(
+                                                TestOwner.householdOf(jdbc, owner), accountId));
         return n == null ? 0 : n;
     }
 }

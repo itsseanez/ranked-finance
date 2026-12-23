@@ -205,7 +205,7 @@ class DemoSeederFullSizeTest {
                 time(
                         "NetWorthService.summary",
                         100,
-                        () -> netWorth.netWorth(owner),
+                        () -> netWorth.netWorth(TestOwner.householdOf(jdbc, owner), owner),
                         explain(
                                 constant(ACCOUNT_REPOSITORY, "SELECT")
                                         + " order by a.created_at, a.id",
@@ -226,7 +226,7 @@ class DemoSeederFullSizeTest {
                 time(
                         "NetWorthService.sparklines",
                         100,
-                        () -> netWorth.sparklines(owner),
+                        () -> netWorth.sparklines(TestOwner.householdOf(jdbc, owner), owner),
                         explain(
                                 constant(NET_WORTH_REPOSITORY, "ACCOUNT_SNAPSHOTS"),
                                 Map.of("userId", owner, "from", today.minusDays(30), "to", today)),
@@ -318,13 +318,15 @@ class DemoSeederFullSizeTest {
                         rulePlan));
 
         // Anything the seed left unfilled is written first, so the timed runs find nothing missing.
-        fill.fillThrough(owner, today);
+        fill.fillThrough(TestOwner.householdOf(jdbc, owner), today);
         int[] written = new int[1];
         timings.add(
                 time(
                         "SnapshotFill.fillThrough(today), nothing missing",
                         100,
-                        () -> written[0] += fill.fillThrough(owner, today),
+                        () ->
+                                written[0] +=
+                                        fill.fillThrough(TestOwner.householdOf(jdbc, owner), today),
                         explain(
                                 constant(SnapshotFill.class.getName(), "FILL"),
                                 Map.of("userId", owner, "through", today))));
@@ -728,7 +730,7 @@ class DemoSeederFullSizeTest {
         return time(
                 "history " + range.key(),
                 budget,
-                () -> netWorth.history(owner, range),
+                () -> netWorth.history(TestOwner.householdOf(jdbc, owner), range),
                 explain(constant(NET_WORTH_REPOSITORY, "HISTORY"), historyParams));
     }
 

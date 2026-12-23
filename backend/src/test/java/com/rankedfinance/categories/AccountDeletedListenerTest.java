@@ -58,6 +58,7 @@ class AccountDeletedListenerTest {
 
     private UUID account(String name) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         name,
@@ -109,7 +110,7 @@ class AccountDeletedListenerTest {
         add(savings, LocalDate.of(2026, 11, 5), "300.00", "income.paycheck");
         totals.recompute(owner, Set.of(OCT, NOV));
 
-        service.delete(owner, checking);
+        service.delete(TestOwner.householdOf(jdbc, owner), owner, checking);
 
         List<Map<String, Object>> oct = stored(OCT);
         List<Map<String, Object>> nov = stored(NOV);
@@ -139,7 +140,7 @@ class AccountDeletedListenerTest {
         List<Map<String, Object>> novBefore = stored(NOV);
         var before = totals.summary(owner, NOV);
 
-        service.delete(owner, checking);
+        service.delete(TestOwner.householdOf(jdbc, owner), owner, checking);
 
         Map<String, Object> row =
                 jdbc.sql(

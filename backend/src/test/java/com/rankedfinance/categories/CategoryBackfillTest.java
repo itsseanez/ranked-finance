@@ -59,6 +59,7 @@ class CategoryBackfillTest {
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
         UUID account =
                 accounts.insertLinked(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewLinkedAccount(
                                 connectionId,
@@ -144,6 +145,7 @@ class CategoryBackfillTest {
 
     private UUID linked(UUID owner, UUID connectionId, String providerId, String name) {
         return accounts.insertLinked(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewLinkedAccount(
                         connectionId,

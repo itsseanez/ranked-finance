@@ -1,8 +1,11 @@
 package com.rankedfinance.accounts;
 
 import com.rankedfinance.common.HouseholdWriteLock;
+import com.rankedfinance.common.Visibility;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
+import com.rankedfinance.households.HouseholdRepository;
+import com.rankedfinance.user.CurrentUser;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -28,6 +31,7 @@ public class AccountService {
     private final AccountRepository accounts;
     private final AccountMerge merge;
     private final UserRepository users;
+    private final HouseholdRepository households;
     private final HouseholdWriteLock writeLock;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -36,63 +40,69 @@ public class AccountService {
             AccountRepository accounts,
             AccountMerge merge,
             UserRepository users,
+            HouseholdRepository households,
             HouseholdWriteLock writeLock,
             ApplicationEventPublisher events,
             Clock clock) {
         this.accounts = accounts;
         this.merge = merge;
         this.users = users;
+        this.households = households;
         this.writeLock = writeLock;
         this.events = events;
         this.clock = clock;
     }
 
     /**
-     * Starts a write: takes the owner's write lock (see HouseholdWriteLock) and announces the
+     * Starts a write: takes the household's write lock (see HouseholdWriteLock) and announces the
      * change. The announcement reaches its after-commit listeners only if this transaction commits.
      */
-    private void startWrite(UUID userId) {
-        writeLock.lockForUser(userId);
-        events.publishEvent(new AccountsChanged(userId));
+    private void startWrite(UUID householdId) {
+        writeLock.lock(householdId);
+        events.publishEvent(new AccountsChanged(householdId));
     }
 
-    /** Today in the user's time zone, never the server's. */
-    private LocalDate today(UUID userId) {
-        return LocalDate.now(clock.withZone(users.timeZone(userId)));
+    /** Today in the household's time zone, never the server's. */
+    private LocalDate today(UUID householdId) {
+        return LocalDate.now(clock.withZone(households.timeZone(householdId)));
     }
 
-    public List<AccountResponse> list(UUID userId) {
-        LocalDate today = today(userId);
-        String home = users.homeCurrency(userId);
+    public List<AccountResponse> list(UUID householdId, UUID viewerId) {
+        LocalDate today = today(householdId);
+        String home = households.homeCurrency(householdId);
         // Open accounts first (false sorts before true), then institution and name.
-        return accounts.findAll(userId).stream()
+        return accounts.findAll(householdId, viewerId).stream()
                 .sorted(
                         Comparator.comparing((Account a) -> a.closedOn() != null)
                                 .thenComparing(
                                         a -> a.institutionName() == null ? "" : a.institutionName(),
                                         String.CASE_INSENSITIVE_ORDER)
                                 .thenComparing(Account::name, String.CASE_INSENSITIVE_ORDER))
-                .map(a -> toResponse(a, today, home))
+                .map(a -> toResponse(a, today, home, viewerId))
                 .toList();
     }
 
     /** The accounts on one connection, oldest first, for the screen straight after linking. */
-    public List<AccountResponse> listByConnection(UUID userId, UUID connectionId) {
-        LocalDate today = today(userId);
-        String home = users.homeCurrency(userId);
-        return accounts.findByConnection(userId, connectionId).stream()
-                .map(a -> toResponse(a, today, home))
+    public List<AccountResponse> listByConnection(
+            UUID householdId, UUID viewerId, UUID connectionId) {
+        LocalDate today = today(householdId);
+        String home = households.homeCurrency(householdId);
+        return accounts.findByConnection(householdId, viewerId, connectionId).stream()
+                .map(a -> toResponse(a, today, home, viewerId))
                 .toList();
     }
 
-    public AccountHealthResponse health(UUID userId) {
+    public AccountHealthResponse health(UUID householdId, UUID viewerId) {
         AccountHealth health =
                 AccountHealth.summarize(
-                        accounts.findAll(userId), accounts.connectionFlags(userId), today(userId));
+                        accounts.findAll(householdId, viewerId),
+                        accounts.connectionFlags(householdId),
+                        today(householdId));
         return new AccountHealthResponse(health.upToDate(), health.needsAttention());
     }
 
-    public List<AccountMatch> matches(UUID userId, CreateManualAccountRequest request) {
+    public List<AccountMatch> matches(
+            UUID householdId, UUID viewerId, CreateManualAccountRequest request) {
         Account candidate =
                 new Account(
                         null,
@@ -101,7 +111,7 @@ public class AccountService {
                         request.institutionName(),
                         parseMask(request.mask()),
                         parseKind(request.kind()),
-                        users.homeCurrency(userId),
+                        households.homeCurrency(householdId),
                         null,
                         null,
                         UpdateReminder.MONTHLY,
@@ -118,21 +128,25 @@ public class AccountService {
                         false,
                         null,
                         null);
-        return DuplicateAccountMatcher.matches(candidate, accounts.findAll(userId)).stream()
+        return DuplicateAccountMatcher.matches(candidate, accounts.findAll(householdId, viewerId))
+                .stream()
                 .map(a -> new AccountMatch(a.id(), a.name()))
                 .toList();
     }
 
     // @Transactional makes both writes commit together or not at all, like a DB transaction
     // wrapped around this method: an exception rolls everything back. Every write method takes the
-    // owner's write lock first (see HouseholdWriteLock), so it never interleaves with a sync or
+    // household's write lock first (see HouseholdWriteLock), so it never interleaves with a sync or
     // refresh.
     @Transactional
-    public AccountResponse createManual(UUID userId, CreateManualAccountRequest request) {
-        startWrite(userId);
+    public AccountResponse createManual(CurrentUser user, CreateManualAccountRequest request) {
+        UUID householdId = user.householdId();
+        UUID viewerId = user.id();
+        String visibility = parseVisibility(request.visibility());
+        startWrite(householdId);
         checkName("name", request.name());
         checkName("institutionName", request.institutionName());
-        String home = users.homeCurrency(userId);
+        String home = households.homeCurrency(householdId);
         if (request.currency() != null && !request.currency().equals(home)) {
             throw ApiException.invalidField(
                     "currency",
@@ -156,7 +170,8 @@ public class AccountService {
                         : parseReminder(request.updateReminder());
         UUID id =
                 accounts.insertManual(
-                        userId,
+                        householdId,
+                        viewerId,
                         new NewManualAccount(
                                 request.name().strip(),
                                 blankToNull(request.institutionName()),
@@ -166,46 +181,48 @@ public class AccountService {
                                 apr,
                                 minimumPayment,
                                 reminder,
-                                debtType));
-        accounts.upsertSnapshot(userId, id, today(userId), balance);
-        return respond(userId, id);
+                                debtType,
+                                visibility));
+        accounts.upsertSnapshot(householdId, id, today(householdId), balance);
+        return respond(householdId, viewerId, id);
     }
 
     @Transactional
-    public AccountResponse setBalance(UUID userId, UUID id, BalanceRequest request) {
-        startWrite(userId);
-        Account account = find(userId, id);
+    public AccountResponse setBalance(
+            UUID householdId, UUID viewerId, UUID id, BalanceRequest request) {
+        startWrite(householdId);
+        Account account = find(householdId, viewerId, id);
         requireOpenManual(account);
         BigDecimal balance = parseMoney("balance", request.balance());
         if (account.kind() != AccountKind.CASH && balance.signum() < 0) {
             throw ApiException.invalidField("balance", "Only cash can be negative.");
         }
-        accounts.upsertSnapshot(userId, id, today(userId), balance);
+        accounts.upsertSnapshot(householdId, id, today(householdId), balance);
         if (account.kind() == AccountKind.PROPERTY) {
             // A typed value overrides the estimate until the owner asks for the estimate again.
             accounts.setValuation(
-                    userId,
+                    householdId,
                     id,
                     ValuationSource.MANUAL,
                     null,
                     null,
-                    today(userId),
+                    today(householdId),
                     UpdateReminders.defaultFor(AccountKind.PROPERTY, ValuationSource.MANUAL));
         }
-        return respond(userId, id);
+        return respond(householdId, viewerId, id);
     }
 
-    public AccountResponse get(UUID userId, UUID id) {
-        return respond(userId, id);
+    public AccountResponse get(UUID householdId, UUID viewerId, UUID id) {
+        return respond(householdId, viewerId, id);
     }
 
     /**
-     * A loan against a home must be one of the owner's open debt accounts, and no other property
+     * A loan against a home must be one of the viewer's open debt accounts, and no other property
      * may already link it. {@code propertyId} is the property being edited (null when creating), so
      * linking its own loan again is fine.
      */
-    void requireLinkableLoan(UUID userId, UUID loanId, UUID propertyId) {
-        Account loan = accounts.findById(userId, loanId).orElse(null);
+    void requireLinkableLoan(UUID householdId, UUID viewerId, UUID loanId, UUID propertyId) {
+        Account loan = accounts.findById(householdId, viewerId, loanId).orElse(null);
         if (loan == null || loan.kind() != AccountKind.DEBT || loan.closedOn() != null) {
             throw ApiException.invalidField(
                     "linkedLoanId", "Choose one of your open debt accounts.");
@@ -213,29 +230,36 @@ public class AccountService {
         // Re-saving a property with the loan it already has is never a conflict, even in old data
         // where another property shares it.
         if (propertyId != null
-                && accounts.findById(userId, propertyId)
+                && accounts.findById(householdId, viewerId, propertyId)
                         .map(p -> loanId.equals(p.linkedLoanId()))
                         .orElse(false)) {
             return;
         }
-        accounts.findPropertyLinkedTo(userId, loanId, propertyId)
+        accounts.findPropertyLinkedTo(householdId, viewerId, loanId, propertyId)
                 .ifPresent(
                         other -> {
-                            String name = other.name() == null ? "another property" : other.name();
+                            // Someone else's private home is never named.
+                            boolean seen =
+                                    !other.isPrivate() || viewerId.equals(other.ownerUserId());
+                            String name =
+                                    other.name() == null || !seen
+                                            ? "another property"
+                                            : other.name();
                             throw ApiException.invalidField(
                                     "linkedLoanId", "This loan is already linked to " + name + ".");
                         });
     }
 
     @Transactional
-    public AccountResponse update(UUID userId, UUID id, UpdateAccountRequest request) {
-        startWrite(userId);
-        Account account = find(userId, id);
+    public AccountResponse update(
+            UUID householdId, UUID viewerId, UUID id, UpdateAccountRequest request) {
+        startWrite(householdId);
+        Account account = find(householdId, viewerId, id);
         if (account.closedOn() != null) {
             throw new ApiException(ErrorCode.CONFLICT, "Closed accounts can't be changed.");
         }
         if (account.source() == AccountSource.PROVIDER) {
-            return updateLinked(userId, account, request);
+            return updateLinked(householdId, viewerId, account, request);
         }
         if (request.kind() != null) {
             throw new ApiException(
@@ -246,8 +270,8 @@ public class AccountService {
                 throw ApiException.invalidField(
                         "linkedLoanId", "Only a property can have a linked loan.");
             }
-            requireLinkableLoan(userId, request.linkedLoanId(), id);
-            accounts.setLinkedLoan(userId, id, request.linkedLoanId());
+            requireLinkableLoan(householdId, viewerId, request.linkedLoanId(), id);
+            accounts.setLinkedLoan(householdId, id, request.linkedLoanId());
         }
         String name = account.name();
         if (request.name() != null) {
@@ -266,7 +290,7 @@ public class AccountService {
             throw ApiException.invalidField("apr", "A debt needs an interest rate.");
         }
         accounts.update(
-                userId,
+                householdId,
                 id,
                 name,
                 request.institutionName() == null
@@ -281,12 +305,13 @@ public class AccountService {
                         ? account.updateReminder()
                         : parseReminder(request.updateReminder()),
                 request.hidden() == null ? account.hidden() : request.hidden());
-        applyFacts(userId, id, request);
-        return respond(userId, id);
+        applyFacts(householdId, viewerId, id, request);
+        return respond(householdId, viewerId, id);
     }
 
     /** A linked account's other fields come from the bank, so only these four can change. */
-    private AccountResponse updateLinked(UUID userId, Account account, UpdateAccountRequest r) {
+    private AccountResponse updateLinked(
+            UUID householdId, UUID viewerId, Account account, UpdateAccountRequest r) {
         if (r.institutionName() != null
                 || r.mask() != null
                 || r.minimumPayment() != null
@@ -305,7 +330,7 @@ public class AccountService {
         }
         AccountKind kind = r.kind() == null ? null : parseKind(r.kind());
         accounts.update(
-                userId,
+                householdId,
                 account.id(),
                 name,
                 account.institutionName(),
@@ -316,10 +341,10 @@ public class AccountService {
                 r.hidden() == null ? account.hidden() : r.hidden());
         if (kind != null) {
             // Marks the kind as the owner's, so the next sync keeps it.
-            accounts.setKindByOwner(userId, account.id(), kind);
+            accounts.setKindByOwner(householdId, account.id(), kind);
         }
-        applyFacts(userId, account.id(), r);
-        return respond(userId, account.id());
+        applyFacts(householdId, viewerId, account.id(), r);
+        return respond(householdId, viewerId, account.id());
     }
 
     /**
@@ -327,7 +352,7 @@ public class AccountService {
      * against the account as it is now so a wrong one is a 400 on its own field rather than a
      * database error. Runs after any kind change, so it sees the new kind.
      */
-    private void applyFacts(UUID userId, UUID id, UpdateAccountRequest r) {
+    private void applyFacts(UUID householdId, UUID viewerId, UUID id, UpdateAccountRequest r) {
         if (r.debtType() == null
                 && r.paysInFull() == null
                 && r.emergencyFund() == null
@@ -336,7 +361,7 @@ public class AccountService {
                 && r.taxTreatment() == null) {
             return;
         }
-        Account a = find(userId, id);
+        Account a = find(householdId, viewerId, id);
         DebtType debtType = a.debtType();
         if (r.debtType() != null) {
             if (a.kind() != AccountKind.DEBT) {
@@ -385,43 +410,43 @@ public class AccountService {
                         "taxTreatment", "Tax treatment is pre_tax or roth.");
             }
         }
-        accounts.setFacts(userId, id, debtType, paysInFull, emergencyFund, contribution);
+        accounts.setFacts(householdId, id, debtType, paysInFull, emergencyFund, contribution);
         if (r.taxTreatment() != null) {
-            accounts.setTaxTreatment(userId, id, r.taxTreatment());
+            accounts.setTaxTreatment(householdId, id, r.taxTreatment());
         }
         if (r.primaryResidence() != null) {
-            accounts.setPrimaryResidence(userId, id, r.primaryResidence());
+            accounts.setPrimaryResidence(householdId, id, r.primaryResidence());
             if (r.primaryResidence()) {
-                users.setOwnsNoHome(userId, false);
+                users.setOwnsNoHome(viewerId, false);
             }
         }
     }
 
     /**
-     * Answers "which property do you live in?". An open property of the owner's becomes the primary
-     * residence; ownsNoHome true means "I don't own my home", which clears the flag. Exactly one of
-     * the two must be given. Each answer clears the other.
+     * Answers "which property do you live in?". An open property the viewer sees becomes the
+     * primary residence; ownsNoHome true means "I don't own my home", which clears the flag.
+     * Exactly one of the two must be given. Each answer clears the other.
      */
     @Transactional
-    public void setResidence(UUID userId, ResidenceRequest request) {
+    public void setResidence(UUID householdId, UUID viewerId, ResidenceRequest request) {
         UUID id = request.accountId();
         boolean noHome = Boolean.TRUE.equals(request.ownsNoHome());
         if ((id != null) == noHome) {
             throw ApiException.invalidField(
                     "accountId", "Choose a property or say you don't own your home.");
         }
-        startWrite(userId);
+        startWrite(householdId);
         if (id == null) {
-            accounts.clearPrimaryResidence(userId);
-            users.setOwnsNoHome(userId, true);
+            accounts.clearPrimaryResidence(householdId);
+            users.setOwnsNoHome(viewerId, true);
             return;
         }
-        Account a = accounts.findById(userId, id).orElse(null);
+        Account a = accounts.findById(householdId, viewerId, id).orElse(null);
         if (a == null || a.kind() != AccountKind.PROPERTY || a.closedOn() != null) {
             throw ApiException.invalidField("accountId", "Choose one of your open properties.");
         }
-        accounts.setPrimaryResidence(userId, id, true);
-        users.setOwnsNoHome(userId, false);
+        accounts.setPrimaryResidence(householdId, id, true);
+        users.setOwnsNoHome(viewerId, false);
     }
 
     /**
@@ -429,14 +454,14 @@ public class AccountService {
      * account's id folds the linked account into it, and the manual account is what's left.
      */
     @Transactional
-    public AccountResponse sameAs(UUID userId, UUID id, SameAsRequest request) {
-        startWrite(userId);
-        Account linked = find(userId, id);
+    public AccountResponse sameAs(UUID householdId, UUID viewerId, UUID id, SameAsRequest request) {
+        startWrite(householdId);
+        Account linked = find(householdId, viewerId, id);
         if (request.manualAccountId() == null) {
-            accounts.setPossibleDuplicateOf(userId, id, null);
-            return respond(userId, id);
+            accounts.setPossibleDuplicateOf(householdId, id, null);
+            return respond(householdId, viewerId, id);
         }
-        Account manual = find(userId, request.manualAccountId());
+        Account manual = find(householdId, viewerId, request.manualAccountId());
         if (linked.kind() != manual.kind()) {
             throw new ApiException(
                     ErrorCode.CONFLICT, "Only accounts of the same type can be merged.");
@@ -448,91 +473,105 @@ public class AccountService {
         if (linked.closedOn() != null || manual.closedOn() != null) {
             throw new ApiException(ErrorCode.CONFLICT, "Closed accounts can't be merged.");
         }
+        // A merge keeps the manual account's visibility, so folding a shared account into a
+        // private one would take it out of the household; only its owner may do that, by making it
+        // private first.
+        if (!linked.visibility().equals(manual.visibility())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    "Only accounts that are both shared or both private can be merged.");
+        }
         // Throws conflict unless id is linked and the other is manual.
-        merge.mergeLinkedIntoManual(userId, id, manual.id());
-        return respond(userId, manual.id());
+        merge.mergeLinkedIntoManual(householdId, id, manual.id());
+        return respond(householdId, viewerId, manual.id());
     }
 
     @Transactional
-    public AccountResponse close(UUID userId, UUID id, LocalDate closedOn) {
-        startWrite(userId);
-        find(userId, id);
-        if (closedOn.isAfter(today(userId))) {
+    public AccountResponse close(UUID householdId, UUID viewerId, UUID id, LocalDate closedOn) {
+        startWrite(householdId);
+        find(householdId, viewerId, id);
+        if (closedOn.isAfter(today(householdId))) {
             throw ApiException.invalidField("closedOn", "The close date can't be in the future.");
         }
-        accounts.setClosedOn(userId, id, closedOn);
-        return respond(userId, id);
+        accounts.setClosedOn(householdId, id, closedOn);
+        return respond(householdId, viewerId, id);
     }
 
     @Transactional
-    public AccountResponse reopen(UUID userId, UUID id) {
-        startWrite(userId);
-        Account account = find(userId, id);
+    public AccountResponse reopen(UUID householdId, UUID viewerId, UUID id) {
+        startWrite(householdId);
+        Account account = find(householdId, viewerId, id);
         if (account.closedByProvider()) {
             // The bank no longer sends it, so it carries on as hand-entered with its last balance.
-            accounts.convertToManual(userId, id);
+            accounts.convertToManual(householdId, id);
         } else {
-            accounts.setClosedOn(userId, id, null);
+            accounts.setClosedOn(householdId, id, null);
         }
-        return respond(userId, id);
+        return respond(householdId, viewerId, id);
     }
 
     /**
      * Deletes any account permanently: open or closed, hand-entered or linked, with all its
      * transactions and balance history. A linked account is remembered (tombstoned) so its bank's
-     * next sync doesn't bring it back. Not the owner's: 404.
+     * next sync doesn't bring it back. Not one the viewer sees (another household's, or someone
+     * else's private account): 404.
      *
      * <p>Locks in the order a sync takes them, so the two never deadlock: the connection's row
      * first (a sync of it finishes before the delete, and the next one sees the tombstone), then
-     * the owner's write lock. If the account moved to another connection while the delete waited (a
-     * merge committed meanwhile), it answers 409 rather than lock that connection after the owner's
-     * lock, which a sync never does.
+     * the household's write lock. If the account moved to another connection while the delete
+     * waited (a merge committed meanwhile), it answers 409 rather than lock that connection after
+     * the household's lock, which a sync never does.
      */
     @Transactional
-    public void delete(UUID userId, UUID id) {
-        UUID connectionId = find(userId, id).connectionId();
+    public void delete(UUID householdId, UUID viewerId, UUID id) {
+        UUID connectionId = find(householdId, viewerId, id).connectionId();
         if (connectionId != null) {
-            accounts.lockConnection(userId, connectionId);
+            accounts.lockConnection(householdId, connectionId);
         }
-        writeLock.lockForUser(userId);
+        writeLock.lock(householdId);
         // Read again under the locks; a merge that committed meanwhile may have changed it.
-        UUID lockedConnection = find(userId, id).connectionId();
+        UUID lockedConnection = find(householdId, viewerId, id).connectionId();
         if (lockedConnection != null && !lockedConnection.equals(connectionId)) {
             throw new ApiException(ErrorCode.CONFLICT, "This account just changed. Try again.");
         }
-        deleteHoldingConnectionLock(userId, id);
+        deleteHoldingConnectionLock(householdId, viewerId, id);
     }
 
     /**
      * The delete steps, for a caller that already holds the locks, such as a disconnect that
      * deletes its accounts. Contract: it joins the caller's transaction (MANDATORY throws when
      * there is none), and the caller has already locked the account's connection row the way a sync
-     * does (lockForSync) when the account is linked. It takes the owner's HouseholdWriteLock itself
-     * (re-entrant, and after the connection lock, as a sync does). Not the owner's: 404.
+     * does (lockForSync) when the account is linked. It takes the household's HouseholdWriteLock
+     * itself (re-entrant, and after the connection lock, as a sync does). Not one the viewer sees:
+     * 404.
      *
      * <p>Recomputes the months the account's transactions were in (AccountDeleted, before commit)
      * and re-evaluates the rank after commit (AccountsChanged). Past rank history is never touched.
      */
     // Propagation.MANDATORY: join the caller's open transaction, never start one.
     @Transactional(propagation = Propagation.MANDATORY)
-    public void deleteHoldingConnectionLock(UUID userId, UUID id) {
-        startWrite(userId);
-        Account account = find(userId, id);
-        Set<YearMonth> months = accounts.transactionMonths(userId, id);
+    public void deleteHoldingConnectionLock(UUID householdId, UUID viewerId, UUID id) {
+        startWrite(householdId);
+        Account account = find(householdId, viewerId, id);
+        Set<YearMonth> months = accounts.transactionMonths(householdId, id);
         if (account.source() == AccountSource.PROVIDER) {
-            accounts.tombstone(userId, account.connectionId(), account.providerAccountId());
+            accounts.tombstone(householdId, account.connectionId(), account.providerAccountId());
         }
-        accounts.delete(userId, id);
-        events.publishEvent(new AccountDeleted(userId, months));
+        accounts.delete(householdId, id);
+        events.publishEvent(new AccountDeleted(householdId, months));
     }
 
-    private Account find(UUID userId, UUID id) {
-        return accounts.findById(userId, id)
+    private Account find(UUID householdId, UUID viewerId, UUID id) {
+        return accounts.findById(householdId, viewerId, id)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Account not found."));
     }
 
-    private AccountResponse respond(UUID userId, UUID id) {
-        return toResponse(find(userId, id), today(userId), users.homeCurrency(userId));
+    private AccountResponse respond(UUID householdId, UUID viewerId, UUID id) {
+        return toResponse(
+                find(householdId, viewerId, id),
+                today(householdId),
+                households.homeCurrency(householdId),
+                viewerId);
     }
 
     private static void requireOpenManual(Account account) {
@@ -545,7 +584,8 @@ public class AccountService {
         }
     }
 
-    static AccountResponse toResponse(Account a, LocalDate today, String homeCurrency) {
+    static AccountResponse toResponse(
+            Account a, LocalDate today, String homeCurrency, UUID viewerId) {
         return new AccountResponse(
                 a.id(),
                 lower(a.source()),
@@ -587,7 +627,21 @@ public class AccountService {
                 a.emergencyFund(),
                 a.primaryResidence(),
                 money(a.monthlyContribution()),
-                a.effectiveTaxTreatment());
+                a.effectiveTaxTreatment(),
+                a.visibility(),
+                new AccountResponse.Owner(a.ownerUserId(), a.ownerName()),
+                a.ownerUserId().equals(viewerId));
+    }
+
+    /** "shared" when absent; otherwise "shared" or "private", or a 400 on visibility. */
+    static String parseVisibility(String value) {
+        if (value == null) {
+            return Visibility.SHARED;
+        }
+        if (!Visibility.isValid(value)) {
+            throw ApiException.invalidField("visibility", "Use shared or private.");
+        }
+        return value;
     }
 
     static String lower(Enum<?> value) {

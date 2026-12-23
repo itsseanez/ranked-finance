@@ -73,6 +73,7 @@ class ReportServiceTest {
     private UUID account(String name, AccountKind kind, String balance) {
         UUID id =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 name,
@@ -83,7 +84,8 @@ class ReportServiceTest {
                                 kind == AccountKind.DEBT ? new BigDecimal("5.000") : null,
                                 null,
                                 UpdateReminder.MONTHLY));
-        accounts.upsertSnapshot(ownerId, id, today(), new BigDecimal(balance));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), id, today(), new BigDecimal(balance));
         return id;
     }
 

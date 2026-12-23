@@ -71,6 +71,7 @@ class ReportTotalsTest {
 
     private UUID account(String name, AccountKind kind, String currency) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         name,

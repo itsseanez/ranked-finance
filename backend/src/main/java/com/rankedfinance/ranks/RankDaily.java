@@ -94,8 +94,7 @@ public class RankDaily {
         }
         for (UUID householdId : householdIds) {
             try {
-                HouseholdContext.run(
-                        householdId, () -> adminOf(householdId).ifPresent(this::evaluate));
+                HouseholdContext.run(householdId, () -> evaluateHousehold(householdId));
             } catch (RuntimeException e) {
                 // Nothing from the exception is logged: it could carry ids.
                 log.warn("Could not evaluate the daily rank");
@@ -251,6 +250,14 @@ public class RankDaily {
 
     private LocalDate today(UUID userId) {
         return LocalDate.now(clock.withZone(users.timeZone(userId)));
+    }
+
+    /**
+     * Brings the household's rank up to today. Temporary: until the rank moves to the household
+     * (its feature task), that is the rank of the household's first admin.
+     */
+    public void evaluateHousehold(UUID householdId) {
+        adminOf(householdId).ifPresent(this::evaluate);
     }
 
     /**

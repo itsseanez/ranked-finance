@@ -109,7 +109,7 @@ public class RankFactsService {
         if (window.isPresent()) {
             firstBalanceDay = from.minusDays(window.getAsInt() - 1L);
         }
-        List<Account> all = accounts.findAll(userId);
+        List<Account> all = accounts.findAll(householdOf(userId), userId);
         return new Context(
                 userId,
                 today,
@@ -369,5 +369,13 @@ public class RankFactsService {
 
     private static BigDecimal zero() {
         return BigDecimal.ZERO.setScale(2);
+    }
+
+    /**
+     * The person's current household, the one their rows are written to (V35's fill trigger).
+     * Temporary: this feature still works per person until its own household task.
+     */
+    private UUID householdOf(UUID userId) {
+        return users.currentHouseholdId(userId).orElseThrow();
     }
 }

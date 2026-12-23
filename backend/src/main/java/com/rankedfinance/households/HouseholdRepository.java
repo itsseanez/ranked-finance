@@ -1,5 +1,6 @@
 package com.rankedfinance.households;
 
+import com.rankedfinance.user.UserRepository;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -46,6 +47,29 @@ public class HouseholdRepository {
                                     rs.getString("home_currency"));
                         })
                 .optional();
+    }
+
+    /**
+     * The household's time zone, which decides what "today" is for everyone in it; the same
+     * fallback as a person's until the first admin's browser sends one.
+     */
+    public ZoneId timeZone(UUID id) {
+        return jdbcClient
+                .sql("select time_zone from households where id = :id and time_zone is not null")
+                .param("id", id)
+                .query(String.class)
+                .optional()
+                .map(ZoneId::of)
+                .orElse(UserRepository.UNSET_TIME_ZONE);
+    }
+
+    /** The household's home currency, the one its totals add up in. */
+    public String homeCurrency(UUID id) {
+        return jdbcClient
+                .sql("select home_currency from households where id = :id")
+                .param("id", id)
+                .query(String.class)
+                .single();
     }
 
     /** Every household's id, for background jobs that run once per household. */

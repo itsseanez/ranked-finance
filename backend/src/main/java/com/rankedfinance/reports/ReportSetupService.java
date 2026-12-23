@@ -128,7 +128,9 @@ public class ReportSetupService {
     }
 
     private Set<UUID> accountIds(UUID userId) {
-        return accounts.findAll(userId).stream().map(Account::id).collect(Collectors.toSet());
+        return accounts.findAll(householdOf(userId), userId).stream()
+                .map(Account::id)
+                .collect(Collectors.toSet());
     }
 
     private static String cleanName(String raw) {
@@ -150,5 +152,13 @@ public class ReportSetupService {
 
     private static SavedSummary summary(SavedReportRow row) {
         return new SavedSummary(row.id(), row.name(), row.updatedAt());
+    }
+
+    /**
+     * The person's current household, the one their rows are written to (V35's fill trigger).
+     * Temporary: this feature still works per person until its own household task.
+     */
+    private UUID householdOf(UUID userId) {
+        return users.currentHouseholdId(userId).orElseThrow();
     }
 }

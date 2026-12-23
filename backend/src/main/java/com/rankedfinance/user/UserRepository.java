@@ -144,7 +144,7 @@ public class UserRepository {
      * Used for "today" only until the browser sends the user's zone after first sign-in (null means
      * not set yet). It's the zone the column used to default to.
      */
-    static final ZoneId UNSET_TIME_ZONE = ZoneId.of("America/New_York");
+    public static final ZoneId UNSET_TIME_ZONE = ZoneId.of("America/New_York");
 
     /**
      * The time zone of the user's current household, which decides what "today" is for them. Until

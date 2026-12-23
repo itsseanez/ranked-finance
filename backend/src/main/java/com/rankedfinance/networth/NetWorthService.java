@@ -6,7 +6,7 @@ import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NetWorthCounting;
 import com.rankedfinance.accounts.UpdateReminders;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.households.HouseholdRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -31,23 +31,23 @@ public class NetWorthService {
 
     private final AccountRepository accounts;
     private final NetWorthRepository repository;
-    private final UserRepository users;
+    private final HouseholdRepository households;
     private final Clock clock;
 
     public NetWorthService(
             AccountRepository accounts,
             NetWorthRepository repository,
-            UserRepository users,
+            HouseholdRepository households,
             Clock clock) {
         this.accounts = accounts;
         this.repository = repository;
-        this.users = users;
+        this.households = households;
         this.clock = clock;
     }
 
-    /** Today in the owner's time zone, never the server's. */
-    private LocalDate today(UUID userId) {
-        return LocalDate.now(clock.withZone(users.timeZone(userId)));
+    /** Today in the household's time zone, never the server's. */
+    private LocalDate today(UUID householdId) {
+        return LocalDate.now(clock.withZone(households.timeZone(householdId)));
     }
 
     private static boolean open(Account a, LocalDate today) {
@@ -94,17 +94,24 @@ public class NetWorthService {
         return money(a.balance().subtract(loan.balance()));
     }
 
-    /** The live total: every counted account's latest balance, so a change shows at once. */
-    public NetWorthResponse netWorth(UUID userId) {
-        LocalDate today = today(userId);
-        String home = users.homeCurrency(userId);
+    /**
+     * The live household total: every counted account's latest balance, so a change shows at once.
+     * Only shared accounts count (NetWorthCounting), whoever asks. The groups list the accounts the
+     * viewer sees, so their own private accounts appear in their panel, not counted ("private").
+     */
+    public NetWorthResponse netWorth(UUID householdId, UUID viewerId) {
+        return netWorth(householdId, accounts.findAll(householdId, viewerId));
+    }
+
+    private NetWorthResponse netWorth(UUID householdId, List<Account> all) {
+        LocalDate today = today(householdId);
+        String home = households.homeCurrency(householdId);
         Map<String, BigDecimal> totals = new LinkedHashMap<>();
         Map<String, List<NetWorthAccount>> listed = new LinkedHashMap<>();
         for (String key : GROUP_KEYS) {
             totals.put(key, BigDecimal.ZERO.setScale(2));
             listed.put(key, new ArrayList<>());
         }
-        List<Account> all = accounts.findAll(userId);
         Map<UUID, Account> byId = new HashMap<>();
         all.forEach(a -> byId.put(a.id(), a));
         for (Account a : all) {
@@ -138,7 +145,7 @@ public class NetWorthService {
         }
         BigDecimal total =
                 totals.values().stream().reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
-        String change = weekChange(userId, all, home, today);
+        String change = weekChange(householdId, all, home, today);
         List<NetWorthGroup> groups =
                 GROUP_KEYS.stream()
                         .map(
@@ -157,8 +164,8 @@ public class NetWorthService {
      * adding an account never looks like a gain and a closed one never like a loss. Null when no
      * account is in both.
      */
-    private String weekChange(UUID userId, List<Account> all, String home, LocalDate today) {
-        Map<UUID, BigDecimal> then = repository.balancesOn(userId, today.minusDays(7));
+    private String weekChange(UUID householdId, List<Account> all, String home, LocalDate today) {
+        Map<UUID, BigDecimal> then = repository.balancesOn(householdId, today.minusDays(7));
         BigDecimal change = BigDecimal.ZERO.setScale(2);
         boolean any = false;
         for (Account a : all) {
@@ -175,21 +182,21 @@ public class NetWorthService {
         return any ? money(change) : null;
     }
 
-    /** Daily (or weekly) closing totals, ending with today's live total. */
-    public NetWorthHistoryResponse history(UUID userId, NetWorthRange range) {
-        return history(userId, range, null);
+    /** The household's daily (or weekly) closing totals, ending with today's live total. */
+    public NetWorthHistoryResponse history(UUID householdId, NetWorthRange range) {
+        return history(householdId, range, null);
     }
 
     /** Same, for one account group (an AccountGroups key); a null group is everything. */
-    public NetWorthHistoryResponse history(UUID userId, NetWorthRange range, String group) {
-        LocalDate today = today(userId);
-        String home = users.homeCurrency(userId);
+    public NetWorthHistoryResponse history(UUID householdId, NetWorthRange range, String group) {
+        LocalDate today = today(householdId);
+        String home = households.homeCurrency(householdId);
         LocalDate yesterday = today.minusDays(1);
         LocalDate from = range.from(today);
         List<NetWorthPoint> points = new ArrayList<>();
         for (NetWorthRepository.Day day :
                 repository.history(
-                        userId,
+                        householdId,
                         home,
                         from == null ? EARLIEST : from,
                         yesterday,
@@ -197,7 +204,7 @@ public class NetWorthService {
                         group)) {
             points.add(new NetWorthPoint(day.date(), money(day.value()), day.derived()));
         }
-        NetWorthResponse live = netWorth(userId);
+        NetWorthResponse live = netWorth(householdId, accounts.findShared(householdId));
         String liveTotal =
                 group == null
                         ? live.total()
@@ -211,17 +218,18 @@ public class NetWorthService {
     }
 
     /**
-     * The last 30 days in the owner's time zone, ending with today's live balances: a line per
-     * account /net-worth lists, and a line per group that has a counted account today.
+     * The last 30 days in the household's time zone, ending with today's live balances: a line per
+     * account /net-worth lists for this viewer, and a line per group that has a counted (shared)
+     * account today.
      */
-    public SparklinesResponse sparklines(UUID userId) {
-        LocalDate today = today(userId);
+    public SparklinesResponse sparklines(UUID householdId, UUID viewerId) {
+        LocalDate today = today(householdId);
         LocalDate from = today.minusDays(SPARKLINE_DAYS);
-        String home = users.homeCurrency(userId);
-        List<Account> all = accounts.findAll(userId);
+        String home = households.homeCurrency(householdId);
+        List<Account> all = accounts.findAll(householdId, viewerId);
 
         Map<UUID, NavigableMap<LocalDate, BigDecimal>> snapshots =
-                repository.accountSnapshots(userId, from, today);
+                repository.accountSnapshots(householdId, viewerId, from, today);
         List<SparklinesResponse.AccountSparkline> lines = new ArrayList<>();
         for (Account a : all) {
             if (!listed(a, today)) {
@@ -249,7 +257,7 @@ public class NetWorthService {
             }
         }
         Map<String, NavigableMap<LocalDate, BigDecimal>> days =
-                repository.groupDays(userId, home, from, today.minusDays(1));
+                repository.groupDays(householdId, home, from, today.minusDays(1));
         List<SparklinesResponse.GroupSparkline> groups = new ArrayList<>();
         for (String key : GROUP_KEYS) {
             if (!live.containsKey(key)) {

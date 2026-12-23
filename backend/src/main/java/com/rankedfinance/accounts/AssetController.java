@@ -24,22 +24,22 @@ class AssetController {
 
     @GetMapping("/assets/options")
     AssetOptionsResponse options(CurrentUser user) {
-        return service.options(user.id());
+        return service.options(user.householdId());
     }
 
     @PostMapping("/assets/estimate")
     PropertyEstimateResponse estimate(CurrentUser user, @Valid @RequestBody EstimateRequest r) {
-        return service.estimate(user.id(), r.address());
+        return service.estimate(user.householdId(), r.address());
     }
 
     @PostMapping("/assets")
     @ResponseStatus(HttpStatus.CREATED)
     AccountResponse create(CurrentUser user, @Valid @RequestBody CreateAssetRequest r) {
-        return service.create(user.id(), r);
+        return service.create(user, r);
     }
 
     @PostMapping("/{id}/revalue")
     AccountResponse revalue(CurrentUser user, @PathVariable UUID id) {
-        return service.revalue(user.id(), id);
+        return service.revalue(user.householdId(), user.id(), id);
     }
 }

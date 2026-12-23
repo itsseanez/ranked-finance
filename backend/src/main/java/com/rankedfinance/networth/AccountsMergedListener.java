@@ -25,7 +25,7 @@ public class AccountsMergedListener {
     // under its HouseholdWriteLock), so a failure here rolls the merge back too.
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     void on(AccountsMerged event) {
-        history.rebuild(event.userId(), event.accountId());
-        fill.fillToday(event.userId());
+        history.rebuild(event.householdId(), event.accountId());
+        fill.fillToday(event.householdId());
     }
 }

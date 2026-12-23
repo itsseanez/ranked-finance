@@ -26,6 +26,8 @@ import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.sync.ConnectionRepository;
 import com.rankedfinance.sync.FakeDataProvider;
 import com.rankedfinance.sync.TokenCipher;
+import com.rankedfinance.user.CurrentUser;
+import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -110,12 +112,18 @@ class RankScenarioTest {
         TestDatabase.deleteAllRows(jdbc);
     }
 
+    /** The owner as a controller sees them: admin of their household. */
+    private CurrentUser user() {
+        return new CurrentUser(owner, TestOwner.householdOf(jdbc, owner), Role.ADMIN);
+    }
+
     static String day(int n) {
         return START.plusDays(n).toString();
     }
 
     private UUID account(String name, AccountKind kind, String apr, DebtType debtType) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         name,
@@ -130,7 +138,11 @@ class RankScenarioTest {
     }
 
     private void balance(UUID accountId, String amount) {
-        accounts.upsertSnapshot(owner, accountId, START.plusDays(today), new BigDecimal(amount));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner),
+                accountId,
+                START.plusDays(today),
+                new BigDecimal(amount));
     }
 
     /** Moves to 1:00 PM on the next day for the owner (New York), with the balances unchanged. */
@@ -165,7 +177,7 @@ class RankScenarioTest {
     // No daily.evaluate() here: the account service's own commit is what triggers the evaluation.
     @Test
     void anAccountChangeIsEvaluatedRightAwayWithoutTheJob() throws Exception {
-        accountService.createManual(owner, manual("Checking", "cash", "500.00"));
+        accountService.createManual(user(), manual("Checking", "cash", "500.00"));
 
         ranksPage()
                 .andExpect(jsonPath("$.rank").value("iron"))
@@ -173,9 +185,10 @@ class RankScenarioTest {
                 .andExpect(jsonPath("$.history[0].kind").value("started"));
 
         // Still the first day: marking an emergency fund of 25,000.00 moves the rank at once.
-        UUID fund = accountService.createManual(owner, manual("Savings", "cash", "25000.00")).id();
+        UUID fund = accountService.createManual(user(), manual("Savings", "cash", "25000.00")).id();
         ranksPage().andExpect(jsonPath("$.rank").value("iron"));
         accountService.update(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 fund,
                 new UpdateAccountRequest(
@@ -190,7 +203,8 @@ class RankScenarioTest {
                 .andExpect(jsonPath("$.history[0].kind").value("started"));
 
         // A balance typed in and an account closed are evaluated too.
-        accountService.setBalance(owner, fund, new BalanceRequest("400.00"));
+        accountService.setBalance(
+                TestOwner.householdOf(jdbc, owner), owner, fund, new BalanceRequest("400.00"));
         ranksPage().andExpect(jsonPath("$.rank").value("iron"));
     }
 
@@ -201,9 +215,9 @@ class RankScenarioTest {
     void aFailedEvaluationNeverFailsTheAccountChange(CapturedOutput output) {
         jdbc.sql("delete from rank_definitions").update();
 
-        UUID id = accountService.createManual(owner, manual("Checking", "cash", "500.00")).id();
+        UUID id = accountService.createManual(user(), manual("Checking", "cash", "500.00")).id();
 
-        assertThat(accounts.findById(owner, id)).isPresent();
+        assertThat(accounts.findById(TestOwner.householdOf(jdbc, owner), owner, id)).isPresent();
         assertThat(jdbc.sql("select count(*) from rank_state").query(Integer.class).single())
                 .isZero();
         assertThat(output).contains("Could not evaluate the rank after an account change");
@@ -229,6 +243,7 @@ class RankScenarioTest {
         connections.saveSyncResult(owner, connection, "cursor", clock.instant());
         UUID id =
                 accounts.insertLinked(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewLinkedAccount(
                                 connection,
@@ -254,6 +269,7 @@ class RankScenarioTest {
 
     private void markEmergencyFund(UUID id, boolean on) {
         accountService.update(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 id,
                 new UpdateAccountRequest(
@@ -348,7 +364,10 @@ class RankScenarioTest {
         connections.setStatus(owner, linkedConnection, "needs_reconnect");
         // The event is held until the transaction commits, so it is published inside one.
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(s -> events.publishEvent(new AccountsChanged(owner)));
+                .executeWithoutResult(
+                        s ->
+                                events.publishEvent(
+                                        new AccountsChanged(TestOwner.householdOf(jdbc, owner))));
         ranksPage()
                 .andExpect(jsonPath("$.atRisk.reason").value("reconnect_account"))
                 .andExpect(jsonPath("$.atRisk.accounts.length()").value(1))

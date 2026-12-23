@@ -65,6 +65,7 @@ class TransferServiceTest {
 
     private UUID account(String name) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         name,

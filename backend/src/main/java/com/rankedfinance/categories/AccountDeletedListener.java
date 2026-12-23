@@ -1,6 +1,7 @@
 package com.rankedfinance.categories;
 
 import com.rankedfinance.accounts.AccountDeleted;
+import com.rankedfinance.user.MembershipRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -14,15 +15,23 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class AccountDeletedListener {
 
     private final MonthlyTotalsRepository monthlyTotals;
+    private final MembershipRepository memberships;
 
-    public AccountDeletedListener(MonthlyTotalsRepository monthlyTotals) {
+    public AccountDeletedListener(
+            MonthlyTotalsRepository monthlyTotals, MembershipRepository memberships) {
         this.monthlyTotals = monthlyTotals;
+        this.memberships = memberships;
     }
 
     // Like TransactionsChangedListener: held until just before COMMIT, on the delete's connection
     // (and so under its HouseholdWriteLock), so a failure here rolls the delete back too.
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     void on(AccountDeleted event) {
-        monthlyTotals.recompute(event.userId(), event.months());
+        // Temporary until monthly totals move to the household: they are still kept per person,
+        // and the deleted account's rows were its owner's, so each member's months are rebuilt
+        // (a rebuild that changes nothing is harmless).
+        for (MembershipRepository.Member member : memberships.members(event.householdId())) {
+            monthlyTotals.recompute(member.userId(), event.months());
+        }
     }
 }

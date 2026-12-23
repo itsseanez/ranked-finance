@@ -123,6 +123,7 @@ class AccountsMergedListenerTest {
     void mergedHistoryIsWorkedBackFromTheFirstRealRow() {
         UUID manual =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Checking",
@@ -133,7 +134,8 @@ class AccountsMergedListenerTest {
                                 null,
                                 null,
                                 UpdateReminder.MONTHLY));
-        accounts.upsertSnapshot(owner, manual, dec(10), new BigDecimal("1000.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner), manual, dec(10), new BigDecimal("1000.00"));
         for (int d = 11; d <= 14; d++) {
             row(manual, dec(d), "1000.00", false, true);
         }
@@ -141,6 +143,7 @@ class AccountsMergedListenerTest {
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
         UUID linked =
                 accounts.insertLinked(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewLinkedAccount(
                                 connection,
@@ -163,7 +166,8 @@ class AccountsMergedListenerTest {
         for (int d = 1; d <= 14; d++) {
             row(linked, dec(d), "700.00", true, false);
         }
-        accounts.upsertSnapshot(owner, linked, dec(15), new BigDecimal("800.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner), linked, dec(15), new BigDecimal("800.00"));
         jdbc.sql(
                         """
                         insert into transactions (id, user_id, account_id, provider_transaction_id,
@@ -176,7 +180,7 @@ class AccountsMergedListenerTest {
                 .param("date", dec(8))
                 .update();
 
-        merge.mergeLinkedIntoManual(owner, linked, manual);
+        merge.mergeLinkedIntoManual(TestOwner.householdOf(jdbc, owner), linked, manual);
 
         // Worked back from Dec 10 (the manual account's first real row), from the Dec 8
         // transaction, and nothing derived on or after the anchor.

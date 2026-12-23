@@ -128,7 +128,9 @@ class DemoSeeder implements ApplicationRunner {
                     "Demo data needs the owner: finish first-run setup, then run --seed-demo.");
         }
         UUID owner = owners.getFirst();
-        if (!accounts.findAll(owner).isEmpty()) {
+        // The owner's household, which first-run setup created (Task 16 seeds per household).
+        UUID household = users.currentHouseholdId(owner).orElseThrow();
+        if (!accounts.findAll(household, owner).isEmpty()) {
             throw new IllegalStateException(
                     "Demo data is only written to an install with no accounts; this owner has some.");
         }
@@ -143,6 +145,7 @@ class DemoSeeder implements ApplicationRunner {
                 // The loan is generated before the home, so its id is known by now.
                 UUID id =
                         accounts.insertAsset(
+                                household,
                                 owner,
                                 new NewAsset(
                                         a.name(),
@@ -157,16 +160,17 @@ class DemoSeeder implements ApplicationRunner {
                                         a.linkedLoanKey() == null
                                                 ? null
                                                 : ids.get(a.linkedLoanKey())));
-                accounts.insertSnapshots(owner, id, a.balances());
+                accounts.insertSnapshots(household, id, a.balances());
                 snapshots += a.balances().size();
                 ids.put(a.key(), id);
                 if (a.kind() == AccountKind.PROPERTY) {
-                    accounts.setPrimaryResidence(owner, id, true);
+                    accounts.setPrimaryResidence(household, id, true);
                 }
                 continue;
             }
             UUID id =
                     accounts.insertManual(
+                            household,
                             owner,
                             new NewManualAccount(
                                     a.name(),
@@ -180,7 +184,7 @@ class DemoSeeder implements ApplicationRunner {
                                     debtType(a)));
             if (a.paysInFull() || a.emergencyFund() || a.monthlyContribution() != null) {
                 accounts.setFacts(
-                        owner,
+                        household,
                         id,
                         a.debtType(),
                         a.paysInFull(),
@@ -189,7 +193,7 @@ class DemoSeeder implements ApplicationRunner {
             }
             if (a.hidden()) {
                 accounts.update(
-                        owner,
+                        household,
                         id,
                         a.name(),
                         a.institution(),
@@ -200,9 +204,9 @@ class DemoSeeder implements ApplicationRunner {
                         true);
             }
             if (a.closedOn() != null) {
-                accounts.setClosedOn(owner, id, a.closedOn());
+                accounts.setClosedOn(household, id, a.closedOn());
             }
-            accounts.insertSnapshots(owner, id, a.balances());
+            accounts.insertSnapshots(household, id, a.balances());
             snapshots += a.balances().size();
             ids.put(a.key(), id);
         }

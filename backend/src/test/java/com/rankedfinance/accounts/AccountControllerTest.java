@@ -48,14 +48,16 @@ class AccountControllerTest {
     @Autowired ConnectionRepository connections;
 
     UUID ownerId;
+    UUID household;
     RequestPostProcessor owner;
 
     @BeforeEach
     void createOwner() {
         ownerId = TestOwner.create(jdbcClient);
+        household = TestOwner.householdOf(jdbcClient, ownerId);
         jdbcClient
-                .sql("update users set time_zone = 'America/Los_Angeles' where id = :id")
-                .param("id", ownerId)
+                .sql("update households set time_zone = 'America/Los_Angeles' where id = :id")
+                .param("id", household)
                 .update();
         owner = asAdmin(ownerId, TestOwner.EMAIL);
     }
@@ -114,9 +116,10 @@ class AccountControllerTest {
     void getSaysWhichGroupAndWhyAnAccountIsNotCounted() throws Exception {
         UUID counted = create("Checking", "cash", "12.50");
         UUID duplicate = create("Checking again", "cash", "12.50");
-        accounts.setPossibleDuplicateOf(ownerId, duplicate, counted);
+        accounts.setPossibleDuplicateOf(household, duplicate, counted);
         UUID cad =
                 accounts.insertManual(
+                        household,
                         ownerId,
                         new NewManualAccount(
                                 "Loonie",
@@ -291,7 +294,7 @@ class AccountControllerTest {
         UUID c = create("House C", "property", "100000");
         UUID loan = createLoan("Mortgage");
         link(a, loan);
-        accounts.setLinkedLoan(ownerId, b, loan); // old data, bypasses the check
+        accounts.setLinkedLoan(household, b, loan); // old data, bypasses the check
 
         link(a, loan);
         send(patch("/api/v1/accounts/" + c), "{\"linkedLoanId\":\"" + loan + "\"}")
@@ -308,7 +311,7 @@ class AccountControllerTest {
         UUID b = create("House B", "property", "200000");
         UUID loan = createLoan("Mortgage");
         link(a, loan);
-        accounts.setClosedOn(ownerId, a, LocalDate.of(2026, 11, 1));
+        accounts.setClosedOn(household, a, LocalDate.of(2026, 11, 1));
 
         link(b, loan);
     }
@@ -727,12 +730,12 @@ class AccountControllerTest {
     void anAccountWithHistoryIsDeleted() throws Exception {
         UUID id = create("Savings", "cash", "10");
         accounts.upsertSnapshot(
-                ownerId, id, LocalDate.of(2026, 11, 1), new java.math.BigDecimal("5"));
+                household, id, LocalDate.of(2026, 11, 1), new java.math.BigDecimal("5"));
         mvc.perform(get("/api/v1/accounts").with(owner))
                 .andExpect(jsonPath("$[?(@.id=='%s')].canDelete", id).value(true));
         mvc.perform(delete("/api/v1/accounts/" + id).with(owner).with(csrf()))
                 .andExpect(status().isNoContent());
-        assertThat(accounts.findById(ownerId, id)).isEmpty();
+        assertThat(accounts.findById(household, ownerId, id)).isEmpty();
     }
 
     // Deleting a linked account is permanent: the next sync skips it (see the tombstone).
@@ -744,7 +747,7 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$[?(@.id=='%s')].canDelete", linked).value(true));
         mvc.perform(delete("/api/v1/accounts/" + linked).with(owner).with(csrf()))
                 .andExpect(status().isNoContent());
-        assertThat(accounts.findById(ownerId, linked)).isEmpty();
+        assertThat(accounts.findById(household, ownerId, linked)).isEmpty();
     }
 
     @Test
@@ -895,7 +898,7 @@ class AccountControllerTest {
                                 .content("{}"))
                 .andExpect(status().isNotFound());
         mvc.perform(delete(url).with(stranger).with(csrf())).andExpect(status().isNotFound());
-        Account theirs = accounts.findById(ownerId, id).orElseThrow();
+        Account theirs = accounts.findById(household, ownerId, id).orElseThrow();
         assertThat(theirs.name()).isEqualTo("Theirs");
         assertThat(theirs.closedOn()).isNull();
         assertThat(theirs.balance()).isEqualByComparingTo("7");
@@ -936,6 +939,7 @@ class AccountControllerTest {
                         new byte[] {1});
         UUID id =
                 accounts.insertLinked(
+                        household,
                         ownerId,
                         new NewLinkedAccount(
                                 connectionId,
@@ -954,7 +958,8 @@ class AccountControllerTest {
                                 null,
                                 null,
                                 possibleDuplicateOf));
-        accounts.upsertSnapshot(ownerId, id, LocalDate.of(2026, 11, 20), new BigDecimal("110.00"));
+        accounts.upsertSnapshot(
+                household, id, LocalDate.of(2026, 11, 20), new BigDecimal("110.00"));
         return id;
     }
 
@@ -1000,7 +1005,7 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.mask").value("0000"))
                 .andExpect(jsonPath("$.connectionId").isString());
 
-        assertThat(accounts.findById(ownerId, linked)).isEmpty();
+        assertThat(accounts.findById(household, ownerId, linked)).isEmpty();
         assertThat(countedAccounts()).isEqualTo(1);
     }
 
@@ -1019,7 +1024,7 @@ class AccountControllerTest {
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error").value("conflict"));
         }
-        assertThat(accounts.findById(ownerId, linked)).isPresent();
+        assertThat(accounts.findById(household, ownerId, linked)).isPresent();
     }
 
     @Test
@@ -1036,14 +1041,15 @@ class AccountControllerTest {
                         "{\"manualAccountId\":\"" + manual + "\"}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("conflict"));
-        assertThat(accounts.findById(ownerId, linked)).isPresent();
-        assertThat(accounts.findById(ownerId, manual).orElseThrow().currency()).isEqualTo("CAD");
+        assertThat(accounts.findById(household, ownerId, linked)).isPresent();
+        assertThat(accounts.findById(household, ownerId, manual).orElseThrow().currency())
+                .isEqualTo("CAD");
     }
 
     @Test
     void reopeningAnAccountClosedByTheBankKeepsItAsManual() throws Exception {
         UUID linked = linked(AccountKind.CASH, null);
-        accounts.closeByProvider(ownerId, linked, LocalDate.of(2026, 11, 25));
+        accounts.closeByProvider(household, linked, LocalDate.of(2026, 11, 25));
 
         send(post("/api/v1/accounts/" + linked + "/reopen"), "{}")
                 .andExpect(status().isOk())
@@ -1064,7 +1070,8 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.kindConfirmed").value(true))
                 .andExpect(jsonPath("$.needsApr").value(true));
 
-        assertThat(accounts.findById(ownerId, linked).orElseThrow().kindSetByOwner()).isTrue();
+        assertThat(accounts.findById(household, ownerId, linked).orElseThrow().kindSetByOwner())
+                .isTrue();
     }
 
     @Test

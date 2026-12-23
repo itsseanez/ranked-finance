@@ -71,6 +71,7 @@ class PlanControllerTest {
 
     private UUID account(String name, AccountKind kind, String apr) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, ownerId),
                 ownerId,
                 new NewManualAccount(
                         name,

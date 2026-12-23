@@ -72,6 +72,7 @@ class ReviewControllerTest {
 
     private UUID account(String name, AccountKind kind) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, ownerId),
                 ownerId,
                 new NewManualAccount(
                         name,

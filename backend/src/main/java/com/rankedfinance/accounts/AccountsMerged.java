@@ -8,4 +8,4 @@ import java.util.UUID;
  *
  * @param accountId the account that's left (the manual account's id)
  */
-public record AccountsMerged(UUID userId, UUID accountId) {}
+public record AccountsMerged(UUID householdId, UUID accountId) {}

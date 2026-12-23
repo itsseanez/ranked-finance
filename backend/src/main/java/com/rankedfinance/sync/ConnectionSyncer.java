@@ -137,8 +137,9 @@ public class ConnectionSyncer {
         // household lock first goes on to lock a connection row, so the order can't form a cycle.
         writeLock.lockForUser(userId);
         // Heard once this sync commits, so the rank is worked out from the new balances at once.
-        events.publishEvent(new AccountsChanged(userId));
-        SavedAccounts saved = saveAccounts(userId, connection, incoming, today);
+        UUID householdId = householdOf(userId);
+        events.publishEvent(new AccountsChanged(householdId));
+        SavedAccounts saved = saveAccounts(householdId, userId, connection, incoming, today);
         if (withTransactions) {
             saveTransactions(userId, saved.ids(), batch);
             connections.saveSyncResult(
@@ -154,7 +155,11 @@ public class ConnectionSyncer {
     private record SavedAccounts(Map<String, UUID> ids, List<SkippedAccount> skipped) {}
 
     private SavedAccounts saveAccounts(
-            UUID userId, Connection connection, List<ProviderAccount> listed, LocalDate today) {
+            UUID householdId,
+            UUID userId,
+            Connection connection,
+            List<ProviderAccount> listed,
+            LocalDate today) {
         // An account the owner deleted is tombstoned, and the provider may still list it. Checked
         // here, inside the connection lock that a delete also takes, so a delete that committed
         // before this sync got the lock is always seen. Dropped before planning, it gets no row
@@ -164,11 +169,14 @@ public class ConnectionSyncer {
                         .filter(
                                 a ->
                                         !accounts.isTombstoned(
-                                                userId, connection.id(), a.providerAccountId()))
+                                                householdId,
+                                                connection.id(),
+                                                a.providerAccountId()))
                         .toList();
-        List<Account> onConnection = accounts.findByConnection(userId, connection.id());
+        List<Account> onConnection =
+                accounts.findByConnection(householdId, userId, connection.id());
         List<Account> openManual =
-                accounts.findAll(userId).stream()
+                accounts.findAll(householdId, userId).stream()
                         .filter(a -> a.source() == AccountSource.MANUAL && a.closedOn() == null)
                         .toList();
         AccountPlan plan =
@@ -186,6 +194,7 @@ public class ConnectionSyncer {
             ProviderAccount a = insert.account();
             UUID id =
                     accounts.insertLinked(
+                            householdId,
                             userId,
                             new NewLinkedAccount(
                                     connection.id(),
@@ -205,17 +214,17 @@ public class ConnectionSyncer {
                                     a.lastStatementInterest(),
                                     insert.possibleDuplicateOf()));
             ids.put(a.providerAccountId(), id);
-            snapshot(userId, id, today, a.currentBalance());
+            snapshot(householdId, id, today, a.currentBalance());
         }
         for (AccountPlan.Update update : plan.updates()) {
-            accounts.updateLinked(userId, update.accountId(), update.change());
-            snapshot(userId, update.accountId(), today, update.balance());
+            accounts.updateLinked(householdId, update.accountId(), update.change());
+            snapshot(householdId, update.accountId(), today, update.balance());
         }
         for (AccountPlan.Close close : plan.closes()) {
-            accounts.closeByProvider(userId, close.accountId(), close.closedOn());
+            accounts.closeByProvider(householdId, close.accountId(), close.closedOn());
         }
         for (UUID id : plan.reopens()) {
-            accounts.reopenByProvider(userId, id);
+            accounts.reopenByProvider(householdId, id);
         }
         List<SkippedAccount> skipped =
                 plan.skipped().stream()
@@ -224,9 +233,9 @@ public class ConnectionSyncer {
         return new SavedAccounts(ids, skipped);
     }
 
-    private void snapshot(UUID userId, UUID accountId, LocalDate today, BigDecimal balance) {
+    private void snapshot(UUID householdId, UUID accountId, LocalDate today, BigDecimal balance) {
         if (balance != null) {
-            accounts.upsertSnapshot(userId, accountId, today, balance);
+            accounts.upsertSnapshot(householdId, accountId, today, balance);
         }
     }
 
@@ -308,5 +317,13 @@ public class ConnectionSyncer {
 
     private DataProvider providerFor(String id) {
         return providers.orderedStream().filter(p -> p.id().equals(id)).findFirst().orElse(null);
+    }
+
+    /**
+     * The person's current household, the one their rows are written to (V35's fill trigger).
+     * Temporary: sync still works per person until its own household task.
+     */
+    private UUID householdOf(UUID userId) {
+        return users.currentHouseholdId(userId).orElseThrow();
     }
 }

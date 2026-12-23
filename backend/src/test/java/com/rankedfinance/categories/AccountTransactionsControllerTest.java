@@ -47,6 +47,7 @@ class AccountTransactionsControllerTest {
         owner = asAdmin(ownerId, TestOwner.EMAIL);
         checking =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Checking",

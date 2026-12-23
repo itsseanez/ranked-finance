@@ -97,6 +97,7 @@ class PlanRepositoryTest {
     void deletingTheLinkedAccountKeepsTheGoal() {
         UUID account =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Savings",
@@ -109,7 +110,7 @@ class PlanRepositoryTest {
                                 UpdateReminder.MONTHLY));
         plan.insertGoal(owner, "Trip", new BigDecimal("900.00"), null, account, null);
 
-        accounts.delete(owner, account);
+        accounts.delete(TestOwner.householdOf(jdbc, owner), account);
 
         assertThat(plan.goals(owner))
                 .singleElement()
@@ -128,6 +129,7 @@ class PlanRepositoryTest {
     void routesAreStoredAndCleared() {
         UUID loan =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Car",

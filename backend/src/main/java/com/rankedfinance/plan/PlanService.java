@@ -15,6 +15,7 @@ import com.rankedfinance.ranks.RankDefinitions;
 import com.rankedfinance.ranks.RankRules;
 import com.rankedfinance.ranks.RankService;
 import com.rankedfinance.ranks.RankToday;
+import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.EnumMap;
@@ -42,18 +43,29 @@ public class PlanService {
     private final RankDefinitions rankDefinitions;
     private final HouseholdWriteLock writeLock;
     private final RankService rankService;
+    private final UserRepository users;
 
     public PlanService(
             PlanRepository repository,
             AccountRepository accounts,
             RankDefinitions rankDefinitions,
             HouseholdWriteLock writeLock,
-            RankService rankService) {
+            RankService rankService,
+            UserRepository users) {
         this.repository = repository;
         this.accounts = accounts;
         this.rankDefinitions = rankDefinitions;
         this.writeLock = writeLock;
         this.rankService = rankService;
+        this.users = users;
+    }
+
+    /**
+     * The person's current household, the one their rows are written to (V35's fill trigger).
+     * Temporary: this feature still works per person until its own household task.
+     */
+    private UUID householdOf(UUID userId) {
+        return users.currentHouseholdId(userId).orElseThrow();
     }
 
     @Transactional
@@ -143,7 +155,9 @@ public class PlanService {
             throw ApiException.invalidField("route", "Unknown route.");
         }
         BigDecimal coverBelowApr = rankDefinitions.rules().coverBelowApr();
-        Account loan = accounts.findById(userId, accountId).orElseThrow(PlanService::notFound);
+        Account loan =
+                accounts.findById(householdOf(userId), userId, accountId)
+                        .orElseThrow(PlanService::notFound);
         if (loan.closedOn() != null
                 || loan.kind() != AccountKind.DEBT
                 || loan.apr() == null
@@ -208,7 +222,7 @@ public class PlanService {
         List<PlanGoal> goals = repository.goals(userId);
         PayoffOrder order = repository.payoffOrder(userId);
         Map<UUID, Account> byId = new HashMap<>();
-        for (Account account : accounts.findAll(userId)) {
+        for (Account account : accounts.findAll(householdOf(userId), userId)) {
             byId.put(account.id(), account);
         }
         PlanLayout layout =
@@ -314,7 +328,7 @@ public class PlanService {
         if (accountId == null) {
             return;
         }
-        Account account = accounts.findById(userId, accountId).orElse(null);
+        Account account = accounts.findById(householdOf(userId), userId, accountId).orElse(null);
         if (account == null || account.closedOn() != null) {
             throw ApiException.invalidField("accountId", "Choose one of your open accounts.");
         }

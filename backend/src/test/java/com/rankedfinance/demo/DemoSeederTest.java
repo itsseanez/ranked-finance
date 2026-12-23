@@ -346,6 +346,7 @@ class DemoSeederTest {
     @Test
     void refusesWhenTheOwnerHasAccounts() {
         accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         "Checking",

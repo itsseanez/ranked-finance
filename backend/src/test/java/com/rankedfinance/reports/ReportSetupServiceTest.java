@@ -73,6 +73,7 @@ class ReportSetupServiceTest {
 
     private UUID account() {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         "Checking",
@@ -185,7 +186,7 @@ class ReportSetupServiceTest {
         SavedSummary saved = service.create(owner, "Cash only", withAccounts(a1));
         assertThat(service.get(owner, saved.id()).setup().filters().accounts()).containsExactly(a1);
 
-        accounts.delete(owner, a1);
+        accounts.delete(TestOwner.householdOf(jdbc, owner), a1);
         SavedDetail after = service.get(owner, saved.id());
 
         assertThat(after.setup().filters().accounts()).isEmpty();

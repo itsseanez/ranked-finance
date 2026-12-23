@@ -92,10 +92,12 @@ class PlanServiceTest {
     private UUID account(String name, AccountKind kind, String balance) {
         UUID id =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 name, null, null, kind, "USD", null, null, UpdateReminder.MONTHLY));
-        accounts.upsertSnapshot(ownerId, id, today(), new BigDecimal(balance));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), id, today(), new BigDecimal(balance));
         return id;
     }
 
@@ -212,7 +214,7 @@ class PlanServiceTest {
                         ownerId, "Trip", new BigDecimal("2000.00"), null, savings, Rank.SILVER);
         UUID unlinked =
                 plan.insertGoal(ownerId, "Bike", new BigDecimal("500.00"), null, null, Rank.SILVER);
-        accounts.setClosedOn(ownerId, savings, today().minusDays(3));
+        accounts.setClosedOn(TestOwner.householdOf(jdbc, ownerId), savings, today().minusDays(3));
 
         PlanResponse response = service.plan(ownerId);
 
@@ -235,6 +237,7 @@ class PlanServiceTest {
         silverPerson(3);
         UUID cad =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
                         ownerId,
                         new NewManualAccount(
                                 "Loonies",
@@ -245,7 +248,8 @@ class PlanServiceTest {
                                 null,
                                 null,
                                 UpdateReminder.MONTHLY));
-        accounts.upsertSnapshot(ownerId, cad, today(), new BigDecimal("800.00"));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), cad, today(), new BigDecimal("800.00"));
         UUID goal =
                 plan.insertGoal(ownerId, "Trip", new BigDecimal("2000.00"), null, cad, Rank.SILVER);
 

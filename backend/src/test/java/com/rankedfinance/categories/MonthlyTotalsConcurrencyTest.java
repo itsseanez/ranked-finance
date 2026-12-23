@@ -70,6 +70,7 @@ class MonthlyTotalsConcurrencyTest {
         owner = TestOwner.create(jdbc);
         checking =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Checking",

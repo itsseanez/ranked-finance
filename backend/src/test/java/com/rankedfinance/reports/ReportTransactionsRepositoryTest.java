@@ -71,6 +71,7 @@ class ReportTransactionsRepositoryTest {
 
     private UUID account(String name, AccountKind kind) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         name, null, null, kind, "USD", null, null, UpdateReminder.MONTHLY));

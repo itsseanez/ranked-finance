@@ -3,6 +3,8 @@ package com.rankedfinance.accounts;
 import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
+import com.rankedfinance.households.HouseholdRepository;
+import com.rankedfinance.user.CurrentUser;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -17,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Homes (valued by address or by hand), cars, and other assets. The outside lookup runs before the
- * database transaction opens, so a slow provider never holds the owner's write lock.
+ * database transaction opens, so a slow provider never holds the household's write lock.
  */
 @Service
 public class AssetService {
@@ -28,6 +30,7 @@ public class AssetService {
     private final AccountRepository accounts;
     private final AccountService accountService;
     private final UserRepository users;
+    private final HouseholdRepository households;
     private final HouseholdWriteLock writeLock;
     private final TransactionTemplate transaction;
     private final ApplicationEventPublisher events;
@@ -39,6 +42,7 @@ public class AssetService {
             AccountRepository accounts,
             AccountService accountService,
             UserRepository users,
+            HouseholdRepository households,
             HouseholdWriteLock writeLock,
             PlatformTransactionManager transactionManager,
             ApplicationEventPublisher events,
@@ -47,6 +51,7 @@ public class AssetService {
         this.accounts = accounts;
         this.accountService = accountService;
         this.users = users;
+        this.households = households;
         this.writeLock = writeLock;
         this.transaction = new TransactionTemplate(transactionManager);
         this.events = events;
@@ -54,14 +59,14 @@ public class AssetService {
         this.valuer = valuer;
     }
 
-    /** Today in the owner's time zone, never the server's. */
-    LocalDate today(UUID userId) {
-        return LocalDate.now(clock.withZone(users.timeZone(userId)));
+    /** Today in the household's time zone, never the server's. */
+    LocalDate today(UUID householdId) {
+        return LocalDate.now(clock.withZone(households.timeZone(householdId)));
     }
 
-    /** The lookup is US-only (design.md): off without a key, and off on a Canadian install. */
-    boolean canLookUp(UUID userId) {
-        return valuer.isPresent() && "USD".equals(users.homeCurrency(userId));
+    /** The lookup is US-only (design.md): off without a key, and off in a Canadian household. */
+    boolean canLookUp(UUID householdId) {
+        return valuer.isPresent() && "USD".equals(households.homeCurrency(householdId));
     }
 
     /** True when any lookup is configured, whatever the owner's currency. */
@@ -69,20 +74,23 @@ public class AssetService {
         return valuer.isPresent();
     }
 
-    public AssetOptionsResponse options(UUID userId) {
-        return new AssetOptionsResponse(canLookUp(userId));
+    public AssetOptionsResponse options(UUID householdId) {
+        return new AssetOptionsResponse(canLookUp(householdId));
     }
 
-    public PropertyEstimateResponse estimate(UUID userId, String address) {
-        PropertyEstimate e = lookup(userId, address);
+    public PropertyEstimateResponse estimate(UUID householdId, String address) {
+        PropertyEstimate e = lookup(householdId, address);
         return new PropertyEstimateResponse(
                 money(e.value()),
                 e.low() == null ? null : money(e.low()),
                 e.high() == null ? null : money(e.high()));
     }
 
-    public AccountResponse create(UUID userId, CreateAssetRequest request) {
+    public AccountResponse create(CurrentUser user, CreateAssetRequest request) {
+        UUID householdId = user.householdId();
+        UUID viewerId = user.id();
         AccountKind kind = parseKind(request.kind());
+        String visibility = AccountService.parseVisibility(request.visibility());
         AccountService.checkName("name", request.name());
         AccountService.checkName("address", request.address());
         if (request.name().isBlank()) {
@@ -103,17 +111,17 @@ public class AssetService {
             }
         }
         if (request.linkedLoanId() != null) {
-            accountService.requireLinkableLoan(userId, request.linkedLoanId(), null);
+            accountService.requireLinkableLoan(householdId, viewerId, request.linkedLoanId(), null);
         }
         PropertyEstimate estimate = null;
         if (kind == AccountKind.PROPERTY && typed == null) {
             if (address == null) {
                 throw ApiException.invalidField("address", "Enter an address or a value.");
             }
-            estimate = lookup(userId, address);
+            estimate = lookup(householdId, address);
         }
         PropertyEstimate looked = estimate;
-        LocalDate today = today(userId);
+        LocalDate today = today(householdId);
         BigDecimal balance = looked == null ? typed : scale(looked.value());
         ValuationSource source =
                 kind == AccountKind.OTHER_ASSET
@@ -122,37 +130,39 @@ public class AssetService {
         UUID id =
                 transaction.execute(
                         status -> {
-                            writeLock.lockForUser(userId);
+                            writeLock.lock(householdId);
                             // Heard after the commit (the rank evaluation), never on a rollback.
-                            events.publishEvent(new AccountsChanged(userId));
+                            events.publishEvent(new AccountsChanged(householdId));
                             UUID created =
                                     accounts.insertAsset(
-                                            userId,
+                                            householdId,
+                                            viewerId,
                                             new NewAsset(
                                                     request.name().strip(),
                                                     kind,
-                                                    users.homeCurrency(userId),
+                                                    households.homeCurrency(householdId),
                                                     UpdateReminders.defaultFor(kind, source),
                                                     address,
                                                     source,
                                                     looked == null ? null : scale(looked.low()),
                                                     looked == null ? null : scale(looked.high()),
                                                     source == null ? null : today,
-                                                    request.linkedLoanId()));
-                            accounts.upsertSnapshot(userId, created, today, balance);
+                                                    request.linkedLoanId(),
+                                                    visibility));
+                            accounts.upsertSnapshot(householdId, created, today, balance);
                             // A new home ends "I don't own my home", so Legend asks again.
                             if (kind == AccountKind.PROPERTY) {
-                                users.setOwnsNoHome(userId, false);
+                                users.setOwnsNoHome(viewerId, false);
                             }
                             return created;
                         });
-        return accountService.get(userId, id);
+        return accountService.get(householdId, viewerId, id);
     }
 
     /** Looks the home up again and returns it to the estimate (to undo a typed value). */
-    public AccountResponse revalue(UUID userId, UUID id) {
+    public AccountResponse revalue(UUID householdId, UUID viewerId, UUID id) {
         Account account =
-                accounts.findById(userId, id)
+                accounts.findById(householdId, viewerId, id)
                         .orElseThrow(
                                 () -> new ApiException(ErrorCode.NOT_FOUND, "Account not found."));
         if (account.kind() != AccountKind.PROPERTY
@@ -161,31 +171,31 @@ public class AssetService {
             throw new ApiException(
                     ErrorCode.CONFLICT, "Only an open home with an address can be revalued.");
         }
-        applyEstimate(userId, id, lookup(userId, account.address()), false);
-        return accountService.get(userId, id);
+        applyEstimate(householdId, id, lookup(householdId, account.address()), false);
+        return accountService.get(householdId, viewerId, id);
     }
 
     /**
-     * Revalues one estimated home for the monthly refresh. Returns false (and changes nothing) when
-     * the provider has no estimate; an outage throws.
+     * Revalues one estimated home of the household for the monthly refresh, private or shared.
+     * Returns false (and changes nothing) when the provider has no estimate; an outage throws.
      */
-    boolean refresh(UUID userId, UUID id) {
-        Account account = accounts.findById(userId, id).orElse(null);
+    boolean refresh(UUID householdId, UUID id) {
+        Account account = accounts.findForJob(householdId, id).orElse(null);
         if (account == null
                 || account.valuationSource() != ValuationSource.ESTIMATE
                 || account.address() == null
-                || !canLookUp(userId)) {
+                || !canLookUp(householdId)) {
             return false;
         }
         // Recorded before the call, so a failure or an empty answer waits until tomorrow.
-        LocalDate today = today(userId);
+        LocalDate today = today(householdId);
         transaction.executeWithoutResult(
                 status -> {
-                    writeLock.lockForUser(userId);
-                    accounts.setValuationAttempt(userId, id, today);
+                    writeLock.lock(householdId);
+                    accounts.setValuationAttempt(householdId, id, today);
                 });
         Optional<PropertyEstimate> estimate = valuer.get().estimate(account.address());
-        estimate.ifPresent(e -> applyEstimate(userId, id, e, true));
+        estimate.ifPresent(e -> applyEstimate(householdId, id, e, true));
         return estimate.isPresent();
     }
 
@@ -195,17 +205,18 @@ public class AssetService {
      * meanwhile wins.
      */
     private void applyEstimate(
-            UUID userId, UUID id, PropertyEstimate e, boolean onlyIfStillEstimate) {
-        LocalDate today = today(userId);
+            UUID householdId, UUID id, PropertyEstimate e, boolean onlyIfStillEstimate) {
+        LocalDate today = today(householdId);
         transaction.executeWithoutResult(
                 status -> {
-                    writeLock.lockForUser(userId);
+                    writeLock.lock(householdId);
                     if (onlyIfStillEstimate
-                            && accounts.valuationSource(userId, id) != ValuationSource.ESTIMATE) {
+                            && accounts.valuationSource(householdId, id)
+                                    != ValuationSource.ESTIMATE) {
                         return;
                     }
                     accounts.setValuation(
-                            userId,
+                            householdId,
                             id,
                             ValuationSource.ESTIMATE,
                             scale(e.low()),
@@ -213,13 +224,13 @@ public class AssetService {
                             today,
                             UpdateReminders.defaultFor(
                                     AccountKind.PROPERTY, ValuationSource.ESTIMATE));
-                    accounts.upsertSnapshot(userId, id, today, scale(e.value()));
-                    events.publishEvent(new AccountsChanged(userId));
+                    accounts.upsertSnapshot(householdId, id, today, scale(e.value()));
+                    events.publishEvent(new AccountsChanged(householdId));
                 });
     }
 
-    private PropertyEstimate lookup(UUID userId, String address) {
-        if (!canLookUp(userId)) {
+    private PropertyEstimate lookup(UUID householdId, String address) {
+        if (!canLookUp(householdId)) {
             throw new ApiException(
                     ErrorCode.PROVIDER_NOT_CONFIGURED,
                     "Home lookup by address isn't available. Enter a value instead.");

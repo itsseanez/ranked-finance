@@ -38,7 +38,8 @@ public class AccountsChangedListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     void on(AccountsChanged event) {
         try {
-            newTransaction.executeWithoutResult(status -> daily.evaluate(event.userId()));
+            newTransaction.executeWithoutResult(
+                    status -> daily.evaluateHousehold(event.householdId()));
         } catch (RuntimeException e) {
             // A fixed message; nothing from the exception is logged: it could carry ids.
             log.warn("Could not evaluate the rank after an account change");

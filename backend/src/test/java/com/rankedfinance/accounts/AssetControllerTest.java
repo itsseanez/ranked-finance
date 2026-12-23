@@ -34,10 +34,12 @@ class AssetControllerTest {
     @Autowired UserRepository users;
 
     UUID ownerId;
+    UUID household;
 
     @BeforeEach
     void setUp() {
         ownerId = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, ownerId);
     }
 
     @AfterEach

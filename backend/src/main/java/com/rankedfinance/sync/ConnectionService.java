@@ -159,7 +159,7 @@ public class ConnectionService {
         ImportResult imported = syncer.importAccounts(userId, id);
         return new LinkedConnectionResponse(
                 ConnectionResponse.of(find(userId, id)),
-                accountService.listByConnection(userId, id),
+                accountService.listByConnection(householdOf(userId), userId, id),
                 imported.skipped());
     }
 
@@ -215,20 +215,23 @@ public class ConnectionService {
                     connections.setStatus(userId, connectionId, REMOVED);
                     // The accounts below change (and may close), so the rank is worked out
                     // again once this commits.
-                    events.publishEvent(new AccountsChanged(userId));
-                    for (Account account : accounts.findByConnection(userId, connectionId)) {
+                    UUID householdId = householdOf(userId);
+                    events.publishEvent(new AccountsChanged(householdId));
+                    for (Account account :
+                            accounts.findByConnection(householdId, userId, connectionId)) {
                         if (mode == DisconnectAccounts.DELETE) {
                             // Joins this transaction; the connection row is already locked above.
-                            accountService.deleteHoldingConnectionLock(userId, account.id());
+                            accountService.deleteHoldingConnectionLock(
+                                    householdId, userId, account.id());
                             continue;
                         }
                         LocalDate closedOn =
                                 account.closedOn() != null
                                         ? account.closedOn()
                                         : mode == DisconnectAccounts.CLOSE ? today : null;
-                        accounts.convertToManual(userId, account.id());
+                        accounts.convertToManual(householdId, account.id());
                         if (closedOn != null) {
-                            accounts.setClosedOn(userId, account.id(), closedOn);
+                            accounts.setClosedOn(householdId, account.id(), closedOn);
                         }
                     }
                 });
@@ -240,7 +243,7 @@ public class ConnectionService {
                 connections.findAll(userId).stream()
                         .filter(c -> !REMOVED.equals(c.status()))
                         .collect(Collectors.toMap(Connection::id, Function.identity()));
-        return accounts.findAll(userId).stream()
+        return accounts.findAll(householdOf(userId), userId).stream()
                 .filter(a -> a.source() == AccountSource.PROVIDER && a.closedOn() == null)
                 .filter(a -> live.containsKey(a.connectionId()))
                 .map(
@@ -299,5 +302,13 @@ public class ConnectionService {
 
     private static String unavailableDetail() {
         return "The bank connection service couldn't be reached. Try again in a few minutes.";
+    }
+
+    /**
+     * The person's current household, the one their rows are written to (V35's fill trigger).
+     * Temporary: sync still works per person until its own household task.
+     */
+    private UUID householdOf(UUID userId) {
+        return users.currentHouseholdId(userId).orElseThrow();
     }
 }

@@ -32,6 +32,8 @@ public final class AccountBuilder {
     private BigDecimal lastPaymentAmount = null;
     private BigDecimal lastStatementInterest = null;
     private String taxTreatment = null;
+    private UUID ownerUserId = UUID.randomUUID();
+    private String visibility = "shared";
 
     public static AccountBuilder account() {
         return new AccountBuilder();
@@ -106,6 +108,12 @@ public final class AccountBuilder {
 
     public AccountBuilder currency(String v) {
         currency = v;
+        return this;
+    }
+
+    /** Kept out of household totals; seen only by its owner. */
+    public AccountBuilder privateAccount() {
+        visibility = "private";
         return this;
     }
 
@@ -202,6 +210,9 @@ public final class AccountBuilder {
                 lastStatementBalance,
                 lastPaymentAmount,
                 lastStatementInterest,
-                taxTreatment);
+                taxTreatment,
+                ownerUserId,
+                "Owner",
+                visibility);
     }
 }

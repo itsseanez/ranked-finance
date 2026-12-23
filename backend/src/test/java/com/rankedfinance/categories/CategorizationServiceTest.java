@@ -70,6 +70,7 @@ class CategorizationServiceTest {
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
         linked =
                 accounts.insertLinked(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewLinkedAccount(
                                 connectionId,
@@ -90,6 +91,7 @@ class CategorizationServiceTest {
                                 null));
         manual =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Wallet",

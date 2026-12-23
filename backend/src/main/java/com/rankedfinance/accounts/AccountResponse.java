@@ -14,7 +14,9 @@ import java.util.UUID;
  * on a cash account, and monthlyContribution is set on investment kinds only. taxTreatment is the
  * effective value ("pre_tax" or "roth") on a retirement account and null on every other kind.
  * canDelete is always true since Dec 22, 2026 (any account can be deleted permanently); it stays so
- * v1 clients that read it keep working.
+ * v1 clients that read it keep working. visibility is "shared" or "private"; owner is the person
+ * who added the account, and ownedByYou says whether that is the person asking (only they can make
+ * it private or shared again). A private account reaches no one but its owner.
  */
 public record AccountResponse(
         UUID id,
@@ -53,4 +55,11 @@ public record AccountResponse(
         boolean emergencyFund,
         boolean primaryResidence,
         String monthlyContribution,
-        String taxTreatment) {}
+        String taxTreatment,
+        String visibility,
+        Owner owner,
+        boolean ownedByYou) {
+
+    /** Who added the account: their id and the name the household sees. */
+    public record Owner(UUID id, String displayName) {}
+}

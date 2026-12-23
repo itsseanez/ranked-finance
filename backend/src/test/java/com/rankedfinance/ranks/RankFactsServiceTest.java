@@ -47,7 +47,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     StarterData.class,
     AccountRepository.class,
     UserRepository.class,
-    HouseholdWriteLock.class
+    HouseholdWriteLock.class,
+    com.rankedfinance.households.HouseholdRepository.class
 })
 class RankFactsServiceTest {
 
@@ -88,6 +89,7 @@ class RankFactsServiceTest {
 
     private UUID account(AccountKind kind, String currency) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         "Account", null, null, kind, currency, null, null, UpdateReminder.MONTHLY));
@@ -102,6 +104,7 @@ class RankFactsServiceTest {
     private UUID debt(DebtType type, String apr, LocalDate date, String balance) {
         UUID id =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Debt",
@@ -118,7 +121,8 @@ class RankFactsServiceTest {
     }
 
     private void snapshot(UUID accountId, LocalDate date, String balance) {
-        accounts.upsertSnapshot(owner, accountId, date, new BigDecimal(balance));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner), accountId, date, new BigDecimal(balance));
     }
 
     private void set(UUID accountId, String column, Object value) {
@@ -157,6 +161,7 @@ class RankFactsServiceTest {
         debt(DebtType.AUTO, "6.500", TODAY, "3250.50");
         UUID home =
                 accounts.insertAsset(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewAsset(
                                 "Home",
@@ -177,7 +182,7 @@ class RankFactsServiceTest {
         UUID duplicate = account(AccountKind.CASH, TODAY, "777.00");
         set(duplicate, "possible_duplicate_of", original);
         UUID closed = account(AccountKind.CASH, TODAY, "123.00");
-        accounts.setClosedOn(owner, closed, TODAY);
+        accounts.setClosedOn(TestOwner.householdOf(jdbc, owner), closed, TODAY);
 
         RankFacts today = facts.factsFor(owner, TODAY);
 
@@ -198,7 +203,8 @@ class RankFactsServiceTest {
         // 10,000 cash + 100,000 x 85% + 40,000 Roth in full.
         assertThat(today.investedAssets()).isEqualByComparingTo("135000.00");
         assertThat(today.emergencyFund()).isEqualByComparingTo("10000.00");
-        assertThat(netWorth.netWorth(owner).total()).isEqualTo("150000.00");
+        assertThat(netWorth.netWorth(TestOwner.householdOf(jdbc, owner), owner).total())
+                .isEqualTo("150000.00");
     }
 
     @Test
@@ -278,7 +284,7 @@ class RankFactsServiceTest {
         // Closed on the past day: counted the day before, not on the day itself.
         UUID closed = account(AccountKind.CASH, past.minusDays(1), "50.00");
         snapshot(closed, past, "50.00");
-        accounts.setClosedOn(owner, closed, past);
+        accounts.setClosedOn(TestOwner.householdOf(jdbc, owner), closed, past);
 
         assertThat(facts.factsFor(owner, past).investedAssets()).isEqualByComparingTo("100.00");
         assertThat(facts.factsFor(owner, past.minusDays(1)).investedAssets())
@@ -455,7 +461,7 @@ class RankFactsServiceTest {
         UUID home = property("Home");
         UUID rental = property("Rental");
         UUID loan = debt(DebtType.MORTGAGE, "3.000", TODAY, "300000.00");
-        accounts.setLinkedLoan(owner, rental, loan);
+        accounts.setLinkedLoan(TestOwner.householdOf(jdbc, owner), rental, loan);
         UUID brokerage = account(AccountKind.INVESTMENT, "USD");
         for (int i = 0; i < 30; i++) {
             snapshot(home, TODAY.minusDays(i), "500000.00");
@@ -464,7 +470,7 @@ class RankFactsServiceTest {
             snapshot(brokerage, TODAY.minusDays(i), "1000.00");
         }
         // Flagged today, after every snapshot in the window was written.
-        accounts.setPrimaryResidence(owner, home, true);
+        accounts.setPrimaryResidence(TestOwner.householdOf(jdbc, owner), home, true);
 
         RankFacts today = facts.factsFor(owner, TODAY);
 
@@ -486,8 +492,8 @@ class RankFactsServiceTest {
         UUID home = property("Home");
         UUID rental = property("Rental");
         UUID loan = debt(DebtType.MORTGAGE, "3.000", TODAY, "300000.00");
-        accounts.setLinkedLoan(owner, rental, loan);
-        accounts.setPrimaryResidence(owner, home, true);
+        accounts.setLinkedLoan(TestOwner.householdOf(jdbc, owner), rental, loan);
+        accounts.setPrimaryResidence(TestOwner.householdOf(jdbc, owner), home, true);
         UUID brokerage = account(AccountKind.INVESTMENT, "USD");
         for (int i = 0; i < 30; i++) {
             if (i < 10) {
@@ -513,7 +519,7 @@ class RankFactsServiceTest {
     void ownsNoHomeMakesARentalCount() {
         UUID rental = property("Rental");
         UUID loan = debt(DebtType.MORTGAGE, "3.000", TODAY, "300000.00");
-        accounts.setLinkedLoan(owner, rental, loan);
+        accounts.setLinkedLoan(TestOwner.householdOf(jdbc, owner), rental, loan);
         snapshot(rental, TODAY, "400000.00");
         account(AccountKind.INVESTMENT, TODAY, "1000.00");
 
@@ -538,7 +544,7 @@ class RankFactsServiceTest {
         debt(DebtType.MORTGAGE, "3.000", TODAY, "300000.00");
         snapshot(home, TODAY, "500000.00");
         snapshot(rental, TODAY, "400000.00");
-        accounts.setPrimaryResidence(owner, home, true);
+        accounts.setPrimaryResidence(TestOwner.householdOf(jdbc, owner), home, true);
 
         RankFacts today = facts.factsFor(owner, TODAY);
 
@@ -548,6 +554,7 @@ class RankFactsServiceTest {
 
     private UUID property(String name) {
         return accounts.insertAsset(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewAsset(
                         name,

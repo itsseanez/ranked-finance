@@ -442,6 +442,7 @@ class RankPaceServiceTest {
 
     private UUID account(AccountKind kind) {
         return accounts.insertManual(
+                TestOwner.householdOf(jdbc, owner),
                 owner,
                 new NewManualAccount(
                         "Account", null, null, kind, "USD", null, null, UpdateReminder.MONTHLY));
@@ -450,6 +451,7 @@ class RankPaceServiceTest {
     private UUID debt(DebtType type, String apr, String date, String balance) {
         UUID id =
                 accounts.insertManual(
+                        TestOwner.householdOf(jdbc, owner),
                         owner,
                         new NewManualAccount(
                                 "Debt",
@@ -466,6 +468,10 @@ class RankPaceServiceTest {
     }
 
     private void snapshot(UUID accountId, String date, String balance) {
-        accounts.upsertSnapshot(owner, accountId, LocalDate.parse(date), new BigDecimal(balance));
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, owner),
+                accountId,
+                LocalDate.parse(date),
+                new BigDecimal(balance));
     }
 }

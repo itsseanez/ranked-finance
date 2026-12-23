@@ -1,5 +1,6 @@
 package com.rankedfinance.accounts;
 
+import com.rankedfinance.common.Visibility;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -10,6 +11,8 @@ import java.util.UUID;
  * nothing in the app reads it now. debtType is set on debts only, emergencyFund on cash only,
  * primaryResidence on property only, monthlyContribution on investment kinds only, taxTreatment on
  * retirement accounts only (null means the default; see {@link #effectiveTaxTreatment}).
+ * ownerUserId and ownerName are the person who added it (null on a candidate not yet saved), and
+ * visibility is "shared" or "private" (see Visibility).
  */
 public record Account(
         UUID id,
@@ -49,7 +52,15 @@ public record Account(
         BigDecimal lastStatementBalance,
         BigDecimal lastPaymentAmount,
         BigDecimal lastStatementInterest,
-        String taxTreatment) {
+        String taxTreatment,
+        UUID ownerUserId,
+        String ownerName,
+        String visibility) {
+
+    /** True when only its owner sees it, and it counts in no household total. */
+    public boolean isPrivate() {
+        return Visibility.PRIVATE.equals(visibility);
+    }
 
     /** What the account is treated as for tax: the stored value or the kind's default. */
     public String effectiveTaxTreatment() {
@@ -119,6 +130,9 @@ public record Account(
                 null,
                 null,
                 null,
-                null);
+                null,
+                null,
+                null,
+                Visibility.SHARED);
     }
 }

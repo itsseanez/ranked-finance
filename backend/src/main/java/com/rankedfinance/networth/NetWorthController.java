@@ -20,7 +20,7 @@ class NetWorthController {
 
     @GetMapping
     NetWorthResponse netWorth(CurrentUser user) {
-        return service.netWorth(user.id());
+        return service.netWorth(user.householdId(), user.id());
     }
 
     @GetMapping("/history")
@@ -31,11 +31,11 @@ class NetWorthController {
         if (group != null && !AccountGroups.KEYS.contains(group)) {
             throw ApiException.invalidField("group", "Group isn't one of the account groups.");
         }
-        return service.history(user.id(), NetWorthRange.parse(range), group);
+        return service.history(user.householdId(), NetWorthRange.parse(range), group);
     }
 
     @GetMapping("/sparklines")
     SparklinesResponse sparklines(CurrentUser user) {
-        return service.sparklines(user.id());
+        return service.sparklines(user.householdId(), user.id());
     }
 }
