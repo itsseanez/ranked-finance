@@ -65,8 +65,17 @@ public record AccountResponse(
 
     /**
      * A person on the account (its owner, or who added it): their id and the name the household
-     * sees. formerMember is true when they are no longer in the household, and displayName is then
-     * null ("Added by a former member").
+     * sees. formerMember is true when they are no longer in the household, and id and displayName
+     * are then null ("Added by a former member"): the household never sees the id of someone
+     * outside it.
      */
-    public record Owner(UUID id, String displayName, boolean formerMember) {}
+    public record Owner(UUID id, String displayName, boolean formerMember) {
+
+        /** The person, or a former member when the household has no name for them (null). */
+        static Owner of(UUID id, String displayName) {
+            return displayName == null
+                    ? new Owner(null, null, true)
+                    : new Owner(id, displayName, false);
+        }
+    }
 }

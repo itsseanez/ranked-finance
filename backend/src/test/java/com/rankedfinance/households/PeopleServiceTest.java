@@ -850,11 +850,11 @@ class PeopleServiceTest {
 
         // Leaving and removal hand shared accounts to an admin, so the label is the fallback for
         // an owner who isn't a member by any other path (here, a membership ended by hand). Their
-        // name isn't shown.
+        // name and id aren't shown.
         memberships.remove(household, pat);
 
         mvc.perform(get("/api/v1/accounts/" + joint).with(asAnn))
-                .andExpect(jsonPath("$.owner.id").value(pat.toString()))
+                .andExpect(jsonPath("$.owner.id").doesNotExist())
                 .andExpect(jsonPath("$.owner.displayName").doesNotExist())
                 .andExpect(jsonPath("$.owner.formerMember").value(true));
     }
@@ -891,12 +891,16 @@ class PeopleServiceTest {
         mvc.perform(get("/api/v1/accounts/" + joint).with(asAnn))
                 .andExpect(jsonPath("$.owner.id").value(ann.toString()))
                 .andExpect(jsonPath("$.owner.formerMember").value(false))
-                .andExpect(jsonPath("$.addedBy.id").value(pat.toString()))
+                // No id for someone no longer in the household: it would name a person outside it.
+                .andExpect(jsonPath("$.addedBy.id").doesNotExist())
                 .andExpect(jsonPath("$.addedBy.displayName").doesNotExist())
                 .andExpect(jsonPath("$.addedBy.formerMember").value(true));
         mvc.perform(get("/api/v1/accounts").with(asAnn))
                 .andExpect(
-                        jsonPath("$[?(@.id == '" + joint + "')].addedBy.formerMember").value(true));
+                        jsonPath("$[?(@.id == '" + joint + "')].addedBy.formerMember").value(true))
+                .andExpect(
+                        jsonPath("$[?(@.id == '" + joint + "')].addedBy.id")
+                                .value(org.hamcrest.Matchers.contains((Object) null)));
     }
 
     @Test
