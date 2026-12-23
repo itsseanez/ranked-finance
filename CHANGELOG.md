@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.4.0](https://github.com/itsseanez/ranked-finance/compare/v0.3.0...v0.4.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ranks:** use one 7% return estimate instead of three views
+* **ranks:** platinum is debt only, and three estimate views ([#61](https://github.com/itsseanez/ranked-finance/issues/61))
+
+### Features
+
+* **accounts:** delete accounts permanently and manage them from settings ([962e8dc](https://github.com/itsseanez/ranked-finance/commit/962e8dc9a1ab82d075fc10be767694400b478ade))
+* **plan:** plan steps, personal goals, and plan dates for ranks ([4b6633e](https://github.com/itsseanez/ranked-finance/commit/4b6633e9aeea54f03d853dea35e858f6b49f4b9a))
+* **ranks:** platinum is debt only, and three estimate views ([#61](https://github.com/itsseanez/ranked-finance/issues/61)) ([7267fe6](https://github.com/itsseanez/ranked-finance/commit/7267fe6ad302b44cfc0576765fad294a821adb1b))
+* **ranks:** use one 7% return estimate instead of three views ([7ca210f](https://github.com/itsseanez/ranked-finance/commit/7ca210ff270e7f2c06d73e70b2e4ce8c6ee9cad9))
+* **web:** accounts panel with 30-day lines, add flow, and pop-up keys ([19d4bec](https://github.com/itsseanez/ranked-finance/commit/19d4bec8db79de617a8d2c1d41041be896da5413))
+* **web:** reports page with saved reports, layouts, and running totals ([92ecd0c](https://github.com/itsseanez/ranked-finance/commit/92ecd0cc55d82b920189e0956e899ebd40f89ed7))
+
+
+### Bug Fixes
+
+* **ci:** stop background timers and autovacuum from stalling tests ([be52049](https://github.com/itsseanez/ranked-finance/commit/be52049b6d497e5c5f85a21c4406bde9e40fdb7c))
+
+
+### Performance Improvements
+
+* **accounts:** read the latest snapshot per account by index ([06cc070](https://github.com/itsseanez/ranked-finance/commit/06cc07048284d578582f235941f24cc13dfae53a))
+
 ## [0.3.0](https://github.com/itsseanez/ranked-finance/compare/v0.2.0...v0.3.0) (2026-12-12)
 
 
