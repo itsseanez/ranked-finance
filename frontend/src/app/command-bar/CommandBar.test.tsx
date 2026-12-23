@@ -38,6 +38,7 @@ const amazonHit = (id: string, pending = false) => ({
   amount: "-42.50",
   currency: "USD",
   pending,
+  openId: id,
 });
 
 type Handler = (path: string) => Response | Promise<Response> | undefined;
@@ -314,6 +315,28 @@ describe("CommandBar", () => {
     await user.keyboard("{Enter}");
     expect(router.state.location.pathname).toBe("/accounts/acc-2");
     expect(router.state.location.search).toBe("?tx=tx-1");
+  });
+
+  it("aSplitPurchaseOpensItsNewestLine", async () => {
+    const user = userEvent.setup();
+    const { router } = renderBar({
+      handler: (path) =>
+        path.startsWith("/api/v1/search/transactions")
+          ? Response.json({
+              hits: [{ ...amazonHit("parent-1"), openId: "line-1" }],
+              merchantKey: null,
+              merchantName: null,
+            })
+          : undefined,
+    });
+    await user.click(bar());
+    await user.keyboard("/transactions amaz");
+    await screen.findByRole("option", { name: /Amazon/ });
+
+    await user.keyboard("{Enter}");
+
+    expect(router.state.location.pathname).toBe("/accounts/acc-2");
+    expect(router.state.location.search).toBe("?tx=line-1");
   });
 
   it("theReportsLinkOpensReportsForThatMerchant", async () => {

@@ -13,7 +13,9 @@ import org.springframework.stereotype.Repository;
 /**
  * Finds purchases by merchant or description for the command bar. Scoped to the household and to
  * the accounts the viewer sees (shared ones plus their own private ones); hidden, closed, and
- * pending rows are included, and a split purchase appears once, as the purchase.
+ * pending rows are included, and a split purchase appears once, as the purchase. It reads {@code
+ * counted_accounts}, not {@code accounts}, so a purchase on a possible-duplicate account (one
+ * waiting for the same-account question) doesn't appear twice.
  */
 @Repository
 class TransactionSearchRepository {
@@ -26,7 +28,14 @@ class TransactionSearchRepository {
             """
             select t.id, t.account_id, a.name as account_name, a.mask, t.date,
                    t.merchant, t.merchant_key, t.description, c.name as category_name,
-                   t.amount, t.currency, t.pending
+                   t.amount, t.currency, t.pending,
+                   -- The row the account page lists: a split purchase's newest line on this
+                   -- account (the parent itself isn't listed), otherwise the purchase.
+                   coalesce((select l.id from transactions l
+                             where l.parent_transaction_id = t.id
+                               and l.household_id = :householdId
+                               and l.account_id = t.account_id
+                             order by l.date desc, l.id desc limit 1), t.id) as open_id
             from transactions t
             join counted_accounts a on a.id = t.account_id
             left join categories c on c.id = t.category_id
@@ -35,7 +44,8 @@ class TransactionSearchRepository {
               and t.parent_transaction_id is null
               and (lower(t.merchant) like lower(:pattern) escape '\\'
                    or lower(t.description) like lower(:pattern) escape '\\')
-              and """
+              and"""
+                    + " "
                     + Visibility.VISIBLE_TO_VIEWER
                     + " order by t.date desc, t.id desc limit :limit";
 
@@ -77,7 +87,8 @@ class TransactionSearchRepository {
                                                     rs.getString("category_name"),
                                                     rs.getBigDecimal("amount").toPlainString(),
                                                     rs.getString("currency"),
-                                                    rs.getBoolean("pending")),
+                                                    rs.getBoolean("pending"),
+                                                    rs.getObject("open_id", UUID.class)),
                                             // Rows saved before the column existed have no key yet.
                                             stored != null
                                                     ? stored

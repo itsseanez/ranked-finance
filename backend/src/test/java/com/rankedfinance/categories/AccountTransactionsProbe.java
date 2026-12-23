@@ -23,6 +23,12 @@ public final class AccountTransactionsProbe {
         return repository.page(householdId, viewerId, accountId, null, q, null);
     }
 
+    /** The page holding one transaction (default size), as the command bar opens it. */
+    public AccountTransactionPage around(
+            UUID householdId, UUID viewerId, UUID accountId, UUID transactionId) {
+        return repository.around(householdId, viewerId, accountId, transactionId, null);
+    }
+
     /** The command bar's purchase search (default limit). */
     public TransactionSearchResult search(UUID householdId, UUID viewerId, String q) {
         return search.search(householdId, viewerId, q, null);

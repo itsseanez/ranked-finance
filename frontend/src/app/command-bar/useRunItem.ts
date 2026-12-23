@@ -28,8 +28,9 @@ export function useRunItem({ onInvite }: { onInvite: () => void }) {
       case "account":
         return void navigate(`/accounts/${encodeURIComponent(item.id)}`);
       case "transaction":
+        // openId: the row the account page lists (a split purchase's newest line, not the parent).
         return void navigate(
-          `/accounts/${encodeURIComponent(item.hit?.accountId ?? "")}?${new URLSearchParams({ tx: item.id })}`,
+          `/accounts/${encodeURIComponent(item.hit?.accountId ?? "")}?${new URLSearchParams({ tx: item.hit?.openId ?? item.id })}`,
         );
       case "merchant":
         return void navigate(reportsWith("merchantKey", item.id));

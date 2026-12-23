@@ -1449,6 +1449,8 @@ export interface components {
             amount?: string;
             currency?: string;
             pending?: boolean;
+            /** Format: uuid */
+            openId?: string;
         };
         TransactionSearchResult: {
             hits?: components["schemas"]["TransactionHit"][];

@@ -183,6 +183,22 @@ class TransactionSearchRepositoryTest {
     }
 
     @Test
+    void openIdIsTheNewestLineOfASplitPurchaseOtherwiseTheHitItself() {
+        UUID plain = add("2026-11-01", "Amazon", "card");
+        UUID parent = add("2026-11-03", "Amazon", "split purchase");
+        add(checking, "2026-11-02", "Amazon", "older line", false, parent);
+        UUID newestLine = add(checking, "2026-11-03", "Amazon", "newer line", false, parent);
+
+        assertThat(search("amazon").hits())
+                .extracting(
+                        TransactionSearchResult.TransactionHit::id,
+                        TransactionSearchResult.TransactionHit::openId)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(parent, newestLine),
+                        org.assertj.core.groups.Tuple.tuple(plain, plain));
+    }
+
+    @Test
     void shortOrBlankQueryReturnsNothing() {
         add("2026-11-01", "Amazon", "card");
 

@@ -98,6 +98,33 @@ class DemoSeederFullSizeTest {
             order by 1 desc
             """;
 
+    // Same SQL as the count in AccountTransactionsRepository.around: listed rows newer than the
+    // target.
+    private static final String AROUND_COUNT =
+            """
+            select (select count(*) from transactions o
+                    where o.household_id = :householdId
+                      and o.account_id = :accountId
+                      and not exists (select 1 from transactions c
+                                      where c.parent_transaction_id = o.id)
+                      and (o.date, o.id) > (t.date, t.id))::int
+            from transactions t
+            where t.id = :id and t.household_id = :householdId
+              and t.account_id = :accountId
+              and not exists (select 1 from transactions c
+                              where c.parent_transaction_id = t.id)
+            """;
+
+    // Same SQL as the cursor read in AccountTransactionsRepository.around.
+    private static final String AROUND_CURSOR =
+            """
+            select t.date, t.id from transactions t
+            where t.household_id = :householdId and t.account_id = :accountId
+              and not exists (select 1 from transactions c
+                              where c.parent_transaction_id = t.id)
+            order by t.date desc, t.id desc offset :skip limit 1
+            """;
+
     // Same SQL as the read at the start of CategorizationService.applyNewRule.
     private static final String RULE_MATCHES =
             """
@@ -370,6 +397,47 @@ class DemoSeederFullSizeTest {
                                         Date.valueOf(oldest.atDay(1)),
                                         "to",
                                         Date.valueOf(newest.plusMonths(1).atDay(1))))));
+        // The worst case for opening a purchase: checking's oldest row, ten years back, so the
+        // count and the offset both walk the whole account.
+        UUID oldestRow =
+                jdbc.sql(
+                                "select id from transactions where household_id = :householdId"
+                                        + " and account_id = :accountId"
+                                        + " order by date, id limit 1")
+                        .param("householdId", household)
+                        .param("accountId", checking)
+                        .query(UUID.class)
+                        .single();
+        int newerRows =
+                jdbc.sql(AROUND_COUNT)
+                        .param("householdId", household)
+                        .param("accountId", checking)
+                        .param("id", oldestRow)
+                        .query(Integer.class)
+                        .single();
+        timings.add(
+                time(
+                        "Account detail around the oldest row (checking, command bar)",
+                        100,
+                        () -> transactions.around(household, owner, checking, oldestRow),
+                        explain(
+                                AROUND_COUNT,
+                                Map.of(
+                                        "householdId",
+                                        household,
+                                        "accountId",
+                                        checking,
+                                        "id",
+                                        oldestRow)),
+                        explain(
+                                AROUND_CURSOR,
+                                Map.of(
+                                        "householdId",
+                                        household,
+                                        "accountId",
+                                        checking,
+                                        "skip",
+                                        Math.max(0, newerRows / 50 * 50 - 1)))));
         timings.add(
                 time(
                         "Account detail search q=STARBUCKS (checking)",

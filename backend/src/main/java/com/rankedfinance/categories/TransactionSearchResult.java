@@ -14,6 +14,8 @@ public record TransactionSearchResult(
 
     /**
      * accountMask and categoryName are null when the account has no mask or the row no category.
+     * openId is the row to open on the account's page: for a split purchase (which the page lists
+     * as its lines) its newest line on that account, otherwise the same as id.
      */
     public record TransactionHit(
             UUID id,
@@ -26,7 +28,8 @@ public record TransactionSearchResult(
             String categoryName,
             String amount,
             String currency,
-            boolean pending) {}
+            boolean pending,
+            UUID openId) {}
 
     static TransactionSearchResult empty() {
         return new TransactionSearchResult(List.of(), null, null);
