@@ -42,7 +42,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     NetWorthRepository.class,
     AccountRepository.class,
     UserRepository.class,
-    com.rankedfinance.households.HouseholdRepository.class
+    com.rankedfinance.user.HouseholdRepository.class
 })
 class NetWorthRepositoryTest {
 
@@ -743,5 +743,50 @@ class NetWorthRepositoryTest {
                 .containsExactly(
                         tuple(monthEnd, new BigDecimal("100.00")),
                         tuple(to, new BigDecimal("100.00")));
+    }
+
+    // Household totals count shared accounts only, on every past day as well as today; the one
+    // per-account read follows the viewer's rule.
+    @Test
+    void pastTotalsAndOthersSnapshotsLeaveOutPrivateAccounts() {
+        UUID household = TestOwner.householdOf(jdbc, owner);
+        UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Sam");
+        UUID shared = cash("Joint");
+        UUID mine =
+                accounts.insertManual(
+                        household,
+                        member,
+                        new NewManualAccount(
+                                "Mine",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.NEVER,
+                                null,
+                                "private"));
+        for (int d = 1; d <= 3; d++) {
+            snap(shared, dec(d), "100.00");
+            snap(mine, dec(d), "5000.00");
+        }
+
+        assertThat(repository.history(household, "USD", dec(1), dec(3), 1, null))
+                .extracting(d -> d.value().toPlainString())
+                .containsExactly("100.00", "100.00", "100.00");
+        assertThat(repository.history(household, "USD", dec(1), dec(3), 1, "cash"))
+                .extracting(d -> d.value().toPlainString())
+                .containsExactly("100.00", "100.00", "100.00");
+        assertThat(repository.byTypeBetween(household, "USD", dec(1), dec(3), false))
+                .extracting(d -> d.value().toPlainString())
+                .containsExactly("100.00", "100.00", "100.00");
+        assertThat(repository.groupDays(household, "USD", dec(1), dec(3)).get("cash").values())
+                .extracting(BigDecimal::toPlainString)
+                .containsExactly("100.00", "100.00", "100.00");
+        assertThat(repository.accountSnapshots(household, owner, dec(2), dec(3)))
+                .containsOnlyKeys(shared);
+        assertThat(repository.accountSnapshots(household, member, dec(2), dec(3)))
+                .containsOnlyKeys(shared, mine);
     }
 }

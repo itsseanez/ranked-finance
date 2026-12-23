@@ -1,7 +1,7 @@
 package com.rankedfinance.accounts;
 
 import com.rankedfinance.common.HouseholdContext;
-import com.rankedfinance.households.HouseholdRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;

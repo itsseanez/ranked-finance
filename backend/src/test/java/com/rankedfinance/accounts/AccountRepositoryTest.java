@@ -295,7 +295,7 @@ class AccountRepositoryTest {
     }
 
     @Test
-    void aDuplicateQuestionNamesOnlyAnAccountTheViewerSees() {
+    void aDuplicateQuestionShowsOnlyAnAccountTheViewerSees() {
         UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Sam");
         UUID mine =
                 accounts.insertManual(
@@ -320,11 +320,10 @@ class AccountRepositoryTest {
                                 .orElseThrow()
                                 .possibleDuplicateName())
                 .isEqualTo("Mine");
-        assertThat(
-                        accounts.findById(household, owner, shared)
-                                .orElseThrow()
-                                .possibleDuplicateName())
-                .isNull();
+        Account forOthers = accounts.findById(household, owner, shared).orElseThrow();
+        assertThat(forOthers.possibleDuplicateName()).isNull();
+        // Not even the id: the question is about an account they can't know exists.
+        assertThat(forOthers.possibleDuplicateOf()).isNull();
     }
 
     private UUID linkedAccount(AccountKind kind, BigDecimal apr, UUID duplicateOf) {

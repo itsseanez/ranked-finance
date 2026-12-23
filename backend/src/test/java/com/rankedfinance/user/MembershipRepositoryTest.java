@@ -3,7 +3,6 @@ package com.rankedfinance.user;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestcontainersConfiguration;
-import com.rankedfinance.households.HouseholdRepository;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

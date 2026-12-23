@@ -6,7 +6,7 @@ import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NetWorthCounting;
 import com.rankedfinance.accounts.UpdateReminders;
-import com.rankedfinance.households.HouseholdRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;

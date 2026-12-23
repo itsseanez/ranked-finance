@@ -44,6 +44,8 @@ class AccountVisibilityTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
+    @Autowired AccountRepository accounts;
+    @Autowired com.rankedfinance.sync.ConnectionRepository connections;
 
     UUID admin;
     UUID household;
@@ -260,5 +262,166 @@ class AccountVisibilityTest {
                                         """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("validation_failed"));
+    }
+
+    private String send(
+            RequestPostProcessor who,
+            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+            String json,
+            int status)
+            throws Exception {
+        return mvc.perform(
+                        request.with(who)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json))
+                .andExpect(status().is(status))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+    }
+
+    private UUID debt(RequestPostProcessor who, String visibility) throws Exception {
+        String body =
+                send(
+                        who,
+                        post("/api/v1/accounts/manual"),
+                        """
+                        {"name":"Loan","kind":"debt","balance":"1000.00","apr":"5",
+                         "debtType":"other","visibility":"%s"}
+                        """
+                                .formatted(visibility),
+                        201);
+        return UUID.fromString(JsonPath.<String>read(body, "$.id"));
+    }
+
+    private UUID home(RequestPostProcessor who, String visibility) throws Exception {
+        String body =
+                send(
+                        who,
+                        post("/api/v1/accounts/assets"),
+                        """
+                        {"kind":"property","name":"Home","value":"400000","visibility":"%s"}
+                        """
+                                .formatted(visibility),
+                        201);
+        return UUID.fromString(JsonPath.<String>read(body, "$.id"));
+    }
+
+    private UUID linked(UUID ownerId) {
+        UUID connectionId =
+                connections.insert(
+                        ownerId,
+                        "plaid",
+                        "item-" + UUID.randomUUID(),
+                        "ins_1",
+                        "Bank",
+                        new byte[] {1});
+        return accounts.insertLinked(
+                household,
+                ownerId,
+                new NewLinkedAccount(
+                        connectionId,
+                        "acc-" + UUID.randomUUID(),
+                        "Plaid Checking",
+                        "Bank",
+                        "0000",
+                        "depository",
+                        "checking",
+                        AccountKind.CASH,
+                        true,
+                        "USD",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
+    }
+
+    // A shared home's equity would subtract a balance nobody else may see.
+    @Test
+    void aPrivateLoanCannotBeLinkedToASharedHome() throws Exception {
+        UUID loan = debt(asMember, "private");
+        UUID shared = home(asMember, "shared");
+
+        send(
+                asMember,
+                post("/api/v1/accounts/assets"),
+                """
+                {"kind":"property","name":"Cabin","value":"100000","linkedLoanId":"%s"}
+                """
+                        .formatted(loan),
+                400);
+        send(
+                asMember,
+                patch("/api/v1/accounts/" + shared),
+                "{\"linkedLoanId\":\"" + loan + "\"}",
+                400);
+        // Both private and both the owner's: fine.
+        UUID mine = home(asMember, "private");
+        send(
+                asMember,
+                patch("/api/v1/accounts/" + mine),
+                "{\"linkedLoanId\":\"" + loan + "\"}",
+                200);
+    }
+
+    @Test
+    void aLoanTheViewerCannotSeeIsNotShownOnAHome() throws Exception {
+        UUID loan = debt(asMember, "private");
+        UUID shared = home(asAdmin, "shared");
+        // Data from before the rule.
+        accounts.setLinkedLoan(household, shared, loan);
+
+        mvc.perform(get("/api/v1/accounts/" + shared).with(asAdmin))
+                .andExpect(jsonPath("$.linkedLoanId").doesNotExist());
+        mvc.perform(get("/api/v1/accounts/" + shared).with(asMember))
+                .andExpect(jsonPath("$.linkedLoanId").value(loan.toString()));
+    }
+
+    @Test
+    void aDuplicateQuestionAboutAnAccountTheViewerCannotSeeIsNotShown() throws Exception {
+        UUID mine = create(asMember, "Mine", "50.00", "private");
+        UUID joint = create(asAdmin, "Joint", "100.00", null);
+        // Data from before sync stopped offering private accounts as duplicates.
+        accounts.setPossibleDuplicateOf(household, joint, mine);
+
+        mvc.perform(get("/api/v1/accounts/" + joint).with(asAdmin))
+                .andExpect(jsonPath("$.possibleDuplicate").doesNotExist());
+        mvc.perform(get("/api/v1/accounts/" + joint).with(asMember))
+                .andExpect(jsonPath("$.possibleDuplicate.id").value(mine.toString()));
+    }
+
+    // Until sync moves to the household (Task 7) its rows are still keyed by the linker, so a
+    // merge must not move one person's linked account onto another person's account.
+    @Test
+    void sameAsNeedsBothAccountsToHaveOneOwner() throws Exception {
+        UUID adminsLinked = linked(admin);
+        UUID membersManual = create(asMember, "Checking", "10.00", null);
+
+        String body =
+                send(
+                        asMember,
+                        post("/api/v1/accounts/" + adminsLinked + "/same-as"),
+                        "{\"manualAccountId\":\"" + membersManual + "\"}",
+                        409);
+        assertThat(JsonPath.<String>read(body, "$.error")).isEqualTo("conflict");
+    }
+
+    // Folding a shared account into a private one would take it out of the household.
+    @Test
+    void sameAsNeedsBothAccountsToHaveOneVisibility() throws Exception {
+        UUID membersLinked = linked(member);
+        UUID membersPrivate = create(asMember, "Checking", "10.00", "private");
+
+        String body =
+                send(
+                        asMember,
+                        post("/api/v1/accounts/" + membersLinked + "/same-as"),
+                        "{\"manualAccountId\":\"" + membersPrivate + "\"}",
+                        409);
+        assertThat(JsonPath.<String>read(body, "$.error")).isEqualTo("conflict");
+        assertThat(accounts.findById(household, member, membersLinked)).isPresent();
     }
 }

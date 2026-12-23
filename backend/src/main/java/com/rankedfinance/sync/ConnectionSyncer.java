@@ -178,6 +178,9 @@ public class ConnectionSyncer {
         List<Account> openManual =
                 accounts.findAll(householdId, userId).stream()
                         .filter(a -> a.source() == AccountSource.MANUAL && a.closedOn() == null)
+                        // A new linked account is shared, so it may only ask "same as …?" about
+                        // a shared account; a private one would show to everyone in the question.
+                        .filter(a -> !a.isPrivate())
                         .toList();
         AccountPlan plan =
                 LinkedAccountPlanner.plan(

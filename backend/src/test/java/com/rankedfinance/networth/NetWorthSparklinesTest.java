@@ -44,7 +44,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     NetWorthRepository.class,
     AccountRepository.class,
     UserRepository.class,
-    com.rankedfinance.households.HouseholdRepository.class
+    com.rankedfinance.user.HouseholdRepository.class
 })
 class NetWorthSparklinesTest {
 

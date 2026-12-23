@@ -48,7 +48,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     AccountRepository.class,
     UserRepository.class,
     HouseholdWriteLock.class,
-    com.rankedfinance.households.HouseholdRepository.class
+    com.rankedfinance.user.HouseholdRepository.class
 })
 class RankFactsServiceTest {
 

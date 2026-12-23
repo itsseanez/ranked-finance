@@ -4,8 +4,8 @@ import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.common.Visibility;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
-import com.rankedfinance.households.HouseholdRepository;
 import com.rankedfinance.user.CurrentUser;
+import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -221,11 +221,22 @@ public class AccountService {
      * may already link it. {@code propertyId} is the property being edited (null when creating), so
      * linking its own loan again is fine.
      */
-    void requireLinkableLoan(UUID householdId, UUID viewerId, UUID loanId, UUID propertyId) {
+    void requireLinkableLoan(
+            UUID householdId,
+            UUID viewerId,
+            UUID loanId,
+            UUID propertyId,
+            String propertyVisibility) {
         Account loan = accounts.findById(householdId, viewerId, loanId).orElse(null);
         if (loan == null || loan.kind() != AccountKind.DEBT || loan.closedOn() != null) {
             throw ApiException.invalidField(
                     "linkedLoanId", "Choose one of your open debt accounts.");
+        }
+        // A shared home's equity is the household's, so it can't subtract a balance only one
+        // person may see.
+        if (loan.isPrivate() && Visibility.SHARED.equals(propertyVisibility)) {
+            throw ApiException.invalidField(
+                    "linkedLoanId", "A shared home can't be linked to a private loan.");
         }
         // Re-saving a property with the loan it already has is never a conflict, even in old data
         // where another property shares it.
@@ -270,7 +281,8 @@ public class AccountService {
                 throw ApiException.invalidField(
                         "linkedLoanId", "Only a property can have a linked loan.");
             }
-            requireLinkableLoan(householdId, viewerId, request.linkedLoanId(), id);
+            requireLinkableLoan(
+                    householdId, viewerId, request.linkedLoanId(), id, account.visibility());
             accounts.setLinkedLoan(householdId, id, request.linkedLoanId());
         }
         String name = account.name();
@@ -480,6 +492,13 @@ public class AccountService {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     "Only accounts that are both shared or both private can be merged.");
+        }
+        // Interim: until sync moves to the household (Task 7) and V40 drops accounts.user_id, a
+        // linked account's synced rows are keyed by its owner, so the two must have one owner.
+        // Lift this once sync writes by household.
+        if (!linked.ownerUserId().equals(manual.ownerUserId())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT, "Only accounts added by the same person can be merged.");
         }
         // Throws conflict unless id is linked and the other is manual.
         merge.mergeLinkedIntoManual(householdId, id, manual.id());

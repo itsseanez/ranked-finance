@@ -2,7 +2,7 @@ package com.rankedfinance.sync;
 
 import com.rankedfinance.common.HouseholdContext;
 import com.rankedfinance.common.HouseholdWriteLock;
-import com.rankedfinance.households.HouseholdRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;

@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.user.Household;
+import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;

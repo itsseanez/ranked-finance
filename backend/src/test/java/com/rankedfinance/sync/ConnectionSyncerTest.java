@@ -79,7 +79,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     CategoryRepository.class,
     CategoryRuleRepository.class,
     StarterData.class,
-    com.rankedfinance.households.HouseholdRepository.class,
+    com.rankedfinance.user.HouseholdRepository.class,
     com.rankedfinance.user.MembershipRepository.class
 })
 class ConnectionSyncerTest {
@@ -230,6 +230,56 @@ class ConnectionSyncerTest {
 
     private Connection reload() {
         return connections.findById(owner, connection).orElseThrow();
+    }
+
+    // A new linked account is shared, so it may only ask "same as …?" about a shared account:
+    // pointing at the linker's private one would show it to everyone and drop the shared account
+    // from the household's totals.
+    @Test
+    void aNewLinkedAccountIsNeverADuplicateOfAPrivateAccount() {
+        UUID household = TestOwner.householdOf(jdbc, owner);
+        accounts.insertManual(
+                household,
+                owner,
+                new com.rankedfinance.accounts.NewManualAccount(
+                        "My checking",
+                        "Test Bank",
+                        null,
+                        AccountKind.CASH,
+                        "USD",
+                        null,
+                        null,
+                        com.rankedfinance.accounts.UpdateReminder.MONTHLY,
+                        null,
+                        "private"));
+        fake.accounts = List.of(checking("110.00"));
+
+        assertThat(syncer.sync(owner, connection)).isEqualTo(SyncOutcome.SYNCED);
+
+        assertThat(onlyAccount().possibleDuplicateOf()).isNull();
+    }
+
+    @Test
+    void aNewLinkedAccountMayBeADuplicateOfASharedAccount() {
+        UUID household = TestOwner.householdOf(jdbc, owner);
+        UUID manual =
+                accounts.insertManual(
+                        household,
+                        owner,
+                        new com.rankedfinance.accounts.NewManualAccount(
+                                "My checking",
+                                "Test Bank",
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                com.rankedfinance.accounts.UpdateReminder.MONTHLY));
+        fake.accounts = List.of(checking("110.00"));
+
+        syncer.sync(owner, connection);
+
+        assertThat(onlyAccount().possibleDuplicateOf()).isEqualTo(manual);
     }
 
     @Test

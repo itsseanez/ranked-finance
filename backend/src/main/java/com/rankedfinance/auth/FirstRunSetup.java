@@ -1,6 +1,6 @@
 package com.rankedfinance.auth;
 
-import com.rankedfinance.households.HouseholdRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.PersonPrincipal;
 import com.rankedfinance.user.Role;

@@ -1,6 +1,5 @@
-package com.rankedfinance.households;
+package com.rankedfinance.user;
 
-import com.rankedfinance.user.UserRepository;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;

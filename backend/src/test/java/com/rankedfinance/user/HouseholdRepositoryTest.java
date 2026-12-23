@@ -1,4 +1,4 @@
-package com.rankedfinance.households;
+package com.rankedfinance.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -1,4 +1,4 @@
-package com.rankedfinance.households;
+package com.rankedfinance.user;
 
 import java.time.ZoneId;
 import java.util.UUID;

@@ -47,7 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
     AccountService.class,
     AccountMerge.class,
     UserRepository.class,
-    com.rankedfinance.households.HouseholdRepository.class,
+    com.rankedfinance.user.HouseholdRepository.class,
     com.rankedfinance.user.MembershipRepository.class
 })
 class SnapshotFillTest {

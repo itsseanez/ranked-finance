@@ -3,8 +3,8 @@ package com.rankedfinance;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 
 import com.rankedfinance.auth.Roles;
-import com.rankedfinance.households.HouseholdRepository;
 import com.rankedfinance.user.CurrentHouseholdFilter;
+import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.PersonPrincipal;
 import com.rankedfinance.user.Role;

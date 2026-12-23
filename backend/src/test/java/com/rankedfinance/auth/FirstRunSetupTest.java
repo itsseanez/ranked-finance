@@ -3,7 +3,7 @@ package com.rankedfinance.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.TestcontainersConfiguration;
-import com.rankedfinance.households.HouseholdRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;

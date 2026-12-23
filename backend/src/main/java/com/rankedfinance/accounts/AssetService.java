@@ -3,8 +3,8 @@ package com.rankedfinance.accounts;
 import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
-import com.rankedfinance.households.HouseholdRepository;
 import com.rankedfinance.user.CurrentUser;
+import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -111,7 +111,8 @@ public class AssetService {
             }
         }
         if (request.linkedLoanId() != null) {
-            accountService.requireLinkableLoan(householdId, viewerId, request.linkedLoanId(), null);
+            accountService.requireLinkableLoan(
+                    householdId, viewerId, request.linkedLoanId(), null, visibility);
         }
         PropertyEstimate estimate = null;
         if (kind == AccountKind.PROPERTY && typed == null) {

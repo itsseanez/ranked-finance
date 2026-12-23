@@ -46,9 +46,9 @@ public class AccountRepository {
                    a.minimum_payment, a.update_reminder, a.hidden, a.closed_on,
                    a.connection_id, c.status as connection_status, a.provider_account_id,
                    a.kind_confirmed, a.kind_set_by_owner, a.closed_by_provider,
-                   a.possible_duplicate_of, dup.name as possible_duplicate_name,
+                   dup.id as possible_duplicate_of, dup.name as possible_duplicate_name,
                    a.address, a.valuation_source, a.value_low, a.value_high, a.valued_on,
-                   a.linked_loan_id, a.debt_type, a.pays_in_full, a.emergency_fund,
+                   loan.id as linked_loan_id, a.debt_type, a.pays_in_full, a.emergency_fund,
                    a.primary_residence,
                    a.monthly_contribution, a.last_statement_balance, a.last_payment_amount,
                    a.last_statement_interest, a.tax_treatment,
@@ -57,10 +57,14 @@ public class AccountRepository {
             from accounts a
             join users o on o.id = a.owner_user_id
             left join connections c on c.id = a.connection_id
-            -- The duplicate's name only when the viewer may see that account.
+            -- The duplicate question and the loan against a home only name an account the viewer
+            -- may see; otherwise they read as null, so nothing tells them it exists.
             left join accounts dup on dup.id = a.possible_duplicate_of
                 and dup.household_id = :householdId
                 and (dup.visibility = 'shared' or dup.owner_user_id = :viewerId)
+            left join accounts loan on loan.id = a.linked_loan_id
+                and loan.household_id = :householdId
+                and (loan.visibility = 'shared' or loan.owner_user_id = :viewerId)
             left join lateral (
                 select s.balance from balance_snapshots s
                 where s.account_id = a.id

@@ -2,11 +2,11 @@ package com.rankedfinance.ranks;
 
 import com.rankedfinance.common.HouseholdContext;
 import com.rankedfinance.common.HouseholdWriteLock;
-import com.rankedfinance.households.HouseholdRepository;
 import com.rankedfinance.ranks.RankBuffer.Day;
 import com.rankedfinance.ranks.RankRepository.Change;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.ranks.RankRepository.State;
+import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;
