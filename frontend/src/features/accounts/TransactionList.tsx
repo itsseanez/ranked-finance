@@ -1,24 +1,19 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { TransactionMark } from "@/components/TransactionMark";
-import { badge, card } from "@/components/styles";
+import { TransactionRowView } from "@/components/TransactionRowView";
+import { card } from "@/components/styles";
 import {
   useAccountTransactions,
   type MonthFlow,
 } from "@/features/accounts/api";
-import { TransactionCategory } from "@/features/accounts/TransactionCategory";
 import { text } from "@/features/accounts/text";
 import {
   transactionItems,
   type TransactionItem,
 } from "@/features/accounts/transaction-items";
-import {
-  useCategories,
-  type CategoryGroup,
-  type TransactionRow,
-} from "@/lib/categories";
+import { useCategories } from "@/lib/categories";
 import { messageFor } from "@/lib/errors";
-import { formatMoney, formatMonth, formatShortDate } from "@/lib/money";
+import { formatMoney, formatMonth } from "@/lib/money";
 
 /** Load the next page once the last rendered line is this close to the end. */
 const LOAD_AHEAD = 10;
@@ -54,68 +49,6 @@ function MonthHeading({
           </p>
         )}
       </div>
-    </div>
-  );
-}
-
-function Row({
-  row,
-  categories,
-  lastInMonth,
-  prompted,
-  onChanged,
-  onDismiss,
-}: {
-  row: TransactionRow;
-  categories: CategoryGroup[] | undefined;
-  lastInMonth: boolean;
-  prompted: boolean;
-  onChanged: () => void;
-  onDismiss: () => void;
-}) {
-  const name = row.merchant?.trim() || row.description?.trim() || "";
-  const amount = row.amount ?? "0";
-  const moneyIn = Number(amount) > 0;
-  return (
-    <div
-      className={`flex items-center gap-4 border-x border-b border-line bg-card px-5 py-3 ${
-        lastInMonth ? "rounded-b-2xl" : ""
-      }`}
-    >
-      <span className="w-14 shrink-0 text-sm text-ink/70 tabular-nums">
-        {row.date && formatShortDate(row.date)}
-      </span>
-      <TransactionMark
-        categoryKey={row.categoryKey}
-        merchantLogoId={row.merchantLogoId}
-        merchantLogoColor={row.merchantLogoColor}
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate text-[15px]">{name}</span>
-          {row.pending && (
-            <span className={`${badge} border-line bg-card text-ink/70`}>
-              {text.transactions.pending}
-            </span>
-          )}
-        </div>
-        {categories && row.id && (
-          <TransactionCategory
-            row={row}
-            categories={categories}
-            prompted={prompted}
-            onChanged={onChanged}
-            onDismiss={onDismiss}
-          />
-        )}
-      </div>
-      <span
-        className={`shrink-0 text-[15px] font-semibold tabular-nums ${
-          moneyIn ? "text-gain" : ""
-        }`}
-      >
-        {formatMoney(amount, row.currency ?? "USD", { signed: true })}
-      </span>
     </div>
   );
 }
@@ -223,7 +156,7 @@ export function TransactionList({
                   first={virtual.index === 0}
                 />
               ) : (
-                <Row
+                <TransactionRowView
                   row={item.row}
                   categories={categories.data}
                   lastInMonth={item.lastInMonth}

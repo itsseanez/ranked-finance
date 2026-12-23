@@ -252,6 +252,29 @@ public class RankRepository {
                 .list();
     }
 
+    /** Changes dated from through to (both included), oldest first, in the order written. */
+    public List<HistoryEntry> historyBetween(UUID userId, LocalDate from, LocalDate to) {
+        return jdbcClient
+                .sql(
+                        """
+                        select date, rank, kind, comeback from rank_history
+                        where user_id = :userId and date >= :from and date <= :to
+                        order by date asc, seq asc
+                        """)
+                .param("userId", userId)
+                .param("from", from)
+                .param("to", to)
+                .query(
+                        (rs, rowNum) ->
+                                new HistoryEntry(
+                                        rs.getDate("date").toLocalDate(),
+                                        rank(rs.getString("rank")),
+                                        Change.valueOf(
+                                                rs.getString("kind").toUpperCase(Locale.ROOT)),
+                                        rs.getBoolean("comeback")))
+                .list();
+    }
+
     /**
      * Whether the user has ever started at or earned this rank or a higher one, which makes earning
      * it now a comeback. The ladder order is the table's {@code position}, not a constant.

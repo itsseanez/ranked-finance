@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionCategory } from "@/features/accounts/TransactionCategory";
+import { TransactionCategory } from "@/components/TransactionCategory";
 import type { CategoryGroup, TransactionRow } from "@/lib/categories";
 
 type Call = { method: string; path: string; body: unknown };

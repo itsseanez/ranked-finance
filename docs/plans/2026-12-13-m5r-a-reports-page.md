@@ -33,7 +33,7 @@
   - Left out: pending rows, split parents (their lines count), rows dated after their account closed, and accounts outside the home currency.
   - A row with no category counts as `uncategorized`.
   - Spending is the categories of kind `spending`; income is kind `income`. Kind `transfer` is neither.
-- **Income in reports is every Income-group category.** Interest, dividends, and tax refunds are included, each shown as its own source. This differs from free money and Platinum, which leave those three out. *(Flagged for the maintainer at handoff.)*
+- **Income in reports is every Income-group category.** Interest, dividends, and tax refunds are included, each shown as its own source. This differs from free money, which leaves those three out. *(Confirmed by the maintainer Dec 21, 2026.)*
 - **Invested** uses the same measure as `RankFactsRepository.investedByDay`: outflows categorized `transfer.investment` from an account whose kind isn't `investment`, `retirement`, or `hsa`, shown as a positive number. Entered monthly contributions are not added, and a line says payroll contributions aren't shown.
 - **Kept in cash** = income − spending − invested. When that is below zero, a `from_savings` source carries its absolute value, and Kept in cash is 0 and not drawn.
 - **Saved** = income − spending. The savings rate is saved ÷ income, rounded to a whole percent HALF_UP, and null when income ≤ 0.
@@ -70,7 +70,7 @@
 
 ```
 docs/adr/0028-reports-read-totals-or-filtered-ranges.md
-backend/src/main/resources/db/migration/V30__report_indexes.sql   (only if Task 7's plans need it)
+backend/src/main/resources/db/migration/V31__report_indexes.sql   (only if Task 7's plans need it)
 
 backend/src/main/java/com/rankedfinance/
   reports/  ReportRange.java  ReportFilter.java
@@ -296,7 +296,7 @@ frontend/src/
 
 **Files:**
 - Modify: `demo/DemoSeederFullSizeTest.java`
-- Create: `V30__report_indexes.sql`, only if a plan shows a sequential scan on `transactions`
+- Create: `V31__report_indexes.sql`, only if a plan shows a sequential scan on `transactions`
 
 **Interfaces:** none new. Each timing uses the existing `time(name, budgetMillis, run, explain…)` pattern, with SQL read from the class that runs it.
 
@@ -306,7 +306,7 @@ frontend/src/
   - `Reports 10 years filtered to one merchant (STARBUCKS)`: 500 ms.
   - `Reports last 12 months filtered to checking`: 300 ms.
   - `Drill-down first page, groceries, 10 years`: 100 ms.
-- [ ] **Step 2: Run** `cd backend && ./mvnw test -Dtest=DemoSeederFullSizeTest -Ddemo.fullSize=true`. Expected: every budget met. A miss gets an index (a new `V30`) or a query fix, never a raised budget.
+- [ ] **Step 2: Run** `cd backend && ./mvnw test -Dtest=DemoSeederFullSizeTest -Ddemo.fullSize=true`. Expected: every budget met. A miss gets an index (a new `V31`) or a query fix, never a raised budget.
 - [ ] **Step 3: Commit** `perf(reports): time reports against the full demo seed`
 
 ---

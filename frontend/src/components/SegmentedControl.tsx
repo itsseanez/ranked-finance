@@ -33,10 +33,9 @@ export function SegmentedControl<T extends string>({
   className?: string;
 }) {
   const name = useId();
-  const selected = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  );
+  // A value that isn't an option (Reports' custom dates) selects nothing, and the pill hides.
+  const index = options.findIndex((option) => option.value === value);
+  const selected = Math.max(0, index);
   return (
     <fieldset
       className={`relative m-0 inline-grid min-w-0 auto-cols-fr grid-flow-col rounded-[10px] border-0 bg-ink/5 p-1 ${className}`}
@@ -44,7 +43,7 @@ export function SegmentedControl<T extends string>({
       <legend className="sr-only">{legend}</legend>
       <span
         aria-hidden
-        className="absolute inset-y-1 left-1 rounded-lg bg-card shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none"
+        className={`absolute inset-y-1 left-1 rounded-lg bg-card shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none ${index < 0 ? "invisible" : ""}`}
         style={{
           width: `calc((100% - 0.5rem) / ${options.length})`,
           transform: `translateX(${selected * 100}%)`,

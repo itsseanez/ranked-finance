@@ -1,0 +1,362 @@
+package com.rankedfinance.reports;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.rankedfinance.FixedClock;
+import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NewManualAccount;
+import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.categories.CategoryRepository;
+import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.errors.ApiException;
+import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+// Against real Postgres: the report reads totals, merchants, net worth and rank history together.
+@SpringBootTest
+@Import({TestcontainersConfiguration.class, FixedClock.class})
+class ReportServiceTest {
+
+    static final ReportFilter NONE = new ReportFilter(null, null, null);
+
+    @Autowired ReportService service;
+    @Autowired JdbcClient jdbc;
+    @Autowired UserRepository users;
+    @Autowired AccountRepository accounts;
+    @Autowired CategoryRepository categories;
+    @Autowired MonthlyTotalsRepository monthlyTotals;
+    @Autowired Clock clock;
+
+    UUID ownerId;
+    UUID checking;
+    UUID card;
+
+    @BeforeEach
+    void setUp() {
+        ownerId = TestOwner.create(users);
+        checking = account("Checking", AccountKind.CASH, "2500.00");
+        card = account("Card", AccountKind.DEBT, "400.00");
+    }
+
+    @AfterEach
+    void cleanUp() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(clock.withZone(users.timeZone(ownerId)));
+    }
+
+    private UUID account(String name, AccountKind kind, String balance) {
+        UUID id =
+                accounts.insertManual(
+                        ownerId,
+                        new NewManualAccount(
+                                name,
+                                null,
+                                null,
+                                kind,
+                                "USD",
+                                kind == AccountKind.DEBT ? new BigDecimal("5.000") : null,
+                                null,
+                                UpdateReminder.MONTHLY));
+        accounts.upsertSnapshot(ownerId, id, today(), new BigDecimal(balance));
+        return id;
+    }
+
+    private void add(
+            UUID accountId, LocalDate date, String amount, String category, String merchant) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                          date, amount, currency, pending, description, category_id,
+                          merchant, merchant_key)
+                        values (:id, :u, :a, :p, :date, :amount, 'USD', false, 'x', :c,
+                          :merchant, :mk)
+                        """)
+                .param("id", id)
+                .param("u", ownerId)
+                .param("a", accountId)
+                .param("p", id.toString())
+                .param("date", date)
+                .param("amount", new BigDecimal(amount))
+                .param("c", categories.findByKey(category).orElseThrow().id())
+                .param("merchant", merchant)
+                .param("mk", merchant == null ? null : merchant.toUpperCase())
+                .update();
+    }
+
+    /** Three months of pay, groceries, dinners, a refund, a card payment, and investing. */
+    private void threeMonths() {
+        YearMonth thisMonth = YearMonth.from(today());
+        Set<YearMonth> months = new HashSet<>();
+        for (int i = 1; i <= 3; i++) {
+            YearMonth m = thisMonth.minusMonths(i);
+            add(checking, m.atDay(1), "3000.00", "income.paycheck", "Acme Payroll");
+            add(checking, m.atDay(3), "12.34", "income.interest", null);
+            add(checking, m.atDay(5), "-450.10", "food.groceries", "Safeway");
+            add(card, m.atDay(8), "-80.25", "food.restaurants", "Bistro");
+            add(card, m.atDay(9), "20.00", "food.restaurants", "Bistro");
+            add(checking, m.atDay(10), "-1200.00", "housing.rent", "Landlord");
+            add(checking, m.atDay(12), "-300.00", "transfer.investment", null);
+            add(checking, m.atDay(15), "-500.00", "transfer.card_payment", null);
+            months.add(m);
+        }
+        monthlyTotals.recompute(ownerId, months);
+    }
+
+    @Test
+    void aRangeBeforeAnyDataIsEmptyNotAnError() {
+        threeMonths();
+        ReportRange range = ReportRange.parse("custom:2020-01-01..2020-03-31", today());
+
+        ReportResponse report = service.report(ownerId, range, NONE);
+
+        assertThat(report.from()).isEqualTo(LocalDate.of(2020, 1, 1));
+        assertThat(report.currency()).isEqualTo("USD");
+        assertThat(report.cashFlow().noIncome()).isTrue();
+        assertThat(report.cashFlow().sources()).isEmpty();
+        assertThat(report.cashFlow().uses()).isEmpty();
+        assertThat(report.cashFlow().spending()).isEqualTo("0.00");
+        assertThat(report.spending().groups()).isEmpty();
+        assertThat(report.spending().topMerchants()).isEmpty();
+        assertThat(report.spending().total()).isEqualTo("0.00");
+        assertThat(report.spending().monthlyAverage()).isNull();
+        assertThat(report.incomeSpending().noIncome()).isTrue();
+        assertThat(report.incomeSpending().months()).hasSize(3);
+        assertThat(report.incomeSpending().months().get(0).spending()).isEqualTo("0.00");
+        assertThat(report.netWorth().points()).isEmpty();
+        assertThat(report.rank().changes()).isEmpty();
+    }
+
+    @Test
+    void reportSectionsAgreeWithEachOther() {
+        threeMonths();
+        ReportRange range = ReportRange.parse("last_12_months", today());
+
+        for (ReportFilter filter :
+                new ReportFilter[] {NONE, new ReportFilter(Set.of(card), null, null)}) {
+            ReportResponse report = service.report(ownerId, range, filter);
+
+            BigDecimal byMonth =
+                    report.incomeSpending().months().stream()
+                            .map(m -> new BigDecimal(m.spending()))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            assertThat(report.cashFlow().spending()).isEqualTo(report.spending().total());
+            assertThat(new BigDecimal(report.spending().total())).isEqualByComparingTo(byMonth);
+        }
+
+        ReportResponse all = service.report(ownerId, range, NONE);
+        // Three months of 450.10 groceries, 60.25 dinners net of the refund, and 1,200.00 rent.
+        assertThat(all.spending().total()).isEqualTo("5131.05");
+        assertThat(all.cashFlow().income()).isEqualTo("9037.02");
+        assertThat(all.cashFlow().invested()).isEqualTo("900.00");
+        assertThat(all.spending().topMerchants().get(0).merchant()).isEqualTo("Landlord");
+        // Twelve months in the range, but only three of history: the average is over three.
+        assertThat(all.spending().monthlyAverage()).isEqualTo("1710.35");
+        assertThat(all.incomeSpending().months()).hasSize(12);
+        assertThat(all.netWorth().points()).isEmpty(); // snapshots are today, after the range
+    }
+
+    @Test
+    void aMerchantFilterThatNoLongerMatchesIsAnEmptyReportNotAnError() {
+        // A saved report can keep a merchant whose transactions are gone (its account deleted).
+        threeMonths();
+        ReportRange range = ReportRange.parse("last_12_months", today());
+
+        ReportFilter filter = service.filter(ownerId, null, null, List.of(" GONE "));
+        ReportResponse report = service.report(ownerId, range, filter);
+
+        assertThat(filter.merchantKeys()).containsExactly("GONE");
+        assertThat(report.cashFlow().spending()).isEqualTo("0.00");
+        assertThat(report.cashFlow().income()).isEqualTo("0.00");
+        assertThat(report.spending().groups()).isEmpty();
+        assertThat(report.spending().topMerchants()).isEmpty();
+        assertThat(report.spending().total()).isEqualTo("0.00");
+    }
+
+    @Test
+    void thisMonthIsTheOwnersMonthNotTheServers() {
+        users.updateTimeZone(ownerId, "America/Los_Angeles");
+        // 03:00 UTC on Dec 1 is still 19:00 on Nov 30 in Los Angeles.
+        Clock earlyDecemberUtc = Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneOffset.UTC);
+        ReportService atThatMoment =
+                new ReportService(null, null, null, null, null, null, users, earlyDecemberUtc);
+
+        ReportRange range = atThatMoment.range(ownerId, "this_month");
+
+        assertThat(range.from()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(range.to()).isEqualTo(LocalDate.of(2026, 11, 30));
+    }
+
+    @Test
+    void lateOnNewYearsEveInVancouverIsStillDecemberAndQ4() {
+        users.updateTimeZone(ownerId, "America/Vancouver");
+        // Built from the local time, not a UTC instant: the zone's offset rules can change (the
+        // JDK's time zone data decides it), but 23:30 on Dec 31 in Vancouver is already Jan 1 in
+        // UTC.
+        Instant lateNewYearsEve =
+                ZonedDateTime.of(2026, 12, 31, 23, 30, 0, 0, ZoneId.of("America/Vancouver"))
+                        .toInstant();
+        assertThat(LocalDate.ofInstant(lateNewYearsEve, ZoneOffset.UTC))
+                .isEqualTo(LocalDate.of(2027, 1, 1));
+        Clock newYearUtc = Clock.fixed(lateNewYearsEve, ZoneOffset.UTC);
+        ReportService atThatMoment =
+                new ReportService(null, null, null, null, null, null, users, newYearUtc);
+
+        assertThat(atThatMoment.today(ownerId)).isEqualTo(LocalDate.of(2026, 12, 31));
+
+        ReportRange month = atThatMoment.range(ownerId, "this_month");
+        assertThat(month.from()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(month.to()).isEqualTo(LocalDate.of(2026, 12, 31));
+
+        ReportRange quarter = atThatMoment.range(ownerId, "this_quarter");
+        assertThat(quarter.from()).isEqualTo(LocalDate.of(2026, 10, 1));
+        assertThat(quarter.to()).isEqualTo(LocalDate.of(2026, 12, 31));
+
+        // January is still the future there.
+        assertThatThrownBy(() -> atThatMoment.range(ownerId, "month:2027-01"))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> atThatMoment.range(ownerId, "quarter:2027-Q1"))
+                .isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void aPartialFirstMonthOfHistoryIsLeftOutOfTheAverage() {
+        threeMonths();
+        // History starts mid-month four months ago: that month only has a few days of data.
+        YearMonth partial = YearMonth.from(today()).minusMonths(4);
+        add(card, partial.atDay(20), "-90.00", "food.groceries", "Safeway");
+        monthlyTotals.recompute(ownerId, Set.of(partial));
+        ReportRange range = ReportRange.parse("last_12_months", today());
+
+        ReportResponse report = service.report(ownerId, range, NONE);
+
+        // Still the three full months' average, not (5131.05 + 90.00) / 4.
+        assertThat(report.spending().monthlyAverage()).isEqualTo("1710.35");
+        assertThat(report.spending().averageMonths()).isEqualTo(3);
+    }
+
+    @Test
+    void spendingPaceComparesWithTheWholePreviousMonthAndFollowsTheFilter() {
+        threeMonths(); // spending on days 5, 8, 9 (a refund) and 10 of the last three months
+        YearMonth thisMonth = YearMonth.from(today());
+        YearMonth lastMonth = thisMonth.minusMonths(1);
+
+        ReportResponse.SpendingPaceView pace =
+                service.report(ownerId, ReportRange.parse("this_month", today()), NONE)
+                        .spending()
+                        .pace();
+
+        assertThat(pace.period()).isEqualTo("month");
+        assertThat(pace.granularity()).isEqualTo("day");
+        assertThat(pace.previousFrom()).isEqualTo(lastMonth.atDay(1));
+        assertThat(pace.previousTo()).isEqualTo(lastMonth.atEndOfMonth());
+        assertThat(pace.points())
+                .hasSize(Math.max(thisMonth.lengthOfMonth(), lastMonth.lengthOfMonth()));
+        var day9 = pace.points().get(8);
+        assertThat(day9.date()).isEqualTo(thisMonth.atDay(9).toString());
+        assertThat(day9.previousDate()).isEqualTo(lastMonth.atDay(9).toString());
+        assertThat(day9.previous()).isEqualTo("510.35"); // 450.10 + 80.25 - 20.00
+        assertThat(day9.current()).isEqualTo("0.00");
+        assertThat(pace.through()).isEqualTo(today().toString());
+        assertThat(pace.currentToDate()).isEqualTo("0.00");
+        assertThat(pace.previousAtSamePoint()).isEqualTo("1710.35");
+        assertThat(pace.difference()).isEqualTo("-1710.35");
+
+        ReportResponse.SpendingPaceView cardOnly =
+                service.report(
+                                ownerId,
+                                ReportRange.parse("month:" + lastMonth, today()),
+                                new ReportFilter(Set.of(card), null, null))
+                        .spending()
+                        .pace();
+        assertThat(cardOnly.currentToDate()).isEqualTo("60.25");
+        assertThat(cardOnly.previousAtSamePoint()).isEqualTo("60.25");
+        assertThat(cardOnly.difference()).isEqualTo("0.00");
+    }
+
+    @Test
+    void spendingPaceForAYearIsMonthlyAndHasNoPreviousLineBeforeHistory() {
+        threeMonths();
+        YearMonth thisMonth = YearMonth.from(today());
+
+        ReportResponse.SpendingPaceView pace =
+                service.report(ownerId, ReportRange.parse("ytd", today()), NONE).spending().pace();
+
+        assertThat(pace.period()).isEqualTo("year");
+        assertThat(pace.granularity()).isEqualTo("month");
+        // With no previous line the axis still runs to December.
+        assertThat(pace.points()).hasSize(12);
+        assertThat(pace.points()).allSatisfy(p -> assertThat(p.previous()).isNull());
+        // Last year has no transactions at all, so there is nothing to compare with.
+        assertThat(pace.previousAtSamePoint()).isNull();
+        assertThat(pace.difference()).isNull();
+        assertThat(pace.through()).isEqualTo(thisMonth.toString());
+        assertThat(pace.currentToDate()).isEqualTo("5131.05");
+        assertThat(pace.currentToDate())
+                .isEqualTo(
+                        service.report(ownerId, ReportRange.parse("ytd", today()), NONE)
+                                .spending()
+                                .total());
+    }
+
+    @Test
+    void spendingPaceForAYearReadsLastYearsMonthsWhenThereIsHistory() {
+        threeMonths();
+        int lastYear = today().getYear() - 1;
+        YearMonth march = YearMonth.of(lastYear, 3);
+        YearMonth december = YearMonth.of(lastYear, 12);
+        add(card, march.atDay(10), "-100.00", "food.groceries", "Safeway");
+        add(card, december.atDay(2), "-40.00", "food.groceries", "Safeway");
+        // Last year's same month: one day before today's day of month, one after it.
+        YearMonth sameMonth = YearMonth.of(lastYear, today().getMonthValue());
+        LocalDate after = sameMonth.atDay(today().getDayOfMonth()).plusDays(1);
+        assertThat(after.getMonth()).isEqualTo(today().getMonth()); // the clock is mid-month
+        add(card, sameMonth.atDay(1), "-5.00", "food.groceries", "Safeway");
+        add(card, after, "-900.00", "food.groceries", "Safeway");
+        monthlyTotals.recompute(ownerId, Set.of(march, sameMonth, december));
+
+        ReportResponse.SpendingPaceView pace =
+                service.report(ownerId, ReportRange.parse("ytd", today()), NONE).spending().pace();
+
+        assertThat(pace.previousFrom()).isEqualTo(LocalDate.of(lastYear, 1, 1));
+        assertThat(pace.previousTo()).isEqualTo(LocalDate.of(lastYear, 12, 31));
+        assertThat(pace.points()).hasSize(12);
+        assertThat(pace.points().get(1).previous()).isEqualTo("0.00");
+        assertThat(pace.points().get(2).previous()).isEqualTo("100.00");
+        assertThat(pace.points().get(2).previousDate()).isEqualTo(march.toString());
+        assertThat(pace.points().get(11).previous()).isEqualTo("1045.00");
+        // Up to the same day last year: March, plus this month's 1st; never the 900.00 after.
+        assertThat(pace.previousAtSamePoint()).isEqualTo("105.00");
+        assertThat(pace.difference())
+                .isEqualTo(
+                        new BigDecimal(pace.currentToDate())
+                                .subtract(new BigDecimal(pace.previousAtSamePoint()))
+                                .toPlainString());
+    }
+}

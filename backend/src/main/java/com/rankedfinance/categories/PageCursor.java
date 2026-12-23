@@ -10,15 +10,15 @@ import java.util.UUID;
  * The last row of a page: an opaque {@code date|id} cursor, base64url. A null date and id means the
  * first page.
  */
-record PageCursor(LocalDate date, UUID id) {
+public record PageCursor(LocalDate date, UUID id) {
 
     /** The first page. */
-    static PageCursor first() {
+    public static PageCursor first() {
         return new PageCursor(null, null);
     }
 
     /** field names the request parameter in the error when the text isn't a cursor. */
-    static PageCursor parse(String field, String text) {
+    public static PageCursor parse(String field, String text) {
         if (text == null || text.isBlank()) {
             return first();
         }
@@ -32,11 +32,11 @@ record PageCursor(LocalDate date, UUID id) {
         }
     }
 
-    boolean isFirst() {
+    public boolean isFirst() {
         return date == null;
     }
 
-    String encode() {
+    public String encode() {
         return Base64.getUrlEncoder()
                 .withoutPadding()
                 .encodeToString((date + "|" + id).getBytes(StandardCharsets.UTF_8));

@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { move, setHidden, setView } from "@/features/reports/layout";
+import {
+  fromSetup,
+  isDirty,
+  opensRelative,
+  periodLine,
+  toSetup,
+  type ReportState,
+} from "@/features/reports/saved";
+
+const TODAY = "2026-12-22";
+
+const state: ReportState = {
+  period: { kind: "period", unit: "month", at: null },
+  filters: { accounts: ["a1"], categories: ["food"], merchants: ["starbucks"] },
+  sections: [
+    { key: "net_worth", hidden: false, view: "table" },
+    { key: "spending", hidden: false, view: "donut" },
+    { key: "cash_flow", hidden: true, view: "chart" },
+    { key: "income_spending", hidden: false, view: "chart" },
+  ],
+};
+
+describe("saved report setups", () => {
+  it("toSetupAndFromSetupRoundTrip", () => {
+    const relative = toSetup(state, { today: TODAY });
+    expect(relative.period).toEqual({ kind: "relative", unit: "month" });
+    expect(fromSetup(relative)).toEqual(state);
+
+    const november: ReportState = {
+      ...state,
+      period: { kind: "period", unit: "month", at: "2026-11" },
+    };
+    const fixed = toSetup(november, { today: TODAY });
+    expect(fixed.period).toEqual({ kind: "fixed", range: "month:2026-11" });
+    expect(fromSetup(fixed)).toEqual(november);
+
+    const custom: ReportState = {
+      ...state,
+      period: { kind: "custom", from: "2026-01-05", to: "2026-02-10" },
+    };
+    expect(fromSetup(toSetup(custom, { today: TODAY }))).toEqual(custom);
+    const quarter: ReportState = {
+      ...state,
+      period: { kind: "period", unit: "quarter", at: "2025-Q3" },
+    };
+    expect(fromSetup(toSetup(quarter, { today: TODAY }))).toEqual(quarter);
+  });
+
+  it("keepingTheCurrentPeriodFixesItToTheConcreteDates", () => {
+    expect(toSetup(state, { today: TODAY, relative: false }).period).toEqual({
+      kind: "fixed",
+      range: "month:2026-12",
+    });
+  });
+
+  it("isDirtyIsFalseRightAfterOpening", () => {
+    const stored = toSetup(state, { today: TODAY });
+    expect(isDirty(fromSetup(stored), stored, TODAY)).toBe(false);
+  });
+
+  it("isDirtyIsTrueAfterAnyChange", () => {
+    const stored = toSetup(state, { today: TODAY });
+    const opened = fromSetup(stored);
+    const changed: ReportState[] = [
+      { ...opened, period: { kind: "period", unit: "month", at: "2026-11" } },
+      { ...opened, filters: { ...opened.filters, accounts: ["a1", "a2"] } },
+      { ...opened, sections: move(opened.sections, "spending", 0) },
+      { ...opened, sections: setHidden(opened.sections, "net_worth", true) },
+      { ...opened, sections: setView(opened.sections, "spending", "bars") },
+    ];
+    for (const current of changed)
+      expect(isDirty(current, stored, TODAY)).toBe(true);
+  });
+
+  it("filterOrderDoesNotMakeItDirty", () => {
+    const stored = toSetup(
+      { ...state, filters: { ...state.filters, accounts: ["a1", "a2"] } },
+      { today: TODAY },
+    );
+    const current = {
+      ...fromSetup(stored),
+      filters: { ...state.filters, accounts: ["a2", "a1"] },
+    };
+    expect(isDirty(current, stored, TODAY)).toBe(false);
+  });
+
+  it("aRelativeMonthReportStaysCleanAsTheCalendarMoves", () => {
+    const stored = toSetup(state, { today: TODAY });
+    const opened = fromSetup(stored);
+    expect(isDirty(opened, stored, "2027-01-03")).toBe(false);
+    // Stepping back and forward again writes the current month out, which is still the same.
+    const january = {
+      ...opened,
+      period: { kind: "period", unit: "month", at: "2027-01" } as const,
+    };
+    expect(isDirty(january, stored, "2027-01-03")).toBe(false);
+    expect(isDirty(january, stored, "2027-02-01")).toBe(true);
+  });
+
+  it("aFixedReportMatchesItsOwnDatesHoweverTheyAreWritten", () => {
+    const stored = toSetup(state, { today: TODAY, relative: false });
+    expect(isDirty(state, stored, TODAY)).toBe(false);
+    expect(isDirty(state, stored, "2027-01-03")).toBe(true);
+  });
+
+  it("theDefaultChoiceAndItsLine", () => {
+    const current = state.period;
+    const past = { kind: "period", unit: "month", at: "2026-11" } as const;
+    const custom = {
+      kind: "custom",
+      from: "2026-01-05",
+      to: "2026-02-10",
+    } as const;
+    expect(opensRelative(current, TODAY)).toBe(true);
+    expect(opensRelative(past, TODAY)).toBe(false);
+    expect(opensRelative(custom, TODAY)).toBe(false);
+    expect(periodLine(current, true, TODAY)).toBe("Opens to the current month");
+    expect(
+      periodLine({ kind: "period", unit: "quarter", at: null }, true, TODAY),
+    ).toBe("Opens to the current quarter");
+    expect(periodLine(past, false, TODAY)).toBe("Always November 2026");
+    expect(periodLine(current, false, TODAY)).toBe("Always December 2026");
+  });
+});

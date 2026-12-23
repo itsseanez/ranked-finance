@@ -1,5 +1,6 @@
 import {
   ChartColumn,
+  ChartPie,
   House,
   List,
   Trophy,
@@ -12,6 +13,7 @@ export type NavItem = { to: string; label: string; icon: LucideIcon };
 export const navItems: NavItem[] = [
   { to: "/", label: "Home", icon: House },
   { to: "/plan", label: "Plan", icon: List },
+  { to: "/reports", label: "Reports", icon: ChartPie },
   { to: "/money", label: "Money", icon: ChartColumn },
   { to: "/ranks", label: "Ranks", icon: Trophy },
 ];

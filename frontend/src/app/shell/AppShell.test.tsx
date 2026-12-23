@@ -93,7 +93,7 @@ describe("app shell", () => {
       within(rail)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Home", "Plan", "Money", "Ranks"]);
+    ).toEqual(["Home", "Plan", "Reports", "Money", "Ranks"]);
   });
 
   it("panelIsOpenByDefault", async () => {

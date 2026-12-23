@@ -17,3 +17,8 @@ export const accountTransactionsQueryKey = ["account-transactions"] as const;
 export const ranksQueryKey = ["ranks"] as const;
 /** The plan's steps and dates. Anything that changes a rank fact changes the plan too. */
 export const planQueryKey = ["plan"] as const;
+/**
+ * The Reports page: the report and merchant search. Its drill-down lists use their own key so a
+ * category change doesn't reload an open list (see features/reports/api.ts).
+ */
+export const reportsQueryKey = ["reports"] as const;

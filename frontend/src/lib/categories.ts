@@ -7,6 +7,7 @@ import {
   netWorthQueryKey,
   planQueryKey,
   ranksQueryKey,
+  reportsQueryKey,
   reviewQueryKey,
 } from "@/lib/query-keys";
 
@@ -53,6 +54,8 @@ export function useSetCategory() {
         // Spending, income, and money invested are read by category, and ranks read those.
         client.invalidateQueries({ queryKey: ranksQueryKey }),
         client.invalidateQueries({ queryKey: planQueryKey }),
+        // Reports total spending and income by category.
+        client.invalidateQueries({ queryKey: reportsQueryKey }),
       ]),
   });
 }

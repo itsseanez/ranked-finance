@@ -285,8 +285,8 @@ export function AccountDetailPage() {
         />
       </header>
 
-      <div className="grid gap-6 min-[1100px]:grid-cols-[minmax(0,1fr)_436px] min-[1100px]:items-start">
-        <div className="order-2 flex flex-col gap-5 min-[1100px]:order-1">
+      <div className="grid gap-6 @min-[61rem]:grid-cols-[minmax(0,1fr)_436px] @min-[61rem]:items-start">
+        <div className="order-2 flex flex-col gap-5 @min-[61rem]:order-1">
           <label className="relative block">
             <span className="sr-only">{t.search}</span>
             <Search
@@ -308,7 +308,7 @@ export function AccountDetailPage() {
             currency={data.currency ?? "USD"}
           />
         </div>
-        <div className="order-1 min-[1100px]:order-2">
+        <div className="order-1 @min-[61rem]:order-2">
           <div className="flex flex-col gap-4">
             <BalanceCard account={data} netWorth={netWorth.data} />
             <FundsLines accountId={id} />

@@ -54,6 +54,29 @@ public class NetWorthRepository {
             """
                     .formatted(GROUP_SQL);
 
+    // Same counting rules as HISTORY, one row per day and group (GROUP_SQL, the panel's groups),
+    // debts negated. The month-end filter keeps each calendar month's last day, plus the range's
+    // end.
+    private static final String BY_TYPE =
+            """
+            select s.date, %s as group_key,
+                   sum(case when a.kind = 'debt' then -s.balance else s.balance end) as value
+            from balance_snapshots s
+            join counted_accounts a on a.id = s.account_id
+            where s.user_id = :userId
+              and a.user_id = :userId
+              and a.currency = :currency
+              and (a.closed_on is null or s.date < a.closed_on)
+              and s.date >= cast(:from as date)
+              and s.date <= cast(:to as date)
+              and (not :monthEnds
+                   or s.date = cast(:to as date)
+                   or s.date = cast(date_trunc('month', s.date) + interval '1 month - 1 day' as date))
+            group by s.date, group_key
+            order by s.date, group_key
+            """
+                    .formatted(GROUP_SQL);
+
     // Raw (unsigned) balances: the service decides which accounts count today and applies the debt
     // sign, so both sides of "this week" use the same set.
     private static final String BALANCES_ON =
@@ -192,6 +215,31 @@ public class NetWorthRepository {
                         })
                 .list();
         return result;
+    }
+
+    /** One day's value for one AccountGroups key (debts negative). */
+    public record TypeDay(LocalDate date, String group, BigDecimal value) {}
+
+    /**
+     * Net worth per AccountGroups key from {@code from} through {@code to}, debts negative. With
+     * {@code monthEnds}, only each month's last day with data and {@code to} are returned.
+     */
+    public List<TypeDay> byTypeBetween(
+            UUID userId, String currency, LocalDate from, LocalDate to, boolean monthEnds) {
+        return jdbcClient
+                .sql(BY_TYPE)
+                .param("userId", userId)
+                .param("currency", currency)
+                .param("from", from)
+                .param("to", to)
+                .param("monthEnds", monthEnds)
+                .query(
+                        (rs, i) ->
+                                new TypeDay(
+                                        rs.getDate("date").toLocalDate(),
+                                        rs.getString("group_key"),
+                                        rs.getBigDecimal("value")))
+                .list();
     }
 
     /** Each account's balance on one day (raw, debts positive), for the accounts with a row. */

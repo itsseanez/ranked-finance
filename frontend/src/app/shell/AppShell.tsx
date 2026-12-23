@@ -34,13 +34,17 @@ function ShellLayout() {
 
   return (
     <>
-      <div className={isDesktop ? "flex min-h-screen" : "min-h-screen"}>
+      <div
+        className={`${isDesktop ? "flex min-h-screen" : "min-h-screen"} print:block print:min-h-0`}
+      >
         {isDesktop ? (
           <>
-            <Sidebar />
+            <div className="contents print:hidden">
+              <Sidebar />
+            </div>
             {/* The wrapper follows the column's width, so the edge tab (outside the column, so it is
                 neither clipped nor inert) slides with it and ends up against the rail. */}
-            <div className="sticky top-0 z-10 h-screen shrink-0">
+            <div className="sticky top-0 z-10 h-screen shrink-0 print:hidden">
               {/* Hidden, it slides to no width and nothing in it can take focus (inert); it stays
                   mounted so the width can animate. Settings' sections can't be hidden. The inner
                   column keeps its 300px so the content doesn't reflow while the width changes. */}
@@ -65,22 +69,31 @@ function ShellLayout() {
             </div>
           </>
         ) : (
-          <PhoneBar unreadCount={unreadCount} onAsk={() => setAskOpen(true)} />
+          <div className="print:hidden">
+            <PhoneBar
+              unreadCount={unreadCount}
+              onAsk={() => setAskOpen(true)}
+            />
+          </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           {isDesktop && (
-            <TopBar
-              unreadCount={unreadCount}
-              askOpen={askOpen}
-              onAskToggle={() => setAskOpen((open) => !open)}
-            />
+            <div className="print:hidden">
+              <TopBar
+                unreadCount={unreadCount}
+                askOpen={askOpen}
+                onAskToggle={() => setAskOpen((open) => !open)}
+              />
+            </div>
           )}
+          {/* A container: page layouts split into columns by the width they actually get (the window
+              minus the rail and the accounts panel), not by the window's width. */}
           <main
-            className={
+            className={`@container ${
               isDesktop
-                ? "px-8 pb-8"
-                : "py-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]"
-            }
+                ? "px-8 pb-8 print:p-0"
+                : "py-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] print:p-0"
+            }`}
           >
             <Outlet />
           </main>
@@ -89,7 +102,7 @@ function ShellLayout() {
           <aside
             id="ask-panel"
             aria-label="Ask"
-            className="fixed inset-y-0 right-0 z-20 w-full max-w-[400px] border-l border-line bg-card p-6 shadow-xl"
+            className="fixed inset-y-0 right-0 z-20 w-full max-w-[400px] border-l border-line bg-card p-6 shadow-xl print:hidden"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">Ask</h2>

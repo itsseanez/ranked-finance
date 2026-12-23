@@ -182,7 +182,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
         {text.ranks.youLine(view)}
       </p>
 
-      <div className="mt-6 grid gap-4 md:grid-cols-[3fr_2fr]">
+      <div className="mt-6 grid gap-4 @min-[44rem]:grid-cols-[3fr_2fr]">
         <div className="rounded-xl bg-accent-tint p-4">
           {target ? (
             <>

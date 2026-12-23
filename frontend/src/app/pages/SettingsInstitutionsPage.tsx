@@ -39,7 +39,7 @@ export function SettingsInstitutionsPage() {
       <div
         className={`mt-4 grid gap-6 ${
           itemLimit != null
-            ? "min-[1200px]:grid-cols-[minmax(0,1fr)_436px] min-[1200px]:items-start"
+            ? "@min-[61rem]:grid-cols-[minmax(0,1fr)_436px] @min-[61rem]:items-start"
             : "max-w-[720px]"
         }`}
       >

@@ -23,6 +23,15 @@ type ModalProps = {
   children: ReactNode;
   /** A wider panel, for a dialog with a row per account. */
   wide?: boolean;
+  /**
+   * From 640px, a full-height panel at the window's right edge instead of a centered dialog, for a
+   * long list beside the page (the Reports drill-down). It has the same header (back arrow, title,
+   * X); its content fills the height between the header and the key hints. Phones still get the
+   * bottom sheet.
+   */
+  side?: boolean;
+  /** A line under the title row (title and X), above the content. */
+  subtitle?: ReactNode;
   /** Move focus to the heading when the title changes (a dialog that swaps steps in place). */
   focusTitleOnChange?: boolean;
   /**
@@ -44,6 +53,8 @@ export function Modal({
   onClose,
   children,
   wide = false,
+  side = false,
+  subtitle,
   focusTitleOnChange = false,
   back,
   hints = "close",
@@ -126,7 +137,9 @@ export function Modal({
   return (
     // Phones (below 640px): a bottom sheet that rises from the screen's edge, with its own scroll
     // and room above the home indicator. Wider screens: a centered dialog that fades and scales in.
-    <div className="fixed inset-0 z-30 grid items-end sm:place-items-center sm:p-4">
+    <div
+      className={`fixed inset-0 z-30 grid items-end ${side ? "sm:justify-items-end" : "sm:place-items-center sm:p-4"}`}
+    >
       <div
         className="absolute inset-0 animate-fade-in bg-black/40 motion-reduce:animate-none"
         aria-hidden
@@ -138,7 +151,11 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative max-h-[85dvh] w-full overflow-y-auto overscroll-contain motion-safe:animate-sheet-up rounded-t-2xl border-t border-line bg-card px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink shadow-xl focus:outline-none sm:max-h-full sm:origin-center sm:motion-safe:animate-menu-down sm:rounded-2xl sm:border sm:pt-6 sm:pb-6 ${wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]"}`}
+        className={`relative max-h-[85dvh] w-full overflow-y-auto overscroll-contain motion-safe:animate-sheet-up rounded-t-2xl border-t border-line bg-card px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink shadow-xl focus:outline-none ${
+          side
+            ? "sm:m-0 sm:flex sm:h-dvh sm:max-h-dvh sm:max-w-[480px] sm:flex-col sm:overflow-hidden sm:rounded-none sm:border-t-0 sm:border-l sm:pt-6 sm:pb-4 sm:motion-safe:animate-drawer-in-right"
+            : `sm:max-h-full sm:origin-center sm:motion-safe:animate-menu-down sm:rounded-2xl sm:border sm:pt-6 sm:pb-6 ${wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]"}`
+        }`}
       >
         <div
           aria-hidden
@@ -176,7 +193,11 @@ export function Modal({
             <X className="size-5" aria-hidden />
           </button>
         </div>
-        <div ref={body} className="mt-4">
+        {subtitle}
+        <div
+          ref={body}
+          className={`mt-4 ${side ? "sm:flex sm:min-h-0 sm:flex-1 sm:flex-col" : ""}`}
+        >
           {children}
         </div>
         <KeyHints hints={hints} />
