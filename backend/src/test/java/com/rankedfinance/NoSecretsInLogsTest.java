@@ -116,6 +116,12 @@ class NoSecretsInLogsTest {
 
     @Test
     void noTokenSecretOrKeyReachesTheLogs(CapturedOutput output) throws Exception {
+        // For this test only: Spring MVC logs request and response bodies at DEBUG, such as the
+        // link token the API returns.
+        withDebug(List.of("org.springframework.web"), () -> sendPlaidFlow(output));
+    }
+
+    private void sendPlaidFlow(CapturedOutput output) throws Exception {
         ECKey webhookKey = new ECKeyGenerator(Curve.P_256).keyID("kid-1").generate();
         AtomicBoolean plaidFails = new AtomicBoolean(false);
         expectPlaid(webhookKey, plaidFails);
@@ -191,11 +197,20 @@ class NoSecretsInLogsTest {
     void tokenNeverLogged(CapturedOutput output) throws Exception {
         // For this test only: Spring MVC (request and response bodies) and Spring Security (each
         // request's path) log at DEBUG too.
+        withDebug(
+                List.of("org.springframework.web", "org.springframework.security"),
+                () -> sendInvites(output));
+    }
+
+    private interface Steps {
+        void run() throws Exception;
+    }
+
+    private void withDebug(List<String> loggers, Steps steps) throws Exception {
         LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
-        List<String> loggers = List.of("org.springframework.web", "org.springframework.security");
         loggers.forEach(logger -> logging.setLogLevel(logger, LogLevel.DEBUG));
         try {
-            sendInvites(output);
+            steps.run();
         } finally {
             loggers.forEach(logger -> logging.setLogLevel(logger, null));
         }
