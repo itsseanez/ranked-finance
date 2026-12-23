@@ -17,7 +17,7 @@ import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.sync.ConnectionRepository;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -44,7 +44,7 @@ class AccountControllerTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbcClient;
-    @Autowired UserRepository users;
+    @Autowired HouseholdRepository households;
     @Autowired AccountRepository accounts;
     @Autowired ConnectionRepository connections;
 
@@ -350,7 +350,7 @@ class AccountControllerTest {
 
         mvc.perform(get("/api/v1/accounts/" + a).with(owner))
                 .andExpect(jsonPath("$.primaryResidence").value(false));
-        assertThat(users.ownsNoHome(ownerId)).isTrue();
+        assertThat(households.ownsNoHome(household)).isTrue();
     }
 
     @Test
@@ -374,7 +374,7 @@ class AccountControllerTest {
                                     .value("Choose a property or say you don't own your home."));
         }
 
-        assertThat(users.ownsNoHome(ownerId)).isTrue();
+        assertThat(households.ownsNoHome(household)).isTrue();
         assertThat(flagged(home)).isFalse();
     }
 
@@ -388,7 +388,7 @@ class AccountControllerTest {
                 .andExpect(status().isNoContent());
 
         assertThat(flagged(a)).isTrue();
-        assertThat(users.ownsNoHome(ownerId)).isFalse();
+        assertThat(households.ownsNoHome(household)).isFalse();
     }
 
     @Test
@@ -400,7 +400,29 @@ class AccountControllerTest {
         send(patch("/api/v1/accounts/" + a), "{\"primaryResidence\":true}")
                 .andExpect(status().isOk());
 
-        assertThat(users.ownsNoHome(ownerId)).isFalse();
+        assertThat(households.ownsNoHome(household)).isFalse();
+    }
+
+    // The household has one answer to "do you own your home?" (V40 moved it to households): a
+    // member saying no answers for everyone, and an admin choosing the home replaces that answer.
+    @Test
+    void theResidenceAnswerIsTheHouseholds() throws Exception {
+        UUID member = TestOwner.addMember(jdbcClient, household, "member@example.com", "Member");
+        UUID a = create("House A", "property", "300000");
+        mvc.perform(
+                        put("/api/v1/accounts/residence")
+                                .with(TestOwner.asMember(member, "member@example.com"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"ownsNoHome\":true}"))
+                .andExpect(status().isNoContent());
+        assertThat(households.ownsNoHome(household)).isTrue();
+
+        send(put("/api/v1/accounts/residence"), "{\"accountId\":\"" + a + "\"}")
+                .andExpect(status().isNoContent());
+
+        assertThat(flagged(a)).isTrue();
+        assertThat(households.ownsNoHome(household)).isFalse();
     }
 
     @Test
@@ -422,7 +444,7 @@ class AccountControllerTest {
                                     .value("Choose one of your open properties."));
         }
 
-        assertThat(users.ownsNoHome(ownerId)).isFalse();
+        assertThat(households.ownsNoHome(household)).isFalse();
         assertThat(flagged(home)).isTrue();
         assertThat(flagged(cash)).isFalse();
         assertThat(flagged(closed)).isFalse();
@@ -920,10 +942,12 @@ class AccountControllerTest {
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, user_id, source, name, kind, currency)
-                        values (:id, :userId, :source, 'Imported', 'cash', 'USD')
+                        insert into accounts (id, household_id, owner_user_id, source, name, kind,
+                                              currency)
+                        values (:id, :householdId, :userId, :source, 'Imported', 'cash', 'USD')
                         """)
                 .param("id", id)
+                .param("householdId", household)
                 .param("userId", ownerId)
                 .param("source", source)
                 .update();
@@ -968,8 +992,8 @@ class AccountControllerTest {
 
     private int countedAccounts() {
         return jdbcClient
-                .sql("select count(*) from counted_accounts where user_id = :id")
-                .param("id", ownerId)
+                .sql("select count(*) from counted_accounts where household_id = :id")
+                .param("id", household)
                 .query(Integer.class)
                 .single();
     }

@@ -97,14 +97,13 @@ class ReviewControllerTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, merchant, category_id,
                           category_source, merchant_key)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, :d, :m, :c, 'none',
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', :pending, :d, :m, :c, 'none',
                           :k)
                         """)
                 .param("id", id)
-                .param("u", ownerId)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", LocalDate.parse(date))
@@ -483,8 +482,8 @@ class ReviewControllerTest {
                 .andExpect(jsonPath("$.errors[0].field").value("alwaysForMerchant"));
         assertThat(categoryOf(id)).isEqualTo("uncategorized");
         assertThat(
-                        jdbc.sql("select count(*) from category_rules where user_id = :u")
-                                .param("u", ownerId)
+                        jdbc.sql("select count(*) from category_rules where household_id = :h")
+                                .param("h", TestOwner.householdOf(jdbc, ownerId))
                                 .query(Integer.class)
                                 .single())
                 .isZero();

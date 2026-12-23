@@ -63,9 +63,8 @@ public class DerivedHistory {
     // (balance = anchor - later money in) and -1 for a card (owed grows with spending).
     private static final String WRITE =
             """
-            insert into balance_snapshots (account_id, user_id, household_id, date, balance, derived)
-            select :accountId, (select user_id from accounts where id = :accountId), :householdId,
-                   x.day, x.balance, true
+            insert into balance_snapshots (account_id, household_id, date, balance, derived)
+            select :accountId, :householdId, x.day, x.balance, true
             from (
                 select d.day,
                        cast(:balance as numeric(14,2))

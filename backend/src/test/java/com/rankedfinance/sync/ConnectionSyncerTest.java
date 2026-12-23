@@ -139,7 +139,7 @@ class ConnectionSyncerTest {
         starterData.load();
         fake.reset();
         owner = TestOwner.create(jdbc);
-        users.updateTimeZone(owner, "America/Los_Angeles");
+        TestOwner.setTimeZone(jdbc, owner, "America/Los_Angeles");
         household = TestOwner.householdOf(jdbc, owner);
         TestHousehold.enter(household);
         connection =
@@ -234,7 +234,7 @@ class ConnectionSyncerTest {
     }
 
     private int count(String table) {
-        // Every counted table is household data (V35); some rows no longer carry user_id.
+        // Every counted table is household data.
         return jdbc.sql("select count(*) from " + table + " where household_id = :h")
                 .param("h", household)
                 .query(Integer.class)

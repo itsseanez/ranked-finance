@@ -80,7 +80,7 @@ class PendingCleanupTest {
     void setUp() {
         TestDatabase.deleteAllRows(jdbc);
         owner = TestOwner.create(jdbc);
-        users.updateTimeZone(owner, "America/Los_Angeles");
+        TestOwner.setTimeZone(jdbc, owner, "America/Los_Angeles");
         household = TestOwner.householdOf(jdbc, owner);
         TestHousehold.enter(household);
         accountId = linkedAccount(household, owner, "item-1");
@@ -204,7 +204,7 @@ class PendingCleanupTest {
     void eachHouseholdIsCleanedInItsOwnZone() {
         UUID other = TestOwner.createPerson(jdbc, "o@example.com", "O");
         UUID othersHousehold = TestOwner.householdOf(jdbc, other);
-        users.updateTimeZone(other, "UTC");
+        TestOwner.setTimeZone(jdbc, other, "UTC");
         UUID othersAccount = linkedAccount(othersHousehold, other, "item-2");
         add("la-edge", "2026-11-21", true);
         // In UTC it's already Dec 6, so Nov 21 is past the cutoff there.

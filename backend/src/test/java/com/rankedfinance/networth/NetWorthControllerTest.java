@@ -94,7 +94,7 @@ class NetWorthControllerTest {
 
     @Test
     void sparklinesReturnsTheShape() throws Exception {
-        LocalDate today = LocalDate.now(users.timeZone(ownerId));
+        LocalDate today = LocalDate.now(TestOwner.timeZone(jdbc, ownerId));
         UUID checking =
                 accounts.insertManual(
                         TestOwner.householdOf(jdbc, ownerId),

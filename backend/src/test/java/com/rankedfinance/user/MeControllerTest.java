@@ -84,7 +84,10 @@ class MeControllerTest {
                                 .content("{\"timeZone\":\"America/Los_Angeles\"}"))
                 .andExpect(status().isNoContent());
 
-        assertThat(users.timeZone(id)).isEqualTo(ZoneId.of("America/Los_Angeles"));
+        assertThat(TestOwner.timeZone(jdbcClient, id)).isEqualTo(ZoneId.of("America/Los_Angeles"));
+        // The household's zone is the one /me reports, so the browser stops sending it.
+        mvc.perform(get("/api/v1/me").with(asAdmin(id, TestOwner.EMAIL)))
+                .andExpect(jsonPath("$.timeZone").value("America/Los_Angeles"));
     }
 
     @Test
@@ -111,7 +114,7 @@ class MeControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("timeZone"));
 
-        assertThat(users.timeZone(id)).isEqualTo(ZoneId.of("America/New_York"));
+        assertThat(TestOwner.timeZone(jdbcClient, id)).isEqualTo(ZoneId.of("America/New_York"));
     }
 
     // The switcher lists every household with the person's role in each (spec, The household).

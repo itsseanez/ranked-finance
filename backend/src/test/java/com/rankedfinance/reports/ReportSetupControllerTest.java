@@ -114,7 +114,8 @@ class ReportSetupControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("conflict"))
                 .andExpect(
-                        jsonPath("$.detail").value("You already have a report called 'monthly'"));
+                        jsonPath("$.detail")
+                                .value("This household already has a report called 'monthly'"));
     }
 
     @Test

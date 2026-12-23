@@ -148,10 +148,12 @@ class ReportSetupServiceTest {
         ApiException e = thrown(() -> service.create(me, "monthly", ReportSetups.defaultLayout()));
 
         assertThat(e.code()).isEqualTo(ErrorCode.CONFLICT);
-        assertThat(e.getMessage()).isEqualTo("You already have a report called 'monthly'");
+        assertThat(e.getMessage())
+                .isEqualTo("This household already has a report called 'monthly'");
         // The brief's wording uses the name as typed in the clash.
         ApiException e2 = thrown(() -> service.create(me, "MONTHLY", ReportSetups.defaultLayout()));
-        assertThat(e2.getMessage()).isEqualTo("You already have a report called 'MONTHLY'");
+        assertThat(e2.getMessage())
+                .isEqualTo("This household already has a report called 'MONTHLY'");
     }
 
     @Test
@@ -239,7 +241,8 @@ class ReportSetupServiceTest {
         ApiException e = thrown(() -> racing().create(me, "MONTHLY", ReportSetups.defaultLayout()));
 
         assertThat(e.code()).isEqualTo(ErrorCode.CONFLICT);
-        assertThat(e.getMessage()).isEqualTo("You already have a report called 'MONTHLY'");
+        assertThat(e.getMessage())
+                .isEqualTo("This household already has a report called 'MONTHLY'");
     }
 
     @Test

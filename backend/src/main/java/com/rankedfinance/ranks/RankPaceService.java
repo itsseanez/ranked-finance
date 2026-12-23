@@ -6,7 +6,6 @@ import com.rankedfinance.ranks.RankFacts.Debt;
 import com.rankedfinance.ranks.RankFactsService.CountedDay;
 import com.rankedfinance.ranks.RankFactsService.DayBalances;
 import com.rankedfinance.user.HouseholdRepository;
-import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.time.LocalDate;
@@ -78,19 +77,16 @@ public class RankPaceService {
     private final RankDefinitions definitions;
     private final AccountRepository accounts;
     private final HouseholdRepository households;
-    private final UserRepository users;
 
     public RankPaceService(
             RankFactsRepository repository,
             RankDefinitions definitions,
             AccountRepository accounts,
-            HouseholdRepository households,
-            UserRepository users) {
+            HouseholdRepository households) {
         this.repository = repository;
         this.definitions = definitions;
         this.accounts = accounts;
         this.households = households;
-        this.users = users;
     }
 
     /**
@@ -110,7 +106,7 @@ public class RankPaceService {
         List<Account> all = accounts.findShared(householdId);
         String homeCurrency = households.homeCurrency(householdId);
         boolean residenceAnswered =
-                LegendAssets.residenceAnswered(users.householdOwnsNoHome(householdId), all);
+                LegendAssets.residenceAnswered(households.ownsNoHome(householdId), all);
         // From the first month-end through today: never further back.
         Map<LocalDate, Map<UUID, BigDecimal>> byDay =
                 repository.balancesByDay(householdId, window.from(), window.to());

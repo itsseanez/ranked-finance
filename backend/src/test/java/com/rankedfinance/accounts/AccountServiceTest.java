@@ -116,12 +116,11 @@ class AccountServiceTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', false, 'x')
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', false, 'x')
                         """)
                 .param("id", id)
-                .param("u", owner)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -390,11 +389,11 @@ class AccountServiceTest {
         accounts.upsertSnapshot(household, id, LocalDate.of(2026, 1, 1), new BigDecimal("5000.00"));
         jdbc.sql(
                         """
-                        insert into rank_history (id, user_id, date, rank, kind)
-                        values (gen_random_uuid(), :u, '2026-01-01', null, 'started'),
-                               (gen_random_uuid(), :u, '2026-03-01', 'bronze', 'earned')
+                        insert into rank_history (id, household_id, date, rank, kind)
+                        values (gen_random_uuid(), :h, '2026-01-01', null, 'started'),
+                               (gen_random_uuid(), :h, '2026-03-01', 'bronze', 'earned')
                         """)
-                .param("u", owner)
+                .param("h", household)
                 .update();
         List<Map<String, Object>> before = pastRankHistory();
 
@@ -407,9 +406,9 @@ class AccountServiceTest {
         return jdbc.sql(
                         """
                         select id, date, rank, kind, comeback from rank_history
-                        where user_id = :u and date < :today order by date
+                        where household_id = :h and date < :today order by date
                         """)
-                .param("u", owner)
+                .param("h", household)
                 .param("today", TODAY)
                 .query()
                 .listOfRows();

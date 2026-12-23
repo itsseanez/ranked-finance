@@ -89,7 +89,7 @@ class ConnectionControllerTest {
     void setUp() {
         fake.reset();
         ownerId = TestOwner.create(jdbc);
-        users.updateTimeZone(ownerId, "America/Los_Angeles");
+        TestOwner.setTimeZone(jdbc, ownerId, "America/Los_Angeles");
         household = TestOwner.householdOf(jdbc, ownerId);
         TestHousehold.enter(household);
         owner = asAdmin(ownerId, TestOwner.EMAIL);
@@ -692,7 +692,7 @@ class ConnectionControllerTest {
     }
 
     private int rows(String table) {
-        // Every counted table is household data (V35); some rows no longer carry user_id.
+        // Every counted table is household data.
         return jdbc.sql("select count(*) from " + table + " where household_id = :h")
                 .param("h", household)
                 .query(Integer.class)

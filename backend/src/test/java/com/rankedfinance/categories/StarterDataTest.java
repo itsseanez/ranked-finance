@@ -73,7 +73,7 @@ class StarterDataTest {
                                 """
                                 select count(*) from category_rules r
                                 left join categories c on c.id = r.category_id
-                                where r.user_id is null and c.id is null
+                                where r.household_id is null and c.id is null
                                 """)
                         .query(Long.class)
                         .single();

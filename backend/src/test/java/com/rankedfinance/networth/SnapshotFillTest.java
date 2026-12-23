@@ -174,10 +174,9 @@ class SnapshotFillTest {
     void realWriteReplacesADerivedRow() {
         UUID id = account(owner);
         jdbc.sql(
-                        "insert into balance_snapshots (account_id, user_id, date, balance, derived)"
-                                + " values (:id, :user, :date, 40.00, true)")
+                        "insert into balance_snapshots (account_id, household_id, date, balance, derived)"
+                                + " values (:id, (select household_id from accounts where id = :id), :date, 40.00, true)")
                 .param("id", id)
-                .param("user", owner)
                 .param("date", dec(2))
                 .update();
 
@@ -257,7 +256,7 @@ class SnapshotFillTest {
     @Test
     void runFillsThroughTheOwnersDate() {
         // Clock is 12:00 PM Dec 6 in Los Angeles (after 6 AM), so through = Dec 6.
-        users.updateTimeZone(owner, "America/Los_Angeles");
+        TestOwner.setTimeZone(jdbc, owner, "America/Los_Angeles");
         UUID id = account(owner);
         snap(owner, id, dec(4), "100.00");
 
@@ -268,7 +267,7 @@ class SnapshotFillTest {
 
     @Test
     void runFillsEveryAccountOfTheHouseholdPrivateOnesIncluded() {
-        users.updateTimeZone(owner, "America/Los_Angeles");
+        TestOwner.setTimeZone(jdbc, owner, "America/Los_Angeles");
         UUID household = TestOwner.householdOf(jdbc, owner);
         UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Sam");
         UUID mine =

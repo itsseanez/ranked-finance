@@ -467,12 +467,11 @@ class JustMeTest {
         UUID old = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into saved_reports (id, household_id, user_id, name, setup)
-                        values (:id, :h, :u, 'Old', cast(:setup as jsonb))
+                        insert into saved_reports (id, household_id, name, setup)
+                        values (:id, :h, 'Old', cast(:setup as jsonb))
                         """)
                 .param("id", old)
                 .param("h", household)
-                .param("u", admin)
                 .param("setup", "{\"sections\":" + SECTIONS + "}")
                 .update();
         mvc.perform(get("/api/v1/reports/saved/" + old).with(asTheMember()))

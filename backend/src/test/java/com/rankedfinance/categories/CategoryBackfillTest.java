@@ -125,9 +125,9 @@ class CategoryBackfillTest {
                         jdbc.sql(
                                         """
                                         select count(*) from transactions
-                                        where user_id = :u and category_id is null
+                                        where household_id = :h and category_id is null
                                         """)
-                                .param("u", owner)
+                                .param("h", TestOwner.householdOf(jdbc, owner))
                                 .query(Integer.class)
                                 .single())
                 .isZero();
@@ -135,9 +135,9 @@ class CategoryBackfillTest {
                         jdbc.sql(
                                         """
                                         select distinct t.category_source from transactions t
-                                        where t.user_id = :u
+                                        where t.household_id = :h
                                         """)
-                                .param("u", owner)
+                                .param("h", TestOwner.householdOf(jdbc, owner))
                                 .query(String.class)
                                 .list())
                 .containsExactly("provider");

@@ -13,11 +13,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
-/**
- * Every method takes the household id first and scopes its SQL to it. Rows still get {@code
- * user_id} (their account's) until V40 drops it, because features not yet moved to the household
- * read it.
- */
+/** Every method takes the household id first and scopes its SQL to it. */
 @Repository
 public class TransactionRepository {
 
@@ -69,10 +65,10 @@ public class TransactionRepository {
     private void insert(List<SqlParameterSource> batch) {
         batchJdbc.batchUpdate(
                 """
-                insert into transactions (id, household_id, user_id, account_id,
+                insert into transactions (id, household_id, account_id,
                                           provider_transaction_id, date, amount, currency, pending,
                                           description, merchant)
-                select :id, a.household_id, a.user_id, a.id, :sourceId, :date, :amount, :currency,
+                select :id, a.household_id, a.id, :sourceId, :date, :amount, :currency,
                        false, :description, :merchant
                 from accounts a
                 where a.id = :accountId and a.household_id = :householdId
@@ -91,11 +87,11 @@ public class TransactionRepository {
         return jdbcClient
                 .sql(
                         """
-                        insert into transactions (id, household_id, user_id, account_id,
+                        insert into transactions (id, household_id, account_id,
                                                   provider_transaction_id, date, authorized_date,
                                                   amount, currency, pending, description,
                                                   merchant, provider_category)
-                        select :id, a.household_id, a.user_id, a.id, :providerId, :date,
+                        select :id, a.household_id, a.id, :providerId, :date,
                                :authorizedDate, :amount, coalesce(cast(:currency as text), a.currency),
                                :pending, :description, :merchant, :category
                         from accounts a

@@ -375,9 +375,10 @@ class RankFactsRepositoryTest {
         UUID connection = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into connections (id, linked_by_user_id, provider, encrypted_credential, status,
-                          last_successful_update, created_at)
-                        values (:id, :u, 'plaid', :cred, :status, :last, :created)
+                        insert into connections (id, household_id, linked_by_user_id, provider,
+                          encrypted_credential, status, last_successful_update, created_at)
+                        values (:id, (select current_household_id from users where id = :u), :u,
+                          'plaid', :cred, :status, :last, :created)
                         """)
                 .param("id", connection)
                 .param("u", userId)

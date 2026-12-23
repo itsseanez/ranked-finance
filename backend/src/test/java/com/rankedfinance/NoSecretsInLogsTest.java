@@ -122,7 +122,7 @@ class NoSecretsInLogsTest {
 
         UUID ownerId = TestOwner.create(jdbc);
         TestHousehold.enter(TestOwner.householdOf(jdbc, ownerId));
-        users.updateTimeZone(ownerId, "America/Los_Angeles");
+        TestOwner.setTimeZone(jdbc, ownerId, "America/Los_Angeles");
 
         // link token
         send(post("/api/v1/connections/link-token"), ownerId, "").andExpectStatus(200);

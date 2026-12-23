@@ -28,9 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  * found the account through the viewer's rule, so someone else's private account is a 404 before
  * any write.
  *
- * <p>New rows set {@code household_id}, {@code owner_user_id}, and {@code visibility}. They also
- * set {@code user_id} to the owner until V40 drops it, because features not yet moved to the
- * household still join accounts by {@code user_id}.
+ * <p>New rows set {@code household_id}, {@code owner_user_id}, and {@code visibility}.
  */
 @Repository
 public class AccountRepository {
@@ -148,8 +146,8 @@ public class AccountRepository {
 
     private static final String UPSERT_SNAPSHOT =
             """
-            insert into balance_snapshots (account_id, user_id, household_id, date, balance)
-            select a.id, a.user_id, a.household_id, :date, :balance
+            insert into balance_snapshots (account_id, household_id, date, balance)
+            select a.id, a.household_id, :date, :balance
             from accounts a
             where a.id = :accountId and a.household_id = :householdId
             on conflict (account_id, date) do update
@@ -208,6 +206,15 @@ public class AccountRepository {
                 .param("viewerId", viewerId)
                 .query(ROW_MAPPER)
                 .list();
+    }
+
+    /** True when the household has any account at all, anyone's, private ones included. */
+    public boolean hasAny(UUID householdId) {
+        return jdbcClient
+                .sql("select exists (select 1 from accounts where household_id = :householdId)")
+                .param("householdId", householdId)
+                .query(Boolean.class)
+                .single();
     }
 
     /** The household's shared accounts, the ones its totals count, whoever is asking. */
@@ -278,11 +285,11 @@ public class AccountRepository {
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, household_id, owner_user_id, user_id, visibility,
+                        insert into accounts (id, household_id, owner_user_id, visibility,
                                               source, name, institution_name, mask,
                                               kind, currency, apr, minimum_payment, update_reminder,
                                               debt_type)
-                        values (:id, :householdId, :ownerId, :ownerId, :visibility,
+                        values (:id, :householdId, :ownerId, :visibility,
                                 'manual', :name, :institutionName, :mask,
                                 :kind, :currency, :apr, :minimumPayment, :updateReminder,
                                 :debtType)
@@ -313,11 +320,11 @@ public class AccountRepository {
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, household_id, owner_user_id, user_id, visibility,
+                        insert into accounts (id, household_id, owner_user_id, visibility,
                                               source, name, kind, currency,
                                               update_reminder, address, valuation_source,
                                               value_low, value_high, valued_on, linked_loan_id)
-                        values (:id, :householdId, :ownerId, :ownerId, :visibility,
+                        values (:id, :householdId, :ownerId, :visibility,
                                 'manual', :name, :kind, :currency,
                                 :updateReminder, :address, :valuationSource,
                                 :valueLow, :valueHigh, :valuedOn, :linkedLoanId)
@@ -591,14 +598,14 @@ public class AccountRepository {
         jdbcClient
                 .sql(
                         """
-                        insert into accounts (id, household_id, owner_user_id, user_id,
+                        insert into accounts (id, household_id, owner_user_id,
                                               connection_id, source, name, institution_name,
                                               mask, kind, kind_confirmed, currency, apr, minimum_payment,
                                               provider_account_id, raw_type, raw_subtype,
                                               possible_duplicate_of, last_statement_balance,
                                               last_payment_amount, last_statement_interest,
                                               debt_type, tax_treatment, visibility)
-                        values (:id, :householdId, :ownerId, :ownerId,
+                        values (:id, :householdId, :ownerId,
                                 :connectionId, 'provider', :name, :institutionName,
                                 :mask, :kind, :kindConfirmed, :currency, :apr, :minimumPayment,
                                 :providerAccountId, :rawType, :rawSubtype,
@@ -1037,14 +1044,13 @@ public class AccountRepository {
     /**
      * Gives the shared accounts {@code fromUserId} owns in the household to {@code toUserId}, when
      * the first person leaves or is removed (their private ones are deleted or moved first). The
-     * account's history doesn't change. {@code user_id} follows the owner until V40 drops it, since
-     * new snapshot and transaction rows copy it.
+     * account's history doesn't change.
      */
     public void reassignShared(UUID householdId, UUID fromUserId, UUID toUserId) {
         jdbcClient
                 .sql(
                         """
-                        update accounts set owner_user_id = :to, user_id = :to
+                        update accounts set owner_user_id = :to
                         where household_id = :householdId and owner_user_id = :from
                           and visibility = 'shared'
                         """)

@@ -9,7 +9,6 @@ import com.rankedfinance.categories.MonthlyTotalsRepository.MonthTotal;
 import com.rankedfinance.ranks.RankFacts.Debt;
 import com.rankedfinance.ranks.RankFacts.FactAccount;
 import com.rankedfinance.user.HouseholdRepository;
-import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -71,7 +70,6 @@ public class RankFactsService {
     private final AccountRepository accounts;
     private final MonthlyTotalsRepository monthlyTotals;
     private final HouseholdRepository households;
-    private final UserRepository users;
     private final Clock clock;
 
     public RankFactsService(
@@ -80,14 +78,12 @@ public class RankFactsService {
             AccountRepository accounts,
             MonthlyTotalsRepository monthlyTotals,
             HouseholdRepository households,
-            UserRepository users,
             Clock clock) {
         this.repository = repository;
         this.definitions = definitions;
         this.accounts = accounts;
         this.monthlyTotals = monthlyTotals;
         this.households = households;
-        this.users = users;
         this.clock = clock;
     }
 
@@ -123,7 +119,7 @@ public class RankFactsService {
                 // From the household's answer and every shared account, not one day's counted
                 // list: a sold residence, or a day before its first row, still leaves the rentals
                 // counting.
-                LegendAssets.residenceAnswered(users.householdOwnsNoHome(householdId), all),
+                LegendAssets.residenceAnswered(households.ownsNoHome(householdId), all),
                 rules,
                 repository.earliestTransaction(householdId),
                 monthlyTotals.forMonths(householdId, firstMonth, lastMonth),

@@ -76,7 +76,7 @@ class NetWorthSparklinesTest {
         TestDatabase.deleteAllRows(jdbc);
         owner = TestOwner.create(jdbc);
         TestHousehold.enter(TestOwner.householdOf(jdbc, owner));
-        users.updateTimeZone(owner, "America/Vancouver");
+        TestOwner.setTimeZone(jdbc, owner, "America/Vancouver");
     }
 
     @AfterEach

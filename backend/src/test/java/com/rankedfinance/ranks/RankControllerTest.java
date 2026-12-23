@@ -71,7 +71,7 @@ class RankControllerTest {
      * service uses, never the machine's date in the system zone.
      */
     private LocalDate today() {
-        return LocalDate.now(clock.withZone(users.timeZone(ownerId)));
+        return LocalDate.now(clock.withZone(TestOwner.timeZone(jdbc, ownerId)));
     }
 
     @AfterEach
@@ -304,12 +304,11 @@ class RankControllerTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', false, 'x', :c)
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', false, 'x', :c)
                         """)
                 .param("id", id)
-                .param("u", ownerId)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)

@@ -656,7 +656,7 @@ class RankServiceTest {
     /** A pace service whose estimate always fails, standing in for a bug in it. */
     private static final class FailingPace extends RankPaceService {
         FailingPace() {
-            super(null, null, null, null, null);
+            super(null, null, null, null);
         }
 
         @Override
@@ -724,7 +724,7 @@ class RankServiceTest {
     /** A pace estimate that marks every rank unknown but Iron, so it is easy to tell apart. */
     private static final class PaceOnly extends RankPaceService {
         PaceOnly() {
-            super(null, null, null, null, null);
+            super(null, null, null, null);
         }
 
         @Override
@@ -751,7 +751,7 @@ class RankServiceTest {
         BigDecimal growth;
 
         RecordingPace() {
-            super(null, null, null, null, null);
+            super(null, null, null, null);
         }
 
         @Override

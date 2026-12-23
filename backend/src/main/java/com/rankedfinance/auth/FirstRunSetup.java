@@ -94,9 +94,10 @@ public class FirstRunSetup {
 
     /**
      * Gives the owner a household with them as admin, once. A retried setup finds the household and
-     * does nothing. The household starts with the owner's currency and time zone. Its writes are
-     * one transaction (TransactionTemplate runs a block in one, like wrapping it in BEGIN/COMMIT),
-     * so a failure can't leave a household with no admin.
+     * does nothing. The household starts in US dollars (an admin can change it) with no time zone
+     * until the owner's browser sends one. Its writes are one transaction (TransactionTemplate runs
+     * a block in one, like wrapping it in BEGIN/COMMIT), so a failure can't leave a household with
+     * no admin.
      */
     private void ensureHousehold(User user) {
         transactions.executeWithoutResult(
@@ -106,14 +107,9 @@ public class FirstRunSetup {
                     if (users.currentHouseholdId(user.id()).isPresent()) {
                         return;
                     }
-                    UUID household =
-                            households.create(
-                                    user.displayName() + "'s household", user.homeCurrency());
+                    UUID household = households.create(user.displayName() + "'s household", "USD");
                     memberships.add(household, user.id(), Role.ADMIN);
                     users.setCurrentHousehold(user.id(), household);
-                    if (user.timeZone() != null) {
-                        households.setTimeZone(household, user.timeZone());
-                    }
                 });
     }
 

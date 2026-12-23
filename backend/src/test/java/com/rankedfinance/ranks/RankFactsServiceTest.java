@@ -15,6 +15,7 @@ import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.StarterData;
 import com.rankedfinance.common.HouseholdWriteLock;
+import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -74,7 +75,7 @@ class RankFactsServiceTest {
     @Autowired CategoryRepository categories;
     @Autowired MonthlyTotalsRepository monthlyTotals;
     @Autowired AccountRepository accounts;
-    @Autowired UserRepository users;
+    @Autowired HouseholdRepository households;
     @Autowired JdbcClient jdbc;
     @Autowired MovableClock clock;
 
@@ -142,12 +143,11 @@ class RankFactsServiceTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', false, 'x', :c)
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', false, 'x', :c)
                         """)
                 .param("id", id)
-                .param("u", owner)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -238,7 +238,7 @@ class RankFactsServiceTest {
 
     @Test
     void todayIsTheOwnersDateNotTheServers() {
-        users.updateTimeZone(owner, "America/Los_Angeles");
+        TestOwner.setTimeZone(jdbc, owner, "America/Los_Angeles");
         account(AccountKind.CASH, TODAY.minusDays(5), "5000.00"); // no row today
         // 9:00 PM on Dec 6 in Los Angeles; the server's UTC date is already Dec 7.
         clock.set(Instant.parse("2026-12-07T05:00:00Z"));
@@ -558,7 +558,7 @@ class RankFactsServiceTest {
         assertThat(unanswered.investedAssets()).isEqualByComparingTo("1000.00");
         assertThat(unanswered.unchosenPropertyId()).isEqualTo(rental);
 
-        users.setOwnsNoHome(owner, true);
+        households.setOwnsNoHome(household, true);
         RankFacts today = facts.factsFor(household, TODAY);
 
         assertThat(today.investedAssets()).isEqualByComparingTo("101000.00");
@@ -605,8 +605,10 @@ class RankFactsServiceTest {
         UUID connection = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into connections (id, linked_by_user_id, provider, encrypted_credential, status)
-                        values (:id, :u, 'plaid', :cred, 'needs_reconnect')
+                        insert into connections (id, household_id, linked_by_user_id, provider,
+                          encrypted_credential, status)
+                        values (:id, (select current_household_id from users where id = :u), :u,
+                          'plaid', :cred, 'needs_reconnect')
                         """)
                 .param("id", connection)
                 .param("u", owner)

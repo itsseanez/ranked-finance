@@ -59,9 +59,7 @@ public final class TestOwner {
                 .param("name", displayName)
                 .update();
         User user = new UserRepository(jdbc).findByEmail(email).orElseThrow();
-        UUID household =
-                new HouseholdRepository(jdbc)
-                        .create(displayName + "'s household", user.homeCurrency());
+        UUID household = new HouseholdRepository(jdbc).create(displayName + "'s household", "USD");
         new MembershipRepository(jdbc).add(household, user.id(), Role.ADMIN);
         new UserRepository(jdbc).setCurrentHousehold(user.id(), household);
         return user.id();
@@ -87,6 +85,16 @@ public final class TestOwner {
     /** The person's current household. */
     public static UUID householdOf(JdbcClient jdbc, UUID userId) {
         return new UserRepository(jdbc).currentHouseholdId(userId).orElseThrow();
+    }
+
+    /** Sets the time zone of the person's current household, the one that decides "today". */
+    public static void setTimeZone(JdbcClient jdbc, UUID userId, String zone) {
+        new HouseholdRepository(jdbc).setTimeZone(householdOf(jdbc, userId), zone);
+    }
+
+    /** The time zone of the person's current household. */
+    public static java.time.ZoneId timeZone(JdbcClient jdbc, UUID userId) {
+        return new HouseholdRepository(jdbc).timeZone(householdOf(jdbc, userId));
     }
 
     /** Makes a MockMvc request as a signed-in admin. */

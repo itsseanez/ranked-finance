@@ -87,7 +87,7 @@ public class ReportSetupService {
         }
         UUID id;
         try {
-            id = repo.create(householdId, viewer.id(), name, valid);
+            id = repo.create(householdId, name, valid);
         } catch (DuplicateKeyException race) {
             // Two saves at once got past nameTaken; the unique index caught the second.
             throw nameClash(name);
@@ -164,7 +164,7 @@ public class ReportSetupService {
 
     private static ApiException nameClash(String name) {
         return new ApiException(
-                ErrorCode.CONFLICT, "You already have a report called '" + name + "'");
+                ErrorCode.CONFLICT, "This household already has a report called '" + name + "'");
     }
 
     private static ApiException notFound() {

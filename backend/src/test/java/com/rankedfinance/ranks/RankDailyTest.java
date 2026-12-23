@@ -628,7 +628,7 @@ class RankDailyTest {
 
     @Test
     void theDayIsTheOwnersNotTheServers() {
-        users.updateTimeZone(owner, "America/Los_Angeles");
+        TestOwner.setTimeZone(jdbc, owner, "America/Los_Angeles");
         balance(savings(false), 0, "500.00");
         // 11:30 PM on Dec 6 in Los Angeles; the server's UTC date is already Dec 7.
         clock.set(Instant.parse("2026-12-07T07:30:00Z"));
@@ -759,7 +759,7 @@ class RankDailyTest {
         daily.evaluate(household);
         assertThat(days()).containsOnlyKeys(day(1));
 
-        users.updateTimeZone(owner, "America/Los_Angeles");
+        TestOwner.setTimeZone(jdbc, owner, "America/Los_Angeles");
         daily.evaluate(household);
 
         assertThat(days()).containsOnlyKeys(day(1));
@@ -823,7 +823,7 @@ class RankDailyTest {
     @Test
     void aFailingHouseholdNeverStopsTheJob() {
         balance(savings(false), 0, "500.00");
-        users.updateTimeZone(owner, "Not/AZone");
+        TestOwner.setTimeZone(jdbc, owner, "Not/AZone");
 
         assertThatCode(daily::run).doesNotThrowAnyException();
 

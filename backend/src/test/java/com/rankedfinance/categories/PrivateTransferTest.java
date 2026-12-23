@@ -107,15 +107,14 @@ class PrivateTransferTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, household_id, user_id, account_id,
+                        insert into transactions (id, household_id, account_id,
                           provider_transaction_id, date, amount, currency, pending, description,
                           merchant, merchant_key, category_id, category_source)
-                        values (:id, :h, :u, :a, :p, :date, :amount, 'USD', false, 'MOVE 123',
+                        values (:id, :h, :a, :p, :date, :amount, 'USD', false, 'MOVE 123',
                           'Move', 'MOVE', :c, 'none')
                         """)
                 .param("id", id)
                 .param("h", household)
-                .param("u", owner)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", DAY)

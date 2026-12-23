@@ -89,48 +89,49 @@ class DemoSeederTest {
     }
 
     private long count(String sql) {
-        return jdbc.sql(sql)
-                .param("userId", owner)
-                .param("householdId", household)
-                .query(Long.class)
-                .single();
+        return jdbc.sql(sql).param("householdId", household).query(Long.class).single();
     }
 
     @Test
     void seedsAccountsTransactionsAndTotals() {
         seeder.seed(1);
 
-        LocalDate today = LocalDate.now(clock.withZone(users.timeZone(owner)));
+        LocalDate today = LocalDate.now(clock.withZone(TestOwner.timeZone(jdbc, owner)));
         DemoData expected = DemoPersona.generate(DemoSeeder.SEED, today, 1);
-        assertThat(count("select count(*) from accounts where user_id = :userId")).isEqualTo(17);
+        assertThat(count("select count(*) from accounts where household_id = :householdId"))
+                .isEqualTo(17);
         assertThat(
                         count(
-                                "select count(*) from accounts where user_id = :userId"
+                                "select count(*) from accounts where household_id = :householdId"
                                         + " and source = 'manual' and update_reminder = 'never'"))
                 .isEqualTo(17);
-        assertThat(count("select count(*) from accounts where user_id = :userId and hidden"))
+        assertThat(
+                        count(
+                                "select count(*) from accounts where household_id = :householdId and hidden"))
                 .isEqualTo(1);
         assertThat(
                         count(
-                                "select count(*) from accounts where user_id = :userId"
+                                "select count(*) from accounts where household_id = :householdId"
                                         + " and closed_on is not null"))
                 .isEqualTo(1);
-        assertThat(count("select count(*) from transactions where user_id = :userId"))
+        assertThat(count("select count(*) from transactions where household_id = :householdId"))
                 .isEqualTo(expected.transactions().size());
         // The seeder's categorize pass stores every row's merchant key.
         assertThat(
                         count(
                                 "select count(*) from transactions"
-                                        + " where user_id = :userId and merchant_key is null"))
+                                        + " where household_id = :householdId and merchant_key is null"))
                 .isZero();
-        assertThat(count("select count(*) from balance_snapshots where user_id = :userId"))
+        assertThat(
+                        count(
+                                "select count(*) from balance_snapshots where household_id = :householdId"))
                 .isEqualTo(expected.accounts().stream().mapToInt(a -> a.balances().size()).sum());
 
         // Categorization ran: every row has a category, and the card payments and the mortgage's
         // receiving side are transfers.
         assertThat(
                         count(
-                                "select count(*) from transactions where user_id = :userId"
+                                "select count(*) from transactions where household_id = :householdId"
                                         + " and category_id is null"))
                 .isZero();
         assertThat(
@@ -138,7 +139,7 @@ class DemoSeederTest {
                                 """
                                 select count(*) from transactions t
                                 join categories c on c.id = t.category_id
-                                where t.user_id = :userId and t.description like '%AUTOPAY%'
+                                where t.household_id = :householdId and t.description like '%AUTOPAY%'
                                   and c.key <> 'transfer.card_payment'
                                 """))
                 .isZero();
@@ -148,7 +149,7 @@ class DemoSeederTest {
                                 select count(*) from transactions t
                                 join categories c on c.id = t.category_id
                                 join accounts a on a.id = t.account_id
-                                where t.user_id = :userId and a.kind = 'debt' and t.amount > 0
+                                where t.household_id = :householdId and a.kind = 'debt' and t.amount > 0
                                   and t.description like '%HOME MTG%'
                                   and c.key <> 'transfer.payment_received'
                                 """))
@@ -157,8 +158,7 @@ class DemoSeederTest {
         assertThat(
                         count(
                                 "select count(*) from transfer_suggestions where household_id ="
-                                        + " (select current_household_id from users where id = :userId)"
-                                        + " and state = 'open'"))
+                                        + " :householdId and state = 'open'"))
                 .isPositive();
 
         // Monthly totals ran, and last month's spending is what the generator meant to spend.
@@ -182,8 +182,8 @@ class DemoSeederTest {
         assertThat(
                         count(
                                 "select count(*) from accounts h join accounts m"
-                                        + " on m.id = h.linked_loan_id and m.user_id = h.user_id"
-                                        + " where h.user_id = :userId and h.kind = 'property'"
+                                        + " on m.id = h.linked_loan_id and m.household_id = h.household_id"
+                                        + " where h.household_id = :householdId and h.kind = 'property'"
                                         + " and h.valuation_source = 'manual'"
                                         + " and h.address is null and m.name = 'Mortgage'"))
                 .isEqualTo(1);
@@ -231,7 +231,7 @@ class DemoSeederTest {
 
         assertThat(
                         count(
-                                "select count(*) from accounts where user_id = :userId"
+                                "select count(*) from accounts where household_id = :householdId"
                                         + " and kind = 'property' and primary_residence"))
                 .isEqualTo(1);
     }
@@ -246,12 +246,12 @@ class DemoSeederTest {
                                 select name, debt_type, pays_in_full, emergency_fund,
                                        monthly_contribution
                                 from accounts
-                                where user_id = :userId
+                                where household_id = :householdId
                                   and (kind = 'debt' or pays_in_full or emergency_fund
                                        or monthly_contribution is not null)
                                 order by name
                                 """)
-                        .param("userId", owner)
+                        .param("householdId", household)
                         .query()
                         .listOfRows();
         assertThat(facts)
@@ -357,7 +357,7 @@ class DemoSeederTest {
     @Test
     void refusesWhenTheOwnerHasAccounts() {
         accounts.insertManual(
-                TestOwner.householdOf(jdbc, owner),
+                household,
                 owner,
                 new NewManualAccount(
                         "Checking",
@@ -371,9 +371,70 @@ class DemoSeederTest {
 
         assertThatThrownBy(() -> seeder.seed(1)).isInstanceOf(IllegalStateException.class);
 
-        assertThat(count("select count(*) from accounts where user_id = :userId")).isEqualTo(1);
-        assertThat(count("select count(*) from transactions where user_id = :userId")).isZero();
-        assertThat(count("select count(*) from balance_snapshots where user_id = :userId"))
+        assertThat(count("select count(*) from accounts where household_id = :householdId"))
+                .isEqualTo(1);
+        assertThat(count("select count(*) from transactions where household_id = :householdId"))
+                .isZero();
+        assertThat(
+                        count(
+                                "select count(*) from balance_snapshots"
+                                        + " where household_id = :householdId"))
+                .isZero();
+    }
+
+    // Any account in the household counts, even one the admin can't see.
+    @Test
+    void seedRefusesWhenTheHouseholdHasAccounts() {
+        UUID member = TestOwner.addMember(jdbc, household, "member@example.com", "Member");
+        accounts.insertManual(
+                household,
+                member,
+                new NewManualAccount(
+                        "Their checking",
+                        null,
+                        null,
+                        AccountKind.CASH,
+                        "USD",
+                        null,
+                        null,
+                        UpdateReminder.MONTHLY,
+                        null,
+                        "private"));
+
+        assertThatThrownBy(() -> seeder.seed(1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("household");
+
+        assertThat(count("select count(*) from accounts where household_id = :householdId"))
+                .isEqualTo(1);
+        assertThat(count("select count(*) from transactions where household_id = :householdId"))
+                .isZero();
+    }
+
+    // The seed fills one household, owned by its first admin, whoever else is on the install.
+    @Test
+    void seedsTheNamedHouseholdWhenThereAreSeveral() {
+        UUID other = TestOwner.createPerson(jdbc, "other@example.com", "Other");
+        UUID otherHousehold = TestOwner.householdOf(jdbc, other);
+
+        assertThatThrownBy(() -> seeder.seed(1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("--seed-demo=");
+
+        seeder.seed(otherHousehold, 1);
+
+        TestHousehold.enter(otherHousehold);
+        assertThat(
+                        jdbc.sql(
+                                        "select count(*) from accounts where household_id = :h"
+                                                + " and owner_user_id = :o")
+                                .param("h", otherHousehold)
+                                .param("o", other)
+                                .query(Long.class)
+                                .single())
+                .isEqualTo(17);
+        TestHousehold.enter(household);
+        assertThat(count("select count(*) from accounts where household_id = :householdId"))
                 .isZero();
     }
 }

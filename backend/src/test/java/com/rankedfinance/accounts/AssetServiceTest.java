@@ -308,10 +308,6 @@ class AssetServiceTest {
     }
 
     private void makeCanadian() {
-        jdbc.sql("update users set home_currency = 'CAD' where id = :id")
-                .param("id", ownerId)
-                .update();
-        // The household's currency is the one that counts once the owner has a household.
         jdbc.sql("update households set home_currency = 'CAD' where id = :id")
                 .param("id", TestOwner.householdOf(jdbc, ownerId))
                 .update();

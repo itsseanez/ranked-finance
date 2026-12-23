@@ -167,17 +167,15 @@ class TransactionRepositoryTest {
     }
 
     @Test
-    void rowsAreTheHouseholdsAndKeepTheirAccountsPerson() {
+    void rowsAreTheHouseholds() {
         UUID id = transactions.upsert(household, accountId, tx("t1", "1.00")).id();
 
-        var row =
-                jdbc.sql("select household_id, user_id from transactions where id = :id")
+        UUID stored =
+                jdbc.sql("select household_id from transactions where id = :id")
                         .param("id", id)
-                        .query()
-                        .singleRow();
-        assertThat(row.get("household_id")).isEqualTo(household);
-        // user_id stays the account's person until V40 drops it.
-        assertThat(row.get("user_id")).isEqualTo(owner);
+                        .query(UUID.class)
+                        .single();
+        assertThat(stored).isEqualTo(household);
     }
 
     @Test
@@ -209,7 +207,7 @@ class TransactionRepositoryTest {
     void aProviderIdIsOneRowPerHouseholdWhoeverOwnsTheAccount() {
         UUID first = transactions.upsert(household, accountId, tx("t1", "1.00")).id();
         UUID member = TestOwner.addMember(jdbc, household, "m@example.com", "Mo");
-        jdbc.sql("update accounts set owner_user_id = :m, user_id = :m where id = :id")
+        jdbc.sql("update accounts set owner_user_id = :m where id = :id")
                 .param("m", member)
                 .param("id", accountId)
                 .update();

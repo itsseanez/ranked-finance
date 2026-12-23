@@ -6,7 +6,6 @@ import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.user.CurrentUser;
 import com.rankedfinance.user.HouseholdRepository;
-import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -32,7 +31,6 @@ public class AccountService {
     private final AccountMerge merge;
     private final AccountMove move;
     private final AccountInUse inUse;
-    private final UserRepository users;
     private final HouseholdRepository households;
     private final HouseholdWriteLock writeLock;
     private final ApplicationEventPublisher events;
@@ -43,7 +41,6 @@ public class AccountService {
             AccountMerge merge,
             AccountMove move,
             AccountInUse inUse,
-            UserRepository users,
             HouseholdRepository households,
             HouseholdWriteLock writeLock,
             ApplicationEventPublisher events,
@@ -52,7 +49,6 @@ public class AccountService {
         this.merge = merge;
         this.move = move;
         this.inUse = inUse;
-        this.users = users;
         this.households = households;
         this.writeLock = writeLock;
         this.events = events;
@@ -442,7 +438,7 @@ public class AccountService {
         if (r.primaryResidence() != null) {
             accounts.setPrimaryResidence(householdId, id, r.primaryResidence());
             if (r.primaryResidence()) {
-                users.setOwnsNoHome(viewerId, false);
+                households.setOwnsNoHome(householdId, false);
             }
         }
     }
@@ -463,7 +459,7 @@ public class AccountService {
         startWrite(householdId);
         if (id == null) {
             accounts.clearPrimaryResidence(householdId);
-            users.setOwnsNoHome(viewerId, true);
+            households.setOwnsNoHome(householdId, true);
             return;
         }
         Account a = accounts.findById(householdId, viewerId, id).orElse(null);
@@ -471,7 +467,7 @@ public class AccountService {
             throw ApiException.invalidField("accountId", "Choose one of your open properties.");
         }
         accounts.setPrimaryResidence(householdId, id, true);
-        users.setOwnsNoHome(viewerId, false);
+        households.setOwnsNoHome(householdId, false);
     }
 
     /**

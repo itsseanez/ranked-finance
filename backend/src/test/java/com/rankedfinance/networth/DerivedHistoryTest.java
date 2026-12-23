@@ -97,12 +97,11 @@ class DerivedHistoryTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, parent_transaction_id)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, 'x', :parent)
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', :pending, 'x', :parent)
                         """)
                 .param("id", id)
-                .param("u", owner)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -220,10 +219,9 @@ class DerivedHistoryTest {
     void theAnchorIsTheFirstRealRowNotAFilledOne() {
         UUID a = account(AccountKind.CASH);
         jdbc.sql(
-                        "insert into balance_snapshots (account_id, user_id, date, balance, filled)"
-                                + " values (:id, :user, :date, 1.00, true)")
+                        "insert into balance_snapshots (account_id, household_id, date, balance, filled)"
+                                + " values (:id, (select household_id from accounts where id = :id), :date, 1.00, true)")
                 .param("id", a)
-                .param("user", owner)
                 .param("date", dec(5))
                 .update();
         snap(a, dec(10), "1000.00");

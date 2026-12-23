@@ -42,8 +42,8 @@ public class SnapshotFill {
     // "least(through, closed_on - 1)" keeps closed accounts from getting rows after they close.
     private static final String FILL =
             """
-            insert into balance_snapshots (account_id, user_id, household_id, date, balance, filled)
-            select a.id, a.user_id, a.household_id, cast(d as date), prior.balance, true
+            insert into balance_snapshots (account_id, household_id, date, balance, filled)
+            select a.id, a.household_id, cast(d as date), prior.balance, true
             from accounts a
             cross join lateral (
                 select min(s.date) as first_date from balance_snapshots s where s.account_id = a.id

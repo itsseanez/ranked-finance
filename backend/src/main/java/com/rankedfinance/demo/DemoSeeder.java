@@ -16,7 +16,9 @@ import com.rankedfinance.plan.PlanRepository;
 import com.rankedfinance.ranks.RankDaily;
 import com.rankedfinance.sync.NewTransaction;
 import com.rankedfinance.sync.TransactionRepository;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.HouseholdRepository;
+import com.rankedfinance.user.MembershipRepository;
+import com.rankedfinance.user.Role;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -36,13 +38,15 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Writes the demo person for the install's owner when the dev profile starts with {@code
- * --seed-demo}. An {@link ApplicationRunner} runs once after the app has started, like a startup
- * hook in Node; this one does nothing without the flag.
+ * Writes the demo person into one household when the dev profile starts with {@code --seed-demo}
+ * ({@code --seed-demo=<household id>} names the household when the install has several). An {@link
+ * ApplicationRunner} runs once after the app has started, like a startup hook in Node; this one
+ * does nothing without the flag. The household's first admin owns the demo accounts.
  *
- * <p>Refuses (throws, so startup fails and the command exits non-zero) when there is no owner or
- * the owner already has an account: it only ever fills an empty install. Everything is written in
- * one transaction, and the pipeline (categories, transfer suggestions, monthly totals) is called
+ * <p>Refuses (throws, so startup fails and the command exits non-zero) when there is no household,
+ * when there are several and none is named, or when the household already has any account, anyone's
+ * and private ones included: it only ever fills an empty household. Everything is written in one
+ * transaction, and the pipeline (categories, transfer suggestions, monthly totals) is called
  * directly rather than through events, so it runs exactly once. Last of all, the daily rank
  * evaluation is replayed over every day of the history, so the demo person has a real rank history.
  */
@@ -55,7 +59,8 @@ class DemoSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DemoSeeder.class);
 
-    private final UserRepository users;
+    private final HouseholdRepository households;
+    private final MembershipRepository memberships;
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
     private final CategorizationService categorization;
@@ -67,7 +72,8 @@ class DemoSeeder implements ApplicationRunner {
     private final Clock clock;
 
     DemoSeeder(
-            UserRepository users,
+            HouseholdRepository households,
+            MembershipRepository memberships,
             AccountRepository accounts,
             TransactionRepository transactions,
             CategorizationService categorization,
@@ -77,7 +83,8 @@ class DemoSeeder implements ApplicationRunner {
             RankDaily rankDaily,
             PlatformTransactionManager transactionManager,
             Clock clock) {
-        this.users = users;
+        this.households = households;
+        this.memberships = memberships;
         this.accounts = accounts;
         this.transactions = transactions;
         this.categorization = categorization;
@@ -92,7 +99,13 @@ class DemoSeeder implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         if (args.containsOption("seed-demo")) {
-            seed(YEARS);
+            // "--seed-demo" has no value; "--seed-demo=<id>" has one.
+            List<String> named = args.getOptionValues("seed-demo");
+            if (named.isEmpty() || named.getFirst().isBlank()) {
+                seed(YEARS);
+            } else {
+                seed(UUID.fromString(named.getFirst()), YEARS);
+            }
         }
     }
 
@@ -106,16 +119,39 @@ class DemoSeeder implements ApplicationRunner {
 
     private record Counts(int accounts, int transactions, int snapshots) {}
 
-    /** Package-private so tests can seed a shorter history. */
+    /** Seeds the install's one household. Package-private so tests can seed a shorter history. */
     void seed(int years) {
+        List<UUID> all = households.allIds();
+        if (all.isEmpty()) {
+            throw new IllegalStateException(
+                    "Demo data needs a household: finish first-run setup, then run --seed-demo.");
+        }
+        if (all.size() > 1) {
+            throw new IllegalStateException(
+                    "This install has several households; name one with --seed-demo=<household"
+                            + " id>.");
+        }
+        seed(all.getFirst(), years);
+    }
+
+    /** Seeds {@code household}, owned by its first admin. */
+    void seed(UUID household, int years) {
         long started = System.nanoTime();
+        UUID owner =
+                memberships.members(household).stream()
+                        .filter(m -> m.role() == Role.ADMIN)
+                        .map(MembershipRepository.Member::userId)
+                        .findFirst()
+                        .orElseThrow(
+                                () ->
+                                        new IllegalStateException(
+                                                "Demo data needs a household with an admin: "
+                                                        + household));
         // TransactionTemplate runs the callback in one database transaction: commit on return,
         // roll back if it throws. (Calling an @Transactional method on this would skip Spring's
         // proxy, so the template is used instead.)
         // Row-level security (ADR 0030) admits only the household on the connection, so the
-        // transaction opens inside the owner's household. users has no policy.
-        UUID owner = theOwner();
-        UUID household = users.currentHouseholdId(owner).orElseThrow();
+        // transaction opens inside it. households and household_members have no policy.
         Counts counts =
                 HouseholdContext.call(
                         household,
@@ -129,24 +165,14 @@ class DemoSeeder implements ApplicationRunner {
                 millis);
     }
 
-    /** The install's one person, whose household first-run setup created. */
-    private UUID theOwner() {
-        List<UUID> owners = users.allIds();
-        if (owners.size() != 1) {
-            throw new IllegalStateException(
-                    "Demo data needs the owner: finish first-run setup, then run --seed-demo.");
-        }
-        return owners.getFirst();
-    }
-
-    // The owner's household (Task 16 seeds per household).
     private Counts write(UUID owner, UUID household, int years) {
-        if (!accounts.findAll(household, owner).isEmpty()) {
+        if (accounts.hasAny(household)) {
             throw new IllegalStateException(
-                    "Demo data is only written to an install with no accounts; this owner has some.");
+                    "Demo data is only written to a household with no accounts; this household has"
+                            + " some.");
         }
-        LocalDate today = LocalDate.now(clock.withZone(users.timeZone(owner)));
-        String currency = users.homeCurrency(owner);
+        LocalDate today = LocalDate.now(clock.withZone(households.timeZone(household)));
+        String currency = households.homeCurrency(household);
         DemoData data = DemoPersona.generate(SEED, today, years);
 
         Map<String, UUID> ids = new HashMap<>();

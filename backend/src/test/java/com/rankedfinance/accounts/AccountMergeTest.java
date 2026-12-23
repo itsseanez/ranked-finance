@@ -148,11 +148,10 @@ class AccountMergeTest {
         UUID linked = linked(AccountKind.CASH, null);
         jdbc.sql(
                         """
-                        insert into balance_snapshots (account_id, user_id, date, balance, derived)
-                        values (:id, :userId, :date, 99.00, true)
+                        insert into balance_snapshots (account_id, household_id, date, balance, derived)
+                        values (:id, (select household_id from accounts where id = :id), :date, 99.00, true)
                         """)
                 .param("id", linked)
-                .param("userId", owner)
                 .param("date", day)
                 .update();
 
@@ -196,11 +195,10 @@ class AccountMergeTest {
             UUID id, LocalDate day, String balance, boolean derived, boolean filled) {
         jdbc.sql(
                         """
-                        insert into balance_snapshots (account_id, user_id, date, balance, derived, filled)
-                        values (:id, :userId, :date, :balance, :derived, :filled)
+                        insert into balance_snapshots (account_id, household_id, date, balance, derived, filled)
+                        values (:id, (select household_id from accounts where id = :id), :date, :balance, :derived, :filled)
                         """)
                 .param("id", id)
-                .param("userId", owner)
                 .param("date", day)
                 .param("balance", new BigDecimal(balance))
                 .param("derived", derived)
@@ -214,12 +212,11 @@ class AccountMergeTest {
         UUID linked = linked(AccountKind.CASH, null);
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                                                   date, amount, currency, pending, description)
-                        values (:tid, :userId, :accountId, 't1', '2026-12-01', 5.00, 'USD', false, 'x')
+                        values (:tid, (select household_id from accounts where id = :accountId), :accountId, 't1', '2026-12-01', 5.00, 'USD', false, 'x')
                         """)
                 .param("tid", UUID.randomUUID())
-                .param("userId", owner)
                 .param("accountId", linked)
                 .update();
 

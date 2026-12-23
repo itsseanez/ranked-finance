@@ -77,12 +77,11 @@ class AccountDeletedListenerTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', false, 'x', :c)
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', false, 'x', :c)
                         """)
                 .param("id", id)
-                .param("u", owner)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -96,9 +95,9 @@ class AccountDeletedListenerTest {
         return jdbc.sql(
                         """
                         select category_id, amount from monthly_totals
-                        where user_id = :u and month = :m order by category_id
+                        where household_id = :h and month = :m order by category_id
                         """)
-                .param("u", owner)
+                .param("h", TestOwner.householdOf(jdbc, owner))
                 .param("m", month.atDay(1))
                 .query()
                 .listOfRows();

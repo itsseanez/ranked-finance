@@ -126,7 +126,7 @@ function savedServer(initial: Record<string, StoredReport>) {
         return problem(
           409,
           "conflict",
-          `You already have a report called '${body.name}'`,
+          `This household already has a report called '${body.name}'`,
         );
       const id = `r${next++}`;
       reports.set(id, { name: body.name, setup: body.setup });
@@ -152,7 +152,7 @@ function savedServer(initial: Record<string, StoredReport>) {
       return problem(
         409,
         "conflict",
-        `You already have a report called '${body.name}'`,
+        `This household already has a report called '${body.name}'`,
       );
     reports.set(id, {
       name: body.name ?? stored.name,
@@ -855,7 +855,9 @@ describe("ReportsPage saved reports", () => {
     await userEvent.clear(name);
     await userEvent.type(name, "other{Enter}");
     expect(
-      await screen.findByText("You already have a report called 'other'"),
+      await screen.findByText(
+        "This household already has a report called 'other'",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");

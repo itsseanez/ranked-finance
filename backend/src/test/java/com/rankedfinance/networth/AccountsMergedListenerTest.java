@@ -93,11 +93,10 @@ class AccountsMergedListenerTest {
     private void row(UUID id, LocalDate day, String balance, boolean derived, boolean filled) {
         jdbc.sql(
                         """
-                        insert into balance_snapshots (account_id, user_id, date, balance, derived, filled)
-                        values (:id, :userId, :date, :balance, :derived, :filled)
+                        insert into balance_snapshots (account_id, household_id, date, balance, derived, filled)
+                        values (:id, (select household_id from accounts where id = :id), :date, :balance, :derived, :filled)
                         """)
                 .param("id", id)
-                .param("userId", owner)
                 .param("date", day)
                 .param("balance", new BigDecimal(balance))
                 .param("derived", derived)
@@ -179,12 +178,11 @@ class AccountsMergedListenerTest {
                 TestOwner.householdOf(jdbc, owner), linked, dec(15), new BigDecimal("800.00"));
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                                                   date, amount, currency, pending, description)
-                        values (:id, :userId, :accountId, 't1', :date, -200.00, 'USD', false, 'x')
+                        values (:id, (select household_id from accounts where id = :accountId), :accountId, 't1', :date, -200.00, 'USD', false, 'x')
                         """)
                 .param("id", UUID.randomUUID())
-                .param("userId", owner)
                 .param("accountId", linked)
                 .param("date", dec(8))
                 .update();

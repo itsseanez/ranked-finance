@@ -100,14 +100,13 @@ class ReportTotalsTest {
                 categoryKey == null ? null : categories.findByKey(categoryKey).orElseThrow().id();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id,
                           merchant, merchant_key)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, 'x', :c,
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', :pending, 'x', :c,
                           :merchant, :mk)
                         """)
                 .param("id", id)
-                .param("u", owner)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)

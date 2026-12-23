@@ -8,6 +8,8 @@ import java.util.UUID;
  * send the browser's time zone when it differs from {@code timeZone}, and to fill the household
  * switcher.
  *
+ * @param timeZone the current household's time zone; null until its first admin's browser sets it,
+ *     or when the person has no household
  * @param household the household this session works in; null when the person has none
  * @param role the person's role there; null when they have no household
  * @param households every household the person belongs to, oldest membership first

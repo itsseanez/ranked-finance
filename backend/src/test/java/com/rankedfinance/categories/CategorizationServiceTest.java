@@ -146,9 +146,9 @@ class CategorizationServiceTest {
                         """
                         select c.key || '/' || t.category_source
                         from transactions t join categories c on c.id = t.category_id
-                        where t.user_id = :u and t.id = :id
+                        where t.household_id = :h and t.id = :id
                         """)
-                .param("u", owner)
+                .param("h", TestOwner.householdOf(jdbc, owner))
                 .param("id", id)
                 .query(String.class)
                 .single();
@@ -158,10 +158,10 @@ class CategorizationServiceTest {
         jdbc.sql(
                         """
                         update transactions set category_id = :c, category_source = 'user'
-                        where user_id = :u and id = :id
+                        where household_id = :h and id = :id
                         """)
                 .param("c", categoryId(key))
-                .param("u", owner)
+                .param("h", TestOwner.householdOf(jdbc, owner))
                 .param("id", id)
                 .update();
     }
@@ -238,8 +238,9 @@ class CategorizationServiceTest {
     }
 
     private String keyOf(UUID id) {
-        return jdbc.sql("select merchant_key from transactions where user_id = :u and id = :id")
-                .param("u", owner)
+        return jdbc.sql(
+                        "select merchant_key from transactions where household_id = :h and id = :id")
+                .param("h", TestOwner.householdOf(jdbc, owner))
                 .param("id", id)
                 .query(String.class)
                 .optional()

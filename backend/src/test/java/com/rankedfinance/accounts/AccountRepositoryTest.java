@@ -122,11 +122,10 @@ class AccountRepositoryTest {
 
     private void insertSnapshot(UUID accountId, LocalDate date, String balance, String flag) {
         jdbc.sql(
-                        "insert into balance_snapshots (account_id, user_id, date, balance, "
+                        "insert into balance_snapshots (account_id, household_id, date, balance, "
                                 + flag
-                                + ") values (:id, :userId, :date, :balance, true)")
+                                + ") values (:id, (select household_id from accounts where id = :id), :date, :balance, true)")
                 .param("id", accountId)
-                .param("userId", owner)
                 .param("date", date)
                 .param("balance", new BigDecimal(balance))
                 .update();
@@ -288,7 +287,7 @@ class AccountRepositoryTest {
         // Jobs that act for the household (the fill, the home value refresh) see every account.
         assertThat(accounts.findForJob(household, mine)).isPresent();
         var row =
-                jdbc.sql("select household_id, owner_user_id, user_id from accounts where id = :id")
+                jdbc.sql("select household_id, owner_user_id from accounts where id = :id")
                         .param("id", mine)
                         .query()
                         .singleRow();
@@ -361,8 +360,8 @@ class AccountRepositoryTest {
     }
 
     private int countedAccounts() {
-        return jdbc.sql("select count(*) from counted_accounts where user_id = :u")
-                .param("u", owner)
+        return jdbc.sql("select count(*) from counted_accounts where household_id = :h")
+                .param("h", household)
                 .query(Integer.class)
                 .single();
     }
@@ -758,10 +757,10 @@ class AccountRepositoryTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into legacy_accounts (id, user_id, household_id, owner_user_id, source,
-                                                     name, kind, currency, update_reminder, raw_type,
+                        insert into legacy_accounts (id, household_id, owner_user_id, source, name,
+                                                     kind, currency, update_reminder, raw_type,
                                                      raw_subtype, linked_loan_id)
-                        values (:id, :userId, :householdId, :userId, 'manual', 'Legacy', :kind, 'USD',
+                        values (:id, :householdId, :userId, 'manual', 'Legacy', :kind, 'USD',
                                 'monthly', :rawType, :rawSubtype, :linkedLoan)
                         """)
                 .param("id", id)
@@ -851,12 +850,11 @@ class AccountRepositoryTest {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description)
-                        values (:id, :u, :a, :p, :date, -1.00, 'USD', false, 'x')
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, -1.00, 'USD', false, 'x')
                         """)
                 .param("id", id)
-                .param("u", userId)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)

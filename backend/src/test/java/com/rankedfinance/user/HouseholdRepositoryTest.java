@@ -39,6 +39,30 @@ class HouseholdRepositoryTest {
         assertThat(found.timeZone()).isEqualTo(ZoneId.of("America/Vancouver"));
     }
 
+    // design.md: the time zone is set from the first admin's browser at first sign-in. Until then,
+    // "today" uses the zone the users column used to default to.
+    @Test
+    void anUnsetTimeZoneReadsAsNewYork() {
+        UUID id = households.create("New", "USD");
+
+        assertThat(households.timeZone(id)).isEqualTo(ZoneId.of("America/New_York"));
+    }
+
+    // "I don't own my home" is the household's one answer (V40), as its one rank reads it.
+    @Test
+    void ownsNoHomeDefaultsToFalseAndCanBeSet() {
+        UUID id = households.create("H", "USD");
+        UUID other = households.create("Other", "USD");
+        assertThat(households.ownsNoHome(id)).isFalse();
+
+        households.setOwnsNoHome(id, true);
+        assertThat(households.ownsNoHome(id)).isTrue();
+        assertThat(households.ownsNoHome(other)).isFalse();
+
+        households.setOwnsNoHome(id, false);
+        assertThat(households.ownsNoHome(id)).isFalse();
+    }
+
     @Test
     void listsEveryId() {
         UUID a = households.create("A", "USD");

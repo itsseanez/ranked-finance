@@ -5,7 +5,6 @@ import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.user.CurrentUser;
 import com.rankedfinance.user.HouseholdRepository;
-import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -29,7 +28,6 @@ public class AssetService {
 
     private final AccountRepository accounts;
     private final AccountService accountService;
-    private final UserRepository users;
     private final HouseholdRepository households;
     private final HouseholdWriteLock writeLock;
     private final TransactionTemplate transaction;
@@ -41,7 +39,6 @@ public class AssetService {
     public AssetService(
             AccountRepository accounts,
             AccountService accountService,
-            UserRepository users,
             HouseholdRepository households,
             HouseholdWriteLock writeLock,
             PlatformTransactionManager transactionManager,
@@ -50,7 +47,6 @@ public class AssetService {
             Optional<PropertyValuer> valuer) {
         this.accounts = accounts;
         this.accountService = accountService;
-        this.users = users;
         this.households = households;
         this.writeLock = writeLock;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -153,7 +149,7 @@ public class AssetService {
                             accounts.upsertSnapshot(householdId, created, today, balance);
                             // A new home ends "I don't own my home", so Legend asks again.
                             if (kind == AccountKind.PROPERTY) {
-                                users.setOwnsNoHome(viewerId, false);
+                                households.setOwnsNoHome(householdId, false);
                             }
                             return created;
                         });

@@ -14,6 +14,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class HouseholdRepository {
 
+    /**
+     * Used for "today" only until the first admin's browser sends its zone after first sign-in
+     * (null means not set yet). It's the zone the users column used to default to.
+     */
+    public static final ZoneId UNSET_TIME_ZONE = ZoneId.of("America/New_York");
+
     private final JdbcClient jdbcClient;
 
     public HouseholdRepository(JdbcClient jdbcClient) {
@@ -49,8 +55,8 @@ public class HouseholdRepository {
     }
 
     /**
-     * The household's time zone, which decides what "today" is for everyone in it; the same
-     * fallback as a person's until the first admin's browser sends one.
+     * The household's time zone, which decides what "today" is for everyone in it; {@link
+     * #UNSET_TIME_ZONE} until the first admin's browser sends one.
      */
     public ZoneId timeZone(UUID id) {
         return jdbcClient
@@ -59,7 +65,7 @@ public class HouseholdRepository {
                 .query(String.class)
                 .optional()
                 .map(ZoneId::of)
-                .orElse(UserRepository.UNSET_TIME_ZONE);
+                .orElse(UNSET_TIME_ZONE);
     }
 
     /** The household's home currency, the one its totals add up in. */
@@ -69,6 +75,26 @@ public class HouseholdRepository {
                 .param("id", id)
                 .query(String.class)
                 .single();
+    }
+
+    /**
+     * The household's answer to "do you own your home?": true when someone said they don't. The
+     * rank reads it, since the household has one rank.
+     */
+    public boolean ownsNoHome(UUID id) {
+        return jdbcClient
+                .sql("select owns_no_home from households where id = :id")
+                .param("id", id)
+                .query(Boolean.class)
+                .single();
+    }
+
+    public void setOwnsNoHome(UUID id, boolean value) {
+        jdbcClient
+                .sql("update households set owns_no_home = :value where id = :id")
+                .param("value", value)
+                .param("id", id)
+                .update();
     }
 
     /** Every household's id, for background jobs that run once per household. */

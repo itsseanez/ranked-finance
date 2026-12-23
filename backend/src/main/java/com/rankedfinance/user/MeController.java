@@ -19,10 +19,15 @@ class MeController {
 
     private final UserRepository users;
     private final MembershipRepository memberships;
+    private final HouseholdRepository households;
 
-    MeController(UserRepository users, MembershipRepository memberships) {
+    MeController(
+            UserRepository users,
+            MembershipRepository memberships,
+            HouseholdRepository households) {
         this.users = users;
         this.memberships = memberships;
+        this.households = households;
     }
 
     /** The signed-in user, their current household and role, and every household they're in. */
@@ -41,11 +46,21 @@ class MeController {
                         .findFirst()
                         .map(m -> new MeResponse.HouseholdSummary(m.householdId(), m.name()))
                         .orElse(null);
+        // The current household's zone decides "today"; null until its first admin's browser sets
+        // it.
+        String timeZone =
+                current.householdId() == null
+                        ? null
+                        : households
+                                .find(current.householdId())
+                                .map(Household::timeZone)
+                                .map(ZoneId::getId)
+                                .orElse(null);
         return new MeResponse(
                 user.id(),
                 user.displayName(),
                 user.email(),
-                user.timeZone(),
+                timeZone,
                 household,
                 current.role(),
                 all.stream()
@@ -67,7 +82,7 @@ class MeController {
     void setTimeZone(CurrentUser current, @RequestBody TimeZoneRequest request) {
         ZoneId zone = parseZone(request.timeZone());
         if (current.role() == Role.ADMIN) {
-            users.setTimeZoneIfUnset(current.id(), current.householdId(), zone.getId());
+            users.setTimeZoneIfUnset(current.householdId(), zone.getId());
         }
     }
 

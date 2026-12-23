@@ -653,10 +653,9 @@ class PeopleServiceTest {
                 .param("h", household)
                 .update();
         jdbc.sql(
-                        "insert into saved_reports (id, household_id, user_id, name, setup)"
-                                + " values (gen_random_uuid(), :h, :u, 'Mine', '{}'::jsonb)")
+                        "insert into saved_reports (id, household_id, name, setup)"
+                                + " values (gen_random_uuid(), :h, 'Mine', '{}'::jsonb)")
                 .param("h", household)
-                .param("u", ann)
                 .update();
         // Pat's membership ended without the removal steps (say, by hand), leaving their private
         // account behind: the delete still takes it.

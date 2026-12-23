@@ -84,7 +84,7 @@ class ReportSetupRepositoryTest {
     @Test
     void savedReportCrudIsScopedToTheHousehold() {
         ReportSetup original = setup("bars");
-        UUID id = repo.create(household, owner, "Monthly", original);
+        UUID id = repo.create(household, "Monthly", original);
 
         SavedReportRow found = repo.find(household, id).orElseThrow();
         assertThat(found.name()).isEqualTo("Monthly");
@@ -110,9 +110,9 @@ class ReportSetupRepositoryTest {
 
     @Test
     void listIsOrderedByNameIgnoringCase() {
-        repo.create(household, owner, "b", setup("bars"));
-        repo.create(household, owner, "A", setup("bars"));
-        repo.create(household, owner, "c", setup("bars"));
+        repo.create(household, "b", setup("bars"));
+        repo.create(household, "A", setup("bars"));
+        repo.create(household, "c", setup("bars"));
 
         assertThat(repo.list(household))
                 .extracting(SavedReportRow::name)
@@ -122,7 +122,7 @@ class ReportSetupRepositoryTest {
 
     @Test
     void nameTakenIgnoresCaseAndCanExcludeItself() {
-        UUID id = repo.create(household, owner, "Monthly", setup("bars"));
+        UUID id = repo.create(household, "Monthly", setup("bars"));
 
         assertThat(repo.nameTaken(household, "monthly", null)).isTrue();
         assertThat(repo.nameTaken(household, "monthly", UUID.randomUUID())).isTrue();
@@ -135,7 +135,7 @@ class ReportSetupRepositoryTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void uniqueIndexRefusesASecondNameDifferingOnlyInCase() {
-        repo.create(household, owner, "Monthly", setup("bars"));
+        repo.create(household, "Monthly", setup("bars"));
 
         // Names are unique per household, whoever in it saved the report.
         String definition =
@@ -146,15 +146,15 @@ class ReportSetupRepositoryTest {
                         .single();
         assertThat(definition).contains("UNIQUE", "(household_id, lower(name))");
 
-        assertThatThrownBy(() -> repo.create(household, owner, "monthly", setup("bars")))
+        assertThatThrownBy(() -> repo.create(household, "monthly", setup("bars")))
                 .isInstanceOf(DuplicateKeyException.class);
     }
 
     @Test
     void countCountsOnlyTheHouseholdsReports() {
         assertThat(repo.count(household)).isZero();
-        repo.create(household, owner, "One", setup("bars"));
-        repo.create(household, owner, "Two", setup("bars"));
+        repo.create(household, "One", setup("bars"));
+        repo.create(household, "Two", setup("bars"));
 
         assertThat(repo.count(household)).isEqualTo(2);
         assertThat(repo.count(other)).isZero();

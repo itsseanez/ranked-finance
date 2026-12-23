@@ -74,17 +74,16 @@ public class ReportSetupRepository {
                 .optional();
     }
 
-    /** Saves a report for the household; {@code userId} records who saved it. */
-    public UUID create(UUID householdId, UUID userId, String name, ReportSetup setup) {
+    /** Saves a report for the household. */
+    public UUID create(UUID householdId, String name, ReportSetup setup) {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
-                        insert into saved_reports (id, household_id, user_id, name, setup)
-                        values (:id, :householdId, :userId, :name, cast(:setup as jsonb))
+                        insert into saved_reports (id, household_id, name, setup)
+                        values (:id, :householdId, :name, cast(:setup as jsonb))
                         """)
                 .param("id", id)
                 .param("householdId", householdId)
-                .param("userId", userId)
                 .param("name", name)
                 .param("setup", write(setup))
                 .update();

@@ -97,10 +97,9 @@ public class AccountMerge {
         jdbcClient
                 .sql(
                         """
-                        insert into balance_snapshots (account_id, user_id, household_id, date,
-                                                       balance, derived, filled)
-                        select :manualId, (select user_id from accounts where id = :manualId),
-                               household_id, date, balance, derived, filled
+                        insert into balance_snapshots (account_id, household_id, date, balance,
+                                                       derived, filled)
+                        select :manualId, household_id, date, balance, derived, filled
                         from balance_snapshots
                         where account_id = :linkedId and household_id = :householdId
                         on conflict (account_id, date) do update

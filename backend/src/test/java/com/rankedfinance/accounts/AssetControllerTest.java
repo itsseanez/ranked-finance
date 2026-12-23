@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
-import com.rankedfinance.user.UserRepository;
+import com.rankedfinance.user.HouseholdRepository;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +31,7 @@ class AssetControllerTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
-    @Autowired UserRepository users;
+    @Autowired HouseholdRepository households;
 
     UUID ownerId;
     UUID household;
@@ -82,7 +82,7 @@ class AssetControllerTest {
 
     @Test
     void addingAHomeClearsIOwnNoHome() throws Exception {
-        users.setOwnsNoHome(ownerId, true);
+        households.setOwnsNoHome(household, true);
         mvc.perform(
                         post("/api/v1/accounts/assets")
                                 .with(asAdmin(ownerId, TestOwner.EMAIL))
@@ -92,12 +92,12 @@ class AssetControllerTest {
                                         "{\"kind\":\"property\",\"name\":\"Home\","
                                                 + "\"value\":\"300000\"}"))
                 .andExpect(status().isCreated());
-        org.junit.jupiter.api.Assertions.assertFalse(users.ownsNoHome(ownerId));
+        org.junit.jupiter.api.Assertions.assertFalse(households.ownsNoHome(household));
     }
 
     @Test
     void addingACarKeepsIOwnNoHome() throws Exception {
-        users.setOwnsNoHome(ownerId, true);
+        households.setOwnsNoHome(household, true);
         mvc.perform(
                         post("/api/v1/accounts/assets")
                                 .with(asAdmin(ownerId, TestOwner.EMAIL))
@@ -107,7 +107,7 @@ class AssetControllerTest {
                                         "{\"kind\":\"other_asset\",\"name\":\"Car\","
                                                 + "\"value\":\"9000\"}"))
                 .andExpect(status().isCreated());
-        org.junit.jupiter.api.Assertions.assertTrue(users.ownsNoHome(ownerId));
+        org.junit.jupiter.api.Assertions.assertTrue(households.ownsNoHome(household));
     }
 
     @Test

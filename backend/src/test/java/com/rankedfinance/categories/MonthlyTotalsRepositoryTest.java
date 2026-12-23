@@ -87,12 +87,11 @@ class MonthlyTotalsRepositoryTest {
                 categoryKey == null ? null : categories.findByKey(categoryKey).orElseThrow().id();
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id)
-                        values (:id, :u, :a, :p, :date, :amount, 'USD', :pending, 'x', :c)
+                        values (:id, (select household_id from accounts where id = :a), :a, :p, :date, :amount, 'USD', :pending, 'x', :c)
                         """)
                 .param("id", id)
-                .param("u", owner)
                 .param("a", accountId)
                 .param("p", id.toString())
                 .param("date", date)
@@ -389,13 +388,12 @@ class MonthlyTotalsRepositoryTest {
         // that only match the household.
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id)
-                        select gen_random_uuid(), :u, :a, 'bulk-' || n,
+                        select gen_random_uuid(), (select household_id from accounts where id = :a), :a, 'bulk-' || n,
                           date '2020-01-01' + (n % 2200), -1, 'USD', false, 'x', null
                         from generate_series(1, 20000) n
                         """)
-                .param("u", owner)
                 .param("a", checking)
                 .update();
         jdbc.sql("analyze transactions").update();

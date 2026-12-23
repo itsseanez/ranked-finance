@@ -85,12 +85,11 @@ class MonthlyTotalsConcurrencyTest {
                                 UpdateReminder.MONTHLY));
         jdbc.sql(
                         """
-                        insert into transactions (id, user_id, account_id, provider_transaction_id,
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
                           date, amount, currency, pending, description, category_id)
-                        values (:id, :u, :a, 'p1', :date, -12.50, 'USD', false, 'x', :c)
+                        values (:id, (select household_id from accounts where id = :a), :a, 'p1', :date, -12.50, 'USD', false, 'x', :c)
                         """)
                 .param("id", UUID.randomUUID())
-                .param("u", owner)
                 .param("a", checking)
                 .param("date", LocalDate.of(2026, 11, 10))
                 .param("c", categories.findByKey("food.coffee").orElseThrow().id())

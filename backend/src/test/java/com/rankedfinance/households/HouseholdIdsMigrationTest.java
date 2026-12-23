@@ -66,7 +66,8 @@ class HouseholdIdsMigrationTest {
             seedPerson(s, "b@example.com", "item-b", category);
         }
 
-        migrate(url, null);
+        // Stops at V35: V40 drops the user_id columns this test compares against.
+        migrate(url, "35");
 
         try (Connection c = owner(url);
                 Statement s = c.createStatement()) {
@@ -112,7 +113,8 @@ class HouseholdIdsMigrationTest {
                 Statement s = c.createStatement()) {
             seedHousehold(s, "a@example.com");
         }
-        migrate(url, null);
+        // Stops at V35: V40 drops the trigger.
+        migrate(url, "35");
 
         try (Connection c = owner(url);
                 Statement s = c.createStatement()) {
