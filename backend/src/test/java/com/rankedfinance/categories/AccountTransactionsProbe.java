@@ -10,14 +10,21 @@ import org.springframework.context.ApplicationContext;
 public final class AccountTransactionsProbe {
 
     private final AccountTransactionsRepository repository;
+    private final TransactionSearchRepository search;
 
     public AccountTransactionsProbe(ApplicationContext context) {
         this.repository = context.getBean(AccountTransactionsRepository.class);
+        this.search = context.getBean(TransactionSearchRepository.class);
     }
 
     /** The first page (default size), optionally searched; returns the page. */
     public AccountTransactionPage firstPage(
             UUID householdId, UUID viewerId, UUID accountId, String q) {
         return repository.page(householdId, viewerId, accountId, null, q, null);
+    }
+
+    /** The command bar's purchase search (default limit). */
+    public TransactionSearchResult search(UUID householdId, UUID viewerId, String q) {
+        return search.search(householdId, viewerId, q, null);
     }
 }

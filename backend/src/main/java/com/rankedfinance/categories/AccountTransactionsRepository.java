@@ -53,6 +53,68 @@ class AccountTransactionsRepository {
         return new AccountTransactionPage(items, months(householdId, accountId, items), next);
     }
 
+    /**
+     * The page that contains one transaction, so the screen can show and highlight it. Pages are
+     * the same slices a walk from the newest row would give, so the cursor continues as usual. The
+     * row must be listed on this account (a split parent isn't); otherwise it is a 404.
+     */
+    AccountTransactionPage around(
+            UUID householdId, UUID viewerId, UUID accountId, UUID transactionId, Integer limit) {
+        int size = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
+        requireAccount(householdId, viewerId, accountId);
+        // How many listed rows sort before (are newer than) the target; null when it isn't listed.
+        Integer newer =
+                jdbcClient
+                        .sql(
+                                """
+                                select (select count(*) from transactions o
+                                        where o.household_id = :householdId
+                                          and o.account_id = :accountId
+                                          and not exists (select 1 from transactions c
+                                                          where c.parent_transaction_id = o.id)
+                                          and (o.date, o.id) > (t.date, t.id))::int
+                                from transactions t
+                                where t.id = :id and t.household_id = :householdId
+                                  and t.account_id = :accountId
+                                  and not exists (select 1 from transactions c
+                                                  where c.parent_transaction_id = t.id)
+                                """)
+                        .param("householdId", householdId)
+                        .param("accountId", accountId)
+                        .param("id", transactionId)
+                        .query(Integer.class)
+                        .optional()
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND, "Transaction not found."));
+        int start = newer / size * size;
+        if (start == 0) {
+            return page(householdId, viewerId, accountId, null, null, size);
+        }
+        // The page starts after the row just before it; its position gives the cursor.
+        PageCursor before =
+                jdbcClient
+                        .sql(
+                                """
+                                select t.date, t.id from transactions t
+                                where t.household_id = :householdId and t.account_id = :accountId
+                                  and not exists (select 1 from transactions c
+                                                  where c.parent_transaction_id = t.id)
+                                order by t.date desc, t.id desc offset :skip limit 1
+                                """)
+                        .param("householdId", householdId)
+                        .param("accountId", accountId)
+                        .param("skip", start - 1)
+                        .query(
+                                (rs, i) ->
+                                        new PageCursor(
+                                                rs.getObject("date", LocalDate.class),
+                                                rs.getObject("id", UUID.class)))
+                        .single();
+        return page(householdId, viewerId, accountId, before.encode(), null, size);
+    }
+
     private void requireAccount(UUID householdId, UUID viewerId, UUID accountId) {
         boolean visible =
                 jdbcClient

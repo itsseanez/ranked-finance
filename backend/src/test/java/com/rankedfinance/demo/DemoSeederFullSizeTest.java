@@ -319,6 +319,32 @@ class DemoSeederFullSizeTest {
         var firstPage = transactions.firstPage(household, owner, checking, null);
         YearMonth newest = YearMonth.parse(firstPage.months().getFirst().month());
         YearMonth oldest = YearMonth.parse(firstPage.months().getLast().month());
+        // Same SQL as TransactionSearchRepository.search (the command bar's purchase search).
+        timings.add(
+                time(
+                        "Purchase search \"amazon\" (command bar)",
+                        100,
+                        () -> transactions.search(household, owner, "amazon"),
+                        explain(
+                                constant(
+                                        "com.rankedfinance.categories.TransactionSearchRepository",
+                                        "SQL"),
+                                Map.of(
+                                        "householdId",
+                                        household,
+                                        "viewerId",
+                                        owner,
+                                        "pattern",
+                                        "%amazon%",
+                                        "limit",
+                                        8))));
+        // The worst case: nothing matches, so the whole date index is read.
+        timings.add(
+                time(
+                        "Purchase search with no match (command bar)",
+                        100,
+                        () -> transactions.search(household, owner, "zzqx"),
+                        List.of()));
         timings.add(
                 time(
                         "Account detail first page (checking)",

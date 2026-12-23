@@ -359,4 +359,52 @@ class AccountTransactionsRepositoryTest {
 
         assertThat(row(tx).merchantLogoId()).isNull();
     }
+
+    @Test
+    void aroundReturnsThePageContainingTheRow() {
+        UUID target = null;
+        for (int i = 0; i < 120; i++) {
+            UUID id = add(LocalDate.of(2026, 10, 1).plusDays(i / 3).toString(), "-1.00");
+            if (i == 50) {
+                target = id; // 70-ish rows are newer: the second page
+            }
+        }
+
+        AccountTransactionPage p = repository.around(household, owner, checking, target, 50);
+
+        assertThat(p.items()).hasSize(50);
+        assertThat(p.items().stream().map(TransactionRow::id)).contains(target);
+        // The cursor continues exactly where the page ended, with no gap or overlap.
+        AccountTransactionPage next = page(p.nextCursor(), null, 50);
+        assertThat(next.items().getFirst().id())
+                .isNotIn(p.items().stream().map(TransactionRow::id).toList());
+        assertThat(p.items().size() + next.items().size()).isLessThanOrEqualTo(120);
+    }
+
+    @Test
+    void aroundANewRowIsTheFirstPage() {
+        for (int i = 0; i < 60; i++) {
+            add("2026-10-01", "-1.00");
+        }
+        UUID newest = add("2026-12-01", "-1.00");
+
+        AccountTransactionPage p = repository.around(household, owner, checking, newest, 50);
+
+        assertThat(p.items().getFirst().id()).isEqualTo(newest);
+    }
+
+    @Test
+    void aroundForAnotherAccountsRowIs404() {
+        UUID savings = account("Savings");
+        UUID elsewhere =
+                add(savings, LocalDate.parse("2026-11-01"), "-1.00", "Shop", "card", false, null);
+
+        assertThatThrownBy(() -> repository.around(household, owner, checking, elsewhere, 50))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
+        assertThatThrownBy(
+                        () -> repository.around(household, owner, checking, UUID.randomUUID(), 50))
+                .isInstanceOf(ApiException.class);
+    }
 }

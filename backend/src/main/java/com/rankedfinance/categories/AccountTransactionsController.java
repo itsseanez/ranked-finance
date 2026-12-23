@@ -24,7 +24,11 @@ class AccountTransactionsController {
             @PathVariable UUID id,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) String q,
-            @RequestParam(required = false) Integer limit) {
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) UUID around) {
+        if (around != null) {
+            return repository.around(user.householdId(), user.id(), id, around, limit);
+        }
         return repository.page(user.householdId(), user.id(), id, cursor, q, limit);
     }
 }
