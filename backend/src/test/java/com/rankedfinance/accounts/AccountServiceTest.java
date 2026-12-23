@@ -7,6 +7,7 @@ import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.common.UserWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.networth.NetWorthPoint;
@@ -20,6 +21,12 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +34,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // Permanent delete runs through the whole app (the totals listener, the rank listener), so this is
 // a full-context test. The clock is frozen so "today" is 2026-11-27 in Los Angeles.
@@ -43,6 +52,8 @@ class AccountServiceTest {
     @Autowired PlanRepository plan;
     @Autowired UserRepository users;
     @Autowired JdbcClient jdbc;
+    @Autowired UserWriteLock userWriteLock;
+    @Autowired PlatformTransactionManager transactionManager;
 
     UUID owner;
 
@@ -163,6 +174,87 @@ class AccountServiceTest {
         assertThat(accounts.isTombstoned(owner, connectionId, "acc-1")).isTrue();
         // The connection stays: it still counts toward the provider's limit.
         assertThat(connections.findById(owner, connectionId)).isPresent();
+    }
+
+    @Test
+    void aDeleteRefusesWhenTheAccountMovedConnectionsWhileItWaited() throws Exception {
+        UUID first = connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
+        UUID second = connections.insert(owner, "plaid", "item-2", "ins_1", "Bank", new byte[] {2});
+        UUID id = linked(first, "acc-1", null);
+        // TransactionTemplate runs a lambda in its own transaction, like a function wrapped in
+        // BEGIN ... COMMIT; each thread gets its own database connection.
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            // Another writer holds the owner's lock and moves the account to the second
+            // connection, committing only once the delete is waiting for that lock.
+            Future<?> mover =
+                    pool.submit(
+                            () ->
+                                    tx.executeWithoutResult(
+                                            s -> {
+                                                userWriteLock.lock(owner);
+                                                jdbc.sql(
+                                                                "update accounts set connection_id"
+                                                                        + " = :c where id = :id")
+                                                        .param("c", second)
+                                                        .param("id", id)
+                                                        .update();
+                                                held.countDown();
+                                                await(release);
+                                            }));
+            assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+            Future<?> deleter = pool.submit(() -> service.delete(owner, id));
+            awaitAWaitingAdvisoryLock();
+            release.countDown();
+            mover.get(10, TimeUnit.SECONDS);
+
+            // Locking the second connection now would take a connection lock after the owner's,
+            // the reverse of a sync's order; the delete refuses instead.
+            assertThatThrownBy(() -> deleter.get(10, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .cause()
+                    .isInstanceOfSatisfying(
+                            ApiException.class,
+                            e -> {
+                                assertThat(e.code()).isEqualTo(ErrorCode.CONFLICT);
+                                assertThat(e.getMessage())
+                                        .isEqualTo("This account just changed. Try again.");
+                            });
+            assertThat(accounts.findById(owner, id)).isPresent();
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    /** Polls until some transaction is queued for an advisory lock (the owner's write lock). */
+    private void awaitAWaitingAdvisoryLock() throws InterruptedException {
+        for (int i = 0; i < 1000; i++) {
+            int waiting =
+                    jdbc.sql(
+                                    "select count(*) from pg_locks where locktype = 'advisory' and not granted")
+                            .query(Integer.class)
+                            .single();
+            if (waiting > 0) {
+                return;
+            }
+            Thread.sleep(10);
+        }
+        throw new IllegalStateException("the delete never waited for the owner's lock");
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("never released");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test

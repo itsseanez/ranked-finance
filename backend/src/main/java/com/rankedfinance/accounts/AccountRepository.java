@@ -740,8 +740,9 @@ public class AccountRepository {
 
     /**
      * The months this account has transactions in, so a delete can recompute just those months'
-     * totals. One step per distinct month down the (account_id, date) index, not a read of every
-     * row.
+     * totals. A range read of the account's entries in the (account_id, date) index, so it reads
+     * every one of the account's transactions once (cheap next to the delete that follows), never
+     * the rest of the table.
      */
     public Set<YearMonth> transactionMonths(UUID userId, UUID accountId) {
         return new HashSet<>(

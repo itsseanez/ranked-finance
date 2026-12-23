@@ -483,7 +483,9 @@ public class AccountService {
      *
      * <p>Locks in the order a sync takes them, so the two never deadlock: the connection's row
      * first (a sync of it finishes before the delete, and the next one sees the tombstone), then
-     * the owner's write lock.
+     * the owner's write lock. If the account moved to another connection while the delete waited (a
+     * merge committed meanwhile), it answers 409 rather than lock that connection after the owner's
+     * lock, which a sync never does.
      */
     @Transactional
     public void delete(UUID userId, UUID id) {
@@ -495,7 +497,7 @@ public class AccountService {
         // Read again under the locks; a merge that committed meanwhile may have changed it.
         UUID lockedConnection = find(userId, id).connectionId();
         if (lockedConnection != null && !lockedConnection.equals(connectionId)) {
-            accounts.lockConnection(userId, lockedConnection);
+            throw new ApiException(ErrorCode.CONFLICT, "This account just changed. Try again.");
         }
         deleteHoldingConnectionLock(userId, id);
     }
