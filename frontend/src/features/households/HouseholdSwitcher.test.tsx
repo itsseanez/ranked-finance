@@ -19,14 +19,14 @@ import { handleHouseholdError } from "@/lib/household-session";
 const A = { id: "a", name: "Rivera household", role: "admin" };
 const B = { id: "b", name: "Lake house", role: "member" };
 
-const me = (current: typeof A) =>
+const me = (current: typeof A, households = [A, B]) =>
   Response.json({
     id: "p1",
     displayName: "Sam",
     email: "sam@example.com",
     household: { id: current.id, name: current.name },
     role: current.role,
-    households: [A, B],
+    households,
   });
 
 const problem = (status: number, error: string) =>
@@ -124,6 +124,57 @@ describe("HouseholdSwitcher", () => {
           ?.household.id,
       ).toBe("b"),
     );
+  });
+
+  it("switcherHiddenWithOneHousehold", async () => {
+    const calls = stubFetch(({ path }) => {
+      if (path === "/api/v1/me") return me(A, [A]);
+      throw new Error(`Unexpected fetch: ${path}`);
+    });
+    const router = createMemoryRouter(
+      [{ path: "/", element: <HouseholdSwitcher variant="rail" /> }],
+      { initialEntries: ["/"] },
+    );
+    const { container } = render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === "/api/v1/me")).toBe(true),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("switcherShownWithTwo", async () => {
+    stubFetch(({ path }) => {
+      if (path === "/api/v1/me") return me(A);
+      throw new Error(`Unexpected fetch: ${path}`);
+    });
+    const router = createMemoryRouter(
+      [{ path: "/", element: <HouseholdSwitcher variant="rail" /> }],
+      { initialEntries: ["/"] },
+    );
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByRole("button", {
+        name: text.switcher.buttonLabel(A.name),
+      }),
+    ).toBeInTheDocument();
   });
 
   it("listsEveryHouseholdWithTheCurrentOneCheckedAndNewHousehold", async () => {

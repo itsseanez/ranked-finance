@@ -105,9 +105,7 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
               aria-label="Main"
               className="relative h-full overflow-y-auto overscroll-contain bg-card pt-4 pr-4 pl-[max(1rem,env(safe-area-inset-left))] motion-safe:animate-menu-down sm:w-80 sm:motion-safe:animate-drawer-in sm:border-r sm:border-line sm:shadow-xl"
             >
-              <div className="mb-3 border-b border-line pb-3">
-                <HouseholdSwitcher variant="menu" />
-              </div>
+              <HouseholdSwitcher variant="menu" />
               {navItems.map(({ to, label, icon: Icon }) => (
                 <NavLink
                   key={to}

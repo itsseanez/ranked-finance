@@ -29,6 +29,7 @@ import {
 import { DeleteHouseholdDialog } from "@/features/households/DeleteHouseholdDialog";
 import { InviteDialog } from "@/features/households/InviteDialog";
 import { LeaveDialog } from "@/features/households/LeaveDialog";
+import { NewHouseholdDialog } from "@/features/households/NewHouseholdDialog";
 import { text } from "@/features/households/text";
 import { detailedMessageFor, fieldErrors, messageFor } from "@/lib/errors";
 import { useMe } from "@/lib/me";
@@ -349,6 +350,7 @@ export function HouseholdSettingsPage() {
   const household = useHousehold();
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [creating, setCreating] = useState(false);
   const isAdmin = me.data?.role === "admin";
   const people = household.data?.people ?? [];
   const alone = people.length === 1;
@@ -417,7 +419,18 @@ export function HouseholdSettingsPage() {
             )}
           </>
         )}
+        {/* Anyone signed in can start another household, guests included. */}
+        <div>
+          <button
+            type="button"
+            className={secondaryButton}
+            onClick={() => setCreating(true)}
+          >
+            {text.switcher.newHousehold}
+          </button>
+        </div>
       </div>
+      {creating && <NewHouseholdDialog onClose={() => setCreating(false)} />}
       {leaving && (
         <LeaveDialog householdName={name} onClose={() => setLeaving(false)} />
       )}

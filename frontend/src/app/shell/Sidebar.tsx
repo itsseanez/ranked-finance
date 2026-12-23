@@ -23,9 +23,7 @@ export function Sidebar() {
         <div className={`${shellHeaderRow} justify-center`}>
           <Wordmark compact className="text-[24px] leading-none" />
         </div>
-        <div className="mb-2 border-b border-line px-1.5 pb-2">
-          <HouseholdSwitcher variant="rail" />
-        </div>
+        <HouseholdSwitcher variant="rail" />
         {/* Each link is a 60px column (6px either side of 72px): the icon centered over its name. */}
         <nav aria-label="Main" className="flex flex-col gap-1 px-1.5">
           {navItems.map(({ to, label, icon: Icon }) => (

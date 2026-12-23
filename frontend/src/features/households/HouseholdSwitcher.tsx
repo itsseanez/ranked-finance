@@ -56,7 +56,8 @@ export function HouseholdSwitcher({ variant }: { variant: "rail" | "menu" }) {
   const ranks = useRanks();
   const switchHousehold = useSwitchHousehold();
   const [creating, setCreating] = useState(false);
-  if (!me.data) return null;
+  // One household has nothing to switch to; "New household" lives in Settings then.
+  if (!me.data || (me.data.households ?? []).length < 2) return null;
   const rank = ranks.data?.rank ?? null;
   const current = me.data.household;
   const households = me.data.households ?? [];
@@ -80,7 +81,7 @@ export function HouseholdSwitcher({ variant }: { variant: "rail" | "menu" }) {
     switchHousehold.mutate(id);
   };
 
-  return (
+  const content = (
     <>
       <Menu
         label={text.switcher.menuLabel}
@@ -127,5 +128,11 @@ export function HouseholdSwitcher({ variant }: { variant: "rail" | "menu" }) {
       )}
       {creating && <NewHouseholdDialog onClose={() => setCreating(false)} />}
     </>
+  );
+  // The bordered slot belongs to the switcher, so a hidden switcher leaves no empty slot behind.
+  return variant === "rail" ? (
+    <div className="mb-2 border-b border-line px-1.5 pb-2">{content}</div>
+  ) : (
+    <div className="mb-3 border-b border-line pb-3">{content}</div>
   );
 }
