@@ -41,7 +41,7 @@ function ShellLayout() {
         {isDesktop ? (
           <>
             <div className="contents print:hidden">
-              <Sidebar />
+              <Sidebar unreadCount={unreadCount} />
             </div>
             {/* The wrapper follows the column's width, so the edge tab (outside the column, so it is
                 neither clipped nor inert) slides with it and ends up against the rail. */}
@@ -81,7 +81,6 @@ function ShellLayout() {
           {isDesktop && (
             <div className="print:hidden">
               <TopBar
-                unreadCount={unreadCount}
                 askOpen={askOpen}
                 onAskToggle={() => setAskOpen((open) => !open)}
               />

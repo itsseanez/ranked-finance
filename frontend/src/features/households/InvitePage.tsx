@@ -8,11 +8,7 @@ import {
   secondaryButton,
 } from "@/components/styles";
 import { Wordmark } from "@/components/Wordmark";
-import {
-  acceptInvite,
-  previewInvite,
-  signOut,
-} from "@/features/households/api";
+import { acceptInvite, previewInvite } from "@/features/households/api";
 import { text } from "@/features/households/text";
 import { ApiError } from "@/lib/api-client";
 import { fieldErrors, messageFor } from "@/lib/errors";
@@ -25,6 +21,7 @@ import {
   PasskeyUnsupportedError,
   registerPasskey,
 } from "@/lib/passkey";
+import { signOut } from "@/lib/sign-out";
 
 type Step =
   "form" | "sign-in-first" | "sign-out-first" | "signed-up" | "invalid";

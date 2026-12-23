@@ -29,21 +29,4 @@ describe("ThemeToggle", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(localStorage.getItem("theme")).toBe("dark");
   });
-
-  it("theCompactButtonCyclesThroughTheThree", async () => {
-    render(<ThemeToggle compact />);
-
-    const button = screen.getByRole("button", {
-      name: "Theme: Match system. Change theme",
-    });
-    await userEvent.click(button);
-    expect(document.documentElement.dataset.theme).toBe("light");
-    expect(button).toHaveAccessibleName("Theme: Light. Change theme");
-
-    await userEvent.click(button);
-    expect(document.documentElement.dataset.theme).toBe("dark");
-
-    await userEvent.click(button);
-    expect(button).toHaveAccessibleName("Theme: Match system. Change theme");
-  });
 });

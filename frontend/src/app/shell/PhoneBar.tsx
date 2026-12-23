@@ -1,11 +1,11 @@
 import { Menu, MessageCircle, PanelLeftOpen, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router";
-import { HeaderIcons } from "@/app/shell/HeaderIcons";
 import { navItems } from "@/app/shell/nav";
+import { ProfileBlock } from "@/app/shell/ProfileMenu";
 import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
+import { shellText } from "@/app/shell/text";
 import { Modal } from "@/components/Modal";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { Wordmark } from "@/components/Wordmark";
 import { HouseholdSwitcher } from "@/features/households/HouseholdSwitcher";
 import { useScrollLock } from "@/lib/use-scroll-lock";
@@ -14,8 +14,9 @@ type PhoneBarProps = { unreadCount: number; onAsk: () => void };
 
 /**
  * Phone navigation (<900px): a top bar whose Menu button opens the nav list, and a button that
- * opens the side panel's content (the accounts panel, or Settings' sections) as a sheet. Never
- * bottom tabs.
+ * opens the side panel's content (the accounts panel, or Settings' sections) as a sheet, and Ask
+ * alone at the right. The menu ends with your profile block (Notifications, Settings, the theme,
+ * Sign out). Never bottom tabs.
  */
 export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -85,8 +86,18 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
             </button>
           </div>
           <Wordmark className="text-center text-[19px]" />
-          <div className="flex items-center">
-            <HeaderIcons unreadCount={unreadCount} />
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              aria-label={shellText.ask}
+              onClick={() => {
+                close();
+                onAsk();
+              }}
+              className="grid size-10 place-items-center rounded-full hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <MessageCircle className="size-5" aria-hidden />
+            </button>
           </div>
         </header>
 
@@ -120,20 +131,11 @@ export function PhoneBar({ unreadCount, onAsk }: PhoneBarProps) {
                   {label}
                 </NavLink>
               ))}
-              <button
-                type="button"
-                onClick={() => {
-                  close();
-                  onAsk();
-                }}
-                className={`${itemClass} w-full`}
-              >
-                <MessageCircle className="size-5" aria-hidden />
-                Ask
-              </button>
-              <div className="mt-3 border-t border-line px-4 pt-4 pb-6">
-                <ThemeToggle />
-              </div>
+              <ProfileBlock
+                unreadCount={unreadCount}
+                onNavigate={close}
+                itemClass={`${itemClass} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
+              />
             </nav>
           </div>
         )}

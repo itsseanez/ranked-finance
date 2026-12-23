@@ -1,14 +1,12 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 import { FormError } from "@/components/Field";
 import { primaryButton, secondaryButton } from "@/components/styles";
 import { Wordmark } from "@/components/Wordmark";
-import { signOut } from "@/features/households/api";
 import { HouseholdNotice } from "@/features/households/HouseholdNotice";
 import { NewHouseholdDialog } from "@/features/households/NewHouseholdDialog";
 import { text } from "@/features/households/text";
 import { messageFor } from "@/lib/errors";
+import { useSignOut } from "@/lib/sign-out";
 
 /**
  * What a signed-in person with no household sees in place of the app (they left or were removed
@@ -16,21 +14,8 @@ import { messageFor } from "@/lib/errors";
  */
 export function NoHouseholdPage() {
   const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const signOut = useSignOut();
   const t = text.noHousehold;
-
-  const onSignOut = async () => {
-    setError(null);
-    try {
-      await signOut();
-      queryClient.clear();
-      await navigate("/login", { replace: true });
-    } catch (caught) {
-      setError(caught);
-    }
-  };
 
   return (
     <main className="flex min-h-screen items-center justify-center px-6">
@@ -53,13 +38,14 @@ export function NoHouseholdPage() {
         <button
           type="button"
           className={`${secondaryButton} mt-3 w-full`}
-          onClick={() => void onSignOut()}
+          disabled={signOut.isPending}
+          onClick={() => signOut.mutate()}
         >
           {t.signOut}
         </button>
-        {error != null && (
+        {signOut.isError && (
           <div className="mt-4">
-            <FormError message={messageFor(error)} />
+            <FormError message={messageFor(signOut.error)} />
           </div>
         )}
       </div>

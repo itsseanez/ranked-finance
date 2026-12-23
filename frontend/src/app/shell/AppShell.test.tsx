@@ -243,6 +243,126 @@ describe("app shell", () => {
     }
   });
 
+  it("topBarHasOnlyAsk", async () => {
+    renderAt("/");
+    await screen.findByRole("heading", { name: "Home" });
+
+    const header = screen.getByRole("banner");
+    expect(
+      within(header)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Ask"]);
+    expect(within(header).queryAllByRole("link")).toHaveLength(0);
+    // No theme button left at the rail's foot either: the theme lives in the profile menu.
+    expect(
+      screen.queryByRole("button", { name: /Change theme/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("profileMenuOpensWithSettingsNotificationsThemeAndSignOut", async () => {
+    const user = userEvent.setup();
+    renderAt("/");
+    const button = await screen.findByRole("button", {
+      name: "Open account menu",
+    });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(button);
+
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    const menu = document.getElementById(
+      button.getAttribute("aria-controls")!,
+    )!;
+    expect(menu).toContainElement(document.activeElement as HTMLElement);
+    expect(within(menu).getByText("Owner")).toBeInTheDocument();
+    expect(within(menu).getByText("owner@example.com")).toBeInTheDocument();
+    expect(
+      within(menu).getByRole("link", { name: "Notifications" }),
+    ).toHaveAttribute("href", "/notifications");
+    expect(
+      within(menu).getByRole("link", { name: "Settings" }),
+    ).toHaveAttribute("href", "/settings");
+    expect(
+      within(menu).getByRole("radio", { name: "Match system" }),
+    ).toBeChecked();
+    await user.click(within(menu).getByRole("radio", { name: "Dark" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(
+      within(menu).getByRole("button", { name: "Sign out" }),
+    ).toBeInTheDocument();
+
+    // A click outside closes it.
+    await user.click(screen.getByRole("heading", { name: "Home" }));
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("signingOutFromTheProfileMenuGoesToLogin", async () => {
+    const user = userEvent.setup();
+    responses["/logout"] = () => new Response(null, { status: 204 });
+    try {
+      const { router } = renderAt("/");
+      await user.click(
+        await screen.findByRole("button", { name: "Open account menu" }),
+      );
+      await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+      await vi.waitFor(() =>
+        expect(router.state.location.pathname).toBe("/login"),
+      );
+    } finally {
+      delete responses["/logout"];
+    }
+  });
+
+  it("escapeClosesTheMenuAndReturnsFocus", async () => {
+    const user = userEvent.setup();
+    renderAt("/");
+    const button = await screen.findByRole("button", {
+      name: "Open account menu",
+    });
+    await user.click(button);
+    expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("link", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+
+  it("phoneMenuHasTheProfileBlock", async () => {
+    const user = userEvent.setup();
+    renderAt("/", false);
+    await screen.findByRole("heading", { name: "Home" });
+    const header = screen.getByRole("banner");
+    // The bar's right side holds only Ask: no bell or gear.
+    expect(within(header).queryAllByRole("link")).toHaveLength(0);
+    expect(
+      within(header).getByRole("button", { name: "Ask" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+
+    const menu = screen.getByRole("navigation", { name: "Main" });
+    expect(await within(menu).findByText("Owner")).toBeInTheDocument();
+    expect(within(menu).getByText("owner@example.com")).toBeInTheDocument();
+    expect(
+      within(menu).getByRole("link", { name: "Notifications" }),
+    ).toHaveAttribute("href", "/notifications");
+    expect(
+      within(menu).getByRole("link", { name: "Settings" }),
+    ).toHaveAttribute("href", "/settings");
+    expect(
+      within(menu).getByRole("radio", { name: "Dark" }),
+    ).toBeInTheDocument();
+    expect(
+      within(menu).getByRole("button", { name: "Sign out" }),
+    ).toBeInTheDocument();
+  });
+
   it("phoneSheetClosesOnALinkToTheCurrentPage", async () => {
     const user = userEvent.setup();
     renderAt("/settings/accounts", false);

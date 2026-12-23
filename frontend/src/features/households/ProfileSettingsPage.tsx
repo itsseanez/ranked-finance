@@ -1,6 +1,5 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router";
 import { Avatar } from "@/components/Avatar";
 import { Field, FormError } from "@/components/Field";
 import { PageSubtitle } from "@/components/PageSubtitle";
@@ -12,7 +11,6 @@ import {
   secondaryButton,
 } from "@/components/styles";
 import {
-  signOut,
   useRemovePhoto,
   useRename,
   useUploadPhoto,
@@ -32,6 +30,7 @@ import {
   registerPasskey,
 } from "@/lib/passkey";
 import { personPhotoUrl } from "@/lib/person-photo";
+import { useSignOut } from "@/lib/sign-out";
 
 const t = text.profile;
 
@@ -241,17 +240,9 @@ function NameForm({ me }: { me: Me }) {
  */
 export function ProfileSettingsPage() {
   const me = useMe();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const headingId = useId();
   const addPasskey = useMutation({ mutationFn: () => registerPasskey() });
-  const signOutMutation = useMutation({
-    mutationFn: signOut,
-    onSuccess: async () => {
-      queryClient.clear();
-      await navigate("/login", { replace: true });
-    },
-  });
+  const signOutMutation = useSignOut();
 
   return (
     <div>

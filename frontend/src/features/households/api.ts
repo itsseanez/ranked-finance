@@ -196,11 +196,6 @@ export function acceptInvite(body: AcceptInviteRequest) {
   });
 }
 
-/** Ends the session (Spring Security's logout answers 204). */
-export function signOut() {
-  return apiFetch<void>("/logout", { method: "POST" });
-}
-
 type Account = components["schemas"]["AccountResponse"];
 
 /**
