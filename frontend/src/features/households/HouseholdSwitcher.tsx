@@ -7,18 +7,37 @@ import { householdInitials } from "@/features/households/initials";
 import { NewHouseholdDialog } from "@/features/households/NewHouseholdDialog";
 import { text } from "@/features/households/text";
 import { useMe } from "@/lib/me";
+import { rankColors, useRanks } from "@/lib/ranks";
 
 const NEW = "new-household";
 
 const railButton =
   "flex h-14 w-full items-center justify-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
-/** The household's initials in a round accent-tint badge, so it never looks like a page link. */
-function Badge({ name, className }: { name: string; className: string }) {
+/**
+ * The household's initials in a round badge colored like its rank medal (an unranked household gets
+ * Iron's outline color), so it never looks like a page link. The rank color is the ring and a light
+ * wash; the initials stay in ink, because the rank colors only promise 3:1 against the card, short
+ * of the 4.5:1 that text this small needs.
+ */
+function Badge({
+  name,
+  rank,
+  className,
+}: {
+  name: string;
+  rank: string | null;
+  className: string;
+}) {
+  const color = (rank && rankColors[rank]) || "var(--color-medal-iron)";
   return (
     <span
       aria-hidden
-      className={`flex shrink-0 items-center justify-center rounded-full bg-accent-tint font-semibold text-accent ${className}`}
+      className={`flex shrink-0 items-center justify-center rounded-full font-semibold text-ink ${className}`}
+      style={{
+        border: `2px solid ${color}`,
+        backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)`,
+      }}
     >
       {householdInitials(name)}
     </span>
@@ -34,9 +53,11 @@ const menuButton =
  */
 export function HouseholdSwitcher({ variant }: { variant: "rail" | "menu" }) {
   const me = useMe();
+  const ranks = useRanks();
   const switchHousehold = useSwitchHousehold();
   const [creating, setCreating] = useState(false);
   if (!me.data) return null;
+  const rank = ranks.data?.rank ?? null;
   const current = me.data.household;
   const households = me.data.households ?? [];
   const currentName = current?.name ?? "";
@@ -78,12 +99,20 @@ export function HouseholdSwitcher({ variant }: { variant: "rail" | "menu" }) {
             title={currentName}
             className="flex items-center gap-0.5"
           >
-            <Badge name={currentName} className="size-9 text-[13px]" />
+            <Badge
+              name={currentName}
+              rank={rank}
+              className="size-9 text-[13px]"
+            />
             <ChevronDown className="size-3 shrink-0" />
           </span>
         ) : (
           <>
-            <Badge name={currentName} className="size-8 text-[12px]" />
+            <Badge
+              name={currentName}
+              rank={rank}
+              className="size-8 text-[12px]"
+            />
             <span aria-hidden className="min-w-0 flex-1 truncate">
               {currentName}
             </span>
