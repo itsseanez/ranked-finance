@@ -24,13 +24,15 @@ export type CategoryGroup = components["schemas"]["CategoryGroupResponse"];
 export type TransactionRow = components["schemas"]["TransactionRow"];
 
 /**
- * The lists built from transactions: Money's Review and every account's transaction list. A
- * category change or a delete that removes transactions refreshes them.
+ * What's built from transactions: Money's Review, every account's transaction list, and Reports
+ * (its totals, and saved reports, whose account filters drop a deleted account). A category
+ * change or a delete that removes transactions refreshes them.
  */
 export function invalidateTransactionData(client: QueryClient) {
   return Promise.all([
     client.invalidateQueries({ queryKey: reviewQueryKey }),
     client.invalidateQueries({ queryKey: accountTransactionsQueryKey }),
+    client.invalidateQueries({ queryKey: reportsQueryKey }),
   ]);
 }
 
@@ -69,8 +71,6 @@ export function useSetCategory() {
         // Spending, income, and money invested are read by category, and ranks read those.
         client.invalidateQueries({ queryKey: ranksQueryKey }),
         client.invalidateQueries({ queryKey: planQueryKey }),
-        // Reports total spending and income by category.
-        client.invalidateQueries({ queryKey: reportsQueryKey }),
       ]),
   });
 }
