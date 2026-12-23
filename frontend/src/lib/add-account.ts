@@ -45,3 +45,18 @@ export function useAddAsset(): (options?: AddAssetOptions) => void {
   if (!open) throw new Error("useAddAsset needs an AddAccountProvider");
   return open;
 }
+
+/** Starts the one Plaid flow directly (no pop-up); its error shows on the page that started it. */
+export type LinkBank = {
+  start: () => void;
+  busy: boolean;
+  error: string | null;
+};
+
+export const LinkBankContext = createContext<LinkBank | null>(null);
+
+export function useLinkBank(): LinkBank {
+  const link = useContext(LinkBankContext);
+  if (!link) throw new Error("useLinkBank needs an AddAccountProvider");
+  return link;
+}

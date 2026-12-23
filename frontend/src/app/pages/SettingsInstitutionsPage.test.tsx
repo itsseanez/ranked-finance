@@ -2,9 +2,18 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsInstitutionsPage } from "@/app/pages/SettingsInstitutionsPage";
-import { AddAccountContext } from "@/lib/add-account";
+import { AddAccountProvider } from "@/app/add-account/AddAccountProvider";
+import { errorMessages } from "@/lib/errors";
+
+// Link itself isn't under test: it never really opens.
+vi.mock("react-plaid-link", () => ({
+  usePlaidLink: () => ({ open: vi.fn(), ready: false, error: null }),
+}));
+
+let linkTokenPosts = 0;
+let linkTokenStatus = 200;
 
 const connections = {
   connections: [
@@ -16,6 +25,7 @@ const connections = {
     },
     { id: "c2", provider: "plaid", institutionName: "Ally", status: "active" },
   ],
+  plaidConfigured: true,
   itemsUsed: 2,
   itemLimit: 10,
 };
@@ -36,10 +46,15 @@ const accounts = [
 type Overrides = { connections?: unknown; accounts?: unknown | "fail" };
 
 function renderAt(path: string, overrides: Overrides = {}) {
-  const open = vi.fn();
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      if (url === "/api/v1/connections/link-token" && init.method === "POST") {
+        linkTokenPosts += 1;
+        return linkTokenStatus === 200
+          ? Response.json({ linkToken: "t" })
+          : new Response("{}", { status: linkTokenStatus });
+      }
       if (url === "/api/v1/accounts" && overrides.accounts === "fail")
         return Response.json({ error: "internal_error" }, { status: 500 });
       return Response.json(
@@ -66,13 +81,19 @@ function renderAt(path: string, overrides: Overrides = {}) {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <AddAccountContext.Provider value={open}>
+      <AddAccountProvider>
         <RouterProvider router={router} />
-      </AddAccountContext.Provider>
+      </AddAccountProvider>
     </QueryClientProvider>,
   );
-  return { router, open };
+  return { router };
 }
+
+beforeEach(() => {
+  linkTokenPosts = 0;
+  linkTokenStatus = 200;
+  document.cookie = "XSRF-TOKEN=test-token";
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -130,17 +151,87 @@ describe("SettingsInstitutionsPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("noConnectionsShowsAConnectPrompt", async () => {
-    const { open } = renderAt("/settings/institutions", {
-      connections: { connections: [], itemsUsed: 0 },
+  it("linkABankShowsWithBanksAndWithNone", async () => {
+    renderAt("/settings/institutions");
+    await screen.findByText("Chase");
+    expect(screen.getByRole("button", { name: "Link a bank" })).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Connect an account" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("noConnectionsKeepsTheLineAndLinkABank", async () => {
+    renderAt("/settings/institutions", {
+      connections: { connections: [], itemsUsed: 0, plaidConfigured: true },
       accounts: [],
     });
 
     expect(await screen.findByText("No banks linked yet.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Link a bank" })).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Connect an account" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("linkABankGoesStraightToPlaid", async () => {
+    renderAt("/settings/institutions");
+
     await userEvent.click(
-      screen.getByRole("button", { name: "Connect an account" }),
+      await screen.findByRole("button", { name: "Link a bank" }),
     );
-    expect(open).toHaveBeenCalled();
+
+    await vi.waitFor(() => expect(linkTokenPosts).toBe(1));
+    expect(
+      screen.queryByText("How would you like to add it?"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Link a bank" }),
+      ).toBeDisabled(),
+    );
+  });
+
+  it("linkErrorShowsOnThePageNotInThePopUp", async () => {
+    linkTokenStatus = 503;
+    renderAt("/settings/institutions");
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Link a bank" }),
+    );
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await vi.waitFor(() =>
+      expect(screen.getByRole("button", { name: "Link a bank" })).toBeEnabled(),
+    );
+  });
+
+  it("linkABankDisabledWhenPlaidIsNotSetUp", async () => {
+    renderAt("/settings/institutions", {
+      connections: { connections: [], itemsUsed: 0, plaidConfigured: false },
+      accounts: [],
+    });
+
+    const button = await screen.findByRole("button", { name: "Link a bank" });
+    expect(
+      await screen.findByText(errorMessages.provider_not_configured),
+    ).toBeVisible();
+    expect(button).toBeDisabled();
+    await userEvent.click(button);
+    expect(linkTokenPosts).toBe(0);
+  });
+
+  it("linkABankDisabledAtTheItemLimit", async () => {
+    renderAt("/settings/institutions", {
+      connections: { ...connections, itemsUsed: 10, itemLimit: 10 },
+    });
+
+    const button = await screen.findByRole("button", { name: "Link a bank" });
+    expect(
+      await screen.findByText(errorMessages.connection_limit_reached),
+    ).toBeVisible();
+    expect(button).toBeDisabled();
   });
 
   it("connectionAnchorFocusesItsCard", async () => {

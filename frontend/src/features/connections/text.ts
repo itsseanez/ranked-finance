@@ -4,6 +4,10 @@ export const text = {
     button: "Connect an account",
     phoneButton: "Connect",
   },
+  link: {
+    button: "Link a bank",
+    phoneButton: "Link",
+  },
   status: {
     connected: "Connected",
     needsReconnect: "Needs reconnect",

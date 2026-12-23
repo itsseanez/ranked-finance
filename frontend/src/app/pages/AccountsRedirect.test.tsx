@@ -5,7 +5,11 @@ import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { accountsRoute, settingsRoute } from "@/app/router";
 import { SidePanelProvider } from "@/app/shell/SidePanel";
-import { AddAccountContext, AddAssetContext } from "@/lib/add-account";
+import {
+  AddAccountContext,
+  AddAssetContext,
+  LinkBankContext,
+} from "@/lib/add-account";
 import { connectionHref } from "@/lib/connection-link";
 
 /**
@@ -54,9 +58,13 @@ function renderAt(path: string, desktop = true) {
     <StrictMode>
       <QueryClientProvider client={new QueryClient()}>
         <AddAccountContext.Provider value={open}>
-          <AddAssetContext.Provider value={vi.fn()}>
-            <RouterProvider router={router} />
-          </AddAssetContext.Provider>
+          <LinkBankContext.Provider
+            value={{ start: vi.fn(), busy: false, error: null }}
+          >
+            <AddAssetContext.Provider value={vi.fn()}>
+              <RouterProvider router={router} />
+            </AddAssetContext.Provider>
+          </LinkBankContext.Provider>
         </AddAccountContext.Provider>
       </QueryClientProvider>
     </StrictMode>,
