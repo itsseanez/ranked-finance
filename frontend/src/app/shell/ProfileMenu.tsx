@@ -1,4 +1,4 @@
-import { Bell, LogOut, Settings } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Settings } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { shellText as t } from "@/app/shell/text";
@@ -92,6 +92,8 @@ export function ProfileMenu({ unreadCount }: { unreadCount: number }) {
             </span>
           )}
         </span>
+        {/* Like the household badge's chevron: says the avatar opens a menu. */}
+        <ChevronDown className="ml-0.5 size-3 shrink-0" aria-hidden />
       </button>
       {open && (
         // A non-modal <dialog open>: no backdrop and the page stays usable. The UA's centering
