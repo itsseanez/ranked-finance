@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
 import { startOverInHousehold } from "@/lib/household-session";
+import { meQueryKey, type Me } from "@/lib/me";
 import { accountsQueryKey } from "@/lib/query-keys";
 
 export type HouseholdDetails =
@@ -18,6 +19,7 @@ export type UpdateHouseholdRequest =
 export type AcceptInviteRequest = components["schemas"]["AcceptInviteRequest"];
 export type AcceptInviteResponse =
   components["schemas"]["AcceptInviteResponse"];
+export type InvitePreview = components["schemas"]["InvitePreviewResponse"];
 export type Role = NonNullable<Person["role"]>;
 
 export const roles: Role[] = ["admin", "member", "guest"];
@@ -179,6 +181,14 @@ export function useFreshInviteLink() {
   });
 }
 
+/** Who invited you, to which household, and as what. Doesn't use the invite. */
+export function previewInvite(token: string) {
+  return apiFetch<InvitePreview>("/api/v1/invites/preview", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
+
 export function acceptInvite(body: AcceptInviteRequest) {
   return apiFetch<AcceptInviteResponse>("/api/v1/invites/accept", {
     method: "POST",
@@ -203,5 +213,52 @@ export function useOwnsPrivateAccounts() {
     queryFn: () => apiFetch<Account[]>("/api/v1/accounts"),
     select: (accounts) =>
       accounts.some((a) => a.ownedByYou && a.visibility === "private"),
+  });
+}
+
+/**
+ * After your name or photo changes: `me`, the household's people, and accounts (which say who added
+ * them) show it.
+ */
+function refreshYou(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: meQueryKey });
+  void queryClient.invalidateQueries({ queryKey: householdQueryKey });
+  void queryClient.invalidateQueries({ queryKey: accountsQueryKey });
+}
+
+export function useRename() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (displayName: string) =>
+      apiFetch<Me>("/api/v1/me", {
+        method: "PATCH",
+        body: JSON.stringify({ displayName }),
+      }),
+    onSuccess: (me) => {
+      queryClient.setQueryData(meQueryKey, me);
+      refreshYou(queryClient);
+    },
+  });
+}
+
+/** Sends the already-shrunk photo as the raw request body (JPEG, PNG, or WebP). */
+export function useUploadPhoto() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (photo: Blob) =>
+      apiFetch<void>("/api/v1/me/photo", {
+        method: "PUT",
+        headers: { "Content-Type": photo.type },
+        body: photo,
+      }),
+    onSuccess: () => refreshYou(queryClient),
+  });
+}
+
+export function useRemovePhoto() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiFetch<void>("/api/v1/me/photo", { method: "DELETE" }),
+    onSuccess: () => refreshYou(queryClient),
   });
 }

@@ -1,22 +1,40 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
-import { FormError } from "@/components/Field";
+import { Avatar } from "@/components/Avatar";
+import { Field, FormError } from "@/components/Field";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
-import { card, secondaryButton } from "@/components/styles";
-import { signOut } from "@/features/households/api";
+import {
+  card,
+  inputClass,
+  primaryButton,
+  secondaryButton,
+} from "@/components/styles";
+import {
+  signOut,
+  useRemovePhoto,
+  useRename,
+  useUploadPhoto,
+} from "@/features/households/api";
+import {
+  NotAnImageError,
+  shrinkPhoto,
+} from "@/features/households/shrink-photo";
 import { text } from "@/features/households/text";
 import { ApiError } from "@/lib/api-client";
-import { messageFor } from "@/lib/errors";
-import { useMe } from "@/lib/me";
+import { fieldErrors, messageFor } from "@/lib/errors";
+import { useMe, type Me } from "@/lib/me";
 import {
   PasskeyCancelledError,
   PasskeyUnsupportedError,
   registerPasskey,
 } from "@/lib/passkey";
+import { personPhotoUrl } from "@/lib/person-photo";
 
 const t = text.profile;
+
+const NAME_MAX = 60;
 
 function passkeyMessage(error: unknown): string {
   if (error instanceof PasskeyCancelledError)
@@ -26,9 +44,170 @@ function passkeyMessage(error: unknown): string {
   return messageFor(null);
 }
 
+/** Why a photo didn't upload: not an image, the server's reason, or (no answer at all) too big. */
+function photoMessage(error: unknown): string {
+  if (error instanceof NotAnImageError) return t.notAnImage;
+  const fields = fieldErrors(error);
+  if (fields.photo) return fields.photo;
+  if (error instanceof ApiError && error.code) return messageFor(error);
+  return t.uploadFailed;
+}
+
+/** Your photo: shrunk in the browser to a 256×256 square, then sent. */
+function PhotoSection({ me }: { me: Me | undefined }) {
+  const headingId = useId();
+  const hintId = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const upload = useUploadPhoto();
+  const remove = useRemovePhoto();
+  const [error, setError] = useState<unknown>(null);
+  const [shrinking, setShrinking] = useState(false);
+  const busy = shrinking || upload.isPending || remove.isPending;
+  const name = me?.displayName ?? "";
+
+  async function choose(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    setShrinking(true);
+    try {
+      const photo = await shrinkPhoto(file);
+      setShrinking(false);
+      await upload.mutateAsync(photo);
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setShrinking(false);
+    }
+  }
+
+  function removePhoto() {
+    setError(null);
+    remove.mutate(undefined, { onError: setError });
+  }
+
+  return (
+    <section aria-labelledby={headingId} className={card}>
+      <h2 id={headingId} className="px-4 pt-3 pb-2 text-[15px] font-semibold">
+        {t.photoHeading}
+      </h2>
+      <div className="flex flex-wrap items-center gap-4 border-t border-line p-4">
+        {me && <Avatar name={name} photoUrl={personPhotoUrl(me)} size="lg" />}
+        <div className="flex flex-col items-start gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={secondaryButton}
+              disabled={busy}
+              aria-describedby={hintId}
+              onClick={() => input.current?.click()}
+            >
+              {shrinking || upload.isPending
+                ? t.uploading
+                : me?.hasPhoto
+                  ? t.changePhoto
+                  : t.addPhoto}
+            </button>
+            {me?.hasPhoto && (
+              <button
+                type="button"
+                className={secondaryButton}
+                disabled={busy}
+                onClick={removePhoto}
+              >
+                {t.removePhoto}
+              </button>
+            )}
+          </div>
+          <p id={hintId} className="text-xs text-ink/70">
+            {t.photoHint}
+          </p>
+          {/* Opened by the button above; out of the tab order so keyboard users meet one control. */}
+          <input
+            ref={input}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            tabIndex={-1}
+            aria-label={t.choosePhoto}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              // Cleared so choosing the same file again still fires a change.
+              event.target.value = "";
+              void choose(file);
+            }}
+          />
+          {error ? <FormError message={photoMessage(error)} /> : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Your name, as everyone in your households sees it. */
+function NameForm({ me }: { me: Me }) {
+  const rename = useRename();
+  const [name, setName] = useState(me.displayName ?? "");
+  const [blank, setBlank] = useState(false);
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = name.trim();
+    rename.reset();
+    if (!trimmed) {
+      setBlank(true);
+      return;
+    }
+    setBlank(false);
+    rename.mutate(trimmed, {
+      onSuccess: (saved) => setName(saved.displayName ?? trimmed),
+    });
+  };
+
+  const fields = fieldErrors(rename.error);
+  const requestError =
+    rename.isError && Object.keys(fields).length === 0
+      ? messageFor(rename.error)
+      : null;
+
+  return (
+    <form noValidate onSubmit={onSubmit} className="flex flex-col gap-3 p-4">
+      <Field
+        label={t.nameLabel}
+        hint={t.nameHint}
+        error={blank ? t.nameRequired : fields.displayName}
+      >
+        {(props) => (
+          <input
+            {...props}
+            className={inputClass}
+            value={name}
+            autoComplete="name"
+            maxLength={NAME_MAX}
+            required
+            onChange={(e) => setName(e.target.value)}
+          />
+        )}
+      </Field>
+      <div className="flex items-center gap-3">
+        <button
+          type="submit"
+          className={primaryButton}
+          disabled={rename.isPending}
+        >
+          {rename.isPending ? t.saving : t.save}
+        </button>
+        <p aria-live="polite" className="text-sm">
+          {rename.isSuccess && t.saved}
+        </p>
+      </div>
+      <FormError message={requestError} />
+    </form>
+  );
+}
+
 /**
- * Settings, Profile: who you are in every household (name and email), your passkeys, and sign
- * out. About you arrives with 5C.
+ * Settings, Profile: who you are in every household (photo, name, and email), your passkeys, and
+ * sign out. About you arrives with 5C.
  */
 export function ProfileSettingsPage() {
   const me = useMe();
@@ -44,27 +223,22 @@ export function ProfileSettingsPage() {
     },
   });
 
-  const rows: [string, string][] = [
-    [t.nameLabel, me.data?.displayName ?? ""],
-    [t.emailLabel, me.data?.email ?? ""],
-  ];
-
   return (
     <div>
       <PageTitle>{t.title}</PageTitle>
       <PageSubtitle>{t.subtitle}</PageSubtitle>
       <div className="mt-6 flex max-w-2xl flex-col gap-4">
+        <PhotoSection me={me.data} />
         <section className={card} aria-label={t.title}>
-          <dl className="divide-y divide-line">
-            {rows.map(([label, value]) => (
-              <div
-                key={label}
-                className="flex justify-between gap-4 px-4 py-3 text-[15px]"
-              >
-                <dt className="text-ink/70">{label}</dt>
-                <dd className="min-w-0 truncate text-right">{value}</dd>
-              </div>
-            ))}
+          {/* Keyed by the person, so the field starts from their saved name once it loads. */}
+          {me.data && <NameForm key={me.data.id} me={me.data} />}
+          <dl className="border-t border-line">
+            <div className="flex justify-between gap-4 px-4 py-3 text-[15px]">
+              <dt className="text-ink/70">{t.emailLabel}</dt>
+              <dd className="min-w-0 truncate text-right">
+                {me.data?.email ?? ""}
+              </dd>
+            </div>
           </dl>
         </section>
         <section aria-labelledby={headingId} className={card}>

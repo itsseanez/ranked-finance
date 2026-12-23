@@ -8,6 +8,13 @@ const roleNames: Record<Role, string> = {
   guest: "Guest",
 };
 
+/** A role inside a sentence: "invited you as a member". */
+const roleWithArticle: Record<Role, string> = {
+  admin: "an admin",
+  member: "a member",
+  guest: "a guest",
+};
+
 export const text = {
   roles: roleNames,
   roleHints: {
@@ -51,8 +58,15 @@ export const text = {
   },
   invite: {
     title: "Join a household",
+    /** Once the link checks out: "Join Rivera household". */
+    joinTitle: (household: string) => `Join ${household}`,
+    invitedBy: (inviter: string | null, role: Role) =>
+      inviter
+        ? `${inviter} invited you as ${roleWithArticle[role]}.`
+        : `You've been invited as ${roleWithArticle[role]}.`,
+    checking: "Checking your invite…",
     subtitle:
-      "You've been invited. Enter your name and email, then create a passkey on this device.",
+      "Enter your name and email, then create a passkey on this device.",
     nameLabel: "Your name",
     emailLabel: "Email",
     submit: "Continue",
@@ -175,7 +189,21 @@ export const text = {
     title: "Profile",
     subtitle: "Who you are in every household you belong to.",
     nameLabel: "Name",
+    nameHint: "How you appear to everyone in your households.",
+    nameRequired: "Enter your name.",
+    save: "Save",
+    saving: "Saving…",
+    saved: "Saved.",
     emailLabel: "Email",
+    photoHeading: "Photo",
+    addPhoto: "Add photo",
+    changePhoto: "Change photo",
+    removePhoto: "Remove photo",
+    choosePhoto: "Choose a photo",
+    uploading: "Uploading…",
+    photoHint: "JPG, PNG, or WebP.",
+    notAnImage: "That file isn't an image. Choose a JPG, PNG, or WebP photo.",
+    uploadFailed: "Couldn't upload the photo. Try a smaller image.",
     passkeysHeading: "Passkeys",
     passkeysBody:
       "You sign in with a passkey. Add one on each device you use, so losing one never locks you out.",

@@ -1,0 +1,225 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ProfileSettingsPage } from "@/features/households/ProfileSettingsPage";
+import { shrinkPhoto } from "@/features/households/shrink-photo";
+import { text } from "@/features/households/text";
+
+// jsdom has no canvas: the shrinking itself is tested in shrink-photo.test.ts.
+vi.mock("@/features/households/shrink-photo", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/features/households/shrink-photo")
+  >()),
+  shrinkPhoto: vi.fn(),
+}));
+
+const t = text.profile;
+
+type Call = { path: string; method: string; body: unknown };
+
+type MeState = {
+  displayName: string;
+  hasPhoto: boolean;
+  photoVersion?: string;
+};
+
+const meBody = (me: MeState) => ({
+  id: "p1",
+  displayName: me.displayName,
+  email: "sam@example.com",
+  household: { id: "a", name: "Rivera household" },
+  role: "member",
+  households: [{ id: "a", name: "Rivera household", role: "member" }],
+  hasPhoto: me.hasPhoto,
+  photoVersion: me.photoVersion,
+});
+
+/** A tiny server: `me` changes with each write, like the real one. */
+function stubFetch(initial: MeState) {
+  document.cookie = "XSRF-TOKEN=test-token";
+  const me = { ...initial };
+  const calls: Call[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init: RequestInit = {}) => {
+      const method = (init.method ?? "GET").toUpperCase();
+      const body =
+        typeof init.body === "string" ? JSON.parse(init.body) : init.body;
+      calls.push({ path: input, method, body });
+      if (input === "/api/v1/me" && method === "GET")
+        return Response.json(meBody(me));
+      if (input === "/api/v1/me" && method === "PATCH") {
+        me.displayName = (body as { displayName: string }).displayName;
+        return Response.json(meBody(me));
+      }
+      if (input === "/api/v1/me/photo" && method === "PUT") {
+        me.hasPhoto = true;
+        me.photoVersion = "2";
+        return new Response(null, { status: 204 });
+      }
+      if (input === "/api/v1/me/photo" && method === "DELETE") {
+        me.hasPhoto = false;
+        me.photoVersion = undefined;
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected fetch: ${method} ${input}`);
+    }),
+  );
+  return calls;
+}
+
+function renderPage() {
+  const router = createMemoryRouter(
+    [{ path: "/", element: <ProfileSettingsPage /> }],
+    { initialEntries: ["/"] },
+  );
+  return render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.mocked(shrinkPhoto).mockReset();
+  document.cookie = "XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+});
+
+describe("ProfileSettingsPage", () => {
+  it("profileRenamesYou", async () => {
+    const calls = stubFetch({ displayName: "Sam", hasPhoto: false });
+    renderPage();
+
+    const name = await screen.findByLabelText(t.nameLabel);
+    await waitFor(() => expect(name).toHaveValue("Sam"));
+    await userEvent.clear(name);
+    await userEvent.type(name, "  Sam Rivera  ");
+    await userEvent.click(screen.getByRole("button", { name: t.save }));
+
+    expect(await screen.findByText(t.saved)).toBeInTheDocument();
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(patch).toEqual({
+      path: "/api/v1/me",
+      method: "PATCH",
+      body: { displayName: "Sam Rivera" },
+    });
+    expect(screen.getByLabelText(t.nameLabel)).toHaveValue("Sam Rivera");
+  });
+
+  it("profileRefusesABlankName", async () => {
+    const calls = stubFetch({ displayName: "Sam", hasPhoto: false });
+    renderPage();
+
+    const name = await screen.findByLabelText(t.nameLabel);
+    await waitFor(() => expect(name).toHaveValue("Sam"));
+    await userEvent.clear(name);
+    await userEvent.type(name, "   ");
+    await userEvent.click(screen.getByRole("button", { name: t.save }));
+
+    expect(await screen.findByText(t.nameRequired)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+  });
+
+  it("profilePhotoIsShrunkBeforeUpload", async () => {
+    const calls = stubFetch({ displayName: "Sam Rivera", hasPhoto: false });
+    // What shrinkPhoto makes: a 256×256 WebP, far under the server's 512 KB.
+    const shrunk = new Blob([new Uint8Array(18_000)], { type: "image/webp" });
+    vi.mocked(shrinkPhoto).mockResolvedValue(shrunk);
+    const { container } = renderPage();
+    const photo = new File([new Uint8Array(3_000_000)], "IMG_0001.jpg", {
+      type: "image/jpeg",
+    });
+
+    await screen.findByRole("button", { name: t.addPhoto });
+    await userEvent.upload(screen.getByLabelText(t.choosePhoto), photo);
+
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "PUT")).toBe(true),
+    );
+    expect(shrinkPhoto).toHaveBeenCalledWith(photo);
+    const put = calls.find((c) => c.method === "PUT")!;
+    expect(put.path).toBe("/api/v1/me/photo");
+    expect(put.body).toBe(shrunk);
+    expect((put.body as Blob).size).toBeLessThanOrEqual(512 * 1024);
+    // The new photo shows, and the buttons now change or remove it.
+    expect(
+      await screen.findByRole("button", { name: t.changePhoto }),
+    ).toBeInTheDocument();
+    expect(container.querySelector("img")).toHaveAttribute(
+      "src",
+      "/api/v1/people/p1/photo?v=2",
+    );
+  });
+
+  it("profilePhotoSaysSoWhenTheFileIsntAnImage", async () => {
+    const calls = stubFetch({ displayName: "Sam", hasPhoto: false });
+    const { NotAnImageError } =
+      await import("@/features/households/shrink-photo");
+    vi.mocked(shrinkPhoto).mockRejectedValue(new NotAnImageError());
+    renderPage();
+
+    await screen.findByRole("button", { name: t.addPhoto });
+    await userEvent.upload(
+      screen.getByLabelText(t.choosePhoto),
+      new File(["junk"], "fake.jpg", { type: "image/jpeg" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.notAnImage);
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("profilePhotoUploadFailureSaysTryASmallerImage", async () => {
+    stubFetch({ displayName: "Sam", hasPhoto: false });
+    vi.mocked(shrinkPhoto).mockResolvedValue(
+      new Blob([new Uint8Array(10)], { type: "image/webp" }),
+    );
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init: RequestInit = {}) => {
+        if (input === "/api/v1/me/photo")
+          throw new TypeError("Failed to fetch");
+        return realFetch(input, init);
+      }),
+    );
+    renderPage();
+
+    await screen.findByRole("button", { name: t.addPhoto });
+    await userEvent.upload(
+      screen.getByLabelText(t.choosePhoto),
+      new File(["x"], "big.jpg", { type: "image/jpeg" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.uploadFailed);
+  });
+
+  it("removePhotoFallsBackToInitials", async () => {
+    const calls = stubFetch({
+      displayName: "Sam Rivera",
+      hasPhoto: true,
+      photoVersion: "1",
+    });
+    const { container } = renderPage();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: t.removePhoto }),
+    );
+
+    expect(await screen.findByText("SR")).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(true);
+    expect(
+      screen.getByRole("button", { name: t.addPhoto }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: t.removePhoto }),
+    ).not.toBeInTheDocument();
+  });
+});

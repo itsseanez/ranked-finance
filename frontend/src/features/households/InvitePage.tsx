@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Field, FormError } from "@/components/Field";
@@ -8,7 +8,11 @@ import {
   secondaryButton,
 } from "@/components/styles";
 import { Wordmark } from "@/components/Wordmark";
-import { acceptInvite, signOut } from "@/features/households/api";
+import {
+  acceptInvite,
+  previewInvite,
+  signOut,
+} from "@/features/households/api";
 import { text } from "@/features/households/text";
 import { ApiError } from "@/lib/api-client";
 import { fieldErrors, messageFor } from "@/lib/errors";
@@ -48,7 +52,8 @@ function acceptMessage(error: unknown, email: string): string {
 /**
  * Opening an invite link (`/invite#<token>`), outside the signed-in shell. The token rides in the
  * hash, which browsers never send to a server; it's read once and cleared from the address bar at
- * once, so it never stays in history. Then:
+ * once, so it never stays in history. The page first asks who invited you, to which household, and
+ * as what (the preview doesn't use the invite); a bad link shows the one invalid message. Then:
  *
  * - A new person enters their name and email, which starts an invite session; they create a
  *   passkey, sign in with it, and land on Home.
@@ -68,6 +73,21 @@ export function InvitePage() {
   const [prefilled, setPrefilled] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  // Asked once: every bad token counts toward the server's attempt limit, so no retries. The token
+  // stays out of the query key, so it isn't kept anywhere else.
+  const preview = useQuery({
+    queryKey: ["invite-preview"],
+    queryFn: () => previewInvite(token),
+    enabled: Boolean(token),
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const previewFailed =
+    preview.error instanceof ApiError &&
+    preview.error.code === "invite_invalid";
 
   // A layout effect: the hash is gone before the page paints or sends its first request.
   useLayoutEffect(() => {
@@ -177,18 +197,36 @@ export function InvitePage() {
         <p className="text-3xl">
           <Wordmark />
         </p>
-        {step === "invalid" && (
+        {(step === "invalid" || (step === "form" && preview.isError)) && (
           <>
             <h1 className="mt-6 text-2xl font-semibold">{t.title}</h1>
             <p role="alert" className="mt-3 text-[15px] text-debt">
-              {t.invalid}
+              {step === "invalid" || previewFailed
+                ? t.invalid
+                : messageFor(preview.error)}
             </p>
           </>
         )}
-        {step === "form" && (
+        {step === "form" && preview.isPending && (
+          <p aria-live="polite" className="mt-6 text-ink/70">
+            {t.checking}
+          </p>
+        )}
+        {step === "form" && preview.data && (
           <>
-            <h1 className="mt-6 text-2xl font-semibold">{t.title}</h1>
-            <p className="mt-2 text-ink/70">{t.subtitle}</p>
+            <h1 className="mt-6 text-2xl font-semibold">
+              {t.joinTitle(preview.data.householdName ?? "")}
+            </h1>
+            <p className="mt-2">
+              {t.invitedBy(
+                preview.data.invitedBy ?? null,
+                preview.data.role ?? "member",
+              )}
+            </p>
+            <p className="mt-1 text-sm text-ink/70">
+              {text.roleHints[preview.data.role ?? "member"]}
+            </p>
+            <p className="mt-4 text-ink/70">{t.subtitle}</p>
             <form
               noValidate
               onSubmit={onSubmit}
@@ -201,7 +239,7 @@ export function InvitePage() {
                     className={inputClass}
                     value={name}
                     autoComplete="name"
-                    maxLength={100}
+                    maxLength={60}
                     required
                     onChange={(e) => setName(e.target.value)}
                   />

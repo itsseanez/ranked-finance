@@ -2,6 +2,7 @@ import { InstitutionMark } from "@/components/InstitutionMark";
 import { ChevronLeft, Lock, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Avatar } from "@/components/Avatar";
 import { FormError } from "@/components/Field";
 import { badge, card, inputClass, secondaryButton } from "@/components/styles";
 import { useAccount, useRevalue, type Account } from "@/features/accounts/api";
@@ -16,6 +17,7 @@ import { usePlan, type PlanStep } from "@/lib/plan";
 import { useRanks } from "@/lib/ranks";
 import { messageFor } from "@/lib/errors";
 import { formatDate, formatMoney } from "@/lib/money";
+import { personPhotoUrl } from "@/lib/person-photo";
 import { relativeDay } from "@/lib/relative-date";
 import { PageTitle } from "@/components/PageTitle";
 
@@ -291,10 +293,19 @@ export function AccountDetailPage() {
                 </span>
               )}
               {data.visibility !== "private" && data.addedBy && (
-                <span className="text-sm text-ink/70">
-                  {data.addedBy.formerMember || !data.addedBy.displayName
-                    ? t.addedByFormerMember
-                    : t.addedBy(data.addedBy.displayName)}
+                <span className="flex items-center gap-1.5 text-sm text-ink/70">
+                  {data.addedBy.formerMember || !data.addedBy.displayName ? (
+                    t.addedByFormerMember
+                  ) : (
+                    <>
+                      <Avatar
+                        name={data.addedBy.displayName}
+                        photoUrl={personPhotoUrl(data.addedBy)}
+                        size="sm"
+                      />
+                      {t.addedBy(data.addedBy.displayName)}
+                    </>
+                  )}
                 </span>
               )}
             </div>

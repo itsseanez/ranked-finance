@@ -16,6 +16,13 @@ const problem = (status: number, error: string) =>
 
 const signedOut = () => problem(401, "unauthenticated");
 
+const preview = () =>
+  Response.json({
+    householdName: "Rivera household",
+    invitedBy: "Sam Rivera",
+    role: "member",
+  });
+
 function stubFetch(handlers: Record<string, (call: Call) => Response>) {
   document.cookie = "XSRF-TOKEN=test-token";
   const calls: Call[] = [];
@@ -84,9 +91,88 @@ afterEach(() => {
 });
 
 describe("InvitePage", () => {
+  it("invitePageShowsHouseholdInviterAndRole", async () => {
+    const calls = stubFetch({
+      "/api/v1/me": signedOut,
+      "/api/v1/invites/preview": preview,
+    });
+    renderInvite();
+
+    expect(
+      await screen.findByRole("heading", { name: "Join Rivera household" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Sam Rivera invited you as a member."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(text.roleHints.member)).toBeInTheDocument();
+    expect(screen.getByLabelText(text.invite.nameLabel)).toBeInTheDocument();
+    const sent = calls.find((c) => c.path === "/api/v1/invites/preview");
+    expect(sent).toEqual({
+      path: "/api/v1/invites/preview",
+      method: "POST",
+      body: { token: "secret-token-123" },
+    });
+  });
+
+  it("invitePageSaysYouveBeenInvitedWhenTheInviterLeft", async () => {
+    stubFetch({
+      "/api/v1/me": signedOut,
+      "/api/v1/invites/preview": () =>
+        Response.json({
+          householdName: "Rivera household",
+          invitedBy: null,
+          role: "guest",
+        }),
+    });
+    renderInvite();
+
+    expect(
+      await screen.findByText("You've been invited as a guest."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(text.roleHints.guest)).toBeInTheDocument();
+  });
+
+  it("invalidPreviewShowsTheInvalidMessageAndNoForm", async () => {
+    const calls = stubFetch({
+      "/api/v1/me": signedOut,
+      "/api/v1/invites/preview": () => problem(400, "invite_invalid"),
+    });
+    renderInvite();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This invite link isn't valid. Ask for a new one.",
+    );
+    expect(
+      screen.queryByLabelText(text.invite.nameLabel),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: text.invite.submit }),
+    ).not.toBeInTheDocument();
+    // Tried once: every bad try counts toward the attempt limit.
+    expect(
+      calls.filter((c) => c.path === "/api/v1/invites/preview"),
+    ).toHaveLength(1);
+  });
+
+  it("tooManyPreviewsSaysWaitAndShowsNoForm", async () => {
+    stubFetch({
+      "/api/v1/me": signedOut,
+      "/api/v1/invites/preview": () => problem(429, "too_many_attempts"),
+    });
+    renderInvite();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Too many tries. Wait a few minutes, then try again.",
+    );
+    expect(
+      screen.queryByRole("button", { name: text.invite.submit }),
+    ).not.toBeInTheDocument();
+  });
+
   it("clearsTheTokenFromTheAddressBarAtOnceAndStillSendsIt", async () => {
     const calls = stubFetch({
       "/api/v1/me": signedOut,
+      "/api/v1/invites/preview": preview,
       "/api/v1/invites/accept": () => problem(400, "invite_invalid"),
     });
     const router = renderInvite();
@@ -108,6 +194,7 @@ describe("InvitePage", () => {
   it("showsTheSingleInvalidMessageOnInviteInvalid", async () => {
     stubFetch({
       "/api/v1/me": signedOut,
+      "/api/v1/invites/preview": preview,
       "/api/v1/invites/accept": () => problem(400, "invite_invalid"),
     });
     renderInvite();
@@ -140,6 +227,7 @@ describe("InvitePage", () => {
           email: "jordan@example.com",
           households: [],
         }),
+      "/api/v1/invites/preview": preview,
       "/api/v1/invites/accept": () => problem(409, "sign_out_first"),
     });
     renderInvite();
@@ -161,9 +249,44 @@ describe("InvitePage", () => {
     ).toBeInTheDocument();
   });
 
+  it("signingOutFirstKeepsWhoInvitedYou", async () => {
+    let signedIn = true;
+    stubFetch({
+      "/api/v1/me": () =>
+        signedIn
+          ? Response.json({
+              id: "p9",
+              displayName: "Jordan",
+              email: "jordan@example.com",
+              households: [],
+            })
+          : signedOut(),
+      "/api/v1/invites/preview": preview,
+      "/api/v1/invites/accept": () => problem(409, "sign_out_first"),
+      "/logout": () => {
+        signedIn = false;
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderInvite();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: text.invite.submit }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: text.invite.signOut }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Join Rivera household" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(text.invite.nameLabel)).toHaveValue("");
+  });
+
   it("registersAPasskeyThenSignsInAndGoesHome", async () => {
     stubFetch({
       "/api/v1/me": signedOut,
+      "/api/v1/invites/preview": preview,
       "/api/v1/invites/accept": () =>
         Response.json({ signInFirst: false, joined: false }),
       "/webauthn/register/options": () => Response.json({ challenge: "c1" }),
@@ -192,6 +315,7 @@ describe("InvitePage", () => {
   it("saysSoWhenSignInWasWithAnotherLogin", async () => {
     stubFetch({
       "/api/v1/me": signedOut,
+      "/api/v1/invites/preview": preview,
       "/api/v1/invites/accept": () =>
         Response.json({ signInFirst: true, joined: false }),
       "/webauthn/authenticate/options": () =>
