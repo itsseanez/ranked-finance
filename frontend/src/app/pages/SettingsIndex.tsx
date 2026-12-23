@@ -25,7 +25,7 @@ export function SettingsIndex() {
     );
   if (isDesktop) return <Navigate replace to="/settings/accounts" />;
   return (
-    <div className="max-w-[720px]">
+    <div>
       <PageTitle>{text.settings.title}</PageTitle>
       <div className="-mx-3 mt-4">
         <SettingsSections />

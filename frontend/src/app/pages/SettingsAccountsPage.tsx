@@ -102,7 +102,7 @@ export function SettingsAccountsPage() {
   );
 
   return (
-    <div className="max-w-[720px]">
+    <div>
       <header className="flex items-start justify-between gap-4">
         <div>
           <PageTitle>{text.accounts.title}</PageTitle>
