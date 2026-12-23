@@ -37,7 +37,7 @@ const problem = (status: number, error: string) =>
 
 type Call = { path: string; method: string; body: unknown };
 
-function stubFetch(handler: (call: Call) => Response) {
+function stubFetch(handler: (call: Call) => Response | Promise<Response>) {
   document.cookie = "XSRF-TOKEN=test-token";
   const calls: Call[] = [];
   vi.stubGlobal(
@@ -64,8 +64,15 @@ afterEach(() => {
 describe("HouseholdSwitcher", () => {
   it("switchingResetsEveryQueryAndGoesHome", async () => {
     let current = A;
+    // After the switch, `me` answers only when released, to see what shows in between.
+    let releaseMe: (() => void) | undefined;
     const calls = stubFetch(({ path, method, body }) => {
-      if (path === "/api/v1/me") return me(current);
+      if (path === "/api/v1/me") {
+        if (current === A) return me(A);
+        return new Promise<Response>((resolve) => {
+          releaseMe = () => resolve(me(B));
+        });
+      }
       if (path === "/api/v1/households/current" && method === "POST") {
         current = (body as { householdId: string }).householdId === "b" ? B : A;
         return new Response(null, { status: 204 });
@@ -107,6 +114,10 @@ describe("HouseholdSwitcher", () => {
       ),
     ).toBe(true);
     expect(queryClient.getQueryData(["accounts"])).toBeUndefined();
+    // Until B's `me` arrives, nothing of A's (name, role) is left to render.
+    expect(queryClient.getQueryData(["me"])).toBeUndefined();
+    await waitFor(() => expect(releaseMe).toBeDefined());
+    releaseMe?.();
     await waitFor(() =>
       expect(
         queryClient.getQueryData<{ household: { id: string } }>(["me"])
@@ -227,5 +238,81 @@ describe("HouseholdSwitcher", () => {
       await screen.findByText(text.notice.accessEnded(A.name, B.name)),
     ).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(A.name);
+  });
+
+  it("accessEndedNeverShowsTheLostHouseholdAsCurrent", async () => {
+    let removed = false;
+    let releaseMe: (() => void) | undefined;
+    stubFetch(({ path }) => {
+      if (path === "/api/v1/me") {
+        if (!removed) return me(A);
+        return new Promise<Response>((resolve) => {
+          releaseMe = () => resolve(me(B));
+        });
+      }
+      if (path === "/api/v1/accounts") {
+        if (removed) return Response.json([]);
+        removed = true;
+        return problem(403, "household_access_ended");
+      }
+      throw new Error(`Unexpected fetch: ${path}`);
+    });
+    let router: ReturnType<typeof createMemoryRouter> | undefined;
+    const queryClient: QueryClient = new QueryClient({
+      queryCache: new QueryCache({
+        onError: (error) =>
+          handleHouseholdError(
+            queryClient,
+            error,
+            (to) => void router?.navigate(to, { replace: true }),
+          ),
+      }),
+      defaultOptions: { queries: { retry: false } },
+    });
+    function Page() {
+      useQuery({
+        queryKey: ["accounts"],
+        queryFn: () => apiFetch("/api/v1/accounts"),
+      });
+      return <p>Accounts page</p>;
+    }
+    // The notice renders whatever `me` holds, as it does in the shell, with no gate around it.
+    router = createMemoryRouter(
+      [
+        {
+          path: "/",
+          element: (
+            <>
+              <HouseholdNotice />
+              <p>Home page</p>
+            </>
+          ),
+        },
+        { path: "/money", element: <Page /> },
+      ],
+      { initialEntries: ["/money"] },
+    );
+    await queryClient.fetchQuery({
+      queryKey: ["me"],
+      queryFn: () => apiFetch("/api/v1/me"),
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("Home page")).toBeInTheDocument();
+    await waitFor(() => expect(releaseMe).toBeDefined());
+    // Pending refetch: the lost household is never named as the current one.
+    expect(
+      screen.queryByText(text.notice.accessEnded(A.name, A.name)),
+    ).not.toBeInTheDocument();
+    expect(queryClient.getQueryData(["me"])).toBeUndefined();
+
+    releaseMe?.();
+    expect(
+      await screen.findByText(text.notice.accessEnded(A.name, B.name)),
+    ).toBeInTheDocument();
   });
 });

@@ -187,4 +187,31 @@ describe("InvitePage", () => {
     expect(await screen.findByText("Home page")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/");
   });
+
+  // Signed in with a passkey for another login: the join still says "sign in first".
+  it("saysSoWhenSignInWasWithAnotherLogin", async () => {
+    stubFetch({
+      "/api/v1/me": signedOut,
+      "/api/v1/invites/accept": () =>
+        Response.json({ signInFirst: true, joined: false }),
+      "/webauthn/authenticate/options": () =>
+        Response.json({ challenge: "c2" }),
+      "/login/webauthn": () => Response.json({ authenticated: true }),
+    });
+    const credential = { toJSON: () => ({ id: "cred" }) };
+    Object.defineProperty(navigator, "credentials", {
+      value: { get: vi.fn().mockResolvedValue(credential) },
+      configurable: true,
+    });
+    renderInvite();
+
+    await fillAndSubmit();
+    await userEvent.click(
+      await screen.findByRole("button", { name: text.invite.signIn }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      text.invite.signedInAsOther("alex@example.com"),
+    );
+  });
 });

@@ -14,11 +14,13 @@ export function HouseholdNotice() {
   const lost = useHouseholdNotice();
   const me = useMe();
   if (!lost) return null;
-  const now = me.data?.household?.name ?? null;
+  // Only a fresh answer names where they are now: never the household they just lost.
+  const current = me.data?.household;
+  const now = current && current.id !== lost.id ? (current.name ?? null) : null;
   return (
     // <output> is announced as a status message.
     <output className="mb-4 flex items-start gap-3 rounded-2xl border border-warn bg-card px-4 py-3 text-[15px]">
-      <p className="flex-1">{text.notice.accessEnded(lost, now)}</p>
+      <p className="flex-1">{text.notice.accessEnded(lost.name, now)}</p>
       <button
         type="button"
         aria-label={text.notice.dismiss}

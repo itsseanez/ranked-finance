@@ -62,6 +62,8 @@ export const text = {
     signInFirst:
       "You already have a login with this email. Sign in with your passkey to join the household.",
     signIn: "Sign in with passkey",
+    signedInAsOther: (email: string) =>
+      `That passkey belongs to a different login. Sign in with the passkey for ${email}.`,
     signOutFirst: "Sign out first",
     signOutFirstBody:
       "You're signed in as someone else. Sign out, then join with your own login.",

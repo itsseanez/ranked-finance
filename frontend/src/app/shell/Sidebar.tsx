@@ -8,21 +8,22 @@ import { shellHeaderRow } from "@/lib/shell-layout";
 /**
  * Desktop navigation (≥900px): a fixed 72px rail where each page's icon sits above its name in
  * small text, the compact wordmark at the top with the household switcher under it, and the theme
- * button at the foot. The
- * column runs the full height of the page, so its background and border never end partway down a
- * long page; its contents stay pinned to the window as the page scrolls.
+ * button at the foot. The column runs the full height of the page, so its background and border
+ * never end partway down a long page; its contents stay pinned to the window as the page scrolls.
  */
 export function Sidebar() {
   return (
     <aside className="w-[72px] shrink-0 border-r border-line bg-card">
       {/* Sticky lives here, not on the aside: overflow on an ancestor would make that ancestor
           the scroll container and stop this column sticking to the window. */}
-      {/* No overflow clipping: the household switcher's menu opens past the rail's edge. */}
-      <div className="sticky top-0 flex h-screen flex-col">
+      {/* No overflow clipping: the household switcher's menu opens past the rail's edge. Sticky
+          makes this column its own stacking context, so the z-index that lifts the menu above the
+          side panel (sticky, z-10) goes here; the Ask drawer (fixed, z-20, later) still covers it. */}
+      <div className="sticky top-0 z-20 flex h-screen flex-col">
         <div className={`${shellHeaderRow} justify-center`}>
           <Wordmark compact className="text-[24px] leading-none" />
         </div>
-        <div className="relative z-30 mb-2 border-b border-line px-1.5 pb-2">
+        <div className="mb-2 border-b border-line px-1.5 pb-2">
           <HouseholdSwitcher variant="rail" />
         </div>
         {/* Each link is a 60px column (6px either side of 72px): the icon centered over its name. */}

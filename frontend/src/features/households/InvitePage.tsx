@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useLayoutEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Field, FormError } from "@/components/Field";
 import {
@@ -27,7 +27,16 @@ type Step =
 
 const t = text.invite;
 
-function acceptMessage(error: unknown): string {
+/** Signed in, but with another login's passkey: the invite's email still asks to sign in. */
+class SignedInAsOtherError extends Error {
+  constructor() {
+    super("Signed in as a different login than the invite's email.");
+    this.name = "SignedInAsOtherError";
+  }
+}
+
+function acceptMessage(error: unknown, email: string): string {
+  if (error instanceof SignedInAsOtherError) return t.signedInAsOther(email);
   if (error instanceof PasskeyCancelledError) return t.passkeyCancelled;
   if (error instanceof PasskeyUnsupportedError) return t.unsupported;
   if (error instanceof ApiError && error.code === "conflict")
@@ -60,7 +69,8 @@ export function InvitePage() {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  // A layout effect: the hash is gone before the page paints or sends its first request.
+  useLayoutEffect(() => {
     if (!location.hash) return;
     void navigate(
       { pathname: location.pathname, search: location.search, hash: "" },
@@ -142,6 +152,7 @@ export function InvitePage() {
       queryClient.removeQueries({ queryKey: meQueryKey });
       const answer = await accept();
       if (answer.joined) await goHome();
+      else if (answer.signInFirst) throw new SignedInAsOtherError();
     });
 
   const signOutThenRetry = () =>
@@ -156,7 +167,9 @@ export function InvitePage() {
 
   const errors = fieldErrors(error);
   const message =
-    error && Object.keys(errors).length === 0 ? acceptMessage(error) : null;
+    error && Object.keys(errors).length === 0
+      ? acceptMessage(error, email.trim())
+      : null;
 
   return (
     <main className="flex min-h-screen items-center justify-center px-6">

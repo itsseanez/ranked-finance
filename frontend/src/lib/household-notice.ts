@@ -2,10 +2,12 @@ import { useSyncExternalStore } from "react";
 
 /**
  * A notice to show once the app has moved the person out of a household they no longer belong to
- * (403 `household_access_ended`): the name of the household they lost. Kept outside React so the
+ * (403 `household_access_ended`): the household they lost. Kept outside React so the
  * query client's error handler can set it; the shell's notice reads it with useHouseholdNotice.
  */
-let endedHousehold: string | null = null;
+export type LostHousehold = { id: string; name: string };
+
+let endedHousehold: LostHousehold | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -13,9 +15,9 @@ function emit() {
 }
 
 /** Remembers the household whose access ended. An earlier, unread notice is kept. */
-export function setHouseholdNotice(householdName: string) {
+export function setHouseholdNotice(household: LostHousehold) {
   if (endedHousehold !== null) return;
-  endedHousehold = householdName;
+  endedHousehold = household;
   emit();
 }
 
@@ -31,7 +33,7 @@ function subscribe(listener: () => void) {
 }
 
 /** The household whose access ended, or null when there's nothing to say. */
-export function useHouseholdNotice(): string | null {
+export function useHouseholdNotice(): LostHousehold | null {
   return useSyncExternalStore(
     subscribe,
     () => endedHousehold,

@@ -5,20 +5,15 @@ import { type Me, meQueryKey } from "@/lib/me";
 
 /**
  * Starts over in the household the session now works in, after a switch, a new household, joining,
- * leaving, or losing access: refetches who is signed in and resets every other query, so nothing
- * from the old household stays on screen, then goes Home.
+ * leaving, or losing access: goes Home and resets every query, `me` included, so nothing from the
+ * old household (its data, its name, the person's role there) renders while the new answers load.
  */
 export function startOverInHousehold(
   client: QueryClient,
   navigate: (to: string) => void,
 ): Promise<unknown> {
   navigate("/");
-  return Promise.allSettled([
-    client.invalidateQueries({ queryKey: meQueryKey }),
-    client.resetQueries({
-      predicate: (query) => query.queryKey[0] !== meQueryKey[0],
-    }),
-  ]);
+  return client.resetQueries();
 }
 
 /** Query clients starting over after `household_access_ended`. */
@@ -47,11 +42,12 @@ export function handleHouseholdError(
     // Several requests in flight can all get it; start over once, until `me` has been refetched.
     if (restarting.has(client)) return true;
     restarting.add(client);
-    const lost = client.getQueryData<Me>(meQueryKey)?.household?.name;
-    if (lost) setHouseholdNotice(lost);
-    void startOverInHousehold(client, navigate).finally(() =>
-      restarting.delete(client),
-    );
+    const lost = client.getQueryData<Me>(meQueryKey)?.household;
+    if (lost?.id && lost.name)
+      setHouseholdNotice({ id: lost.id, name: lost.name });
+    void startOverInHousehold(client, navigate)
+      .catch(() => {})
+      .finally(() => restarting.delete(client));
     return true;
   }
   return false;

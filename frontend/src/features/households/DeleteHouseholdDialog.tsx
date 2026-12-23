@@ -27,7 +27,7 @@ export function DeleteHouseholdDialog({
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!matches) return;
-    remove.mutate(typed, { onSuccess: onClose });
+    remove.mutate(typed.trim(), { onSuccess: onClose });
   };
 
   return (
