@@ -56,6 +56,7 @@ class HouseholdRankTest {
     @Autowired AccountRepository accounts;
     @Autowired HouseholdRepository households;
     @Autowired RankDaily daily;
+    @Autowired RankRepository ranks;
     @Autowired Clock clock;
 
     UUID admin;
@@ -231,6 +232,60 @@ class HouseholdRankTest {
                                                 .query(Integer.class)
                                                 .single()))
                 .isZero();
+    }
+
+    /** A linked emergency-fund savings account whose bank needs reconnecting. */
+    private UUID staleLinkedSavings(UUID owner, String name, String visibility) {
+        UUID account = cash(owner, visibility, "5000.00", true);
+        UUID connection = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        insert into connections (id, household_id, linked_by_user_id, provider,
+                          encrypted_credential, status, created_at)
+                        values (:id, :h, :u, 'plaid', :cred, 'needs_reconnect', now())
+                        """)
+                .param("id", connection)
+                .param("h", household)
+                .param("u", owner)
+                .param("cred", new byte[] {1})
+                .update();
+        jdbc.sql(
+                        """
+                        update accounts set source = 'provider', connection_id = :c,
+                          provider_account_id = :p, name = :name where id = :id
+                        """)
+                .param("c", connection)
+                .param("p", account.toString())
+                .param("name", name)
+                .param("id", account)
+                .update();
+        return account;
+    }
+
+    // The rank warning names the linked accounts to reconnect; another person's private account is
+    // never among them, even when its bank needs reconnecting too.
+    @Test
+    void theReconnectWarningNeverNamesSomeoneElsesPrivateAccount() throws Exception {
+        UUID joint = staleLinkedSavings(admin, "Joint Savings", Visibility.SHARED);
+        staleLinkedSavings(member, "Secret Stash", Visibility.PRIVATE);
+        ranks.saveState(household, java.util.Optional.of(Rank.BRONZE), today().minusDays(30));
+        ranks.upsertDays(
+                household,
+                java.util.Map.of(
+                        today().minusDays(1), TestDays.metUpTo(Rank.IRON),
+                        today().minusDays(2), TestDays.metUpTo(Rank.IRON)));
+
+        String body =
+                mvc.perform(get("/api/v1/ranks").with(asAdmin(admin, TestOwner.EMAIL)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.atRisk.reason").value("reconnect_account"))
+                        .andExpect(jsonPath("$.atRisk.accounts.length()").value(1))
+                        .andExpect(jsonPath("$.atRisk.accounts[0].id").value(joint.toString()))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+
+        assertThat(body).doesNotContain("Secret Stash");
     }
 
     @Test

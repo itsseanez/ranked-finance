@@ -267,6 +267,98 @@ class AccountMoveTest {
                 .contains(a, b);
     }
 
+    /** The household's stored rank days and history before today, as text, oldest first. */
+    private java.util.List<String> pastRankRecords(UUID household) {
+        return TestHousehold.call(
+                household,
+                () -> {
+                    java.util.List<String> rows = new java.util.ArrayList<>();
+                    rows.addAll(
+                            jdbc.sql(
+                                            "select 'day ' || date || ' ' || statuses::text"
+                                                    + " || ' ' || skipped from rank_days"
+                                                    + " where household_id = :h and date < :today"
+                                                    + " order by date")
+                                    .param("h", household)
+                                    .param("today", TODAY)
+                                    .query(String.class)
+                                    .list());
+                    rows.addAll(
+                            jdbc.sql(
+                                            "select 'history ' || id || ' ' || date || ' '"
+                                                    + " || coalesce(rank, '-') || ' ' || kind"
+                                                    + " from rank_history"
+                                                    + " where household_id = :h and date < :today"
+                                                    + " order by date, id")
+                                    .param("h", household)
+                                    .param("today", TODAY)
+                                    .query(String.class)
+                                    .list());
+                    return rows;
+                });
+    }
+
+    private void storeRankRecords(UUID household, String rank) {
+        TestHousehold.run(
+                household,
+                () -> {
+                    for (int i = 1; i <= 3; i++) {
+                        jdbc.sql(
+                                        "insert into rank_days (household_id, date, statuses,"
+                                                + " skipped) values (:h, :date,"
+                                                + " ('{\"' || :rank || '\": \"met\"}')::jsonb,"
+                                                + " false)")
+                                .param("h", household)
+                                .param("date", TODAY.minusDays(i))
+                                .param("rank", rank)
+                                .update();
+                    }
+                    jdbc.sql(
+                                    "insert into rank_history (id, household_id, date, rank, kind)"
+                                            + " values (gen_random_uuid(), :h, :date, :rank,"
+                                            + " 'earned')")
+                            .param("h", household)
+                            .param("date", TODAY.minusDays(20))
+                            .param("rank", rank)
+                            .update();
+                });
+    }
+
+    // Stored rank history and past rank days are never rewritten by a move; only today is
+    // re-evaluated, in both households.
+    @Test
+    void moveLeavesBothHouseholdsPastRanksAlone() throws Exception {
+        UUID moving = cash(a, ann, "Mine");
+        transaction(a, moving, OCT_5, "-25.00");
+        storeRankRecords(a, "iron");
+        storeRankRecords(b, "bronze");
+        var beforeA = pastRankRecords(a);
+        var beforeB = pastRankRecords(b);
+        assertThat(beforeA).hasSize(4);
+        assertThat(beforeB).hasSize(4);
+
+        move(asAnn, moving, b).andExpect(status().isOk());
+
+        assertThat(pastRankRecords(a)).isEqualTo(beforeA);
+        assertThat(pastRankRecords(b)).isEqualTo(beforeB);
+        // Today was re-evaluated in both, so the rank code did run over these households.
+        for (UUID household : new UUID[] {a, b}) {
+            assertThat(
+                            TestHousehold.call(
+                                    household,
+                                    () ->
+                                            jdbc.sql(
+                                                            "select count(*) from rank_days"
+                                                                    + " where household_id = :h"
+                                                                    + " and date = :today")
+                                                    .param("h", household)
+                                                    .param("today", TODAY)
+                                                    .query(Integer.class)
+                                                    .single()))
+                    .isEqualTo(1);
+        }
+    }
+
     @Test
     void moveRequiresMembershipInBoth() throws Exception {
         UUID account = cash(a, ann, "Mine");

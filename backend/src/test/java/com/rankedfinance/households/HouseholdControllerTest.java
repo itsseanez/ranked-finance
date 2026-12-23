@@ -5,6 +5,7 @@ import static com.rankedfinance.TestOwner.asGuest;
 import static com.rankedfinance.TestOwner.asMember;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -263,6 +264,41 @@ class HouseholdControllerTest {
                 .andExpect(status().isForbidden());
 
         assertThat(households.find(household).orElseThrow().name()).isEqualTo("Owner's household");
+    }
+
+    // The household's settings, its people's roles, removing someone, and deleting it are the
+    // admin's (spec, Roles): a member or a guest gets 403 and nothing changes.
+    @Test
+    void householdAndPeopleWritesAreAdminOnly() throws Exception {
+        UUID owner = TestOwner.create(jdbc);
+        UUID household = TestOwner.householdOf(jdbc, owner);
+        UUID pat = TestOwner.addMember(jdbc, household, EMAIL, "Pat");
+        UUID gil = TestOwner.addMember(jdbc, household, "gil@example.com", "Gil");
+        memberships.setRole(household, gil, Role.GUEST);
+
+        for (var notAdmin :
+                java.util.List.of(asMember(pat, EMAIL), asGuest(gil, "gil@example.com"))) {
+            for (var request :
+                    java.util.List.of(
+                            patch("/api/v1/household").content("{\"name\":\"Mine now\"}"),
+                            delete("/api/v1/household")
+                                    .content("{\"confirmName\":\"Owner's household\"}"),
+                            patch("/api/v1/household/people/" + owner)
+                                    .content("{\"role\":\"guest\"}"),
+                            delete("/api/v1/household/people/" + owner))) {
+                mvc.perform(
+                                request.with(notAdmin)
+                                        .with(csrf())
+                                        .contentType(MediaType.APPLICATION_JSON))
+                        .andExpect(status().isForbidden())
+                        .andExpect(jsonPath("$.error").value("forbidden"));
+            }
+        }
+
+        assertThat(households.find(household).orElseThrow().name()).isEqualTo("Owner's household");
+        assertThat(memberships.role(household, owner)).contains(Role.ADMIN);
+        assertThat(memberships.role(household, pat)).contains(Role.MEMBER);
+        assertThat(memberships.role(household, gil)).contains(Role.GUEST);
     }
 
     @Test
