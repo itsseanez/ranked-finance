@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { InstitutionMark } from "@/components/InstitutionMark";
 import { Sparkline } from "@/components/Sparkline";
@@ -30,12 +31,15 @@ export function AccountRow({
   currency,
   current = false,
   trend,
+  menu,
 }: {
   account: NetWorthAccount;
   currency: string;
   current?: boolean;
   /** The 30-day line and percent; absent while loading or when the request failed. */
   trend?: Trend;
+  /** The account's ··· menu, at the row's right end and outside its link. Only Settings passes it. */
+  menu?: ReactNode;
 }) {
   const status = statusLine(account);
   const isDebt = account.kind === "debt";
@@ -50,12 +54,18 @@ export function AccountRow({
         .join(", ")
     : undefined;
   return (
-    <li className="border-t border-line first:border-t-0">
+    <li
+      className={`border-t border-line first:border-t-0 ${
+        menu ? "flex flex-wrap items-center gap-x-1 pr-3" : ""
+      }`}
+    >
       <Link
         to={`/accounts/${account.id}`}
         aria-current={current ? "page" : undefined}
         aria-label={label}
-        className={`flex items-center gap-3 px-4 py-3 hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${
+        className={`flex items-center gap-3 px-4 py-3 hover:bg-ink/5 ${
+          menu ? "min-w-0 flex-1" : ""
+        } focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${
           current ? "bg-accent-tint" : ""
         }`}
       >
@@ -92,6 +102,7 @@ export function AccountRow({
           )}
         </span>
       </Link>
+      {menu}
     </li>
   );
 }

@@ -2,36 +2,18 @@ import { Eye, TriangleAlert } from "lucide-react";
 import { useId, useState } from "react";
 import { FormError } from "@/components/Field";
 import { badge, smallButton } from "@/components/styles";
-import { AccountMenu, type MenuAction } from "@/features/accounts/AccountMenu";
+import { AccountMenuActions } from "@/features/accounts/AccountMenuActions";
 import {
-  useReopenAccount,
   useSameAs,
   useUpdateAccount,
   type Account,
 } from "@/features/accounts/api";
-import { CloseAccountDialog } from "@/features/accounts/CloseAccountDialog";
-import { DeleteAccountDialog } from "@/features/accounts/DeleteAccountDialog";
 import { EditAccountDialog } from "@/features/accounts/EditAccountDialog";
 import { ManualBalanceForm } from "@/features/accounts/ManualBalanceForm";
 import { text } from "@/features/accounts/text";
 import { messageFor } from "@/lib/errors";
 
-function menuActions(account: Account): MenuAction[] {
-  const actions: MenuAction[] =
-    account.closedOn != null
-      ? ["reopen"] // A closed account can't be changed until it's reopened.
-      : [
-          "rename",
-          "editDetails",
-          account.hidden ? "unhide" : "hide",
-          "markClosed",
-        ];
-  // Any account can be deleted permanently, linked ones too (the server stops syncing them).
-  actions.push("delete");
-  return actions;
-}
-
-type Dialog = "rename" | "editDetails" | "apr" | "markClosed" | "delete" | null;
+type Dialog = "apr" | null;
 
 /**
  * Everything you can do to one account: its ··· menu, the balance form of a hand-entered account,
@@ -48,27 +30,19 @@ export function AccountActions({
   const [dialog, setDialog] = useState<Dialog>(null);
   const questionId = useId();
   const update = useUpdateAccount();
-  const reopen = useReopenAccount();
   const sameAs = useSameAs();
   const name = account.name ?? "";
   const closed = account.closedOn != null;
   const hidden = account.hidden === true;
   const editable = account.source === "manual" && !closed;
   const duplicate = closed ? undefined : account.possibleDuplicate;
-  const error = update.error ?? reopen.error ?? sameAs.error;
+  const error = update.error ?? sameAs.error;
 
   const answerSame = (manualAccountId: string | null) =>
     account.id && sameAs.mutate({ id: account.id, manualAccountId });
 
   const setHidden = (value: boolean) =>
     account.id && update.mutate({ id: account.id, changes: { hidden: value } });
-
-  const onSelect = (action: MenuAction) => {
-    if (!account.id) return;
-    if (action === "hide" || action === "unhide") setHidden(action === "hide");
-    else if (action === "reopen") reopen.mutate(account.id);
-    else setDialog(action);
-  };
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -109,7 +83,7 @@ export function AccountActions({
         </button>
       )}
       {editable && <ManualBalanceForm account={account} />}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {hidden && !closed && (
           <button
             type="button"
@@ -120,11 +94,7 @@ export function AccountActions({
             <Eye className="size-4" aria-hidden />
           </button>
         )}
-        <AccountMenu
-          accountName={name}
-          actions={menuActions(account)}
-          onSelect={onSelect}
-        />
+        <AccountMenuActions account={account} onDeleted={onDeleted} />
       </div>
       {error && (
         <div className="basis-full">
@@ -132,29 +102,11 @@ export function AccountActions({
         </div>
       )}
 
-      {(dialog === "rename" ||
-        dialog === "editDetails" ||
-        dialog === "apr") && (
+      {dialog === "apr" && (
         <EditAccountDialog
           account={account}
-          mode={
-            dialog === "rename"
-              ? "rename"
-              : dialog === "apr"
-                ? "apr"
-                : "details"
-          }
+          mode="apr"
           onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog === "markClosed" && (
-        <CloseAccountDialog account={account} onClose={() => setDialog(null)} />
-      )}
-      {dialog === "delete" && (
-        <DeleteAccountDialog
-          account={account}
-          onClose={() => setDialog(null)}
-          onDeleted={onDeleted}
         />
       )}
     </div>
