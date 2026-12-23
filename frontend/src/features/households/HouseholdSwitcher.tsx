@@ -11,8 +11,10 @@ import { rankColors, useRanks } from "@/lib/ranks";
 
 const NEW = "new-household";
 
+// `group` lets the chevron flip while the menu is open (the button's aria-expanded), like the
+// profile button's.
 const railButton =
-  "flex h-14 w-full items-center justify-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "group flex h-14 w-full items-center justify-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /**
  * The household's initials in a round badge colored like its rank medal (an unranked household gets
@@ -44,7 +46,7 @@ function Badge({
   );
 }
 const menuButton =
-  "flex h-[52px] w-full items-center gap-4 rounded-2xl px-4 text-left text-lg hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
+  "group flex h-[52px] w-full items-center gap-4 rounded-2xl px-4 text-left text-lg hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 
 /**
  * The household switcher: the person's households, the current one checked, and "New household".
@@ -95,17 +97,13 @@ export function HouseholdSwitcher({ variant }: { variant: "rail" | "menu" }) {
           {text.switcher.buttonLabel(currentName)}
         </span>
         {variant === "rail" ? (
-          <span
-            aria-hidden
-            title={currentName}
-            className="flex items-center gap-0.5"
-          >
+          <span aria-hidden title={currentName} className="flex items-center">
             <Badge
               name={currentName}
               rank={rank}
               className="size-9 text-[13px]"
             />
-            <ChevronDown className="size-3 shrink-0" />
+            <ChevronDown className="ml-0.5 size-3 shrink-0 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" />
           </span>
         ) : (
           <>
@@ -117,7 +115,10 @@ export function HouseholdSwitcher({ variant }: { variant: "rail" | "menu" }) {
             <span aria-hidden className="min-w-0 flex-1 truncate">
               {currentName}
             </span>
-            <ChevronDown className="size-4 shrink-0" aria-hidden />
+            <ChevronDown
+              className="size-4 shrink-0 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none"
+              aria-hidden
+            />
           </>
         )}
       </Menu>

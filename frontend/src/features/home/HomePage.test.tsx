@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -78,40 +78,16 @@ describe("HomePage", () => {
     );
   });
 
-  it("homeScopeRoundTripsThroughTheUrlAndThisBrowser", async () => {
-    const first = renderAt("/", "member");
-    await screen.findByText("$1,234.56");
-
-    await userEvent.click(
-      await screen.findByRole("radio", { name: "Just me" }),
-    );
-
-    expect(first.router.state.location.search).toBe("?scope=me");
-    await screen.findByText("$999.50");
-    await vi.waitFor(() =>
-      expect(urls(first.fetch)).toContain(
-        "/api/v1/net-worth/history?range=30d&scope=me",
-      ),
-    );
-    expect(window.localStorage.getItem("home-scope")).toBe("me");
-    cleanup();
-
-    // Next visit, no scope in the link: this browser remembers Just me.
-    const second = renderAt("/", "member");
-    expect(await screen.findByRole("radio", { name: "Just me" })).toBeChecked();
-    await screen.findByText("$999.50");
-
-    await userEvent.click(screen.getByRole("radio", { name: "Household" }));
-    expect(second.router.state.location.search).toBe("");
-    await screen.findByText("$1,234.56");
-    expect(window.localStorage.getItem("home-scope")).toBe("household");
-  });
-
-  it("guestsSeeNoScopeSwitchAndOnlyTheHousehold", async () => {
+  it("homeHasNoJustMeSwitchAndShowsTheHousehold", async () => {
+    // Even an old link or a remembered choice from before can't bring it back.
     window.localStorage.setItem("home-scope", "me");
-    const { fetch } = renderAt("/?scope=me", "guest");
+    const { fetch } = renderAt("/?scope=me", "member");
     await screen.findByText("$1,234.56");
-    await vi.waitFor(() => expect(urls(fetch)).toContain("/api/v1/me"));
+    await vi.waitFor(() =>
+      expect(
+        urls(fetch).some((url) => url.startsWith("/api/v1/net-worth/history")),
+      ).toBe(true),
+    );
 
     expect(screen.queryByRole("radio", { name: "Just me" })).toBeNull();
     expect(urls(fetch).some((url) => url.includes("scope=me"))).toBe(false);
