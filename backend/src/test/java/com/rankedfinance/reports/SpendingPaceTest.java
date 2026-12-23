@@ -181,7 +181,11 @@ class SpendingPaceTest {
 
         Pace pace = SpendingPace.daily(dec, cur, prev);
 
-        assertThat(pace.points()).hasSize(30);
+        assertThat(pace.points()).hasSize(31);
+        // The axis runs to Dec 31 though neither line reaches it.
+        assertThat(at(pace, 31).date()).isEqualTo("2026-12-31");
+        assertThat(at(pace, 31).current()).isNull();
+        assertThat(at(pace, 31).previous()).isNull();
         assertThat(at(pace, 12).current()).isEqualByComparingTo("1200.00");
         assertThat(at(pace, 13).current()).isNull();
         // The axis still names the current month's days after today.
@@ -299,6 +303,35 @@ class SpendingPaceTest {
     }
 
     @Test
+    void aLongCustomRangeComparesWithTheWholePreviousWindowEvenWhenItTouchesMoreMonths() {
+        // 153 days: March..July is five months, but the 153 days before (Sep 29..Feb 28) touch six.
+        ReportRange custom = new ReportRange("custom:x", day(2026, 3, 1), day(2026, 7, 31));
+        assertThat(SpendingPace.previous(custom))
+                .extracting(ReportRange::from, ReportRange::to)
+                .containsExactly(day(2025, 9, 29), day(2026, 2, 28));
+        Map<YearMonth, BigDecimal> cur = new TreeMap<>();
+        for (int m = 3; m <= 7; m++) {
+            cur.put(YearMonth.of(2026, m), d("100.00"));
+        }
+        Map<YearMonth, BigDecimal> prev = new TreeMap<>();
+        prev.put(YearMonth.of(2025, 9), d("5.00")); // Sep 29..30
+        for (int m = 10; m <= 12; m++) {
+            prev.put(YearMonth.of(2025, m), d("100.00"));
+        }
+        prev.put(YearMonth.of(2026, 1), d("100.00"));
+        prev.put(YearMonth.of(2026, 2), d("100.00"));
+
+        Pace pace = SpendingPace.monthly(custom, cur, prev);
+
+        assertThat(pace.points()).hasSize(6);
+        assertThat(at(pace, 6).previous()).isEqualByComparingTo("505.00");
+        // The same number of days on both sides: the whole previous window, February included.
+        assertThat(pace.currentToDate()).isEqualByComparingTo("500.00");
+        assertThat(pace.previousAtSamePoint()).isEqualByComparingTo("505.00");
+        assertThat(pace.difference()).isEqualByComparingTo("-5.00");
+    }
+
+    @Test
     void refundsCanMakeTheRunningTotalDip() {
         ReportRange nov = new ReportRange("month:2026-11", day(2026, 11, 1), day(2026, 11, 3));
         Pace pace =
@@ -336,7 +369,11 @@ class SpendingPaceTest {
 
         Pace pace = SpendingPace.daily(dec, Map.of(day(2026, 12, 3), d("9.00")), null);
 
-        assertThat(pace.points()).hasSize(12);
+        // The axis still runs to the end of December.
+        assertThat(pace.points()).hasSize(31);
+        assertThat(at(pace, 12).current()).isEqualByComparingTo("9.00");
+        assertThat(at(pace, 13).current()).isNull();
+        assertThat(at(pace, 31).date()).isEqualTo("2026-12-31");
         assertThat(pace.points()).allSatisfy(p -> assertThat(p.previous()).isNull());
         assertThat(pace.points()).allSatisfy(p -> assertThat(p.previousDate()).isNull());
         assertThat(pace.currentToDate()).isEqualByComparingTo("9.00");

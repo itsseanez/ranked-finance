@@ -54,8 +54,10 @@ public final class SpendingPace {
     /**
      * The whole line pair and its summary. {@code through} is the last counted day or month; {@code
      * previousAtSamePoint} is the previous running total at the same position (or the previous
-     * period's whole total when it is shorter); it and {@code difference} (current minus previous)
-     * are null when there is no previous line.
+     * period's whole total when it is shorter). A custom range is always whole and its previous
+     * window has the same number of days, so it compares with the whole previous window, however
+     * many calendar months each touches. It and {@code difference} (current minus previous) are
+     * null when there is no previous line.
      */
     public record Pace(
             Period period,
@@ -204,7 +206,9 @@ public final class SpendingPace {
         List<BigDecimal> previousRunning =
                 hasPrevious ? running(before, previousAmounts) : List.of();
 
-        int size = Math.max(currentRunning.size(), previousRunning.size());
+        // The axis runs to the end of the current period (and of the previous one, if longer),
+        // even when neither line reaches it.
+        int size = Math.max(full.size(), previousRunning.size());
         List<Point> points = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
             points.add(
@@ -220,7 +224,11 @@ public final class SpendingPace {
         BigDecimal samePoint = null;
         BigDecimal difference = null;
         if (!previousRunning.isEmpty()) {
-            int at = Math.min(currentRunning.size(), previousRunning.size()) - 1;
+            boolean sameDays = periodOf(current.key()) == Period.CUSTOM;
+            int at =
+                    sameDays
+                            ? previousRunning.size() - 1
+                            : Math.min(currentRunning.size(), previousRunning.size()) - 1;
             samePoint = previousRunning.get(at);
             difference = round(toDate.subtract(samePoint));
         }

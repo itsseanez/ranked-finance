@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  paceAxis,
   paceNames,
   paceRows,
   paceSummary,
@@ -84,11 +85,90 @@ describe("spending running total", () => {
     ).toBe("$1,240 by Dec 1");
   });
 
-  it("names both lines for the period", () => {
-    expect(paceNames("month")).toEqual(["This month", "Last month"]);
-    expect(paceNames("year")).toEqual(["This year", "Last year"]);
-    expect(paceNames("custom")).toEqual(["This period", "Previous period"]);
-    expect(paceNames(undefined)).toEqual(["This period", "Previous period"]);
+  it("names both lines by the periods they are, past or current", () => {
+    expect(paceNames(month)).toEqual(["December", "November"]);
+    expect(
+      paceNames({
+        ...month,
+        through: "2026-10-31",
+        previousFrom: "2026-09-01",
+      }),
+    ).toEqual(["October", "September"]);
+    // Across a new year both names get their year.
+    expect(
+      paceNames({
+        ...month,
+        through: "2026-01-31",
+        previousFrom: "2025-12-01",
+      }),
+    ).toEqual(["January 2026", "December 2025"]);
+    expect(
+      paceNames({
+        ...month,
+        period: "quarter",
+        through: "2026-09-30",
+        previousFrom: "2026-04-01",
+      }),
+    ).toEqual(["Q3 2026", "Q2 2026"]);
+    expect(
+      paceNames({
+        ...month,
+        period: "year",
+        granularity: "month",
+        through: "2025-12",
+        previousFrom: "2024-01-01",
+      }),
+    ).toEqual(["2025", "2024"]);
+    expect(paceNames({ ...month, period: "last_12_months" })).toEqual([
+      "Last 12 months",
+      "The 12 months before",
+    ]);
+    expect(paceNames({ ...month, period: "custom" })).toEqual([
+      "This period",
+      "Previous period",
+    ]);
+  });
+
+  it("puts day ticks on calendar days: weekly for a month, the 1st and 15th for a quarter", () => {
+    const days = (from: string, count: number) =>
+      Array.from({ length: count }, (_, i) => {
+        const d = new Date(`${from}T00:00:00`);
+        d.setDate(d.getDate() + i);
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        return { position: i + 1, date: iso };
+      });
+    const dec = paceAxis({ ...month, points: days("2026-12-01", 31) });
+    expect(dec.ticks).toEqual([1, 8, 15, 22, 29]);
+    expect(dec.label(8)).toBe("Dec 8");
+    const q4 = paceAxis({
+      ...month,
+      period: "quarter",
+      points: [...days("2026-10-01", 92), { position: 93 }],
+    });
+    expect(q4.ticks.map(q4.label)).toEqual([
+      "Oct 1",
+      "Oct 15",
+      "Nov 1",
+      "Nov 15",
+      "Dec 1",
+      "Dec 15",
+    ]);
+    expect(q4.label(93)).toBe("");
+  });
+
+  it("labels every month on a monthly chart", () => {
+    const axis = paceAxis({
+      ...month,
+      period: "year",
+      granularity: "month",
+      points: [
+        { position: 1, date: "2026-01" },
+        { position: 2, date: "2026-02" },
+        { position: 3, date: "2026-03" },
+      ],
+    });
+    expect(axis.ticks).toEqual([1, 2, 3]);
+    expect(axis.label(2)).toBe("Feb");
   });
 
   it("draws the server's totals and leaves gaps where a line has no value", () => {
@@ -109,7 +189,7 @@ describe("spending running total", () => {
     expect(rows[1].dateLabel).toBe("Dec 2");
     // Past the current period's end only the previous day has a name.
     expect(rows[2].dateLabel).toBeUndefined();
-    expect(rows[2].axisLabel).toBe("Nov 3");
+    expect(rows[2].previousDateLabel).toBe("Nov 3");
   });
 
   it("labels months by month and year", () => {

@@ -310,8 +310,8 @@ class ReportServiceTest {
 
         assertThat(pace.period()).isEqualTo("year");
         assertThat(pace.granularity()).isEqualTo("month");
-        // With no previous line the points stop at this month.
-        assertThat(pace.points()).hasSize(thisMonth.getMonthValue());
+        // With no previous line the axis still runs to December.
+        assertThat(pace.points()).hasSize(12);
         assertThat(pace.points()).allSatisfy(p -> assertThat(p.previous()).isNull());
         // Last year has no transactions at all, so there is nothing to compare with.
         assertThat(pace.previousAtSamePoint()).isNull();
@@ -323,5 +323,35 @@ class ReportServiceTest {
                         service.report(ownerId, ReportRange.parse("ytd", today()), NONE)
                                 .spending()
                                 .total());
+    }
+
+    @Test
+    void spendingPaceForAYearReadsLastYearsMonthsWhenThereIsHistory() {
+        threeMonths();
+        int lastYear = today().getYear() - 1;
+        YearMonth march = YearMonth.of(lastYear, 3);
+        YearMonth december = YearMonth.of(lastYear, 12);
+        add(card, march.atDay(10), "-100.00", "food.groceries", "Safeway");
+        add(card, december.atDay(2), "-40.00", "food.groceries", "Safeway");
+        monthlyTotals.recompute(ownerId, Set.of(march, december));
+        int thisMonth = today().getMonthValue();
+
+        ReportResponse.SpendingPaceView pace =
+                service.report(ownerId, ReportRange.parse("ytd", today()), NONE).spending().pace();
+
+        assertThat(pace.previousFrom()).isEqualTo(LocalDate.of(lastYear, 1, 1));
+        assertThat(pace.previousTo()).isEqualTo(LocalDate.of(lastYear, 12, 31));
+        assertThat(pace.points()).hasSize(12);
+        assertThat(pace.points().get(1).previous()).isEqualTo("0.00");
+        assertThat(pace.points().get(2).previous()).isEqualTo("100.00");
+        assertThat(pace.points().get(2).previousDate()).isEqualTo(march.toString());
+        assertThat(pace.points().get(11).previous()).isEqualTo("140.00");
+        // Compared month for month: last year's total through the same month.
+        assertThat(pace.previousAtSamePoint()).isEqualTo(thisMonth == 12 ? "140.00" : "100.00");
+        assertThat(pace.difference())
+                .isEqualTo(
+                        new BigDecimal(pace.currentToDate())
+                                .subtract(new BigDecimal(pace.previousAtSamePoint()))
+                                .toPlainString());
     }
 }

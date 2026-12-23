@@ -61,6 +61,7 @@ const report = {
           previousDate: "2026-11-03",
           previous: "1400.00",
         },
+        { position: 4, date: "2026-12-04" },
       ],
       through: "2026-12-02",
       currentToDate: "1200.00",
@@ -153,7 +154,7 @@ describe("SpendingSection views", () => {
         "$1,200 by Dec 2, $180 less than November by then",
       )[0],
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Last month")[0]).toBeInTheDocument();
+    expect(screen.getAllByText("November")[0]).toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: "Table" }));
     const table = screen.getByRole("table", {
@@ -161,11 +162,13 @@ describe("SpendingSection views", () => {
     });
     const rows = within(table).getAllByRole("row");
     expect(rows[0]).toHaveTextContent(
-      "DateThis monthDate in the previous periodLast month",
+      "DateDecemberDate in the previous periodNovember",
     );
     expect(rows[2]).toHaveTextContent("Dec 2$1,200Nov 2$1,380");
     // After today only last month has a total.
     expect(rows[3]).toHaveTextContent("Dec 3—Nov 3$1,400");
+    // A day neither line reaches yet stays on the chart's axis but not in the table.
+    expect(rows).toHaveLength(4);
   });
 
   it("drills into a group from its bar's name", async () => {

@@ -221,14 +221,16 @@ export const text = {
       date: "Date",
       previousDate: "Date in the previous period",
       noValue: "—",
-      /** Legend and table names: this period's line, then the previous one's. */
+      /**
+       * Legend and table names, this period's line then the previous one's, for periods that
+       * aren't named by their dates (months, quarters, and years are: "October", "Q3 2026", "2025").
+       */
       names: {
-        month: ["This month", "Last month"],
-        quarter: ["This quarter", "Last quarter"],
-        year: ["This year", "Last year"],
         last_12_months: ["Last 12 months", "The 12 months before"],
         custom: ["This period", "Previous period"],
       } as Record<string, [string, string]>,
+      /** A quarter's name with its year, "Q3 2026"; the year comes formatted. */
+      quarterName: (quarter: number, year: string) => `Q${quarter} ${year}`,
       /** What the previous period is called in the summary: "November", "Q3", "2025". */
       than: {
         month: (monthName: string) => monthName,

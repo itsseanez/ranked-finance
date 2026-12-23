@@ -22,6 +22,7 @@ import {
 } from "@/features/reports/chart-style";
 import { ChartLegend } from "@/features/reports/ChartLegend";
 import {
+  paceAxis,
   paceNames,
   paceRows,
   paceSummary,
@@ -285,7 +286,8 @@ const PREVIOUS_OPACITY = 0.45;
 function Pace({ pace, currency }: { pace: PaceData; currency: string }) {
   const rows = paceRows(pace, currency);
   if (rows.length === 0) return null;
-  const [thisName, previousName] = paceNames(pace.period);
+  const [thisName, previousName] = paceNames(pace);
+  const axis = paceAxis(pace);
   const hasPrevious = rows.some((r) => r.previous != null);
   const legend: LegendItem[] = [
     { label: thisName, color: ACCENT, line: true },
@@ -312,10 +314,14 @@ function Pace({ pace, currency }: { pace: PaceData; currency: string }) {
           >
             <CartesianGrid vertical={false} stroke={LINE} />
             <XAxis
-              dataKey="axisLabel"
+              dataKey="position"
+              type="number"
+              domain={[1, rows.length]}
+              ticks={axis.ticks}
+              interval={0}
+              tickFormatter={axis.label}
               tick={tick}
               stroke={LINE}
-              minTickGap={16}
             />
             <YAxis
               tickFormatter={(v: number) => formatMoneyCompact(v, currency)}
@@ -364,7 +370,7 @@ function Pace({ pace, currency }: { pace: PaceData; currency: string }) {
 
 /** The data behind the running-total chart: a row per position, both periods side by side. */
 function PaceTable({ pace, currency }: { pace: PaceData; currency: string }) {
-  const [thisName, previousName] = paceNames(pace.period);
+  const [thisName, previousName] = paceNames(pace);
   const none = text.spending.pace.noValue;
   return (
     <div className="flex flex-col gap-3">
@@ -377,12 +383,15 @@ function PaceTable({ pace, currency }: { pace: PaceData; currency: string }) {
           { value: text.spending.pace.previousDate },
           { value: previousName, numeric: true },
         ]}
-        rows={paceRows(pace, currency).map((r) => [
-          { value: r.dateLabel ?? none },
-          { value: r.currentShown ?? none, numeric: true },
-          { value: r.previousDateLabel ?? none },
-          { value: r.previousShown ?? none, numeric: true },
-        ])}
+        rows={paceRows(pace, currency)
+          // Days on the axis that neither line reaches yet have nothing to list.
+          .filter((r) => r.current != null || r.previous != null)
+          .map((r) => [
+            { value: r.dateLabel ?? none },
+            { value: r.currentShown ?? none, numeric: true },
+            { value: r.previousDateLabel ?? none },
+            { value: r.previousShown ?? none, numeric: true },
+          ])}
       />
     </div>
   );

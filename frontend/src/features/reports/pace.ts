@@ -4,6 +4,7 @@
  * drawing. Nothing here adds money.
  */
 import type { Report } from "@/features/reports/api";
+import { dateTicks } from "@/features/reports/date-ticks";
 import { text } from "@/features/reports/text";
 import { formatMoney, formatShortDate, formatShortMonth } from "@/lib/money";
 
@@ -19,8 +20,6 @@ export type PaceRow = {
   /** The current period's day or month at this position, if it has one. */
   dateLabel?: string;
   previousDateLabel?: string;
-  /** The axis names the current period's day, or the previous one's where the current has none. */
-  axisLabel: string;
 };
 
 const localDate = (iso: string) => {
@@ -38,11 +37,75 @@ function label(value: string | undefined, granularity: string | undefined) {
     : formatShortDate(value);
 }
 
-/** This period's and the previous period's names, for the legend and the table. */
-export function paceNames(period: string | undefined): [string, string] {
-  return (
-    text.spending.pace.names[period ?? ""] ?? text.spending.pace.names.custom
+const monthAndYear = new Intl.DateTimeFormat(undefined, {
+  month: "long",
+  year: "numeric",
+});
+const yearName = new Intl.DateTimeFormat(undefined, { year: "numeric" });
+const shortMonthName = new Intl.DateTimeFormat(undefined, { month: "short" });
+
+/**
+ * This period's and the previous period's names, for the legend and the table: the months
+ * ("October", "September"; with years when they differ), quarters ("Q3 2026"), or years ("2025")
+ * they are, whether current or past. The last 12 months and custom ranges keep their wording.
+ */
+export function paceNames(pace: Pace): [string, string] {
+  const current = localDate(pace.through ?? "1970-01-01");
+  const previous = localDate(pace.previousFrom ?? "1970-01-01");
+  const quarter = (d: Date) =>
+    text.spending.pace.quarterName(
+      Math.floor(d.getMonth() / 3) + 1,
+      yearName.format(d),
+    );
+  switch (pace.period) {
+    case "month": {
+      const format =
+        current.getFullYear() === previous.getFullYear()
+          ? monthName
+          : monthAndYear;
+      return [format.format(current), format.format(previous)];
+    }
+    case "quarter":
+      return [quarter(current), quarter(previous)];
+    case "year":
+      return [yearName.format(current), yearName.format(previous)];
+    default:
+      return (
+        text.spending.pace.names[pace.period ?? ""] ??
+        text.spending.pace.names.custom
+      );
+  }
+}
+
+/**
+ * Where the chart's axis is labeled, by position, and how: a daily chart on calendar days
+ * (`dateTicks`: weekly for a month, the 1st and 15th for a quarter) of the current period, a
+ * monthly chart on every month ("Jan").
+ */
+export function paceAxis(pace: Pace): {
+  ticks: number[];
+  label: (position: number) => string;
+} {
+  const dated = (pace.points ?? []).filter(
+    (p): p is typeof p & { date: string } => p.date != null,
   );
+  const dateAt = new Map(dated.map((p) => [p.position ?? 0, p.date]));
+  if (pace.granularity === "month")
+    return {
+      ticks: dated.map((p) => p.position ?? 0),
+      label: (position) => {
+        const date = dateAt.get(position);
+        return date ? shortMonthName.format(localDate(date)) : "";
+      },
+    };
+  const wanted = new Set(dateTicks(dated.map((p) => p.date)).ticks);
+  return {
+    ticks: dated.filter((p) => wanted.has(p.date)).map((p) => p.position ?? 0),
+    label: (position) => {
+      const date = dateAt.get(position);
+      return date ? formatShortDate(date) : "";
+    },
+  };
 }
 
 export function paceRows(pace: Pace, currency: string): PaceRow[] {
@@ -59,7 +122,6 @@ export function paceRows(pace: Pace, currency: string): PaceRow[] {
       previousShown: money(p.previous),
       dateLabel,
       previousDateLabel,
-      axisLabel: dateLabel ?? previousDateLabel ?? "",
     };
   });
 }
