@@ -8,8 +8,9 @@ import { shellHeaderRow } from "@/lib/shell-layout";
 /**
  * Desktop navigation (≥900px): a fixed 72px rail where each page's icon sits above its name in
  * small text, the compact wordmark at the top with the household switcher under it, and your
- * profile button at the foot (its menu holds Notifications, Settings, the theme, and Sign out). The column runs the full height of the page, so its background and border
- * never end partway down a long page; its contents stay pinned to the window as the page scrolls.
+ * profile button at the foot (its menu holds Notifications, Settings, the theme, and Sign out).
+ * The column runs the full height of the page, so its background and border never end partway
+ * down a long page; its contents stay pinned to the window as the page scrolls.
  */
 export function Sidebar({ unreadCount }: { unreadCount: number }) {
   return (

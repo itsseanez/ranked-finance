@@ -51,9 +51,11 @@ export function ProfileMenu({ unreadCount }: { unreadCount: number }) {
       ref={wrapper}
       className="relative mt-auto flex justify-center pb-6"
       onBlur={(event) => {
-        // Tabbing past the last item (or back before the button) closes the menu.
-        if (open && !wrapper.current?.contains(event.relatedTarget as Node))
-          setOpen(false);
+        // Tabbing past the last item (or back before the button) closes the menu. Only when focus
+        // lands somewhere else: Safari and Firefox on macOS don't focus what's clicked, so a click
+        // inside the menu blurs with no new target (clicks outside close it via pointerdown).
+        const next = event.relatedTarget as Node | null;
+        if (open && next && !wrapper.current?.contains(next)) setOpen(false);
       }}
     >
       <button
@@ -88,7 +90,7 @@ export function ProfileMenu({ unreadCount }: { unreadCount: number }) {
           open
           id={popoverId}
           aria-label={t.accountMenu}
-          className="absolute top-auto right-auto bottom-6 left-full z-30 m-0 ml-2 w-64 rounded-xl border border-line bg-card p-0 py-1 text-ink shadow-lg"
+          className="absolute top-auto right-auto bottom-6 left-full z-30 m-0 ml-2 w-72 rounded-xl border border-line bg-card p-0 py-1 text-ink shadow-lg"
         >
           <ProfileItems
             unreadCount={unreadCount}

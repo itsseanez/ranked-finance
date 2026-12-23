@@ -283,9 +283,7 @@ describe("app shell", () => {
     expect(
       within(menu).getByRole("link", { name: "Settings" }),
     ).toHaveAttribute("href", "/settings");
-    expect(
-      within(menu).getByRole("radio", { name: "Match system" }),
-    ).toBeChecked();
+    expect(within(menu).getByRole("radio", { name: "System" })).toBeChecked();
     await user.click(within(menu).getByRole("radio", { name: "Dark" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(

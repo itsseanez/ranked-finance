@@ -21,7 +21,7 @@ describe("ThemeToggle", () => {
   it("choosingDarkAppliesAndSavesIt", async () => {
     render(<ThemeToggle />);
 
-    expect(screen.getByRole("radio", { name: "Match system" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
 
     await userEvent.click(screen.getByRole("radio", { name: "Dark" }));
 
