@@ -11,11 +11,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Finds purchases by merchant or description for the command bar. Scoped to the household and to
- * the accounts the viewer sees (shared ones plus their own private ones); hidden, closed, and
- * pending rows are included, and a split purchase appears once, as the purchase. It reads {@code
- * counted_accounts}, not {@code accounts}, so a purchase on a possible-duplicate account (one
- * waiting for the same-account question) doesn't appear twice.
+ * Finds purchases by merchant, description, or category name for the command bar. Scoped to the
+ * household and to the accounts the viewer sees (shared ones plus their own private ones); hidden,
+ * closed, and pending rows are included, and a split purchase appears once, as the purchase. It
+ * reads {@code counted_accounts}, not {@code accounts}, so a purchase on a possible-duplicate
+ * account (one waiting for the same-account question) doesn't appear twice.
  */
 @Repository
 class TransactionSearchRepository {
@@ -43,7 +43,8 @@ class TransactionSearchRepository {
               and a.household_id = :householdId
               and t.parent_transaction_id is null
               and (lower(t.merchant) like lower(:pattern) escape '\\'
-                   or lower(t.description) like lower(:pattern) escape '\\')
+                   or lower(t.description) like lower(:pattern) escape '\\'
+                   or lower(c.name) like lower(:pattern) escape '\\')
               and"""
                     + " "
                     + Visibility.VISIBLE_TO_VIEWER

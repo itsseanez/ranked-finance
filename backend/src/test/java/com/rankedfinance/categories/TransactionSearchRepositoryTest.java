@@ -199,6 +199,28 @@ class TransactionSearchRepositoryTest {
     }
 
     @Test
+    void matchesTheCategoryNameToo() {
+        UUID groceries = UUID.randomUUID();
+        jdbc.sql(
+                        "insert into categories (id, key, name, kind, position)"
+                                + " values (:id, :key, 'Groceries', 'spending', 999)")
+                .param("id", groceries)
+                .param("key", "test.groceries." + groceries)
+                .update();
+        UUID shop = add("2026-11-01", "Corner Store", "card");
+        add("2026-11-02", "Cafe", "latte");
+        jdbc.sql("update transactions set category_id = :c where id = :id")
+                .param("c", groceries)
+                .param("id", shop)
+                .update();
+
+        assertThat(search("GROC").hits())
+                .extracting(TransactionSearchResult.TransactionHit::id)
+                .containsExactly(shop);
+        assertThat(search("groc").hits().getFirst().categoryName()).isEqualTo("Groceries");
+    }
+
+    @Test
     void shortOrBlankQueryReturnsNothing() {
         add("2026-11-01", "Amazon", "card");
 
