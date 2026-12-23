@@ -48,9 +48,9 @@ export function SettingsInstitutionsPage() {
     <section
       id="institutions"
       aria-label={text.institutions.title}
-      className="max-w-[1160px]"
+      className="max-w-[1180px]"
     >
-      <header className="flex items-start justify-between gap-4">
+      <header className="flex max-w-[720px] items-start justify-between gap-4">
         <div>
           <PageTitle>{text.institutions.title}</PageTitle>
           <PageSubtitle>{text.institutions.subtitle}</PageSubtitle>
@@ -85,7 +85,7 @@ export function SettingsInstitutionsPage() {
       <div
         className={`mt-4 grid gap-6 ${
           itemLimit != null
-            ? "@min-[61rem]:grid-cols-[minmax(0,1fr)_436px] @min-[61rem]:items-start"
+            ? "@max-[61rem]:max-w-[720px] @min-[61rem]:grid-cols-[minmax(0,720px)_436px] @min-[61rem]:items-start"
             : "max-w-[720px]"
         }`}
       >
