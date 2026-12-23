@@ -15,6 +15,11 @@ import { useRunItem } from "@/app/command-bar/useRunItem";
 import { InviteDialog } from "@/features/households/InviteDialog";
 import { useMe } from "@/lib/me";
 
+/** Apple keyboards say ⌘K; everything else Ctrl K. */
+const isMac = () =>
+  typeof navigator !== "undefined" &&
+  /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
+
 type Row = { item: ResultItem; group: number; reportsLink?: boolean };
 
 /** What the list says when it has no rows (or is still looking). */
@@ -71,7 +76,8 @@ export function CommandBar({
   const listboxId = useId();
   const hintId = useId();
 
-  const parsed = parse(input, ctx);
+  // Focused with nothing typed, the bar lists the commands, as if `/` were typed.
+  const parsed = parse(input === "" ? "/" : input, ctx);
   const results = useCommandResults(parsed, ctx, used);
   const run = useRunItem({ onInvite: () => setInviting(true) });
 
@@ -92,7 +98,7 @@ export function CommandBar({
   const current = rows.length > 0 ? Math.min(highlight, rows.length - 1) : -1;
   const highlighted = current >= 0 ? rows[current] : null;
   const optionId = (index: number) => `${listboxId}-${index}`;
-  const open = focused && input.trim() !== "" && !inviting;
+  const open = focused && !inviting;
   const message = rows.length === 0 ? messageFor(parsed, results) : null;
 
   // The expected word, faint after the command, until typing starts.
@@ -100,7 +106,7 @@ export function CommandBar({
     parsed.kind === "command" && parsed.arg === ""
       ? commands.find((c) => c.id === parsed.command)
       : undefined;
-  const hint = focused ? (chosen?.arg ?? null) : null;
+  const hint = chosen?.arg ?? null;
 
   const change = (next: string) => {
     setInput(next);
@@ -169,8 +175,8 @@ export function CommandBar({
         if (!open || event.shiftKey) return;
         const suggestion =
           highlighted && !highlighted.reportsLink ? highlighted.item : null;
-        const next = complete(input, suggestion, ctx);
-        if (next === input) return;
+        const next = complete(input === "" ? "/" : input, suggestion, ctx);
+        if (next === input || next === "/") return;
         event.preventDefault();
         change(next);
         return;
@@ -208,8 +214,7 @@ export function CommandBar({
         aria-describedby={hint ? hintId : undefined}
         autoComplete="off"
         spellCheck={false}
-        // The box shows no text until it has focus; its aria-label names it either way.
-        placeholder={focused ? barText.placeholder : undefined}
+        placeholder={barText.placeholder}
         value={input}
         onChange={(event) => change(event.target.value)}
         onKeyDown={onKeyDown}
@@ -220,8 +225,17 @@ export function CommandBar({
             returnTo.current = event.relatedTarget;
         }}
         onBlur={() => setFocused(false)}
-        className="h-10 w-full rounded-full border border-line bg-card pr-4 pl-9 text-sm placeholder:text-ink/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="h-10 w-full rounded-full border border-line bg-card pr-14 pl-9 text-sm placeholder:text-ink/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       />
+      {!focused && input === "" && (
+        // Decorative: the shortcut that focuses the bar. The bar's name says what it is.
+        <kbd
+          aria-hidden="true"
+          className="pointer-events-none absolute right-3 rounded border border-line bg-page px-1.5 py-0.5 font-mono text-xs text-ink/70"
+        >
+          {isMac() ? barText.shortcutMac : barText.shortcutOther}
+        </kbd>
+      )}
       {hint && (
         // The typed text, invisible, pushes the hint to just after the cursor.
         <span

@@ -22,7 +22,10 @@ export const commandText = {
 // All user-facing copy for the bar itself, in one place.
 export const barText = {
   label: "Search or run a command",
-  placeholder: "Search or type /",
+  placeholder: "Search or Type /",
+  /** The key chip at rest: the shortcut that focuses the bar. */
+  shortcutMac: "⌘K",
+  shortcutOther: "Ctrl K",
   /** The phone top bar's button that opens the bar full width. */
   open: "Search",
   close: "Close search",

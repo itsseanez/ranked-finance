@@ -184,23 +184,30 @@ describe("CommandBar", () => {
     expect(screen.queryByTestId("command-hint")).not.toBeInTheDocument();
   });
 
-  it("placeholderAndHintShowOnlyWhileFocused", async () => {
+  it("placeholderShowsAtRestAndOnFocus", async () => {
     const user = userEvent.setup();
     renderBar();
     const input = bar();
-    // Unfocused, the box shows no text, but keeps its accessible name.
-    expect(input).not.toHaveAttribute("placeholder");
+    // At rest: the placeholder and a decorative shortcut chip (jsdom isn't a Mac); the name stays.
+    expect(input).toHaveAttribute("placeholder", "Search or Type /");
     expect(input).toHaveAccessibleName("Search or run a command");
+    expect(screen.getByText("Ctrl K")).toHaveAttribute("aria-hidden", "true");
 
+    // Focused with nothing typed: the same placeholder, and the command list opens.
     await user.click(input);
-    expect(input).toHaveAttribute("placeholder", "Search or type /");
+    expect(input).toHaveAttribute("placeholder", "Search or Type /");
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() =>
+      expect(optionTexts().some((t) => t.includes("/transactions"))).toBe(true),
+    );
+    expect(screen.queryByText("Ctrl K")).not.toBeInTheDocument();
 
-    await user.keyboard("/tr{Tab}");
-    expect(screen.getByTestId("command-hint")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Page button" }));
-    expect(input).not.toHaveAttribute("placeholder");
-    expect(screen.queryByTestId("command-hint")).not.toBeInTheDocument();
+    // After a command is chosen, the expected word shows faintly as before.
+    await user.keyboard("{Tab}");
+    expect(input).toHaveValue("/transactions ");
+    expect(screen.getByTestId("command-hint")).toHaveTextContent(
+      "merchant or keyword",
+    );
   });
 
   it("enterRunsTheHighlightedRow", async () => {
