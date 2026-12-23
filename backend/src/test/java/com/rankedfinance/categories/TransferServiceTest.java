@@ -52,6 +52,7 @@ class TransferServiceTest {
     @Autowired JdbcClient jdbc;
 
     UUID owner;
+    UUID household;
     UUID checking;
     UUID savings;
 
@@ -59,13 +60,14 @@ class TransferServiceTest {
     void setUp() {
         starterData.load();
         owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
         checking = account("Checking");
         savings = account("Savings");
     }
 
     private UUID account(String name) {
         return accounts.insertManual(
-                TestOwner.householdOf(jdbc, owner),
+                household,
                 owner,
                 new NewManualAccount(
                         name,
@@ -122,7 +124,7 @@ class TransferServiceTest {
     }
 
     private UUID suggestionFor(UUID out, UUID in) {
-        return suggestions.open(owner).stream()
+        return suggestions.open(household).stream()
                 .filter(s -> s.outTransactionId().equals(out) && s.inTransactionId().equals(in))
                 .findFirst()
                 .orElseThrow()
@@ -130,8 +132,8 @@ class TransferServiceTest {
     }
 
     private BigDecimal spendingTotal() {
-        totals.recompute(owner, Set.of(YearMonth.of(2026, 11)));
-        return totals.summary(owner, YearMonth.of(2026, 11)).spending();
+        totals.recompute(household, Set.of(YearMonth.of(2026, 11)));
+        return totals.summary(household, YearMonth.of(2026, 11)).spending();
     }
 
     @Test
@@ -143,10 +145,10 @@ class TransferServiceTest {
             changed.add(UUID.randomUUID());
         }
 
-        service.suggest(owner, changed);
-        service.suggest(owner, changed);
+        service.suggest(household, changed);
+        service.suggest(household, changed);
 
-        assertThat(suggestions.open(owner))
+        assertThat(suggestions.open(household))
                 .singleElement()
                 .satisfies(s -> assertThat(s.outTransactionId()).isEqualTo(out));
     }
@@ -157,9 +159,9 @@ class TransferServiceTest {
         add(savings, 0, "500.00", Category.UNCATEGORIZED_KEY);
         UUID newer = add(checking, 3, "-70.00", Category.UNCATEGORIZED_KEY);
         add(savings, 3, "70.00", Category.UNCATEGORIZED_KEY);
-        service.suggest(owner, Set.of(older, newer));
+        service.suggest(household, Set.of(older, newer));
 
-        var page = suggestions.openOutflows(owner, null, null, 1);
+        var page = suggestions.openOutflows(household, owner, null, null, 1);
 
         // The page's last (date, id) comes from the same read, so a row deleted by a sync after
         // the read can't break building the cursor.
@@ -167,7 +169,7 @@ class TransferServiceTest {
                 .containsExactly(new TransferSuggestionRepository.Outflow(newer, DAY1.plusDays(3)));
         var next = page.getLast();
         jdbc.sql("delete from transactions where id = :id").param("id", newer).update();
-        assertThat(suggestions.openOutflows(owner, next.date(), next.id(), 1))
+        assertThat(suggestions.openOutflows(household, owner, next.date(), next.id(), 1))
                 .containsExactly(new TransferSuggestionRepository.Outflow(older, DAY1));
     }
 
@@ -181,9 +183,9 @@ class TransferServiceTest {
         changed.add(UUID.randomUUID()); // a row a sync deleted meanwhile
 
         // Chunks of one: every pair's two rows land in different chunks.
-        service.suggestInChunks(owner, changed, 1);
+        service.suggestInChunks(household, changed, 1);
 
-        assertThat(suggestions.open(owner))
+        assertThat(suggestions.open(household))
                 .extracting(s -> new Pair(s.outTransactionId(), s.inTransactionId()))
                 .containsExactlyInAnyOrder(new Pair(out, in), new Pair(late, lateIn));
     }
@@ -192,10 +194,10 @@ class TransferServiceTest {
     void confirmingPairsBothRowsAndTakesThemOutOfSpending() {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
-        service.suggest(owner, Set.of(out));
+        service.suggest(household, Set.of(out));
         UUID suggestion = suggestionFor(out, in);
 
-        service.confirm(owner, suggestion);
+        service.confirm(household, owner, suggestion);
 
         assertThat(pairIdOf(out)).isEqualTo(in);
         assertThat(pairIdOf(in)).isEqualTo(out);
@@ -204,16 +206,16 @@ class TransferServiceTest {
         assertThat(sourceOf(out)).isEqualTo("user");
         assertThat(sourceOf(in)).isEqualTo("user");
         assertThat(spendingTotal()).isEqualByComparingTo("0.00");
-        assertThat(suggestions.open(owner)).isEmpty();
+        assertThat(suggestions.open(household)).isEmpty();
     }
 
     @Test
     void confirmingKeepsACategoryAlreadyInATransferKindAndLocksBothRows() {
         UUID out = add(checking, 0, "-200.00", "transfer.card_payment");
         UUID in = add(savings, 0, "200.00", "transfer.between_accounts");
-        service.suggest(owner, Set.of(out));
+        service.suggest(household, Set.of(out));
 
-        service.confirm(owner, suggestionFor(out, in));
+        service.confirm(household, owner, suggestionFor(out, in));
 
         // Source user on both, so a later rule or provider update can't move them into spending.
         assertThat(categoryOf(out)).isEqualTo("transfer.card_payment");
@@ -226,9 +228,9 @@ class TransferServiceTest {
     void confirmingALoanPaymentKeepsItAsSpending() {
         UUID out = add(checking, 0, "-900.00", "housing.mortgage");
         UUID in = add(savings, 0, "900.00", Category.UNCATEGORIZED_KEY);
-        service.suggest(owner, Set.of(out));
+        service.suggest(household, Set.of(out));
 
-        service.confirm(owner, suggestionFor(out, in));
+        service.confirm(household, owner, suggestionFor(out, in));
 
         assertThat(categoryOf(out)).isEqualTo("housing.mortgage");
         assertThat(sourceOf(out)).isEqualTo("user");
@@ -245,15 +247,15 @@ class TransferServiceTest {
         UUID b = add(checking, 1, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID c = add(savings, 0, "500.00", Category.UNCATEGORIZED_KEY);
         UUID d = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
-        service.suggest(owner, Set.of(a, b, c, d));
-        assertThat(suggestions.open(owner)).hasSize(4);
+        service.suggest(household, Set.of(a, b, c, d));
+        assertThat(suggestions.open(household)).hasSize(4);
 
-        service.confirm(owner, suggestionFor(a, c));
+        service.confirm(household, owner, suggestionFor(a, c));
 
-        assertThat(suggestions.open(owner))
+        assertThat(suggestions.open(household))
                 .extracting(s -> new Pair(s.outTransactionId(), s.inTransactionId()))
                 .containsExactly(new Pair(b, d));
-        service.confirm(owner, suggestionFor(b, d));
+        service.confirm(household, owner, suggestionFor(b, d));
         assertThat(pairIdOf(b)).isEqualTo(d);
     }
 
@@ -261,13 +263,13 @@ class TransferServiceTest {
     void dismissedPairIsNeverProposedAgain() {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
-        service.suggest(owner, Set.of(out));
-        service.dismiss(owner, suggestionFor(out, in));
-        assertThat(suggestions.open(owner)).isEmpty();
+        service.suggest(household, Set.of(out));
+        service.dismiss(household, owner, suggestionFor(out, in));
+        assertThat(suggestions.open(household)).isEmpty();
 
-        service.suggest(owner, Set.of(out, in));
+        service.suggest(household, Set.of(out, in));
 
-        assertThat(suggestions.open(owner)).isEmpty();
+        assertThat(suggestions.open(household)).isEmpty();
     }
 
     @Test
@@ -275,21 +277,21 @@ class TransferServiceTest {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
 
-        service.suggest(owner, Set.of(out));
-        service.suggest(owner, Set.of(out));
+        service.suggest(household, Set.of(out));
+        service.suggest(household, Set.of(out));
 
-        assertThat(suggestions.open(owner)).hasSize(1);
+        assertThat(suggestions.open(household)).hasSize(1);
     }
 
     @Test
     void confirmingTwiceIsAConflict() {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
-        service.suggest(owner, Set.of(out));
+        service.suggest(household, Set.of(out));
         UUID suggestion = suggestionFor(out, in);
-        service.confirm(owner, suggestion);
+        service.confirm(household, owner, suggestion);
 
-        assertThatThrownBy(() -> service.confirm(owner, suggestion))
+        assertThatThrownBy(() -> service.confirm(household, owner, suggestion))
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.CONFLICT));
@@ -299,11 +301,11 @@ class TransferServiceTest {
     void confirmingADismissedSuggestionIsAConflict() {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
-        service.suggest(owner, Set.of(out));
+        service.suggest(household, Set.of(out));
         UUID suggestion = suggestionFor(out, in);
-        service.dismiss(owner, suggestion);
+        service.dismiss(household, owner, suggestion);
 
-        assertThatThrownBy(() -> service.confirm(owner, suggestion))
+        assertThatThrownBy(() -> service.confirm(household, owner, suggestion))
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.CONFLICT));
@@ -313,29 +315,29 @@ class TransferServiceTest {
     void unknownSuggestionIsNotFound() {
         UUID unknown = UUID.randomUUID();
 
-        assertThatThrownBy(() -> service.confirm(owner, unknown))
+        assertThatThrownBy(() -> service.confirm(household, owner, unknown))
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
-        assertThatThrownBy(() -> service.dismiss(owner, unknown))
+        assertThatThrownBy(() -> service.dismiss(household, owner, unknown))
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
     }
 
     @Test
-    void anotherUsersSuggestionIsNotFound() {
+    void anotherHouseholdsSuggestionIsNotFound() {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
-        service.suggest(owner, Set.of(out));
+        service.suggest(household, Set.of(out));
         UUID suggestion = suggestionFor(out, in);
         UUID stranger = UUID.randomUUID();
 
-        assertThatThrownBy(() -> service.confirm(stranger, suggestion))
+        assertThatThrownBy(() -> service.confirm(stranger, owner, suggestion))
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
-        assertThatThrownBy(() -> service.dismiss(stranger, suggestion))
+        assertThatThrownBy(() -> service.dismiss(stranger, owner, suggestion))
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
@@ -354,9 +356,9 @@ class TransferServiceTest {
                 .param("id", paired)
                 .update();
 
-        service.suggest(owner, Set.of(out));
+        service.suggest(household, Set.of(out));
 
-        assertThat(suggestions.open(owner)).isEmpty();
+        assertThat(suggestions.open(household)).isEmpty();
     }
 
     @Test
@@ -364,20 +366,20 @@ class TransferServiceTest {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         add(savings, 6, "500.00", Category.UNCATEGORIZED_KEY);
 
-        service.suggest(owner, Set.of(out));
+        service.suggest(household, Set.of(out));
 
-        assertThat(suggestions.open(owner)).isEmpty();
+        assertThat(suggestions.open(household)).isEmpty();
     }
 
     @Test
     void confirmingAfterARowChangedIsAConflict() {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
-        service.suggest(owner, Set.of(out));
+        service.suggest(household, Set.of(out));
         UUID suggestion = suggestionFor(out, in);
         jdbc.sql("update transactions set amount = 499.00 where id = :id").param("id", in).update();
 
-        assertThatThrownBy(() -> service.confirm(owner, suggestion))
+        assertThatThrownBy(() -> service.confirm(household, owner, suggestion))
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.CONFLICT));
@@ -388,11 +390,11 @@ class TransferServiceTest {
     void confirmingARowThatBecamePendingIsAConflict() {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
-        service.suggest(owner, Set.of(out));
+        service.suggest(household, Set.of(out));
         UUID suggestion = suggestionFor(out, in);
         jdbc.sql("update transactions set pending = true where id = :id").param("id", in).update();
 
-        assertThatThrownBy(() -> service.confirm(owner, suggestion))
+        assertThatThrownBy(() -> service.confirm(household, owner, suggestion))
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.CONFLICT));
@@ -403,14 +405,14 @@ class TransferServiceTest {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
         UUID other = add(savings, 2, "500.00", Category.UNCATEGORIZED_KEY);
-        service.suggest(owner, Set.of(out));
-        service.dismiss(owner, suggestionFor(out, other));
+        service.suggest(household, Set.of(out));
+        service.dismiss(household, owner, suggestionFor(out, other));
         jdbc.sql("update transactions set amount = 499.00 where id = :id").param("id", in).update();
 
-        service.suggest(owner, Set.of(in));
+        service.suggest(household, Set.of(in));
 
-        assertThat(suggestions.open(owner)).isEmpty();
-        service.suggest(owner, Set.of(out, other));
-        assertThat(suggestions.open(owner)).isEmpty();
+        assertThat(suggestions.open(household)).isEmpty();
+        service.suggest(household, Set.of(out, other));
+        assertThat(suggestions.open(household)).isEmpty();
     }
 }

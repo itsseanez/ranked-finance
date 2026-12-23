@@ -26,6 +26,14 @@ public final class Visibility {
 
     private Visibility() {}
 
+    /**
+     * {@link #VISIBLE_TO_VIEWER} for an accounts table under another alias, for a query that joins
+     * accounts twice (both halves of a transfer).
+     */
+    public static String visibleToViewer(String alias) {
+        return "(%1$s.visibility = 'shared' or %1$s.owner_user_id = :viewerId)".formatted(alias);
+    }
+
     /** True for "shared" or "private". */
     public static boolean isValid(String value) {
         return value != null && VALUES.contains(value);

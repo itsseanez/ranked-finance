@@ -31,12 +31,14 @@ class MerchantLogoRepositoryTest {
 
     @BeforeEach
     void setUp() {
-        owner = TestOwner.create(jdbc);
+        // The household's id; every logo belongs to a household.
+        owner = TestOwner.householdOf(jdbc, TestOwner.create(jdbc));
     }
 
-    private UUID idOf(UUID userId, String key) {
-        return jdbc.sql("select id from merchant_logos where user_id = :u and merchant_key = :k")
-                .param("u", userId)
+    private UUID idOf(UUID householdId, String key) {
+        return jdbc.sql(
+                        "select id from merchant_logos where household_id = :u and merchant_key = :k")
+                .param("u", householdId)
                 .param("k", key)
                 .query(UUID.class)
                 .single();
@@ -67,12 +69,20 @@ class MerchantLogoRepositoryTest {
     }
 
     @Test
-    void imageIsScopedToTheUser() {
-        // v1 allows one user row, so "another user" is an id that owns nothing.
-        UUID other = UUID.randomUUID();
+    void merchantLogosArePerHousehold() {
+        UUID other =
+                TestOwner.householdOf(
+                        jdbc, TestOwner.createPerson(jdbc, "other@example.com", "Other"));
         logos.save(owner, "KROGER", new byte[] {1}, null, T1);
 
+        // Another household neither reads this household's image nor counts its tries...
         assertThat(logos.image(other, idOf(owner, "KROGER"))).isEmpty();
+        assertThat(logos.attempts(other, List.of("KROGER"))).isEmpty();
+
+        // ...and keeps its own row for the same merchant.
+        logos.save(other, "KROGER", new byte[] {2}, null, T2);
+        assertThat(logos.image(other, idOf(other, "KROGER"))).contains(new byte[] {2});
+        assertThat(logos.image(owner, idOf(owner, "KROGER"))).contains(new byte[] {1});
     }
 
     @Test
@@ -85,7 +95,7 @@ class MerchantLogoRepositoryTest {
     }
 
     @Test
-    void attemptsOnlyForThisUser() {
+    void attemptsOnlyForThisHousehold() {
         UUID other = UUID.randomUUID();
         logos.save(owner, "KROGER", null, null, T1);
 
@@ -101,7 +111,7 @@ class MerchantLogoRepositoryTest {
 
         assertThat(logos.image(owner, idOf(owner, "KROGER"))).contains(new byte[] {1, 2});
         assertThat(
-                        jdbc.sql("select tile_color from merchant_logos where user_id = :u")
+                        jdbc.sql("select tile_color from merchant_logos where household_id = :u")
                                 .param("u", owner)
                                 .query(String.class)
                                 .single())

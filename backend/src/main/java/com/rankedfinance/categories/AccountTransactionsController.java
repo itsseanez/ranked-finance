@@ -25,6 +25,6 @@ class AccountTransactionsController {
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Integer limit) {
-        return repository.page(user.id(), id, cursor, q, limit);
+        return repository.page(user.householdId(), user.id(), id, cursor, q, limit);
     }
 }

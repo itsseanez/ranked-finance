@@ -29,7 +29,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     MerchantKeyBackfill.class,
     TransactionRepository.class,
     AccountRepository.class,
-    UserRepository.class
+    UserRepository.class,
+    com.rankedfinance.user.HouseholdRepository.class
 })
 class MerchantKeyBackfillTest {
 

@@ -1,6 +1,7 @@
 package com.rankedfinance.categories;
 
 import com.rankedfinance.categories.TransferMatcher.Pair;
+import com.rankedfinance.common.Visibility;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -14,9 +15,32 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
-/** Stored transfer suggestions. Every query is scoped to the user. */
+/**
+ * Stored transfer suggestions. Every query is scoped to the household. Matching sees every account
+ * of the household, private ones included; what a person is shown, or may answer, is only a
+ * suggestion whose two halves they both see, so one that touches a private account belongs to that
+ * account's owner.
+ */
 @Repository
 public class TransferSuggestionRepository {
+
+    /**
+     * The household's suggestions (alias {@code s}) whose outflow and inflow are both visible to
+     * {@code :viewerId}. Callers prepend a select and append {@code and} conditions.
+     */
+    static final String VISIBLE_SUGGESTIONS =
+            """
+             from transfer_suggestions s
+            join transactions o on o.id = s.out_transaction_id
+            join accounts oa on oa.id = o.account_id
+            join transactions i on i.id = s.in_transaction_id
+            join accounts ia on ia.id = i.account_id
+            where s.household_id = :householdId
+            """
+                    + " and "
+                    + Visibility.visibleToViewer("oa")
+                    + " and "
+                    + Visibility.visibleToViewer("ia");
 
     private final JdbcClient jdbcClient;
     private final NamedParameterJdbcTemplate batchJdbc;
@@ -32,7 +56,7 @@ public class TransferSuggestionRepository {
      * dismissed, so a dismissed pair is never proposed again). The unique key on the pair makes the
      * skip safe even if two syncs race.
      */
-    public void saveOpen(UUID userId, List<Pair> pairs) {
+    public void saveOpen(UUID householdId, List<Pair> pairs) {
         if (pairs.isEmpty()) {
             return;
         }
@@ -42,39 +66,45 @@ public class TransferSuggestionRepository {
                                 pair ->
                                         new MapSqlParameterSource()
                                                 .addValue("id", UUID.randomUUID())
-                                                .addValue("userId", userId)
+                                                .addValue("householdId", householdId)
                                                 .addValue("outId", pair.outId())
                                                 .addValue("inId", pair.inId()))
                         .toArray(SqlParameterSource[]::new);
         batchJdbc.batchUpdate(
                 """
                 insert into transfer_suggestions
-                  (id, user_id, out_transaction_id, in_transaction_id, state)
-                select :id, :userId, o.id, i.id, 'open'
+                  (id, household_id, out_transaction_id, in_transaction_id, state)
+                select :id, :householdId, o.id, i.id, 'open'
                 from transactions o, transactions i
-                where o.id = :outId and o.user_id = :userId
-                  and i.id = :inId and i.user_id = :userId
+                where o.id = :outId and o.household_id = :householdId
+                  and i.id = :inId and i.household_id = :householdId
                 on conflict (out_transaction_id, in_transaction_id) do nothing
                 """,
                 batch);
     }
 
-    public List<TransferSuggestion> open(UUID userId) {
+    private static final String COLUMNS = "select s.id, s.out_transaction_id, s.in_transaction_id";
+
+    private static TransferSuggestion suggestion(java.sql.ResultSet rs, int rowNum)
+            throws java.sql.SQLException {
+        return new TransferSuggestion(
+                rs.getObject("id", UUID.class),
+                rs.getObject("out_transaction_id", UUID.class),
+                rs.getObject("in_transaction_id", UUID.class));
+    }
+
+    /** Every open suggestion of the household, whoever may see it (for jobs and tests). */
+    public List<TransferSuggestion> open(UUID householdId) {
         return jdbcClient
                 .sql(
-                        """
-                        select id, out_transaction_id, in_transaction_id
-                        from transfer_suggestions
-                        where user_id = :userId and state = 'open'
-                        order by created_at, id
-                        """)
-                .param("userId", userId)
-                .query(
-                        (rs, rowNum) ->
-                                new TransferSuggestion(
-                                        rs.getObject("id", UUID.class),
-                                        rs.getObject("out_transaction_id", UUID.class),
-                                        rs.getObject("in_transaction_id", UUID.class)))
+                        COLUMNS
+                                + """
+                                 from transfer_suggestions s
+                                where s.household_id = :householdId and s.state = 'open'
+                                order by s.created_at, s.id
+                                """)
+                .param("householdId", householdId)
+                .query(TransferSuggestionRepository::suggestion)
                 .list();
     }
 
@@ -82,28 +112,30 @@ public class TransferSuggestionRepository {
     public record Outflow(UUID id, LocalDate date) {}
 
     /**
-     * One page of the outflows that have open suggestions, newest first, keyset-paginated by the
-     * outflow's {@code (date desc, id desc)}. The before pair is the last outflow of the previous
-     * page, or null for the first page.
+     * One page of the outflows that have open suggestions the viewer sees, newest first,
+     * keyset-paginated by the outflow's {@code (date desc, id desc)}. The before pair is the last
+     * outflow of the previous page, or null for the first page.
      */
-    public List<Outflow> openOutflows(UUID userId, LocalDate beforeDate, UUID beforeId, int limit) {
+    public List<Outflow> openOutflows(
+            UUID householdId, UUID viewerId, LocalDate beforeDate, UUID beforeId, int limit) {
         boolean paged = beforeDate != null;
         var spec =
                 jdbcClient
                         .sql(
                                 """
                                 select t.id, t.date from transactions t
-                                where t.user_id = :userId
+                                where t.household_id = :householdId
                                   and exists (
-                                    select 1 from transfer_suggestions s
-                                    where s.user_id = :userId and s.state = 'open'
-                                      and s.out_transaction_id = t.id)
+                                    select 1
                                 """
+                                        + VISIBLE_SUGGESTIONS
+                                        + " and s.state = 'open' and s.out_transaction_id = t.id)"
                                         + (paged
                                                 ? " and (t.date, t.id) < (:beforeDate, :beforeId)"
                                                 : "")
                                         + " order by t.date desc, t.id desc limit :limit")
-                        .param("userId", userId)
+                        .param("householdId", householdId)
+                        .param("viewerId", viewerId)
                         .param("limit", limit);
         if (paged) {
             spec = spec.param("beforeDate", Date.valueOf(beforeDate)).param("beforeId", beforeId);
@@ -116,91 +148,81 @@ public class TransferSuggestionRepository {
                 .list();
     }
 
-    /** The open suggestions whose outflow is one of these. */
-    public List<TransferSuggestion> openForOutflows(UUID userId, Collection<UUID> outIds) {
+    /** The open suggestions the viewer sees whose outflow is one of these. */
+    public List<TransferSuggestion> openForOutflows(
+            UUID householdId, UUID viewerId, Collection<UUID> outIds) {
         if (outIds.isEmpty()) {
             return List.of();
         }
         return jdbcClient
                 .sql(
-                        """
-                        select id, out_transaction_id, in_transaction_id
-                        from transfer_suggestions
-                        where user_id = :userId and state = 'open'
-                          and out_transaction_id = any(:outIds)
-                        order by created_at, id
-                        """)
-                .param("userId", userId)
+                        COLUMNS
+                                + VISIBLE_SUGGESTIONS
+                                + """
+                                 and s.state = 'open' and s.out_transaction_id = any(:outIds)
+                                order by s.created_at, s.id
+                                """)
+                .param("householdId", householdId)
+                .param("viewerId", viewerId)
                 .param("outIds", new SqlArrayValue("uuid", outIds.toArray()))
-                .query(
-                        (rs, rowNum) ->
-                                new TransferSuggestion(
-                                        rs.getObject("id", UUID.class),
-                                        rs.getObject("out_transaction_id", UUID.class),
-                                        rs.getObject("in_transaction_id", UUID.class)))
+                .query(TransferSuggestionRepository::suggestion)
                 .list();
     }
 
-    /** The suggestion if it is the user's and still open. */
-    public Optional<TransferSuggestion> findOpen(UUID userId, UUID id) {
+    /** The suggestion if it is the household's, still open, and the viewer sees both halves. */
+    public Optional<TransferSuggestion> findOpen(UUID householdId, UUID viewerId, UUID id) {
         return jdbcClient
-                .sql(
-                        """
-                        select id, out_transaction_id, in_transaction_id
-                        from transfer_suggestions
-                        where user_id = :userId and id = :id and state = 'open'
-                        """)
-                .param("userId", userId)
+                .sql(COLUMNS + VISIBLE_SUGGESTIONS + " and s.id = :id and s.state = 'open'")
+                .param("householdId", householdId)
+                .param("viewerId", viewerId)
                 .param("id", id)
-                .query(
-                        (rs, rowNum) ->
-                                new TransferSuggestion(
-                                        rs.getObject("id", UUID.class),
-                                        rs.getObject("out_transaction_id", UUID.class),
-                                        rs.getObject("in_transaction_id", UUID.class)))
+                .query(TransferSuggestionRepository::suggestion)
                 .optional();
     }
 
-    /** Whether the user has a suggestion with this id, in any state. */
-    public boolean exists(UUID userId, UUID id) {
+    /** Whether the household has a suggestion with this id, in any state, that the viewer sees. */
+    public boolean exists(UUID householdId, UUID viewerId, UUID id) {
         return jdbcClient
-                .sql(
-                        "select exists (select 1 from transfer_suggestions where user_id = :userId and id = :id)")
-                .param("userId", userId)
+                .sql("select exists (select 1" + VISIBLE_SUGGESTIONS + " and s.id = :id)")
+                .param("householdId", householdId)
+                .param("viewerId", viewerId)
                 .param("id", id)
                 .query(Boolean.class)
                 .single();
     }
 
-    /** Marks an open suggestion dismissed. Returns false when it isn't the user's open one. */
-    public boolean dismiss(UUID userId, UUID id) {
+    /**
+     * Marks an open suggestion dismissed. Returns false when it isn't the household's open one.
+     * Callers check first that the viewer may answer it.
+     */
+    public boolean dismiss(UUID householdId, UUID id) {
         return jdbcClient
                         .sql(
                                 """
                                 update transfer_suggestions set state = 'dismissed'
-                                where user_id = :userId and id = :id and state = 'open'
+                                where household_id = :householdId and id = :id and state = 'open'
                                 """)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .param("id", id)
                         .update()
                 > 0;
     }
 
-    public void deleteOpenInvolving(UUID userId, UUID transactionId) {
+    public void deleteOpenInvolving(UUID householdId, UUID transactionId) {
         jdbcClient
                 .sql(
                         """
                         delete from transfer_suggestions
-                        where user_id = :userId and state = 'open'
+                        where household_id = :householdId and state = 'open'
                           and (out_transaction_id = :tx or in_transaction_id = :tx)
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("tx", transactionId)
                 .update();
     }
 
     /** Drops open suggestions that involve any of these rows (dismissed ones stay). */
-    public void deleteOpenInvolving(UUID userId, java.util.Collection<UUID> transactionIds) {
+    public void deleteOpenInvolving(UUID householdId, Collection<UUID> transactionIds) {
         if (transactionIds.isEmpty()) {
             return;
         }
@@ -208,10 +230,10 @@ public class TransferSuggestionRepository {
                 .sql(
                         """
                         delete from transfer_suggestions
-                        where user_id = :userId and state = 'open'
+                        where household_id = :householdId and state = 'open'
                           and (out_transaction_id = any(:ids) or in_transaction_id = any(:ids))
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 // One array parameter, so a large first sync never exceeds the driver's limit.
                 .param("ids", new SqlArrayValue("uuid", transactionIds.toArray()))
                 .update();

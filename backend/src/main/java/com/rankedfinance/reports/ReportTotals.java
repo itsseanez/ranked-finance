@@ -2,6 +2,7 @@ package com.rankedfinance.reports;
 
 import com.rankedfinance.categories.CategoryKind;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.common.Visibility;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.LocalDate;
@@ -51,28 +52,28 @@ public class ReportTotals {
      * without merging.
      */
     public List<MonthCategoryTotal> byMonthAndCategory(
-            UUID userId, ReportRange range, ReportFilter filter) {
+            UUID householdId, ReportRange range, ReportFilter filter) {
         if (!filter.readsMonthlyTotals()) {
-            return fromTransactions(userId, range, filter);
+            return fromTransactions(householdId, range, filter);
         }
         List<MonthCategoryTotal> out = new ArrayList<>();
         Optional<ReportRange> whole = range.wholeMonthPart();
         for (ReportRange edge : range.edgeParts()) {
             if (whole.isPresent() && edge.from().isAfter(whole.get().to())) {
-                out.addAll(fromMonthlyTotals(userId, whole.get(), filter));
+                out.addAll(fromMonthlyTotals(householdId, whole.get(), filter));
                 whole = Optional.empty();
             }
-            out.addAll(fromTransactions(userId, edge, filter));
+            out.addAll(fromTransactions(householdId, edge, filter));
         }
-        whole.ifPresent(w -> out.addAll(fromMonthlyTotals(userId, w, filter)));
+        whole.ifPresent(w -> out.addAll(fromMonthlyTotals(householdId, w, filter)));
         return out;
     }
 
     private List<MonthCategoryTotal> fromMonthlyTotals(
-            UUID userId, ReportRange range, ReportFilter filter) {
+            UUID householdId, ReportRange range, ReportFilter filter) {
         var sql = jdbcClient.sql(monthlyTotalsSql(filter));
         sql =
-                sql.param("userId", userId)
+                sql.param("householdId", householdId)
                         .param("from", Date.valueOf(YearMonth.from(range.from()).atDay(1)))
                         .param("to", Date.valueOf(YearMonth.from(range.to()).atDay(1)));
         if (!filter.categoryKeys().isEmpty()) {
@@ -87,7 +88,7 @@ public class ReportTotals {
                 select m.month, c.key, c.kind, m.amount
                 from monthly_totals m
                 join categories c on c.id = m.category_id
-                where m.user_id = :userId and m.month >= :from and m.month <= :to
+                where m.household_id = :householdId and m.month >= :from and m.month <= :to
                 """
                 + (filter.categoryKeys().isEmpty() ? "" : " and c.key in (:cats)")
                 + " order by m.month, c.position, c.key";
@@ -117,9 +118,10 @@ public class ReportTotals {
     }
 
     /** The transactions path on its own, so a test can check it agrees with the totals table. */
-    List<MonthCategoryTotal> fromTransactions(UUID userId, ReportRange range, ReportFilter filter) {
+    List<MonthCategoryTotal> fromTransactions(
+            UUID householdId, ReportRange range, ReportFilter filter) {
         var sql = jdbcClient.sql(transactionsSql(filter));
-        return bind(sql, userId, range, filter).query(ReportTotals::monthCategory).list();
+        return bind(sql, householdId, range, filter).query(ReportTotals::monthCategory).list();
     }
 
     /**
@@ -127,10 +129,10 @@ public class ReportTotals {
      * clamped to 1..{@value #MAX_MERCHANTS}.
      */
     public List<MerchantTotal> topMerchants(
-            UUID userId, ReportRange range, ReportFilter filter, int limit) {
+            UUID householdId, ReportRange range, ReportFilter filter, int limit) {
         int size = Math.max(1, Math.min(limit, MAX_MERCHANTS));
         var sql = jdbcClient.sql(merchantsSql(filter));
-        return bind(sql, userId, range, filter)
+        return bind(sql, householdId, range, filter)
                 .param("limit", size)
                 .query(
                         (rs, i) ->
@@ -148,7 +150,7 @@ public class ReportTotals {
      * account that isn't investment, retirement, or HSA).
      */
     public Map<YearMonth, BigDecimal> investedByMonth(
-            UUID userId, ReportRange range, ReportFilter filter) {
+            UUID householdId, ReportRange range, ReportFilter filter) {
         var sql =
                 jdbcClient.sql(
                         """
@@ -159,7 +161,7 @@ public class ReportTotals {
                                 + INVESTED_OUTER
                                 + " group by 1");
         Map<YearMonth, BigDecimal> byMonth = new TreeMap<>();
-        bind(sql, userId, range, filter)
+        bind(sql, householdId, range, filter)
                 .query(
                         rs -> {
                             byMonth.put(
@@ -182,13 +184,13 @@ public class ReportTotals {
     /**
      * Spending per day (positive; a refund lowers it, so a day can be negative), counting exactly
      * the rows Spending counts, with every filter. Days with no spending rows are left out. One
-     * grouped read over the (user_id, date) index's range, for the running-total chart.
+     * grouped read over the (household_id, date) index's range, for the running-total chart.
      */
     public Map<LocalDate, BigDecimal> spendingByDay(
-            UUID userId, ReportRange range, ReportFilter filter) {
+            UUID householdId, ReportRange range, ReportFilter filter) {
         var sql = jdbcClient.sql(spendingByDaySql(filter));
         Map<LocalDate, BigDecimal> byDay = new TreeMap<>();
-        bind(sql, userId, range, filter)
+        bind(sql, householdId, range, filter)
                 .query(
                         rs -> {
                             byDay.put(
@@ -199,14 +201,16 @@ public class ReportTotals {
 
     /**
      * The date of the user's first posted transaction, or empty with none. It bounds the 12-month
-     * average when history is shorter. The (user_id, date) index answers it.
+     * average when history is shorter. The (household_id, date) index answers it.
      */
-    public Optional<LocalDate> firstDate(UUID userId) {
+    public Optional<LocalDate> firstDate(UUID householdId) {
         return jdbcClient
                 .sql(
-                        "select min(date) from transactions"
-                                + " where user_id = :userId and pending = false")
-                .param("userId", userId)
+                        "select min(t.date) from transactions t"
+                                + " join accounts a on a.id = t.account_id"
+                                + " where t.household_id = :householdId and t.pending = false and "
+                                + Visibility.SHARED_ONLY)
+                .param("householdId", householdId)
                 .query(LocalDate.class)
                 .optional();
     }
@@ -215,7 +219,7 @@ public class ReportTotals {
      * The counted rows in the date range (and the account and merchant filters) as {@code r}, each
      * with its category (no category counts as uncategorized) joined as {@code c}, ending in a
      * {@code where} so callers can append {@code and} conditions. {@code r.id} is the transaction.
-     * The date filter is on the raw column so the (user_id, date) index can serve it.
+     * The date filter is on the raw column so the (household_id, date) index can serve it.
      */
     static String countedRows(ReportFilter filter, String innerExtra) {
         StringBuilder inner = new StringBuilder();
@@ -250,8 +254,14 @@ public class ReportTotals {
     }
 
     static JdbcClient.StatementSpec bind(
-            JdbcClient.StatementSpec sql, UUID userId, ReportRange range, ReportFilter filter) {
-        sql = sql.param("userId", userId).param("from", range.from()).param("to", range.to());
+            JdbcClient.StatementSpec sql,
+            UUID householdId,
+            ReportRange range,
+            ReportFilter filter) {
+        sql =
+                sql.param("householdId", householdId)
+                        .param("from", range.from())
+                        .param("to", range.to());
         if (!filter.accountIds().isEmpty()) {
             sql = sql.param("accountIds", filter.accountIds());
         }

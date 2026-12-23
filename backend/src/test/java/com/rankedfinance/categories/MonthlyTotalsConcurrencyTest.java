@@ -93,7 +93,7 @@ class MonthlyTotalsConcurrencyTest {
                 .param("date", LocalDate.of(2026, 11, 10))
                 .param("c", categories.findByKey("food.coffee").orElseThrow().id())
                 .update();
-        totals.recompute(owner, Set.of(NOV));
+        totals.recompute(TestOwner.householdOf(jdbc, owner), Set.of(NOV));
         pool = Executors.newFixedThreadPool(2);
     }
 
@@ -115,7 +115,9 @@ class MonthlyTotalsConcurrencyTest {
                         () ->
                                 tx.executeWithoutResult(
                                         s -> {
-                                            totals.recompute(owner, Set.of(NOV));
+                                            totals.recompute(
+                                                    TestOwner.householdOf(jdbc, owner),
+                                                    Set.of(NOV));
                                             firstRecomputed.countDown();
                                             await(releaseFirst);
                                         }));
@@ -123,13 +125,19 @@ class MonthlyTotalsConcurrencyTest {
         // The second starts while the first is still open, and must wait for it.
         Future<?> second =
                 pool.submit(
-                        () -> tx.executeWithoutResult(s -> totals.recompute(owner, Set.of(NOV))));
+                        () ->
+                                tx.executeWithoutResult(
+                                        s ->
+                                                totals.recompute(
+                                                        TestOwner.householdOf(jdbc, owner),
+                                                        Set.of(NOV))));
         awaitAWaitingLock();
         releaseFirst.countDown();
 
         first.get(10, TimeUnit.SECONDS);
         second.get(10, TimeUnit.SECONDS);
-        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("12.50");
+        assertThat(totals.summary(TestOwner.householdOf(jdbc, owner), NOV).spending())
+                .isEqualByComparingTo("12.50");
     }
 
     /** Waits (at most 10 s) until some session is blocked on a lock: the second recompute. */

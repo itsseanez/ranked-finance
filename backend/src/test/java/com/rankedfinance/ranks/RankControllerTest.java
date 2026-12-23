@@ -183,7 +183,7 @@ class RankControllerTest {
             spend(checking, month.atDay(1), "-2000.00");
             months.add(month);
         }
-        monthlyTotals.recompute(ownerId, months);
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, ownerId), months);
 
         mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
@@ -228,7 +228,7 @@ class RankControllerTest {
             add(fund, month.atDay(1), "2500.00", "income.paycheck");
             months.add(month);
         }
-        monthlyTotals.recompute(ownerId, months);
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, ownerId), months);
 
         mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
                 .andExpect(status().isOk())
@@ -271,7 +271,7 @@ class RankControllerTest {
             spend(fund, month.atDay(2), "-2000.00");
             months.add(month);
         }
-        monthlyTotals.recompute(ownerId, months);
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, ownerId), months);
 
         String plan =
                 mvc.perform(get("/api/v1/plan").with(asAdmin(ownerId, TestOwner.EMAIL)))

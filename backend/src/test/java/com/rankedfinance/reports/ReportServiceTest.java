@@ -128,7 +128,7 @@ class ReportServiceTest {
             add(checking, m.atDay(15), "-500.00", "transfer.card_payment", null);
             months.add(m);
         }
-        monthlyTotals.recompute(ownerId, months);
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, ownerId), months);
     }
 
     @Test
@@ -253,7 +253,7 @@ class ReportServiceTest {
         // History starts mid-month four months ago: that month only has a few days of data.
         YearMonth partial = YearMonth.from(today()).minusMonths(4);
         add(card, partial.atDay(20), "-90.00", "food.groceries", "Safeway");
-        monthlyTotals.recompute(ownerId, Set.of(partial));
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, ownerId), Set.of(partial));
         ReportRange range = ReportRange.parse("last_12_months", today());
 
         ReportResponse report = service.report(ownerId, range, NONE);
@@ -341,7 +341,8 @@ class ReportServiceTest {
         assertThat(after.getMonth()).isEqualTo(today().getMonth()); // the clock is mid-month
         add(card, sameMonth.atDay(1), "-5.00", "food.groceries", "Safeway");
         add(card, after, "-900.00", "food.groceries", "Safeway");
-        monthlyTotals.recompute(ownerId, Set.of(march, sameMonth, december));
+        monthlyTotals.recompute(
+                TestOwner.householdOf(jdbc, ownerId), Set.of(march, sameMonth, december));
 
         ReportResponse.SpendingPaceView pace =
                 service.report(ownerId, ReportRange.parse("ytd", today()), NONE).spending().pace();

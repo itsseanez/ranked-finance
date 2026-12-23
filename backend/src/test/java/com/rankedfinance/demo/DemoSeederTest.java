@@ -148,7 +148,8 @@ class DemoSeederTest {
         // Transfer suggestions ran.
         assertThat(
                         count(
-                                "select count(*) from transfer_suggestions where user_id = :userId"
+                                "select count(*) from transfer_suggestions where household_id ="
+                                        + " (select current_household_id from users where id = :userId)"
                                         + " and state = 'open'"))
                 .isPositive();
 
@@ -160,8 +161,10 @@ class DemoSeederTest {
                         .filter(t -> YearMonth.from(t.date()).equals(lastMonth))
                         .map(t -> t.amount().negate())
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
-        assertThat(totals.summary(owner, lastMonth).spending()).isEqualByComparingTo(intended);
-        assertThat(totals.summary(owner, lastMonth).income()).isPositive();
+        assertThat(totals.summary(TestOwner.householdOf(jdbc, owner), lastMonth).spending())
+                .isEqualByComparingTo(intended);
+        assertThat(totals.summary(TestOwner.householdOf(jdbc, owner), lastMonth).income())
+                .isPositive();
     }
 
     @Test

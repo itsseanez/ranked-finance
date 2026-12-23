@@ -645,8 +645,9 @@ class ConnectionControllerTest {
     }
 
     private int rows(String table) {
-        return jdbc.sql("select count(*) from " + table + " where user_id = :u")
-                .param("u", ownerId)
+        // Every counted table is household data (V35); some rows no longer carry user_id.
+        return jdbc.sql("select count(*) from " + table + " where household_id = :h")
+                .param("h", TestOwner.householdOf(jdbc, ownerId))
                 .query(Integer.class)
                 .single();
     }

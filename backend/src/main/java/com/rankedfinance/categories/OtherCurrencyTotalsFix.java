@@ -1,5 +1,8 @@
 package com.rankedfinance.categories;
 
+import com.rankedfinance.common.HouseholdContext;
+import com.rankedfinance.user.HouseholdRepository;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -19,9 +22,11 @@ public class OtherCurrencyTotalsFix {
     private static final Logger log = LoggerFactory.getLogger(OtherCurrencyTotalsFix.class);
 
     private final MonthlyTotalsRepository monthlyTotals;
+    private final HouseholdRepository households;
 
-    OtherCurrencyTotalsFix(MonthlyTotalsRepository monthlyTotals) {
+    OtherCurrencyTotalsFix(MonthlyTotalsRepository monthlyTotals, HouseholdRepository households) {
         this.monthlyTotals = monthlyTotals;
+        this.households = households;
     }
 
     // After the category backfill (1) and before the ranks (5), which read these totals.
@@ -37,7 +42,14 @@ public class OtherCurrencyTotalsFix {
     }
 
     public void run() {
-        // recompute opens one transaction per user and takes that user's write lock first.
-        monthlyTotals.otherCurrencyMonths().forEach(monthlyTotals::recompute);
+        // One household at a time, with HouseholdContext set to it (a startup job has no request
+        // to set it); recompute opens one transaction and takes the household's write lock first.
+        for (UUID householdId : households.allIds()) {
+            HouseholdContext.run(
+                    householdId,
+                    () ->
+                            monthlyTotals.recompute(
+                                    householdId, monthlyTotals.otherCurrencyMonths(householdId)));
+        }
     }
 }

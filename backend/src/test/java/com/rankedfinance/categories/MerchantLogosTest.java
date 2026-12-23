@@ -138,8 +138,8 @@ class MerchantLogosTest {
     private Row row(String key) {
         return jdbc.sql(
                         "select image is not null as has_image, tile_color, attempted_at"
-                                + " from merchant_logos where user_id = :u and merchant_key = :k")
-                .param("u", owner)
+                                + " from merchant_logos where household_id = :u and merchant_key = :k")
+                .param("u", TestOwner.householdOf(jdbc, owner))
                 .param("k", key)
                 .query(
                         (rs, n) ->
@@ -153,7 +153,7 @@ class MerchantLogosTest {
     @Test
     void offersForTheSameMerchantDownloadOnce() {
         service.store(
-                owner,
+                TestOwner.householdOf(jdbc, owner),
                 List.of(
                         offer("KROGER #123", "https://logo.test/a.png"),
                         offer("KROGER #456", "https://logo.test/b.png"),
@@ -176,35 +176,60 @@ class MerchantLogosTest {
                             "https://logo.test/" + i + ".png"));
         }
 
-        service.store(owner, offers);
+        service.store(TestOwner.householdOf(jdbc, owner), offers);
 
         assertThat(downloader.fetched).hasSize(100);
     }
 
     @Test
     void failedLogoIsRetriedOnlyAfterThirtyDays() {
-        logos.save(owner, "KROGER", null, null, NOW.minus(Duration.ofDays(29)));
-        service.store(owner, List.of(offer("Kroger", "https://logo.test/a.png")));
+        logos.save(
+                TestOwner.householdOf(jdbc, owner),
+                "KROGER",
+                null,
+                null,
+                NOW.minus(Duration.ofDays(29)));
+        service.store(
+                TestOwner.householdOf(jdbc, owner),
+                List.of(offer("Kroger", "https://logo.test/a.png")));
         assertThat(downloader.fetched).isEmpty();
 
-        logos.save(owner, "KROGER", null, null, NOW.minus(Duration.ofDays(31)));
-        service.store(owner, List.of(offer("Kroger", "https://logo.test/a.png")));
+        logos.save(
+                TestOwner.householdOf(jdbc, owner),
+                "KROGER",
+                null,
+                null,
+                NOW.minus(Duration.ofDays(31)));
+        service.store(
+                TestOwner.householdOf(jdbc, owner),
+                List.of(offer("Kroger", "https://logo.test/a.png")));
         assertThat(downloader.fetched).hasSize(1);
     }
 
     @Test
     void storedLogoIsNotFetchedAgain() {
-        service.store(owner, List.of(offer("Kroger", "https://logo.test/a.png")));
-        service.store(owner, List.of(offer("Kroger", "https://logo.test/a.png")));
+        service.store(
+                TestOwner.householdOf(jdbc, owner),
+                List.of(offer("Kroger", "https://logo.test/a.png")));
+        service.store(
+                TestOwner.householdOf(jdbc, owner),
+                List.of(offer("Kroger", "https://logo.test/a.png")));
 
         assertThat(downloader.fetched).hasSize(1);
     }
 
     @Test
     void storedLogoIsNotFetchedAgainAfterThirtyDays() {
-        logos.save(owner, "KROGER", png(4, 4), "#cc0000", NOW.minus(Duration.ofDays(31)));
+        logos.save(
+                TestOwner.householdOf(jdbc, owner),
+                "KROGER",
+                png(4, 4),
+                "#cc0000",
+                NOW.minus(Duration.ofDays(31)));
 
-        service.store(owner, List.of(offer("Kroger", "https://logo.test/a.png")));
+        service.store(
+                TestOwner.householdOf(jdbc, owner),
+                List.of(offer("Kroger", "https://logo.test/a.png")));
 
         assertThat(downloader.fetched).isEmpty();
         assertThat(row("KROGER").hasImage()).isTrue();
@@ -215,7 +240,7 @@ class MerchantLogosTest {
         downloader.interruptOn = "https://logo.test/b.png";
         try {
             service.store(
-                    owner,
+                    TestOwner.householdOf(jdbc, owner),
                     List.of(
                             offer("Kroger", "https://logo.test/a.png"),
                             offer("Target", "https://logo.test/b.png"),
@@ -235,7 +260,9 @@ class MerchantLogosTest {
         downloader.response =
                 Optional.of(new byte[] {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2});
 
-        service.store(owner, List.of(offer("Kroger", "https://logo.test/a.png")));
+        service.store(
+                TestOwner.householdOf(jdbc, owner),
+                List.of(offer("Kroger", "https://logo.test/a.png")));
 
         Row row = row("KROGER");
         assertThat(row.hasImage()).isFalse();
@@ -246,7 +273,9 @@ class MerchantLogosTest {
     void oversizedDimensionsAreStoredAsAFailure() {
         downloader.response = Optional.of(png(2000, 10));
 
-        service.store(owner, List.of(offer("Kroger", "https://logo.test/a.png")));
+        service.store(
+                TestOwner.householdOf(jdbc, owner),
+                List.of(offer("Kroger", "https://logo.test/a.png")));
 
         Row row = row("KROGER");
         assertThat(row.hasImage()).isFalse();
@@ -258,14 +287,18 @@ class MerchantLogosTest {
     void failedDownloadIsStoredAsAFailure() {
         downloader.response = Optional.empty();
 
-        service.store(owner, List.of(offer("Kroger", "https://logo.test/a.png")));
+        service.store(
+                TestOwner.householdOf(jdbc, owner),
+                List.of(offer("Kroger", "https://logo.test/a.png")));
 
         assertThat(row("KROGER").hasImage()).isFalse();
     }
 
     @Test
     void savesTheTileColor() {
-        service.store(owner, List.of(offer("Kroger", "https://logo.test/a.png")));
+        service.store(
+                TestOwner.householdOf(jdbc, owner),
+                List.of(offer("Kroger", "https://logo.test/a.png")));
 
         Row row = row("KROGER");
         assertThat(row.hasImage()).isTrue();
@@ -277,7 +310,7 @@ class MerchantLogosTest {
         downloader.throwOn = "https://logo.test/a.png";
 
         service.store(
-                owner,
+                TestOwner.householdOf(jdbc, owner),
                 List.of(
                         offer("Kroger", "https://logo.test/a.png"),
                         offer("Target", "https://logo.test/b.png")));

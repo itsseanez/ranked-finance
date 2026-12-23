@@ -47,7 +47,8 @@ public class ReportTransactionsRepository {
 
     /** Newest first; {@code cursor} is the previous page's {@code next}, or null. */
     public TransactionPage page(
-            UUID userId,
+            UUID householdId,
+            UUID viewerId,
             ReportRange range,
             ReportFilter filter,
             DrillDown target,
@@ -75,8 +76,8 @@ public class ReportTransactionsRepository {
         ReportRange effective = new ReportRange(range.key(), from, to);
 
         String sql = pageSql(filter, target, cursor.isFirst());
-        var spec = ReportTotals.bind(jdbcClient.sql(sql), userId, effective, filter);
-        spec = spec.param("limit", size + 1);
+        var spec = ReportTotals.bind(jdbcClient.sql(sql), householdId, effective, filter);
+        spec = spec.param("viewerId", viewerId).param("limit", size + 1);
         if (target.categoryKey() != null) {
             spec = spec.param("drillCategory", target.categoryKey());
         }
@@ -127,10 +128,10 @@ public class ReportTransactionsRepository {
         }
 
         // The counted rows are a subquery so their joins don't clash with the row select's; the
-        // date bounds repeat on the outside so the (user_id, date) index drives the page.
+        // date bounds repeat on the outside so the (household_id, date) index drives the page.
         String sql =
                 TransactionRows.SELECT
-                        + " where t.user_id = :userId and t.date >= :from and t.date <= :to"
+                        + " where t.household_id = :householdId and t.date >= :from and t.date <= :to"
                         + " and t.id in (select r.id"
                         + ReportTotals.countedRows(filter, inner)
                         + outer

@@ -166,25 +166,31 @@ public class ReportService {
      */
     ReportResponse report(UUID userId, ReportRange range, ReportFilter filter, LocalDate today) {
         String currency = users.homeCurrency(userId);
+        // Totals are the household's, over its shared accounts (Task 9 adds the "Just me" view).
+        UUID householdId = householdOf(userId);
         Map<String, String> groupOfCategory = groupOfCategory();
 
-        List<MonthCategoryTotal> current = totals.byMonthAndCategory(userId, range, filter);
+        List<MonthCategoryTotal> current = totals.byMonthAndCategory(householdId, range, filter);
         CashFlow cashFlow =
                 ReportMath.cashFlow(
-                        current, totals.investedByMonth(userId, range, filter), groupOfCategory);
+                        current,
+                        totals.investedByMonth(householdId, range, filter),
+                        groupOfCategory);
 
         List<MonthCategoryTotal> previous =
-                totals.byMonthAndCategory(userId, range.previous(), filter);
-        Optional<LocalDate> firstDate = totals.firstDate(userId);
+                totals.byMonthAndCategory(householdId, range.previous(), filter);
+        Optional<LocalDate> firstDate = totals.firstDate(householdId);
         Optional<ReportRange> window = averageWindow(firstDate, range.to(), today);
         List<MonthCategoryTotal> windowTotals =
-                window.map(w -> totals.byMonthAndCategory(userId, w, filter)).orElse(List.of());
+                window.map(w -> totals.byMonthAndCategory(householdId, w, filter))
+                        .orElse(List.of());
         int averageMonths = window.map(w -> w.months().size()).orElse(0);
         SpendingReport spending =
                 ReportMath.spending(
                         current, previous, windowTotals, averageMonths, groupOfCategory);
-        List<MerchantTotal> merchants = totals.topMerchants(userId, range, filter, TOP_MERCHANTS);
-        SpendingPace.Pace pace = pace(userId, range, filter, current, previous, firstDate);
+        List<MerchantTotal> merchants =
+                totals.topMerchants(householdId, range, filter, TOP_MERCHANTS);
+        SpendingPace.Pace pace = pace(householdId, range, filter, current, previous, firstDate);
 
         IncomeSpending incomeSpending = ReportMath.incomeSpending(current, range.months());
 
@@ -258,7 +264,7 @@ public class ReportService {
      * there is no previous line, and nothing is read for it.
      */
     private SpendingPace.Pace pace(
-            UUID userId,
+            UUID householdId,
             ReportRange range,
             ReportFilter filter,
             List<MonthCategoryTotal> current,
@@ -269,15 +275,15 @@ public class ReportService {
         if (SpendingPace.granularity(range) == SpendingPace.Granularity.DAY) {
             return SpendingPace.daily(
                     range,
-                    totals.spendingByDay(userId, range, filter),
-                    hasHistory ? totals.spendingByDay(userId, before, filter) : null);
+                    totals.spendingByDay(householdId, range, filter),
+                    hasHistory ? totals.spendingByDay(householdId, before, filter) : null);
         }
         List<MonthCategoryTotal> previousMonths = null;
         if (hasHistory) {
             previousMonths =
                     before.equals(range.previous())
                             ? sameDaysBefore
-                            : totals.byMonthAndCategory(userId, before, filter);
+                            : totals.byMonthAndCategory(householdId, before, filter);
         }
         // A running year compares with last year up to the same day: one more small read of last
         // year's same month, from its 1st to today's day of month.
@@ -287,7 +293,7 @@ public class ReportService {
                                 .map(
                                         days ->
                                                 totals
-                                                        .spendingByDay(userId, days, filter)
+                                                        .spendingByDay(householdId, days, filter)
                                                         .values()
                                                         .stream()
                                                         .reduce(BigDecimal.ZERO, BigDecimal::add))
@@ -344,7 +350,7 @@ public class ReportService {
                 throw unknown("groupKey", "Pick a category group.");
             }
         }
-        return transactions.page(userId, range, filter, target, cursor, limit);
+        return transactions.page(householdOf(userId), userId, range, filter, target, cursor, limit);
     }
 
     /** Merchants for the filter's search box. */

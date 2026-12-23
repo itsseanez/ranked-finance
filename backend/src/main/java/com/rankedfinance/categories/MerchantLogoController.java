@@ -26,11 +26,13 @@ class MerchantLogoController {
         this.logos = logos;
     }
 
-    /** The image for an img tag. The browser may keep it for a day; it is private to the owner. */
+    /**
+     * The image for an img tag. The browser may keep it for a day; it is private to the household.
+     */
     @GetMapping("/{id}")
     ResponseEntity<byte[]> merchantLogo(CurrentUser user, @PathVariable UUID id) {
         byte[] image =
-                logos.image(user.id(), id)
+                logos.image(user.householdId(), id)
                         .orElseThrow(
                                 () -> new ApiException(ErrorCode.NOT_FOUND, "Logo not found."));
         return ResponseEntity.ok()

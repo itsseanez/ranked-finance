@@ -10,7 +10,10 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Reads and writes each merchant's stored logo. Every query is scoped to one user. */
+/**
+ * Reads and writes each merchant's stored logo. Every query is scoped to one household: its people
+ * share one logo per merchant.
+ */
 @Repository
 public class MerchantLogoRepository {
 
@@ -24,7 +27,7 @@ public class MerchantLogoRepository {
     public record Attempt(Instant attemptedAt, boolean hasImage) {}
 
     /** The last try of each of these merchants that has a row, by merchant key. */
-    public Map<String, Attempt> attempts(UUID userId, Collection<String> merchantKeys) {
+    public Map<String, Attempt> attempts(UUID householdId, Collection<String> merchantKeys) {
         Map<String, Attempt> result = new HashMap<>();
         if (merchantKeys.isEmpty()) {
             return result;
@@ -34,9 +37,9 @@ public class MerchantLogoRepository {
                         """
                         select merchant_key, attempted_at, image is not null as has_image
                         from merchant_logos
-                        where user_id = :userId and merchant_key = any(:keys)
+                        where household_id = :householdId and merchant_key = any(:keys)
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("keys", merchantKeys.toArray(new String[0]))
                 .query(
                         rs -> {
@@ -51,7 +54,7 @@ public class MerchantLogoRepository {
 
     /** Inserts or updates the merchant's row. A failed try passes a null image and color. */
     public void save(
-            UUID userId,
+            UUID householdId,
             String merchantKey,
             byte[] imageOrNull,
             String tileColorOrNull,
@@ -59,15 +62,15 @@ public class MerchantLogoRepository {
         jdbc.sql(
                         """
                         insert into merchant_logos
-                            (id, user_id, merchant_key, image, tile_color, attempted_at)
-                        values (:id, :userId, :key, :image, :color, :at)
-                        on conflict (user_id, merchant_key) do update
+                            (id, household_id, merchant_key, image, tile_color, attempted_at)
+                        values (:id, :householdId, :key, :image, :color, :at)
+                        on conflict (household_id, merchant_key) do update
                         set image = coalesce(excluded.image, merchant_logos.image),
                             tile_color = coalesce(excluded.tile_color, merchant_logos.tile_color),
                             attempted_at = excluded.attempted_at
                         """)
                 .param("id", UUID.randomUUID())
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("key", merchantKey)
                 .param("image", imageOrNull)
                 .param("color", tileColorOrNull)
@@ -75,10 +78,12 @@ public class MerchantLogoRepository {
                 .update();
     }
 
-    /** The image bytes, or empty when the row isn't this user's or holds no image. */
-    public Optional<byte[]> image(UUID userId, UUID id) {
-        return jdbc.sql("select image from merchant_logos where user_id = :userId and id = :id")
-                .param("userId", userId)
+    /** The image bytes, or empty when the row isn't this household's or holds no image. */
+    public Optional<byte[]> image(UUID householdId, UUID id) {
+        return jdbc.sql(
+                        "select image from merchant_logos"
+                                + " where household_id = :householdId and id = :id")
+                .param("householdId", householdId)
                 .param("id", id)
                 .query((rs, n) -> rs.getBytes("image"))
                 .optional();

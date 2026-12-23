@@ -337,7 +337,7 @@ class RankFactsServiceTest {
         spend(checking, LocalDate.of(2026, 11, 10), "-3000.00", "food.groceries");
         spend(checking, LocalDate.of(2026, 12, 2), "-9999.00", "food.groceries"); // this month
         monthlyTotals.recompute(
-                owner,
+                TestOwner.householdOf(jdbc, owner),
                 Set.of(
                         YearMonth.of(2026, 8),
                         YearMonth.of(2026, 9),
@@ -376,7 +376,7 @@ class RankFactsServiceTest {
             spend(checking, month.atDay(10), "-" + oldestFirst[i] + ".00", "food.groceries");
             months.add(month);
         }
-        monthlyTotals.recompute(owner, months);
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, owner), months);
 
         RankFacts today = facts.factsFor(owner, TODAY);
 
@@ -630,7 +630,7 @@ class RankFactsServiceTest {
             spend(checking, month.atDay(1), "-" + (100 * (i + 1)) + ".00", "food.groceries");
             months.add(month);
         }
-        monthlyTotals.recompute(owner, months);
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, owner), months);
 
         RankFactsService.Context range = facts.context(owner, TODAY, from, TODAY);
 

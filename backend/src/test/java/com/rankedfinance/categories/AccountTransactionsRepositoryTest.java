@@ -44,11 +44,13 @@ class AccountTransactionsRepositoryTest {
     @Autowired JdbcClient jdbc;
 
     UUID owner;
+    UUID household;
     UUID checking;
 
     @BeforeEach
     void setUp() {
         owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
         checking = account("Checking");
     }
 
@@ -102,7 +104,7 @@ class AccountTransactionsRepositoryTest {
     }
 
     private AccountTransactionPage page(String cursor, String q, Integer limit) {
-        return repository.page(owner, checking, cursor, q, limit);
+        return repository.page(household, owner, checking, cursor, q, limit);
     }
 
     @Test
@@ -254,14 +256,16 @@ class AccountTransactionsRepositoryTest {
     }
 
     @Test
-    void anotherUsersAccountIsNotFound() {
+    void anotherHouseholdsAccountIsNotFound() {
         add("2026-11-01", "-1.00");
 
-        assertThatThrownBy(() -> repository.page(UUID.randomUUID(), checking, null, null, 50))
+        assertThatThrownBy(
+                        () -> repository.page(UUID.randomUUID(), owner, checking, null, null, 50))
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
-        assertThatThrownBy(() -> repository.page(owner, UUID.randomUUID(), null, null, 50))
+        assertThatThrownBy(
+                        () -> repository.page(household, owner, UUID.randomUUID(), null, null, 50))
                 .isInstanceOf(ApiException.class);
     }
 
@@ -295,8 +299,9 @@ class AccountTransactionsRepositoryTest {
     }
 
     private UUID logoId(String key) {
-        return jdbc.sql("select id from merchant_logos where user_id = :u and merchant_key = :k")
-                .param("u", owner)
+        return jdbc.sql(
+                        "select id from merchant_logos where household_id = :u and merchant_key = :k")
+                .param("u", household)
                 .param("k", key)
                 .query(UUID.class)
                 .single();
@@ -305,7 +310,7 @@ class AccountTransactionsRepositoryTest {
     @Test
     void rowCarriesItsMerchantsLogo() {
         UUID tx = addWithKey("Blue Bottle", "blue bottle");
-        logos.save(owner, "blue bottle", new byte[] {1, 2}, "#112233", java.time.Instant.now());
+        logos.save(household, "blue bottle", new byte[] {1, 2}, "#112233", java.time.Instant.now());
 
         TransactionRow r = row(tx);
 
@@ -316,7 +321,7 @@ class AccountTransactionsRepositoryTest {
     @Test
     void failedLogoIsNotShown() {
         UUID tx = addWithKey("Blue Bottle", "blue bottle");
-        logos.save(owner, "blue bottle", null, null, java.time.Instant.now());
+        logos.save(household, "blue bottle", null, null, java.time.Instant.now());
 
         TransactionRow r = row(tx);
 
@@ -324,15 +329,25 @@ class AccountTransactionsRepositoryTest {
         assertThat(r.merchantLogoColor()).isNull();
     }
 
-    // A second user can't exist (single-owner constraint), so this checks the join key instead:
-    // a logo stored for another merchant never attaches. The user_id half of the join is
-    // covered through MerchantLogoRepository.image in MerchantLogoControllerTest.
+    // A logo stored for another merchant never attaches; another household's logo for the same
+    // merchant is checked below.
     @Test
     void anotherMerchantsLogoIsNotShown() {
         UUID tx = addWithKey("Blue Bottle", "blue bottle");
-        logos.save(owner, "other shop", new byte[] {1}, "#112233", java.time.Instant.now());
+        logos.save(household, "other shop", new byte[] {1}, "#112233", java.time.Instant.now());
 
         assertThat(row(tx).merchantLogoId()).isNull();
         assertThat(page(null, null, 50).items()).hasSize(1);
+    }
+
+    @Test
+    void anotherHouseholdsLogoIsNotShown() {
+        UUID tx = addWithKey("Blue Bottle", "blue bottle");
+        UUID other =
+                TestOwner.householdOf(
+                        jdbc, TestOwner.createPerson(jdbc, "other@example.com", "Other"));
+        logos.save(other, "blue bottle", new byte[] {1}, "#112233", java.time.Instant.now());
+
+        assertThat(row(tx).merchantLogoId()).isNull();
     }
 }

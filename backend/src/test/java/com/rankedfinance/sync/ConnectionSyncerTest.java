@@ -222,8 +222,9 @@ class ConnectionSyncerTest {
     }
 
     private int count(String table) {
-        return jdbc.sql("select count(*) from " + table + " where user_id = :u")
-                .param("u", owner)
+        // Every counted table is household data (V35); some rows no longer carry user_id.
+        return jdbc.sql("select count(*) from " + table + " where household_id = :h")
+                .param("h", TestOwner.householdOf(jdbc, owner))
                 .query(Integer.class)
                 .single();
     }
@@ -524,9 +525,9 @@ class ConnectionSyncerTest {
                                         """
                                         select c.key || '=' || m.amount from monthly_totals m
                                         join categories c on c.id = m.category_id
-                                        where m.user_id = :u
+                                        where m.household_id = :u
                                         """)
-                                .param("u", owner)
+                                .param("u", TestOwner.householdOf(jdbc, owner))
                                 .query(String.class)
                                 .list())
                 .containsExactly("food.restaurants=-12.34");

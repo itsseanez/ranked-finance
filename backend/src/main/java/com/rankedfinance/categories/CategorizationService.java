@@ -75,28 +75,35 @@ public class CategorizationService {
     /** One stored row, with what the categorizer needs. */
     private record Row(UUID id, YearMonth month, String storedKey, TransactionFacts facts) {}
 
-    /** The categorizer and the user's rules, loaded once per call. */
+    /** The categorizer and the household's rules, loaded once per call. */
     private record Pipeline(Categorizer categorizer, List<CategoryRule> userRules) {}
 
-    public void categorize(UUID userId, Set<UUID> transactionIds) {
-        Pipeline pipeline = pipeline(userId);
+    /**
+     * Categorizes these rows of the household. Rules are the household's, and apply to every
+     * account of it, private ones included, so categorization is the same everywhere.
+     */
+    public void categorize(UUID householdId, Set<UUID> transactionIds) {
+        Pipeline pipeline = pipeline(householdId);
         if (pipeline == null) {
             return;
         }
         List<UUID> ids = List.copyOf(transactionIds);
         for (int from = 0; from < ids.size(); from += BATCH_SIZE) {
-            apply(userId, pipeline, ids.subList(from, Math.min(ids.size(), from + BATCH_SIZE)));
+            apply(
+                    householdId,
+                    pipeline,
+                    ids.subList(from, Math.min(ids.size(), from + BATCH_SIZE)));
         }
     }
 
     /**
-     * Re-runs the pipeline on the user's rows with this merchant key, except those set by hand.
-     * Refreshes the transfer suggestions for the rows whose category changed (a category decides
-     * whether a row can be a transfer) and recomputes their months' totals, here so every caller
-     * gets both, and returns those months.
+     * Re-runs the pipeline on the household's rows with this merchant key, except those set by
+     * hand. Refreshes the transfer suggestions for the rows whose category changed (a category
+     * decides whether a row can be a transfer) and recomputes their months' totals, here so every
+     * caller gets both, and returns those months.
      */
-    public Set<YearMonth> applyNewRule(UUID userId, String merchantKey) {
-        Pipeline pipeline = pipeline(userId);
+    public Set<YearMonth> applyNewRule(UUID householdId, String merchantKey) {
+        Pipeline pipeline = pipeline(householdId);
         if (pipeline == null) {
             return Set.of();
         }
@@ -107,10 +114,10 @@ public class CategorizationService {
                         .sql(
                                 """
                                 select id from transactions
-                                where user_id = :userId and merchant_key = :merchantKey
+                                where household_id = :householdId and merchant_key = :merchantKey
                                   and category_source is distinct from 'user'
                                 """)
-                        .param("userId", userId)
+                        .param("householdId", householdId)
                         .param("merchantKey", merchantKey)
                         .query(UUID.class)
                         .list();
@@ -118,76 +125,68 @@ public class CategorizationService {
         for (int from = 0; from < matching.size(); from += BATCH_SIZE) {
             changed.add(
                     apply(
-                            userId,
+                            householdId,
                             pipeline,
                             matching.subList(from, Math.min(matching.size(), from + BATCH_SIZE))));
         }
         // Totals last, from the rows as changed above.
-        transfers.suggest(userId, changed.ids());
-        monthlyTotals.recompute(userId, changed.months());
+        transfers.suggest(householdId, changed.ids());
+        monthlyTotals.recompute(householdId, changed.months());
         return changed.months();
     }
 
-    /** Re-runs the pipeline on every row the user has, in batches, then recomputes the totals. */
-    public void recategorizeAll(UUID userId) {
-        Pipeline pipeline = pipeline(userId);
+    /** Re-runs the pipeline on every row the household has, in batches, then the totals. */
+    public void recategorizeAll(UUID householdId) {
+        Pipeline pipeline = pipeline(householdId);
         if (pipeline == null) {
             return;
         }
         Set<YearMonth> months = new HashSet<>();
         UUID after = FIRST;
         while (true) {
-            List<UUID> batch = nextIds(userId, after, false);
+            List<UUID> batch = nextIds(householdId, after, false);
             if (batch.isEmpty()) {
                 break;
             }
-            months.addAll(apply(userId, pipeline, batch).months());
+            months.addAll(apply(householdId, pipeline, batch).months());
             after = batch.getLast();
         }
-        monthlyTotals.recompute(userId, months);
+        monthlyTotals.recompute(householdId, months);
     }
 
     /**
-     * Categorizes the user's rows that have no category yet, in batches, and returns those rows and
-     * their months. Used by {@link CategoryBackfill}.
+     * Categorizes the household's rows that have no category yet, in batches, and returns those
+     * rows and their months. Used by {@link CategoryBackfill}.
      */
-    Changed categorizeUncategorized(UUID userId) {
+    Changed categorizeUncategorized(UUID householdId) {
         Changed changed = Changed.none();
-        Pipeline pipeline = pipeline(userId);
+        Pipeline pipeline = pipeline(householdId);
         if (pipeline == null) {
             return changed;
         }
         UUID after = FIRST;
         while (true) {
-            List<UUID> batch = nextIds(userId, after, true);
+            List<UUID> batch = nextIds(householdId, after, true);
             if (batch.isEmpty()) {
                 return changed;
             }
-            changed.add(apply(userId, pipeline, batch));
+            changed.add(apply(householdId, pipeline, batch));
             after = batch.getLast();
         }
     }
 
-    /** The users who have rows with no category. */
-    List<UUID> usersWithUncategorizedRows() {
-        return jdbcClient
-                .sql("select distinct user_id from transactions where category_id is null")
-                .query(UUID.class)
-                .list();
-    }
-
     // A keyset page: the ids after the last one seen, in the database's own uuid order.
-    private List<UUID> nextIds(UUID userId, UUID after, boolean uncategorizedOnly) {
+    private List<UUID> nextIds(UUID householdId, UUID after, boolean uncategorizedOnly) {
         return jdbcClient
                 .sql(
                         """
                         select id from transactions
-                        where user_id = :userId and id > :after
+                        where household_id = :householdId and id > :after
                           and (not :uncategorizedOnly or category_id is null)
                         order by id
                         limit :limit
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("after", after)
                 .param("uncategorizedOnly", uncategorizedOnly)
                 .param("limit", BATCH_SIZE)
@@ -196,24 +195,25 @@ public class CategorizationService {
     }
 
     /** Null when the category list isn't loaded yet; the backfill picks those rows up later. */
-    private Pipeline pipeline(UUID userId) {
+    private Pipeline pipeline(UUID householdId) {
         List<Category> all = categories.findAll();
         if (all.isEmpty()) {
             return null;
         }
         return new Pipeline(
-                new Categorizer(all, rules.starterRules(), providerMap), rules.userRules(userId));
+                new Categorizer(all, rules.starterRules(), providerMap),
+                rules.householdRules(householdId));
     }
 
     /** Categorizes these rows, saves the changed ones, and returns them with their months. */
-    private Changed apply(UUID userId, Pipeline pipeline, Collection<UUID> ids) {
+    private Changed apply(UUID householdId, Pipeline pipeline, Collection<UUID> ids) {
         Changed changed = Changed.none();
         if (ids.isEmpty()) {
             return changed;
         }
         List<SqlParameterSource> changes = new ArrayList<>();
         List<SqlParameterSource> keyOnly = new ArrayList<>();
-        for (Row row : load(userId, ids)) {
+        for (Row row : load(householdId, ids)) {
             Assignment a = pipeline.categorizer().categorize(row.facts(), pipeline.userRules());
             // Every row given gets its key, hand-set ones included.
             String key = MerchantKey.of(row.facts().merchant(), row.facts().description());
@@ -222,7 +222,7 @@ public class CategorizationService {
                 if (!key.equals(row.storedKey())) {
                     keyOnly.add(
                             new MapSqlParameterSource()
-                                    .addValue("userId", userId)
+                                    .addValue("householdId", householdId)
                                     .addValue("id", row.id())
                                     .addValue("key", key));
                 }
@@ -232,7 +232,7 @@ public class CategorizationService {
             changed.months().add(row.month());
             changes.add(
                     new MapSqlParameterSource()
-                            .addValue("userId", userId)
+                            .addValue("householdId", householdId)
                             .addValue("id", row.id())
                             .addValue("categoryId", a.categoryId())
                             .addValue("source", a.source().dbValue())
@@ -240,7 +240,8 @@ public class CategorizationService {
         }
         if (!keyOnly.isEmpty()) {
             batchJdbc.batchUpdate(
-                    "update transactions set merchant_key = :key where user_id = :userId and id = :id",
+                    "update transactions set merchant_key = :key"
+                            + " where household_id = :householdId and id = :id",
                     keyOnly.toArray(SqlParameterSource[]::new));
         }
         if (!changes.isEmpty()) {
@@ -248,14 +249,14 @@ public class CategorizationService {
                     """
                     update transactions
                     set category_id = :categoryId, category_source = :source, merchant_key = :key
-                    where user_id = :userId and id = :id
+                    where household_id = :householdId and id = :id
                     """,
                     changes.toArray(SqlParameterSource[]::new));
         }
         return changed;
     }
 
-    private List<Row> load(UUID userId, Collection<UUID> ids) {
+    private List<Row> load(UUID householdId, Collection<UUID> ids) {
         return jdbcClient
                 .sql(
                         """
@@ -263,11 +264,12 @@ public class CategorizationService {
                                t.provider_category, t.category_id, t.category_source, t.merchant_key,
                                a.kind, coalesce(c.provider, 'manual') as provider
                         from transactions t
-                        join accounts a on a.id = t.account_id and a.user_id = t.user_id
-                        left join connections c on c.id = a.connection_id and c.linked_by_user_id = t.user_id
-                        where t.user_id = :userId and t.id = any(:ids)
+                        join accounts a on a.id = t.account_id and a.household_id = t.household_id
+                        left join connections c on c.id = a.connection_id
+                            and c.household_id = t.household_id
+                        where t.household_id = :householdId and t.id = any(:ids)
                         """)
-                .param("userId", userId)
+                .param("householdId", householdId)
                 .param("ids", new SqlArrayValue("uuid", ids.toArray()))
                 .query(
                         (rs, rowNum) -> {

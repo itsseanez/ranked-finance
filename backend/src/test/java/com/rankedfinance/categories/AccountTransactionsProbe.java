@@ -16,7 +16,8 @@ public final class AccountTransactionsProbe {
     }
 
     /** The first page (default size), optionally searched; returns the page. */
-    public AccountTransactionPage firstPage(UUID userId, UUID accountId, String q) {
-        return repository.page(userId, accountId, null, q, null);
+    public AccountTransactionPage firstPage(
+            UUID householdId, UUID viewerId, UUID accountId, String q) {
+        return repository.page(householdId, viewerId, accountId, null, q, null);
     }
 }

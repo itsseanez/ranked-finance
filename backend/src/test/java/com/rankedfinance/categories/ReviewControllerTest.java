@@ -325,7 +325,9 @@ class ReviewControllerTest {
         UUID out = add(checking, "2026-11-10", "-500.00", null, false, "uncategorized");
         UUID far = add(savings, "2026-11-13", "500.00", null, false, "uncategorized");
         UUID near = add(savings, "2026-11-11", "500.00", null, false, "uncategorized");
-        suggestions.saveOpen(ownerId, List.of(new Pair(out, far), new Pair(out, near)));
+        suggestions.saveOpen(
+                TestOwner.householdOf(jdbc, ownerId),
+                List.of(new Pair(out, far), new Pair(out, near)));
 
         String body =
                 fetch("/api/v1/review/transfers")
@@ -366,7 +368,7 @@ class ReviewControllerTest {
                     new Pair(
                             out, add(savings, "2026-11-13", amount, null, false, "uncategorized")));
         }
-        suggestions.saveOpen(ownerId, pairs);
+        suggestions.saveOpen(TestOwner.householdOf(jdbc, ownerId), pairs);
 
         String first =
                 fetch("/api/v1/review/transfers?limit=2")
@@ -408,8 +410,8 @@ class ReviewControllerTest {
         UUID savings = account("Savings");
         UUID out = add(checking, "2026-11-10", "-500.00", null, false, "uncategorized");
         UUID in = add(savings, "2026-11-11", "500.00", null, false, "uncategorized");
-        suggestions.saveOpen(ownerId, List.of(new Pair(out, in)));
-        UUID suggestion = suggestions.open(ownerId).getFirst().id();
+        suggestions.saveOpen(TestOwner.householdOf(jdbc, ownerId), List.of(new Pair(out, in)));
+        UUID suggestion = suggestions.open(TestOwner.householdOf(jdbc, ownerId)).getFirst().id();
 
         fetch("/api/v1/review/count").andExpect(jsonPath("$.transfers").value(1));
         send(post("/api/v1/transfers/" + suggestion + "/confirm"), "")
@@ -426,8 +428,8 @@ class ReviewControllerTest {
         UUID savings = account("Savings");
         UUID out = add(checking, "2026-11-10", "-500.00", null, false, "uncategorized");
         UUID in = add(savings, "2026-11-11", "500.00", null, false, "uncategorized");
-        suggestions.saveOpen(ownerId, List.of(new Pair(out, in)));
-        UUID suggestion = suggestions.open(ownerId).getFirst().id();
+        suggestions.saveOpen(TestOwner.householdOf(jdbc, ownerId), List.of(new Pair(out, in)));
+        UUID suggestion = suggestions.open(TestOwner.householdOf(jdbc, ownerId)).getFirst().id();
 
         send(post("/api/v1/transfers/" + suggestion + "/dismiss"), "")
                 .andExpect(status().isNoContent());
@@ -491,9 +493,9 @@ class ReviewControllerTest {
                         """
                         select coalesce(sum(m.amount), 0) from monthly_totals m
                         join categories c on c.id = m.category_id
-                        where m.user_id = :u and m.month = :month and c.key = :key
+                        where m.household_id = :u and m.month = :month and c.key = :key
                         """)
-                .param("u", ownerId)
+                .param("u", TestOwner.householdOf(jdbc, ownerId))
                 .param("month", LocalDate.parse(month))
                 .param("key", categoryKey)
                 .query(BigDecimal.class)
@@ -547,7 +549,12 @@ class ReviewControllerTest {
 
         assertThat(categoryOf(arrived)).isEqualTo("transfer.payment_received");
         assertThat(sourceOf(arrived)).isEqualTo("user");
-        assertThat(monthlyTotals.summary(ownerId, java.time.YearMonth.of(2026, 11)).spending())
+        assertThat(
+                        monthlyTotals
+                                .summary(
+                                        TestOwner.householdOf(jdbc, ownerId),
+                                        java.time.YearMonth.of(2026, 11))
+                                .spending())
                 .isEqualByComparingTo("2150.00");
     }
 
@@ -556,7 +563,7 @@ class ReviewControllerTest {
         UUID savings = account("Savings");
         UUID out = add(checking, "2026-11-10", "-500.00", "A SHOP", false, "uncategorized");
         UUID in = add(savings, "2026-11-11", "500.00", null, false, "uncategorized");
-        suggestions.saveOpen(ownerId, List.of(new Pair(out, in)));
+        suggestions.saveOpen(TestOwner.householdOf(jdbc, ownerId), List.of(new Pair(out, in)));
 
         send(patch("/api/v1/transactions/" + out + "/category"), patchBody("food.coffee", false))
                 .andExpect(status().isOk());

@@ -108,15 +108,16 @@ class AccountDeletedListenerTest {
         add(checking, LocalDate.of(2026, 11, 3), "-25.00", "food.groceries");
         add(savings, LocalDate.of(2026, 11, 4), "-10.00", "food.groceries");
         add(savings, LocalDate.of(2026, 11, 5), "300.00", "income.paycheck");
-        totals.recompute(owner, Set.of(OCT, NOV));
+        totals.recompute(TestOwner.householdOf(jdbc, owner), Set.of(OCT, NOV));
 
         service.delete(TestOwner.householdOf(jdbc, owner), owner, checking);
 
         List<Map<String, Object>> oct = stored(OCT);
         List<Map<String, Object>> nov = stored(NOV);
         assertThat(oct).isEmpty();
-        assertThat(totals.summary(owner, NOV).spending()).isEqualByComparingTo("10.00");
-        totals.recompute(owner, Set.of(OCT, NOV));
+        assertThat(totals.summary(TestOwner.householdOf(jdbc, owner), NOV).spending())
+                .isEqualByComparingTo("10.00");
+        totals.recompute(TestOwner.householdOf(jdbc, owner), Set.of(OCT, NOV));
         assertThat(stored(OCT)).isEqualTo(oct);
         assertThat(stored(NOV)).isEqualTo(nov);
     }
@@ -136,9 +137,9 @@ class AccountDeletedListenerTest {
                 .param("out", out)
                 .param("in", in)
                 .update();
-        totals.recompute(owner, Set.of(OCT, NOV));
+        totals.recompute(TestOwner.householdOf(jdbc, owner), Set.of(OCT, NOV));
         List<Map<String, Object>> novBefore = stored(NOV);
-        var before = totals.summary(owner, NOV);
+        var before = totals.summary(TestOwner.householdOf(jdbc, owner), NOV);
 
         service.delete(TestOwner.householdOf(jdbc, owner), owner, checking);
 
@@ -154,7 +155,7 @@ class AccountDeletedListenerTest {
         assertThat(row.get("kind")).isEqualTo("transfer");
         assertThat(row.get("transfer_pair_id")).isNull();
         assertThat(stored(NOV)).isEqualTo(novBefore);
-        var after = totals.summary(owner, NOV);
+        var after = totals.summary(TestOwner.householdOf(jdbc, owner), NOV);
         assertThat(after.spending()).isEqualByComparingTo(before.spending());
         assertThat(after.income()).isEqualByComparingTo(before.income());
         assertThat(stored(OCT)).isEmpty();

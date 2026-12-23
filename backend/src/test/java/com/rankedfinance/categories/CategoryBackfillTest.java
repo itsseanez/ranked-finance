@@ -38,7 +38,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     TransactionRepository.class,
     ConnectionRepository.class,
     AccountRepository.class,
-    UserRepository.class
+    UserRepository.class,
+    com.rankedfinance.user.HouseholdRepository.class
 })
 class CategoryBackfillTest {
 
@@ -121,9 +122,15 @@ class CategoryBackfillTest {
                                 .list())
                 .containsExactly("provider");
         // Two Nov rows and one Dec row, all coffee (restaurants).
-        assertThat(monthlyTotals.summary(owner, YearMonth.of(2026, 11)).spending())
+        assertThat(
+                        monthlyTotals
+                                .summary(TestOwner.householdOf(jdbc, owner), YearMonth.of(2026, 11))
+                                .spending())
                 .isEqualByComparingTo("9.00");
-        assertThat(monthlyTotals.summary(owner, YearMonth.of(2026, 12)).spending())
+        assertThat(
+                        monthlyTotals
+                                .summary(TestOwner.householdOf(jdbc, owner), YearMonth.of(2026, 12))
+                                .spending())
                 .isEqualByComparingTo("4.50");
     }
 
@@ -140,7 +147,7 @@ class CategoryBackfillTest {
 
         backfill.run();
 
-        assertThat(suggestions.open(owner)).hasSize(1);
+        assertThat(suggestions.open(TestOwner.householdOf(jdbc, owner))).hasSize(1);
     }
 
     private UUID linked(UUID owner, UUID connectionId, String providerId, String name) {

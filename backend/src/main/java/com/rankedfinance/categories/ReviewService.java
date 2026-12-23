@@ -76,20 +76,23 @@ public class ReviewService {
                 .toList();
     }
 
-    public ReviewCountResponse count(UUID userId) {
+    /** What the viewer has to review: rows and suggestions on accounts they see. */
+    public ReviewCountResponse count(UUID householdId, UUID viewerId) {
         return new ReviewCountResponse(
-                reviews.countUncategorized(userId), reviews.countTransfers(userId));
+                reviews.countUncategorized(householdId, viewerId),
+                reviews.countTransfers(householdId, viewerId));
     }
 
     private static int size(Integer limit, int defaultLimit, int maxLimit) {
         return limit == null ? defaultLimit : Math.max(1, Math.min(limit, maxLimit));
     }
 
-    public TransactionPage uncategorized(UUID userId, String before, Integer limit) {
+    public TransactionPage uncategorized(
+            UUID householdId, UUID viewerId, String before, Integer limit) {
         int size = size(limit, DEFAULT_LIMIT, MAX_LIMIT);
         PageCursor cursor = PageCursor.parse("before", before);
         List<TransactionRow> rows =
-                reviews.uncategorized(userId, cursor.date(), cursor.id(), size + 1);
+                reviews.uncategorized(householdId, viewerId, cursor.date(), cursor.id(), size + 1);
         if (rows.size() <= size) {
             return new TransactionPage(rows, null);
         }
@@ -101,18 +104,22 @@ public class ReviewService {
 
     /**
      * One page of transfer cards, newest outflow first, keyset-paginated by the outflow's {@code
-     * (date desc, id desc)}.
+     * (date desc, id desc)}. Only suggestions whose two halves the viewer sees: one touching a
+     * private account is its owner's.
      */
-    public TransferGroupPage transferGroups(UUID userId, String before, Integer limit) {
+    public TransferGroupPage transferGroups(
+            UUID householdId, UUID viewerId, String before, Integer limit) {
         int size = size(limit, DEFAULT_TRANSFER_LIMIT, MAX_TRANSFER_LIMIT);
         PageCursor cursor = PageCursor.parse("before", before);
         List<TransferSuggestionRepository.Outflow> outs =
-                suggestions.openOutflows(userId, cursor.date(), cursor.id(), size + 1);
+                suggestions.openOutflows(
+                        householdId, viewerId, cursor.date(), cursor.id(), size + 1);
         boolean more = outs.size() > size;
         List<TransferSuggestionRepository.Outflow> pageOuts = more ? outs.subList(0, size) : outs;
         List<TransferGroupResponse> items =
                 groups(
-                        userId,
+                        householdId,
+                        viewerId,
                         pageOuts.stream().map(TransferSuggestionRepository.Outflow::id).toList());
         String next = null;
         if (more) {
@@ -124,15 +131,15 @@ public class ReviewService {
         return new TransferGroupPage(items, next);
     }
 
-    private List<TransferGroupResponse> groups(UUID userId, List<UUID> outIds) {
-        List<TransferSuggestion> open = suggestions.openForOutflows(userId, outIds);
+    private List<TransferGroupResponse> groups(UUID householdId, UUID viewerId, List<UUID> outIds) {
+        List<TransferSuggestion> open = suggestions.openForOutflows(householdId, viewerId, outIds);
         Set<UUID> ids = new HashSet<>();
         for (TransferSuggestion s : open) {
             ids.add(s.outTransactionId());
             ids.add(s.inTransactionId());
         }
         Map<UUID, TransactionRow> rows = new LinkedHashMap<>();
-        reviews.byIds(userId, ids).forEach(r -> rows.put(r.id(), r));
+        reviews.byIds(householdId, viewerId, ids).forEach(r -> rows.put(r.id(), r));
 
         Map<UUID, List<TransferCandidate>> byOut = new LinkedHashMap<>();
         for (TransferSuggestion s : open) {
@@ -178,11 +185,14 @@ public class ReviewService {
     }
 
     @Transactional
-    public TransactionRow changeCategory(UUID userId, UUID id, CategoryChangeRequest request) {
-        // First, so a sync writing the same user's rows runs before or after, never interleaved.
-        writeLock.lockForUser(userId);
+    public TransactionRow changeCategory(
+            UUID householdId, UUID viewerId, UUID id, CategoryChangeRequest request) {
+        // First, so a sync writing the same household's rows runs before or after, never
+        // interleaved.
+        writeLock.lock(householdId);
+        // A row on someone else's private account is a 404, as if it didn't exist.
         TransactionRow row =
-                reviews.find(userId, id)
+                reviews.find(householdId, viewerId, id)
                         .orElseThrow(
                                 () ->
                                         new ApiException(
@@ -208,27 +218,33 @@ public class ReviewService {
         // the cash side, so it is stored as the transfer it is (same rule as the pipeline).
         UUID chosen = category.id();
         if (Categorizer.LOAN_PAYMENT_BILLS.contains(category.key())
-                && reviews.isMoneyInOnDebt(userId, id)) {
+                && reviews.isMoneyInOnDebt(householdId, id)) {
             chosen = categories.findByKey(Categorizer.PAYMENT_RECEIVED).orElseThrow().id();
         }
-        reviews.setUserCategory(userId, id, chosen);
+        reviews.setUserCategory(householdId, id, chosen);
         // A category decides whether a row can be a transfer, so its cards are redone.
-        transfers.suggest(userId, Set.of(id));
+        transfers.suggest(householdId, Set.of(id));
         if (always) {
-            rules.saveUserRule(userId, row.merchantKey(), category.id());
+            // A household rule: it applies to every account of the household, private ones too.
+            rules.saveUserRule(householdId, viewerId, row.merchantKey(), category.id());
             // Also refreshes the cards and totals of the rows the rule changes.
-            categorization.applyNewRule(userId, row.merchantKey());
+            categorization.applyNewRule(householdId, row.merchantKey());
         }
         // Totals last, from the rows as changed above.
-        monthlyTotals.recompute(userId, Set.of(YearMonth.from(row.date())));
-        return reviews.find(userId, id).orElseThrow();
+        monthlyTotals.recompute(householdId, Set.of(YearMonth.from(row.date())));
+        return reviews.find(householdId, viewerId, id).orElseThrow();
     }
 
-    public void confirmTransfer(UUID userId, UUID suggestionId) {
-        transfers.confirm(userId, suggestionId);
+    public void confirmTransfer(UUID householdId, UUID viewerId, UUID suggestionId) {
+        transfers.confirm(householdId, viewerId, suggestionId);
     }
 
-    public void dismissTransfer(UUID userId, UUID suggestionId) {
-        transfers.dismiss(userId, suggestionId);
+    public void dismissTransfer(UUID householdId, UUID viewerId, UUID suggestionId) {
+        transfers.dismiss(householdId, viewerId, suggestionId);
+    }
+
+    public void pairTransfer(UUID householdId, UUID viewerId, TransferPairRequest request) {
+        transfers.pairByHand(
+                householdId, viewerId, request.outTransactionId(), request.inTransactionId());
     }
 }

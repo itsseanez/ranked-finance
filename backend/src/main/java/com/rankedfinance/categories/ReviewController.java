@@ -32,7 +32,7 @@ class ReviewController {
 
     @GetMapping("/review/count")
     ReviewCountResponse count(CurrentUser user) {
-        return service.count(user.id());
+        return service.count(user.householdId(), user.id());
     }
 
     @GetMapping("/review/uncategorized")
@@ -40,7 +40,7 @@ class ReviewController {
             CurrentUser user,
             @RequestParam(required = false) String before,
             @RequestParam(required = false) Integer limit) {
-        return service.uncategorized(user.id(), before, limit);
+        return service.uncategorized(user.householdId(), user.id(), before, limit);
     }
 
     @GetMapping("/review/transfers")
@@ -48,7 +48,7 @@ class ReviewController {
             CurrentUser user,
             @RequestParam(required = false) String before,
             @RequestParam(required = false) Integer limit) {
-        return service.transferGroups(user.id(), before, limit);
+        return service.transferGroups(user.householdId(), user.id(), before, limit);
     }
 
     @PatchMapping("/transactions/{id}/category")
@@ -56,18 +56,28 @@ class ReviewController {
             CurrentUser user,
             @PathVariable UUID id,
             @Valid @RequestBody CategoryChangeRequest request) {
-        return service.changeCategory(user.id(), id, request);
+        return service.changeCategory(user.householdId(), user.id(), id, request);
     }
 
     @PostMapping("/transfers/{suggestionId}/confirm")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void confirm(CurrentUser user, @PathVariable UUID suggestionId) {
-        service.confirmTransfer(user.id(), suggestionId);
+        service.confirmTransfer(user.householdId(), user.id(), suggestionId);
     }
 
     @PostMapping("/transfers/{suggestionId}/dismiss")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void dismiss(CurrentUser user, @PathVariable UUID suggestionId) {
-        service.dismissTransfer(user.id(), suggestionId);
+        service.dismissTransfer(user.householdId(), user.id(), suggestionId);
+    }
+
+    /**
+     * Pairs two transactions the person picked as one transfer. A transaction on someone else's
+     * private account is a 404, so a private side must be the person's own.
+     */
+    @PostMapping("/transfers/pair")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void pair(CurrentUser user, @Valid @RequestBody TransferPairRequest request) {
+        service.pairTransfer(user.householdId(), user.id(), request);
     }
 }

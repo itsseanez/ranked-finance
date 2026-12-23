@@ -58,6 +58,7 @@ class ReportTotalsTest {
     @Autowired JdbcClient jdbc;
 
     UUID owner;
+    UUID household;
     UUID checking;
     UUID card;
 
@@ -65,6 +66,7 @@ class ReportTotalsTest {
     void setUp() {
         starterData.load();
         owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
         checking = account("Checking", AccountKind.CASH, "USD");
         card = account("Card", AccountKind.DEBT, "USD");
     }
@@ -125,7 +127,7 @@ class ReportTotalsTest {
     }
 
     private void recompute() {
-        totals.recompute(owner, Set.of(OCT, NOV));
+        totals.recompute(household, Set.of(OCT, NOV));
     }
 
     private static Map<String, BigDecimal> byCategory(List<MonthCategoryTotal> rows) {
@@ -178,12 +180,12 @@ class ReportTotalsTest {
                 List.of(
                         NONE,
                         new ReportFilter(null, Set.of("food.groceries", "uncategorized"), null))) {
-            var fast = reports.byMonthAndCategory(owner, range, filter);
-            var slow = reports.fromTransactions(owner, range, filter);
+            var fast = reports.byMonthAndCategory(household, range, filter);
+            var slow = reports.fromTransactions(household, range, filter);
             assertThat(byCategory(slow)).isEqualTo(byCategory(fast));
             assertThat(fast).isNotEmpty();
         }
-        var all = reports.byMonthAndCategory(owner, range, NONE);
+        var all = reports.byMonthAndCategory(household, range, NONE);
         assertThat(byCategory(all)).containsKey("2026-11/uncategorized");
         assertThat(spending(all)).isEqualByComparingTo("227.00"); // CAD and pending left out
         assertThat(income(all)).isEqualByComparingTo("2000.00");
@@ -198,7 +200,7 @@ class ReportTotalsTest {
 
         var rows =
                 reports.byMonthAndCategory(
-                        owner, NOV_RANGE, new ReportFilter(Set.of(checking), null, null));
+                        household, NOV_RANGE, new ReportFilter(Set.of(checking), null, null));
 
         assertThat(spending(rows)).isEqualByComparingTo("40.00");
         assertThat(income(rows)).isEqualByComparingTo("1000.00");
@@ -214,7 +216,7 @@ class ReportTotalsTest {
 
         var rows =
                 reports.byMonthAndCategory(
-                        owner, NOV_RANGE, new ReportFilter(Set.of(checking), null, null));
+                        household, NOV_RANGE, new ReportFilter(Set.of(checking), null, null));
 
         assertThat(spending(rows)).isEqualByComparingTo("10.00");
         assertThat(income(rows)).isEqualByComparingTo("0");
@@ -230,7 +232,7 @@ class ReportTotalsTest {
         add(checking, "1000.00", "income.paycheck", "employer");
         recompute();
 
-        var top = reports.topMerchants(owner, NOV_RANGE, NONE, 2);
+        var top = reports.topMerchants(household, NOV_RANGE, NONE, 2);
 
         assertThat(top)
                 .extracting(MerchantTotal::merchantKey, MerchantTotal::count)
@@ -239,13 +241,13 @@ class ReportTotalsTest {
                         org.assertj.core.groups.Tuple.tuple("target", 1));
         assertThat(top.get(0).spending()).isEqualByComparingTo("80.00");
         assertThat(top.get(0).merchant()).isEqualTo("KROGER");
-        var all = reports.topMerchants(owner, NOV_RANGE, NONE, 10);
+        var all = reports.topMerchants(household, NOV_RANGE, NONE, 10);
         assertThat(all.get(2).merchantKey()).isEqualTo("amazon");
         assertThat(all.get(2).spending()).isEqualByComparingTo("40.00");
 
         var rows =
                 reports.byMonthAndCategory(
-                        owner, NOV_RANGE, new ReportFilter(null, null, Set.of("target")));
+                        household, NOV_RANGE, new ReportFilter(null, null, Set.of("target")));
         assertThat(spending(rows)).isEqualByComparingTo("70.00");
         assertThat(income(rows)).isEqualByComparingTo("0");
     }
@@ -260,7 +262,7 @@ class ReportTotalsTest {
         // path can see these rows.
         ReportRange range = ReportRange.parse("custom:2026-11-05..2026-11-20", NOV.atEndOfMonth());
 
-        var rows = reports.byMonthAndCategory(owner, range, NONE);
+        var rows = reports.byMonthAndCategory(household, range, NONE);
 
         assertThat(spending(rows)).isEqualByComparingTo("30.00");
     }
@@ -277,17 +279,17 @@ class ReportTotalsTest {
         add(card, LocalDate.of(2026, 11, 20), "-160.00", "food.restaurants", false, null);
         add(card, LocalDate.of(2026, 11, 21), "-320.00", "food.groceries", false, null); // after
         add(checking, LocalDate.of(2026, 11, 5), "-12.00", null, false, null); // uncategorized
-        totals.recompute(owner, Set.of(sep, OCT, NOV));
+        totals.recompute(household, Set.of(sep, OCT, NOV));
         ReportRange range = ReportRange.parse("custom:2026-09-15..2026-11-20", NOV.atEndOfMonth());
 
         for (ReportFilter filter :
                 List.of(NONE, new ReportFilter(null, Set.of("food.groceries"), null))) {
-            var split = reports.byMonthAndCategory(owner, range, filter);
-            var slow = reports.fromTransactions(owner, range, filter);
+            var split = reports.byMonthAndCategory(household, range, filter);
+            var slow = reports.fromTransactions(household, range, filter);
             assertThat(split).hasSameSizeAs(byCategory(split).keySet()); // one row per key
             assertThat(byCategory(split)).isEqualTo(byCategory(slow));
         }
-        var all = reports.byMonthAndCategory(owner, range, NONE);
+        var all = reports.byMonthAndCategory(household, range, NONE);
         assertThat(spending(all)).isEqualByComparingTo("322.00");
         assertThat(all).extracting(MonthCategoryTotal::month).isSorted();
     }
@@ -296,14 +298,14 @@ class ReportTotalsTest {
     void splitReadsTotalsForWholeMonthsAndTransactionsForEdges() {
         add(card, LocalDate.of(2026, 10, 18), "-40.00", "food.groceries", false, null);
         add(card, LocalDate.of(2026, 11, 2), "-80.00", "food.groceries", false, null);
-        totals.recompute(owner, Set.of(OCT, NOV));
+        totals.recompute(household, Set.of(OCT, NOV));
         // Rows added after the recompute: only a transactions read sees them.
         add(card, LocalDate.of(2026, 10, 20), "-5.00", "food.groceries", false, null);
         add(card, LocalDate.of(2026, 11, 3), "-7.00", "food.groceries", false, null);
         // October is whole (monthly_totals); November 1..10 is an edge (transactions).
         ReportRange range = ReportRange.parse("custom:2026-10-01..2026-11-10", NOV.atEndOfMonth());
 
-        var rows = byCategory(reports.byMonthAndCategory(owner, range, NONE));
+        var rows = byCategory(reports.byMonthAndCategory(household, range, NONE));
 
         assertThat(rows.get("2026-10/food.groceries")).isEqualByComparingTo("-40.00");
         assertThat(rows.get("2026-11/food.groceries")).isEqualByComparingTo("-87.00");
@@ -320,7 +322,7 @@ class ReportTotalsTest {
         add(checking, LocalDate.of(2026, 10, 2), "-50.00", "transfer.investment", false, null);
         ReportRange range = new ReportRange("custom", OCT.atDay(1), NOV.atEndOfMonth());
 
-        var invested = reports.investedByMonth(owner, range, NONE);
+        var invested = reports.investedByMonth(household, range, NONE);
 
         assertThat(invested).containsOnlyKeys(OCT, NOV);
         assertThat(invested.get(NOV)).isEqualByComparingTo("300.00");
@@ -346,29 +348,29 @@ class ReportTotalsTest {
         add(card, LocalDate.of(2026, 12, 1), "-1.00", "food.groceries", false, null); // after
         ReportRange range = new ReportRange("this_month", NOV.atDay(1), NOV.atEndOfMonth());
 
-        var all = reports.spendingByDay(owner, range, NONE);
+        var all = reports.spendingByDay(household, range, NONE);
 
         assertThat(all).containsOnlyKeys(nov3, nov4);
         assertThat(all.get(nov3)).isEqualByComparingTo("50.50");
         assertThat(all.get(nov4)).isEqualByComparingTo("-48.00");
         // The day sums agree with the month total Spending reads.
         assertThat(all.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add))
-                .isEqualByComparingTo(spending(reports.fromTransactions(owner, range, NONE)));
+                .isEqualByComparingTo(spending(reports.fromTransactions(household, range, NONE)));
 
         assertThat(
                         reports.spendingByDay(
-                                owner, range, new ReportFilter(Set.of(checking), null, null)))
+                                household, range, new ReportFilter(Set.of(checking), null, null)))
                 .containsOnlyKeys(nov4);
         assertThat(
                         reports.spendingByDay(
-                                        owner,
+                                        household,
                                         range,
                                         new ReportFilter(null, Set.of("food.groceries"), null))
                                 .get(nov3))
                 .isEqualByComparingTo("40.00");
         assertThat(
                         reports.spendingByDay(
-                                        owner,
+                                        household,
                                         range,
                                         new ReportFilter(null, null, Set.of("target")))
                                 .get(nov4))

@@ -120,7 +120,7 @@ public class RankFactsService {
                 LegendAssets.residenceAnswered(users.ownsNoHome(userId), all),
                 rules,
                 repository.earliestTransaction(userId),
-                monthlyTotals.forMonths(userId, firstMonth, lastMonth),
+                monthlyTotals.forMonths(householdOf(userId), firstMonth, lastMonth),
                 repository.balancesByDay(userId, firstBalanceDay, to),
                 repository.monthlyContributions(userId),
                 repository.staleAccountIds(userId, clock.instant().minus(STALE_AFTER)),

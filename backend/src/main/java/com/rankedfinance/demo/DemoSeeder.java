@@ -226,16 +226,16 @@ class DemoSeeder implements ApplicationRunner {
                         .toList();
         List<UUID> inserted = transactions.insertBatch(owner, rows);
 
-        categorization.recategorizeAll(owner);
+        categorization.recategorizeAll(household);
         // In date-ordered chunks, so each call's window stays small.
-        transfers.suggestInChunks(owner, inserted);
+        transfers.suggestInChunks(household, inserted);
         Set<YearMonth> months = new HashSet<>();
         for (YearMonth m = YearMonth.from(today.minusYears(years));
                 !m.isAfter(YearMonth.from(today));
                 m = m.plusMonths(1)) {
             months.add(m);
         }
-        monthlyTotals.recompute(owner, months);
+        monthlyTotals.recompute(household, months);
 
         for (DemoData.Goal g : data.goals()) {
             plan.insertGoal(owner, g.name(), g.targetAmount(), g.targetDate(), null, g.afterRank());

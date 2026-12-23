@@ -85,7 +85,7 @@ class PlanServiceTest {
             add(checking, month.atDay(2), "-2000.00", "food.groceries");
             months.add(month);
         }
-        monthlyTotals.recompute(ownerId, months);
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, ownerId), months);
         ranks.saveState(ownerId, Optional.of(Rank.SILVER), today().minusDays(30));
     }
 

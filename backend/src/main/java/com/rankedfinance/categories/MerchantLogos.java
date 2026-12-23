@@ -58,7 +58,7 @@ public class MerchantLogos {
         this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    public void store(UUID userId, List<OfferedLogo> offered) {
+    public void store(UUID householdId, List<OfferedLogo> offered) {
         // First URL per merchant key, in the order offered.
         Map<String, String> urlByKey = new LinkedHashMap<>();
         for (OfferedLogo offer : offered) {
@@ -72,7 +72,7 @@ public class MerchantLogos {
         }
         Instant now = clock.instant();
         Map<String, MerchantLogoRepository.Attempt> attempts =
-                newTransaction.execute(status -> logos.attempts(userId, urlByKey.keySet()));
+                newTransaction.execute(status -> logos.attempts(householdId, urlByKey.keySet()));
         int started = 0;
         for (Map.Entry<String, String> entry : urlByKey.entrySet()) {
             MerchantLogoRepository.Attempt last = attempts.get(entry.getKey());
@@ -88,7 +88,7 @@ public class MerchantLogos {
                 break;
             }
             try {
-                saveOne(userId, entry.getKey(), entry.getValue(), now);
+                saveOne(householdId, entry.getKey(), entry.getValue(), now);
             } catch (RuntimeException e) {
                 // A fixed message; nothing from the exception is logged: it could carry a URL.
                 log.warn("Could not store a merchant logo");
@@ -96,7 +96,7 @@ public class MerchantLogos {
         }
     }
 
-    private void saveOne(UUID userId, String key, String url, Instant now) {
+    private void saveOne(UUID householdId, String key, String url, Instant now) {
         Optional<byte[]> bytes = downloader.fetch(url);
         if (Thread.currentThread().isInterrupted()) {
             return; // the fetch was cut short by shutdown, which says nothing about the merchant
@@ -104,7 +104,8 @@ public class MerchantLogos {
         BufferedImage image = bytes.map(MerchantLogos::decode).orElse(null);
         String color = image == null ? null : LogoTileColor.of(image).orElse(null);
         byte[] stored = image == null ? null : bytes.get();
-        newTransaction.executeWithoutResult(status -> logos.save(userId, key, stored, color, now));
+        newTransaction.executeWithoutResult(
+                status -> logos.save(householdId, key, stored, color, now));
     }
 
     /** The decoded image, or null when it isn't a readable image or is too large to decode. */

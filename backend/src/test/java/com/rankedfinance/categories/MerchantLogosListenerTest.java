@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.sync.MerchantLogosOffered;
 import com.rankedfinance.sync.MerchantLogosOffered.OfferedLogo;
+import com.rankedfinance.user.UserRepository;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -23,7 +25,7 @@ class MerchantLogosListenerTest {
         }
 
         @Override
-        public void store(UUID userId, List<OfferedLogo> offered) {
+        public void store(UUID householdId, List<OfferedLogo> offered) {
             try {
                 release.await(10, TimeUnit.SECONDS);
             } catch (InterruptedException e) {
@@ -33,10 +35,24 @@ class MerchantLogosListenerTest {
         }
     }
 
+    /** Every person is in one household, so no database is needed. */
+    static class OneHousehold extends UserRepository {
+        OneHousehold() {
+            super(null);
+        }
+
+        @Override
+        public Optional<UUID> currentHouseholdId(UUID userId) {
+            return Optional.of(HOUSEHOLD);
+        }
+    }
+
+    static final UUID HOUSEHOLD = UUID.randomUUID();
+
     @Test
     void handlerReturnsWithoutWaitingForTheDownloads() throws Exception {
         BlockingLogos logos = new BlockingLogos();
-        MerchantLogosListener listener = new MerchantLogosListener(logos);
+        MerchantLogosListener listener = new MerchantLogosListener(logos, new OneHousehold());
         MerchantLogosOffered event =
                 new MerchantLogosOffered(
                         UUID.randomUUID(), List.of(new OfferedLogo("Kroger", null, "u")));

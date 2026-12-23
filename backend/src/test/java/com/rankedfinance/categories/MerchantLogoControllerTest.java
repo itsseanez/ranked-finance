@@ -48,9 +48,10 @@ class MerchantLogoControllerTest {
     }
 
     private UUID logo(String key, byte[] image) {
-        logos.save(ownerId, key, image, "#112233", Instant.now());
-        return jdbc.sql("select id from merchant_logos where user_id = :u and merchant_key = :k")
-                .param("u", ownerId)
+        logos.save(TestOwner.householdOf(jdbc, ownerId), key, image, "#112233", Instant.now());
+        return jdbc.sql(
+                        "select id from merchant_logos where household_id = :u and merchant_key = :k")
+                .param("u", TestOwner.householdOf(jdbc, ownerId))
                 .param("k", key)
                 .query(UUID.class)
                 .single();
@@ -77,10 +78,9 @@ class MerchantLogoControllerTest {
                 .andExpect(status().isNotFound());
     }
 
-    // A second user can't be created (single-owner constraint), so this signs in as a user id
-    // that owns nothing and asks for the owner's logo.
+    // Someone in another household asks for this household's logo.
     @Test
-    void anotherUsersLogoIsNotFound() throws Exception {
+    void anotherHouseholdsLogoIsNotFound() throws Exception {
         UUID id = logo("shop", new byte[] {1, 2});
 
         mvc.perform(

@@ -59,6 +59,7 @@ class CategorizationServiceTest {
     @Autowired JdbcClient jdbc;
 
     UUID owner;
+    UUID household;
     UUID linked;
     UUID manual;
 
@@ -66,6 +67,7 @@ class CategorizationServiceTest {
     void setUp() {
         starterData.load();
         owner = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, owner);
         UUID connectionId =
                 connections.insert(owner, "plaid", "item-1", "ins_1", "Bank", new byte[] {1});
         linked =
@@ -161,7 +163,7 @@ class CategorizationServiceTest {
         UUID pay = save(linked, tx("t-2", DEC_4, "2000.00", "ACME PAYROLL", null));
         UUID unknown = save(linked, tx("t-3", DEC_4, "-1.00", "Zzyzx", null));
 
-        service.categorize(owner, Set.of(coffee, pay, unknown));
+        service.categorize(household, Set.of(coffee, pay, unknown));
 
         assertThat(categoryOf(coffee)).isEqualTo("food.restaurants/provider");
         assertThat(categoryOf(pay)).isEqualTo("income.paycheck/starter_rule");
@@ -171,11 +173,11 @@ class CategorizationServiceTest {
     @Test
     void handSetCategorySurvivesAProviderUpdate() {
         UUID id = save(linked, tx("t-1", DEC_4, "-4.50", "Cafe", "FOOD_AND_DRINK/COFFEE"));
-        service.categorize(owner, Set.of(id));
+        service.categorize(household, Set.of(id));
         setByHand(id, "food.groceries");
 
         UUID again = save(linked, tx("t-1", DEC_4, "-5.25", "Cafe", "FOOD_AND_DRINK/COFFEE"));
-        service.categorize(owner, Set.of(again));
+        service.categorize(household, Set.of(again));
 
         assertThat(again).isEqualTo(id);
         assertThat(categoryOf(id)).isEqualTo("food.groceries/user");
@@ -186,11 +188,11 @@ class CategorizationServiceTest {
         UUID past = save(linked, tx("t-1", NOV_20, "-6.00", "Blue Bottle #123", null));
         UUID handSet = save(linked, tx("t-2", DEC_4, "-6.00", "BLUE BOTTLE", null));
         UUID other = save(linked, tx("t-3", DEC_4, "-6.00", "Philz", null));
-        service.categorize(owner, Set.of(past, handSet, other));
+        service.categorize(household, Set.of(past, handSet, other));
         setByHand(handSet, "food.restaurants");
-        rules.saveUserRule(owner, "BLUE BOTTLE", categoryId("food.groceries"));
+        rules.saveUserRule(household, owner, "BLUE BOTTLE", categoryId("food.groceries"));
 
-        Set<YearMonth> months = service.applyNewRule(owner, "BLUE BOTTLE");
+        Set<YearMonth> months = service.applyNewRule(household, "BLUE BOTTLE");
 
         assertThat(categoryOf(past)).isEqualTo("food.groceries/user_rule");
         assertThat(categoryOf(handSet)).isEqualTo("food.restaurants/user");
@@ -198,7 +200,7 @@ class CategorizationServiceTest {
         assertThat(months).containsExactly(YearMonth.of(2026, 11));
         // The rule's rows moved from Uncategorized to Groceries, and the totals followed.
         assertThat(
-                        monthlyTotals.forMonth(owner, YearMonth.of(2026, 11)).stream()
+                        monthlyTotals.forMonth(household, YearMonth.of(2026, 11)).stream()
                                 .map(t -> t.categoryKey() + "=" + t.amount())
                                 .toList())
                 .containsExactly("food.groceries=-6.00");
@@ -209,7 +211,7 @@ class CategorizationServiceTest {
         UUID coffee = save(manual, tx("m-1", DEC_4, "-4.50", "Cafe", "FOOD_AND_DRINK/COFFEE"));
         UUID pay = save(manual, tx("m-2", DEC_4, "2000.00", "ACME PAYROLL", null));
 
-        service.categorize(owner, Set.of(coffee, pay));
+        service.categorize(household, Set.of(coffee, pay));
 
         assertThat(categoryOf(coffee)).isEqualTo("uncategorized/none");
         assertThat(categoryOf(pay)).isEqualTo("income.paycheck/starter_rule");
@@ -218,10 +220,10 @@ class CategorizationServiceTest {
     @Test
     void recategorizeAllPicksUpANewRule() {
         UUID id = save(linked, tx("t-1", DEC_4, "-6.00", "Philz", null));
-        service.categorize(owner, Set.of(id));
-        rules.saveUserRule(owner, "PHILZ", categoryId("food.groceries"));
+        service.categorize(household, Set.of(id));
+        rules.saveUserRule(household, owner, "PHILZ", categoryId("food.groceries"));
 
-        service.recategorizeAll(owner);
+        service.recategorizeAll(household);
 
         assertThat(categoryOf(id)).isEqualTo("food.groceries/user_rule");
     }
@@ -240,10 +242,10 @@ class CategorizationServiceTest {
         UUID a = save(linked, tx("t-1", DEC_4, "-4.50", "SQ *Blue Bottle #123", null));
         UUID b = save(linked, tx("t-2", DEC_4, "-4.50", "Philz", null));
         UUID handSet = save(linked, tx("t-3", DEC_4, "-4.50", "Peets", null));
-        service.categorize(owner, Set.of(handSet));
+        service.categorize(household, Set.of(handSet));
         setByHand(handSet, "food.restaurants");
 
-        service.categorize(owner, Set.of(a, b, handSet));
+        service.categorize(household, Set.of(a, b, handSet));
 
         assertThat(keyOf(a))
                 .isEqualTo(MerchantKey.of("SQ *Blue Bottle #123", "SQ *Blue Bottle #123"));
@@ -258,11 +260,11 @@ class CategorizationServiceTest {
         UUID s2 = save(linked, tx("t-2", DEC_4, "-6.00", "STARBUCKS", null));
         UUID handSet = save(linked, tx("t-3", DEC_4, "-6.00", "Starbucks", null));
         UUID other = save(linked, tx("t-4", DEC_4, "-6.00", "Philz", null));
-        service.categorize(owner, Set.of(s1, s2, handSet, other));
+        service.categorize(household, Set.of(s1, s2, handSet, other));
         setByHand(handSet, "food.restaurants");
-        rules.saveUserRule(owner, "STARBUCKS", categoryId("food.groceries"));
+        rules.saveUserRule(household, owner, "STARBUCKS", categoryId("food.groceries"));
 
-        Set<YearMonth> months = service.applyNewRule(owner, "STARBUCKS");
+        Set<YearMonth> months = service.applyNewRule(household, "STARBUCKS");
 
         assertThat(categoryOf(s1)).isEqualTo("food.groceries/user_rule");
         assertThat(categoryOf(s2)).isEqualTo("food.groceries/user_rule");
@@ -276,13 +278,13 @@ class CategorizationServiceTest {
     void rowWithoutAKeyIsNotMatched() {
         // Documents that MerchantKeyBackfill must run before a rule can find old rows.
         UUID id = save(linked, tx("t-1", DEC_4, "-6.00", "Zzyzx", null));
-        service.categorize(owner, Set.of(id));
+        service.categorize(household, Set.of(id));
         jdbc.sql("update transactions set merchant_key = null where id = :id")
                 .param("id", id)
                 .update();
-        rules.saveUserRule(owner, "ZZYZX", categoryId("food.groceries"));
+        rules.saveUserRule(household, owner, "ZZYZX", categoryId("food.groceries"));
 
-        service.applyNewRule(owner, "ZZYZX");
+        service.applyNewRule(household, "ZZYZX");
 
         assertThat(categoryOf(id)).isEqualTo("uncategorized/none");
     }
