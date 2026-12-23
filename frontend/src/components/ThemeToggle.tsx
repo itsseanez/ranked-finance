@@ -15,8 +15,9 @@ const options: { value: ThemeChoice; icon: LucideIcon }[] = [
 
 /**
  * Light, Dark, or System (match the OS): a three-part control on native radio buttons (so arrow
- * keys move between them), each with its icon and visible label, and a white pill on the current
- * choice. It sits in the profile menu (the rail's and the phone menu's).
+ * keys move between them), shown as icons with each label kept as its accessible name and tooltip,
+ * and a white pill on the current choice. It sits in the profile menu (the rail's and the phone
+ * menu's).
  */
 export function ThemeToggle() {
   const [choice, choose] = useThemeChoice();
@@ -27,6 +28,7 @@ export function ThemeToggle() {
       className="w-full"
       value={choice}
       onChange={choose}
+      iconOnly
       options={options.map(({ value, icon }) => ({
         value,
         icon,
