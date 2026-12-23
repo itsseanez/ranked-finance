@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -85,13 +85,17 @@ describe("ProfileMenu", () => {
     outside.remove();
   });
 
-  it("theMenusThemeControlHasVisibleLabels", async () => {
+  it("theMenusThemeIconsKeepTheirNames", async () => {
     const user = userEvent.setup();
     renderMenu(0);
     await user.click(screen.getByRole("button", { name: "Open account menu" }));
 
     const dialog = screen.getByRole("dialog", { name: "Account menu" });
-    for (const label of ["Light", "Dark", "System"])
-      expect(dialog).toHaveTextContent(label);
+    for (const label of ["Light", "Dark", "System"]) {
+      expect(
+        within(dialog).getByRole("radio", { name: label }),
+      ).toBeInTheDocument();
+      expect(dialog).not.toHaveTextContent(label);
+    }
   });
 });
