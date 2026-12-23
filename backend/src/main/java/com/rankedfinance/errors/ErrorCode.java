@@ -29,7 +29,14 @@ public enum ErrorCode {
     // Households (5H): a signed-in person with no household can only create one or join one.
     NO_HOUSEHOLD(HttpStatus.CONFLICT, "no_household"),
     // The person's membership in the session's household ended; the session moved elsewhere.
-    HOUSEHOLD_ACCESS_ENDED(HttpStatus.FORBIDDEN, "household_access_ended");
+    HOUSEHOLD_ACCESS_ENDED(HttpStatus.FORBIDDEN, "household_access_ended"),
+    // An invite link that is unknown, expired, used, or revoked: one code, so a failure never says
+    // whether the token existed.
+    INVITE_INVALID(HttpStatus.BAD_REQUEST, "invite_invalid"),
+    // An invite opened while signed in as a different person than the one joining.
+    SIGN_OUT_FIRST(HttpStatus.CONFLICT, "sign_out_first"),
+    // Too many failed attempts from this client; try again later.
+    TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "too_many_attempts");
 
     private final HttpStatus status;
     private final String code;

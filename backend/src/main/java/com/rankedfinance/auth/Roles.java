@@ -21,6 +21,9 @@ public final class Roles {
     /** A setup session: registering the first passkey only (ADR 0013). */
     public static final String SETUP = "SETUP";
 
+    /** An invite session: registering a new person's passkey only (InviteSession). */
+    public static final String INVITE = "INVITE";
+
     private Roles() {}
 
     public static String authority(String role) {

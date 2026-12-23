@@ -1,6 +1,7 @@
 package com.rankedfinance.config;
 
 import com.rankedfinance.auth.FirstRunSetup;
+import com.rankedfinance.auth.InviteRegistration;
 import com.rankedfinance.auth.LastPasskeyGuard;
 import com.rankedfinance.auth.OwnerSignIn;
 import com.rankedfinance.auth.Roles;
@@ -18,6 +19,7 @@ import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.authentication.AuthenticationEventPublisher;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -55,6 +57,7 @@ public class SecurityConfig {
             HttpSecurity http,
             FirstRunSetup firstRunSetup,
             LastPasskeyGuard lastPasskeyGuard,
+            InviteRegistration inviteRegistration,
             CsrfTokenRepository csrfTokens,
             SecurityContextRepository securityContexts,
             WebAuthnRelyingPartyOperations passkeyOperations,
@@ -73,6 +76,10 @@ public class SecurityConfig {
                                 authorize
                                         .requestMatchers(HttpMethod.POST, "/api/v1/setup")
                                         .permitAll()
+                                        // Opening an invite link: anyone, signed in or not
+                                        // (InviteAcceptController decides), a guest included.
+                                        .requestMatchers(HttpMethod.POST, "/api/v1/invites/accept")
+                                        .permitAll()
                                         // Plaid calls this with a signed body, not a session.
                                         .requestMatchers(HttpMethod.POST, WEBHOOK_PATH)
                                         .permitAll()
@@ -85,13 +92,17 @@ public class SecurityConfig {
                                         // Only exists in dev; see springdoc.api-docs.enabled.
                                         .requestMatchers("/v3/api-docs/**")
                                         .permitAll()
-                                        // Any signed-in person, or a setup session while setup
-                                        // is open.
+                                        // Any signed-in person, a setup session while setup
+                                        // is open, or an invite session until its person exists.
                                         .requestMatchers(
                                                 HttpMethod.POST,
                                                 "/webauthn/register/options",
                                                 "/webauthn/register")
-                                        .access(firstRunSetup.passkeyRegistrationAccess())
+                                        .access(
+                                                AuthorizationManagers.anyOf(
+                                                        firstRunSetup.passkeyRegistrationAccess(),
+                                                        inviteRegistration
+                                                                .passkeyRegistrationAccess()))
                                         // What every signed-in person may do, guests and people
                                         // with no household included: their passkeys, their own
                                         // profile, switching, creating or leaving a household.
@@ -109,6 +120,11 @@ public class SecurityConfig {
                                         .access(anyPerson)
                                         .requestMatchers("/logout")
                                         .authenticated()
+                                        // People and invites are the admin's (spec, Roles).
+                                        .requestMatchers(
+                                                "/api/v1/household/invites",
+                                                "/api/v1/household/invites/**")
+                                        .hasRole(Roles.ADMIN)
                                         // Guests only read.
                                         .requestMatchers(SecurityConfig::isWrite)
                                         .hasAnyRole(Roles.ADMIN, Roles.MEMBER)
@@ -134,6 +150,9 @@ public class SecurityConfig {
                 // Same spot Spring puts WebAuthnRegistrationFilter; added first, so it runs just
                 // before it.
                 .addFilterAfter(lastPasskeyGuard.filter(), AuthorizationFilter.class)
+                // Also just before WebAuthnRegistrationFilter, around it: an invite session's
+                // registration and its join commit together.
+                .addFilterAfter(inviteRegistration.filter(), AuthorizationFilter.class)
                 // The SPA reads the XSRF-TOKEN cookie and sends it back in the X-XSRF-TOKEN header.
                 .csrf(
                         csrf ->

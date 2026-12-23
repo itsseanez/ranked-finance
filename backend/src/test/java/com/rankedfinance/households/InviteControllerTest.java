@@ -1,0 +1,507 @@
+package com.rankedfinance.households;
+
+import static com.rankedfinance.TestOwner.asAdmin;
+import static com.rankedfinance.TestOwner.asGuest;
+import static com.rankedfinance.TestOwner.asMember;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.rankedfinance.TestDatabase;
+import com.rankedfinance.TestHousehold;
+import com.rankedfinance.TestOwner;
+import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.user.MembershipRepository;
+import com.rankedfinance.user.Role;
+import com.rankedfinance.user.UserRepository;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.web.webauthn.api.AuthenticatorTransport;
+import org.springframework.security.web.webauthn.api.Bytes;
+import org.springframework.security.web.webauthn.api.ImmutableCredentialRecord;
+import org.springframework.security.web.webauthn.api.ImmutablePublicKeyCose;
+import org.springframework.security.web.webauthn.api.ImmutablePublicKeyCredentialUserEntity;
+import org.springframework.security.web.webauthn.api.PublicKeyCredentialCreationOptions;
+import org.springframework.security.web.webauthn.api.PublicKeyCredentialParameters;
+import org.springframework.security.web.webauthn.api.PublicKeyCredentialRpEntity;
+import org.springframework.security.web.webauthn.api.PublicKeyCredentialType;
+import org.springframework.security.web.webauthn.management.WebAuthnRelyingPartyOperations;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import tools.jackson.databind.json.JsonMapper;
+
+// Invites (spec, Invites): an admin creates a single-use link; a new person registers a passkey
+// through an invite session, and an existing person joins after signing in. A real passkey can't
+// run in MockMvc, so the relying party is mocked to accept the registration; everything around it
+// (the security chain, the invite session, the join) is real.
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class InviteControllerTest {
+
+    private static final String INVALID = "This invite link isn't valid. Ask for a new one.";
+
+    // Shaped like a browser's credential.toJSON() from navigator.credentials.create(); the mock
+    // ignores its contents.
+    private static final String REGISTRATION =
+            """
+            {"publicKey":{"label":"My passkey","credential":{
+              "id":"AQID","rawId":"AQID","type":"public-key","clientExtensionResults":{},
+              "authenticatorAttachment":"platform",
+              "response":{"attestationObject":"AQID","clientDataJSON":"AQID",
+                          "transports":["internal"]}}}}
+            """;
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcClient jdbc;
+    @Autowired UserRepository users;
+    @Autowired MembershipRepository memberships;
+    @Autowired JsonMapper json;
+    @MockitoBean WebAuthnRelyingPartyOperations passkeyOperations;
+
+    UUID admin;
+    UUID household;
+    // Each test is its own client, so the limiter's failures from one test don't reach the next.
+    String clientIp;
+
+    @BeforeEach
+    void setUp() {
+        admin = TestOwner.create(jdbc);
+        household = TestOwner.householdOf(jdbc, admin);
+        clientIp = "10.%d.%d.%d".formatted(rnd(), rnd(), rnd());
+        when(passkeyOperations.createPublicKeyCredentialCreationOptions(any()))
+                .thenReturn(
+                        PublicKeyCredentialCreationOptions.builder()
+                                .rp(
+                                        PublicKeyCredentialRpEntity.builder()
+                                                .id("localhost")
+                                                .name("Ranked Finance")
+                                                .build())
+                                .user(
+                                        ImmutablePublicKeyCredentialUserEntity.builder()
+                                                .name("new@example.com")
+                                                .id(Bytes.random())
+                                                .displayName("new@example.com")
+                                                .build())
+                                .challenge(Bytes.random())
+                                .pubKeyCredParams(PublicKeyCredentialParameters.ES256)
+                                .build());
+        when(passkeyOperations.registerCredential(any()))
+                .thenReturn(
+                        ImmutableCredentialRecord.builder()
+                                .credentialType(PublicKeyCredentialType.PUBLIC_KEY)
+                                .credentialId(Bytes.random())
+                                .userEntityUserId(Bytes.random())
+                                .publicKey(new ImmutablePublicKeyCose(new byte[] {1, 2, 3}))
+                                .signatureCount(0)
+                                .uvInitialized(true)
+                                .transports(Set.of(AuthenticatorTransport.INTERNAL))
+                                .backupEligible(false)
+                                .backupState(false)
+                                .created(Instant.now())
+                                .lastUsed(Instant.now())
+                                .label("My passkey")
+                                .build());
+    }
+
+    @AfterEach
+    void deleteEverything() {
+        TestDatabase.deleteAllRows(jdbc);
+    }
+
+    @Test
+    void onlyAdminsCreateInvites() throws Exception {
+        UUID member = TestOwner.addMember(jdbc, household, "mo@example.com", "Mo");
+        UUID guest = TestOwner.addMember(jdbc, household, "gil@example.com", "Gil");
+        memberships.setRole(household, guest, Role.GUEST);
+
+        for (RequestPostProcessor notAdmin :
+                List.of(asMember(member, "mo@example.com"), asGuest(guest, "gil@example.com"))) {
+            mvc.perform(
+                            post("/api/v1/household/invites")
+                                    .with(notAdmin)
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"role\":\"member\"}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").value("forbidden"));
+            mvc.perform(get("/api/v1/household/invites").with(notAdmin))
+                    .andExpect(status().isForbidden());
+            mvc.perform(
+                            delete("/api/v1/household/invites/" + UUID.randomUUID())
+                                    .with(notAdmin)
+                                    .with(csrf()))
+                    .andExpect(status().isForbidden());
+        }
+        assertThat(invitationCount()).isZero();
+
+        MvcResult created =
+                mvc.perform(
+                                post("/api/v1/household/invites")
+                                        .with(asAdmin(admin, TestOwner.EMAIL))
+                                        .with(csrf())
+                                        .header("Origin", "http://localhost:5173")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"role\":\"guest\",\"name\":\"Sam\"}"))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.id").isNotEmpty())
+                        .andReturn();
+        String url =
+                json.readTree(created.getResponse().getContentAsString()).get("url").asString();
+        assertThat(url).matches("http://localhost:5173/invite#[A-Za-z0-9_-]{43}");
+        assertThat(invitationCount()).isEqualTo(1);
+    }
+
+    @Test
+    void adminListsAndRevokesPendingInvitesWithoutTokens() throws Exception {
+        String token = createInvite(Role.MEMBER, "Sam");
+
+        MvcResult list =
+                mvc.perform(get("/api/v1/household/invites").with(asAdmin(admin, TestOwner.EMAIL)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.length()").value(1))
+                        .andExpect(jsonPath("$[0].role").value("member"))
+                        .andExpect(jsonPath("$[0].name").value("Sam"))
+                        .andExpect(jsonPath("$[0].expiresAt").isNotEmpty())
+                        .andReturn();
+        String body = list.getResponse().getContentAsString();
+        assertThat(body).doesNotContain(token).doesNotContain("token").doesNotContain("url");
+        String id = json.readTree(body).get(0).get("id").asString();
+
+        mvc.perform(
+                        delete("/api/v1/household/invites/" + id)
+                                .with(asAdmin(admin, TestOwner.EMAIL))
+                                .with(csrf()))
+                .andExpect(status().isNoContent());
+        mvc.perform(
+                        delete("/api/v1/household/invites/" + id)
+                                .with(asAdmin(admin, TestOwner.EMAIL))
+                                .with(csrf()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/household/invites").with(asAdmin(admin, TestOwner.EMAIL)))
+                .andExpect(jsonPath("$.length()").value(0));
+        accept(new MockHttpSession(), token, "new@example.com")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("invite_invalid"));
+    }
+
+    @Test
+    void inviteSessionCanOnlyRegisterAPasskey() throws Exception {
+        String token = createInvite(Role.MEMBER, null);
+        MockHttpSession session = new MockHttpSession();
+        String before = session.getId();
+
+        MvcResult accepted =
+                accept(session, token, "new@example.com")
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.signInFirst").value(false))
+                        .andExpect(jsonPath("$.joined").value(false))
+                        .andReturn();
+
+        // A new session ID and CSRF token.
+        MockHttpSession invite = (MockHttpSession) accepted.getRequest().getSession(false);
+        assertThat(invite.getId()).isNotEqualTo(before);
+        assertThat(clearsCsrfToken(accepted.getResponse())).isTrue();
+        // Passkey registration works...
+        mvc.perform(post("/webauthn/register/options").session(invite).with(csrf()))
+                .andExpect(status().isOk());
+        // ...and nothing else does.
+        mvc.perform(get("/api/v1/me").session(invite)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/household/invites").session(invite))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        post("/api/v1/households")
+                                .session(invite)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"Mine\",\"homeCurrency\":\"USD\","
+                                                + "\"timeZone\":\"America/Toronto\"}"))
+                .andExpect(status().isForbidden());
+        // Nobody was created yet, and the invite is still open.
+        assertThat(users.findByEmail("new@example.com")).isEmpty();
+        assertThat(usedAt()).isNull();
+        // Signing out works.
+        mvc.perform(post("/logout").session(invite).with(csrf())).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void newPersonJoinsWithTheInvitedRole() throws Exception {
+        String token = createInvite(Role.GUEST, null);
+        MockHttpSession session = new MockHttpSession();
+        MockHttpSession invite =
+                (MockHttpSession)
+                        accept(session, token, "new@example.com")
+                                .andExpect(status().isOk())
+                                .andReturn()
+                                .getRequest()
+                                .getSession(false);
+        mvc.perform(post("/webauthn/register/options").session(invite).with(csrf()))
+                .andExpect(status().isOk());
+        String before = invite.getId();
+
+        MvcResult registered = register(invite).andExpect(status().isOk()).andReturn();
+
+        UUID person = users.findByEmail("new@example.com").orElseThrow().id();
+        assertThat(memberships.role(household, person)).contains(Role.GUEST);
+        assertThat(users.currentHouseholdId(person)).contains(household);
+        assertThat(users.findById(person).orElseThrow().displayName()).isEqualTo("New Person");
+        assertThat(usedAt()).isNotNull();
+        MockHttpSession after = (MockHttpSession) registered.getRequest().getSession(false);
+        assertThat(after.getId()).isNotEqualTo(before);
+        assertThat(clearsCsrfToken(registered.getResponse())).isTrue();
+        // The invite session is spent: it can't register a second passkey. (Spring answers the
+        // options step for any authenticated session itself, before the URL rules; saving one is
+        // what the rules guard.)
+        register(after).andExpect(status().isForbidden());
+    }
+
+    // Two people opened the same link: the first to finish registering joins; the second's
+    // registration is refused and rolled back.
+    @Test
+    void secondRegistrationOnTheSameInviteIsRefused() throws Exception {
+        String token = createInvite(Role.MEMBER, null);
+        MockHttpSession first = inviteSession(token, "first@example.com");
+        MockHttpSession second = inviteSession(token, "second@example.com");
+
+        register(first).andExpect(status().isOk());
+        register(second)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("invite_invalid"))
+                .andExpect(jsonPath("$.detail").value(INVALID));
+
+        assertThat(users.findByEmail("first@example.com")).isPresent();
+        assertThat(users.findByEmail("second@example.com")).isEmpty();
+    }
+
+    @Test
+    void existingPersonJoinsAfterSigningIn() throws Exception {
+        UUID pat = TestOwner.createPerson(jdbc, "pat@example.com", "Pat");
+        String token = createInvite(Role.MEMBER, null);
+
+        // Not signed in: asked to sign in first, with no session started.
+        accept(new MockHttpSession(), token, "PAT@example.com")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.signInFirst").value(true))
+                .andExpect(jsonPath("$.joined").value(false));
+        assertThat(memberships.role(household, pat)).isEmpty();
+        assertThat(usedAt()).isNull();
+
+        // Signed in as Pat (whose current household is their own).
+        MockHttpSession session = new MockHttpSession();
+        String before = session.getId();
+        MvcResult joined =
+                mvc.perform(
+                                acceptRequest(token, "pat@example.com")
+                                        .session(session)
+                                        .with(asAdmin(pat, "pat@example.com")))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.signInFirst").value(false))
+                        .andExpect(jsonPath("$.joined").value(true))
+                        .andReturn();
+
+        assertThat(memberships.role(household, pat)).contains(Role.MEMBER);
+        assertThat(users.currentHouseholdId(pat)).contains(household);
+        assertThat(usedAt()).isNotNull();
+        MockHttpSession after = (MockHttpSession) joined.getRequest().getSession(false);
+        assertThat(after.getId()).isNotEqualTo(before);
+        assertThat(clearsCsrfToken(joined.getResponse())).isTrue();
+        // The session switched to the household they joined.
+        mvc.perform(get("/api/v1/me").session(after).with(asAdmin(pat, "pat@example.com")))
+                .andExpect(jsonPath("$.household.id").value(household.toString()))
+                .andExpect(jsonPath("$.role").value("member"));
+    }
+
+    // Review Focus 5: an invite link opened while signed in as someone else is refused, and the
+    // invite stays unused.
+    @Test
+    void signedInAsSomeoneElseIsSignOutFirst() throws Exception {
+        UUID ann = TestOwner.createPerson(jdbc, "ann@example.com", "Ann");
+        TestOwner.createPerson(jdbc, "bob@example.com", "Bob");
+        String token = createInvite(Role.MEMBER, null);
+
+        for (String email : List.of("bob@example.com", "new@example.com")) {
+            mvc.perform(acceptRequest(token, email).with(asAdmin(ann, "ann@example.com")))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error").value("sign_out_first"));
+        }
+
+        assertThat(memberships.role(household, ann)).isEmpty();
+        assertThat(usedAt()).isNull();
+        assertThat(users.findByEmail("new@example.com")).isEmpty();
+    }
+
+    @Test
+    void invalidReasonsShareOneMessage() throws Exception {
+        String used = createInvite(Role.MEMBER, null);
+        UUID pat = TestOwner.createPerson(jdbc, "pat@example.com", "Pat");
+        mvc.perform(acceptRequest(used, "pat@example.com").with(asAdmin(pat, "pat@example.com")))
+                .andExpect(status().isOk());
+        String revoked = createInvite(Role.MEMBER, null);
+        TestHousehold.run(
+                household,
+                () ->
+                        jdbc.sql(
+                                        "update invitations set revoked_at = now() where revoked_at is null"
+                                                + " and used_at is null")
+                                .update());
+        String expired = createInvite(Role.MEMBER, null);
+        TestHousehold.run(
+                household,
+                () ->
+                        jdbc.sql(
+                                        "update invitations set expires_at = now() - interval '1 second'"
+                                                + " where revoked_at is null and used_at is null")
+                                .update());
+
+        List<String> bodies = new ArrayList<>();
+        for (String token : List.of("no-such-token", used, revoked, expired)) {
+            bodies.add(
+                    accept(new MockHttpSession(), token, "new@example.com")
+                            .andExpect(status().isBadRequest())
+                            .andExpect(jsonPath("$.error").value("invite_invalid"))
+                            .andExpect(jsonPath("$.detail").value(INVALID))
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString());
+        }
+        // Not even the instance or anything else tells them apart.
+        assertThat(bodies.stream().map(this::withoutInstance).distinct()).hasSize(1);
+        assertThat(users.findByEmail("new@example.com")).isEmpty();
+    }
+
+    @Test
+    void tooManyFailuresIs429() throws Exception {
+        String token = createInvite(Role.MEMBER, null);
+        for (int i = 0; i < 10; i++) {
+            accept(new MockHttpSession(), "wrong-" + i, "new@example.com")
+                    .andExpect(status().isBadRequest());
+        }
+
+        // Even the right token, once the client is over the limit.
+        accept(new MockHttpSession(), token, "new@example.com")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error").value("too_many_attempts"));
+        clientIp = "10.255.255.254";
+        accept(new MockHttpSession(), token, "new@example.com").andExpect(status().isOk());
+    }
+
+    private String createInvite(Role role, String name) throws Exception {
+        String body =
+                name == null
+                        ? "{\"role\":\"" + role.db() + "\"}"
+                        : "{\"role\":\"" + role.db() + "\",\"name\":\"" + name + "\"}";
+        MvcResult result =
+                mvc.perform(
+                                post("/api/v1/household/invites")
+                                        .with(asAdmin(admin, TestOwner.EMAIL))
+                                        .with(csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(body))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String url = json.readTree(result.getResponse().getContentAsString()).get("url").asString();
+        return url.substring(url.indexOf('#') + 1);
+    }
+
+    private MockHttpSession inviteSession(String token, String email) throws Exception {
+        MockHttpSession invite =
+                (MockHttpSession)
+                        accept(new MockHttpSession(), token, email)
+                                .andExpect(status().isOk())
+                                .andReturn()
+                                .getRequest()
+                                .getSession(false);
+        mvc.perform(post("/webauthn/register/options").session(invite).with(csrf()))
+                .andExpect(status().isOk());
+        return invite;
+    }
+
+    private ResultActions accept(MockHttpSession session, String token, String email)
+            throws Exception {
+        return mvc.perform(acceptRequest(token, email).session(session));
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+            acceptRequest(String token, String email) {
+        return post("/api/v1/invites/accept")
+                .with(csrf())
+                .with(
+                        request -> {
+                            request.setRemoteAddr(clientIp);
+                            return request;
+                        })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                        "{\"token\":\""
+                                + token
+                                + "\",\"displayName\":\"New Person\",\"email\":\""
+                                + email
+                                + "\"}");
+    }
+
+    private ResultActions register(MockHttpSession session) throws Exception {
+        return mvc.perform(
+                post("/webauthn/register")
+                        .session(session)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(REGISTRATION));
+    }
+
+    private static boolean clearsCsrfToken(MockHttpServletResponse response) {
+        return response.getHeaders("Set-Cookie").stream()
+                .filter(cookie -> cookie.startsWith("XSRF-TOKEN="))
+                .reduce((first, last) -> last)
+                .map(cookie -> cookie.contains("Max-Age=0"))
+                .orElse(false);
+    }
+
+    private String withoutInstance(String body) {
+        return body.replaceAll("\"instance\":\"[^\"]*\"", "");
+    }
+
+    private Instant usedAt() {
+        return TestHousehold.call(
+                household,
+                () ->
+                        jdbc.sql("select max(used_at) from invitations")
+                                .query(Instant.class)
+                                .optional()
+                                .orElse(null));
+    }
+
+    private long invitationCount() {
+        return TestHousehold.call(
+                household,
+                () -> jdbc.sql("select count(*) from invitations").query(Long.class).single());
+    }
+
+    private static int rnd() {
+        return ThreadLocalRandom.current().nextInt(0, 255);
+    }
+}

@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Date;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
@@ -32,6 +33,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -180,6 +183,56 @@ class NoSecretsInLogsTest {
         assertThat(logs).doesNotContain(PLAID_SECRET);
         assertThat(logs).doesNotContain(ENCRYPTION_KEY);
         assertThat(logs).doesNotContain(ITEM_ID);
+    }
+
+    // Invite tokens are shown once, stored only as a hash, and never logged (spec, Invites): not
+    // when the link is created, accepted, or refused.
+    @Test
+    void tokenNeverLogged(CapturedOutput output) throws Exception {
+        // For this test only: Spring MVC (request and response bodies) and Spring Security (each
+        // request's path) log at DEBUG too.
+        LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+        List<String> loggers = List.of("org.springframework.web", "org.springframework.security");
+        loggers.forEach(logger -> logging.setLogLevel(logger, LogLevel.DEBUG));
+        try {
+            sendInvites(output);
+        } finally {
+            loggers.forEach(logger -> logging.setLogLevel(logger, null));
+        }
+    }
+
+    private void sendInvites(CapturedOutput output) throws Exception {
+        UUID ownerId = TestOwner.create(jdbc);
+        var created =
+                mvc.perform(
+                                post("/api/v1/household/invites")
+                                        .with(TestOwner.asAdmin(ownerId, TestOwner.EMAIL))
+                                        .with(csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"role\":\"member\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String body = created.getResponse().getContentAsString();
+        String token = body.substring(body.indexOf('#') + 1, body.indexOf('#') + 44);
+        assertThat(token).matches("[A-Za-z0-9_-]{43}");
+        String wrongToken = "w".repeat(43);
+
+        for (String sent : new String[] {wrongToken, token}) {
+            mvc.perform(
+                    post("/api/v1/invites/accept")
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(
+                                    "{\"token\":\""
+                                            + sent
+                                            + "\",\"displayName\":\"Sam\","
+                                            + "\"email\":\"sam@example.com\"}"));
+        }
+
+        String logs = output.getAll();
+        assertThat(logs).contains("/api/v1/invites/accept");
+        assertThat(logs).doesNotContain(token);
+        assertThat(logs).doesNotContain(wrongToken);
     }
 
     private void expectPlaid(ECKey webhookKey, AtomicBoolean plaidFails) {

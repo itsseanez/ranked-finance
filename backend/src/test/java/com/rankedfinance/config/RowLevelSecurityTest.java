@@ -55,7 +55,8 @@ class RowLevelSecurityTest {
                     "rank_history",
                     "saved_reports",
                     "sync_jobs",
-                    "merchant_logos");
+                    "merchant_logos",
+                    "invitations");
 
     @Autowired JdbcClient app;
     @Autowired PostgreSQLContainer postgres;
@@ -379,6 +380,10 @@ class RowLevelSecurityTest {
                           values (gen_random_uuid(), :h, :connection, 'queued', now());
                         insert into merchant_logos (id, household_id, merchant_key, attempted_at)
                           values (gen_random_uuid(), :h, 'coffee', now());
+                        insert into invitations
+                            (id, household_id, role, token_hash, created_by, expires_at)
+                          values (gen_random_uuid(), :h, 'member', sha256(:email::bytea), :person,
+                                  now());
                         """)
                 .param("h", h)
                 .param("person", person)

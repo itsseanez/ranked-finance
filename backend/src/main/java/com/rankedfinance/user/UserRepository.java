@@ -125,6 +125,47 @@ public class UserRepository {
                 .optional();
     }
 
+    /**
+     * Finds a user whose email matches ignoring case, so "Pat@example.com" can't become a second
+     * person beside "pat@example.com" (invites ask for an email). Sign-in itself still matches the
+     * stored email exactly, since it is the passkey's user name.
+     */
+    public Optional<User> findByEmailIgnoringCase(String email) {
+        return jdbcClient
+                .sql(
+                        """
+                        select id, email, display_name, birth_year, sex, marital_status,
+                               living_situation, country, time_zone, home_currency
+                        from users
+                        where lower(email) = lower(:email)
+                        order by created_at
+                        limit 1
+                        """)
+                .param("email", email)
+                .query(User.class)
+                .optional();
+    }
+
+    /**
+     * Creates a person who joined through an invite, with no household yet (the caller adds the
+     * membership in the same transaction), and returns their id. A taken email fails on the unique
+     * key.
+     */
+    public UUID createPerson(String email, String displayName) {
+        UUID id = UUID.randomUUID();
+        jdbcClient
+                .sql(
+                        """
+                        insert into users (id, email, display_name)
+                        values (:id, :email, :displayName)
+                        """)
+                .param("id", id)
+                .param("email", email)
+                .param("displayName", displayName)
+                .update();
+        return id;
+    }
+
     /** Finds a user by id: the signed-in user's id from {@link CurrentUser}. */
     public Optional<User> findById(UUID id) {
         return jdbcClient
