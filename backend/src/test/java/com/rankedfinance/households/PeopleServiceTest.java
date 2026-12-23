@@ -903,6 +903,46 @@ class PeopleServiceTest {
                                 .value(org.hamcrest.Matchers.contains((Object) null)));
     }
 
+    // --- Profile photos (Task 1b): the people list and accounts say who has one ---
+
+    private void givePhoto(UUID person) {
+        jdbc.sql(
+                        """
+                        insert into user_photos (user_id, content_type, bytes)
+                        values (:id, 'image/png', :bytes)
+                        """)
+                .param("id", person)
+                .param("bytes", new byte[] {(byte) 0x89, 'P', 'N', 'G'})
+                .update();
+    }
+
+    @Test
+    void peopleAndAccountPeopleReportHasPhoto() throws Exception {
+        UUID joint = cash(household, pat, "Joint", Visibility.SHARED);
+        givePhoto(pat);
+
+        mvc.perform(get("/api/v1/household").with(asAnn))
+                .andExpect(jsonPath("$.people[0].id").value(ann.toString()))
+                .andExpect(jsonPath("$.people[0].hasPhoto").value(false))
+                .andExpect(jsonPath("$.people[1].id").value(pat.toString()))
+                .andExpect(jsonPath("$.people[1].hasPhoto").value(true));
+        mvc.perform(get("/api/v1/accounts/" + joint).with(asAnn))
+                .andExpect(jsonPath("$.owner.hasPhoto").value(true))
+                .andExpect(jsonPath("$.addedBy.hasPhoto").value(true));
+        mvc.perform(get("/api/v1/accounts").with(asAnn))
+                .andExpect(
+                        jsonPath("$[?(@.id == '" + joint + "')].owner.hasPhoto")
+                                .value(org.hamcrest.Matchers.contains(true)));
+
+        // Pat leaves: Ann (no photo) owns it now, and Pat, a former member, shows no photo.
+        leave(asPat, "{}").andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/v1/accounts/" + joint).with(asAnn))
+                .andExpect(jsonPath("$.owner.hasPhoto").value(false))
+                .andExpect(jsonPath("$.addedBy.formerMember").value(true))
+                .andExpect(jsonPath("$.addedBy.hasPhoto").value(false));
+    }
+
     @Test
     void removingYourselfIsLeaving() throws Exception {
         setRole(asAnn, pat, "admin").andExpect(status().isNoContent());

@@ -25,6 +25,13 @@ class ApplicationSmokeTest {
         assertThat(count).isEqualTo(0L);
     }
 
+    // V42 (profile photos) ran, and the app's role can read and write it (V4's default grants).
+    @Test
+    void userPhotosTableExists() {
+        Long count = jdbcClient.sql("select count(*) from user_photos").query(Long.class).single();
+        assertThat(count).isEqualTo(0L);
+    }
+
     // The app connects as a role that reads and writes rows only; Flyway migrates as the owner.
     @Test
     void appRunsAsTheRestrictedUser() {

@@ -67,15 +67,19 @@ public record AccountResponse(
      * A person on the account (its owner, or who added it): their id and the name the household
      * sees. formerMember is true when they are no longer in the household, and id and displayName
      * are then null ("Added by a former member"): the household never sees the id of someone
-     * outside it.
+     * outside it. hasPhoto says whether they have a profile photo ({@code GET
+     * /api/v1/people/{id}/photo}); always false for a former member.
      */
-    public record Owner(UUID id, String displayName, boolean formerMember) {
+    public record Owner(UUID id, String displayName, boolean formerMember, boolean hasPhoto) {
 
-        /** The person, or a former member when the household has no name for them (null). */
-        static Owner of(UUID id, String displayName) {
+        /**
+         * The person, or a former member when the household has no name for them (null), who never
+         * shows a photo.
+         */
+        static Owner of(UUID id, String displayName, boolean hasPhoto) {
             return displayName == null
-                    ? new Owner(null, null, true)
-                    : new Owner(id, displayName, false);
+                    ? new Owner(null, null, true, false)
+                    : new Owner(id, displayName, false, hasPhoto);
         }
     }
 }

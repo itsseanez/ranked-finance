@@ -26,14 +26,17 @@ class MeController {
     private final UserRepository users;
     private final MembershipRepository memberships;
     private final HouseholdRepository households;
+    private final PhotoRepository photos;
 
     MeController(
             UserRepository users,
             MembershipRepository memberships,
-            HouseholdRepository households) {
+            HouseholdRepository households,
+            PhotoRepository photos) {
         this.users = users;
         this.memberships = memberships;
         this.households = households;
+        this.photos = photos;
     }
 
     /** The signed-in user, their current household and role, and every household they're in. */
@@ -74,7 +77,8 @@ class MeController {
                                 m ->
                                         new MeResponse.HouseholdMembership(
                                                 m.householdId(), m.name(), m.role()))
-                        .toList());
+                        .toList(),
+                photos.exists(user.id()));
     }
 
     /**

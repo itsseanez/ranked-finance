@@ -57,6 +57,14 @@ public class AccountRepository {
                    case when om.user_id is not null then o.display_name end as owner_name,
                    a.added_by_user_id,
                    case when am.user_id is not null then ab.display_name end as added_by_name,
+                   -- Photos only for people still here; a former member shows none.
+                   om.user_id is not null
+                       and exists (select 1 from user_photos op where op.user_id = a.owner_user_id)
+                       as owner_has_photo,
+                   am.user_id is not null
+                       and exists (
+                           select 1 from user_photos ap where ap.user_id = a.added_by_user_id)
+                       as added_by_has_photo,
                    latest.balance, recent.balance_as_of, recent.snapshot_count
             from accounts a
             join users o on o.id = a.owner_user_id
@@ -150,7 +158,9 @@ public class AccountRepository {
                         rs.getString("owner_name"),
                         rs.getString("visibility"),
                         rs.getObject("added_by_user_id", UUID.class),
-                        rs.getString("added_by_name"));
+                        rs.getString("added_by_name"),
+                        rs.getBoolean("owner_has_photo"),
+                        rs.getBoolean("added_by_has_photo"));
             };
 
     private static final String UPSERT_SNAPSHOT =

@@ -13,8 +13,9 @@ public class MembershipRepository {
     /** One household a person belongs to, with their role in it. */
     public record Membership(UUID householdId, String name, Role role) {}
 
-    /** One person in a household. */
-    public record Member(UUID userId, String displayName, String email, Role role) {}
+    /** One person in a household; hasPhoto says whether they have a profile photo. */
+    public record Member(
+            UUID userId, String displayName, String email, Role role, boolean hasPhoto) {}
 
     private final JdbcClient jdbcClient;
 
@@ -74,7 +75,9 @@ public class MembershipRepository {
         return jdbcClient
                 .sql(
                         """
-                        select u.id, u.display_name, u.email, m.role
+                        select u.id, u.display_name, u.email, m.role,
+                               exists (select 1 from user_photos p where p.user_id = u.id)
+                                   as has_photo
                         from household_members m
                         join users u on u.id = m.user_id
                         where m.household_id = :household
@@ -87,7 +90,8 @@ public class MembershipRepository {
                                         rs.getObject("id", UUID.class),
                                         rs.getString("display_name"),
                                         rs.getString("email"),
-                                        Role.fromDb(rs.getString("role"))))
+                                        Role.fromDb(rs.getString("role")),
+                                        rs.getBoolean("has_photo")))
                 .list();
     }
 

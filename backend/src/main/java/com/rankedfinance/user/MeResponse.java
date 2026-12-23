@@ -13,6 +13,7 @@ import java.util.UUID;
  * @param household the household this session works in; null when the person has none
  * @param role the person's role there; null when they have no household
  * @param households every household the person belongs to, oldest membership first
+ * @param hasPhoto whether they have a profile photo ({@code GET /api/v1/people/{id}/photo})
  */
 public record MeResponse(
         UUID id,
@@ -21,7 +22,8 @@ public record MeResponse(
         String timeZone,
         HouseholdSummary household,
         Role role,
-        List<HouseholdMembership> households) {
+        List<HouseholdMembership> households,
+        boolean hasPhoto) {
 
     /** The current household. */
     public record HouseholdSummary(UUID id, String name) {}

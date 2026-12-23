@@ -68,6 +68,10 @@ public class CurrentHouseholdFilter extends OncePerRequestFilter {
                     path(HttpMethod.GET, "/api/v1/me"),
                     // Renaming yourself needs no household.
                     path(HttpMethod.PATCH, "/api/v1/me"),
+                    // Your photo, and seeing your own (anyone else's needs a shared household).
+                    path(HttpMethod.PUT, "/api/v1/me/photo"),
+                    path(HttpMethod.DELETE, "/api/v1/me/photo"),
+                    path(HttpMethod.GET, "/api/v1/people/*/photo"),
                     // The browser's time-zone sync, a no-op without a household.
                     path(HttpMethod.PUT, "/api/v1/me/time-zone"),
                     path(HttpMethod.POST, "/api/v1/households"),
