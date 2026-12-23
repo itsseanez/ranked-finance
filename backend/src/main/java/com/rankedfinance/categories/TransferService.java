@@ -64,13 +64,17 @@ public class TransferService {
                         "t.id = any(:ids) and t.pending = false and t.transfer_pair_id is null",
                         householdId,
                         changedIds);
-        if (changed.isEmpty()) {
+        // Only a row that can be a transfer starts a pair (the matcher skips the rest), so the
+        // window is around those rows alone: a rule that turns years of a merchant's rows into
+        // spending reads no neighbors at all.
+        List<Candidate> eligible = changed.stream().filter(TransferMatcher::eligible).toList();
+        if (eligible.isEmpty()) {
             return;
         }
         LocalDate from =
-                changed.stream().map(Candidate::date).min(LocalDate::compareTo).orElseThrow();
+                eligible.stream().map(Candidate::date).min(LocalDate::compareTo).orElseThrow();
         LocalDate to =
-                changed.stream().map(Candidate::date).max(LocalDate::compareTo).orElseThrow();
+                eligible.stream().map(Candidate::date).max(LocalDate::compareTo).orElseThrow();
         // Ranges on the raw date column so Postgres can use the (household_id, date) index. Every
         // account of the household, whoever owns it and whether or not it is private.
         List<Candidate> nearby =
@@ -87,7 +91,7 @@ public class TransferService {
                         .param("to", Date.valueOf(to.plusDays(TransferMatcher.MAX_DAYS_APART)))
                         .query(TransferService::candidate)
                         .list();
-        suggestions.saveOpen(householdId, TransferMatcher.match(changed, nearby));
+        suggestions.saveOpen(householdId, TransferMatcher.match(eligible, nearby));
     }
 
     /**

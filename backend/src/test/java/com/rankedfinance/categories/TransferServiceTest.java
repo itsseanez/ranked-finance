@@ -374,6 +374,39 @@ class TransferServiceTest {
     }
 
     @Test
+    void aRowThatBecameSpendingLosesItsOpenSuggestion() {
+        UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
+        add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
+        service.suggest(household, Set.of(out));
+        assertThat(suggestions.open(household)).hasSize(1);
+        jdbc.sql("update transactions set category_id = :c where id = :id")
+                .param("c", categories.findByKey("food.restaurants").orElseThrow().id())
+                .param("id", out)
+                .update();
+
+        service.suggest(household, Set.of(out));
+
+        assertThat(suggestions.open(household)).isEmpty();
+    }
+
+    @Test
+    void aTransferChangedWithSpendingYearsAwayStillFindsItsPair() {
+        UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
+        UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);
+        UUID coffee = add(checking, 2_000, "-500.00", "food.restaurants");
+
+        service.suggest(household, Set.of(out, coffee));
+
+        assertThat(suggestions.open(household))
+                .singleElement()
+                .satisfies(
+                        s -> {
+                            assertThat(s.outTransactionId()).isEqualTo(out);
+                            assertThat(s.inTransactionId()).isEqualTo(in);
+                        });
+    }
+
+    @Test
     void confirmingAfterARowChangedIsAConflict() {
         UUID out = add(checking, 0, "-500.00", Category.UNCATEGORIZED_KEY);
         UUID in = add(savings, 1, "500.00", Category.UNCATEGORIZED_KEY);

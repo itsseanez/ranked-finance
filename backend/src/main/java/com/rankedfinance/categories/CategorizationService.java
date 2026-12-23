@@ -211,7 +211,10 @@ public class CategorizationService {
         if (ids.isEmpty()) {
             return changed;
         }
-        List<SqlParameterSource> changes = new ArrayList<>();
+        List<UUID> changedIds = new ArrayList<>();
+        List<UUID> newCategories = new ArrayList<>();
+        List<String> newSources = new ArrayList<>();
+        List<String> newKeys = new ArrayList<>();
         List<SqlParameterSource> keyOnly = new ArrayList<>();
         for (Row row : load(householdId, ids)) {
             Assignment a = pipeline.categorizer().categorize(row.facts(), pipeline.userRules());
@@ -230,13 +233,10 @@ public class CategorizationService {
             }
             changed.ids().add(row.id());
             changed.months().add(row.month());
-            changes.add(
-                    new MapSqlParameterSource()
-                            .addValue("householdId", householdId)
-                            .addValue("id", row.id())
-                            .addValue("categoryId", a.categoryId())
-                            .addValue("source", a.source().dbValue())
-                            .addValue("key", key));
+            changedIds.add(row.id());
+            newCategories.add(a.categoryId());
+            newSources.add(a.source().dbValue());
+            newKeys.add(key);
         }
         if (!keyOnly.isEmpty()) {
             batchJdbc.batchUpdate(
@@ -244,14 +244,26 @@ public class CategorizationService {
                             + " where household_id = :householdId and id = :id",
                     keyOnly.toArray(SqlParameterSource[]::new));
         }
-        if (!changes.isEmpty()) {
-            batchJdbc.batchUpdate(
-                    """
-                    update transactions
-                    set category_id = :categoryId, category_source = :source, merchant_key = :key
-                    where household_id = :householdId and id = :id
-                    """,
-                    changes.toArray(SqlParameterSource[]::new));
+        if (!changedIds.isEmpty()) {
+            // One statement for the whole batch rather than a JDBC batch of one update per row:
+            // the new values go in as parallel arrays, which unnest turns back into rows to join
+            // on (like zipping arrays in JavaScript).
+            jdbcClient
+                    .sql(
+                            """
+                            update transactions t
+                            set category_id = v.category_id, category_source = v.source,
+                                merchant_key = v.merchant_key
+                            from unnest(:ids, :categoryIds, :sources, :keys)
+                                as v(id, category_id, source, merchant_key)
+                            where t.household_id = :householdId and t.id = v.id
+                            """)
+                    .param("householdId", householdId)
+                    .param("ids", new SqlArrayValue("uuid", changedIds.toArray()))
+                    .param("categoryIds", new SqlArrayValue("uuid", newCategories.toArray()))
+                    .param("sources", new SqlArrayValue("text", newSources.toArray()))
+                    .param("keys", new SqlArrayValue("text", newKeys.toArray()))
+                    .update();
         }
         return changed;
     }
