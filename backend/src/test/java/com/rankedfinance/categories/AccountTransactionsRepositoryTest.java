@@ -407,4 +407,39 @@ class AccountTransactionsRepositoryTest {
                         () -> repository.around(household, owner, checking, UUID.randomUUID(), 50))
                 .isInstanceOf(ApiException.class);
     }
+
+    @Test
+    void aroundASplitParentReturnsThePageWithItsLines() {
+        for (int i = 0; i < 120; i++) {
+            add(LocalDate.of(2026, 10, 1).plusDays(i / 3).toString(), "-1.00");
+        }
+        UUID parent =
+                add(checking, LocalDate.parse("2026-10-05"), "-9.00", "Shop", "split", false, null);
+        UUID lineOne =
+                add(checking, LocalDate.parse("2026-10-05"), "-4.00", "Shop", "one", false, parent);
+        UUID lineTwo =
+                add(checking, LocalDate.parse("2026-10-05"), "-5.00", "Shop", "two", false, parent);
+
+        AccountTransactionPage p = repository.around(household, owner, checking, parent, 50);
+
+        List<UUID> ids = p.items().stream().map(TransactionRow::id).toList();
+        assertThat(ids).doesNotContain(parent);
+        assertThat(ids).containsAnyOf(lineOne, lineTwo);
+    }
+
+    @Test
+    void aroundARowOnAnotherMembersPrivateAccountIs404() {
+        UUID other = TestOwner.addMember(jdbc, household, "other@example.com", "Other");
+        UUID secret = account("Secret");
+        jdbc.sql("update accounts set visibility = 'private' where id = :id")
+                .param("id", secret)
+                .update();
+        UUID row = add(secret, LocalDate.parse("2026-11-01"), "-1.00", "Shop", "card", false, null);
+
+        assertThat(repository.around(household, owner, secret, row, 50).items()).hasSize(1);
+        assertThatThrownBy(() -> repository.around(household, other, secret, row, 50))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
 }

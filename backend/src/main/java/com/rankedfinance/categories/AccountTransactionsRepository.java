@@ -56,10 +56,12 @@ class AccountTransactionsRepository {
     /**
      * The page that contains one transaction, so the screen can show and highlight it. Pages are
      * the same slices a walk from the newest row would give, so the cursor continues as usual. The
-     * row must be listed on this account (a split parent isn't); otherwise it is a 404.
+     * row must be on this account, otherwise it is a 404. A split parent isn't listed (its lines
+     * are), so its id opens the page with its first line.
      */
     AccountTransactionPage around(
-            UUID householdId, UUID viewerId, UUID accountId, UUID transactionId, Integer limit) {
+            UUID householdId, UUID viewerId, UUID accountId, UUID requestedId, Integer limit) {
+        UUID transactionId = firstLineOrSelf(householdId, accountId, requestedId);
         int size = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
         requireAccount(householdId, viewerId, accountId);
         // How many listed rows sort before (are newer than) the target; null when it isn't listed.
@@ -113,6 +115,24 @@ class AccountTransactionsRepository {
                                                 rs.getObject("id", UUID.class)))
                         .single();
         return page(householdId, viewerId, accountId, before.encode(), null, size);
+    }
+
+    /** The newest line of a split purchase (the first the list shows), or the id itself. */
+    private UUID firstLineOrSelf(UUID householdId, UUID accountId, UUID id) {
+        return jdbcClient
+                .sql(
+                        """
+                        select c.id from transactions c
+                        where c.parent_transaction_id = :id and c.household_id = :householdId
+                          and c.account_id = :accountId
+                        order by c.date desc, c.id desc limit 1
+                        """)
+                .param("id", id)
+                .param("householdId", householdId)
+                .param("accountId", accountId)
+                .query(UUID.class)
+                .optional()
+                .orElse(id);
     }
 
     private void requireAccount(UUID householdId, UUID viewerId, UUID accountId) {

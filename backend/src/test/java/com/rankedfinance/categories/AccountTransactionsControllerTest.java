@@ -67,7 +67,7 @@ class AccountTransactionsControllerTest {
         TestDatabase.deleteAllRows(jdbc);
     }
 
-    private void add(String date, String amount, String merchant) {
+    private UUID add(String date, String amount, String merchant) {
         UUID id = UUID.randomUUID();
         jdbc.sql(
                         """
@@ -82,6 +82,7 @@ class AccountTransactionsControllerTest {
                 .param("amount", new BigDecimal(amount))
                 .param("m", merchant)
                 .update();
+        return id;
     }
 
     @Test
@@ -132,5 +133,29 @@ class AccountTransactionsControllerTest {
         mvc.perform(get("/api/v1/accounts/" + checking + "/transactions?cursor=zzz").with(owner))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("validation_failed"));
+    }
+
+    @Test
+    void aroundReturnsThePageWithTheRowAndIsNotFoundForAnotherAccount() throws Exception {
+        UUID row = add("2026-11-03", "-4.50", "Cafe");
+        UUID savings =
+                accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
+                        ownerId,
+                        new NewManualAccount(
+                                "Savings",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+
+        mvc.perform(get("/api/v1/accounts/" + checking + "/transactions?around=" + row).with(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(row.toString()));
+        mvc.perform(get("/api/v1/accounts/" + savings + "/transactions?around=" + row).with(owner))
+                .andExpect(status().isNotFound());
     }
 }
