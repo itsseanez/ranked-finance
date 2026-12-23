@@ -1,3 +1,4 @@
+import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { useThemeChoice, type ThemeChoice } from "@/lib/theme";
 
@@ -6,12 +7,16 @@ const text = {
   options: { light: "Light", dark: "Dark", system: "System" },
 };
 
-const choices: ThemeChoice[] = ["light", "dark", "system"];
+const options: { value: ThemeChoice; icon: LucideIcon }[] = [
+  { value: "light", icon: Sun },
+  { value: "dark", icon: Moon },
+  { value: "system", icon: Monitor },
+];
 
 /**
  * Light, Dark, or System (match the OS): a three-part control on native radio buttons (so arrow
- * keys move between them), with visible labels and a white pill on the current choice. It sits in
- * the profile menu (the rail's and the phone menu's).
+ * keys move between them), each with its icon and visible label, and a white pill on the current
+ * choice. It sits in the profile menu (the rail's and the phone menu's).
  */
 export function ThemeToggle() {
   const [choice, choose] = useThemeChoice();
@@ -22,7 +27,11 @@ export function ThemeToggle() {
       className="w-full"
       value={choice}
       onChange={choose}
-      options={choices.map((value) => ({ value, label: text.options[value] }))}
+      options={options.map(({ value, icon }) => ({
+        value,
+        icon,
+        label: text.options[value],
+      }))}
     />
   );
 }
