@@ -241,7 +241,10 @@ export const text = {
     value: "Value",
     valueRequired: "Enter a value, like 18000.",
     footer:
-      "Counts toward your net worth, and toward your rank if it's a rental or second home. You can override the estimate any time. Cars and other assets are entered by hand.",
+      "Counts toward the household's net worth, and toward its rank if it's a rental or second home. You can override the estimate any time. Cars and other assets are entered by hand.",
+    /** The footer with "Keep this account private" on. */
+    footerPrivate:
+      "Kept private: only you see it, and it counts toward nothing in the household. You can override the estimate any time. Cars and other assets are entered by hand.",
     enterHint: "to add",
     addHome: "Add home",
     addOther: "Add asset",

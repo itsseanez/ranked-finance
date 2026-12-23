@@ -117,10 +117,10 @@ export function AddAccountProvider({ children }: { children: ReactNode }) {
   };
 
   const linkBank = {
-    start: () => {
+    start: (visibility?: "private") => {
       if (plaidConfigured !== true || atLimit) return;
       setDirect(true);
-      bankLink.start();
+      bankLink.start(visibility);
     },
     busy: bankLink.busy,
     error: direct ? bankLink.error : null,

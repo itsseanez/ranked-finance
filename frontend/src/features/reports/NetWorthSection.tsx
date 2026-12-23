@@ -270,7 +270,11 @@ export function NetWorthSection({ report, params, frame }: SectionProps) {
       title={text.netWorth.title}
       csvSection="net-worth"
       {...frame}
-      note={hasFilters(params) ? text.page.netWorthIgnoresFilters : undefined}
+      note={
+        hasFilters(params)
+          ? text.page.netWorthIgnoresFilters[params.scope]
+          : undefined
+      }
       views={views}
       printTable={points.length > 0 ? tableOf(printRows(points)) : undefined}
     />

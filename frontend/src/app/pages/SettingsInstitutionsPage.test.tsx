@@ -14,6 +14,7 @@ vi.mock("react-plaid-link", () => ({
 }));
 
 let linkTokenPosts = 0;
+let linkTokenBody: unknown = undefined;
 let linkTokenStatus = 200;
 
 const connections = {
@@ -52,6 +53,7 @@ function renderAt(path: string, overrides: Overrides = {}) {
     vi.fn(async (url: string, init: RequestInit = {}) => {
       if (url === "/api/v1/connections/link-token" && init.method === "POST") {
         linkTokenPosts += 1;
+        linkTokenBody = init.body ? JSON.parse(String(init.body)) : undefined;
         return linkTokenStatus === 200
           ? Response.json({ linkToken: "t" })
           : new Response("{}", { status: linkTokenStatus });
@@ -98,6 +100,7 @@ function renderAt(path: string, overrides: Overrides = {}) {
 
 beforeEach(() => {
   linkTokenPosts = 0;
+  linkTokenBody = undefined;
   linkTokenStatus = 200;
   document.cookie = "XSRF-TOKEN=test-token";
 });
@@ -197,6 +200,20 @@ describe("SettingsInstitutionsPage", () => {
         screen.getByRole("button", { name: "Link a bank" }),
       ).toBeDisabled(),
     );
+  });
+
+  it("linkABankCanKeepTheNewBankPrivate", async () => {
+    renderAt("/settings/institutions");
+
+    await userEvent.click(
+      await screen.findByRole("checkbox", {
+        name: "Keep this account private",
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Link a bank" }));
+
+    await vi.waitFor(() => expect(linkTokenPosts).toBe(1));
+    expect(linkTokenBody).toEqual({ visibility: "private" });
   });
 
   it("linkErrorShowsOnThePageNotInThePopUp", async () => {

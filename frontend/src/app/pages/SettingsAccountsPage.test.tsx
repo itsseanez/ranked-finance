@@ -45,13 +45,14 @@ const accounts = [
 
 function renderPage(
   overrides: { netWorth?: unknown; accounts?: unknown } = {},
+  { role = "member", path = "/settings/accounts" } = {},
 ) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === "DELETE") return new Response(null, { status: 204 });
     if (init?.method === "PATCH") return Response.json({});
     return Response.json(
       url === "/api/v1/me"
-        ? { id: "u1", role: "member" }
+        ? { id: "u1", role }
         : url === "/api/v1/net-worth"
           ? (overrides.netWorth ?? netWorth)
           : url === "/api/v1/accounts"
@@ -66,7 +67,7 @@ function renderPage(
       { path: "/settings/accounts", element: <SettingsAccountsPage /> },
       { path: "/accounts/:id", element: <p>Account detail</p> },
     ],
-    { initialEntries: ["/settings/accounts"] },
+    { initialEntries: [path] },
   );
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -85,6 +86,27 @@ afterEach(() => {
 });
 
 describe("SettingsAccountsPage", () => {
+  it("anAddLinkOpensThePopUpForAMember", async () => {
+    const { open, router } = renderPage(
+      {},
+      { path: "/settings/accounts?add=cash" },
+    );
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith("cash"));
+    expect(router.state.location.search).toBe("");
+  });
+
+  it("anAddLinkOpensNothingForAGuest", async () => {
+    const { open, router } = renderPage(
+      {},
+      { role: "guest", path: "/settings/accounts?add=cash" },
+    );
+    await vi.waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(open).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Connect an account" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("settingsAccountsListsHiddenAndClosedLast", async () => {
     const user = userEvent.setup();
     renderPage();

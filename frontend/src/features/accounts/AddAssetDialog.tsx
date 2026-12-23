@@ -291,7 +291,9 @@ export function AddAssetDialog({
           </>
         )}
 
-        <p className="text-xs text-ink/70">{text.asset.footer}</p>
+        <p className="text-xs text-ink/70">
+          {keepPrivate ? text.asset.footerPrivate : text.asset.footer}
+        </p>
         <CheckboxField
           label={text.keepPrivate.label}
           hints={[text.keepPrivate.hint]}

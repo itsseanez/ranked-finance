@@ -28,5 +28,9 @@ export const text = {
     accountsFailed:
       "Couldn't load the accounts for this bank. Reload to try again.",
     noBanks: "No banks linked yet.",
+    /** Beside "Link a bank": the new bank's accounts are shared with the household unless this is on. */
+    keepPrivate: "Keep this account private",
+    keepPrivateHint:
+      "Only you will see the new bank's accounts. They won't count toward the household's net worth, rank, or plan.",
   },
 };

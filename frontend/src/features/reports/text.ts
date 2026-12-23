@@ -10,7 +10,11 @@ export const text = {
     loadFailed: "Your report couldn't be loaded.",
     /** The dates the report covers, already formatted. */
     covers: (from: string, to: string) => `${from} – ${to}`,
-    netWorthIgnoresFilters: "Net worth always covers all your accounts.",
+    /** By scope: Household counts the shared accounts, Just me the accounts you own. */
+    netWorthIgnoresFilters: {
+      household: "Net worth always covers all the household's shared accounts.",
+      me: "Net worth always covers all the accounts you own.",
+    },
   },
   rank: {
     label: "Your rank",

@@ -27,11 +27,13 @@ function renderAt(path: string, desktop = true) {
     "fetch",
     vi.fn(async (url: string) =>
       Response.json(
-        url === "/api/v1/net-worth"
-          ? { total: "0", currency: "USD", groups: [] }
-          : url === "/api/v1/connections"
-            ? { connections: [], itemsUsed: 0 }
-            : [],
+        url === "/api/v1/me"
+          ? { id: "u1", role: "member" }
+          : url === "/api/v1/net-worth"
+            ? { total: "0", currency: "USD", groups: [] }
+            : url === "/api/v1/connections"
+              ? { connections: [], itemsUsed: 0 }
+              : [],
       ),
     ),
   );

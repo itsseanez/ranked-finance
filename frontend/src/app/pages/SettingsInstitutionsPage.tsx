@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { Link2 } from "lucide-react";
-import { useId } from "react";
-import { FormError } from "@/components/Field";
+import { useId, useState } from "react";
+import { CheckboxField, FormError } from "@/components/Field";
 import { useCanEdit } from "@/lib/can-edit";
 import { useLinkBank } from "@/lib/add-account";
 import { errorMessages, messageFor } from "@/lib/errors";
@@ -30,6 +30,8 @@ export function SettingsInstitutionsPage() {
   const linkBank = useLinkBank();
   // A guest sees the household's banks but links, reconnects, and disconnects none.
   const canEdit = useCanEdit();
+  // "Keep this account private", as in the add pop-up: a bank linked here is shared unless it's on.
+  const [keepPrivate, setKeepPrivate] = useState(false);
   const linkNoteId = useId();
   const itemLimit = connections.data?.itemLimit;
   const itemsUsed = connections.data?.itemsUsed;
@@ -57,7 +59,7 @@ export function SettingsInstitutionsPage() {
         {canEdit && (
           <button
             type="button"
-            onClick={linkBank.start}
+            onClick={() => linkBank.start(keepPrivate ? "private" : undefined)}
             disabled={linkDisabled}
             aria-describedby={linkNote ? linkNoteId : undefined}
             aria-label={connectionText.link.button}
@@ -73,6 +75,16 @@ export function SettingsInstitutionsPage() {
           </button>
         )}
       </header>
+      {canEdit && (
+        <div className="mt-3">
+          <CheckboxField
+            label={text.institutions.keepPrivate}
+            hints={[text.institutions.keepPrivateHint]}
+            checked={keepPrivate}
+            onChange={setKeepPrivate}
+          />
+        </div>
+      )}
       {canEdit && linkNote && (
         <p id={linkNoteId} className="mt-2 text-[13px] text-ink/70">
           {linkNote}

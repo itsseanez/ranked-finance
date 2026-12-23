@@ -13,6 +13,7 @@ import { HiddenAndClosed } from "@/features/accounts/HiddenAndClosed";
 import { text as accountText } from "@/features/accounts/text";
 import { text as connectionText } from "@/features/connections/text";
 import { useCanEdit } from "@/lib/can-edit";
+import { useMe } from "@/lib/me";
 import { useAddAccount, type AddAccountKind } from "@/lib/add-account";
 import { messageFor } from "@/lib/errors";
 import { useNetWorth, type NetWorthGroup } from "@/lib/net-worth";
@@ -30,6 +31,10 @@ const connectButtonClass =
  */
 function useAddParam() {
   const openAddAccount = useAddAccount();
+  // A guest adds nothing: the link's param is still removed, but no pop-up opens. It waits for the
+  // role, so a member's link isn't used up before anyone knows they may add.
+  const canEdit = useCanEdit();
+  const roleKnown = !useMe().isPending;
   const [params, setParams] = useSearchParams();
   const requested = params.get("add");
   const handled = useRef(false);
@@ -38,12 +43,12 @@ function useAddParam() {
       handled.current = false;
       return;
     }
-    if (handled.current) return;
+    if (handled.current || !roleKnown) return;
     handled.current = true;
-    if (kinds.includes(requested as AddAccountKind))
+    if (canEdit && kinds.includes(requested as AddAccountKind))
       openAddAccount(requested as AddAccountKind);
     setParams(withoutAdd(params), { replace: true, preventScrollReset: true });
-  }, [requested, openAddAccount, params, setParams]);
+  }, [requested, openAddAccount, params, setParams, canEdit, roleKnown]);
 }
 
 function TypeGroup({

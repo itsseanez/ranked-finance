@@ -308,6 +308,7 @@ export function ReportsPage() {
         hidden={hiddenKeys}
         titleOf={titleOf}
         onShow={(key) => setSections((now) => setHidden(now, key, false))}
+        editable={canEdit}
       />
 
       {saveFailed && (
@@ -343,6 +344,7 @@ export function ReportsPage() {
             <p className="text-[15px] text-ink/70">{text.layout.allHidden}</p>
           ) : (
             <SortableSections
+              editable={canEdit}
               keys={shown.map((s) => s.key)}
               titleOf={titleOf}
               onMove={(key, toIndex) =>

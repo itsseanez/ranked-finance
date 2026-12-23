@@ -1022,6 +1022,30 @@ describe("ReportsPage household or just me", () => {
     window.localStorage.removeItem("reports-scope");
   });
 
+  it("guestsCantRearrangeTheSections", async () => {
+    renderAt("/reports", {
+      role: "guest",
+      layout: sections(
+        ["cash_flow"],
+        ["spending"],
+        ["income_spending"],
+        ["net_worth", true],
+      ),
+    });
+    await screen.findByRole("heading", { name: "Cash flow" });
+    await screen.findByText("1 hidden: Net worth");
+
+    expect(
+      screen.queryByRole("button", { name: "Move Cash flow" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "More for Cash flow" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Show" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("guestsSeeTheHouseholdWithNoSwitchAndNoSave", async () => {
     const { fetch } = renderAt("/reports?scope=me", { role: "guest" });
     await screen.findByRole("heading", { name: "Cash flow" });
