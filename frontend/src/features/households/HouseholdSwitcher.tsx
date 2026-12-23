@@ -1,8 +1,9 @@
-import { ChevronDown, House } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { FormError } from "@/components/Field";
 import { Menu, type MenuItem } from "@/components/Menu";
 import { useSwitchHousehold } from "@/features/households/api";
+import { householdInitials } from "@/features/households/initials";
 import { NewHouseholdDialog } from "@/features/households/NewHouseholdDialog";
 import { text } from "@/features/households/text";
 import { useMe } from "@/lib/me";
@@ -10,7 +11,19 @@ import { useMe } from "@/lib/me";
 const NEW = "new-household";
 
 const railButton =
-  "flex h-14 w-full flex-col items-center justify-center gap-1 rounded-[10px] px-1 text-[11px] leading-none hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "flex h-14 w-full items-center justify-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+/** The household's initials in a round accent-tint badge, so it never looks like a page link. */
+function Badge({ name, className }: { name: string; className: string }) {
+  return (
+    <span
+      aria-hidden
+      className={`flex shrink-0 items-center justify-center rounded-full bg-accent-tint font-semibold text-accent ${className}`}
+    >
+      {householdInitials(name)}
+    </span>
+  );
+}
 const menuButton =
   "flex h-[52px] w-full items-center gap-4 rounded-2xl px-4 text-left text-lg hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 
@@ -55,25 +68,22 @@ export function HouseholdSwitcher({ variant }: { variant: "rail" | "menu" }) {
         align="start"
         buttonClassName={variant === "rail" ? railButton : menuButton}
       >
-        {/* The visible name is cut short in the rail; the label always says it in full. */}
+        {/* The rail shows only initials; the label always says the full name. */}
         <span className="sr-only">
           {text.switcher.buttonLabel(currentName)}
         </span>
         {variant === "rail" ? (
-          <>
-            <House className="size-[18px] shrink-0" aria-hidden />
-            <span
-              aria-hidden
-              title={currentName}
-              className="flex max-w-full items-center gap-0.5"
-            >
-              <span className="truncate">{currentName}</span>
-              <ChevronDown className="size-3 shrink-0" />
-            </span>
-          </>
+          <span
+            aria-hidden
+            title={currentName}
+            className="flex items-center gap-0.5"
+          >
+            <Badge name={currentName} className="size-9 text-[13px]" />
+            <ChevronDown className="size-3 shrink-0" />
+          </span>
         ) : (
           <>
-            <House className="size-5 shrink-0" aria-hidden />
+            <Badge name={currentName} className="size-8 text-[12px]" />
             <span aria-hidden className="min-w-0 flex-1 truncate">
               {currentName}
             </span>
