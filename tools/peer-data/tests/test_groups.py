@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from peerdata.groups import age_band, expand
 
@@ -24,3 +25,18 @@ def test_expand_yields_fallback_groups():
     assert len(groups[("35_44", "all")]) == 2
     assert len(groups[("all", "all")]) == 4
     assert len(groups[("under_35", "couple")]) == 1
+
+
+def test_age_band_rejects_missing():
+    with pytest.raises(ValueError):
+        age_band(float("nan"))
+    with pytest.raises(ValueError):
+        age_band(None)
+
+
+def test_expand_keeps_missing_age_only_in_all():
+    df = pd.DataFrame({"age": [30, float("nan")], "type": ["couple", "couple"]})
+    groups = {(b, t): sub for b, t, sub in expand(df, "age", "type")}
+    assert len(groups[("under_35", "couple")]) == 1
+    assert sum(len(sub) for (b, t), sub in groups.items() if b != "all" and t == "all") == 1
+    assert len(groups[("all", "all")]) == 2

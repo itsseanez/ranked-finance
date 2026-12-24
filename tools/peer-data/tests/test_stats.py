@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from peerdata.stats import across_implicates, weighted_percentiles, weighted_share
 
@@ -38,3 +39,14 @@ def test_across_implicates_averages():
 def test_across_implicates_averages_lists_elementwise():
     df = pd.DataFrame({"imp": [1, 2], "x": [2, 4]})
     assert across_implicates(df, "imp", lambda d: [d["x"].iloc[0], 1]) == [3, 1]
+
+
+def test_weighted_share_ignores_bad_weights():
+    mask = pd.Series([True, False, True, True])
+    weights = pd.Series([1.0, 1.0, float("nan"), -2.0])
+    assert weighted_share(mask, weights) == 1 / 2
+
+
+def test_weighted_share_zero_total_weight_raises():
+    with pytest.raises(ValueError):
+        weighted_share(pd.Series([True, False]), pd.Series([0.0, float("nan")]))

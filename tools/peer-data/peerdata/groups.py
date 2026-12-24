@@ -13,7 +13,9 @@ _SINGLES = ("single_male", "single_female")
 
 
 def age_band(age: int) -> str:
-    """The band an age falls in."""
+    """The band an age falls in. A missing age (None or NaN) raises ValueError."""
+    if age is None or pd.isna(age):
+        raise ValueError("age is missing")
     if age < 35:
         return "under_35"
     if age < 45:
@@ -34,9 +36,10 @@ def expand(
 
     `age_col` holds ages (mapped with `age_band`), not bands. Yields each band with couple,
     single_male and single_female, with `single` (single_male or single_female) and with `all`,
-    then ("all", "all"). The sample minimums are not applied here.
+    then ("all", "all"). A row with a missing age is in no band, only in ("all", "all"). The
+    sample minimums are not applied here.
     """
-    bands = df[age_col].map(age_band)
+    bands = df[age_col].map(lambda age: None if pd.isna(age) else age_band(age))
     for band in AGE_BANDS:
         in_band = df[bands == band]
         for kind in ("couple", "single_male", "single_female"):

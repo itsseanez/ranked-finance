@@ -1,6 +1,7 @@
 from datetime import date
 
 import pandas as pd
+import pytest
 
 from peerdata.cpi import factor, latest_month
 
@@ -18,3 +19,8 @@ def test_cpi_factor():
 
 def test_latest_month():
     assert latest_month(_series()) == date(2026, 11, 1)
+
+
+def test_cpi_factor_needs_from_months():
+    with pytest.raises(ValueError, match="from_months"):
+        factor(_series(), [], date(2026, 11, 1))

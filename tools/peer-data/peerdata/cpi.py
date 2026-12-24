@@ -18,6 +18,8 @@ def factor(series: pd.DataFrame, from_months: list[date], to_month: date) -> flo
     `series` has a `month` column (a `datetime.date`, the first of the month) and a `value`
     column (float). The "from" level is the average over `from_months`.
     """
+    if not from_months:
+        raise ValueError("from_months is empty")
     base = sum(_level(series, m) for m in from_months) / len(from_months)
     return _level(series, to_month) / base
 

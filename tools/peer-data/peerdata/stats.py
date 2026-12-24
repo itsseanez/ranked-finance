@@ -28,10 +28,18 @@ def weighted_percentiles(values: pd.Series, weights: pd.Series) -> list[float]:
 
 
 def weighted_share(mask: pd.Series, weights: pd.Series) -> float:
-    """The share of total weight on rows where `mask` is true."""
+    """The share of total weight on rows where `mask` is true.
+
+    Rows with a NaN or non-positive weight are ignored, as in `weighted_percentiles`.
+    """
     w = np.asarray(weights, dtype=float)
     m = np.asarray(mask, dtype=bool)
-    return float(w[m].sum() / w.sum())
+    keep = ~np.isnan(w) & (w > 0)
+    w, m = w[keep], m[keep]
+    total = w.sum()
+    if total <= 0:
+        raise ValueError("no usable weight")
+    return float(w[m].sum() / total)
 
 
 def across_implicates(
