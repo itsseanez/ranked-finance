@@ -21,7 +21,12 @@ import {
   SavedReportsMenu,
   type SavedMenuChoice,
 } from "@/features/reports/SavedReportsMenu";
-import { isDirty, toSetup, type ReportState } from "@/features/reports/saved";
+import {
+  fromSetup,
+  isDirty,
+  toSetup,
+  type ReportState,
+} from "@/features/reports/saved";
 import { text } from "@/features/reports/text";
 import { parseReportId } from "@/features/reports/url-state";
 import { useCanEdit } from "@/lib/can-edit";
@@ -40,7 +45,8 @@ export function SavedReportsHeader({
   title,
   openId,
   detail,
-  current,
+  current: shown,
+  scopeOverridden = false,
   today,
   onOpen,
   onSaved,
@@ -51,6 +57,11 @@ export function SavedReportsHeader({
   detail: SavedDetail | undefined;
   /** What the page shows now: the URL's period and filters, and the sections in memory. */
   current: ReportState;
+  /**
+   * The page forces Just me (a household of one person). Saved reports are shared, so that never
+   * reaches one: it isn't compared, Update keeps the stored scope, and a new report stores Household.
+   */
+  scopeOverridden?: boolean;
   today?: string;
   /** Show a report from the menu (null is your layout). */
   onOpen: (report: SavedDetail | null) => void;
@@ -79,6 +90,9 @@ export function SavedReportsHeader({
 
   const name = openId && detail?.id === openId ? (detail.name ?? "") : null;
   const stored = name !== null ? detail?.setup : undefined;
+  const current: ReportState = scopeOverridden
+    ? { ...shown, scope: stored ? fromSetup(stored).scope : "household" }
+    : shown;
   // A guest can't keep changes, so there is nothing unsaved to warn about.
   const dirty =
     canEdit && stored !== undefined && isDirty(current, stored, today);
@@ -248,7 +262,10 @@ export function SavedReportsHeader({
           error={create.error}
           onClose={() => setDialog(null)}
           onSave={(newName, relative) => {
-            const setup = toSetup(current, { today, relative });
+            const setup = toSetup(
+              scopeOverridden ? { ...current, scope: "household" } : current,
+              { today, relative },
+            );
             create.mutate(
               { name: newName, setup },
               {

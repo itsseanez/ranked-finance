@@ -5,14 +5,16 @@ import type { components } from "@/lib/api-schema";
 type HouseholdDetails = components["schemas"]["HouseholdDetailsResponse"];
 
 /**
- * Whether the current household is one person: true or false once known, null while it loads (false
- * if it can't be read, so a page isn't held up). Counts people of any role; pending invites aren't people yet. Shares the
- * households feature's query (same key), so it costs no extra request there.
+ * Whether the current household is one person (any role; pending invites don't count): null while
+ * it loads, false if it can't be read, so a page isn't held up. Shares the households feature's
+ * query key and function.
  */
 export function useIsOnePerson(): boolean | null {
   const household = useQuery({
     queryKey: ["household"],
     queryFn: () => apiFetch<HouseholdDetails>("/api/v1/household"),
+    // A failure falls back to "not alone" at once instead of holding the report through retries.
+    retry: false,
   });
   if (household.isError) return false;
   const people = household.data?.people;

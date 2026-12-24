@@ -264,6 +264,7 @@ export function ReportsPage() {
         openId={reportOpen ? reportId : null}
         detail={opened.detail.data}
         current={current}
+        scopeOverridden={alone === true && canEdit}
         today={data?.today}
         onOpen={openReport}
         onSaved={openReport}
