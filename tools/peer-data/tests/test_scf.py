@@ -113,11 +113,29 @@ def test_platinum_ignores_mortgages():
     assert flags(liq=1000.0, loans=loans)["platinum"]
 
 
-def test_platinum_student_loan_without_rate_fails():
-    loans = [Loan(10000.0, NAN, "student")]
-    result = flags(liq=1_000_000.0, loans=loans)
+def test_platinum_student_loan_without_rate_is_covered_low_rate_debt():
+    # Gold's target is 12,000, so 17,000 leaves 5,000 to cover the loan.
+    loans = [Loan(5000.0, NAN, "student")]
+    result = flags(liq=17000.0, gold_spending=48000.0, loans=loans)
     assert result["silver"]
-    assert not result["platinum"]
+    assert result["platinum"]
+    assert not flags(liq=16999.99, gold_spending=48000.0, loans=loans)["platinum"]
+
+
+def test_platinum_cover_counts_student_and_low_rate_loans_together():
+    loans = [Loan(5000.0, NAN, "student"), Loan(3000.0, 4.0, "other")]
+    assert flags(liq=20000.0, gold_spending=48000.0, loans=loans)["platinum"]
+    assert not flags(liq=19999.99, gold_spending=48000.0, loans=loans)["platinum"]
+
+
+def test_platinum_student_loan_with_rate_at_or_over_cover_limit_fails():
+    assert not flags(liq=1_000_000.0, loans=[Loan(5000.0, 6.0, "student")])["platinum"]
+    assert not flags(liq=1_000_000.0, loans=[Loan(5000.0, 5.0, "student")])["platinum"]
+
+
+def test_platinum_other_loan_without_rate_fails():
+    loans = [Loan(100.0, NAN, "other")]
+    assert not flags(liq=1_000_000.0, loans=loans)["platinum"]
 
 
 def test_platinum_carried_card_fails():

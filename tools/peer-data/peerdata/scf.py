@@ -200,12 +200,19 @@ def _silver_loans_ok(loans: list[Loan], max_apr: float) -> bool:
 
 
 def _platinum_debt(loans: list[Loan], cover_below_apr: float) -> float:
-    """The non-mortgage balance savings must cover, or inf when a loan can't be covered."""
+    """The non-mortgage balance savings must cover, or inf when a loan can't be covered.
+
+    A student loan with no rate (the SCF asks none) is never known to be over the limit, so it
+    counts as covered low-rate debt; any other loan with no rate can't be covered.
+    """
     total = 0.0
     for loan in loans:
         if loan.kind == "mortgage":
             continue
-        if math.isnan(loan.rate) or loan.rate >= cover_below_apr:
+        if math.isnan(loan.rate):
+            if loan.kind != "student":
+                return math.inf
+        elif loan.rate >= cover_below_apr:
             return math.inf
         total += loan.balance
     return total
