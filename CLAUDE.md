@@ -11,6 +11,9 @@ Planned in the Milestone 1 plan; update this section once they exist (or re-run 
 - `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--seed-demo`: write the demo person (10 years, ~50,000 transactions, 17 accounts) into the household, owned by its first admin, then keep serving; with several households, name one with `--seed-demo=<household id>`
 - The seed refuses (startup fails) when the household already has any account, anyone's (private ones included); use it on a fresh install after first-run setup.
 - `cd backend && ./mvnw test -Dtest=DemoSeederFullSizeTest -Ddemo.fullSize=true`: seed the full demo into a throwaway database and print the seed time and query plans (skipped by default)
+- `cd tools/peer-data && uv run python -m peerdata download && uv run python -m peerdata build`: fetch the survey files and regenerate the peer benchmarks migration for a new survey edition (reviewed like any change; needs [uv](https://docs.astral.sh/uv/), a dev prerequisite for the pipeline only)
+- `cd tools/peer-data && uv run pytest`: pipeline tests (fixture data, no downloads)
+- `cd tools/peer-data && uv run python -m peerdata editions`: print sources with a newer survey edition (the monthly Action runs it)
 - `cd frontend && npm run dev`: run the web app on :5173 (proxies `/api` to :8080)
 - `cd frontend && npx vitest run`: frontend tests
 - `cd frontend && npm run gen:api`: regenerate TypeScript API types from the backend's OpenAPI spec
