@@ -93,11 +93,11 @@ function scorecardRows(
       survey: "SCF",
       to: "/ranks",
     });
-  if (peers.netWorth)
+  if (peers.netWorth?.percentile != null)
     rows.push(
       percentileRow("netWorth", t.rows.netWorth, peers.netWorth, "net_worth"),
     );
-  if (peers.income)
+  if (peers.income?.percentile != null)
     rows.push(
       percentileRow("income", t.rows.income, peers.income, "income_spending"),
     );

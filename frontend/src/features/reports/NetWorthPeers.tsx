@@ -23,13 +23,15 @@ export function NetWorthPeers({
     <PeerPart params={params} context={context}>
       {(peers: PeersView) => {
         const card = peers.netWorth;
-        if (currency !== "USD" || !card) return null;
+        // No percentile is no claim, so the part is left out.
+        const percentile = card?.percentile;
+        if (currency !== "USD" || !card || percentile == null) return null;
         const group = card.group ?? {};
-        const s = standing(card.percentile ?? 0);
+        const s = standing(percentile);
         return (
           <div className="flex flex-col gap-3">
             <PeerFigure
-              percentile={card.percentile ?? 0}
+              percentile={percentile}
               median={card.median}
               words={text.netWorthPeers.line(
                 s.kind,

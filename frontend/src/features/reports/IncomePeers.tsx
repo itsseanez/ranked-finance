@@ -17,8 +17,8 @@ import {
 const t = text.incomePeers;
 
 /** "Income after tax: higher than about 52% of couples 35–44 (CPS)". */
-function incomeWords(income: PercentileCardView): string {
-  const s = standing(income.percentile ?? 0);
+function incomeWords(income: PercentileCardView, percentile: number): string {
+  const s = standing(percentile);
   return t.income(
     s.kind,
     s.percent,
@@ -45,7 +45,10 @@ export function IncomePeers({
     <PeerPart params={params} context={context}>
       {(peers: PeersView) => {
         if (currency !== "USD") return null;
-        const { income, saved } = peers;
+        const { saved } = peers;
+        // A card without a percentile makes no claim, so it's left out.
+        const percentile = peers.income?.percentile;
+        const income = percentile != null ? peers.income : undefined;
         if (!income && !saved)
           // With nothing else that flows either, too little history is the reason.
           return peers.spending ? null : (
@@ -60,12 +63,12 @@ export function IncomePeers({
           income.monthsUsed === saved.monthsUsed;
         return (
           <div className="flex flex-col gap-4">
-            {income && (
+            {income && percentile != null && (
               <div className="flex flex-col gap-1.5">
                 <PeerFigure
-                  percentile={income.percentile ?? 0}
+                  percentile={percentile}
                   median={income.median}
-                  words={incomeWords(income)}
+                  words={incomeWords(income, percentile)}
                   typical={(m) =>
                     text.peerPart.typicalYearly(formatMoney(m, currency))
                   }

@@ -82,17 +82,18 @@ function Comparison({
   nameOf: (key: string | undefined) => string;
 }) {
   // Whole dollars: the averages carry cents no one reads.
+  const dollars = (v: string | undefined) => Math.round(Number(v ?? 0));
   const whole = (v: string | undefined) =>
-    formatMoney(String(Math.round(Number(v ?? 0))), currency);
+    formatMoney(String(dollars(v)), currency);
   const monthly = (v: string | undefined) => t.perMonth(whole(v));
+  // The gap between the two amounts as shown, so "$X more" always matches what's on screen.
   const difference = (
     mine: string | undefined,
     average: string | undefined,
   ) => {
-    const diff = cents(mine) - cents(average);
-    const dollars = Math.round(Math.abs(diff) / 100);
-    if (dollars === 0) return t.same;
-    const amount = formatMoney(String(dollars), currency);
+    const diff = dollars(mine) - dollars(average);
+    if (diff === 0) return t.same;
+    const amount = formatMoney(String(Math.abs(diff)), currency);
     return diff > 0 ? t.more(amount) : t.less(amount);
   };
   const rows = spending.rows ?? [];
