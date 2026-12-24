@@ -112,7 +112,7 @@ Both surveys produce `PercentileRow`s (`peerdata/rows.py`): `source`, `survey_ye
 - **Inflation:** each cut point is multiplied by `cpi_factor`, which the caller computes with `cpi.factor` (SIPP: net worth is a stock as of Dec 31, 2024, so from December 2024; CPS: income is calendar 2025, so from the 2025 monthly average; both to the latest published month). The product is a `Decimal` rounded to cents with `ROUND_HALF_EVEN`. Negative values (net worth below zero) are kept.
 - **Groups:** `groups.expand` on the reference person's age and the household type, so each age band × couple / single man / single woman, the singles and whole-band fallbacks, and all households.
 - **Sample sizes:** a group with fewer than 200 unweighted records (`groups.MIN_PERCENTILE_SAMPLE`) produces no rows. `sample_size` counts households (household rows) or persons (person rows) with a usable value and a positive weight.
-- **Living with parents (person rows):** unpartnered adults (18 and over, no spouse or unmarried partner in the household) with at least one parent in the household, by the survey's parent pointers. Each age band × single man / single woman, with `single` and `all` fallbacks (both are every such person in the band), plus all ages. The person's own age and sex place them; the couple groups are always empty and are never emitted. **Approximation:** the parent pointer doesn't say who owns the home, so an adult whose parent lives with them (the adult is the householder) counts as well as an adult living in the parent's home. Both would answer "with parents" in About you.
+- **Living with parents (person rows):** unpartnered adults (18 and over, no spouse or unmarried partner in the household) who are not the householder and have at least one parent in the household, by the survey's parent pointers. A householder whose parent lives with them is in their own home, not their parents', so they are left out. Each age band × single man / single woman, with `single` and `all` fallbacks (both are every such person in the band), plus all ages. The person's own age and sex place them; the couple groups are always empty and are never emitted.
 - **Survey year:** a module constant (`sipp.SURVEY_YEAR = 2025`, `cps.SURVEY_YEAR = 2026`), overridable by the `survey_year` argument. Update it with each new edition.
 
 ## SIPP: net worth percentiles
@@ -146,7 +146,7 @@ Both surveys produce `PercentileRow`s (`peerdata/rows.py`): `source`, `survey_ye
 | Weight | `WPFINWGT` (December) | final person weight |
 
 - **Couple:** the householder's December spouse or unmarried-partner pointer names a person who has a December record in the same household (`SSUID` + `ERESIDENCEID`). Otherwise single man / single woman by the householder's `ESEX`. Married and cohabiting are treated alike, as the spec asks.
-- **Living with parents:** a December person 18+ whose spouse and partner pointers name nobody in their household, and whose `RPNPAR1_EHC` or `RPNPAR2_EHC` names a person in their household. Value `TNETWORTH`, weight their December `WPFINWGT`.
+- **Living with parents:** a December person 18+, not the householder (`ERELRPE` not 1 or 2), whose spouse and partner pointers name nobody in their household, and whose `RPNPAR1_EHC` or `RPNPAR2_EHC` names a person in their household. Value `TNETWORTH`, weight their December `WPFINWGT`.
 - The interview-month pointers (`EPNSPOUSE`, `EPNCOHAB`, `EPNPAR1/2`) are not used: the interview happened in 2025, after the wealth date, so the monthly `_EHC` pointers for December describe the household the wealth belongs to.
 
 ### Weighting (confirmed)
@@ -197,7 +197,7 @@ SIPP has no household weight. The 2025 Users' Guide, section 7.3.3 (Reference Mo
 - **Person** (`cps.after_tax_person`, living with parents): `PTOTVAL` − own `FICA` − own `FEDTAX_AC` and `STATETAX_A` only when the person heads their own tax unit (`DEP_STAT` = 0). A dependent in a parent's tax unit subtracts only their own `FICA`; their parent's tax unit pays the income tax. **Approximation:** a dependent who files their own return (a dependent filer) has a small tax of their own on their record, which person rows don't subtract.
 - **Cross-check:** `HTOTVAL` (household total income) should equal Σ members' `PTOTVAL`. It isn't used; **Task 7 checks** the two agree.
 - Rows: households with `H_HHTYPE = 1`, at least one person, and a householder. Couple = the householder has `A_SPOUSE` > 0 or `PECOHAB` > 0; otherwise single man / single woman by the householder's `A_SEX`.
-- **Living with parents:** persons 18+ with `A_SPOUSE` = 0, `PECOHAB` ≤ 0, and `PEPAR1` > 0 or `PEPAR2` > 0. Weight `MARSUPWT`.
+- **Living with parents:** persons 18+ who are not the householder (`A_EXPRRP` not 1 or 2), with `A_SPOUSE` = 0, `PECOHAB` ≤ 0, and `PEPAR1` > 0 or `PEPAR2` > 0. Weight `MARSUPWT`.
 
 ### Gaps (named, not hidden)
 

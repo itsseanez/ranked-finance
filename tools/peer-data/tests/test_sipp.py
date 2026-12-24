@@ -50,8 +50,8 @@ def test_sipp_one_row_per_household_december(december):
     assert one["age"] == 45
     assert one["weight"] == pytest.approx(1012.5)
     assert one["value"] == 50000
-    # Five households; the sixth is out of universe in December. No row per extra member.
-    assert sorted(records.index) == [f"{i:012d}" for i in range(1, 6)]
+    # The sixth household is out of universe in December. No row per extra member.
+    assert sorted(records.index) == [f"{i:012d}" for i in (1, 2, 3, 4, 5, 7)]
 
 
 def test_sipp_couple_detection(december):
@@ -62,6 +62,7 @@ def test_sipp_couple_detection(december):
         "000000000003": "couple",  # unmarried partner
         "000000000004": "single_male",  # wife moved out in October
         "000000000005": "single_female",
+        "000000000007": "single_male",
     }
 
 
@@ -73,7 +74,8 @@ def test_sipp_household_uses_householder_weight_and_keeps_negative_net_worth(dec
 
 def test_sipp_person_rows_for_adult_children(december):
     people = sipp.person_records(december)
-    # Only the unpartnered son of 25: not his partnered sister, her partner, or the child of 10.
+    # Only the unpartnered son of 25: not his partnered sister, her partner, the child of 10, or
+    # household 7's single householder whose mother lives with him.
     assert len(people) == 1
     son = people.iloc[0]
     assert (son["ssuid"], son["pnum"]) == ("000000000005", 102)

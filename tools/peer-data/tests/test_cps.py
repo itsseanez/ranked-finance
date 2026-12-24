@@ -70,12 +70,14 @@ def test_cps_household_records_from_files():
         1: {"age": 40, "household_type": "couple", "value": 80350.0, "weight": 150000.0},
         2: {"age": 50, "household_type": "single_female", "value": 89738.0, "weight": 160000.0},
         4: {"age": 70, "household_type": "couple", "value": 45410.0, "weight": 170000.0},
+        5: {"age": 55, "household_type": "single_female", "value": 52940.0, "weight": 180000.0},
     }
 
 
 def test_cps_person_rows_for_adult_children():
     _, pp = cps.read(FIXTURE)
     records = cps.person_records(pp)
+    # Household 5's single householder lives with her mother, in her own home: not a row.
     assert records[["household", "line", "age", "household_type", "value", "weight"]].to_dict(
         "records"
     ) == [

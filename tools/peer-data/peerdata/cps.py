@@ -86,14 +86,16 @@ def household_records(households: pd.DataFrame, persons: pd.DataFrame) -> pd.Dat
 
 
 def person_records(persons: pd.DataFrame) -> pd.DataFrame:
-    """One row per unpartnered adult living with at least one parent.
+    """One row per unpartnered adult, not the householder, living with at least one parent.
 
     Columns: household, line, age, household_type (single_male or single_female), value
     (after-tax income), weight (`MARSUPWT`).
     """
     unpartnered = (persons["A_SPOUSE"] <= 0) & (persons["PECOHAB"] <= 0)
     with_parent = (persons["PEPAR1"] > 0) | (persons["PEPAR2"] > 0)
-    p = persons[(persons["A_AGE"] >= ADULT) & unpartnered & with_parent]
+    # The householder isn't living in a parent's home, even when a parent lives with them.
+    not_householder = ~persons["A_EXPRRP"].isin(HOUSEHOLDER)
+    p = persons[(persons["A_AGE"] >= ADULT) & unpartnered & with_parent & not_householder]
     return pd.DataFrame(
         {
             "household": p["PH_SEQ"],
