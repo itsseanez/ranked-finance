@@ -111,7 +111,7 @@ public class RankService {
                         result,
                         rules,
                         held,
-                        RankBuffer.atRisk(held, days, rules),
+                        RankBuffer.atRisk(held, days, rules, RankBuffer.allDays(days)),
                         droppedFrom(history, held),
                         context.homeCurrency(),
                         facts.flows(context, today));
@@ -248,7 +248,7 @@ public class RankService {
         }
 
         AtRiskView atRisk =
-                RankBuffer.atRisk(held, days, rules)
+                RankBuffer.atRisk(held, days, rules, RankBuffer.allDays(days))
                         .map(risk -> atRisk(risk, today, accounts))
                         .orElse(null);
 

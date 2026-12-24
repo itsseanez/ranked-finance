@@ -191,7 +191,8 @@ public class RankDaily {
                 // Still the day the rank started: setting up takes several steps, so the rank
                 // follows today's numbers at once, the way the buffer treats a first rank (no
                 // held rank). The one "started" row moves with it; nothing else is written.
-                Optional<Rank> today = RankBuffer.next(Optional.empty(), days, rules);
+                Optional<Rank> today =
+                        RankBuffer.next(Optional.empty(), days, rules, RankBuffer.allDays(days));
                 if (today.isEmpty()) {
                     ranks.clearStart(householdId);
                     started = false;
@@ -201,7 +202,7 @@ public class RankDaily {
                 held = today;
                 continue;
             }
-            Optional<Rank> next = RankBuffer.next(held, days, rules);
+            Optional<Rank> next = RankBuffer.next(held, days, rules, RankBuffer.allDays(days));
             if (!started) {
                 if (next.isEmpty()) {
                     // Nothing linked yet: the day is stored, but there is no rank to start at.

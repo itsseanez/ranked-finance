@@ -86,7 +86,12 @@ public final class TestRankRules {
             rows.put(
                     key,
                     new RankRules.Definition(
-                            rank.get("name").asString(), grace, measure, window, params));
+                            rank.get("name").asString(),
+                            grace,
+                            rank.get("clearDays").asInt(),
+                            measure,
+                            window,
+                            params));
         }
         return new RankRules(rows);
     }

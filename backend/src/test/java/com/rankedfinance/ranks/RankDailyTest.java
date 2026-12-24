@@ -236,10 +236,9 @@ class RankDailyTest {
     /** The warning the Ranks page would show now, from the stored days. */
     private Optional<AtRisk> atRisk() {
         RankRules rules = definitions.rules();
+        List<RankBuffer.Day> days = ranks.lastDays(household, rules.longestGrace());
         return RankBuffer.atRisk(
-                ranks.state(household).flatMap(State::rank),
-                ranks.lastDays(household, rules.longestGrace()),
-                rules);
+                ranks.state(household).flatMap(State::rank), days, rules, RankBuffer.allDays(days));
     }
 
     private List<HistoryEntry> history() {

@@ -18,6 +18,7 @@ public final class RankRules {
     record Definition(
             String name,
             int graceDays,
+            int clearDays,
             Measure measure,
             Integer windowDays,
             Map<String, String> params) {}
@@ -102,6 +103,7 @@ public final class RankRules {
                 };
         boolean windowed = measure == Measure.ROLLING_AVERAGE;
         if (row.graceDays() < 1
+                || row.clearDays() < 1
                 || measure == null
                 || !supported.contains(measure)
                 || (row.windowDays() != null && row.windowDays() < 1)
@@ -180,6 +182,14 @@ public final class RankRules {
         return definitions.get(rank).graceDays();
     }
 
+    /**
+     * How many days in a row a rank's rule must be met to clear its countdown; a shorter met run
+     * only pauses it. Always at least 1.
+     */
+    public int clearDays(Rank rank) {
+        return definitions.get(rank).clearDays();
+    }
+
     public Measure measure(Rank rank) {
         return definitions.get(rank).measure();
     }
@@ -203,6 +213,18 @@ public final class RankRules {
             longest = Math.max(longest, graceDays(rank));
         }
         return longest;
+    }
+
+    /**
+     * How many of the newest evaluated days can still bear on a rank: a countdown of the longest
+     * grace can be paused by a run of clear days just short of clearing, over and over.
+     */
+    public int lookbackDays() {
+        int longestClear = 0;
+        for (Rank rank : Rank.values()) {
+            longestClear = Math.max(longestClear, clearDays(rank));
+        }
+        return longestGrace() * longestClear;
     }
 
     public String name(Rank rank) {
