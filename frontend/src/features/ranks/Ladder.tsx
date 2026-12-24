@@ -8,6 +8,7 @@ import { messageFor } from "@/lib/errors";
 import { useCanEdit } from "@/lib/can-edit";
 import {
   groupLabel,
+  rankShareSurvey,
   shareFor,
   sharePercent,
   type PeersView,
@@ -182,6 +183,7 @@ export function Ladder({
   const ladder = view.ladder ?? [];
   const rows = [...ladder].reverse();
   const group = peers?.usOnly ? undefined : peers?.rankShares?.group;
+  const sharesFrom = rankShareSurvey(peers);
   return (
     <section
       aria-labelledby="rank-ladder"
@@ -245,6 +247,11 @@ export function Ladder({
           );
         })}
       </ol>
+      {group && sharesFrom && (
+        <p className="border-t border-line px-4 py-3 text-xs text-ink/70">
+          {text.ladder.sharesFrom(sharesFrom)}
+        </p>
+      )}
     </section>
   );
 }

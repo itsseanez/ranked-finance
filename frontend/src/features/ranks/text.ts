@@ -153,6 +153,9 @@ export const text = {
     standingWhat: { netWorth: "net worth", income: "income after tax" },
     versus: (group: string) => `vs ${group}`,
     medianMark: "Median",
+    incomeNote:
+      "Deposits into shared accounts, after tax and payroll deductions like 401(k).",
+    months: (n: number) => `Based on ${n} months.`,
     medianInline: (money: string) => `median ${money}`,
     you: "You",
     tableCaption: (what: string) => `${what} compared with other households`,
@@ -165,7 +168,13 @@ export const text = {
   },
   sources: {
     heading: "Where these numbers come from",
-    based: (surveys: string) => `Based on ${surveys}.`,
+    /** Which survey feeds which number: "Rank shares: the 2025 Survey of Consumer Finances." */
+    from: (what: string, survey: string) => `${what}: the ${survey}.`,
+    fromWhat: {
+      rankShares: "Rank shares",
+      netWorth: "Net worth",
+      income: "Income after tax",
+    },
     adjusted: (month: string) =>
       `Dollar amounts adjusted for inflation to ${month}.`,
     survey: (year: number, name: string) => `the ${year} ${name}`,
@@ -177,15 +186,14 @@ export const text = {
       netWorth: "Net worth figures",
       income: "Income figures",
     },
-    income:
-      "Income is deposits into shared accounts, after tax and payroll deductions like 401(k).",
-    months: (n: number) => `Based on ${n} months of deposits.`,
     joint: "Share joint accounts with the household for a fair comparison.",
   },
   paused: (rank: string, clearIn: number, daysLeft: number) =>
     `${rank}: met today. Keep it up ${clearIn} more ${plural(clearIn, "day", "days")} to clear the countdown (${days(daysLeft)} left if it slips).`,
   ladder: {
     heading: "The nine ranks, Legend first",
+    /** Under the ladder: where its shares come from. */
+    sharesFrom: (survey: string) => `Shares of households from the ${survey}.`,
     /** "83% of couples 35–44 have reached this"; a tiny share reads "Fewer than 1%". */
     share: (percent: number, group: string) =>
       percent < 1

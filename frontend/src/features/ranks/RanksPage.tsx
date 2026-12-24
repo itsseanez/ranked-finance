@@ -34,6 +34,12 @@ function GroupRow({ peers }: { peers: PeersView }) {
   );
 }
 
+/** The income card's notes: what it counts, and how many months when it's under a year. */
+const incomeNotes = (months: number | undefined) => [
+  text.cards.incomeNote,
+  ...(months != null && months < 12 ? [text.cards.months(months)] : []),
+];
+
 /** "How ranks work": the rules in a few sentences. */
 function HowRanksWork({ view }: { view: RanksView }) {
   return (
@@ -113,6 +119,7 @@ export function RanksPage() {
                   title={text.cards.income}
                   what={text.cards.standingWhat.income}
                   view={peers.income}
+                  notes={incomeNotes(peers.income.monthsUsed)}
                 />
               )}
             </div>

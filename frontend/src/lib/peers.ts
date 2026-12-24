@@ -159,6 +159,16 @@ export function dollarMonthLabel(isoDate: string, locale?: string): string {
   }).format(Date.UTC(year, month - 1, 1));
 }
 
+/** A survey edition by name: "2025 Survey of Consumer Finances", "2025 SIPP". */
+export const surveyLabel = (source?: string, year?: number): string =>
+  `${year ?? ""} ${peersText.sources[source ?? ""] ?? source ?? ""}`.trim();
+
+/** The survey the rank shares come from (the SCF), as named in the response's sources. */
+export function rankShareSurvey(peers: PeersView | undefined): string | null {
+  const scf = peers?.sources?.find((s) => s.source === "SCF");
+  return scf ? surveyLabel(scf.source, scf.surveyYear) : null;
+}
+
 /** Two groups are the same comparison group. */
 export const sameGroup = (a?: GroupView, b?: GroupView) =>
   a?.ageBand === b?.ageBand &&

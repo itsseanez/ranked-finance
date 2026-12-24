@@ -1,8 +1,12 @@
 import { card } from "@/components/styles";
 import { text } from "@/features/ranks/text";
 import { formatMoney } from "@/lib/money";
-import { groupLabel, standing, type PercentileCardView } from "@/lib/peers";
-import { peersText } from "@/lib/peers-text";
+import {
+  groupLabel,
+  standing,
+  surveyLabel,
+  type PercentileCardView,
+} from "@/lib/peers";
 
 /**
  * One "where you stand" card: the household's percentile on a track, with the group's median
@@ -14,19 +18,21 @@ export function PercentileCard({
   title,
   what,
   view,
+  notes = [],
 }: {
   id: string;
   title: string;
   /** The measure inside a sentence: "net worth". */
   what: string;
   view: PercentileCardView;
+  /** Notes under the card's figures, like what income means here. */
+  notes?: string[];
 }) {
   const p = view.percentile ?? 0;
   const s = standing(p);
   const group = groupLabel(view.group ?? {});
   const median = formatMoney(view.median ?? "0", view.currency ?? "USD");
-  const survey =
-    `${view.surveyYear ?? ""} ${peersText.sources[view.source ?? ""] ?? view.source ?? ""}`.trim();
+  const survey = surveyLabel(view.source, view.surveyYear);
   // The marker never sits on the very edge, so its ring stays inside the card.
   const position = Math.min(Math.max(p, 1), 99);
   // Near an end, the "You" label lines up with the marker's edge instead of overflowing the card.
@@ -77,6 +83,11 @@ export function PercentileCard({
         {text.cards.versus(group)} · {text.cards.medianInline(median)} ·{" "}
         {survey}
       </p>
+      {notes.map((note) => (
+        <p key={note} className="mt-1 text-sm text-ink/70">
+          {note}
+        </p>
+      ))}
       <table className="sr-only">
         <caption>{text.cards.tableCaption(title)}</caption>
         <thead>
