@@ -75,7 +75,8 @@ public record PeersResponse(
     /**
      * One survey edition.
      *
-     * @param dollarMonth the month its dollars are adjusted to; null for SCF (shares are ratios)
+     * @param dollarMonth the month its dollars are adjusted to; null only for a source with no
+     *     dollar figures (all shares or ratios)
      */
     public record SourceView(String source, int surveyYear, LocalDate dollarMonth) {}
 

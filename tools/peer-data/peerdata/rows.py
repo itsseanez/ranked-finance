@@ -42,7 +42,7 @@ class ItemRow:
     age_band: str
     household_type: str
     metric: str  # spending_mean, debt_holder_share, debt_holder_median, debt_total, ...
-    item: str | None  # e.g. groceries, credit_card, cash; None for whole-household metrics
+    item: str | None  # e.g. groceries, card, cash; None for whole-household metrics
     percentile: int | None  # 1-99 for cut points
     value: Decimal | None  # inflation-adjusted dollars, 2 places, for numeric(14,2)
     share: float | None  # 0-1, weighted

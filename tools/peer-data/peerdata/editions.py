@@ -4,10 +4,16 @@
 `{"SCF": 2025, "SIPP": 2025, "CPS": 2026, "CE": 2025}`. `check` compares it with the newest
 year each page links. The scheduled GitHub Action opens an issue per new source; updating
 `editions.json` is a human step in the update PR.
+
+Each page is fetched on its own: a page that can't be reached (bls.gov refuses some scripted
+requests) is a warning, and the other sources are still checked. A page that loads but shows no
+edition year still fails, since that means the pattern needs updating.
 """
 
 import json
 import re
+import sys
+import urllib.error
 import urllib.request
 
 USER_AGENT = "peer-data-pipeline/0.1"
@@ -45,15 +51,42 @@ def check(pages: dict[str, str], seen: dict) -> list[str]:
     return [s for s, html in pages.items() if latest_year(s, html) > seen[s]]
 
 
-def fetch_pages() -> dict[str, str]:
-    """Each page's HTML. Any network or HTTP error propagates, so the command fails loudly."""
-    pages = {}
+def _fetch_page(url: str) -> str:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read().decode("utf-8", errors="replace")
+
+
+def _reason(error: OSError) -> str:
+    if isinstance(error, urllib.error.HTTPError):
+        return f"HTTP {error.code}"
+    if isinstance(error, urllib.error.URLError):
+        return str(error.reason)
+    return str(error) or type(error).__name__
+
+
+def fetch_pages() -> tuple[dict[str, str], dict[str, str]]:
+    """(each reachable page's HTML, the reason per source whose page couldn't be fetched)."""
+    pages, unreachable = {}, {}
     for source, url in PAGES.items():
-        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(request, timeout=60) as response:
-            pages[source] = response.read().decode("utf-8", errors="replace")
-    return pages
+        try:
+            pages[source] = _fetch_page(url)
+        except OSError as error:  # URLError, HTTPError, and timeouts are all OSErrors
+            unreachable[source] = _reason(error)
+    return pages, unreachable
+
+
+def warning(source: str, reason: str) -> str:
+    return (
+        f"warning: could not reach the {source} editions page ({reason}); "
+        f"check {PAGES[source]} by hand"
+    )
 
 
 def run(seen_path) -> list[str]:
-    return check(fetch_pages(), json.loads(seen_path.read_text()))
+    """The sources with a newer edition, among the pages that loaded. Prints one warning line to
+    stderr per page that couldn't be fetched; the workflow turns those into annotations."""
+    pages, unreachable = fetch_pages()
+    for source, reason in unreachable.items():
+        print(warning(source, reason), file=sys.stderr)
+    return check(pages, json.loads(seen_path.read_text()))
