@@ -1,17 +1,18 @@
-"""`uv run python -m peerdata download` and `uv run python -m peerdata build [--fixtures]`."""
+"""`uv run python -m peerdata download`, `editions`, and `uv run python -m peerdata build [--fixtures]`."""
 
 import argparse
 import json
 from datetime import date
 from pathlib import Path
 
-from peerdata import cpi, cps, download, output, rules, scf, sipp
+from peerdata import cpi, cps, download, editions, output, rules, scf, sipp
 
 HERE = Path(__file__).resolve().parent.parent  # tools/peer-data
 REPO = HERE.parent.parent
 RANKS_JSON = REPO / "backend/src/main/resources/ranks/ranks.json"
 MIGRATION = REPO / "backend/src/main/resources/db/migration/R__peer_benchmarks.sql"
 SUMMARY = HERE / "output/summary.md"
+EDITIONS = HERE / "editions.json"
 RAW = HERE / "raw"
 FIXTURES = HERE / "tests/fixtures"
 
@@ -98,6 +99,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m peerdata")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("download", help="fetch the survey files and CPI-U into raw/")
+    commands.add_parser("editions", help="print each source with a newer survey edition")
     build_parser = commands.add_parser("build", help="write the migration and output/summary.md")
     build_parser.add_argument(
         "--fixtures",
@@ -107,6 +109,9 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.command == "download":
         download.download(RAW, date.today())
+    elif args.command == "editions":
+        for source in editions.run(EDITIONS):
+            print(source)
     else:
         build(args.fixtures)
 
