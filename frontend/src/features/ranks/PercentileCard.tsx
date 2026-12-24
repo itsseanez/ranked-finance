@@ -76,18 +76,19 @@ export function PercentileCard({
           {text.cards.medianMark}
         </span>
       </div>
-      <p className="text-[15px]">
+      <p className="max-w-prose text-[15px]">
         {text.cards.standing(what, s.kind, s.percent, group)}
       </p>
       <p className="mt-1 text-sm text-ink/70">
-        {text.cards.versus(group)} · {text.cards.medianInline(median)} ·{" "}
-        {survey}
+        {text.cards.detail(median, survey)}
       </p>
-      {notes.map((note) => (
-        <p key={note} className="mt-1 text-sm text-ink/70">
-          {note}
-        </p>
-      ))}
+      {notes.length > 0 && (
+        <div className="mt-4 space-y-1 border-t border-line pt-3 text-xs text-ink/70">
+          {notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
+      )}
       <table className="sr-only">
         <caption>{text.cards.tableCaption(title)}</caption>
         <thead>

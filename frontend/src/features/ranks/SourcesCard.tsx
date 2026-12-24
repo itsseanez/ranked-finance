@@ -46,24 +46,40 @@ export function SourcesCard({ peers }: { peers: PeersView }) {
     [text.sources.fellBackWhat.income, peers.income?.group],
   ];
   const couple = peers.requested?.householdType === "couple";
+  // The dollar month, the group, any fallback named, and for couples the joint-accounts note.
+  const notes = [
+    ...(month ? [text.sources.adjusted(dollarMonthLabel(month))] : []),
+    ...(main ? [text.sources.group(groupLabel(main))] : []),
+    ...fellBack.flatMap(([what, group]) =>
+      group?.fellBack ? [text.sources.fellBack(what, groupLabel(group))] : [],
+    ),
+    ...(couple ? [text.sources.joint] : []),
+  ];
   return (
-    <section aria-labelledby="peer-sources" className={`${card} p-6`}>
+    <section aria-labelledby="peer-sources" className={`${card} h-full p-6`}>
       <h2 id="peer-sources" className="text-sm font-semibold text-ink/70">
         {text.sources.heading}
       </h2>
-      <div className="mt-2 space-y-2 text-sm">
+      <dl
+        aria-label={text.sources.fromLabel}
+        className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm"
+      >
         {from.map(([what, survey]) =>
-          survey ? <p key={what}>{text.sources.from(what, survey)}</p> : null,
-        )}
-        {month && <p>{text.sources.adjusted(dollarMonthLabel(month))}</p>}
-        {main && <p>{text.sources.group(groupLabel(main))}</p>}
-        {fellBack.map(([what, group]) =>
-          group?.fellBack ? (
-            <p key={what}>{text.sources.fellBack(what, groupLabel(group))}</p>
+          survey ? (
+            <div key={what} className="contents">
+              <dt className="text-ink/70">{what}</dt>
+              <dd>{survey}</dd>
+            </div>
           ) : null,
         )}
-        {couple && <p>{text.sources.joint}</p>}
-      </div>
+      </dl>
+      {notes.length > 0 && (
+        <div className="mt-4 max-w-prose space-y-1.5 border-t border-line pt-3 text-sm text-ink/70">
+          {notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

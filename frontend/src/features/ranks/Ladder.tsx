@@ -188,7 +188,7 @@ export function Ladder({
   return (
     <section
       aria-labelledby="rank-ladder"
-      className={`${card} overflow-hidden`}
+      className={`${card} flex flex-col overflow-hidden`}
     >
       <h2 id="rank-ladder" className="sr-only">
         {text.ladder.heading}
@@ -249,7 +249,7 @@ export function Ladder({
         })}
       </ol>
       {group && sharesFrom && (
-        <p className="border-t border-line px-4 py-3 text-xs text-ink/70">
+        <p className="mt-auto border-t border-line px-4 py-3 text-xs text-ink/70">
           {text.ladder.sharesFrom(sharesFrom)}
         </p>
       )}

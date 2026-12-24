@@ -43,14 +43,11 @@ const incomeNotes = (months: number | undefined) => [
 /** "How ranks work": the rules in a few sentences. */
 function HowRanksWork({ view }: { view: RanksView }) {
   return (
-    <section aria-labelledby="how-ranks-work" className={`${card} p-6`}>
-      <h2
-        id="how-ranks-work"
-        className="text-xs font-semibold tracking-wider text-ink/70 uppercase"
-      >
+    <section aria-labelledby="how-ranks-work" className={`${card} h-full p-6`}>
+      <h2 id="how-ranks-work" className="text-sm font-semibold text-ink/70">
         {text.how.heading}
       </h2>
-      <div className="mt-4 space-y-3 text-[15px]">
+      <div className="mt-3 max-w-prose space-y-3 text-[15px]">
         {text.how.paragraphs(view.ladder ?? []).map((p) => (
           <p key={p}>{p}</p>
         ))}
@@ -96,38 +93,52 @@ export function RanksPage() {
             </p>
           )}
           <RarityHero view={view} peers={peers} />
-          <div className="grid items-start gap-6 @min-[52rem]:grid-cols-[3fr_2fr]">
+          {/* Wide: the ladder on the left; beside it, in reading order, the next rank, where you
+              stand, and the sources, so the column is about as tall as the ladder. Rank history
+              and how ranks work share the row below. Narrow: one column in the same order. */}
+          <div className="grid gap-6 @min-[52rem]:grid-cols-[3fr_2fr]">
             <Ladder view={view} peers={peers} />
             <div className="flex flex-col gap-6">
-              <NextRankCard view={view} peers={peers} />
+              {compares ? (
+                <>
+                  <NextRankCard view={view} peers={peers} />
+                  {peers.netWorth && (
+                    <PercentileCard
+                      id="peer-net-worth"
+                      title={text.cards.netWorth}
+                      what={text.cards.standingWhat.netWorth}
+                      view={peers.netWorth}
+                    />
+                  )}
+                  {peers.income && (
+                    <PercentileCard
+                      id="peer-income"
+                      title={text.cards.income}
+                      what={text.cards.standingWhat.income}
+                      view={peers.income}
+                      notes={incomeNotes(peers.income.monthsUsed)}
+                    />
+                  )}
+                  <div className="flex flex-1 flex-col *:flex-1">
+                    <SourcesCard peers={peers} />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <RankHistory view={view} />
+                  <div className="flex flex-1 flex-col *:flex-1">
+                    <HowRanksWork view={view} />
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+          {compares && (
+            <div className="grid gap-6 @min-[52rem]:grid-cols-2">
+              <RankHistory view={view} />
               <HowRanksWork view={view} />
             </div>
-          </div>
-          {compares && (peers.netWorth || peers.income) && (
-            <div className="grid items-start gap-6 @min-[52rem]:grid-cols-2">
-              {peers.netWorth && (
-                <PercentileCard
-                  id="peer-net-worth"
-                  title={text.cards.netWorth}
-                  what={text.cards.standingWhat.netWorth}
-                  view={peers.netWorth}
-                />
-              )}
-              {peers.income && (
-                <PercentileCard
-                  id="peer-income"
-                  title={text.cards.income}
-                  what={text.cards.standingWhat.income}
-                  view={peers.income}
-                  notes={incomeNotes(peers.income.monthsUsed)}
-                />
-              )}
-            </div>
           )}
-          <div className="grid items-start gap-6 @min-[52rem]:grid-cols-2">
-            {compares && <SourcesCard peers={peers} />}
-            <RankHistory view={view} />
-          </div>
         </>
       )}
     </div>
