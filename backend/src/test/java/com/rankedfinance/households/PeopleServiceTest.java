@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -32,6 +33,7 @@ import com.rankedfinance.sync.FakeDataProvider;
 import com.rankedfinance.sync.ProviderAccount;
 import com.rankedfinance.sync.SyncOutcome;
 import com.rankedfinance.sync.TokenCipher;
+import com.rankedfinance.user.AboutYou;
 import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.Role;
@@ -1332,5 +1334,121 @@ class PeopleServiceTest {
                                 .orElseThrow()
                                 .status())
                 .isEqualTo("active");
+    }
+
+    // --- About you, shared inside the household (spec, About you is shared inside the household)
+    // ---
+
+    private ResultActions putAbout(RequestPostProcessor who, String body) throws Exception {
+        return send(who, put("/api/v1/me/about"), body);
+    }
+
+    private String personPath(UUID person) {
+        return "$.people[?(@.id == '" + person + "')]";
+    }
+
+    @Test
+    void householdSeesEachOthersAboutYou() throws Exception {
+        memberships.setRole(household, pat, Role.GUEST);
+        RequestPostProcessor asGuestPat = TestOwner.asGuest(pat, PAT_EMAIL);
+        putAbout(
+                        asAnn,
+                        "{\"birthYear\":1961,\"sex\":\"female\",\"livingSituation\":\"partner\","
+                                + "\"grossIncomeYearly\":\"98765.43\"}")
+                .andExpect(status().isOk());
+        putAbout(asGuestPat, "{\"birthYear\":1999,\"grossIncomeYearly\":\"40000.00\"}")
+                .andExpect(status().isOk());
+
+        // A guest sees the admin's.
+        send(asGuestPat, get("/api/v1/household"), "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(personPath(ann) + ".about.birthYear").value(1961))
+                .andExpect(jsonPath(personPath(ann) + ".about.sex").value("female"))
+                .andExpect(jsonPath(personPath(ann) + ".about.livingSituation").value("partner"))
+                .andExpect(
+                        jsonPath(personPath(ann) + ".about.grossIncomeYearly").value("98765.43"));
+        // And the admin sees the guest's.
+        send(asAnn, get("/api/v1/household"), "")
+                .andExpect(jsonPath(personPath(pat) + ".about.birthYear").value(1999))
+                .andExpect(
+                        jsonPath(personPath(pat) + ".about.grossIncomeYearly").value("40000.00"));
+    }
+
+    @Test
+    void aboutYouNeverCrossesHouseholds() throws Exception {
+        users.setAboutYou(ann, new AboutYou(1961, "female", "partner", new BigDecimal("98765.43")));
+        users.setAboutYou(pat, new AboutYou(1999, null, null, null));
+        // Kim shares Pat's own household, which Ann isn't in.
+        UUID kim = TestOwner.addMember(jdbc, patsOwn, "kim@example.com", "Kim");
+        RequestPostProcessor asKim = asMember(kim, "kim@example.com");
+
+        for (String path : List.of("/api/v1/household", "/api/v1/peers")) {
+            String body =
+                    send(asKim, get(path), "")
+                            .andExpect(status().isOk())
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString();
+            assertThat(body).doesNotContain(ann.toString()).doesNotContain("98765.43");
+        }
+        // Pat in their own household sees Kim, with nothing filled in, and no Ann.
+        mvc.perform(get("/api/v1/household").with(asPat).with(inHousehold(patsOwn)))
+                .andExpect(
+                        jsonPath("$.people[*].id")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem(ann.toString()))))
+                .andExpect(
+                        jsonPath(personPath(kim) + ".about")
+                                .value(org.hamcrest.Matchers.contains((Object) null)));
+    }
+
+    // There is still no path to write someone else's About you: a PUT changes only your own.
+    @Test
+    void onlyOwnerChangesAboutYou() throws Exception {
+        users.setAboutYou(ann, new AboutYou(1961, "female", "partner", new BigDecimal("98765.43")));
+        memberships.setRole(household, pat, Role.GUEST);
+
+        putAbout(
+                        TestOwner.asGuest(pat, PAT_EMAIL),
+                        "{\"birthYear\":2000,\"grossIncomeYearly\":\"1.00\"}")
+                .andExpect(status().isOk());
+
+        assertThat(users.aboutYou(ann))
+                .contains(new AboutYou(1961, "female", "partner", new BigDecimal("98765.43")));
+        // Nor a path naming the person, even for an admin.
+        send(asAnn, put("/api/v1/people/" + pat + "/about"), "{\"birthYear\":1950}")
+                .andExpect(status().isNotFound());
+        send(asAnn, put("/api/v1/household/people/" + pat + "/about"), "{\"birthYear\":1950}")
+                .andExpect(status().is4xxClientError());
+        assertThat(users.aboutYou(ann).orElseThrow().birthYear()).isEqualTo(1961);
+        assertThat(users.aboutYou(pat).orElseThrow().birthYear()).isEqualTo(2000);
+    }
+
+    @Test
+    void personWithNoAboutYouHasNullAbout() throws Exception {
+        send(asAnn, get("/api/v1/household"), "")
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath(personPath(pat) + ".about")
+                                .value(org.hamcrest.Matchers.contains((Object) null)));
+    }
+
+    // Yours lives in Profile, so your own row never carries it.
+    @Test
+    void ownRowHasNullAbout() throws Exception {
+        users.setAboutYou(ann, new AboutYou(1961, "female", "partner", new BigDecimal("98765.43")));
+
+        send(asAnn, get("/api/v1/household"), "")
+                .andExpect(
+                        jsonPath(personPath(ann) + ".you")
+                                .value(org.hamcrest.Matchers.contains(true)))
+                .andExpect(
+                        jsonPath(personPath(ann) + ".about")
+                                .value(org.hamcrest.Matchers.contains((Object) null)));
+        send(asPat, get("/api/v1/household"), "")
+                .andExpect(
+                        jsonPath(personPath(ann) + ".about.birthYear")
+                                .value(org.hamcrest.Matchers.contains(1961)));
     }
 }

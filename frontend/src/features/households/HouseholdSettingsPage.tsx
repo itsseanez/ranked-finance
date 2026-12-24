@@ -44,6 +44,8 @@ import { NewHouseholdDialog } from "@/features/households/NewHouseholdDialog";
 import { text } from "@/features/households/text";
 import { detailedMessageFor, fieldErrors, messageFor } from "@/lib/errors";
 import { useMe } from "@/lib/me";
+import { formatMoney } from "@/lib/money";
+import { yearIn } from "@/lib/peers";
 import { personPhotoUrl } from "@/lib/person-photo";
 
 const t = text.settings;
@@ -344,7 +346,111 @@ function GuestDialog({
   );
 }
 
-function PersonRow({ person, isAdmin }: { person: Person; isAdmin: boolean }) {
+/** "male" → "Male" from a label map, or the value itself if the map doesn't know it. */
+function labelFor(labels: Record<string, string>, value: string) {
+  return labels[value] ?? value;
+}
+
+/**
+ * Another person's avatar and name. Hovering, focusing, or tapping it opens a small card with their
+ * About you (only the fields they filled in); Escape, moving away, or focus leaving closes it.
+ */
+function PersonWithAbout({
+  person,
+  timeZone,
+  currency,
+}: {
+  person: Person;
+  timeZone: string | undefined;
+  currency: string;
+}) {
+  const card = t.aboutCard;
+  const [open, setOpen] = useState(false);
+  const cardId = useId();
+  const name = person.displayName ?? "";
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const about = person.about;
+  const rows: [string, string][] = [];
+  if (about?.birthYear != null) {
+    // Age in the household's time zone, from the birth year alone.
+    const age = yearIn(timeZone) - about.birthYear;
+    rows.push([card.age, new Intl.NumberFormat().format(age)]);
+  }
+  if (about?.sex) {
+    rows.push([card.sex, labelFor(text.profile.sexes, about.sex)]);
+  }
+  if (about?.livingSituation) {
+    rows.push([
+      card.living,
+      labelFor(text.profile.livingSituations, about.livingSituation),
+    ]);
+  }
+  if (about?.grossIncomeYearly != null) {
+    rows.push([card.income, formatMoney(about.grossIncomeYearly, currency)]);
+  }
+
+  return (
+    <div
+      className="relative min-w-0"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        className="flex min-w-0 items-center gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        aria-describedby={open ? cardId : undefined}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        // A tap on a phone, where there's no hover.
+        onClick={() => setOpen(true)}
+      >
+        <Avatar name={name} photoUrl={personPhotoUrl(person)} />
+        <span className="truncate text-[15px] font-medium">{name}</span>
+      </button>
+      {open && (
+        <div
+          role="tooltip"
+          id={cardId}
+          className="absolute top-full left-0 z-20 mt-2 w-64 rounded-xl border border-line bg-card p-3 text-sm shadow-lg"
+        >
+          {rows.length === 0 ? (
+            <p className="text-ink/70">{card.empty}</p>
+          ) : (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+              {rows.map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-ink/70">{label}</dt>
+                  <dd className="font-medium">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PersonRow({
+  person,
+  isAdmin,
+  timeZone,
+  currency,
+}: {
+  person: Person;
+  isAdmin: boolean;
+  timeZone: string | undefined;
+  currency: string;
+}) {
   const changeRole = useChangeRole();
   const [removing, setRemoving] = useState(false);
   const [makingGuest, setMakingGuest] = useState(false);
@@ -355,8 +461,19 @@ function PersonRow({ person, isAdmin }: { person: Person; isAdmin: boolean }) {
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        <Avatar name={name} photoUrl={personPhotoUrl(person)} />
-        <span className="truncate text-[15px] font-medium">{name}</span>
+        {person.you ? (
+          // Your own About you is in Settings → Profile, so your row has no card.
+          <>
+            <Avatar name={name} photoUrl={personPhotoUrl(person)} />
+            <span className="truncate text-[15px] font-medium">{name}</span>
+          </>
+        ) : (
+          <PersonWithAbout
+            person={person}
+            timeZone={timeZone}
+            currency={currency}
+          />
+        )}
         {person.you && (
           <span className={`${badge} border-accent text-accent`}>{t.you}</span>
         )}
@@ -595,7 +712,13 @@ function PeopleSection({
     >
       <ul className="divide-y divide-line">
         {people.map((person) => (
-          <PersonRow key={person.id} person={person} isAdmin={isAdmin} />
+          <PersonRow
+            key={person.id}
+            person={person}
+            isAdmin={isAdmin}
+            timeZone={household.timeZone}
+            currency={household.homeCurrency ?? "USD"}
+          />
         ))}
         {pending.map((invite) => (
           <InviteRow

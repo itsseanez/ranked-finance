@@ -144,7 +144,7 @@ class PeerControllerTest {
 
     @Test
     void canadaIsUsOnly() throws Exception {
-        users.setAboutYou(owner, new AboutYou(1988, "female", "partner"));
+        users.setAboutYou(owner, new AboutYou(1988, "female", "partner", null));
         households.setCountry(household, "CA");
         account("Chequing", AccountKind.CASH, "25000.00");
 
@@ -163,7 +163,7 @@ class PeerControllerTest {
     // everyone sees the same numbers: shared accounts only, whoever asks.
     @Test
     void responseNeverContainsAboutYouFields() throws Exception {
-        users.setAboutYou(owner, new AboutYou(1988, "female", "partner"));
+        users.setAboutYou(owner, new AboutYou(1988, "female", "partner", null));
         UUID pat = TestOwner.addMember(jdbc, household, PAT, "Pat");
         UUID checking = account("Checking", AccountKind.CASH, "25000.00");
         UUID brokerage = account("Brokerage", AccountKind.INVESTMENT, "1000000.00");
@@ -223,7 +223,7 @@ class PeerControllerTest {
     // over, named. With no accounts and no transactions there is no card.
     @Test
     void fallbackGroupIsNamed() throws Exception {
-        users.setAboutYou(owner, new AboutYou(1945, "male", "alone"));
+        users.setAboutYou(owner, new AboutYou(1945, "male", "alone", null));
 
         mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
                 .andExpect(status().isOk())

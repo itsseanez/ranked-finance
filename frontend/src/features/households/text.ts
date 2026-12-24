@@ -121,6 +121,14 @@ export const text = {
           : "people"
       }`,
     you: "You",
+    /** The small card that opens over another person in the People list: their About you. */
+    aboutCard: {
+      age: "Age",
+      sex: "Sex",
+      living: "Living situation",
+      income: "Yearly income before tax",
+      empty: "Hasn't added About you",
+    },
     roleFor: (name: string) => `Role for ${name}`,
     remove: "Remove",
     removeLabel: (name: string) => `Remove ${name}`,
@@ -221,7 +229,7 @@ export const text = {
     photoUpdated: "Photo updated.",
     aboutHeading: "About you",
     aboutSubtitle:
-      "Used to compare your household with similar ones. Only you see these; others in your households see only the group's name.",
+      "Used to compare your household with similar ones. Everyone in your household can see these; only you can change them.",
     birthYearLabel: "Birth year",
     sexLabel: "Sex",
     sexes: {
@@ -229,6 +237,10 @@ export const text = {
       female: "Female",
       none: "Prefer not to say",
     },
+    incomeLabel: "Yearly income before tax",
+    incomeHint:
+      "Before taxes and payroll deductions. If your partner isn't in this household, include their income too.",
+    incomeInvalid: "Enter a yearly amount, like 85,000.",
     livingLabel: "Living situation",
     livingSituations: {
       none: "Not set",

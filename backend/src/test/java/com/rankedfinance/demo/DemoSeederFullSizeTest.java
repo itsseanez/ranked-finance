@@ -551,7 +551,7 @@ class DemoSeederFullSizeTest {
                         150,
                         () -> planService.plan(household)));
         // How you compare: a couple 35-44, so every lookup finds its group without falling back.
-        users.setAboutYou(owner, new AboutYou(1988, null, "partner"));
+        users.setAboutYou(owner, new AboutYou(1988, null, "partner", null));
         var peersProbe = new PeersProbe(context);
         PeersResponse peersPage = peersProbe.peers(household, owner);
         timings.add(

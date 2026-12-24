@@ -28,6 +28,7 @@ import { text } from "@/features/households/text";
 import { ApiError } from "@/lib/api-client";
 import { fieldErrors, messageFor } from "@/lib/errors";
 import { useMe, type Me } from "@/lib/me";
+import { parseMoneyInput } from "@/lib/money";
 import {
   PasskeyCancelledError,
   PasskeyUnsupportedError,
@@ -309,8 +310,9 @@ function NameForm({ me }: { me: Me }) {
 const EARLIEST_BIRTH_YEAR = 1900;
 
 /**
- * Your About you: birth year, sex, and living situation, with the group your household would be
- * compared with if you were its reference person. Only you see these.
+ * Your About you: birth year, sex, living situation, and yearly income before tax, with the group
+ * your household would be compared with if you were its reference person. Everyone in your
+ * household can see these; only you change them.
  */
 function AboutYouForm({
   about,
@@ -326,6 +328,8 @@ function AboutYouForm({
   );
   const [sex, setSex] = useState(about.sex ?? "");
   const [living, setLiving] = useState(about.livingSituation ?? "");
+  const [income, setIncome] = useState(about.grossIncomeYearly ?? "");
+  const [incomeInvalid, setIncomeInvalid] = useState(false);
 
   const draft: AboutYou = {
     birthYear: /^\d{4}$/.test(birthYear.trim())
@@ -343,11 +347,19 @@ function AboutYouForm({
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     save.reset();
+    // A negative amount goes to the server, which names the field; text that isn't money can't.
+    const grossIncomeYearly =
+      income.trim() === "" ? undefined : parseMoneyInput(income);
+    if (grossIncomeYearly === null) {
+      setIncomeInvalid(true);
+      return;
+    }
     save.mutate({
       // Anything typed that isn't a year goes to the server as is, so it names the field.
       birthYear: birthYear.trim() === "" ? undefined : Number(birthYear.trim()),
       sex: sex || undefined,
       livingSituation: living || undefined,
+      grossIncomeYearly,
     });
   };
 
@@ -404,6 +416,26 @@ function AboutYouForm({
             <option value="parents">{t.livingSituations.parents}</option>
             <option value="other">{t.livingSituations.other}</option>
           </select>
+        )}
+      </Field>
+      <Field
+        label={`${t.incomeLabel} ${t.optional}`}
+        hint={t.incomeHint}
+        error={incomeInvalid ? t.incomeInvalid : fields.grossIncomeYearly}
+      >
+        {(props) => (
+          <input
+            {...props}
+            className={inputClass}
+            inputMode="decimal"
+            autoComplete="off"
+            value={income}
+            onChange={(e) => {
+              setIncome(e.target.value);
+              setIncomeInvalid(false);
+              save.reset();
+            }}
+          />
         )}
       </Field>
       <p className="text-sm text-ink/70">

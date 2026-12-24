@@ -13,6 +13,7 @@ import com.rankedfinance.FixedClock;
 import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import java.math.BigDecimal;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,9 +29,10 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
- * About you (spec, About you): each person's birth year, sex, and living situation, visible only to
- * its owner. A full app with MockMvc, like the other controller tests, so the URL rules and the
- * signed-in person are real. The clock is frozen in 2026.
+ * About you (spec, About you): each person's birth year, sex, living situation, and yearly income
+ * before tax. Only its owner changes it; everyone in their household can see it
+ * (PeopleServiceTest). A full app with MockMvc, like the other controller tests, so the URL rules
+ * and the signed-in person are real. The clock is frozen in 2026.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -90,11 +92,12 @@ class AboutYouControllerTest {
                 .andExpect(jsonPath("$.sex").value("female"))
                 .andExpect(jsonPath("$.livingSituation").value("partner"));
         // The public API the peers package reads.
-        assertThat(aboutYou.forUser(owner)).isEqualTo(new AboutYou(1988, "female", "partner"));
+        assertThat(aboutYou.forUser(owner))
+                .isEqualTo(new AboutYou(1988, "female", "partner", null));
         // A PUT replaces the whole thing: a field left out is cleared.
         putAbout(asAdmin(owner, TestOwner.EMAIL), "{\"birthYear\":1990}")
                 .andExpect(status().isOk());
-        assertThat(aboutYou.forUser(owner)).isEqualTo(new AboutYou(1990, null, null));
+        assertThat(aboutYou.forUser(owner)).isEqualTo(new AboutYou(1990, null, null, null));
     }
 
     @Test
@@ -143,11 +146,11 @@ class AboutYouControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sex").isEmpty());
 
-        assertThat(aboutYou.forUser(owner)).isEqualTo(new AboutYou(1975, null, "alone"));
+        assertThat(aboutYou.forUser(owner)).isEqualTo(new AboutYou(1975, null, "alone", null));
     }
 
-    // Owner only: each person reads and writes only their own, a guest included, and nothing the
-    // household reads carries anyone's About you.
+    // Owner only: each person reads and writes only their own, a guest included. The household
+    // sees it through the people list (PeopleServiceTest), never through /me.
     @Test
     void aboutYouIsOwnerOnly() throws Exception {
         putAbout(
@@ -162,17 +165,51 @@ class AboutYouControllerTest {
         putAbout(asGuest(pat, PAT), "{\"birthYear\":1999,\"livingSituation\":\"parents\"}")
                 .andExpect(status().isOk());
 
-        assertThat(aboutYou.forUser(owner)).isEqualTo(new AboutYou(1960, "male", "partner"));
-        assertThat(aboutYou.forUser(pat)).isEqualTo(new AboutYou(1999, null, "parents"));
-        for (String path : new String[] {"/api/v1/me", "/api/v1/household"}) {
-            mvc.perform(get(path).with(asAdmin(owner, TestOwner.EMAIL)))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$..birthYear").isEmpty())
-                    .andExpect(jsonPath("$..sex").isEmpty())
-                    .andExpect(jsonPath("$..livingSituation").isEmpty());
-        }
+        assertThat(aboutYou.forUser(owner)).isEqualTo(new AboutYou(1960, "male", "partner", null));
+        assertThat(aboutYou.forUser(pat)).isEqualTo(new AboutYou(1999, null, "parents", null));
+        mvc.perform(get("/api/v1/me").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$..birthYear").isEmpty())
+                .andExpect(jsonPath("$..sex").isEmpty())
+                .andExpect(jsonPath("$..livingSituation").isEmpty());
         // No path reads someone else's.
         mvc.perform(get("/api/v1/people/" + pat + "/about").with(asAdmin(owner, TestOwner.EMAIL)))
                 .andExpect(status().isNotFound());
+    }
+
+    // Money crosses the API as a decimal string (ADR 0017), stored as numeric(14,2).
+    @Test
+    void grossIncomeRoundTrips() throws Exception {
+        putAbout(asAdmin(owner, TestOwner.EMAIL), "{\"grossIncomeYearly\":\"85000.00\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grossIncomeYearly").value("85000.00"));
+
+        mvc.perform(get("/api/v1/me/about").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(jsonPath("$.grossIncomeYearly").value("85000.00"));
+        assertThat(aboutYou.forUser(owner).grossIncomeYearly())
+                .isEqualTo(new BigDecimal("85000.00"));
+        // Zero is an answer; one decimal comes back with two.
+        putAbout(asAdmin(owner, TestOwner.EMAIL), "{\"grossIncomeYearly\":\"0\"}")
+                .andExpect(jsonPath("$.grossIncomeYearly").value("0.00"));
+        putAbout(asAdmin(owner, TestOwner.EMAIL), "{\"grossIncomeYearly\":\"1234.5\"}")
+                .andExpect(jsonPath("$.grossIncomeYearly").value("1234.50"));
+        // Left out, it's cleared like the other fields.
+        putAbout(asAdmin(owner, TestOwner.EMAIL), "{\"birthYear\":1980}")
+                .andExpect(jsonPath("$.grossIncomeYearly").isEmpty());
+    }
+
+    @Test
+    void negativeGrossIncomeRejected() throws Exception {
+        putAbout(asAdmin(owner, TestOwner.EMAIL), "{\"grossIncomeYearly\":\"50000.00\"}")
+                .andExpect(status().isOk());
+
+        for (String bad : new String[] {"-1.00", "100.005", "10000000000000.00"}) {
+            putAbout(asAdmin(owner, TestOwner.EMAIL), "{\"grossIncomeYearly\":\"" + bad + "\"}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("validation_failed"))
+                    .andExpect(jsonPath("$.errors[0].field").value("grossIncomeYearly"));
+        }
+        assertThat(aboutYou.forUser(owner).grossIncomeYearly())
+                .isEqualTo(new BigDecimal("50000.00"));
     }
 }

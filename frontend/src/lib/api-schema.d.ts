@@ -1134,6 +1134,8 @@ export interface components {
             birthYear?: number;
             sex?: string;
             livingSituation?: string;
+            /** @example 85000.00 */
+            grossIncomeYearly?: string;
         };
         BalanceRequest: {
             balance: string;
@@ -1455,6 +1457,7 @@ export interface components {
             you?: boolean;
             hasPhoto?: boolean;
             photoVersion?: string;
+            about?: components["schemas"]["AboutYou"];
         };
         RoleRequest: {
             role?: string;

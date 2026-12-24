@@ -11,6 +11,7 @@ import com.rankedfinance.sync.Connection;
 import com.rankedfinance.sync.ConnectionRepository;
 import com.rankedfinance.sync.ConnectionService;
 import com.rankedfinance.sync.DisconnectAccounts;
+import com.rankedfinance.user.AboutYou;
 import com.rankedfinance.user.CurrentUser;
 import com.rankedfinance.user.Household;
 import com.rankedfinance.user.HouseholdRepository;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -102,17 +104,26 @@ class PeopleService {
                                 () ->
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND, "Household not found."));
+        List<Member> members = memberships.members(household.id());
+        // One query for everyone's About you, which the household may see (yours is in Profile).
+        Map<UUID, AboutYou> about =
+                users.aboutYouFor(members.stream().map(Member::userId).toList());
         List<PersonResponse> people =
-                memberships.members(household.id()).stream()
+                members.stream()
                         .map(
-                                m ->
-                                        new PersonResponse(
-                                                m.userId(),
-                                                m.displayName(),
-                                                m.role(),
-                                                m.userId().equals(current.id()),
-                                                m.hasPhoto(),
-                                                m.photoVersion()))
+                                m -> {
+                                    boolean you = m.userId().equals(current.id());
+                                    AboutYou theirs =
+                                            about.getOrDefault(m.userId(), AboutYou.EMPTY);
+                                    return new PersonResponse(
+                                            m.userId(),
+                                            m.displayName(),
+                                            m.role(),
+                                            you,
+                                            m.hasPhoto(),
+                                            m.photoVersion(),
+                                            you || theirs.equals(AboutYou.EMPTY) ? null : theirs);
+                                })
                         .toList();
         return new HouseholdDetailsResponse(
                 household.id(),
