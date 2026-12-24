@@ -398,7 +398,7 @@ function AboutYouForm({
               save.reset();
             }}
           >
-            {!living && <option value="">{t.livingSituations.none}</option>}
+            <option value="">{t.livingSituations.none}</option>
             <option value="alone">{t.livingSituations.alone}</option>
             <option value="partner">{t.livingSituations.partner}</option>
             <option value="parents">{t.livingSituations.parents}</option>
