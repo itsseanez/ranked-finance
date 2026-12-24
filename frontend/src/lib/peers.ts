@@ -11,7 +11,7 @@ import { peersQueryKey } from "@/lib/query-keys";
 
 export type PeersView = components["schemas"]["PeersResponse"];
 export type GroupView = components["schemas"]["GroupView"];
-export type SpendingView = components["schemas"]["SpendingView"];
+export type SpendingView = components["schemas"]["PeerSpendingView"];
 export type DebtsView = components["schemas"]["DebtsView"];
 export type AssetsView = components["schemas"]["AssetsView"];
 export type SavedView = components["schemas"]["SavedView"];

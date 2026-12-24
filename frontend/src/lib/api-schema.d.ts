@@ -1834,6 +1834,19 @@ export interface components {
             /** Format: date-time */
             loadedAt?: string;
         };
+        PeerSpendingView: {
+            group?: components["schemas"]["GroupView"];
+            /** Format: int32 */
+            monthsUsed?: number;
+            rows?: components["schemas"]["SpendingRowView"][];
+            comparedMine?: string;
+            comparedAverage?: string;
+            notComparedMine?: string;
+            notComparedCategories?: string[];
+            source?: string;
+            /** Format: int32 */
+            surveyYear?: number;
+        };
         PeerStandingView: {
             kind?: string;
             /** Format: int32 */
@@ -1850,7 +1863,7 @@ export interface components {
             income?: components["schemas"]["PercentileCardView"];
             sources?: components["schemas"]["SourceView"][];
             notice?: components["schemas"]["NoticeView"];
-            spending?: components["schemas"]["SpendingView"];
+            spending?: components["schemas"]["PeerSpendingView"];
             debts?: components["schemas"]["DebtsView"];
             assets?: components["schemas"]["AssetsView"];
             saved?: components["schemas"]["SavedView"];
@@ -1898,6 +1911,11 @@ export interface components {
             surveyYear?: number;
             /** Format: date */
             dollarMonth?: string;
+        };
+        SpendingRowView: {
+            item?: string;
+            mine?: string;
+            average?: string;
         };
         NetWorthAccount: {
             /** Format: uuid */

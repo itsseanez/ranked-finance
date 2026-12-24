@@ -1,5 +1,6 @@
 package com.rankedfinance.peers;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -108,6 +109,9 @@ public record PeersResponse(
      * @param notComparedCategories the category keys behind it, largest first
      * @param source always {@code CE}
      */
+    // @Schema names the type in the OpenAPI spec: the reports package also has a SpendingView, and
+    // without a distinct name the generated TypeScript gave this field the report's shape.
+    @Schema(name = "PeerSpendingView")
     public record SpendingView(
             GroupView group,
             int monthsUsed,
