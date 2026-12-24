@@ -123,7 +123,7 @@ def write_sql(
         for rank, params in basis.items()
     ]
     edition_tuples = [
-        f"({_text(e.source)}, {e.survey_year}, {_month(e.dollar_month)}, now())" for e in editions
+        f"({_text(e.source)}, {e.survey_year}, {_month(e.dollar_month)}, 'epoch')" for e in editions
     ]
 
     header = [
@@ -141,8 +141,8 @@ def write_sql(
     parts += _inserts("peer_rank_basis", "rank, params", basis_tuples)
     if edition_tuples:
         parts.append(
-            "-- loaded_at changes only with a new survey year, so a rerun of the same edition\n"
-            "-- doesn't show the data update notice again.\n"
+            "-- A first install starts loaded_at at the epoch (no notice); it changes only with a\n"
+            "-- new survey year, so a rerun of the same edition doesn't show the notice again.\n"
             "insert into peer_editions (source, survey_year, dollar_month, loaded_at) values\n  "
             + ",\n  ".join(edition_tuples)
             + "\non conflict (source) do update set\n"

@@ -8782,12 +8782,12 @@ insert into peer_rank_basis (rank, params) values
   ('grandmaster', '{"spendingMultiple": 10}'),
   ('legend', '{"preTaxDiscount": "0.15", "spendingMultiple": 25}');
 
--- loaded_at changes only with a new survey year, so a rerun of the same edition
--- doesn't show the data update notice again.
+-- A first install starts loaded_at at the epoch (no notice); it changes only with a
+-- new survey year, so a rerun of the same edition doesn't show the notice again.
 insert into peer_editions (source, survey_year, dollar_month, loaded_at) values
-  ('CPS', 2026, '2026-11-01', now()),
-  ('SCF', 2025, null, now()),
-  ('SIPP', 2025, '2026-11-01', now())
+  ('CPS', 2026, '2026-11-01', 'epoch'),
+  ('SCF', 2025, null, 'epoch'),
+  ('SIPP', 2025, '2026-11-01', 'epoch')
 on conflict (source) do update set
   survey_year = excluded.survey_year,
   dollar_month = excluded.dollar_month,

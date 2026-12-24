@@ -68,6 +68,10 @@ def test_editions_loaded_at_only_on_new_year(tmp_path):
     sql = " ".join(path.read_text().split())
 
     assert "on conflict (source) do update set" in sql
+    # A first install isn't an update: new rows start at the epoch so no notice shows.
+    values = sql.split("insert into peer_editions")[1].split("on conflict")[0]
+    assert "'epoch'" in values
+    assert "now()" not in values
     assert (
         "loaded_at = case when peer_editions.survey_year <> excluded.survey_year"
         " then now() else peer_editions.loaded_at end"

@@ -252,6 +252,9 @@ class PeerControllerTest {
     void noticeWithinThirtyDays() throws Exception {
         Instant now = FixedClock.NOW;
         Map<String, Timestamp> original = loadedAt();
+        // A fresh install loads the editions at the epoch, so no update notice shows.
+        mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(jsonPath("$.notice").value((Object) null));
         try {
             setLoadedAt(
                     Map.of(
