@@ -119,19 +119,46 @@ class PeopleService {
                 household.name(),
                 household.timeZone() == null ? null : household.timeZone().getId(),
                 household.homeCurrency(),
-                people);
+                people,
+                household.referenceUserId(),
+                households.effectiveReferenceUserId(household.id()).orElse(null),
+                household.country());
     }
 
-    /** Renames the household and/or sets its time zone (null leaves one as it is). Admin only. */
-    HouseholdDetailsResponse update(CurrentUser current, String name, ZoneId timeZone) {
+    /**
+     * Renames the household and/or sets its time zone, country, or reference person (null leaves
+     * each as it is). Admin only. The reference person must be an admin or member here (400 naming
+     * {@code referenceUserId}): checked under the household's write lock, so a role change can't
+     * slip in between.
+     */
+    HouseholdDetailsResponse update(
+            CurrentUser current,
+            String name,
+            ZoneId timeZone,
+            String country,
+            UUID referenceUserId) {
         requireAdmin(current);
+        UUID household = current.householdId();
         transaction.executeWithoutResult(
                 tx -> {
+                    if (referenceUserId != null) {
+                        writeLock.lock(household);
+                        Role role = memberships.role(household, referenceUserId).orElse(null);
+                        if (role != Role.ADMIN && role != Role.MEMBER) {
+                            throw ApiException.invalidField(
+                                    "referenceUserId",
+                                    "Choose an admin or member of this household.");
+                        }
+                        households.setReferenceUser(household, referenceUserId);
+                    }
                     if (name != null) {
-                        households.rename(current.householdId(), name);
+                        households.rename(household, name);
                     }
                     if (timeZone != null) {
-                        households.setTimeZone(current.householdId(), timeZone.getId());
+                        households.setTimeZone(household, timeZone.getId());
+                    }
+                    if (country != null) {
+                        households.setCountry(household, country);
                     }
                 });
         return details(current);
@@ -162,6 +189,8 @@ class PeopleService {
                     if (role == Role.GUEST && now != Role.GUEST) {
                         // Before the role changes: a guest can't move accounts.
                         movePrivateAccounts(household, personId, null);
+                        // A guest owns no money here, so can't be the reference person.
+                        households.clearReferenceUser(household, personId);
                     }
                     memberships.setRole(household, personId, role);
                 });
@@ -342,6 +371,9 @@ class PeopleService {
                     // (ConnectionSyncer brings in no new accounts for a linker who left).
                     connections.reassignLinkerOfShared(household, person, heir);
                     memberships.remove(household, person);
+                    // The household falls back to its longest-standing admin; coming back later
+                    // doesn't make them the reference person again.
+                    households.clearReferenceUser(household, person);
                     // Removed while working here: they land in their new household.
                     own.ifPresent(
                             h -> {

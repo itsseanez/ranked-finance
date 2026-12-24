@@ -92,6 +92,7 @@ class PeopleServiceTest {
     @Autowired UserRepository users;
     @Autowired TokenCipher cipher;
     @Autowired ConnectionSyncer syncer;
+    @Autowired HouseholdComparison comparison;
 
     /** Ann is the household's admin; Pat is a member, and admin of a household of their own. */
     UUID ann;
@@ -976,6 +977,145 @@ class PeopleServiceTest {
 
         assertThat(memberships.role(household, pat)).isEmpty();
         assertThat(account(household, joint).ownerUserId()).isEqualTo(ann);
+    }
+
+    // --- Comparison settings (spec, Who the household is compared with) ---
+
+    private ResultActions updateHousehold(RequestPostProcessor who, String body) throws Exception {
+        return send(who, patch("/api/v1/household"), body);
+    }
+
+    private ResultActions setReference(UUID person) throws Exception {
+        return updateHousehold(asAnn, "{\"referenceUserId\":\"" + person + "\"}");
+    }
+
+    private UUID storedReference() {
+        return jdbc.sql("select reference_user_id from households where id = :id")
+                .param("id", household)
+                .query(UUID.class)
+                .optional()
+                .orElse(null);
+    }
+
+    @Test
+    void adminSetsCountryAndReferencePerson() throws Exception {
+        updateHousehold(asAnn, "{\"country\":\"CA\",\"referenceUserId\":\"" + pat + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.country").value("CA"))
+                .andExpect(jsonPath("$.referenceUserId").value(pat.toString()))
+                .andExpect(jsonPath("$.effectiveReferenceUserId").value(pat.toString()));
+
+        assertThat(comparison.of(household)).isEqualTo(new ComparisonSettings("CA", pat));
+        // Anyone in the household reads them.
+        send(asPat, get("/api/v1/household"), "")
+                .andExpect(jsonPath("$.country").value("CA"))
+                .andExpect(jsonPath("$.referenceUserId").value(pat.toString()));
+        updateHousehold(asAnn, "{\"country\":\"MX\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("country"));
+        assertThat(comparison.of(household).country()).isEqualTo("CA");
+    }
+
+    @Test
+    void referencePersonMustBeAMember() throws Exception {
+        UUID gil = TestOwner.addMember(jdbc, household, "gil@example.com", "Gil");
+        memberships.setRole(household, gil, Role.GUEST);
+        UUID stranger = TestOwner.createPerson(jdbc, "sam@example.com", "Sam");
+
+        for (UUID notEligible : List.of(gil, stranger, UUID.randomUUID())) {
+            setReference(notEligible)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("validation_failed"))
+                    .andExpect(jsonPath("$.errors[0].field").value("referenceUserId"));
+        }
+        assertThat(storedReference()).isNull();
+
+        // An admin or a member may be the reference person.
+        setReference(pat).andExpect(status().isOk());
+        assertThat(storedReference()).isEqualTo(pat);
+        setReference(ann).andExpect(status().isOk());
+        assertThat(storedReference()).isEqualTo(ann);
+    }
+
+    @Test
+    void guestCannotChangeComparisonSettings() throws Exception {
+        memberships.setRole(household, pat, Role.GUEST);
+        RequestPostProcessor asGuestPat = TestOwner.asGuest(pat, PAT_EMAIL);
+
+        for (String body :
+                List.of("{\"country\":\"CA\"}", "{\"referenceUserId\":\"" + ann + "\"}")) {
+            updateHousehold(asGuestPat, body).andExpect(status().isForbidden());
+        }
+        // Nor a member.
+        memberships.setRole(household, pat, Role.MEMBER);
+        updateHousehold(asPat, "{\"referenceUserId\":\"" + pat + "\"}")
+                .andExpect(status().isForbidden());
+
+        assertThat(comparison.of(household)).isEqualTo(new ComparisonSettings("US", ann));
+        assertThat(storedReference()).isNull();
+    }
+
+    @Test
+    void leavingClearsReferencePerson() throws Exception {
+        setReference(pat).andExpect(status().isOk());
+
+        leave(asPat, "{}").andExpect(status().isNoContent());
+
+        assertThat(storedReference()).isNull();
+        assertThat(comparison.of(household).referenceUserId()).isEqualTo(ann);
+        // Back in the household, Pat doesn't silently become the reference again.
+        memberships.add(household, pat, Role.MEMBER);
+        assertThat(comparison.of(household).referenceUserId()).isEqualTo(ann);
+    }
+
+    @Test
+    void removalClearsReferencePerson() throws Exception {
+        setReference(pat).andExpect(status().isOk());
+
+        remove(asAnn, pat).andExpect(status().isNoContent());
+
+        assertThat(storedReference()).isNull();
+        assertThat(comparison.of(household).referenceUserId()).isEqualTo(ann);
+    }
+
+    @Test
+    void demotionToGuestClearsReferencePerson() throws Exception {
+        setRole(asAnn, pat, "admin").andExpect(status().isNoContent());
+        setReference(pat).andExpect(status().isOk());
+
+        // Between admin and member it stays.
+        setRole(asAnn, pat, "member").andExpect(status().isNoContent());
+        assertThat(storedReference()).isEqualTo(pat);
+
+        setRole(asAnn, pat, "guest").andExpect(status().isNoContent());
+
+        assertThat(storedReference()).isNull();
+        assertThat(comparison.of(household).referenceUserId()).isEqualTo(ann);
+    }
+
+    @Test
+    void effectiveReferenceFallsBackToLongestStandingAdmin() throws Exception {
+        // No reference set: the admin who joined first, not a member who joined earlier still.
+        jdbc.sql(
+                        "update household_members set joined_at = now() - interval '3 days'"
+                                + " where household_id = :h and user_id = :u")
+                .param("h", household)
+                .param("u", pat)
+                .update();
+        send(asPat, get("/api/v1/household"), "")
+                .andExpect(jsonPath("$.referenceUserId").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.effectiveReferenceUserId").value(ann.toString()));
+        assertThat(comparison.of(household)).isEqualTo(new ComparisonSettings("US", ann));
+
+        // Made an admin, Pat has been here longest.
+        setRole(asAnn, pat, "admin").andExpect(status().isNoContent());
+        assertThat(comparison.of(household).referenceUserId()).isEqualTo(pat);
+        send(asAnn, get("/api/v1/household"), "")
+                .andExpect(jsonPath("$.effectiveReferenceUserId").value(pat.toString()));
+
+        // A stored reference wins over the fallback.
+        setReference(ann).andExpect(status().isOk());
+        assertThat(comparison.of(household).referenceUserId()).isEqualTo(ann);
     }
 
     // --- Deleting the household ---

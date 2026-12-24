@@ -110,14 +110,15 @@ public class SecurityConfig {
                                                                 .passkeyRegistrationAccess()))
                                         // What every signed-in person may do, guests and people
                                         // with no household included: their passkeys, their own
-                                        // profile (renaming and their photo included), switching,
-                                        // creating or leaving a household.
+                                        // profile (renaming, their photo, and About you included),
+                                        // switching, creating or leaving a household.
                                         // The time-zone sync is a no-op unless an admin's.
                                         .requestMatchers(
                                                 "/webauthn/**",
                                                 "/api/v1/me",
                                                 "/api/v1/me/time-zone",
-                                                "/api/v1/me/photo")
+                                                "/api/v1/me/photo",
+                                                "/api/v1/me/about")
                                         .access(anyPerson)
                                         // Someone's photo: PhotoController shows it only to them
                                         // and the people they share a household with.

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +42,7 @@ const meBody = (me: MeState) => ({
 function stubFetch(initial: MeState) {
   document.cookie = "XSRF-TOKEN=test-token";
   const me = { ...initial };
+  let about: Record<string, unknown> = {};
   const calls: Call[] = [];
   vi.stubGlobal(
     "fetch",
@@ -60,6 +61,12 @@ function stubFetch(initial: MeState) {
         me.hasPhoto = true;
         me.photoVersion = "2";
         return new Response(null, { status: 204 });
+      }
+      if (input === "/api/v1/me/about" && method === "GET")
+        return Response.json(about);
+      if (input === "/api/v1/me/about" && method === "PUT") {
+        about = body as typeof about;
+        return Response.json(about);
       }
       if (input === "/api/v1/me/photo" && method === "DELETE") {
         me.hasPhoto = false;
@@ -94,6 +101,13 @@ afterEach(() => {
   document.cookie = "XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
 });
 
+/** The Personal card's Save (About you has its own). */
+function saveNameButton() {
+  return within(
+    screen.getByRole("region", { name: t.personalHeading }),
+  ).getByRole("button", { name: t.save });
+}
+
 describe("ProfileSettingsPage", () => {
   it("profileRenamesYou", async () => {
     const calls = stubFetch({ displayName: "Sam", hasPhoto: false });
@@ -103,7 +117,7 @@ describe("ProfileSettingsPage", () => {
     await waitFor(() => expect(name).toHaveValue("Sam"));
     await userEvent.clear(name);
     await userEvent.type(name, "  Sam Rivera  ");
-    await userEvent.click(screen.getByRole("button", { name: t.save }));
+    await userEvent.click(saveNameButton());
 
     expect(await screen.findByText(t.saved)).toBeInTheDocument();
     const patch = calls.find((c) => c.method === "PATCH");
@@ -123,7 +137,7 @@ describe("ProfileSettingsPage", () => {
     await waitFor(() => expect(name).toHaveValue("Sam"));
     await userEvent.clear(name);
     await userEvent.type(name, "   ");
-    await userEvent.click(screen.getByRole("button", { name: t.save }));
+    await userEvent.click(saveNameButton());
 
     expect(await screen.findByText(t.nameRequired)).toBeInTheDocument();
     expect(calls.some((c) => c.method === "PATCH")).toBe(false);
@@ -224,13 +238,15 @@ describe("ProfileSettingsPage", () => {
   it("photoButtonsWaitForWhoYouAre", async () => {
     stubFetch({ displayName: "Sam", hasPhoto: true, photoVersion: "1" });
     const realFetch = globalThis.fetch;
-    let answer: () => void = () => {};
+    // Every request waits until answer() lets them all through.
+    const waiting: (() => void)[] = [];
+    const answer = () => waiting.splice(0).forEach((go) => go());
     vi.stubGlobal(
       "fetch",
       vi.fn(
         (input: string, init: RequestInit = {}) =>
           new Promise<Response>((resolve) => {
-            answer = () => resolve(realFetch(input, init));
+            waiting.push(() => resolve(realFetch(input, init)));
           }),
       ),
     );
@@ -258,7 +274,7 @@ describe("ProfileSettingsPage", () => {
     const name = await screen.findByLabelText(t.nameLabel);
     await waitFor(() => expect(name).toHaveValue("Sam"));
     await userEvent.type(name, " R");
-    await userEvent.click(screen.getByRole("button", { name: t.save }));
+    await userEvent.click(saveNameButton());
     expect(await screen.findByText(t.saved)).toBeInTheDocument();
 
     await userEvent.type(name, "i");

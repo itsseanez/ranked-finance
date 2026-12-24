@@ -12,6 +12,4 @@ public record User(
         String displayName,
         Integer birthYear,
         String sex,
-        String maritalStatus,
-        String livingSituation,
-        String country) {}
+        String livingSituation) {}

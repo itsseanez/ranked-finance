@@ -116,6 +116,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/about": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["aboutYou"];
+        put: operations["saveAboutYou"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{id}/balance": {
         parameters: {
             query?: never;
@@ -1097,6 +1113,12 @@ export interface components {
         TimeZoneRequest: {
             timeZone?: string;
         };
+        AboutYou: {
+            /** Format: int32 */
+            birthYear?: number;
+            sex?: string;
+            livingSituation?: string;
+        };
         BalanceRequest: {
             balance: string;
         };
@@ -1391,6 +1413,9 @@ export interface components {
             name?: string;
             timeZone?: string;
             homeCurrency?: string;
+            /** Format: uuid */
+            referenceUserId?: string;
+            country?: string;
         };
         HouseholdDetailsResponse: {
             /** Format: uuid */
@@ -1399,6 +1424,11 @@ export interface components {
             timeZone?: string;
             homeCurrency?: string;
             people?: components["schemas"]["PersonResponse"][];
+            /** Format: uuid */
+            referenceUserId?: string;
+            /** Format: uuid */
+            effectiveReferenceUserId?: string;
+            country?: string;
         };
         PersonResponse: {
             /** Format: uuid */
@@ -2314,6 +2344,86 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    aboutYou: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AboutYou"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    saveAboutYou: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AboutYou"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AboutYou"];
+                };
             };
             /** @description Client error */
             "4XX": {
