@@ -111,4 +111,19 @@ class RankRulesTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The rank definitions are incomplete.");
     }
+
+    // 14 days of grace (30 for Legend), each paused by up to 13 met days, can reach 30 x 14 back.
+    @Test
+    void theLookbackIsTheLongestGraceTimesTheLongestClear() {
+        assertThat(TestRankRules.shipped().lookbackDays()).isEqualTo(420);
+        assertThat(TestRankRules.withClearDays(Rank.GOLD, 20).lookbackDays()).isEqualTo(600);
+    }
+
+    @Test
+    void clearDaysBelowOneFailToLoad() {
+        assertThatThrownBy(() -> TestRankRules.withClearDays(Rank.GOLD, 0))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The rank definitions are incomplete.");
+        assertThat(TestRankRules.withClearDays(Rank.GOLD, 1).clearDays(Rank.GOLD)).isEqualTo(1);
+    }
 }

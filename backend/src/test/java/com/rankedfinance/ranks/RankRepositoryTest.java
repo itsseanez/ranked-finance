@@ -10,7 +10,9 @@ import com.rankedfinance.ranks.RankRepository.Change;
 import com.rankedfinance.ranks.RankRepository.HistoryEntry;
 import com.rankedfinance.user.UserRepository;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -22,7 +24,7 @@ import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** Covers the history range query against real Postgres. */
+/** Covers the history and day queries against real Postgres. */
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({TestcontainersConfiguration.class, RankRepository.class, UserRepository.class})
@@ -70,5 +72,52 @@ class RankRepositoryTest {
                         org.assertj.core.groups.Tuple.tuple(
                                 Optional.of(Rank.BRONZE), Change.DROPPED));
         assertThat(ranks.historyBetween(UUID.randomUUID(), d, d.plusYears(1))).isEmpty();
+    }
+
+    // firstHeld feeds the pause rule: days before a rank was first held never count against it.
+    @Test
+    void firstHeldUsesHighestRankEverReached() {
+        LocalDate d1 = LocalDate.of(2026, 3, 1);
+        ranks.addHistory(household, d1, Optional.of(Rank.BRONZE), Change.STARTED, false);
+        ranks.addHistory(household, d1.plusDays(4), Optional.of(Rank.GOLD), Change.EARNED, false);
+        ranks.addHistory(
+                household, d1.plusDays(8), Optional.of(Rank.SILVER), Change.DROPPED, false);
+        ranks.addHistory(household, d1.plusDays(11), Optional.of(Rank.GOLD), Change.EARNED, true);
+
+        assertThat(ranks.firstHeld(household))
+                .containsExactlyInAnyOrderEntriesOf(
+                        Map.of(
+                                Rank.IRON,
+                                d1,
+                                Rank.BRONZE,
+                                d1,
+                                Rank.SILVER,
+                                d1.plusDays(4),
+                                Rank.GOLD,
+                                d1.plusDays(4)));
+        assertThat(ranks.firstHeld(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void lastDatesMatchesLastDays() {
+        LocalDate d = LocalDate.of(2026, 3, 1);
+        Map<LocalDate, RankBuffer.Day> evaluated = new LinkedHashMap<>();
+        evaluated.put(d, TestDays.metUpTo(Rank.IRON));
+        evaluated.put(d.plusDays(1), TestDays.metUpTo(Rank.BRONZE));
+        evaluated.put(d.plusDays(4), TestDays.metUpTo(Rank.SILVER));
+        evaluated.put(d.plusDays(5), TestDays.metUpTo(Rank.GOLD));
+        ranks.upsertDays(household, evaluated);
+        ranks.upsertSkipped(household, List.of(d.plusDays(2), d.plusDays(3)));
+
+        List<LocalDate> dates = ranks.lastDates(household, 3);
+        List<RankBuffer.Day> days = ranks.lastDays(household, 3);
+
+        assertThat(dates).containsExactly(d.plusDays(5), d.plusDays(4), d.plusDays(1));
+        assertThat(days).hasSameSizeAs(dates);
+        for (int i = 0; i < dates.size(); i++) {
+            assertThat(days.get(i)).as("index %d", i).isEqualTo(evaluated.get(dates.get(i)));
+        }
+        assertThat(ranks.lastDates(household, 10)).hasSize(4);
+        assertThat(ranks.lastDates(UUID.randomUUID(), 10)).isEmpty();
     }
 }

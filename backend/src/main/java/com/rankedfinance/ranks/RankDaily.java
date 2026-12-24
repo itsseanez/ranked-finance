@@ -9,6 +9,7 @@ import com.rankedfinance.ranks.RankRepository.State;
 import com.rankedfinance.user.HouseholdRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -173,10 +174,18 @@ public class RankDaily {
         ranks.upsertDays(householdId, newDays);
         List<LocalDate> dates = List.copyOf(newDays.keySet());
 
-        // The buffer never reads more than the longest grace, so the newest day needs that many
-        // evaluated rows and each older new day needs one more.
-        int longest = rules.longestGrace();
-        List<Day> stored = ranks.lastDays(householdId, dates.size() + longest - 1);
+        // A met day only pauses a countdown, so a countdown can reach back further than its grace:
+        // lookbackDays is the furthest any rank can read. The newest day needs that many
+        // evaluated rows and each older new day needs one more. The dates come from the same
+        // rows in the same order, so storedDates.get(i) is the date of stored.get(i).
+        int lookback = rules.lookbackDays();
+        List<Day> stored = ranks.lastDays(householdId, dates.size() + lookback - 1);
+        List<LocalDate> storedDates = ranks.lastDates(householdId, dates.size() + lookback - 1);
+        // Days before a rank was first held never count against it, so reaching a rank for the
+        // first time starts with the full grace. Read once, then kept up to date below as ranks
+        // are reached during this run (a replay can earn several before anything is read again).
+        Map<Rank, LocalDate> firstHeld = new EnumMap<>(Rank.class);
+        firstHeld.putAll(ranks.firstHeld(householdId));
         Optional<State> state = ranks.state(householdId);
         boolean started = state.isPresent();
         Optional<Rank> held = state.flatMap(State::rank);
@@ -186,23 +195,26 @@ public class RankDaily {
             LocalDate date = dates.get(i);
             // stored is newest first, so the oldest new day sits furthest from the front.
             int newest = dates.size() - 1 - i;
-            List<Day> days = stored.subList(newest, Math.min(newest + longest, stored.size()));
+            int end = Math.min(newest + lookback, stored.size());
+            List<Day> days = stored.subList(newest, end);
+            Map<Rank, Integer> countable =
+                    RankBuffer.countable(storedDates.subList(newest, end), firstHeld);
             if (i == 0 && firstDay) {
                 // Still the day the rank started: setting up takes several steps, so the rank
                 // follows today's numbers at once, the way the buffer treats a first rank (no
                 // held rank). The one "started" row moves with it; nothing else is written.
-                Optional<Rank> today =
-                        RankBuffer.next(Optional.empty(), days, rules, RankBuffer.allDays(days));
+                Optional<Rank> today = RankBuffer.next(Optional.empty(), days, rules, countable);
                 if (today.isEmpty()) {
                     ranks.clearStart(householdId);
                     started = false;
                 } else if (!today.equals(held)) {
                     ranks.moveStart(householdId, today, date);
                 }
+                reached(firstHeld, today, date);
                 held = today;
                 continue;
             }
-            Optional<Rank> next = RankBuffer.next(held, days, rules, RankBuffer.allDays(days));
+            Optional<Rank> next = RankBuffer.next(held, days, rules, countable);
             if (!started) {
                 if (next.isEmpty()) {
                     // Nothing linked yet: the day is stored, but there is no rank to start at.
@@ -217,8 +229,28 @@ public class RankDaily {
             } else if (!next.equals(held)) {
                 record(householdId, date, next, Change.DROPPED, false);
             }
+            reached(firstHeld, next, date);
             started = true;
             held = next;
+        }
+    }
+
+    /**
+     * Notes the day each rank up to {@code rank} was first held, the way {@link
+     * RankRepository#firstHeld} would read it back. A rank already in the map keeps its earlier
+     * date: re-earning a lost rank continues its old countdown rather than starting a new one.
+     */
+    private static void reached(
+            Map<Rank, LocalDate> firstHeld, Optional<Rank> rank, LocalDate date) {
+        if (rank.isEmpty()) {
+            return;
+        }
+        for (Rank r : Rank.values()) {
+            if (r.compareTo(rank.get()) > 0) {
+                break;
+            }
+            // Like ??= in JS: set only when the key is missing.
+            firstHeld.putIfAbsent(r, date);
         }
     }
 

@@ -60,7 +60,7 @@ class RankBufferInvariantsTest {
             int atRisk = 0;
             for (Case c : cases) {
                 Optional<Rank> result =
-                        RankBuffer.next(c.held(), c.days(), rules, RankBuffer.allDays(c.days()));
+                        RankBuffer.next(c.held(), c.days(), rules, TestDays.allDays(c.days()));
                 int before = level(c.held());
                 int after = level(result);
                 if (c.held().isEmpty()) {
@@ -72,7 +72,7 @@ class RankBufferInvariantsTest {
                 } else {
                     stayed++;
                 }
-                if (RankBuffer.atRisk(result, c.days(), rules, RankBuffer.allDays(c.days()))
+                if (RankBuffer.atRisk(result, c.days(), rules, TestDays.allDays(c.days()))
                         .isPresent()) {
                     atRisk++;
                 }
@@ -143,7 +143,7 @@ class RankBufferInvariantsTest {
                                                             c.held(),
                                                             without,
                                                             rules,
-                                                            RankBuffer.allDays(without))))
+                                                            TestDays.allDays(without))))
                                     .as("without day %d of %s", i, c)
                                     .isLessThanOrEqualTo(level(result));
                         }
@@ -182,7 +182,7 @@ class RankBufferInvariantsTest {
                                                 result,
                                                 c.days(),
                                                 rules,
-                                                RankBuffer.allDays(c.days())))
+                                                TestDays.allDays(c.days())))
                                 .as("%s", c)
                                 .isEqualTo(result));
     }
@@ -192,8 +192,7 @@ class RankBufferInvariantsTest {
         forEveryCase(
                 (c, rules, result) -> {
                     Optional<AtRisk> atRisk =
-                            RankBuffer.atRisk(
-                                    result, c.days(), rules, RankBuffer.allDays(c.days()));
+                            RankBuffer.atRisk(result, c.days(), rules, TestDays.allDays(c.days()));
                     boolean anyCounting = false;
                     int fewestLeft = Integer.MAX_VALUE;
                     for (Rank rank : Rank.values()) {
@@ -229,9 +228,11 @@ class RankBufferInvariantsTest {
 
     @Test
     void pausedAppearsOnlyWhenNothingIsAtRiskAndAMetRuleStillCounts() {
+        // Counted per rule set, so the checks below are shown to run, not skipped every time.
+        Map<RankRules, Integer> reached = new java.util.HashMap<>();
         forEveryCase(
                 (c, rules, result) -> {
-                    var all = RankBuffer.allDays(c.days());
+                    var all = TestDays.allDays(c.days());
                     var paused = RankBuffer.paused(result, c.days(), rules, all);
                     if (RankBuffer.atRisk(result, c.days(), rules, all).isPresent()
                             || result.isEmpty()
@@ -242,12 +243,16 @@ class RankBufferInvariantsTest {
                     if (paused.isEmpty()) {
                         return;
                     }
+                    reached.merge(rules, 1, Integer::sum);
                     var p = paused.get();
                     assertThat(c.days().getFirst().met(p.causeRank())).as("%s", c).isTrue();
                     assertThat(p.causeRank()).as("%s", c).isLessThanOrEqualTo(p.rank());
                     assertThat(p.daysLeft()).as("%s", c).isNotNegative();
                     assertThat(p.clearIn()).as("%s", c).isPositive();
                 });
+        for (RankRules rules : RULE_SETS) {
+            assertThat(reached.getOrDefault(rules, 0)).as("paused cases").isGreaterThan(100);
+        }
     }
 
     /** Like a JS callback {@code (c, rules, result) => void}; Java needs the shape declared. */
@@ -262,7 +267,7 @@ class RankBufferInvariantsTest {
                 check.check(
                         c,
                         rules,
-                        RankBuffer.next(c.held(), c.days(), rules, RankBuffer.allDays(c.days())));
+                        RankBuffer.next(c.held(), c.days(), rules, TestDays.allDays(c.days())));
             }
         }
     }

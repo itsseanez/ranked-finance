@@ -127,6 +127,54 @@ public class RankRepository {
                 .list();
     }
 
+    /**
+     * The dates of the newest evaluated days, newest first: the same filter and order as {@link
+     * #lastDays}, so index {@code i} here is the date of day {@code i} there.
+     */
+    public List<LocalDate> lastDates(UUID householdId, int limit) {
+        return jdbcClient
+                .sql(
+                        """
+                        select date from rank_days
+                        where household_id = :householdId and not skipped
+                        order by date desc
+                        limit :limit
+                        """)
+                .param("householdId", householdId)
+                .param("limit", limit)
+                .query((rs, rowNum) -> rs.getDate("date").toLocalDate())
+                .list();
+    }
+
+    /**
+     * For each rank, the first day the household held it: the earliest "started" or "earned" row at
+     * that rank or above, since holding a rank means holding every rank below it. A rank never held
+     * is missing from the map. The ladder order is the table's {@code position}.
+     */
+    public Map<Rank, LocalDate> firstHeld(UUID householdId) {
+        Map<Rank, LocalDate> firstHeld = new EnumMap<>(Rank.class);
+        jdbcClient
+                .sql(
+                        """
+                        select r.key, min(h.date) as first_held
+                        from rank_definitions r
+                        join rank_definitions reached on reached.position >= r.position
+                        join rank_history h on h.rank = reached.key
+                        where h.household_id = :householdId
+                          and h.kind in ('started', 'earned')
+                        group by r.key
+                        """)
+                .param("householdId", householdId)
+                .query(
+                        (rs, rowNum) ->
+                                Map.entry(
+                                        Rank.of(rs.getString("key")),
+                                        rs.getDate("first_held").toLocalDate()))
+                .list()
+                .forEach(entry -> firstHeld.put(entry.getKey(), entry.getValue()));
+        return firstHeld;
+    }
+
     /** The newest stored day, skipped or not, so the next run knows which days are already in. */
     public Optional<LocalDate> latestDay(UUID householdId) {
         return jdbcClient

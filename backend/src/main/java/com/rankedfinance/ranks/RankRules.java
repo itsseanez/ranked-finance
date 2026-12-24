@@ -175,8 +175,9 @@ public final class RankRules {
     }
 
     /**
-     * How many days in a row a held rank's rule may go unmet (failed or unverified) before the rank
-     * is lost. Always at least 1.
+     * How many days a held rank's rule may go unmet (failed or unverified) before the rank is lost.
+     * The days need not be in a row: a met run shorter than {@link #clearDays} only pauses the
+     * count. Always at least 1.
      */
     public int graceDays(Rank rank) {
         return definitions.get(rank).graceDays();
@@ -204,8 +205,8 @@ public final class RankRules {
     }
 
     /**
-     * The largest grace of any rank. Reading this many of the newest evaluated days is enough to
-     * decide every rank.
+     * The largest grace of any rank. A met day only pauses a countdown, so deciding a rank can need
+     * more days than this: see {@link #lookbackDays}.
      */
     public int longestGrace() {
         int longest = 0;

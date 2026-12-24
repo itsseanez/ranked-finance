@@ -61,6 +61,18 @@ final class TestDays {
         return run(metUpTo(rank), count);
     }
 
+    /**
+     * Every rank may count all {@code days}, as if each was held before the oldest one: for buffer
+     * tests that aren't about when a rank began.
+     */
+    static Map<Rank, Integer> allDays(List<Day> days) {
+        Map<Rank, Integer> all = new EnumMap<>(Rank.class);
+        for (Rank rank : Rank.values()) {
+            all.put(rank, days.size());
+        }
+        return all;
+    }
+
     /** Runs joined, newest first. */
     @SafeVarargs
     static List<Day> days(List<Day>... runs) {

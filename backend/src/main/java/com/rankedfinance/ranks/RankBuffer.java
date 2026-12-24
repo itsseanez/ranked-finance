@@ -58,15 +58,6 @@ public final class RankBuffer {
 
     private RankBuffer() {}
 
-    /** Every rank may count all {@code days}: for callers that don't track when a rank began. */
-    public static Map<Rank, Integer> allDays(List<Day> days) {
-        Map<Rank, Integer> all = new EnumMap<>(Rank.class);
-        for (Rank rank : Rank.values()) {
-            all.put(rank, days.size());
-        }
-        return all;
-    }
-
     /**
      * For each rank in {@code firstHeld}, how many of the dates (newest first) fall on or after the
      * day it was first held. Days before that never count against the rank, so reaching a rank for

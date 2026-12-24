@@ -1639,6 +1639,14 @@ export interface components {
             reason?: string;
             accounts?: components["schemas"]["AtRiskAccountView"][];
         };
+        PausedView: {
+            rank?: string;
+            causeRank?: string;
+            /** Format: int32 */
+            daysLeft?: number;
+            /** Format: int32 */
+            clearIn?: number;
+        };
         ProgressView: {
             kind?: string;
             current?: string;
@@ -1682,6 +1690,7 @@ export interface components {
             currency?: string;
             growth?: string;
             atRisk?: components["schemas"]["AtRiskView"];
+            paused?: components["schemas"]["PausedView"];
             ladder?: components["schemas"]["RankView"][];
             history?: components["schemas"]["RankHistoryEntry"][];
         };

@@ -32,8 +32,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * The timing policies on the shipped grace days: 14 for every rank and 30 for Legend. Promotion is
  * immediate once every rule up to the rank is met today; a held rank is lost only after its own
- * grace days of days that aren't met, counted back to the newest met day. Day lists read newest
- * first, and a day written as a string reads in ladder order (see {@link TestDays}).
+ * grace days of days that aren't met. A met run shorter than the rank's clear days (14) pauses that
+ * count and a run of 14 clears it. Day lists read newest first, and a day written as a string reads
+ * in ladder order (see {@link TestDays}).
  */
 class RankBufferTest {
 
@@ -41,11 +42,11 @@ class RankBufferTest {
     private static final Rank NOTHING = null;
 
     private static Optional<Rank> next(Rank held, List<Day> days) {
-        return RankBuffer.next(Optional.ofNullable(held), days, RULES, RankBuffer.allDays(days));
+        return RankBuffer.next(Optional.ofNullable(held), days, RULES, TestDays.allDays(days));
     }
 
     private static Optional<AtRisk> atRisk(Rank held, List<Day> days) {
-        return RankBuffer.atRisk(Optional.ofNullable(held), days, RULES, RankBuffer.allDays(days));
+        return RankBuffer.atRisk(Optional.ofNullable(held), days, RULES, TestDays.allDays(days));
     }
 
     // ---- The first rank ---------------------------------------------------------------------
@@ -169,22 +170,22 @@ class RankBufferTest {
         RankFactsBuilder gold = aGoldPerson().debt(DebtType.AUTO, "4000.00", "6.000");
         List<Day> days = new ArrayList<>(run(evaluated(gold), 20));
         Optional<Rank> held =
-                RankBuffer.next(Optional.empty(), days, RULES, RankBuffer.allDays(days));
+                RankBuffer.next(Optional.empty(), days, RULES, TestDays.allDays(days));
         assertThat(held).contains(GOLD);
         Day withCard = evaluated(gold.debt(CARD, "500.00", "24.000"));
         assertThat(withCard.outcomes().get(SILVER)).isEqualTo(Outcome.FAILED);
 
         for (int d = 1; d <= 13; d++) {
             days.addFirst(withCard);
-            held = RankBuffer.next(held, days, RULES, RankBuffer.allDays(days));
+            held = RankBuffer.next(held, days, RULES, TestDays.allDays(days));
             assertThat(held).as("day %d", d).contains(GOLD);
-            assertThat(RankBuffer.atRisk(held, days, RULES, RankBuffer.allDays(days)))
+            assertThat(RankBuffer.atRisk(held, days, RULES, TestDays.allDays(days)))
                     .as("day %d", d)
                     .contains(new AtRisk(GOLD, SILVER, 14 - d));
         }
         days.addFirst(withCard);
 
-        assertThat(RankBuffer.next(held, days, RULES, RankBuffer.allDays(days))).contains(BRONZE);
+        assertThat(RankBuffer.next(held, days, RULES, TestDays.allDays(days))).contains(BRONZE);
     }
 
     // ---- Pause instead of reset -------------------------------------------------------------
@@ -263,7 +264,7 @@ class RankBufferTest {
         // Held Gold, met for 5 days after 12 failing days: 2 left if it slips, 9 more to clear.
         List<Day> days = days(run(GOLD, 5), run(SILVER, 12));
 
-        assertThat(RankBuffer.paused(Optional.of(GOLD), days, RULES, RankBuffer.allDays(days)))
+        assertThat(RankBuffer.paused(Optional.of(GOLD), days, RULES, TestDays.allDays(days)))
                 .contains(new RankBuffer.Paused(GOLD, GOLD, 2, 9));
     }
 
@@ -275,13 +276,13 @@ class RankBufferTest {
                                 Optional.of(GOLD),
                                 failingToday,
                                 RULES,
-                                RankBuffer.allDays(failingToday)))
+                                TestDays.allDays(failingToday)))
                 .isEmpty();
 
         List<Day> clean = run(GOLD, 20);
-        assertThat(RankBuffer.paused(Optional.of(GOLD), clean, RULES, RankBuffer.allDays(clean)))
+        assertThat(RankBuffer.paused(Optional.of(GOLD), clean, RULES, TestDays.allDays(clean)))
                 .isEmpty();
-        assertThat(RankBuffer.paused(Optional.empty(), clean, RULES, RankBuffer.allDays(clean)))
+        assertThat(RankBuffer.paused(Optional.empty(), clean, RULES, TestDays.allDays(clean)))
                 .isEmpty();
     }
 
@@ -348,7 +349,7 @@ class RankBufferTest {
         // Bronze has been unmet 5 days (past its 3); Silver 5 days of its 14.
         List<Day> days = days(run(day("MFFMM"), 5), run(GOLD, 9));
 
-        assertThat(RankBuffer.atRisk(Optional.of(GOLD), days, lowered, RankBuffer.allDays(days)))
+        assertThat(RankBuffer.atRisk(Optional.of(GOLD), days, lowered, TestDays.allDays(days)))
                 .contains(new AtRisk(GOLD, SILVER, 9));
         // With only the past-grace rule counting down there is nothing to warn about.
         List<Day> onlyBronze = days(run(day("MFMMM"), 5), run(GOLD, 9));
@@ -357,7 +358,7 @@ class RankBufferTest {
                                 Optional.of(GOLD),
                                 onlyBronze,
                                 lowered,
-                                RankBuffer.allDays(onlyBronze)))
+                                TestDays.allDays(onlyBronze)))
                 .isEmpty();
     }
 
