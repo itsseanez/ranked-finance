@@ -30,7 +30,8 @@ def _uccs(codes: str) -> frozenset[str]:
 
 
 # Interview UCCs per comparison group, from BLS's 2024 Interview and 2025 integrated
-# hierarchical groupings (METHODS.md lists each code and where it was confirmed).
+# hierarchical groupings (METHODS.md lists each code and where it was confirmed). Pets and
+# personal care are not compared: the Interview misses pet food and personal care products.
 GROUP_UCCS: dict[str, frozenset[str]] = {
     "groceries": _uccs("190904 790210"),
     "eating_out": _uccs("190902 190903 190905 790400"),
@@ -43,8 +44,8 @@ GROUP_UCCS: dict[str, frozenset[str]] = {
     ),
     "gas": _uccs("470111 470112 470113 470311"),
     "car_upkeep": _uccs(
-        "450350 450351 450352 450353 450354 470212 480100 480110 490100 490900 510115 520110 "
-        "520310 520410 520516 520531 520532 520541 520542 520550 520902 520903 620114 950024 "
+        "470212 480100 480110 490100 490900 520410 520516 520531 520532 520541 520542 520550 "
+        "520902 520903 620114 "
     ),
     "getting_around": _uccs("530110 530210 530311 530412 530510 530901 530902"),
     "car_home_insurance": _uccs("220121 220122 350110 500110"),
@@ -69,9 +70,7 @@ GROUP_UCCS: dict[str, frozenset[str]] = {
         "610900 620111 620121 620122 620212 620213 620215 620216 620221 620222 620310 620320 "
         "620330 620903 620904 620905 620908 620917 620918 620930 680310 680320 "
     ),
-    "personal_care": _uccs("640130 640420 650310"),
     "childcare_education": _uccs("660001 670110 670210 670320 670410 670903 671000"),
-    "pets": _uccs("610320 620410 620420"),
     "giving": _uccs("800821 800831 800841 800851 800861"),
     "lodging": _uccs("210210"),
 }

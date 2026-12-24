@@ -116,6 +116,9 @@ def test_group_uccs_keys():
         "giving", "lodging",
     }  # fmt: skip
     assert set(ce.GROUP_UCCS) <= expected
+    # The Interview has no pet food and no personal care products: not compared.
+    assert "pets" not in ce.GROUP_UCCS
+    assert "personal_care" not in ce.GROUP_UCCS
     assert all(ce.GROUP_UCCS.values())
     # No UCC counts in two groups.
     every = [ucc for uccs in ce.GROUP_UCCS.values() for ucc in uccs]
@@ -209,6 +212,17 @@ def test_row_shape():
     )
     # One row per item in every group with enough CUs (couple, the band, all).
     assert len(rows) == 3 * len(ce.GROUP_UCCS) - 3  # no renters: no rent rows
+
+
+def test_car_upkeep_leaves_out_leases_registration_and_taxes():
+    left_out = {
+        "450350", "450351", "450352", "450353", "450354",  # car/truck leases
+        "510115", "520110", "520310", "950024",  # registration, licenses, vehicle tax
+    }  # fmt: skip
+    assert not ce.GROUP_UCCS["car_upkeep"] & left_out
+    every = {ucc for uccs in ce.GROUP_UCCS.values() for ucc in uccs}
+    assert not every & left_out
+    assert {"490100", "520531", "520541"} <= ce.GROUP_UCCS["car_upkeep"]  # repairs, parking, tolls
 
 
 def test_spending_rows_from_files(tiny_map):
