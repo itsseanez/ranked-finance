@@ -103,3 +103,105 @@ Ranks stack: a household's flag for a rank is true only when every lower rank's 
 - **Implicates:** each share is computed on each implicate with `WGT`, then averaged across the 5 implicates (`stats.across_implicates`). Implicates are never treated as separate households.
 - **Sample size** is the number of distinct households (`YY1`) in the group. A group under 100 households (`groups.MIN_SHARE_SAMPLE`) produces no rows.
 - `share` is a float rounded to 5 decimals (the table's column is `numeric(6,5)`).
+
+## Percentile rows (SIPP and CPS)
+
+Both surveys produce `PercentileRow`s (`peerdata/rows.py`): `source`, `survey_year`, `unit` (`household` or `person`), `age_band`, `household_type`, `metric`, `percentile` (1–99), `value`, `sample_size`.
+
+- **Cut points:** `stats.weighted_percentiles` (the p-th cut point is the smallest value whose cumulative weight share reaches p/100). Weights only need to be proportional, so CPS's implied-decimal weights are used as read.
+- **Inflation:** each cut point is multiplied by `cpi_factor`, which the caller computes with `cpi.factor` (SIPP: net worth is a stock as of Dec 31, 2024, so from December 2024; CPS: income is calendar 2025, so from the 2025 monthly average; both to the latest published month). The product is a `Decimal` rounded to cents with `ROUND_HALF_EVEN`. Negative values (net worth below zero) are kept.
+- **Groups:** `groups.expand` on the reference person's age and the household type, so each age band × couple / single man / single woman, the singles and whole-band fallbacks, and all households.
+- **Sample sizes:** a group with fewer than 200 unweighted records (`groups.MIN_PERCENTILE_SAMPLE`) produces no rows. `sample_size` counts households (household rows) or persons (person rows) with a usable value and a positive weight.
+- **Living with parents (person rows):** unpartnered adults (18 and over, no spouse or unmarried partner in the household) with at least one parent in the household, by the survey's parent pointers. Each age band × single man / single woman, with `single` and `all` fallbacks (both are every such person in the band), plus all ages. The person's own age and sex place them; the couple groups are always empty and are never emitted. **Approximation:** the parent pointer doesn't say who owns the home, so an adult whose parent lives with them (the adult is the householder) counts as well as an adult living in the parent's home. Both would answer "with parents" in About you.
+- **Survey year:** a module constant (`sipp.SURVEY_YEAR = 2025`, `cps.SURVEY_YEAR = 2026`), overridable by the `survey_year` argument. Update it with each new edition.
+
+## SIPP: net worth percentiles
+
+**Source:** U.S. Census Bureau, 2025 Survey of Income and Program Participation (SIPP), public-use file. Cite the Census Bureau. Read from Census directly (`www2.census.gov/programs-surveys/sipp/data/datasets/2025/pu2025_csv.zip`), never IPUMS.
+
+**Docs mapped from (Dec 23, 2026):** the 2025 SIPP Users' Guide (`www2.census.gov/programs-surveys/sipp/tech-documentation/methodology/2025_SIPP_Users_Guide.pdf`), the 2025 data dictionary (`…/tech-documentation/data-dictionaries/2025/2025_SIPP_Data_Dictionary.pdf`), the 2025 schema (`pu2025_schema.json`) and Census's `2025_sipp_python_input_example.py`. The real file's header row was read (only the header) to confirm the names. All 2025 edition.
+
+### File
+
+- `pu2025.csv` inside `pu2025_csv.zip` (about 3 GB unzipped, 5,203 columns). **Pipe-delimited (`|`)** with a header row, despite the `.csv` name. Person-month records: up to 12 per person (`MONTHCODE` 1–12 = January–December 2024).
+- **Read only the needed columns** (`usecols`), as Census's own example does; the whole file doesn't fit in memory. Ids (`SSUID`, `SHHADID`, `ERESIDENCEID`) are read as text so leading zeros survive.
+- `sipp.percentile_rows(path, cpi_factor)` takes the path of `pu2025.csv`.
+
+### Variables
+
+| Use | Variable | Notes |
+| --- | --- | --- |
+| Person | `SSUID` + `PNUM` | Users' Guide 3.4 |
+| Household (that month) | `SSUID` + `ERESIDENCEID` | Users' Guide 3.5.3: the monthly residence id with the sample unit identifies the household a person lived in that month. When one residence has more than one householder (rare), the Guide says to split by `SHHADID`; the household key is `SSUID` + `ERESIDENCEID` + `SHHADID` for householders. |
+| Month | `MONTHCODE = 12` | December 2024 only: wealth is "as of the last day of the reference period", and `THNETWORTH`'s universe is defined on month 12. 12 monthly records become one. |
+| In universe | `RIN_UNIV = 1` | |
+| Householder | `ERELRPE` in (1, 2) | 1 = householder with relatives, 2 = householder with no relatives (Users' Guide 3.5.2). |
+| Age | `TAGE_EHC` (December) | Monthly age, so the age at the date the wealth is measured. |
+| Sex | `ESEX` | 1 = male, 2 = female |
+| Spouse present | `EPNSPOUS_EHC` (December) | person number of the spouse that month (universe: married, spouse present) |
+| Partner present | `EPNCOHAB_EHC` (December) | person number of the unmarried partner that month |
+| Parents present | `RPNPAR1_EHC`, `RPNPAR2_EHC` (December) | person numbers of parents that month |
+| Household net worth | `THNETWORTH` | household-level, copied to every member; universe: households with a member 15+ in month 12 |
+| Person net worth | `TNETWORTH` | `TVAL_AST` − `TDEBT_AST`; universe: 15+ in month 12 |
+| Weight | `WPFINWGT` (December) | final person weight |
+
+- **Couple:** the householder's December spouse or unmarried-partner pointer names a person who has a December record in the same household (`SSUID` + `ERESIDENCEID`). Otherwise single man / single woman by the householder's `ESEX`. Married and cohabiting are treated alike, as the spec asks.
+- **Living with parents:** a December person 18+ whose spouse and partner pointers name nobody in their household, and whose `RPNPAR1_EHC` or `RPNPAR2_EHC` names a person in their household. Value `TNETWORTH`, weight their December `WPFINWGT`.
+- The interview-month pointers (`EPNSPOUSE`, `EPNCOHAB`, `EPNPAR1/2`) are not used: the interview happened in 2025, after the wealth date, so the monthly `_EHC` pointers for December describe the household the wealth belongs to.
+
+### Weighting (confirmed)
+
+SIPP has no household weight. The 2025 Users' Guide, section 7.3.3 (Reference Month Weights), says: "Household, family, or subfamily weights can be derived from the final person weights. One option is to use the average of the person month weights for all persons in the household, family, or subfamily. Another option is to specify a household, family, or subfamily reference person and use his or her person month weight as the household, family, or subfamily weight." Table 7-1 gives `WPFINWGT` in December of the reference year for calendar-year estimates. The pipeline takes the second documented option: the householder's December `WPFINWGT`.
+
+### Approximations and gaps
+
+- `ERELRPE` is the relationship to the householder **at the interview** (2025). A December 2024 household whose interview-time householder wasn't living there in December (movers) has no `ERELRPE` 1 or 2 record and is dropped. **Task 7 counts** December households (`SSUID` + `ERESIDENCEID`) with no householder, and reports the share.
+- `THNETWORTH` is assumed to belong to the December household. **Task 7 checks** that it equals the sum of December members' `TNETWORTH` for most households.
+- Net worth includes home equity, vehicles, and businesses, as the SIPP defines it. This is the survey's definition, not the app's investable assets.
+
+## CPS ASEC: after-tax income percentiles
+
+**Source:** U.S. Census Bureau, Current Population Survey, 2026 Annual Social and Economic Supplement (CPS ASEC), public-use file. Income is for calendar 2025. Cite the Census Bureau. Read from Census directly (`www2.census.gov/programs-surveys/cps/datasets/2026/march/asecpub26csv.zip`), never IPUMS.
+
+**Docs mapped from (Dec 23, 2026):** the 2026 ASEC public-use data dictionary (`…/cps/datasets/2026/march/asec2026_ddl_pub_full.pdf`) and the record layouts `hhldfmt.txt` and `persfmt.txt` in the same folder. The real files' header rows were read (only the headers) to confirm the names. All 2026 edition.
+
+### Files
+
+- `asecpub26csv.zip` holds `hhpub26.csv` (households), `ffpub26.csv` (families, not used), `pppub26.csv` (persons) and `asec_csv_repwgt_2026.csv` (replicate weights, not used). Comma-separated, upper-case headers.
+- `cps.percentile_rows(path, cpi_factor)` takes the **folder** holding the unzipped files and reads the one `hhpub*.csv` and one `pppub*.csv` in it (so a new edition's `hhpub27.csv` needs no code change). Only the needed columns are read.
+
+### Variables
+
+| Use | Variable | Notes |
+| --- | --- | --- |
+| Household id | `H_SEQ` (household file), `PH_SEQ` (person file) | persons join households on `PH_SEQ = H_SEQ` |
+| Interviewed household | `H_HHTYPE = 1` | `HSUP_WGT`'s universe |
+| Household weight | `HSUP_WGT` | 2 implied decimals (`114886` = 1,148.86); proportional, so used as read |
+| Person line | `A_LINENO` | |
+| Householder | `A_EXPRRP` in (1, 2) | 1 = reference person with relatives, 2 = without relatives |
+| Age | `A_AGE` | top-coded (80 = 80–84, 85 = 85+); both are in 75+ |
+| Sex | `A_SEX` | 1 = male, 2 = female |
+| Spouse present | `A_SPOUSE` > 0 | spouse's line number, 0 when none |
+| Partner present | `PECOHAB` > 0 | cohabiting partner's line number, −1 when none |
+| Parents present | `PEPAR1` > 0 or `PEPAR2` > 0 | parent line numbers, −1 when none |
+| Income | `PTOTVAL` | total person income (universe 15+), before taxes; may be negative |
+| Payroll tax | `FICA` | "Social security retirement payroll deduction", every person |
+| Federal income tax | `FEDTAX_AC` | after refundable credits (`FEDTAX_BC` − `ACTC_CRD` − `EIT_CRED`), so it can be negative; universe: tax unit head or dependent filer |
+| State income tax | `STATETAX_A` | after credits; universe: tax unit head or dependent filer |
+| Dependent | `DEP_STAT` > 0 | the line number of the filer claiming this person; 0 when not a dependent |
+| Person weight | `MARSUPWT` | 2 implied decimals; proportional, used as read |
+
+### After-tax income
+
+- **Household** (`cps.after_tax_household`): Σ members' `PTOTVAL` − Σ members' `FICA` − Σ over the household's tax units of the unit's `FEDTAX_AC` + `STATETAX_A`. The dictionary puts each tax unit's taxes on the **tax unit head's record only** (universe "Tax unit head or dependent filer"); a spouse or a non-filing dependent carries 0. So summing the tax columns over all members counts each unit once, at its head, plus any dependent filer's own return, which is also tax the household pays. `TAX_ID` (the tax unit id) isn't needed for this and isn't read. **Task 7 checks** on the real file that no tax unit has a nonzero `FEDTAX_AC` or `STATETAX_A` on more than one non-dependent member (that would mean the values are copied, and the sum would double count).
+- **Person** (`cps.after_tax_person`, living with parents): `PTOTVAL` − own `FICA` − own `FEDTAX_AC` and `STATETAX_A` only when the person heads their own tax unit (`DEP_STAT` = 0). A dependent in a parent's tax unit subtracts only their own `FICA`; their parent's tax unit pays the income tax. **Approximation:** a dependent who files their own return (a dependent filer) has a small tax of their own on their record, which person rows don't subtract.
+- **Cross-check:** `HTOTVAL` (household total income) should equal Σ members' `PTOTVAL`. It isn't used; **Task 7 checks** the two agree.
+- Rows: households with `H_HHTYPE = 1`, at least one person, and a householder. Couple = the householder has `A_SPOUSE` > 0 or `PECOHAB` > 0; otherwise single man / single woman by the householder's `A_SEX`.
+- **Living with parents:** persons 18+ with `A_SPOUSE` = 0, `PECOHAB` ≤ 0, and `PEPAR1` > 0 or `PEPAR2` > 0. Weight `MARSUPWT`.
+
+### Gaps (named, not hidden)
+
+- **State credits:** `STATETAX_A` is state tax after the credits Census's model applies. State credits outside the model (and local income taxes) aren't in the public file, so a household with them pays a little less than the figure assumes.
+- **Modeled, not reported:** every tax figure is Census's tax model, not a return.
+- **`FICA` coverage:** the variable is labeled "Social security retirement payroll deduction". **Task 7 checks** whether it includes the Medicare part (compare to 7.65% of wages under the wage base); if it is Social Security only, after-tax income is slightly overstated, and this line says so.
+- **Payroll deductions:** CPS counts pay before 401(k) contributions and health premiums. The app's side (deposits into shared accounts) never sees them, so the app's number runs lower than the CPS definition for households that contribute. The income card says "Deposits after tax and payroll deductions like 401(k)."
