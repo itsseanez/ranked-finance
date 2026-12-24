@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/itsseanez/ranked-finance/compare/v0.4.0...v0.5.0) (2026-12-24)
+
+
+### Features
+
+* add households and the command bar ([#75](https://github.com/itsseanez/ranked-finance/issues/75)) ([c7c1e66](https://github.com/itsseanez/ranked-finance/commit/c7c1e6678201137ca35700f2ec822cf2a6e2351c))
+* add how you compare (5c) ([#78](https://github.com/itsseanez/ranked-finance/issues/78)) ([276afdd](https://github.com/itsseanez/ranked-finance/commit/276afdd19bc46e136c4af155ce4b3086f7595210))
+
 ## [0.4.0](https://github.com/itsseanez/ranked-finance/compare/v0.3.0...v0.4.0) (2026-12-23)
 
 
