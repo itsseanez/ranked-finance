@@ -89,25 +89,28 @@ export function PercentileCard({
           ))}
         </div>
       )}
-      <table className="sr-only">
-        <caption>{text.cards.tableCaption(title)}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{text.cards.columns.percentile}</th>
-            <th scope="col">{text.cards.columns.median}</th>
-            <th scope="col">{text.cards.columns.survey}</th>
-            <th scope="col">{text.cards.columns.group}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>{text.cards.percentile(p)}</td>
-            <td>{median}</td>
-            <td>{survey}</td>
-            <td>{group}</td>
-          </tr>
-        </tbody>
-      </table>
+      {/* The wrapper is the hidden 1px box: a table ignores sr-only's width and would widen the page. */}
+      <div className="sr-only">
+        <table>
+          <caption>{text.cards.tableCaption(title)}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{text.cards.columns.percentile}</th>
+              <th scope="col">{text.cards.columns.median}</th>
+              <th scope="col">{text.cards.columns.survey}</th>
+              <th scope="col">{text.cards.columns.group}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{text.cards.percentile(p)}</td>
+              <td>{median}</td>
+              <td>{survey}</td>
+              <td>{group}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
