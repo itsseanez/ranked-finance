@@ -523,7 +523,9 @@ class JustMeTest {
         mvc.perform(get("/api/v1/reports/layout").with(asTheAdmin()))
                 .andExpect(jsonPath("$.setup.sections[0].hidden").value(true));
         mvc.perform(get("/api/v1/reports/layout").with(asTheMember()))
+                .andExpect(jsonPath("$.setup.sections[0].key").value("compare"))
                 .andExpect(jsonPath("$.setup.sections[0].hidden").value(false))
-                .andExpect(jsonPath("$.setup.sections[0].view").value("chart"));
+                .andExpect(jsonPath("$.setup.sections[1].key").value("cash_flow"))
+                .andExpect(jsonPath("$.setup.sections[1].hidden").value(false));
     }
 }
