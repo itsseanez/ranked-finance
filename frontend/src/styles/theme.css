@@ -87,6 +87,12 @@
   }
 }
 
+/* The page itself scrolls under a fixed rail, so no rubber-banding past its top or bottom edge. */
+html,
+body {
+  overscroll-behavior: none;
+}
+
 body {
   @apply bg-page font-sans text-ink antialiased;
 }
