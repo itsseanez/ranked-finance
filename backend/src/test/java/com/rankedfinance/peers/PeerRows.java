@@ -4,10 +4,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.IntFunction;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -32,7 +30,8 @@ final class PeerRows {
 
     private final JdbcClient owner;
     private final Map<Key, List<Map<String, Object>>> saved = new LinkedHashMap<>();
-    private final Set<String> editions = new LinkedHashSet<>();
+    // Each edition a test wrote, with the generated row it replaced (empty when there was none).
+    private final Map<String, List<Map<String, Object>>> editions = new LinkedHashMap<>();
 
     PeerRows(PostgreSQLContainer postgres) {
         owner =
@@ -71,14 +70,26 @@ final class PeerRows {
         return this;
     }
 
-    /** A survey edition row, loaded at the epoch so no update notice shows. */
+    /**
+     * A survey edition row, loaded at the epoch so no update notice shows. It replaces the
+     * generated edition for that source, if any, until {@link #restore}.
+     */
     PeerRows edition(String source, int surveyYear) {
-        editions.add(source);
+        editions.computeIfAbsent(
+                source,
+                s ->
+                        owner.sql(
+                                        "select source, survey_year, dollar_month, loaded_at"
+                                                + " from peer_editions where source = :s")
+                                .param("s", s)
+                                .query()
+                                .listOfRows());
         owner.sql(
                         """
                         insert into peer_editions (source, survey_year, dollar_month, loaded_at)
                         values (:s, :y, '2026-11-01', 'epoch')
-                        on conflict (source) do nothing
+                        on conflict (source) do update set survey_year = excluded.survey_year,
+                          dollar_month = excluded.dollar_month, loaded_at = excluded.loaded_at
                         """)
                 .param("s", source)
                 .param("y", surveyYear)
@@ -93,13 +104,18 @@ final class PeerRows {
             entry.getValue().forEach(this::insertMap);
         }
         saved.clear();
-        // Only editions the generated data doesn't have are added by tests.
-        for (String source : editions) {
-            owner.sql(
-                            "delete from peer_editions where source = :s and not exists (select 1"
-                                    + " from peer_benchmarks where source = :s)")
-                    .param("s", source)
+        for (var entry : editions.entrySet()) {
+            owner.sql("delete from peer_editions where source = :s")
+                    .param("s", entry.getKey())
                     .update();
+            for (Map<String, Object> original : entry.getValue()) {
+                owner.sql(
+                                "insert into peer_editions (source, survey_year, dollar_month,"
+                                        + " loaded_at) values (:source, :survey_year,"
+                                        + " :dollar_month, :loaded_at)")
+                        .params(original)
+                        .update();
+            }
         }
         editions.clear();
     }

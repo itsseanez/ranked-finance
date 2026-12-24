@@ -266,12 +266,12 @@ SIPP has no household weight. The 2025 Users' Guide, section 7.3.3 (Reference Mo
 
 **Source:** U.S. Bureau of Labor Statistics, Consumer Expenditure Surveys, 2025 Interview Survey public-use microdata (PUMD). Cite the BLS. Read from BLS directly (`www.bls.gov/cex/pumd_data.htm`).
 
-**Docs mapped from (Dec 24, 2026):** the PUMD data dictionary (`www.bls.gov/cex/pumd/ce-pumd-interview-diary-dictionary.xlsx`, Variables and Codes sheets), the hierarchical groupings (`www.bls.gov/cex/pumd/stubs.zip`: `CE-HG-Inter-2024.txt` and `CE-HG-Integ-2025.txt`), and the PUMD Getting Started Guide (`www.bls.gov/cex/pumd-getting-started-guide.htm`, sections 6.1 and 6.3.1). BLS publishes no Interview-only grouping from 2025 on ("only the integrated groupings are available"), so the UCC lists come from the 2024 Interview grouping and the 2025 integrated one together. The real 2025 files weren't downloaded for this step (Task 6 does), so no header was read yet.
+**Docs mapped from (Dec 24, 2026):** the PUMD data dictionary (`www.bls.gov/cex/pumd/ce-pumd-interview-diary-dictionary.xlsx`, Variables and Codes sheets), the hierarchical groupings (`www.bls.gov/cex/pumd/stubs.zip`: `CE-HG-Inter-2024.txt` and `CE-HG-Integ-2025.txt`), and the PUMD Getting Started Guide (`www.bls.gov/cex/pumd-getting-started-guide.htm`, sections 6.1 and 6.3.1). BLS publishes no Interview-only grouping from 2025 on ("only the integrated groupings are available"), so the UCC lists come from the 2024 Interview grouping and the 2025 integrated one together. The real 2025 files were read in Task 6 (Dec 24, 2026): see "Confirmed in the 2026 run" below and "2026 run, 5C-2".
 
 ### Files
 
 - The 2025 Interview CSV package. A calendar year needs "all four quarters of the year of interest and the first quarter for the subsequent year" (Guide 6.1): 2025 Q1–Q4 and 2026 Q1. Each quarter has an `FMLI` file (one row per CU interview: characteristics and weight), an `MTBI` file (one row per expenditure, by UCC and reference month), and a `MEMI` file (one row per member).
-- `ce.load(fmli_paths, mtbi_paths, *, memi_paths)` takes the five quarters' files of each kind, in any order. **To confirm in the 2026 run (Task 6):** the file names (`fmli251x.csv` … `fmli261.csv` by past convention) and that the 2025 package holds 2025 Q1 (the 2020–2023 packages didn't; the Guide, section 3.2, says to take Q1 from the previous year's package then).
+- `ce.load(fmli_paths, mtbi_paths, *, memi_paths)` takes the five quarters' files of each kind, in any order. **Confirmed (2026 run):** the 2025 package (`intrvw25/`) names them `fmli251x.csv`, `fmli252.csv`, `fmli253.csv`, `fmli254.csv`, `fmli261.csv` (and the same for `mtbi` and `memi`), and it holds 2025 Q1: `fmli251x` has the February and March 2025 interviews. January 2025 interviews are in the 2024 package, as usual, and have no month in 2025, so nothing is missing. `fmli254` has **only December 2025 interviews**: the Census Bureau collected no CE data in October and November 2025 (the lapse in appropriations; BLS's 2025 release, which "used a weight adjustment approach" for the missing data). See "2026 run, 5C-2".
 - Only the needed columns are read. `UCC` is read as text and padded to six digits, so a code with leading zeros (`002120`) matches however the CSV writes it.
 
 ### Variables
@@ -363,23 +363,32 @@ Choices inside the intent:
 
 ### Gaps (named, not hidden)
 
-- **Interview only:** BLS's published means combine the Interview and the Diary. These come from the Interview alone, so they won't equal BLS's tables for groceries, eating out, or alcohol. Rent, utilities, gas, and vehicle insurance are Interview-sourced in BLS's tables too and should come close (Task 6 checks).
+- **Interview only:** BLS's published means combine the Interview and the Diary. These come from the Interview alone, so they won't equal BLS's tables for groceries, eating out, or alcohol. Rent, utilities, gas, and vehicle insurance are Interview-sourced in BLS's tables too and should come close; they do (see "2026 run, 5C-2").
 - **Groceries include nonfood**, as above. **Health care runs low:** the Interview doesn't ask about nonprescription drugs and vitamins.
 - **Eating out includes school meals and board** (`190905`) **and catered affairs** (`190902`), as BLS's food away from home does. The app may file a school meal plan under Education and a caterer under Events and activities, so households with those compare a little low on Eating out.
 - **Bar tabs:** drinks bought with meals are under Eating out (`790400`); the app files a bar under Bars and alcohol. Couples who drink out a lot compare a little high on Alcohol and low on Eating out.
 - **Age** is the reference person's at the interview.
 
-### To confirm in the 2026 run (Task 6)
+### Confirmed in the 2026 run (Task 6)
 
-No UCC list was guessed: each code is in a BLS grouping or (`790210`) the dictionary. These are the ones the 2024 Interview grouping or the dictionary alone back, and they carry the main spending of four groups, so Task 6 checks each appears in the 2025 `MTBI` files with plausible totals:
+Before the run, these were the codes only the 2024 Interview grouping or the dictionary backed. Each was checked in the 2025 `MTBI` files (rows with `REF_YR` = 2025; weighted annual means per consumer unit by the calendar-year method, 2025 dollars):
 
-- **Groceries:** `790210` (dictionary only).
-- **Eating out:** `790400` (in the 2023 and 2024 Interview groupings, not in the 2025 integrated one, which takes eating out from the Diary).
-- **Alcohol:** `790330` (2024 Interview grouping only).
-- **Clothing:** `720110`, `720210`, `720310` (2024 Interview grouping only; the 2025 integrated grouping takes clothing from the Diary, and lists one new Interview code, `360110`).
-- Also only in the 2024 grouping: `310333` (home and electronics).
-- Any 2025 `MTBI` UCC with spending that is in no grouping at all (a new code), listed so it can be mapped or named as not compared.
-- The column names above, in the real headers, and the file names and quarters in the package.
+| Code | Rows | Annual mean | Result |
+| --- | ---: | ---: | --- |
+| `790210` groceries | 41,390 | $9,492 | present; carries Groceries |
+| `790400` dining out | 35,215 | $4,436 | present; carries Eating out |
+| `790330` beer, wine, other alcohol | 13,880 | $498 | present; carries Alcohol |
+| `720110` adult clothing | 29,795 | $1,040 | present |
+| `720210` children's clothing | 8,308 | $337 | present |
+| `720310` clothing gifts | 8,343 | $232 | present |
+| `360110` men's suits | 229 | $29 | present |
+| `310333` sound accessories | 258 | $9 | present |
+
+All of these carry `PUBFLAG` 1 (not used in BLS's integrated tables, which take these items from the Diary) except `360110` (2). The pipeline doesn't filter on `PUBFLAG`, as planned.
+
+- **Headers:** every column `ce.load` reads (`NEWID`, `FINLWT21`, `AGE_REF`, `SEX_REF`, `FAM_TYPE`, `CUTENURE`, `QINTRVMO`, `QINTRVYR`; `UCC`, `COST`, `REF_YR`; `CU_CODE`) is in every one of the 15 files, upper case. `FMLI` has 782 columns, `MTBI` 13, `MEMI` 177.
+- **Mapped codes with no 2025 rows:** `250114` (fuel oil, rented vacation), `250914` (other fuels, rented vacation), `270104` (phone cards), `520903` (aircraft rental), `570240` (medical care in a retirement community), `690330` and `690350` (installation of satellite and other video equipment). All seven are in both the 2024 Interview and 2025 integrated groupings, so they stay in `GROUP_UCCS` (a later edition may have them); they change nothing in 2025. Every group still has its main codes, so no group lost its match.
+- **2025 `MTBI` codes with spending in no grouping:** owner's rental equivalence (`910104`–`910107`, not spending), vehicle purchases, down payments, principal, and finance charges (`8701xx`–`8708xx`; the `8704xx` and `8706xx` codes aren't in the dictionary's code list but sit in the same vehicle-purchase range; the app's Car payment and loans, not compared), trade-in allowances (`450116`, `450216`, `460116`, `460907`), expenses of selling a property (`820301`, `820302`, `790830`), and education savings accounts (`920050`). None belongs to a compared group, so none was mapped.
 
 ## Output
 
@@ -434,3 +443,67 @@ Run on Dec 23, 2026 with `download` then `build` (default minimums). The downloa
 - SIPP household and CPS household: none.
 - SIPP person (200): single men and women at 35–44 and 45–54 (the `single` and `all` rows remain), and every group 55 and over.
 - CPS person (200): single men and women at 55–64 (`single` and `all` remain), and every group 65 and over.
+
+## 2026 run, 5C-2
+
+Run on Dec 24, 2026 with `build` only. SCF, SIPP, CPS, and CPI-U were the Dec 23 downloads; the CE 2025 Interview CSVs were fetched in a browser and unzipped into `raw/ce/intrvw25/` (bls.gov refuses scripted downloads). CPI-U still ends at **November 2026** (336.040), so every edition's `dollar_month` is 2026-11-01 and no 5C row moved. CE and SCF dollar factor: **1.04379** (the 2025 CPI-U average over 11 months, no October 2025 value, to November 2026), the same as CPS's.
+
+**Output: 21,896 rows** (8,746 in 5C): SCF rank shares 232, SIPP 3,960, CPS 4,554 (unchanged), plus **12,667 SCF item rows** and **483 CE rows**.
+
+- SCF items: `debt_holder_share` 145 (5 types × 29 groups), `debt_holder_median` 60 (auto 11, card 16, mortgage 12, other 13, student 8 groups with 100+ holders), `debt_total`, `debt_to_income`, `payment_to_income`, and `asset` cash, investments, retirement 1,881 each (19 groups × 99), `asset` home_equity 1,089 (11 owner groups × 99), and `payment_over_40_share`, `saved_share`, `home_ownership` 29 each.
+- CE: 15 items × 31 groups (every group has 200+ consumer units; the smallest is 75+ single men, 260), plus rent in 18 groups (renters only; no rows for under-200-renter groups: couples and single men 45 and over, single women 45 and over, single men 35–44). `peer_editions` gains `CE` 2025.
+
+### CE: the 2025 files
+
+- 16,754 CU interviews have at least one month in 2025 (2,807 + 4,150 + 4,354 + 1,316 + 4,127 by quarter file), from 9,925 consumer units.
+- **No October or November 2025 interviews** (the shutdown; see Files). Reference months July to October 2025 are covered by fewer interviews (August and September by one of their three), so the weighted CU-years total 114.9M rather than about 138M. The calendar-year mean is a ratio (spending over CU-years), so each interview still counts for the months it covers and the mean stays unbiased in level; summer months weigh a little less in the year. BLS reweighted instead. The close match below for items without seasonality (utilities, vehicle insurance) suggests the effect is small.
+
+### Sanity checks: CE
+
+All households, 2025 dollars, annual (the build's monthly values ÷ 1.04379 × 12). Published: BLS, *Consumer Expenditures in 2025* (Table 1800, region of residence, "All consumer units" column, integrated Interview and Diary).
+
+| Group | Ours | BLS 2025 published | Difference |
+| --- | ---: | ---: | --- |
+| Utilities, without internet and cable TV | $4,925 | Utilities, fuels, and public services $4,931 | −0.1% |
+| Car and home insurance: vehicle insurance (`500110`) | $2,144 | Vehicle insurance $2,153 | −0.4% |
+| Getting around | $1,196 | Public and other transportation $1,199 | −0.3% |
+| Gas | $2,497 | Gasoline and other fuels $2,503 | −0.2% |
+| Rent, renters only | $17,973 | Rented dwellings $6,272 ÷ 35% renters = $17,920 | +0.3% (BLS's line also holds renters' repairs and insurance) |
+| Clothing | $1,876 | Apparel and services $2,010 | −6.7% |
+| Alcohol | $589 | Alcoholic beverages $630 | −6.4% (ours leaves drinks at restaurants in Eating out) |
+| Giving | $1,920 | Cash contributions $2,237 | −14% (ours leaves out alimony, child support, and support for students) |
+| Childcare and education, without childcare ($514) | $1,303 | Education $1,583 | −18% (student loan interest `005520` has no `MTBI` rows; Diary items) |
+| **Health care** | $1,852 | Medical services $1,260 + drugs $672 + medical supplies $228 = $2,160 | **−14.3%** |
+| **Eating out** | $5,026 | Food away from home $4,142 | **+21.3%** |
+| **Groceries** | $9,586 | Food at home $6,491 | **+47.7%** (+30.7% against food at home plus housekeeping supplies, $7,335) |
+| **Home and electronics**, without audio and video ($141) | $1,790 | Household furnishings and equipment $2,355 | **−24.0%** |
+
+Entertainment and Travel lodging have no like-for-like published line (BLS's entertainment holds pets and audio/video equipment; its other lodging holds vacation homes and school housing).
+
+**Where the Interview runs off the published figure (the controller decides whether each stays compared):**
+
+- **Groceries (+48%).** `790210` is "all grocery purchases, including nonfood", a usual-weekly recall question, so it holds household supplies, personal care products, pet food, and whatever else is bought at grocery stores, supercenters, and warehouse clubs. The published food at home is the Diary's food only. A household whose Groceries category is mostly food would read about a third low against this average ($834/mo in November 2026 dollars for all households, vs. about $565 for food at home); one that files Costco, Walmart, or Target runs under Groceries would compare fairly.
+- **Eating out (+21%).** About +15% after taking out the overlap with alcohol at restaurants (in `790400`, in BLS's Alcoholic beverages). The Interview's recall of restaurant spending runs above the Diary's. A typical household would read somewhat low ($437/mo for all households).
+- **Health care (−14%).** The gap is all in drugs and supplies: medical services match (+3%, $1,301 vs $1,260), but the Interview has prescriptions only ($381 vs drugs $672) and fewer supplies ($170 vs $228). A household whose Health category holds pharmacy runs for nonprescription items would read about 15% high ($161/mo).
+- **Home and electronics (−24%).** The Diary-sourced small housewares and miscellaneous household equipment aren't asked in the Interview. A typical household would read high ($168/mo).
+
+### Sanity checks: SCF debts and assets
+
+Against *Changes in U.S. Family Finances from 2022 to 2025* (Federal Reserve, October 2026), 2025 dollars. Our medians are averaged across the five implicates.
+
+| Check | Ours | Published |
+| --- | --- | --- |
+| Median debt, families with debt | $88,540 | $88,100 |
+| Share with any debt | 77.0% | 77.0% |
+| Median `DEBT`, all households, zeros included (the `debt_total` p50) | $32,420 ($33,839.58 in November 2026 dollars) | not published |
+| Homeownership (`home_ownership`) | 65.6% | 65.6% |
+| Holders: credit card balance / mortgage on primary residence / student / vehicle | 44.7% / 42.0% / 19.9% / 32.1% | 44.7% / 42.0% / 20.0% / 32.1% |
+| Holder medians: card / mortgage / student / vehicle | $3,120 / $183,600 / $25,520 / $17,020 | $3,100 / $183,600 / $25,600 / $17,000 |
+| Median payment-to-income, families with debt | 15.4% | 15.4% |
+| Payments over 40% of income (`payment_over_40_share`) | 8.6% | 8.6% |
+| Retirement accounts held | 54.9% | 54.9% |
+| `asset` cash p50 (`LIQ` + `CDS`, all households) | $8,360 | transaction accounts, holders: $8,200 |
+
+- **Holder shares:** cards are the most common debt for all households (44.7%) and in every age band except 35–44 (mortgage 52.8% vs card 51.9%) and 45–54 (mortgage 56.1% vs 48.9%). Student loans are the least common at 65–74 (5.3%) and 75+ (1.3%).
+- **Assets by age:** the retirement p50 is non-decreasing from under 35 through 55–64 ($0, $7,118.63, $37,367.58, $45,843.14 in November 2026 dollars); it is $0 at 65–74 and 75+, where fewer than half hold an account (49.0%, 44.6%). The investments p50 is $0 in every band (direct stocks, funds, and bonds outside retirement accounts: 23–31% hold any). Cash p50 rises with age ($4,941 under 35 to $18,579 at 75+).
+

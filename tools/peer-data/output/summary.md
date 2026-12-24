@@ -1,8 +1,12 @@
 # Peer benchmarks
 
-SCF 2025 rank shares; SIPP 2025 net worth and CPS ASEC 2026 after-tax income, adjusted with CPI-U to November 2026.
+SCF 2025 rank shares, debts, and assets; SIPP 2025 net worth; CPS ASEC 2026 after-tax income; BLS Consumer Expenditure Survey 2025 spending. Dollars adjusted with CPI-U to November 2026.
 
 CPS income: CPI-U has no value for October 2025; averaged the rest.
+
+CE spending: CPI-U has no value for October 2025; averaged the rest.
+
+SCF debts and assets: CPI-U has no value for October 2025; averaged the rest.
 
 ## Rank shares (SCF)
 
@@ -225,3 +229,1083 @@ Every cut point, p1 to p99:
 - person / 55_64 / single: 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 33.40, 1075.10, 1959.19, 3131.36, 4196.02, 5083.24, 5828.51, 7766.82, 10020.36, 10020.36, 10437.87, 11369.97, 11899.17, 12446.12, 12525.45, 12525.45, 13018.11, 13684.05, 13982.57, 14504.47, 15030.54, 16283.08, 16646.32, 17347.74, 17535.63, 17707.85, 18813.22, 19523.00, 20046.98, 21105.38, 21293.26, 22267.11, 22498.83, 23472.69, 24156.37, 25705.35, 26682.33, 27046.62, 27371.23, 28123.80, 28920.21, 29297.02, 31139.31, 31281.26, 31468.10, 31939.89, 33469.04, 34189.25, 34605.72, 34780.04, 35724.66, 36682.86, 39054.34, 39893.55, 40737.97, 42277.56, 44274.32, 45416.23, 46055.03, 46585.27, 47123.86, 49744.81, 50830.35, 51133.05, 51580.83, 54583.81, 56786.20, 59926.96, 60803.74, 62222.25, 65220.00, 78066.94, 92451.37, 99404.04, 119406.13, 138605.55, 499041.99
 - person / 55_64 / all: 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 33.40, 1075.10, 1959.19, 3131.36, 4196.02, 5083.24, 5828.51, 7766.82, 10020.36, 10020.36, 10437.87, 11369.97, 11899.17, 12446.12, 12525.45, 12525.45, 13018.11, 13684.05, 13982.57, 14504.47, 15030.54, 16283.08, 16646.32, 17347.74, 17535.63, 17707.85, 18813.22, 19523.00, 20046.98, 21105.38, 21293.26, 22267.11, 22498.83, 23472.69, 24156.37, 25705.35, 26682.33, 27046.62, 27371.23, 28123.80, 28920.21, 29297.02, 31139.31, 31281.26, 31468.10, 31939.89, 33469.04, 34189.25, 34605.72, 34780.04, 35724.66, 36682.86, 39054.34, 39893.55, 40737.97, 42277.56, 44274.32, 45416.23, 46055.03, 46585.27, 47123.86, 49744.81, 50830.35, 51133.05, 51580.83, 54583.81, 56786.20, 59926.96, 60803.74, 62222.25, 65220.00, 78066.94, 92451.37, 99404.04, 119406.13, 138605.55, 499041.99
 - person / all / all: 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1.04, 6.26, 104.38, 578.26, 1043.79, 1596.99, 2124.11, 2891.29, 3207.56, 3855.75, 4537.34, 5027.92, 5783.63, 6264.81, 7204.22, 7719.85, 8476.60, 9395.13, 9743.75, 10565.21, 11272.90, 11676.85, 12224.84, 12530.67, 13495.13, 14358.34, 14614.07, 15130.74, 16031.53, 17116.02, 17927.05, 18513.65, 18837.23, 19289.19, 20144.05, 21045.88, 21888.22, 22427.86, 23078.14, 23624.04, 24515.43, 25516.42, 26406.77, 26937.02, 27381.67, 28131.11, 29059.04, 30110.13, 31095.47, 31633.02, 32773.88, 33927.26, 34701.75, 35444.93, 36141.13, 37445.87, 38470.87, 39251.62, 40408.14, 41728.53, 42586.52, 43583.34, 44798.31, 46619.71, 48348.23, 50137.28, 51133.05, 53411.64, 56210.03, 58858.12, 62206.59, 66997.57, 72614.19, 80691.02, 90807.40, 113107.92
+
+## spending_mean · alcohol (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 49.92 |
+| household | under_35 | single_male | 489 | 50.58 |
+| household | under_35 | single_female | 457 | 35.52 |
+| household | under_35 | single | 942 | 43.26 |
+| household | under_35 | all | 1745 | 46.50 |
+| household | 35_44 | couple | 1104 | 68.88 |
+| household | 35_44 | single_male | 274 | 54.91 |
+| household | 35_44 | single_female | 362 | 25.81 |
+| household | 35_44 | single | 632 | 36.91 |
+| household | 35_44 | all | 1727 | 57.34 |
+| household | 45_54 | couple | 953 | 79.24 |
+| household | 45_54 | single_male | 277 | 55.42 |
+| household | 45_54 | single_female | 311 | 34.05 |
+| household | 45_54 | single | 583 | 43.81 |
+| household | 45_54 | all | 1527 | 65.64 |
+| household | 55_64 | couple | 996 | 73.68 |
+| household | 55_64 | single_male | 325 | 64.24 |
+| household | 55_64 | single_female | 459 | 29.10 |
+| household | 55_64 | single | 780 | 43.99 |
+| household | 55_64 | all | 1772 | 60.79 |
+| household | 65_74 | couple | 907 | 63.66 |
+| household | 65_74 | single_male | 378 | 38.46 |
+| household | 65_74 | single_female | 581 | 22.50 |
+| household | 65_74 | single | 956 | 28.88 |
+| household | 65_74 | all | 1856 | 45.11 |
+| household | 75_plus | couple | 604 | 41.29 |
+| household | 75_plus | single_male | 260 | 29.51 |
+| household | 75_plus | single_female | 636 | 11.62 |
+| household | 75_plus | single | 893 | 17.07 |
+| household | 75_plus | all | 1488 | 25.88 |
+| household | all | all | 9925 | 51.27 |
+
+## spending_mean · car_home_insurance (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 256.22 |
+| household | under_35 | single_male | 489 | 142.56 |
+| household | under_35 | single_female | 457 | 152.13 |
+| household | under_35 | single | 942 | 147.21 |
+| household | under_35 | all | 1745 | 200.27 |
+| household | 35_44 | couple | 1104 | 314.63 |
+| household | 35_44 | single_male | 274 | 183.33 |
+| household | 35_44 | single_female | 362 | 206.21 |
+| household | 35_44 | single | 632 | 197.48 |
+| household | 35_44 | all | 1727 | 272.36 |
+| household | 45_54 | couple | 953 | 393.61 |
+| household | 45_54 | single_male | 277 | 207.89 |
+| household | 45_54 | single_female | 311 | 257.07 |
+| household | 45_54 | single | 583 | 234.62 |
+| household | 45_54 | all | 1527 | 332.58 |
+| household | 55_64 | couple | 996 | 378.26 |
+| household | 55_64 | single_male | 325 | 250.67 |
+| household | 55_64 | single_female | 459 | 234.81 |
+| household | 55_64 | single | 780 | 241.53 |
+| household | 55_64 | all | 1772 | 318.89 |
+| household | 65_74 | couple | 907 | 363.10 |
+| household | 65_74 | single_male | 378 | 204.20 |
+| household | 65_74 | single_female | 581 | 221.74 |
+| household | 65_74 | single | 956 | 214.73 |
+| household | 65_74 | all | 1856 | 283.94 |
+| household | 75_plus | couple | 604 | 320.50 |
+| household | 75_plus | single_male | 260 | 199.27 |
+| household | 75_plus | single_female | 636 | 187.78 |
+| household | 75_plus | single | 893 | 191.28 |
+| household | 75_plus | all | 1488 | 238.29 |
+| household | all | all | 9925 | 273.90 |
+
+## spending_mean · car_upkeep (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 112.55 |
+| household | under_35 | single_male | 489 | 77.26 |
+| household | under_35 | single_female | 457 | 64.13 |
+| household | under_35 | single | 942 | 70.88 |
+| household | under_35 | all | 1745 | 91.16 |
+| household | 35_44 | couple | 1104 | 137.74 |
+| household | 35_44 | single_male | 274 | 106.13 |
+| household | 35_44 | single_female | 362 | 68.22 |
+| household | 35_44 | single | 632 | 82.68 |
+| household | 35_44 | all | 1727 | 117.87 |
+| household | 45_54 | couple | 953 | 166.04 |
+| household | 45_54 | single_male | 277 | 79.48 |
+| household | 45_54 | single_female | 311 | 114.13 |
+| household | 45_54 | single | 583 | 98.31 |
+| household | 45_54 | all | 1527 | 140.04 |
+| household | 55_64 | couple | 996 | 165.38 |
+| household | 55_64 | single_male | 325 | 101.73 |
+| household | 55_64 | single_female | 459 | 91.55 |
+| household | 55_64 | single | 780 | 95.86 |
+| household | 55_64 | all | 1772 | 135.20 |
+| household | 65_74 | couple | 907 | 139.47 |
+| household | 65_74 | single_male | 378 | 75.71 |
+| household | 65_74 | single_female | 581 | 65.41 |
+| household | 65_74 | single | 956 | 69.53 |
+| household | 65_74 | all | 1856 | 102.15 |
+| household | 75_plus | couple | 604 | 103.97 |
+| household | 75_plus | single_male | 260 | 63.34 |
+| household | 75_plus | single_female | 636 | 45.48 |
+| household | 75_plus | single | 893 | 50.92 |
+| household | 75_plus | all | 1488 | 70.22 |
+| household | all | all | 9925 | 110.81 |
+
+## spending_mean · childcare_education (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 203.12 |
+| household | under_35 | single_male | 489 | 127.45 |
+| household | under_35 | single_female | 457 | 213.00 |
+| household | under_35 | single | 942 | 169.03 |
+| household | under_35 | all | 1745 | 185.63 |
+| household | 35_44 | couple | 1104 | 343.07 |
+| household | 35_44 | single_male | 274 | 32.32 |
+| household | 35_44 | single_female | 362 | 116.86 |
+| household | 35_44 | single | 632 | 84.62 |
+| household | 35_44 | all | 1727 | 249.81 |
+| household | 45_54 | couple | 953 | 417.79 |
+| household | 45_54 | single_male | 277 | 81.25 |
+| household | 45_54 | single_female | 311 | 86.05 |
+| household | 45_54 | single | 583 | 83.86 |
+| household | 45_54 | all | 1527 | 289.61 |
+| household | 55_64 | couple | 996 | 150.91 |
+| household | 55_64 | single_male | 325 | 99.56 |
+| household | 55_64 | single_female | 459 | 57.95 |
+| household | 55_64 | single | 780 | 75.58 |
+| household | 55_64 | all | 1772 | 118.20 |
+| household | 65_74 | couple | 907 | 82.50 |
+| household | 65_74 | single_male | 378 | 16.03 |
+| household | 65_74 | single_female | 581 | 25.61 |
+| household | 65_74 | single | 956 | 21.78 |
+| household | 65_74 | all | 1856 | 50.11 |
+| household | 75_plus | couple | 604 | 7.00 |
+| household | 75_plus | single_male | 260 | 21.85 |
+| household | 75_plus | single_female | 636 | 1.79 |
+| household | 75_plus | single | 893 | 7.90 |
+| household | 75_plus | all | 1488 | 7.57 |
+| household | all | all | 9925 | 158.09 |
+
+## spending_mean · clothing (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 204.12 |
+| household | under_35 | single_male | 489 | 113.15 |
+| household | under_35 | single_female | 457 | 175.84 |
+| household | under_35 | single | 942 | 143.62 |
+| household | under_35 | all | 1745 | 173.07 |
+| household | 35_44 | couple | 1104 | 239.23 |
+| household | 35_44 | single_male | 274 | 142.82 |
+| household | 35_44 | single_female | 362 | 206.33 |
+| household | 35_44 | single | 632 | 182.11 |
+| household | 35_44 | all | 1727 | 218.62 |
+| household | 45_54 | couple | 953 | 277.58 |
+| household | 45_54 | single_male | 277 | 105.13 |
+| household | 45_54 | single_female | 311 | 134.81 |
+| household | 45_54 | single | 583 | 121.26 |
+| household | 45_54 | all | 1527 | 217.57 |
+| household | 55_64 | couple | 996 | 193.74 |
+| household | 55_64 | single_male | 325 | 74.32 |
+| household | 55_64 | single_female | 459 | 115.56 |
+| household | 55_64 | single | 780 | 98.09 |
+| household | 55_64 | all | 1772 | 152.21 |
+| household | 65_74 | couple | 907 | 149.08 |
+| household | 65_74 | single_male | 378 | 59.39 |
+| household | 65_74 | single_female | 581 | 93.23 |
+| household | 65_74 | single | 956 | 79.70 |
+| household | 65_74 | all | 1856 | 112.06 |
+| household | 75_plus | couple | 604 | 112.72 |
+| household | 75_plus | single_male | 260 | 50.17 |
+| household | 75_plus | single_female | 636 | 63.50 |
+| household | 75_plus | single | 893 | 59.44 |
+| household | 75_plus | all | 1488 | 78.83 |
+| household | all | all | 9925 | 163.16 |
+
+## spending_mean · eating_out (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 503.86 |
+| household | under_35 | single_male | 489 | 449.66 |
+| household | under_35 | single_female | 457 | 346.29 |
+| household | under_35 | single | 942 | 399.42 |
+| household | under_35 | all | 1745 | 450.26 |
+| household | 35_44 | couple | 1104 | 633.31 |
+| household | 35_44 | single_male | 274 | 428.86 |
+| household | 35_44 | single_female | 362 | 357.45 |
+| household | 35_44 | single | 632 | 384.68 |
+| household | 35_44 | all | 1727 | 543.59 |
+| household | 45_54 | couple | 953 | 643.82 |
+| household | 45_54 | single_male | 277 | 397.51 |
+| household | 45_54 | single_female | 311 | 335.42 |
+| household | 45_54 | single | 583 | 363.77 |
+| household | 45_54 | all | 1527 | 536.32 |
+| household | 55_64 | couple | 996 | 553.14 |
+| household | 55_64 | single_male | 325 | 322.03 |
+| household | 55_64 | single_female | 459 | 264.36 |
+| household | 55_64 | single | 780 | 288.79 |
+| household | 55_64 | all | 1772 | 438.35 |
+| household | 65_74 | couple | 907 | 455.63 |
+| household | 65_74 | single_male | 378 | 310.86 |
+| household | 65_74 | single_female | 581 | 210.19 |
+| household | 65_74 | single | 956 | 250.45 |
+| household | 65_74 | all | 1856 | 346.16 |
+| household | 75_plus | couple | 604 | 356.15 |
+| household | 75_plus | single_male | 260 | 241.98 |
+| household | 75_plus | single_female | 636 | 168.82 |
+| household | 75_plus | single | 893 | 191.12 |
+| household | 75_plus | all | 1488 | 251.16 |
+| household | all | all | 9925 | 437.16 |
+
+## spending_mean · entertainment (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 175.49 |
+| household | under_35 | single_male | 489 | 98.29 |
+| household | under_35 | single_female | 457 | 93.75 |
+| household | under_35 | single | 942 | 96.08 |
+| household | under_35 | all | 1745 | 134.74 |
+| household | 35_44 | couple | 1104 | 267.95 |
+| household | 35_44 | single_male | 274 | 129.92 |
+| household | 35_44 | single_female | 362 | 109.86 |
+| household | 35_44 | single | 632 | 117.51 |
+| household | 35_44 | all | 1727 | 213.67 |
+| household | 45_54 | couple | 953 | 283.00 |
+| household | 45_54 | single_male | 277 | 126.19 |
+| household | 45_54 | single_female | 311 | 104.17 |
+| household | 45_54 | single | 583 | 114.22 |
+| household | 45_54 | all | 1527 | 218.21 |
+| household | 55_64 | couple | 996 | 178.13 |
+| household | 55_64 | single_male | 325 | 107.39 |
+| household | 55_64 | single_female | 459 | 66.34 |
+| household | 55_64 | single | 780 | 83.73 |
+| household | 55_64 | all | 1772 | 137.14 |
+| household | 65_74 | couple | 907 | 146.68 |
+| household | 65_74 | single_male | 378 | 77.15 |
+| household | 65_74 | single_female | 581 | 69.78 |
+| household | 65_74 | single | 956 | 72.73 |
+| household | 65_74 | all | 1856 | 107.22 |
+| household | 75_plus | couple | 604 | 116.16 |
+| household | 75_plus | single_male | 260 | 65.63 |
+| household | 75_plus | single_female | 636 | 37.93 |
+| household | 75_plus | single | 893 | 46.37 |
+| household | 75_plus | all | 1488 | 71.76 |
+| household | all | all | 9925 | 150.58 |
+
+## spending_mean · gas (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 257.64 |
+| household | under_35 | single_male | 489 | 159.43 |
+| household | under_35 | single_female | 457 | 146.99 |
+| household | under_35 | single | 942 | 153.38 |
+| household | under_35 | all | 1745 | 204.14 |
+| household | 35_44 | couple | 1104 | 295.06 |
+| household | 35_44 | single_male | 274 | 192.38 |
+| household | 35_44 | single_female | 362 | 180.95 |
+| household | 35_44 | single | 632 | 185.31 |
+| household | 35_44 | all | 1727 | 255.46 |
+| household | 45_54 | couple | 953 | 345.91 |
+| household | 45_54 | single_male | 277 | 212.97 |
+| household | 45_54 | single_female | 311 | 181.05 |
+| household | 45_54 | single | 583 | 195.63 |
+| household | 45_54 | all | 1527 | 288.22 |
+| household | 55_64 | couple | 996 | 295.47 |
+| household | 55_64 | single_male | 325 | 173.88 |
+| household | 55_64 | single_female | 459 | 148.19 |
+| household | 55_64 | single | 780 | 159.07 |
+| household | 55_64 | all | 1772 | 236.24 |
+| household | 65_74 | couple | 907 | 236.62 |
+| household | 65_74 | single_male | 378 | 139.38 |
+| household | 65_74 | single_female | 581 | 119.97 |
+| household | 65_74 | single | 956 | 127.73 |
+| household | 65_74 | all | 1856 | 178.53 |
+| household | 75_plus | couple | 604 | 171.56 |
+| household | 75_plus | single_male | 260 | 99.31 |
+| household | 75_plus | single_female | 636 | 71.27 |
+| household | 75_plus | single | 893 | 79.82 |
+| household | 75_plus | all | 1488 | 113.19 |
+| household | all | all | 9925 | 217.18 |
+
+## spending_mean · getting_around (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 106.38 |
+| household | under_35 | single_male | 489 | 65.21 |
+| household | under_35 | single_female | 457 | 96.94 |
+| household | under_35 | single | 942 | 80.63 |
+| household | under_35 | all | 1745 | 93.16 |
+| household | 35_44 | couple | 1104 | 127.44 |
+| household | 35_44 | single_male | 274 | 81.55 |
+| household | 35_44 | single_female | 362 | 64.85 |
+| household | 35_44 | single | 632 | 71.22 |
+| household | 35_44 | all | 1727 | 107.15 |
+| household | 45_54 | couple | 953 | 172.23 |
+| household | 45_54 | single_male | 277 | 65.13 |
+| household | 45_54 | single_female | 311 | 66.65 |
+| household | 45_54 | single | 583 | 65.96 |
+| household | 45_54 | all | 1527 | 131.43 |
+| household | 55_64 | couple | 996 | 180.15 |
+| household | 55_64 | single_male | 325 | 68.00 |
+| household | 55_64 | single_female | 459 | 76.16 |
+| household | 55_64 | single | 780 | 72.70 |
+| household | 55_64 | all | 1772 | 133.49 |
+| household | 65_74 | couple | 907 | 119.90 |
+| household | 65_74 | single_male | 378 | 47.53 |
+| household | 65_74 | single_female | 581 | 68.39 |
+| household | 65_74 | single | 956 | 60.05 |
+| household | 65_74 | all | 1856 | 87.97 |
+| household | 75_plus | couple | 604 | 88.36 |
+| household | 75_plus | single_male | 260 | 53.38 |
+| household | 75_plus | single_female | 636 | 39.49 |
+| household | 75_plus | single | 893 | 43.72 |
+| household | 75_plus | all | 1488 | 59.96 |
+| household | all | all | 9925 | 104.00 |
+
+## spending_mean · giving (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 69.17 |
+| household | under_35 | single_male | 489 | 44.90 |
+| household | under_35 | single_female | 457 | 23.31 |
+| household | under_35 | single | 942 | 34.40 |
+| household | under_35 | all | 1745 | 51.33 |
+| household | 35_44 | couple | 1104 | 126.37 |
+| household | 35_44 | single_male | 274 | 102.56 |
+| household | 35_44 | single_female | 362 | 41.43 |
+| household | 35_44 | single | 632 | 64.74 |
+| household | 35_44 | all | 1727 | 104.13 |
+| household | 45_54 | couple | 953 | 205.35 |
+| household | 45_54 | single_male | 277 | 77.69 |
+| household | 45_54 | single_female | 311 | 72.79 |
+| household | 45_54 | single | 583 | 75.03 |
+| household | 45_54 | all | 1527 | 155.32 |
+| household | 55_64 | couple | 996 | 273.74 |
+| household | 55_64 | single_male | 325 | 88.87 |
+| household | 55_64 | single_female | 459 | 90.21 |
+| household | 55_64 | single | 780 | 89.64 |
+| household | 55_64 | all | 1772 | 193.80 |
+| household | 65_74 | couple | 907 | 307.17 |
+| household | 65_74 | single_male | 378 | 177.97 |
+| household | 65_74 | single_female | 581 | 126.54 |
+| household | 65_74 | single | 956 | 147.11 |
+| household | 65_74 | all | 1856 | 221.77 |
+| household | 75_plus | couple | 604 | 564.17 |
+| household | 75_plus | single_male | 260 | 141.41 |
+| household | 75_plus | single_female | 636 | 254.21 |
+| household | 75_plus | single | 893 | 219.83 |
+| household | 75_plus | all | 1488 | 345.10 |
+| household | all | all | 9925 | 167.01 |
+
+## spending_mean · groceries (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 939.06 |
+| household | under_35 | single_male | 489 | 611.77 |
+| household | under_35 | single_female | 457 | 655.41 |
+| household | under_35 | single | 942 | 632.98 |
+| household | under_35 | all | 1745 | 781.98 |
+| household | 35_44 | couple | 1104 | 1172.13 |
+| household | 35_44 | single_male | 274 | 690.73 |
+| household | 35_44 | single_female | 362 | 863.50 |
+| household | 35_44 | single | 632 | 797.61 |
+| household | 35_44 | all | 1727 | 1036.98 |
+| household | 45_54 | couple | 953 | 1207.52 |
+| household | 45_54 | single_male | 277 | 628.15 |
+| household | 45_54 | single_female | 311 | 782.36 |
+| household | 45_54 | single | 583 | 711.95 |
+| household | 45_54 | all | 1527 | 1017.29 |
+| household | 55_64 | couple | 996 | 978.83 |
+| household | 55_64 | single_male | 325 | 640.47 |
+| household | 55_64 | single_female | 459 | 666.65 |
+| household | 55_64 | single | 780 | 655.56 |
+| household | 55_64 | all | 1772 | 838.45 |
+| household | 65_74 | couple | 907 | 853.16 |
+| household | 65_74 | single_male | 378 | 559.46 |
+| household | 65_74 | single_female | 581 | 558.91 |
+| household | 65_74 | single | 956 | 559.13 |
+| household | 65_74 | all | 1856 | 696.29 |
+| household | 75_plus | couple | 604 | 733.08 |
+| household | 75_plus | single_male | 260 | 436.32 |
+| household | 75_plus | single_female | 636 | 464.97 |
+| household | 75_plus | single | 893 | 456.24 |
+| household | 75_plus | all | 1488 | 556.96 |
+| household | all | all | 9925 | 833.85 |
+
+## spending_mean · health_care (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 139.40 |
+| household | under_35 | single_male | 489 | 35.47 |
+| household | under_35 | single_female | 457 | 68.63 |
+| household | under_35 | single | 942 | 51.59 |
+| household | under_35 | all | 1745 | 94.34 |
+| household | 35_44 | couple | 1104 | 185.45 |
+| household | 35_44 | single_male | 274 | 45.22 |
+| household | 35_44 | single_female | 362 | 87.50 |
+| household | 35_44 | single | 632 | 71.38 |
+| household | 35_44 | all | 1727 | 144.28 |
+| household | 45_54 | couple | 953 | 219.25 |
+| household | 45_54 | single_male | 277 | 77.52 |
+| household | 45_54 | single_female | 311 | 104.18 |
+| household | 45_54 | single | 583 | 92.01 |
+| household | 45_54 | all | 1527 | 170.41 |
+| household | 55_64 | couple | 996 | 248.46 |
+| household | 55_64 | single_male | 325 | 145.21 |
+| household | 55_64 | single_female | 459 | 115.29 |
+| household | 55_64 | single | 780 | 127.96 |
+| household | 55_64 | all | 1772 | 196.14 |
+| household | 65_74 | couple | 907 | 209.78 |
+| household | 65_74 | single_male | 378 | 125.73 |
+| household | 65_74 | single_female | 581 | 167.18 |
+| household | 65_74 | single | 956 | 150.61 |
+| household | 65_74 | all | 1856 | 178.21 |
+| household | 75_plus | couple | 604 | 234.24 |
+| household | 75_plus | single_male | 260 | 199.44 |
+| household | 75_plus | single_female | 636 | 186.49 |
+| household | 75_plus | single | 893 | 190.43 |
+| household | 75_plus | all | 1488 | 206.37 |
+| household | all | all | 9925 | 161.10 |
+
+## spending_mean · home_electronics (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 228.45 |
+| household | under_35 | single_male | 489 | 92.93 |
+| household | under_35 | single_female | 457 | 118.07 |
+| household | under_35 | single | 942 | 105.15 |
+| household | under_35 | all | 1745 | 165.17 |
+| household | 35_44 | couple | 1104 | 235.22 |
+| household | 35_44 | single_male | 274 | 121.93 |
+| household | 35_44 | single_female | 362 | 125.73 |
+| household | 35_44 | single | 632 | 124.28 |
+| household | 35_44 | all | 1727 | 195.18 |
+| household | 45_54 | couple | 953 | 215.90 |
+| household | 45_54 | single_male | 277 | 95.34 |
+| household | 45_54 | single_female | 311 | 119.33 |
+| household | 45_54 | single | 583 | 108.37 |
+| household | 45_54 | all | 1527 | 174.63 |
+| household | 55_64 | couple | 996 | 245.38 |
+| household | 55_64 | single_male | 325 | 159.51 |
+| household | 55_64 | single_female | 459 | 128.70 |
+| household | 55_64 | single | 780 | 141.75 |
+| household | 55_64 | all | 1772 | 200.38 |
+| household | 65_74 | couple | 907 | 201.10 |
+| household | 65_74 | single_male | 378 | 109.02 |
+| household | 65_74 | single_female | 581 | 98.91 |
+| household | 65_74 | single | 956 | 102.95 |
+| household | 65_74 | all | 1856 | 148.74 |
+| household | 75_plus | couple | 604 | 177.88 |
+| household | 75_plus | single_male | 260 | 66.79 |
+| household | 75_plus | single_female | 636 | 60.54 |
+| household | 75_plus | single | 893 | 62.44 |
+| household | 75_plus | all | 1488 | 104.44 |
+| household | all | all | 9925 | 167.97 |
+
+## spending_mean · lodging (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 75.58 |
+| household | under_35 | single_male | 489 | 29.12 |
+| household | under_35 | single_female | 457 | 30.87 |
+| household | under_35 | single | 942 | 29.97 |
+| household | under_35 | all | 1745 | 52.17 |
+| household | 35_44 | couple | 1104 | 110.89 |
+| household | 35_44 | single_male | 274 | 45.05 |
+| household | 35_44 | single_female | 362 | 47.14 |
+| household | 35_44 | single | 632 | 46.34 |
+| household | 35_44 | all | 1727 | 87.60 |
+| household | 45_54 | couple | 953 | 121.68 |
+| household | 45_54 | single_male | 277 | 42.53 |
+| household | 45_54 | single_female | 311 | 30.97 |
+| household | 45_54 | single | 583 | 36.25 |
+| household | 45_54 | all | 1527 | 88.88 |
+| household | 55_64 | couple | 996 | 137.64 |
+| household | 55_64 | single_male | 325 | 49.90 |
+| household | 55_64 | single_female | 459 | 39.24 |
+| household | 55_64 | single | 780 | 43.76 |
+| household | 55_64 | all | 1772 | 96.87 |
+| household | 65_74 | couple | 907 | 99.69 |
+| household | 65_74 | single_male | 378 | 42.92 |
+| household | 65_74 | single_female | 581 | 58.01 |
+| household | 65_74 | single | 956 | 51.97 |
+| household | 65_74 | all | 1856 | 74.23 |
+| household | 75_plus | couple | 604 | 82.41 |
+| household | 75_plus | single_male | 260 | 15.96 |
+| household | 75_plus | single_female | 636 | 34.58 |
+| household | 75_plus | single | 893 | 28.90 |
+| household | 75_plus | all | 1488 | 48.37 |
+| household | all | all | 9925 | 75.43 |
+
+## spending_mean · rent (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 426 | 1896.09 |
+| household | under_35 | single_male | 358 | 1531.33 |
+| household | under_35 | single_female | 360 | 1491.27 |
+| household | under_35 | single | 715 | 1511.95 |
+| household | under_35 | all | 1130 | 1664.19 |
+| household | 35_44 | couple | 350 | 1953.64 |
+| household | 35_44 | single_female | 232 | 1392.48 |
+| household | 35_44 | single | 395 | 1417.45 |
+| household | 35_44 | all | 739 | 1666.51 |
+| household | 45_54 | single | 276 | 1299.10 |
+| household | 45_54 | all | 437 | 1493.28 |
+| household | 55_64 | single | 298 | 1247.68 |
+| household | 55_64 | all | 412 | 1346.54 |
+| household | 65_74 | single | 313 | 1071.55 |
+| household | 65_74 | all | 394 | 1177.59 |
+| household | 75_plus | single | 254 | 1748.01 |
+| household | 75_plus | all | 303 | 1776.18 |
+| household | all | all | 3374 | 1563.30 |
+
+## spending_mean · utilities (CE 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 816 | 470.61 |
+| household | under_35 | single_male | 489 | 303.34 |
+| household | under_35 | single_female | 457 | 330.88 |
+| household | under_35 | single | 942 | 316.72 |
+| household | under_35 | all | 1745 | 391.64 |
+| household | 35_44 | couple | 1104 | 608.49 |
+| household | 35_44 | single_male | 274 | 391.25 |
+| household | 35_44 | single_female | 362 | 470.63 |
+| household | 35_44 | single | 632 | 440.36 |
+| household | 35_44 | all | 1727 | 547.82 |
+| household | 45_54 | couple | 953 | 692.01 |
+| household | 45_54 | single_male | 277 | 444.33 |
+| household | 45_54 | single_female | 311 | 482.45 |
+| household | 45_54 | single | 583 | 465.04 |
+| household | 45_54 | all | 1527 | 604.88 |
+| household | 55_64 | couple | 996 | 693.47 |
+| household | 55_64 | single_male | 325 | 433.57 |
+| household | 55_64 | single_female | 459 | 485.55 |
+| household | 55_64 | single | 780 | 463.53 |
+| household | 55_64 | all | 1772 | 593.62 |
+| household | 65_74 | couple | 907 | 654.16 |
+| household | 65_74 | single_male | 378 | 419.93 |
+| household | 65_74 | single_female | 581 | 464.26 |
+| household | 65_74 | single | 956 | 446.53 |
+| household | 65_74 | all | 1856 | 543.39 |
+| household | 75_plus | couple | 604 | 633.16 |
+| household | 75_plus | single_male | 260 | 433.61 |
+| household | 75_plus | single_female | 636 | 426.86 |
+| household | 75_plus | single | 893 | 428.92 |
+| household | 75_plus | all | 1488 | 503.22 |
+| household | all | all | 9925 | 528.32 |
+
+## debt_holder_share · auto (SCF 2025)
+
+| Unit | Age band | Type | n | Share |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 307 | 45.2% |
+| household | under_35 | single_male | 138 | 18.6% |
+| household | under_35 | single_female | 183 | 20.9% |
+| household | under_35 | single | 321 | 19.8% |
+| household | under_35 | all | 628 | 32.7% |
+| household | 35_44 | couple | 490 | 48.8% |
+| household | 35_44 | single_male | 109 | 20.3% |
+| household | 35_44 | single_female | 180 | 25.4% |
+| household | 35_44 | single | 289 | 23.4% |
+| household | 35_44 | all | 779 | 39.5% |
+| household | 45_54 | couple | 553 | 51.2% |
+| household | 45_54 | single_male | 103 | 23.1% |
+| household | 45_54 | single_female | 176 | 27.9% |
+| household | 45_54 | single | 279 | 26.3% |
+| household | 45_54 | all | 832 | 41.4% |
+| household | 55_64 | couple | 574 | 40.9% |
+| household | 55_64 | single_female | 168 | 25.5% |
+| household | 55_64 | single | 267 | 27.7% |
+| household | 55_64 | all | 841 | 35.4% |
+| household | 65_74 | couple | 499 | 30.1% |
+| household | 65_74 | single_male | 114 | 23.5% |
+| household | 65_74 | single_female | 163 | 13.7% |
+| household | 65_74 | single | 277 | 17.6% |
+| household | 65_74 | all | 776 | 24.3% |
+| household | 75_plus | couple | 290 | 19.3% |
+| household | 75_plus | single_female | 139 | 12.1% |
+| household | 75_plus | single | 214 | 12.4% |
+| household | 75_plus | all | 504 | 15.5% |
+| household | all | all | 4360 | 32.1% |
+
+## debt_holder_share · card (SCF 2025)
+
+| Unit | Age band | Type | n | Share |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 307 | 54.7% |
+| household | under_35 | single_male | 138 | 40.3% |
+| household | under_35 | single_female | 183 | 42.6% |
+| household | under_35 | single | 321 | 41.6% |
+| household | under_35 | all | 628 | 48.2% |
+| household | 35_44 | couple | 490 | 54.8% |
+| household | 35_44 | single_male | 109 | 39.1% |
+| household | 35_44 | single_female | 180 | 51.8% |
+| household | 35_44 | single | 289 | 46.8% |
+| household | 35_44 | all | 779 | 51.9% |
+| household | 45_54 | couple | 553 | 50.8% |
+| household | 45_54 | single_male | 103 | 48.9% |
+| household | 45_54 | single_female | 176 | 44.7% |
+| household | 45_54 | single | 279 | 46.1% |
+| household | 45_54 | all | 832 | 48.9% |
+| household | 55_64 | couple | 574 | 48.0% |
+| household | 55_64 | single_female | 168 | 52.1% |
+| household | 55_64 | single | 267 | 51.4% |
+| household | 55_64 | all | 841 | 49.4% |
+| household | 65_74 | couple | 499 | 41.2% |
+| household | 65_74 | single_male | 114 | 24.9% |
+| household | 65_74 | single_female | 163 | 39.8% |
+| household | 65_74 | single | 277 | 34.0% |
+| household | 65_74 | all | 776 | 37.8% |
+| household | 75_plus | couple | 290 | 29.6% |
+| household | 75_plus | single_female | 139 | 26.9% |
+| household | 75_plus | single | 214 | 25.9% |
+| household | 75_plus | all | 504 | 27.6% |
+| household | all | all | 4360 | 44.7% |
+
+## debt_holder_share · mortgage (SCF 2025)
+
+| Unit | Age band | Type | n | Share |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 307 | 44.8% |
+| household | under_35 | single_male | 138 | 18.7% |
+| household | under_35 | single_female | 183 | 13.3% |
+| household | under_35 | single | 321 | 15.8% |
+| household | under_35 | all | 628 | 30.5% |
+| household | 35_44 | couple | 490 | 68.0% |
+| household | 35_44 | single_male | 109 | 26.8% |
+| household | 35_44 | single_female | 180 | 26.2% |
+| household | 35_44 | single | 289 | 26.4% |
+| household | 35_44 | all | 779 | 52.8% |
+| household | 45_54 | couple | 553 | 68.7% |
+| household | 45_54 | single_male | 103 | 35.0% |
+| household | 45_54 | single_female | 176 | 37.4% |
+| household | 45_54 | single | 279 | 36.6% |
+| household | 45_54 | all | 832 | 56.1% |
+| household | 55_64 | couple | 574 | 60.1% |
+| household | 55_64 | single_female | 168 | 30.1% |
+| household | 55_64 | single | 267 | 31.0% |
+| household | 55_64 | all | 841 | 48.0% |
+| household | 65_74 | couple | 499 | 42.0% |
+| household | 65_74 | single_male | 114 | 27.4% |
+| household | 65_74 | single_female | 163 | 34.5% |
+| household | 65_74 | single | 277 | 31.7% |
+| household | 65_74 | all | 776 | 37.2% |
+| household | 75_plus | couple | 290 | 32.7% |
+| household | 75_plus | single_female | 139 | 19.9% |
+| household | 75_plus | single | 214 | 20.9% |
+| household | 75_plus | all | 504 | 26.2% |
+| household | all | all | 4360 | 42.0% |
+
+## debt_holder_share · other (SCF 2025)
+
+| Unit | Age band | Type | n | Share |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 307 | 41.0% |
+| household | under_35 | single_male | 138 | 20.9% |
+| household | under_35 | single_female | 183 | 34.3% |
+| household | under_35 | single | 321 | 28.2% |
+| household | under_35 | all | 628 | 34.7% |
+| household | 35_44 | couple | 490 | 39.0% |
+| household | 35_44 | single_male | 109 | 33.7% |
+| household | 35_44 | single_female | 180 | 37.8% |
+| household | 35_44 | single | 289 | 36.2% |
+| household | 35_44 | all | 779 | 38.0% |
+| household | 45_54 | couple | 553 | 44.0% |
+| household | 45_54 | single_male | 103 | 29.0% |
+| household | 45_54 | single_female | 176 | 42.7% |
+| household | 45_54 | single | 279 | 38.2% |
+| household | 45_54 | all | 832 | 41.7% |
+| household | 55_64 | couple | 574 | 32.7% |
+| household | 55_64 | single_female | 168 | 33.6% |
+| household | 55_64 | single | 267 | 34.2% |
+| household | 55_64 | all | 841 | 33.3% |
+| household | 65_74 | couple | 499 | 22.7% |
+| household | 65_74 | single_male | 114 | 17.9% |
+| household | 65_74 | single_female | 163 | 22.1% |
+| household | 65_74 | single | 277 | 20.5% |
+| household | 65_74 | all | 776 | 21.7% |
+| household | 75_plus | couple | 290 | 17.3% |
+| household | 75_plus | single_female | 139 | 12.7% |
+| household | 75_plus | single | 214 | 12.3% |
+| household | 75_plus | all | 504 | 14.5% |
+| household | all | all | 4360 | 31.3% |
+
+## debt_holder_share · student (SCF 2025)
+
+| Unit | Age band | Type | n | Share |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 307 | 41.9% |
+| household | under_35 | single_male | 138 | 25.2% |
+| household | under_35 | single_female | 183 | 36.2% |
+| household | under_35 | single | 321 | 31.2% |
+| household | under_35 | all | 628 | 36.6% |
+| household | 35_44 | couple | 490 | 31.6% |
+| household | 35_44 | single_male | 109 | 28.6% |
+| household | 35_44 | single_female | 180 | 31.3% |
+| household | 35_44 | single | 289 | 30.3% |
+| household | 35_44 | all | 779 | 31.1% |
+| household | 45_54 | couple | 553 | 28.4% |
+| household | 45_54 | single_male | 103 | 5.6% |
+| household | 45_54 | single_female | 176 | 23.4% |
+| household | 45_54 | single | 279 | 17.5% |
+| household | 45_54 | all | 832 | 24.1% |
+| household | 55_64 | couple | 574 | 14.8% |
+| household | 55_64 | single_female | 168 | 11.0% |
+| household | 55_64 | single | 267 | 13.1% |
+| household | 55_64 | all | 841 | 14.1% |
+| household | 65_74 | couple | 499 | 6.1% |
+| household | 65_74 | single_male | 114 | 2.1% |
+| household | 65_74 | single_female | 163 | 5.7% |
+| household | 65_74 | single | 277 | 4.3% |
+| household | 65_74 | all | 776 | 5.3% |
+| household | 75_plus | couple | 290 | 1.2% |
+| household | 75_plus | single_female | 139 | 1.9% |
+| household | 75_plus | single | 214 | 1.4% |
+| household | 75_plus | all | 504 | 1.3% |
+| household | all | all | 4360 | 19.9% |
+
+## debt_holder_median · auto (SCF 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 138 | 14529.52 |
+| household | under_35 | all | 203 | 14070.25 |
+| household | 35_44 | couple | 226 | 20249.47 |
+| household | 35_44 | all | 297 | 18788.17 |
+| household | 45_54 | couple | 237 | 22838.07 |
+| household | 45_54 | all | 310 | 21982.16 |
+| household | 55_64 | couple | 172 | 24090.61 |
+| household | 55_64 | all | 242 | 19623.20 |
+| household | 65_74 | couple | 123 | 20103.34 |
+| household | 65_74 | all | 169 | 17493.87 |
+| household | all | all | 1276 | 17765.26 |
+
+## debt_holder_median · card (SCF 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 166 | 2903.82 |
+| household | under_35 | single | 139 | 1584.89 |
+| household | under_35 | all | 305 | 2338.08 |
+| household | 35_44 | couple | 240 | 3402.75 |
+| household | 35_44 | single | 135 | 2254.58 |
+| household | 35_44 | all | 375 | 3173.11 |
+| household | 45_54 | couple | 245 | 6763.74 |
+| household | 45_54 | single | 125 | 3131.36 |
+| household | 45_54 | all | 370 | 5365.07 |
+| household | 55_64 | couple | 195 | 5093.68 |
+| household | 55_64 | single | 131 | 3695.01 |
+| household | 55_64 | all | 326 | 4258.65 |
+| household | 65_74 | couple | 146 | 4070.77 |
+| household | 65_74 | all | 238 | 3131.36 |
+| household | 75_plus | all | 108 | 2436.20 |
+| household | all | all | 1722 | 3256.62 |
+
+## debt_holder_median · mortgage (SCF 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 120 | 248003.85 |
+| household | under_35 | all | 161 | 227754.38 |
+| household | 35_44 | couple | 294 | 243828.70 |
+| household | 35_44 | all | 352 | 227336.86 |
+| household | 45_54 | couple | 363 | 236104.68 |
+| household | 45_54 | all | 457 | 213767.63 |
+| household | 55_64 | couple | 292 | 191075.69 |
+| household | 55_64 | all | 376 | 168049.75 |
+| household | 65_74 | couple | 188 | 127759.56 |
+| household | 65_74 | all | 270 | 124836.96 |
+| household | 75_plus | all | 129 | 106675.06 |
+| household | all | all | 1745 | 191639.34 |
+
+## debt_holder_median · other (SCF 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 132 | 1778.61 |
+| household | under_35 | all | 227 | 1152.34 |
+| household | 35_44 | couple | 206 | 2933.04 |
+| household | 35_44 | single | 102 | 2409.06 |
+| household | 35_44 | all | 308 | 2734.72 |
+| household | 45_54 | couple | 226 | 13777.99 |
+| household | 45_54 | single | 107 | 2960.18 |
+| household | 45_54 | all | 333 | 6761.65 |
+| household | 55_64 | couple | 203 | 10323.06 |
+| household | 55_64 | all | 294 | 7598.77 |
+| household | 65_74 | couple | 126 | 16074.32 |
+| household | 65_74 | all | 182 | 5741.25 |
+| household | all | all | 1426 | 4196.02 |
+
+## debt_holder_median · student (SCF 2025)
+
+| Unit | Age band | Type | n | Value |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 124 | 26929.71 |
+| household | under_35 | single | 110 | 24007.11 |
+| household | under_35 | all | 234 | 25948.55 |
+| household | 35_44 | couple | 134 | 23046.82 |
+| household | 35_44 | all | 219 | 26720.95 |
+| household | 45_54 | couple | 124 | 26825.33 |
+| household | 45_54 | all | 179 | 26533.07 |
+| household | all | all | 766 | 26637.45 |
+
+## debt_total (SCF 2025)
+
+| Unit | Age band | Type | n | p1 | p5 | p10 | p25 | p50 | p75 | p90 | p95 | p99 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| household | under_35 | couple | 307 | 0.00 | 0.00 | 64.71 | 10469.19 | 78300.74 | 265142.84 | 407912.06 | 508184.53 | 787015.59 |
+| household | under_35 | single | 321 | 0.00 | 0.00 | 0.00 | 0.00 | 5532.07 | 44319.21 | 207722.01 | 283597.00 | 435624.61 |
+| household | under_35 | all | 628 | 0.00 | 0.00 | 0.00 | 478.05 | 22863.12 | 179063.79 | 344230.60 | 426700.23 | 725432.14 |
+| household | 35_44 | couple | 490 | 0.00 | 0.00 | 1183.65 | 37073.24 | 186313.94 | 362221.32 | 541370.70 | 744011.55 | 2054173.32 |
+| household | 35_44 | single | 289 | 0.00 | 0.00 | 0.00 | 400.81 | 15980.38 | 116173.52 | 279899.90 | 422890.41 | 1000991.98 |
+| household | 35_44 | all | 779 | 0.00 | 0.00 | 0.00 | 10448.31 | 105589.52 | 297510.68 | 457366.70 | 640718.37 | 1637316.00 |
+| household | 45_54 | couple | 553 | 0.00 | 0.00 | 928.97 | 56155.75 | 212258.31 | 376304.09 | 624176.43 | 882208.99 | 1825792.67 |
+| household | 45_54 | single | 279 | 0.00 | 0.00 | 0.00 | 75.15 | 26293.00 | 146658.37 | 310150.94 | 427973.65 | 634622.65 |
+| household | 45_54 | all | 832 | 0.00 | 0.00 | 0.00 | 9062.16 | 112040.12 | 304531.19 | 509910.95 | 719586.93 | 1471969.66 |
+| household | 55_64 | couple | 574 | 0.00 | 0.00 | 0.00 | 14794.64 | 114816.60 | 298959.46 | 598672.53 | 754699.94 | 1304734.07 |
+| household | 55_64 | single | 267 | 0.00 | 0.00 | 0.00 | 0.00 | 15990.82 | 97694.31 | 245669.94 | 347409.97 | 885954.10 |
+| household | 55_64 | all | 841 | 0.00 | 0.00 | 0.00 | 2336.00 | 50281.32 | 217145.33 | 469712.61 | 656270.80 | 1189228.57 |
+| household | 65_74 | couple | 499 | 0.00 | 0.00 | 0.00 | 0.00 | 32482.66 | 137811.23 | 344345.42 | 494984.79 | 899514.98 |
+| household | 65_74 | single | 277 | 0.00 | 0.00 | 0.00 | 0.00 | 2534.32 | 59297.55 | 215456.48 | 315156.95 | 446611.52 |
+| household | 65_74 | all | 776 | 0.00 | 0.00 | 0.00 | 0.00 | 13297.85 | 109096.64 | 306372.43 | 418579.56 | 816032.88 |
+| household | 75_plus | couple | 290 | 0.00 | 0.00 | 0.00 | 0.00 | 3256.62 | 85924.57 | 299316.43 | 396847.91 | 849173.12 |
+| household | 75_plus | single | 214 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 20040.72 | 118803.87 | 214498.28 | 467616.69 |
+| household | 75_plus | all | 504 | 0.00 | 0.00 | 0.00 | 0.00 | 292.26 | 38624.30 | 186086.39 | 320720.33 | 572726.07 |
+| household | all | all | 4360 | 0.00 | 0.00 | 0.00 | 237.98 | 33839.58 | 202891.37 | 396263.39 | 542560.61 | 1115244.93 |
+
+## debt_to_income (SCF 2025)
+
+| Unit | Age band | Type | n | p1 | p5 | p10 | p25 | p50 | p75 | p90 | p95 | p99 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| household | under_35 | couple | 307 | 0.00 | 0.00 | 0.04 | 13.21 | 71.95 | 178.76 | 294.80 | 329.17 | 530.45 |
+| household | under_35 | single | 321 | 0.00 | 0.00 | 0.00 | 0.00 | 8.72 | 126.10 | 307.34 | 424.81 | 1013.98 |
+| household | under_35 | all | 628 | 0.00 | 0.00 | 0.00 | 1.13 | 39.62 | 164.24 | 298.78 | 351.31 | 877.71 |
+| household | 35_44 | couple | 490 | 0.00 | 0.00 | 1.09 | 52.57 | 128.09 | 206.91 | 319.35 | 406.50 | 597.22 |
+| household | 35_44 | single | 289 | 0.00 | 0.00 | 0.00 | 1.17 | 30.30 | 161.72 | 402.87 | 533.08 | 854.01 |
+| household | 35_44 | all | 779 | 0.00 | 0.00 | 0.00 | 12.75 | 102.78 | 198.99 | 337.12 | 445.20 | 788.32 |
+| household | 45_54 | couple | 553 | 0.00 | 0.00 | 2.04 | 33.04 | 111.78 | 193.73 | 312.81 | 403.82 | 698.63 |
+| household | 45_54 | single | 279 | 0.00 | 0.00 | 0.00 | 0.32 | 43.70 | 178.02 | 335.46 | 453.47 | 1037.75 |
+| household | 45_54 | all | 832 | 0.00 | 0.00 | 0.00 | 12.50 | 90.84 | 192.20 | 323.42 | 425.10 | 748.53 |
+| household | 55_64 | couple | 574 | 0.00 | 0.00 | 0.00 | 11.29 | 76.82 | 166.47 | 301.35 | 361.03 | 652.44 |
+| household | 55_64 | single | 267 | 0.00 | 0.00 | 0.00 | 0.00 | 29.46 | 131.16 | 269.99 | 343.42 | 499.89 |
+| household | 55_64 | all | 841 | 0.00 | 0.00 | 0.00 | 3.84 | 51.41 | 160.23 | 283.35 | 348.96 | 578.98 |
+| household | 65_74 | couple | 499 | 0.00 | 0.00 | 0.00 | 0.00 | 30.60 | 123.50 | 236.40 | 350.18 | 844.37 |
+| household | 65_74 | single | 277 | 0.00 | 0.00 | 0.00 | 0.00 | 7.80 | 121.53 | 284.72 | 388.54 | 774.42 |
+| household | 65_74 | all | 776 | 0.00 | 0.00 | 0.00 | 0.00 | 18.30 | 121.64 | 259.99 | 381.28 | 805.65 |
+| household | 75_plus | couple | 290 | 0.00 | 0.00 | 0.00 | 0.00 | 3.53 | 77.93 | 211.10 | 271.36 | 513.98 |
+| household | 75_plus | single | 214 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 50.67 | 207.11 | 446.53 | 1184.68 |
+| household | 75_plus | all | 504 | 0.00 | 0.00 | 0.00 | 0.00 | 0.37 | 61.46 | 212.90 | 320.46 | 725.21 |
+| household | all | all | 4360 | 0.00 | 0.00 | 0.00 | 0.42 | 45.36 | 162.64 | 290.29 | 391.25 | 778.69 |
+
+## payment_to_income (SCF 2025)
+
+| Unit | Age band | Type | n | p1 | p5 | p10 | p25 | p50 | p75 | p90 | p95 | p99 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| household | under_35 | couple | 307 | 0.00 | 0.00 | 0.00 | 3.55 | 14.52 | 23.87 | 33.45 | 42.16 | 61.43 |
+| household | under_35 | single | 321 | 0.00 | 0.00 | 0.00 | 0.00 | 3.03 | 17.26 | 33.02 | 58.25 | 142.39 |
+| household | under_35 | all | 628 | 0.00 | 0.00 | 0.00 | 0.03 | 8.83 | 22.48 | 33.38 | 45.11 | 91.59 |
+| household | 35_44 | couple | 490 | 0.00 | 0.00 | 0.89 | 8.52 | 15.86 | 26.00 | 38.44 | 47.40 | 97.78 |
+| household | 35_44 | single | 289 | 0.00 | 0.00 | 0.00 | 0.09 | 7.60 | 25.79 | 42.90 | 56.69 | 168.45 |
+| household | 35_44 | all | 779 | 0.00 | 0.00 | 0.00 | 3.59 | 14.23 | 25.81 | 39.97 | 49.42 | 113.05 |
+| household | 45_54 | couple | 553 | 0.00 | 0.00 | 0.33 | 6.99 | 15.48 | 25.90 | 39.37 | 48.27 | 86.27 |
+| household | 45_54 | single | 279 | 0.00 | 0.00 | 0.00 | 0.00 | 12.29 | 29.11 | 45.10 | 59.40 | 107.88 |
+| household | 45_54 | all | 832 | 0.00 | 0.00 | 0.00 | 3.89 | 14.39 | 27.38 | 41.40 | 52.91 | 95.59 |
+| household | 55_64 | couple | 574 | 0.00 | 0.00 | 0.00 | 3.89 | 11.80 | 21.78 | 37.86 | 43.84 | 69.40 |
+| household | 55_64 | single | 267 | 0.00 | 0.00 | 0.00 | 0.00 | 9.85 | 27.58 | 43.24 | 56.70 | 102.22 |
+| household | 55_64 | all | 841 | 0.00 | 0.00 | 0.00 | 1.33 | 11.41 | 24.11 | 38.95 | 51.31 | 92.79 |
+| household | 65_74 | couple | 499 | 0.00 | 0.00 | 0.00 | 0.00 | 7.97 | 22.48 | 33.38 | 45.60 | 90.70 |
+| household | 65_74 | single | 277 | 0.00 | 0.00 | 0.00 | 0.00 | 2.78 | 17.91 | 35.30 | 57.85 | 102.79 |
+| household | 65_74 | all | 776 | 0.00 | 0.00 | 0.00 | 0.00 | 6.57 | 19.62 | 34.54 | 50.19 | 101.11 |
+| household | 75_plus | couple | 290 | 0.00 | 0.00 | 0.00 | 0.00 | 1.90 | 14.95 | 26.72 | 37.99 | 136.01 |
+| household | 75_plus | single | 214 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 12.52 | 39.56 | 54.12 | 105.34 |
+| household | 75_plus | all | 504 | 0.00 | 0.00 | 0.00 | 0.00 | 0.13 | 13.83 | 31.28 | 47.92 | 105.34 |
+| household | all | all | 4360 | 0.00 | 0.00 | 0.00 | 0.02 | 9.77 | 23.13 | 37.73 | 49.44 | 97.08 |
+
+## payment_over_40_share (SCF 2025)
+
+| Unit | Age band | Type | n | Share |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 307 | 6.0% |
+| household | under_35 | single_male | 138 | 2.9% |
+| household | under_35 | single_female | 183 | 11.2% |
+| household | under_35 | single | 321 | 7.4% |
+| household | under_35 | all | 628 | 6.7% |
+| household | 35_44 | couple | 490 | 8.7% |
+| household | 35_44 | single_male | 109 | 8.4% |
+| household | 35_44 | single_female | 180 | 15.3% |
+| household | 35_44 | single | 289 | 12.6% |
+| household | 35_44 | all | 779 | 10.1% |
+| household | 45_54 | couple | 553 | 9.2% |
+| household | 45_54 | single_male | 103 | 9.2% |
+| household | 45_54 | single_female | 176 | 19.0% |
+| household | 45_54 | single | 279 | 15.8% |
+| household | 45_54 | all | 832 | 11.8% |
+| household | 55_64 | couple | 574 | 7.7% |
+| household | 55_64 | single_female | 168 | 7.5% |
+| household | 55_64 | single | 267 | 11.0% |
+| household | 55_64 | all | 841 | 9.1% |
+| household | 65_74 | couple | 499 | 6.6% |
+| household | 65_74 | single_male | 114 | 4.3% |
+| household | 65_74 | single_female | 163 | 8.7% |
+| household | 65_74 | single | 277 | 6.9% |
+| household | 65_74 | all | 776 | 6.8% |
+| household | 75_plus | couple | 290 | 3.9% |
+| household | 75_plus | single_female | 139 | 12.0% |
+| household | 75_plus | single | 214 | 10.4% |
+| household | 75_plus | all | 504 | 7.5% |
+| household | all | all | 4360 | 8.6% |
+
+## saved_share (SCF 2025)
+
+| Unit | Age band | Type | n | Share |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 307 | 64.7% |
+| household | under_35 | single_male | 138 | 61.4% |
+| household | under_35 | single_female | 183 | 39.1% |
+| household | under_35 | single | 321 | 49.2% |
+| household | under_35 | all | 628 | 57.1% |
+| household | 35_44 | couple | 490 | 54.7% |
+| household | 35_44 | single_male | 109 | 56.6% |
+| household | 35_44 | single_female | 180 | 41.5% |
+| household | 35_44 | single | 289 | 47.4% |
+| household | 35_44 | all | 779 | 52.1% |
+| household | 45_54 | couple | 553 | 55.7% |
+| household | 45_54 | single_male | 103 | 46.9% |
+| household | 45_54 | single_female | 176 | 40.2% |
+| household | 45_54 | single | 279 | 42.4% |
+| household | 45_54 | all | 832 | 50.5% |
+| household | 55_64 | couple | 574 | 63.5% |
+| household | 55_64 | single_female | 168 | 38.6% |
+| household | 55_64 | single | 267 | 41.7% |
+| household | 55_64 | all | 841 | 54.4% |
+| household | 65_74 | couple | 499 | 58.9% |
+| household | 65_74 | single_male | 114 | 50.2% |
+| household | 65_74 | single_female | 163 | 40.7% |
+| household | 65_74 | single | 277 | 44.4% |
+| household | 65_74 | all | 776 | 52.2% |
+| household | 75_plus | couple | 290 | 68.3% |
+| household | 75_plus | single_female | 139 | 37.1% |
+| household | 75_plus | single | 214 | 41.5% |
+| household | 75_plus | all | 504 | 53.4% |
+| household | all | all | 4360 | 53.4% |
+
+## asset · cash (SCF 2025)
+
+| Unit | Age band | Type | n | p1 | p5 | p10 | p25 | p50 | p75 | p90 | p95 | p99 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| household | under_35 | couple | 307 | 1.04 | 146.13 | 402.90 | 2292.57 | 7778.51 | 22545.80 | 81519.78 | 142489.49 | 334878.26 |
+| household | under_35 | single | 321 | 0.00 | 7.31 | 83.50 | 532.33 | 2098.01 | 10448.31 | 25823.30 | 42553.12 | 103375.65 |
+| household | under_35 | all | 628 | 0.00 | 20.88 | 202.49 | 839.20 | 4941.29 | 17662.97 | 52928.36 | 94967.94 | 298715.21 |
+| household | 35_44 | couple | 490 | 0.00 | 79.33 | 509.37 | 2377.75 | 12199.79 | 46106.17 | 130673.81 | 269297.11 | 785846.55 |
+| household | 35_44 | single | 289 | 0.00 | 1.04 | 45.93 | 334.01 | 2110.54 | 10231.20 | 27201.10 | 62798.42 | 612984.94 |
+| household | 35_44 | all | 779 | 0.00 | 12.73 | 161.16 | 1154.43 | 7139.50 | 26303.44 | 93460.71 | 184199.22 | 753159.31 |
+| household | 45_54 | couple | 553 | 1.04 | 204.58 | 1127.29 | 4465.32 | 19305.89 | 81164.90 | 283139.82 | 506324.50 | 1116979.70 |
+| household | 45_54 | single | 279 | 0.00 | 1.04 | 67.01 | 334.01 | 2965.40 | 14717.61 | 55854.10 | 109886.16 | 272292.78 |
+| household | 45_54 | all | 832 | 0.00 | 42.17 | 204.58 | 1946.66 | 9802.21 | 46615.54 | 165356.78 | 353029.73 | 1065090.95 |
+| household | 55_64 | couple | 574 | 45.93 | 229.63 | 1152.34 | 5916.19 | 30495.29 | 101831.88 | 300512.61 | 581792.40 | 1873744.25 |
+| household | 55_64 | single | 267 | 0.00 | 1.04 | 43.84 | 467.62 | 2045.82 | 14270.66 | 66418.27 | 137013.36 | 553399.30 |
+| household | 55_64 | all | 841 | 0.00 | 52.19 | 217.32 | 1484.27 | 10381.51 | 63362.06 | 199112.86 | 456761.30 | 1643380.40 |
+| household | 65_74 | couple | 499 | 167.01 | 1050.26 | 1565.68 | 6365.01 | 16982.42 | 98071.33 | 319369.67 | 538093.21 | 1633944.57 |
+| household | 65_74 | single | 277 | 1.04 | 25.26 | 96.03 | 1242.11 | 5459.01 | 38841.41 | 130264.65 | 273994.15 | 735348.12 |
+| household | 65_74 | all | 776 | 1.04 | 96.03 | 427.95 | 2492.56 | 10792.76 | 65549.84 | 211753.12 | 437941.82 | 1264464.76 |
+| household | 75_plus | couple | 290 | 131.73 | 709.78 | 2638.69 | 9895.10 | 36636.93 | 152152.87 | 436532.71 | 904963.55 | 2432024.30 |
+| household | 75_plus | single | 214 | 1.04 | 20.88 | 104.38 | 979.07 | 5803.46 | 45759.63 | 208632.20 | 419038.83 | 1061636.02 |
+| household | 75_plus | all | 504 | 1.04 | 104.38 | 386.20 | 2649.13 | 18579.41 | 89640.45 | 323156.53 | 568864.05 | 1803518.25 |
+| household | all | all | 4360 | 0.00 | 46.14 | 212.93 | 1555.24 | 8726.06 | 42680.46 | 154743.55 | 331110.19 | 1118787.54 |
+
+## asset · home_equity (SCF 2025)
+
+| Unit | Age band | Type | n | p1 | p5 | p10 | p25 | p50 | p75 | p90 | p95 | p99 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| household | 35_44 | couple | 338 | 6680.24 | 35280.01 | 62627.24 | 113355.30 | 208757.45 | 358436.54 | 589531.04 | 923751.72 | 2591723.75 |
+| household | 35_44 | all | 413 | 4592.66 | 27764.74 | 51980.61 | 100621.09 | 191013.07 | 326496.65 | 528991.38 | 801002.34 | 2483169.88 |
+| household | 45_54 | couple | 449 | 15448.05 | 46486.11 | 82876.71 | 141328.79 | 250926.46 | 511873.27 | 866969.69 | 1517875.43 | 3699182.03 |
+| household | 45_54 | all | 582 | 12734.20 | 35697.52 | 59704.63 | 121079.32 | 235019.14 | 448619.76 | 758207.06 | 1287198.44 | 2779605.46 |
+| household | 55_64 | couple | 508 | 3757.63 | 67219.90 | 95381.28 | 183497.80 | 392255.25 | 684724.44 | 1255049.79 | 1601169.65 | 3026983.04 |
+| household | 55_64 | all | 657 | 3757.63 | 26094.68 | 55947.00 | 136037.52 | 302907.06 | 527947.59 | 958614.21 | 1459632.10 | 2784824.39 |
+| household | 65_74 | couple | 457 | 20875.75 | 79766.22 | 120244.29 | 215020.17 | 379312.29 | 670528.93 | 1066124.30 | 1588644.20 | 3131361.76 |
+| household | 65_74 | all | 649 | 8412.93 | 50936.82 | 76822.74 | 156776.85 | 304994.64 | 531078.95 | 972809.72 | 1521424.30 | 2766036.22 |
+| household | 75_plus | couple | 275 | 26094.68 | 95193.40 | 134231.04 | 260946.81 | 456343.79 | 801628.61 | 1252544.71 | 1586556.63 | 3663693.26 |
+| household | 75_plus | all | 435 | 5218.94 | 67219.90 | 99159.79 | 182036.50 | 313136.18 | 620844.66 | 1043787.25 | 1565680.88 | 2937217.33 |
+| household | all | all | 2922 | 3131.36 | 26094.68 | 52502.50 | 116486.66 | 239444.80 | 463441.54 | 850269.10 | 1258807.43 | 2617192.16 |
+
+## asset · investments (SCF 2025)
+
+| Unit | Age band | Type | n | p1 | p5 | p10 | p25 | p50 | p75 | p90 | p95 | p99 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| household | under_35 | couple | 307 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 110.64 | 25050.89 | 100203.58 | 338187.07 |
+| household | under_35 | single | 321 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 4237.78 | 30937.85 | 169511.05 |
+| household | under_35 | all | 628 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 15448.05 | 63462.27 | 313136.18 |
+| household | 35_44 | couple | 490 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 6534.11 | 125880.74 | 521893.63 | 3516728.02 |
+| household | 35_44 | single | 289 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 5093.68 | 102708.67 | 1670059.61 |
+| household | 35_44 | all | 779 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 390.38 | 78430.17 | 308961.03 | 2121601.97 |
+| household | 45_54 | couple | 553 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 11481.66 | 543395.64 | 1607327.99 | 6621076.57 |
+| household | 45_54 | single | 279 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 6575.86 | 83419.48 | 250007.92 |
+| household | 45_54 | all | 832 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 906.01 | 134648.56 | 927509.35 | 4465321.87 |
+| household | 55_64 | couple | 574 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 29643.56 | 961119.30 | 3432807.52 | 10712388.59 |
+| household | 55_64 | single | 267 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 15656.81 | 208757.45 | 1711811.10 |
+| household | 55_64 | all | 841 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 1628.31 | 328375.47 | 1788633.84 | 9098693.50 |
+| household | 65_74 | couple | 499 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 13172.60 | 836491.11 | 2728251.13 | 11675804.23 |
+| household | 65_74 | single | 277 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 60875.76 | 337769.56 | 2227264.56 |
+| household | 65_74 | all | 776 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 367.41 | 231720.77 | 1590523.02 | 7084204.97 |
+| household | 75_plus | couple | 290 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 220865.38 | 1164449.06 | 2661866.26 | 13569234.31 |
+| household | 75_plus | single | 214 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 125.25 | 168049.75 | 888680.47 | 4720632.24 |
+| household | 75_plus | all | 504 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 26720.95 | 755284.46 | 1712228.61 | 7481240.77 |
+| household | all | all | 4360 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 386.20 | 143416.37 | 798497.25 | 5242525.86 |
+
+## asset · retirement (SCF 2025)
+
+| Unit | Age band | Type | n | p1 | p5 | p10 | p25 | p50 | p75 | p90 | p95 | p99 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| household | under_35 | couple | 307 | 0.00 | 0.00 | 0.00 | 0.00 | 3402.75 | 37958.37 | 113355.30 | 174312.47 | 337143.28 |
+| household | under_35 | single | 321 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 8141.54 | 35530.52 | 76927.12 | 215020.17 |
+| household | under_35 | all | 628 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 19831.96 | 76175.59 | 146130.22 | 270382.65 |
+| household | 35_44 | couple | 490 | 0.00 | 0.00 | 0.00 | 0.00 | 26407.82 | 165857.79 | 471165.57 | 749021.73 | 1543135.08 |
+| household | 35_44 | single | 289 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 27764.74 | 120244.29 | 227336.86 | 650070.70 |
+| household | 35_44 | all | 779 | 0.00 | 0.00 | 0.00 | 0.00 | 7118.63 | 97761.11 | 336851.02 | 582642.05 | 1399301.19 |
+| household | 45_54 | couple | 553 | 0.00 | 0.00 | 0.00 | 83.50 | 102082.39 | 421690.05 | 1122906.33 | 2150619.26 | 3525704.59 |
+| household | 45_54 | single | 279 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 52815.64 | 178278.86 | 264704.45 | 840039.98 |
+| household | 45_54 | all | 832 | 0.00 | 0.00 | 0.00 | 0.00 | 37367.58 | 212494.21 | 750274.28 | 1451281.80 | 3190043.48 |
+| household | 55_64 | couple | 574 | 0.00 | 0.00 | 0.00 | 292.26 | 150138.36 | 728354.75 | 1945619.44 | 2955587.99 | 5977769.61 |
+| household | 55_64 | single | 267 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 68681.20 | 346328.61 | 608319.21 | 1363394.91 |
+| household | 55_64 | all | 841 | 0.00 | 0.00 | 0.00 | 0.00 | 45843.14 | 421272.54 | 1308491.70 | 2247273.96 | 4844429.58 |
+| household | 65_74 | couple | 499 | 0.00 | 0.00 | 0.00 | 0.00 | 64714.81 | 604352.82 | 1673608.48 | 2873963.83 | 6588385.15 |
+| household | 65_74 | single | 277 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 79745.35 | 416053.60 | 1022285.24 | 3055582.81 |
+| household | 65_74 | all | 776 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 257397.94 | 1208705.64 | 2007411.65 | 5265489.18 |
+| household | 75_plus | couple | 290 | 0.00 | 0.00 | 0.00 | 0.00 | 49893.03 | 600595.19 | 1844372.08 | 3081886.25 | 7000263.60 |
+| household | 75_plus | single | 214 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 43004.03 | 396221.64 | 1036898.26 | 2713846.86 |
+| household | 75_plus | all | 504 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 188507.98 | 1160900.18 | 1987642.32 | 5949587.35 |
+| household | all | all | 4360 | 0.00 | 0.00 | 0.00 | 0.00 | 5448.57 | 138583.63 | 658212.24 | 1442096.47 | 3770368.32 |
+
+## home_ownership (SCF 2025)
+
+| Unit | Age band | Type | n | Share |
+| --- | --- | --- | ---: | ---: |
+| household | under_35 | couple | 307 | 49.0% |
+| household | under_35 | single_male | 138 | 27.1% |
+| household | under_35 | single_female | 183 | 17.6% |
+| household | under_35 | single | 321 | 21.9% |
+| household | under_35 | all | 628 | 35.6% |
+| household | 35_44 | couple | 490 | 77.2% |
+| household | 35_44 | single_male | 109 | 29.6% |
+| household | 35_44 | single_female | 180 | 35.7% |
+| household | 35_44 | single | 289 | 33.3% |
+| household | 35_44 | all | 779 | 61.2% |
+| household | 45_54 | couple | 553 | 80.8% |
+| household | 45_54 | single_male | 103 | 44.1% |
+| household | 45_54 | single_female | 176 | 56.7% |
+| household | 45_54 | single | 279 | 52.6% |
+| household | 45_54 | all | 832 | 69.8% |
+| household | 55_64 | couple | 574 | 86.1% |
+| household | 55_64 | single_female | 168 | 57.6% |
+| household | 55_64 | single | 267 | 56.1% |
+| household | 55_64 | all | 841 | 73.6% |
+| household | 65_74 | couple | 499 | 88.6% |
+| household | 65_74 | single_male | 114 | 64.8% |
+| household | 65_74 | single_female | 163 | 72.9% |
+| household | 65_74 | single | 277 | 69.8% |
+| household | 65_74 | all | 776 | 79.8% |
+| household | 75_plus | couple | 290 | 90.9% |
+| household | 75_plus | single_female | 139 | 74.0% |
+| household | 75_plus | single | 214 | 75.4% |
+| household | 75_plus | all | 504 | 82.3% |
+| household | all | all | 4360 | 65.6% |

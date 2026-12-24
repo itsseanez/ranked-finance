@@ -52,6 +52,12 @@ class PeerItemsMigrationTest {
                 DriverManager.getConnection(
                         postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
         owner.setAutoCommit(false);
+        // The generated R__ already has item rows for all households; clear them inside the
+        // rolled-back transaction so each test's inserts are the only ones in their group.
+        try (PreparedStatement s =
+                owner.prepareStatement("delete from peer_benchmarks where item is not null")) {
+            s.executeUpdate();
+        }
     }
 
     @AfterEach
@@ -62,8 +68,8 @@ class PeerItemsMigrationTest {
 
     @Test
     void oldRowsStillValid() {
-        // Flyway ran the committed R__ (which names no item) after V48, or the context wouldn't
-        // have started; its rows all have a null item.
+        // Flyway ran the committed R__ after V48, or the context wouldn't have started; its 5C
+        // rows (rank shares, net worth, income) all have a null item.
         Integer oldRows =
                 app.sql(
                                 """

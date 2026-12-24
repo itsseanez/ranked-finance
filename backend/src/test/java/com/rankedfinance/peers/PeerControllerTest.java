@@ -278,7 +278,7 @@ class PeerControllerTest {
                                 .value(
                                         PeerPercentiles.standing(
                                                 incomeCuts, new BigDecimal("60000.00"))))
-                .andExpect(jsonPath("$.sources.length()").value(3))
+                .andExpect(jsonPath("$.sources.length()").value(4))
                 .andExpect(jsonPath("$.sources[0].source").value("SCF"));
     }
 
@@ -638,7 +638,7 @@ class PeerControllerTest {
                             "CPS", now.minus(Duration.ofDays(45))));
             mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
                     .andExpect(jsonPath("$.notice").value((Object) null))
-                    .andExpect(jsonPath("$.sources.length()").value(3));
+                    .andExpect(jsonPath("$.sources.length()").value(4));
         } finally {
             restoreLoadedAt(original);
         }

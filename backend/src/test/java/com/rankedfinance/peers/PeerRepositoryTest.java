@@ -329,6 +329,6 @@ class PeerRepositoryTest {
         assertThat(app.shares(PeerGroup.ALL_HOUSEHOLDS)).hasSize(8);
         assertThat(app.cuts("net_worth", PeerGroup.ALL_HOUSEHOLDS).orElseThrow().p1to99())
                 .hasSize(99);
-        assertThat(app.editions()).hasSize(3);
+        assertThat(app.editions()).hasSize(4);
     }
 }
