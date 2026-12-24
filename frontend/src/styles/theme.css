@@ -88,12 +88,18 @@
 }
 
 /*
- * The page may bounce past its edges, and the canvas it reveals matches the page color. The dark
- * rule below sets color-scheme: dark, so native scrollbars follow the theme too.
+ * The document doesn't rubber-band: the rail and accounts panel are sticky inside it, so a bounce
+ * would move them too. Per-panel bouncing comes with the content column scrolling on its own
+ * (follow-up). The canvas matches the page color, and the dark rule below sets color-scheme: dark.
  */
 html {
   background-color: var(--color-page);
   color-scheme: light;
+  overscroll-behavior: none;
+}
+
+body {
+  overscroll-behavior: none;
 }
 
 body {
