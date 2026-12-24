@@ -94,17 +94,16 @@ Each is the maintainer's unless marked "Claude's call."
 | Car upkeep and fees | Car maintenance, Parking and tolls | Vehicle maintenance and repairs; rental, leases, licenses, other charges |
 | Getting around | Transit, Rideshare and taxis, Flights | Public and other transportation |
 | Car and home insurance | Auto, Home and renters | Vehicle insurance; homeowners and renters insurance (where separable) |
-| Health care (out of pocket) | Doctor and hospital, Pharmacy, Dental and vision | Medical services, drugs, medical supplies; caveat line: "Spending paid from an FSA or HSA you haven't linked isn't counted on your side" |
+| Health care (out of pocket) | Doctor and hospital, Dental and vision | Medical services; caveat line: "Spending paid from an FSA or HSA you haven't linked isn't counted on your side" |
 | Clothing | Clothing | Apparel and services |
-| Home and electronics | Home goods, Electronics | Household furnishings and equipment; audio/visual and computer equipment |
 | Entertainment | Streaming and subscriptions, Events and activities, Hobbies and games, Gym and fitness | Entertainment (fees, admissions, audio/visual services, hobbies) |
-| Personal care | Hair and beauty | Personal care products and services |
 | Childcare and education | Childcare, Education | Child care; education; same caveat for a dependent-care FSA |
-| Pets | Pets | Pets |
 | Giving | Donations, Gifts | Cash contributions |
 | Travel lodging | Lodging | Other lodging |
 
-- **Not compared, and said with their amount:** Mortgage, HOA dues, Home maintenance, Property tax (CE counts owners' housing as interest, taxes, and upkeep, not the payment; *Claude's call: leave owners' housing out entirely rather than half-match it*), Car payment (CE counts the car's price when bought, not loan payments), **Health, Life, and Other insurance** (most premiums are taken from pay before it reaches the bank, so the app sees only part of them; *Claude's call, Dec 24, after the builder check*), Debt payments, Taxes and government, General merchandise, Other services, Cash and ATM, Sent to people, Other travel, Uncategorized. The section says, for example, "$1,840/mo isn't compared (mortgage, car payment, general merchandise, cash, and others) because the survey counts it differently."
+The CE Interview leaves out what BLS collects only in its Diary, so these app categories aren't compared (ruling, Dec 24, 2026; evidence in tools/peer-data/METHODS.md): **Pharmacy** (no nonprescription drugs, so health spending ran 14% under BLS's published figure; medical services alone match), **Home goods** and **Electronics** (no small housewares or household equipment; 24% under), **Pets** (no pet food), and **Hair and beauty** (no personal care products).
+
+- **Not compared, and said with their amount:** Mortgage, HOA dues, Home maintenance, Property tax (CE counts owners' housing as interest, taxes, and upkeep, not the payment; *Claude's call: leave owners' housing out entirely rather than half-match it*), Car payment (CE counts the car's price when bought, not loan payments), **Health, Life, and Other insurance** (most premiums are taken from pay before it reaches the bank, so the app sees only part of them; *Claude's call, Dec 24, after the builder check*), Pharmacy, Home goods, Electronics, Pets, Hair and beauty (the CE Interview misses part of each; see the note under the table), Debt payments, Taxes and government, General merchandise, Other services, Cash and ATM, Sent to people, Other travel, Uncategorized. The section says, for example, "$1,840/mo isn't compared (mortgage, car payment, general merchandise, cash, and others) because the survey counts it differently."
 - **Categories added later** (custom categories, M8) are not compared until mapped. *(Claude's call.)*
 - **Total:** "Compared spending" is the sum of the compared groups on both sides, never all spending. If a group in the table above has no CE match after the builder's mapping, it moves to "not compared."
 - **Spending section's peer part** (view-independent; Bars, Donut, and Table keep their own content): a paired bar per comparison group, yours and the average, largest of yours first, with the difference ("$120 more"), and a table behind it; then the not-compared line. Colors aren't the only signal (labels and the table).
