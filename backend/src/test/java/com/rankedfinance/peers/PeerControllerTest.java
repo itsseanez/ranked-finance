@@ -574,7 +574,36 @@ class PeerControllerTest {
                 .andExpect(jsonPath("$.debts.ratios.over40").value((Object) null));
     }
 
-    // Peer figures count the household's shared accounts only, whoever asks.
+    // With no counted shared account there is nothing to stand on: no "No debt" or "None yet"
+    // standing and no ratios. The group's own shares still show; they describe the group. A
+    // private account doesn't change that.
+    @Test
+    void noAccountsMeansNoStandings() throws Exception {
+        users.setAboutYou(owner, new AboutYou(1988, "female", "partner", new BigDecimal("60000")));
+        debtRows();
+        rows.cuts("asset", COUPLES, "cash", p -> BigDecimal.valueOf(p * 1000L))
+                .share("home_ownership", COUPLES, null, "0.64000");
+        UUID mine = account("My savings", AccountKind.CASH, "70000.00");
+        accounts.setVisibility(household, mine, Visibility.PRIVATE);
+
+        mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.netWorth").value((Object) null))
+                .andExpect(jsonPath("$.debts.group.householdType").value("couple"))
+                .andExpect(jsonPath("$.debts.rows[2].holderShare").value("0.27000"))
+                .andExpect(jsonPath("$.debts.rows[2].holderMedian").value("24000.00"))
+                .andExpect(jsonPath("$.debts.total").value("0.00"))
+                .andExpect(jsonPath("$.debts.totalStanding").value((Object) null))
+                .andExpect(jsonPath("$.debts.ratios").value((Object) null))
+                .andExpect(jsonPath("$.assets.group.householdType").value("couple"))
+                .andExpect(jsonPath("$.assets.rows[0].item").value("cash"))
+                .andExpect(jsonPath("$.assets.rows[0].mine").value("0.00"))
+                .andExpect(jsonPath("$.assets.rows[0].standing").value((Object) null))
+                .andExpect(jsonPath("$.assets.homeOwnershipShare").value("0.64000"));
+    }
+
+    // Peer figures count the household's shared accounts only, whoever asks. The shared checking
+    // account counts, so the total debt still stands ("none"), without the private card.
     @Test
     void privateAccountsNeverCount() throws Exception {
         users.setAboutYou(owner, new AboutYou(1988, "female", "partner", null));

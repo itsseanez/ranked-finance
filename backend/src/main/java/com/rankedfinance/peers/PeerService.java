@@ -2,6 +2,7 @@ package com.rankedfinance.peers;
 
 import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.accounts.NetWorthCounting;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository.MonthTotal;
 import com.rankedfinance.households.ComparisonSettings;
@@ -117,6 +118,14 @@ class PeerService {
         Map<String, BigDecimal> debts = PeerDebts.household(shared, home, today);
         PeerAssets.Household assets =
                 PeerAssets.household(shared, home, today, households.ownsNoHome(householdId));
+        // With no counted shared account the zeros are absence of data, not "no debt" or "none
+        // yet", so nothing about the household stands against the group (as with net worth).
+        boolean anyCounted =
+                shared.stream()
+                        .anyMatch(
+                                a ->
+                                        a.balance() != null
+                                                && NetWorthCounting.counted(a, home, today));
 
         if (!"US".equals(settings.country())) {
             return new PeersResponse(
@@ -130,8 +139,8 @@ class PeerService {
                     List.of(),
                     null,
                     null,
-                    debtsView(null, debts, null, null),
-                    assetsView(null, assets),
+                    debtsView(null, debts, null, null, false),
+                    assetsView(null, assets, false),
                     null);
         }
         List<Edition> editions = peers.editions();
@@ -193,15 +202,18 @@ class PeerService {
                             requested,
                             debts,
                             debtGroup,
-                            ratios(
-                                    debtGroup == null ? null : debtGroup.group(),
-                                    debts,
-                                    annualPayments,
-                                    comparison.grossIncome(householdId)));
-            assetsView = assetsView(requested, assets);
+                            anyCounted
+                                    ? ratios(
+                                            debtGroup == null ? null : debtGroup.group(),
+                                            debts,
+                                            annualPayments,
+                                            comparison.grossIncome(householdId))
+                                    : null,
+                            anyCounted);
+            assetsView = assetsView(requested, assets, anyCounted);
         } else {
-            debtsView = debtsView(null, debts, null, null);
-            assetsView = assetsView(null, assets);
+            debtsView = debtsView(null, debts, null, null, false);
+            assetsView = assetsView(null, assets, false);
         }
         return new PeersResponse(
                 false,
@@ -294,10 +306,15 @@ class PeerService {
     /**
      * The debt rows. With no {@code found} group (Canada, another home currency, or no SCF rows)
      * only the household's own amounts are filled. Every peer figure comes from that one group,
-     * whose holder shares {@code found} already carries.
+     * whose holder shares {@code found} already carries. Without {@code standable} (no counted
+     * shared account) the total has no standing; the group's shares and medians still show.
      */
     private DebtsView debtsView(
-            PeerGroup requested, Map<String, BigDecimal> mine, Found found, RatiosView ratios) {
+            PeerGroup requested,
+            Map<String, BigDecimal> mine,
+            Found found,
+            RatiosView ratios,
+            boolean standable) {
         PeerGroup group = found == null ? null : found.group();
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (BigDecimal amount : mine.values()) {
@@ -319,7 +336,7 @@ class PeerService {
         }
         BigDecimal householdTotal = total;
         PeerStandingView totalStanding =
-                group == null
+                group == null || !standable
                         ? null
                         : peers.cuts(PeerGroups.DEBT_TOTAL, group)
                                 .map(c -> lowerIsBetter(c, householdTotal))
@@ -382,9 +399,11 @@ class PeerService {
      * The asset rows. {@code requested} null means no peer figures (Canada or another home
      * currency); otherwise the group is the first in the chain with asset cut points. Cash,
      * retirement, and investments are cut over the same households, so cash stands for "any asset
-     * row".
+     * row". Without {@code standable} (no counted shared account) no row has a standing; the
+     * home-ownership share still shows.
      */
-    private AssetsView assetsView(PeerGroup requested, PeerAssets.Household mine) {
+    private AssetsView assetsView(
+            PeerGroup requested, PeerAssets.Household mine, boolean standable) {
         PeerGroup group = null;
         Map<String, Cuts> cuts = new HashMap<>();
         if (requested != null) {
@@ -401,7 +420,7 @@ class PeerService {
         for (var row : mine.amounts().entrySet()) {
             String item = row.getKey();
             PeerStandingView standing = null;
-            if (group != null) {
+            if (group != null && standable) {
                 PeerGroup g = group;
                 Cuts c =
                         cuts.computeIfAbsent(

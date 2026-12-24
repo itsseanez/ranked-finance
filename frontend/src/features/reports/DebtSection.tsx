@@ -27,17 +27,22 @@ const t = text.debt;
 const rowClass =
   "grid gap-x-4 gap-y-0.5 py-3 text-[15px] sm:grid-cols-[11rem_7rem_1fr] sm:items-baseline";
 
-/** One debt type's peer sentence: who carries it and the typical balance, or "You don't carry one". */
+/**
+ * One debt type's peer sentence: who carries it and the typical balance, or "You don't carry one".
+ * Without a total standing (no counted shared account) a zero is missing data, not "none", so the
+ * row only describes the group.
+ */
 function debtWords(
   row: NonNullable<DebtsView["rows"]>[number],
   group: GroupView,
   currency: string,
+  counted: boolean,
 ): string | null {
   const who = groupLabel(group);
   const share = usableShare(row.holderShare)
     ? sharePercent(row.holderShare)
     : null;
-  if (Number(row.mine ?? 0) === 0)
+  if (counted && Number(row.mine ?? 0) === 0)
     return share != null ? t.none(share, who) : t.noneNoShare;
   if (share == null) return null;
   const carry = t.carry(share, who);
@@ -135,7 +140,9 @@ export function DebtSection({
           {group && (
             <ul className="flex flex-col divide-y divide-line">
               {rows.map((row) => {
-                const words = group ? debtWords(row, group, currency) : null;
+                const words = group
+                  ? debtWords(row, group, currency, !!debts.totalStanding)
+                  : null;
                 return (
                   <li key={row.item} className={rowClass}>
                     <span className="font-medium">{name(row.item)}</span>
