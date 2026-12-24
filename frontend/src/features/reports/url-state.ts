@@ -159,15 +159,18 @@ export function toApiSearch(params: ReportParams): URLSearchParams {
 
 /**
  * The params a viewer may ask for. Guests own no accounts and the server refuses them Just me, so a
- * guest always sees the household, even from a link or a saved report that says Just me.
+ * guest always sees the household, even from a link or a saved report that says Just me. In a
+ * household of one person there is nothing to switch between: it is always Just me (all that
+ * person's accounts), whatever the link or the remembered choice says.
  */
 export const scopeFor = (
   params: ReportParams,
   canChooseScope: boolean,
-): ReportParams =>
-  canChooseScope || params.scope === "household"
-    ? params
-    : { ...params, scope: "household" };
+  alone = false,
+): ReportParams => {
+  if (!canChooseScope) return { ...params, scope: "household" };
+  return alone && params.scope !== "me" ? { ...params, scope: "me" } : params;
+};
 
 const SCOPE_STORAGE_KEY = "reports-scope";
 

@@ -170,6 +170,7 @@ function renderAt(
     saved = {} as Record<string, StoredReport>,
     holdReport = false,
     role = "member",
+    people = 2,
   } = {},
 ) {
   const savedRoutes = savedServer(saved);
@@ -195,14 +196,24 @@ function renderAt(
           ? held.then(() => Response.json(report))
           : url === "/api/v1/me"
             ? Response.json({ id: "u1", role })
-            : url === "/api/v1/accounts"
-              ? Response.json([
-                  { id: "a1", name: "Checking" },
-                  { id: "a2", name: "Savings" },
-                ])
-              : url === "/api/v1/categories"
-                ? Response.json([{ key: "food", name: "Food", categories: [] }])
-                : Response.json([])),
+            : url === "/api/v1/household"
+              ? Response.json({
+                  id: "h1",
+                  people: Array.from({ length: people }, (_, i) => ({
+                    id: `u${i + 1}`,
+                    role: i === 0 ? role : "member",
+                  })),
+                })
+              : url === "/api/v1/accounts"
+                ? Response.json([
+                    { id: "a1", name: "Checking" },
+                    { id: "a2", name: "Savings" },
+                  ])
+                : url === "/api/v1/categories"
+                  ? Response.json([
+                      { key: "food", name: "Food", categories: [] },
+                    ])
+                  : Response.json([])),
   );
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("ResizeObserver", NoResize);
@@ -392,7 +403,9 @@ describe("ReportsPage layout", () => {
         "4 hidden: Cash flow, Spending, Income vs spending, Net worth",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Every section is hidden/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Every section is hidden/),
+    ).toBeInTheDocument();
   });
 
   it("layoutChangesAreSavedOnce", async () => {
@@ -1022,6 +1035,29 @@ describe("ReportsPage household or just me", () => {
     );
     expect(window.localStorage.getItem("reports-scope")).toBe("me");
     window.localStorage.removeItem("reports-scope");
+  });
+
+  it("aOnePersonHouseholdHasNoSwitchAndAsksForJustMe", async () => {
+    window.localStorage.setItem("reports-scope", "household");
+    const { fetch } = renderAt("/reports?scope=household", { people: 1 });
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    expect(screen.queryByRole("radio", { name: "Just me" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Household" })).toBeNull();
+    expect(reportCalls(fetch).length).toBeGreaterThan(0);
+    expect(reportCalls(fetch).every((u) => u.includes("scope=me"))).toBe(true);
+    // The remembered choice is left for the day the household grows.
+    expect(window.localStorage.getItem("reports-scope")).toBe("household");
+    window.localStorage.removeItem("reports-scope");
+  });
+
+  it("aTwoPersonHouseholdStillHasTheSwitch", async () => {
+    renderAt("/reports", { people: 2 });
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    expect(
+      await screen.findByRole("radio", { name: "Just me" }),
+    ).toBeInTheDocument();
   });
 
   it("guestsCantRearrangeTheSections", async () => {

@@ -57,6 +57,8 @@ import {
 } from "@/features/reports/url-state";
 import { useSearchParams } from "react-router";
 import { useCanEdit } from "@/lib/can-edit";
+import { useIsOnePerson } from "@/lib/household-size";
+import { useMe } from "@/lib/me";
 import { useCategories } from "@/lib/categories";
 import { fieldErrors, messageFor } from "@/lib/errors";
 import { formatDate } from "@/lib/money";
@@ -65,11 +67,17 @@ export function ReportsPage() {
   const [urlParams, setParams] = useReportParams();
   // Guests own no accounts: they see the household only, with no switch, whatever the link says.
   const canEdit = useCanEdit();
+  // A household of one person has no scope to pick: Just me, whatever the link or the remembered
+  // choice says (which stays as it was). Until that's known, the report waits rather than ask for
+  // a scope it may have to drop, and the switch stays hidden.
+  const alone = useIsOnePerson();
   const params = useMemo(
-    () => scopeFor(urlParams, canEdit),
-    [urlParams, canEdit],
+    () => scopeFor(urlParams, canEdit, alone === true),
+    [urlParams, canEdit, alone],
   );
-  const report = useReport(params);
+  const roleKnown = useMe().data?.role !== undefined;
+  const report = useReport(params, roleKnown && !(canEdit && alone === null));
+  const showScopeSwitch = canEdit && alone === false;
   const [reportId, showReport] = useReportId();
   // With a saved report open, its sections are the page's and your layout is left alone. A guest's
   // rearranging changes the page only: the server keeps no layout for them.
@@ -282,7 +290,7 @@ export function ReportsPage() {
       {data?.rank && <RankLine line={data.rank} />}
 
       <div className="flex flex-col gap-3 print:hidden">
-        {canEdit && (
+        {showScopeSwitch && (
           <SegmentedControl<ReportScope>
             legend={text.scope.legend}
             options={[
