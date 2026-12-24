@@ -574,6 +574,23 @@ class PeerControllerTest {
                 .andExpect(jsonPath("$.debts.ratios.over40").value((Object) null));
     }
 
+    // A year with no income and no spending has no saved answer, so the row is hidden rather
+    // than saying "you spent more than you brought in".
+    @Test
+    void noIncomeNoSpendingHidesSaved() throws Exception {
+        users.setAboutYou(owner, new AboutYou(1988, "female", "partner", null));
+        rows.share("saved_share", COUPLES, null, "0.58000");
+        UUID checking = account("Checking", AccountKind.CASH, "25000.00");
+        UUID savings = account("Savings", AccountKind.CASH, "5000.00");
+        // Only transfers in the window; October 2025's first dollar starts the history before it.
+        everyMonth(checking, "-100.00", "transfer.between_accounts");
+        everyMonth(savings, "100.00", "transfer.between_accounts");
+
+        mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saved").value((Object) null));
+    }
+
     // With no counted shared account there is nothing to stand on: no "No debt" or "None yet"
     // standing and no ratios. The group's own shares still show; they describe the group. A
     // private account doesn't change that.

@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** The "spent less than you brought in" answer. Pure. */
 final class PeerSaved {
@@ -14,9 +15,11 @@ final class PeerSaved {
 
     /**
      * True when income plus spending (money out is negative, refunds positive) over the window is
-     * above zero. Transfers are ignored; equal is not "less".
+     * above zero, false when below. Empty when it is exactly zero: an exact tie is even, and a
+     * window with no income and no spending has nothing to answer. Transfers are ignored.
      */
-    static boolean spentLess(Map<YearMonth, List<MonthTotal>> totals, List<YearMonth> window) {
+    static Optional<Boolean> spentLess(
+            Map<YearMonth, List<MonthTotal>> totals, List<YearMonth> window) {
         BigDecimal net = BigDecimal.ZERO;
         for (YearMonth m : window) {
             for (MonthTotal total : totals.getOrDefault(m, List.of())) {
@@ -25,6 +28,6 @@ final class PeerSaved {
                 }
             }
         }
-        return net.signum() > 0;
+        return net.signum() == 0 ? Optional.empty() : Optional.of(net.signum() > 0);
     }
 }

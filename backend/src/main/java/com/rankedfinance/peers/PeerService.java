@@ -284,7 +284,10 @@ class PeerService {
                 ce.get().surveyYear());
     }
 
-    /** Spent less than brought in, against the first group in the chain with the SCF share. */
+    /**
+     * Spent less than brought in, against the first group in the chain with the SCF share; null
+     * when there is no share or no clear answer.
+     */
     private SavedView saved(
             PeerGroup requested, Map<YearMonth, List<MonthTotal>> totals, List<YearMonth> window) {
         Found found =
@@ -293,12 +296,14 @@ class PeerService {
                         PeerGroups.SAVED_SHARE,
                         g -> peers.itemShares(PeerGroups.SAVED_SHARE, g));
         BigDecimal share = found == null ? null : found.rows().get(WHOLE_GROUP);
-        if (share == null) {
+        // No clear yes or no (an exact tie, or no income and no spending): no row at all.
+        Optional<Boolean> spentLess = PeerSaved.spentLess(totals, window);
+        if (share == null || spentLess.isEmpty()) {
             return null;
         }
         return new SavedView(
                 view(found.group(), !found.group().equals(requested)),
-                PeerSaved.spentLess(totals, window),
+                spentLess.get(),
                 share.toPlainString(),
                 window.size());
     }
