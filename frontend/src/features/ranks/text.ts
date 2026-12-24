@@ -1,5 +1,5 @@
 import { formatMoney } from "@/lib/money";
-import { days, plain, rankText } from "@/lib/rank-text";
+import { days, plain, plural, rankText } from "@/lib/rank-text";
 import type { RankHistoryEntry, RankView } from "@/lib/ranks";
 
 /** What a rank asks for, as a sentence about the rank itself, from the numbers the server sent. */
@@ -89,27 +89,117 @@ function paragraphs(ladder: RankView[]): string[] {
   ];
 }
 
+const ordinalRules = new Intl.PluralRules("en-US", { type: "ordinal" });
+const ordinalSuffixes: Record<string, string> = {
+  one: "st",
+  two: "nd",
+  few: "rd",
+  other: "th",
+};
+/** 1 -> "1st", 42 -> "42nd", 13 -> "13th". */
+const ordinal = (n: number) =>
+  `${n}${ordinalSuffixes[ordinalRules.select(n)] ?? "th"}`;
+
 /** Every piece of UI text for the Ranks page. */
 export const text = {
   title: "Ranks",
   subtitle: "Road to Legend: climb by reaching standard money milestones.",
-  tabs: {
-    label: "Ranks views",
-    ladder: "Ladder",
-    compare: "How you compare",
-    comingLater: "Coming later",
-  },
   loading: "Loading…",
   loadFailed: "Your ranks couldn't be loaded.",
   banner: {
     yourRank: "Your rank",
+    howRare: "How rare you are",
     unranked: "Unranked",
     topRank: "You have reached the top rank.",
-    next: "Next:",
+    next: (rank: string) => `Next: ${rank}`,
+    nextGoal: (rank: string, goal: string) => `Next: ${rank}, ${goal}`,
+    percentTo: (percent: number, rank: string) => `${percent}% to ${rank}`,
     progress: (rank: string) => `Progress toward ${rank}`,
   },
+  group: {
+    label: "Compared with",
+    edit: "Edit about you",
+    addAge: "Add your age to compare with households like yours.",
+    usOnly:
+      "Comparisons with other households cover the U.S. only for now, so they don't show here yet.",
+    loadFailed: "The comparison with other households couldn't be loaded.",
+  },
+  notices: {
+    updated: (survey: string) =>
+      `Comparison data updated to ${survey}. Your numbers may shift for that reason alone.`,
+    dismiss: "Dismiss",
+    dismissLabel: "Dismiss the data update notice",
+    groupChanged: (group: string) => `Your comparison group is now ${group}.`,
+  },
+  next: {
+    heading: "Where your plan takes you",
+    /** "Reaching Platinum puts you among the 12% of couples 35–44 who have." */
+    line: (rank: string, percent: number, group: string) =>
+      percent < 1
+        ? `Reaching ${rank} puts you among fewer than 1% of ${group}.`
+        : `Reaching ${rank} puts you among the ${percent}% of ${group} who have.`,
+  },
+  cards: {
+    netWorth: "Net worth",
+    income: "Income after tax",
+    /** English ordinals: "41st percentile". */
+    percentile: (p: number) =>
+      p < 1 ? "Below the 1st percentile" : `${ordinal(p)} percentile`,
+    standing: (
+      what: string,
+      kind: "higher" | "lower",
+      percent: number,
+      group: string,
+    ) => `Your ${what} is ${kind} than about ${percent}% of ${group}.`,
+    standingWhat: { netWorth: "net worth", income: "income after tax" },
+    medianMark: "Median",
+    incomeNote:
+      "Deposits into shared accounts, after tax and payroll deductions like 401(k).",
+    months: (n: number) => `Based on ${n} months.`,
+    /** Under the standing sentence (which names the group): "Median $1,064.75 · 2025 SIPP". */
+    detail: (money: string, survey: string) => `Median ${money} · ${survey}`,
+    you: "You",
+    tableCaption: (what: string) => `${what} compared with other households`,
+    columns: {
+      percentile: "Percentile",
+      median: "Median",
+      survey: "Survey",
+      group: "Group",
+    },
+  },
+  sources: {
+    heading: "Where these numbers come from",
+    /** The list's name for screen readers: which survey feeds which number. */
+    fromLabel: "Survey behind each number",
+    fromWhat: {
+      rankShares: "Rank shares",
+      netWorth: "Net worth",
+      income: "Income after tax",
+    },
+    adjusted: (month: string) =>
+      `Dollar amounts adjusted for inflation to ${month}.`,
+    survey: (year: number, name: string) => `the ${year} ${name}`,
+    group: (group: string) => `Compared with ${group}.`,
+    fellBack: (what: string, group: string) =>
+      `${what} compare with ${group}, the closest group the survey has.`,
+    fellBackWhat: {
+      rankShares: "Rank shares",
+      netWorth: "Net worth figures",
+      income: "Income figures",
+    },
+    joint: "Share joint accounts with the household for a fair comparison.",
+  },
+  paused: (rank: string, clearIn: number, daysLeft: number) =>
+    `${rank}: met today. Keep it up ${clearIn} more ${plural(clearIn, "day", "days")} to clear the countdown (${days(daysLeft)} left if it slips).`,
   ladder: {
     heading: "The nine ranks, Legend first",
+    /** Under the ladder: where its shares come from. */
+    sharesFrom: (survey: string) => `Shares of households from the ${survey}.`,
+    /** "83% of couples 35–44 have reached this"; a tiny share reads "Fewer than 1%". */
+    share: (percent: number, group: string) =>
+      percent < 1
+        ? `Fewer than 1% of ${group} have reached this`
+        : `${percent}% of ${group} have reached this`,
     youAreHere: "You are here",
     states: rankText.states,
     inProgress: rankText.states.in_progress,

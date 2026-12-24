@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { PeerRarityLine } from "@/components/PeerRarityLine";
 import { RankMedal } from "@/components/RankMedal";
 import { card } from "@/components/styles";
 import type { RankLine as RankLineView } from "@/features/reports/api";
@@ -19,15 +20,23 @@ export function RankLine({ line }: { line: RankLineView }) {
       aria-label={text.rank.label}
       className={`${card} flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-4`}
     >
-      <Link
-        to="/ranks"
-        className="flex items-center gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-      >
-        <RankMedal rank={held} size="md" />
-        <span className="text-[15px] font-semibold">
-          {held ? text.rank.held(name(held)) : text.rank.unranked}
-        </span>
-      </Link>
+      <div className="flex flex-col gap-0.5">
+        <Link
+          to="/ranks"
+          className="flex items-center gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+        >
+          <RankMedal rank={held} size="md" />
+          <span className="text-[15px] font-semibold">
+            {held ? text.rank.held(name(held)) : text.rank.unranked}
+          </span>
+        </Link>
+        {/* The household's rank in both views, so the rarity is too. */}
+        <PeerRarityLine
+          heldRank={held}
+          rankName={held ? name(held) : undefined}
+          className="pl-12 text-sm text-ink/70"
+        />
+      </div>
       {changes.length === 0 ? (
         <p className="text-sm text-ink/70">{text.rank.noChanges}</p>
       ) : (

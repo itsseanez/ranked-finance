@@ -2,7 +2,6 @@ package com.rankedfinance.ranks;
 
 import com.rankedfinance.common.Visibility;
 import java.math.BigDecimal;
-import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -47,13 +46,17 @@ public class RankFactsRepository {
         this.jdbcClient = jdbcClient;
     }
 
-    /** The date of the oldest posted transaction on a counted account. */
+    /**
+     * The date of the oldest posted transaction on a counted account. Ordered with a limit rather
+     * than {@code min()}, so Postgres walks the (household_id, date) index from the oldest row and
+     * stops at the first that counts, instead of reading every row of the household.
+     */
     public Optional<LocalDate> earliestTransaction(UUID householdId) {
         return jdbcClient
-                .sql("select min(t.date) " + COUNTED_ROWS)
+                .sql("select t.date " + COUNTED_ROWS + " order by t.date limit 1")
                 .param("householdId", householdId)
-                .query((rs, i) -> Optional.ofNullable(rs.getDate(1)).map(Date::toLocalDate))
-                .single();
+                .query((rs, i) -> rs.getDate(1).toLocalDate())
+                .optional();
     }
 
     /**

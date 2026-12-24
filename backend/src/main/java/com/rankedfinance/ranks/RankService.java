@@ -70,6 +70,7 @@ public class RankService {
             RankToday today,
             Optional<State> state,
             List<Day> days,
+            Map<Rank, Integer> countable,
             List<HistoryEntry> history,
             Map<UUID, AtRiskAccountView> accounts) {}
 
@@ -85,6 +86,7 @@ public class RankService {
         return response(
                 loaded.state(),
                 loaded.days(),
+                loaded.countable(),
                 loaded.history(),
                 today.result(),
                 projections(householdId, today),
@@ -101,7 +103,13 @@ public class RankService {
         RankFacts todayFacts = facts.factsFor(context, today);
         RankResult result = RankEvaluator.evaluate(todayFacts, rules);
         Optional<State> state = ranks.state(householdId);
-        List<Day> days = ranks.lastDays(householdId, rules.longestGrace());
+        // A met day only pauses a countdown, so it can reach back further than its grace; days
+        // before a rank was first held never count against it (see RankDaily.advance).
+        List<Day> days = ranks.lastDays(householdId, rules.lookbackDays());
+        Map<Rank, Integer> countable =
+                RankBuffer.countable(
+                        ranks.lastDates(householdId, rules.lookbackDays()),
+                        ranks.firstHeld(householdId));
         List<HistoryEntry> history = ranks.history(householdId, HISTORY_LIMIT);
         Optional<Rank> held = state.flatMap(State::rank);
         RankToday snapshot =
@@ -111,11 +119,11 @@ public class RankService {
                         result,
                         rules,
                         held,
-                        RankBuffer.atRisk(held, days, rules),
+                        RankBuffer.atRisk(held, days, rules, countable),
                         droppedFrom(history, held),
                         context.homeCurrency(),
                         facts.flows(context, today));
-        return new Loaded(snapshot, state, days, history, accountViews(context));
+        return new Loaded(snapshot, state, days, countable, history, accountViews(context));
     }
 
     /**
@@ -206,7 +214,9 @@ public class RankService {
      * The page from what was read. Pure, so every state can be tested without a database.
      *
      * @param state the stored rank; empty until the first real rank
-     * @param days the evaluated days, newest first, at most the rules' longest grace
+     * @param days the evaluated days, newest first, at most the rules' lookback
+     * @param countable how many of the newest days each rank's countdown may read (see {@link
+     *     RankBuffer#countable})
      * @param history the stored changes, newest first
      * @param today each rank's outcome and progress from today's numbers
      * @param projections each rank's estimated date, from {@link RankPaceService}
@@ -215,6 +225,7 @@ public class RankService {
     static RanksResponse response(
             Optional<State> state,
             List<Day> days,
+            Map<Rank, Integer> countable,
             List<HistoryEntry> history,
             RankResult today,
             Map<Rank, Projection> projections,
@@ -248,8 +259,19 @@ public class RankService {
         }
 
         AtRiskView atRisk =
-                RankBuffer.atRisk(held, days, rules)
+                RankBuffer.atRisk(held, days, rules, countable)
                         .map(risk -> atRisk(risk, today, accounts))
+                        .orElse(null);
+        // Never alongside atRisk: paused() is empty whenever something is at risk.
+        PausedView paused =
+                RankBuffer.paused(held, days, rules, countable)
+                        .map(
+                                p ->
+                                        new PausedView(
+                                                p.rank().key(),
+                                                p.causeRank().key(),
+                                                p.daysLeft(),
+                                                p.clearIn()))
                         .orElse(null);
 
         return new RanksResponse(
@@ -259,6 +281,7 @@ public class RankService {
                 currency,
                 rules.annualGrowth().toPlainString(),
                 atRisk,
+                paused,
                 ladder,
                 history.stream().map(RankService::historyEntry).toList());
     }

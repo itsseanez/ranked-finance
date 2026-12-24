@@ -170,6 +170,8 @@ function renderAt(
     saved = {} as Record<string, StoredReport>,
     holdReport = false,
     role = "member",
+    people = 2 as number | "error",
+    holdHousehold = false,
   } = {},
 ) {
   const savedRoutes = savedServer(saved);
@@ -179,6 +181,11 @@ function renderAt(
     releaseReport = resolve;
   });
   if (!holdReport) releaseReport();
+  let releaseHousehold = () => {};
+  const householdHeld = new Promise<void>((resolve) => {
+    releaseHousehold = resolve;
+  });
+  if (!holdHousehold) releaseHousehold();
   const fetch = vi.fn(
     async (url: string, init?: RequestInit) =>
       savedRoutes(url, init) ??
@@ -195,14 +202,28 @@ function renderAt(
           ? held.then(() => Response.json(report))
           : url === "/api/v1/me"
             ? Response.json({ id: "u1", role })
-            : url === "/api/v1/accounts"
-              ? Response.json([
-                  { id: "a1", name: "Checking" },
-                  { id: "a2", name: "Savings" },
-                ])
-              : url === "/api/v1/categories"
-                ? Response.json([{ key: "food", name: "Food", categories: [] }])
-                : Response.json([])),
+            : url === "/api/v1/household"
+              ? householdHeld.then(() =>
+                  people === "error"
+                    ? problem(500, "internal", "Something went wrong")
+                    : Response.json({
+                        id: "h1",
+                        people: Array.from({ length: people }, (_, i) => ({
+                          id: `u${i + 1}`,
+                          role: i === 0 ? role : "member",
+                        })),
+                      }),
+                )
+              : url === "/api/v1/accounts"
+                ? Response.json([
+                    { id: "a1", name: "Checking" },
+                    { id: "a2", name: "Savings" },
+                  ])
+                : url === "/api/v1/categories"
+                  ? Response.json([
+                      { key: "food", name: "Food", categories: [] },
+                    ])
+                  : Response.json([])),
   );
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("ResizeObserver", NoResize);
@@ -229,7 +250,15 @@ function renderAt(
       }));
   const puts = () => calls("PUT", "/api/v1/reports/layout").map((c) => c.body);
   const search = () => new URLSearchParams(router.state.location.search);
-  return { router, fetch, puts, calls, search, releaseReport };
+  return {
+    router,
+    fetch,
+    puts,
+    calls,
+    search,
+    releaseReport,
+    releaseHousehold,
+  };
 }
 
 const order = () =>
@@ -392,7 +421,9 @@ describe("ReportsPage layout", () => {
         "4 hidden: Cash flow, Spending, Income vs spending, Net worth",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Every section is hidden/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Every section is hidden/),
+    ).toBeInTheDocument();
   });
 
   it("layoutChangesAreSavedOnce", async () => {
@@ -1022,6 +1053,105 @@ describe("ReportsPage household or just me", () => {
     );
     expect(window.localStorage.getItem("reports-scope")).toBe("me");
     window.localStorage.removeItem("reports-scope");
+  });
+
+  it("aOnePersonHouseholdHasNoSwitchAndAsksForJustMe", async () => {
+    window.localStorage.setItem("reports-scope", "household");
+    const { fetch } = renderAt("/reports?scope=household", { people: 1 });
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    expect(screen.queryByRole("radio", { name: "Just me" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Household" })).toBeNull();
+    expect(reportCalls(fetch).length).toBeGreaterThan(0);
+    expect(reportCalls(fetch).every((u) => u.includes("scope=me"))).toBe(true);
+    // The remembered choice is left for the day the household grows.
+    expect(window.localStorage.getItem("reports-scope")).toBe("household");
+    window.localStorage.removeItem("reports-scope");
+  });
+
+  it("nothingAsksForTheHouseholdWhileItsSizeLoads", async () => {
+    window.localStorage.removeItem("reports-scope");
+    const { fetch, releaseHousehold } = renderAt("/reports?scope=household", {
+      people: 1,
+      holdHousehold: true,
+    });
+    await screen.findByRole("heading", { name: "Reports" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(reportCalls(fetch)).toEqual([]);
+
+    releaseHousehold();
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    expect(reportCalls(fetch).length).toBeGreaterThan(0);
+    expect(reportCalls(fetch).every((u) => u.includes("scope=me"))).toBe(true);
+  });
+
+  it("aFailedHouseholdReadFallsBackToTheNormalPage", async () => {
+    window.localStorage.removeItem("reports-scope");
+    const { fetch } = renderAt("/reports", { people: "error" });
+
+    // No retries: the report loads at once, with the switch and the household scope.
+    await screen.findByRole("heading", { name: "Cash flow" });
+    expect(
+      await screen.findByRole("radio", { name: "Just me" }),
+    ).toBeInTheDocument();
+    expect(reportCalls(fetch).at(-1)).toContain("scope=household");
+  });
+
+  it("aSavedReportKeepsItsScopeWhenOneUserIsForcedToJustMe", async () => {
+    window.localStorage.removeItem("reports-scope");
+    const { calls } = renderAt("/reports?report=r1", {
+      people: 1,
+      saved: {
+        r1: {
+          name: "Monthly check-in",
+          setup: {
+            sections: defaultSections,
+            period: relativeMonth,
+            scope: "household",
+          },
+        },
+      },
+    });
+    await screen.findByRole("heading", { name: "Cash flow" });
+    expect(await screen.findByText("Monthly check-in")).toBeInTheDocument();
+    // The forced scope is not a change to the report.
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous month" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Update" }),
+    );
+    await vi.waitFor(() =>
+      expect(calls("PUT", "/api/v1/reports/saved/r1")).toHaveLength(1),
+    );
+    expect(calls("PUT", "/api/v1/reports/saved/r1")[0].body.setup.scope).toBe(
+      "household",
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous month" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Save as new" }),
+    );
+    await userEvent.type(
+      within(screen.getByRole("dialog")).getByRole("textbox", { name: "Name" }),
+      "Copy{Enter}",
+    );
+    await vi.waitFor(() => expect(calls("POST")).toHaveLength(1));
+    expect(calls("POST")[0].body.setup.scope).toBe("household");
+  });
+
+  it("aTwoPersonHouseholdStillHasTheSwitch", async () => {
+    renderAt("/reports", { people: 2 });
+    await screen.findByRole("heading", { name: "Cash flow" });
+
+    expect(
+      await screen.findByRole("radio", { name: "Just me" }),
+    ).toBeInTheDocument();
   });
 
   it("guestsCantRearrangeTheSections", async () => {

@@ -1,0 +1,42 @@
+name: peer-data editions
+
+# Monthly check: opens an issue when a survey publishes a newer edition than
+# tools/peer-data/editions.json. Updating that file is a human step in the update PR.
+on:
+  schedule:
+    - cron: "0 14 1 * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  editions:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/peer-data
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.13'
+      - run: uv sync --locked
+      - name: Open an issue for each new edition
+        run: |
+          uv run python -m peerdata editions > new-editions.txt
+          while IFS= read -r source; do
+            [ -n "$source" ] || continue
+            title="New ${source} edition available"
+            existing=$(TITLE="$title" gh issue list --state open --search "\"$title\" in:title" \
+              --json title --jq '[.[] | select(.title == $ENV.TITLE)] | length')
+            if [ "$existing" != "0" ]; then
+              echo "An open issue already exists: $title"
+              continue
+            fi
+            gh issue create --title "$title" --body \
+              "The ${source} data page lists a newer edition than tools/peer-data/editions.json. Follow the new-edition steps in tools/peer-data/README.md (Commands, \`editions\`) and tools/peer-data/METHODS.md, then update editions.json in the same PR."
+          done < new-editions.txt

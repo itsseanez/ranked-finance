@@ -12,6 +12,8 @@ import com.rankedfinance.categories.TransactionPage;
 import com.rankedfinance.networth.NetWorthRange;
 import com.rankedfinance.networth.NetWorthService;
 import com.rankedfinance.networth.SnapshotFill;
+import com.rankedfinance.peers.PeersProbe;
+import com.rankedfinance.peers.PeersResponse;
 import com.rankedfinance.plan.PlanService;
 import com.rankedfinance.ranks.RankDaily;
 import com.rankedfinance.ranks.RankService;
@@ -22,7 +24,9 @@ import com.rankedfinance.reports.ReportRange;
 import com.rankedfinance.reports.ReportService;
 import com.rankedfinance.reports.ReportTransactionsRepository;
 import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
+import com.rankedfinance.user.AboutYou;
 import com.rankedfinance.user.HouseholdRepository;
+import com.rankedfinance.user.UserRepository;
 import java.sql.Date;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -152,7 +156,34 @@ class DemoSeederFullSizeTest {
               and a.visibility = 'shared'
             """;
 
+    // Same SQL as RankFactsRepository.earliestTransaction, which the peers income card reads.
+    private static final String EARLIEST_TRANSACTION =
+            """
+            select t.date
+            from transactions t
+            join counted_accounts a on a.id = t.account_id and a.household_id = t.household_id
+            join households h on h.id = t.household_id
+            where t.household_id = :householdId
+              and a.visibility = 'shared'
+              and a.currency = h.home_currency
+              and not (a.closed_on is not null and t.date > a.closed_on)
+              and t.pending = false
+              and not exists (select 1 from transactions c where c.parent_transaction_id = t.id)
+            order by t.date limit 1
+            """;
+
+    // Same SQL as PeerRepository.cuts.
+    private static final String PEER_CUTS =
+            """
+            select value, sample_size, source, survey_year, dollar_month
+            from peer_benchmarks
+            where metric = :metric and unit = :unit and age_band = :ageBand
+              and household_type = :householdType and percentile is not null
+            order by percentile
+            """;
+
     @Autowired DemoSeeder seeder;
+    @Autowired UserRepository users;
     @Autowired HouseholdRepository households;
     @Autowired CategorizationService categorization;
     @Autowired CategoryRuleRepository rules;
@@ -519,6 +550,23 @@ class DemoSeederFullSizeTest {
                         "PlanService.plan (GET /api/v1/plan)",
                         150,
                         () -> planService.plan(household)));
+        // How you compare: a couple 35-44, so every lookup finds its group without falling back.
+        users.setAboutYou(owner, new AboutYou(1988, null, "partner"));
+        var peersProbe = new PeersProbe(context);
+        PeersResponse peersPage = peersProbe.peers(household, owner);
+        timings.add(
+                time(
+                        "PeerService.peers (GET /api/v1/peers)",
+                        100,
+                        () -> peersProbe.peers(household, owner),
+                        explain(EARLIEST_TRANSACTION, Map.of("householdId", household)),
+                        explain(
+                                PEER_CUTS,
+                                Map.of(
+                                        "metric", "net_worth",
+                                        "unit", "household",
+                                        "ageBand", "35_44",
+                                        "householdType", "couple"))));
         Map<String, Boolean> reportPaths = new java.util.LinkedHashMap<>();
         addReportTimings(timings, reportPaths, owner, today, firstDay, checking);
         // Taking today's stored day away makes today a new day for the job, every run.
@@ -576,6 +624,7 @@ class DemoSeederFullSizeTest {
                 summary(month) plan:%n%s
                 applyNewRule(STARBUCKS): %d months recomputed, %d rows matched
                 rank: %s, Gold %s at %d%%
+                peers: net worth p%s, income p%s (%s months)
                 rank history: %s
                 === Timings (median of %d) ===
                 %s=== Plans: EXPLAIN (ANALYZE, BUFFERS) ===
@@ -602,6 +651,9 @@ class DemoSeederFullSizeTest {
                 ranksPage.rank(),
                 gold.state(),
                 gold.progress().percent(),
+                peersPage.netWorth() == null ? "-" : peersPage.netWorth().percentile(),
+                peersPage.income() == null ? "-" : peersPage.income().percentile(),
+                peersPage.income() == null ? "-" : peersPage.income().monthsUsed(),
                 rankHistory,
                 RUNS,
                 report,

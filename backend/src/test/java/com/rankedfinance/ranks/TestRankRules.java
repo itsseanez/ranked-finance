@@ -14,7 +14,7 @@ public final class TestRankRules {
     private TestRankRules() {}
 
     public static RankRules shipped() {
-        return build(null, null, null, null, false, null, null, null, null);
+        return build(null, null, null, null, false, null, null, null, null, null);
     }
 
     /**
@@ -23,27 +23,32 @@ public final class TestRankRules {
      * JS.
      */
     static RankRules withGraceDays(ToIntFunction<Rank> graceDays) {
-        return build(graceDays, null, null, null, false, null, null, null, null);
+        return build(graceDays, null, null, null, false, null, null, null, null, null);
     }
 
     /** The shipped rules with one rank's grace days replaced. */
     static RankRules withGrace(Rank rank, int graceDays) {
-        return build(null, rank, graceDays, null, false, null, null, null, null);
+        return build(null, rank, graceDays, null, false, null, null, null, null, null);
+    }
+
+    /** The shipped rules with one rank's clear days replaced. */
+    static RankRules withClearDays(Rank rank, int clearDays) {
+        return build(null, rank, null, null, false, null, null, null, null, clearDays);
     }
 
     /** The shipped rules with one rank's measure and window replaced. */
     static RankRules withMeasure(Rank rank, Measure measure, Integer windowDays) {
-        return build(null, rank, null, measure, true, windowDays, null, null, null);
+        return build(null, rank, null, measure, true, windowDays, null, null, null, null);
     }
 
     /** The shipped rules with one rank's spending multiple replaced. */
     static RankRules withSpendingMultiple(Rank rank, int multiple) {
-        return build(null, rank, null, null, false, null, multiple, null, null);
+        return build(null, rank, null, null, false, null, multiple, null, null, null);
     }
 
     /** The shipped rules with one of a rank's params set to {@code value}, or removed when null. */
     static RankRules withParam(Rank rank, String param, String value) {
-        return build(null, rank, null, null, false, null, null, param, value);
+        return build(null, rank, null, null, false, null, null, param, value, null);
     }
 
     private static RankRules build(
@@ -55,7 +60,8 @@ public final class TestRankRules {
             Integer windowOverride,
             Integer multipleOverride,
             String paramName,
-            String paramValue) {
+            String paramValue,
+            Integer clearOverride) {
         Map<Rank, RankRules.Definition> rows = new EnumMap<>(Rank.class);
         for (JsonNode rank : read()) {
             Map<String, String> params = new LinkedHashMap<>();
@@ -64,9 +70,13 @@ public final class TestRankRules {
             int grace = allGrace == null ? rank.get("graceDays").asInt() : allGrace.applyAsInt(key);
             Measure measure = Measure.of(rank.get("measure").asString());
             Integer window = rank.has("windowDays") ? rank.get("windowDays").asInt() : null;
+            int clear = rank.get("clearDays").asInt();
             if (key == changed) {
                 if (graceOverride != null) {
                     grace = graceOverride;
+                }
+                if (clearOverride != null) {
+                    clear = clearOverride;
                 }
                 if (multipleOverride != null) {
                     params.put("spendingMultiple", String.valueOf(multipleOverride));
@@ -86,7 +96,7 @@ public final class TestRankRules {
             rows.put(
                     key,
                     new RankRules.Definition(
-                            rank.get("name").asString(), grace, measure, window, params));
+                            rank.get("name").asString(), grace, clear, measure, window, params));
         }
         return new RankRules(rows);
     }

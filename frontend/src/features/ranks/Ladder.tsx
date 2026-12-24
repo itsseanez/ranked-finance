@@ -7,6 +7,13 @@ import { text } from "@/features/ranks/text";
 import { messageFor } from "@/lib/errors";
 import { useCanEdit } from "@/lib/can-edit";
 import {
+  groupLabel,
+  rankShareSurvey,
+  shareFor,
+  sharePercent,
+  type PeersView,
+} from "@/lib/peers";
+import {
   type RankView,
   type RanksView,
   useAnswerNoHome,
@@ -42,6 +49,22 @@ function AtRiskBanner({ view }: { view: RanksView }) {
       </p>
       <FixLinks links={fix.links} />
     </output>
+  );
+}
+
+/**
+ * A quiet note, not a warning: the rule slipped earlier, is met today, and its countdown is paused
+ * until it has been met long enough to clear.
+ */
+function PausedNote({ view }: { view: RanksView }) {
+  const paused = view.paused;
+  // Name the rule counting down (the cause), not the held rank above it.
+  const rank = (view.ladder ?? []).find((r) => r.key === paused?.causeRank);
+  if (!paused || !rank) return null;
+  return (
+    <p className="border-b border-line bg-card p-4 text-sm text-ink/70">
+      {text.paused(rank.name ?? "", paused.clearIn ?? 0, paused.daysLeft ?? 0)}
+    </p>
   );
 }
 
@@ -146,23 +169,39 @@ function Projection({
   return line ? <p className="text-sm text-ink/70">{line}</p> : null;
 }
 
-/** The nine ranks, Legend at the top, each with its state in words. */
-export function Ladder({ view }: { view: RanksView }) {
+/**
+ * The nine ranks, Legend at the top, each with its state in words and, for U.S. households, the
+ * share of similar households that have reached it (none for Iron: everyone starts there).
+ */
+export function Ladder({
+  view,
+  peers,
+}: {
+  view: RanksView;
+  peers?: PeersView;
+}) {
   const currency = view.currency ?? "USD";
   const ladder = view.ladder ?? [];
   const rows = [...ladder].reverse();
+  const group = peers?.usOnly ? undefined : peers?.rankShares?.group;
+  const sharesFrom = rankShareSurvey(peers);
   return (
     <section
       aria-labelledby="rank-ladder"
-      className={`${card} overflow-hidden`}
+      className={`${card} flex flex-col overflow-hidden`}
     >
       <h2 id="rank-ladder" className="sr-only">
         {text.ladder.heading}
       </h2>
       <AtRiskBanner view={view} />
+      <PausedNote view={view} />
       <ol>
         {rows.map((rank) => {
           const inProgress = rank.state === "in_progress";
+          const share =
+            group && rank.key !== "iron"
+              ? shareFor(peers, rank.key)
+              : undefined;
           return (
             <li
               key={rank.key}
@@ -185,6 +224,11 @@ export function Ladder({ view }: { view: RanksView }) {
                 <p className="text-sm text-ink/70">
                   {text.ladder.describe(rank, currency)}
                 </p>
+                {share && group && (
+                  <p className="text-sm text-ink/70">
+                    {text.ladder.share(sharePercent(share), groupLabel(group))}
+                  </p>
+                )}
                 {rank.state !== "reached" && (
                   <Projection
                     rank={rank}
@@ -204,6 +248,11 @@ export function Ladder({ view }: { view: RanksView }) {
           );
         })}
       </ol>
+      {group && sharesFrom && (
+        <p className="mt-auto border-t border-line px-4 py-3 text-xs text-ink/70">
+          {text.ladder.sharesFrom(sharesFrom)}
+        </p>
+      )}
     </section>
   );
 }

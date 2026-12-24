@@ -18,6 +18,7 @@ public final class RankRules {
     record Definition(
             String name,
             int graceDays,
+            int clearDays,
             Measure measure,
             Integer windowDays,
             Map<String, String> params) {}
@@ -102,6 +103,7 @@ public final class RankRules {
                 };
         boolean windowed = measure == Measure.ROLLING_AVERAGE;
         if (row.graceDays() < 1
+                || row.clearDays() < 1
                 || measure == null
                 || !supported.contains(measure)
                 || (row.windowDays() != null && row.windowDays() < 1)
@@ -173,11 +175,20 @@ public final class RankRules {
     }
 
     /**
-     * How many days in a row a held rank's rule may go unmet (failed or unverified) before the rank
-     * is lost. Always at least 1.
+     * How many days a held rank's rule may go unmet (failed or unverified) before the rank is lost.
+     * The days need not be in a row: a met run shorter than {@link #clearDays} only pauses the
+     * count. Always at least 1.
      */
     public int graceDays(Rank rank) {
         return definitions.get(rank).graceDays();
+    }
+
+    /**
+     * How many days in a row a rank's rule must be met to clear its countdown; a shorter met run
+     * only pauses it. Always at least 1.
+     */
+    public int clearDays(Rank rank) {
+        return definitions.get(rank).clearDays();
     }
 
     public Measure measure(Rank rank) {
@@ -194,8 +205,8 @@ public final class RankRules {
     }
 
     /**
-     * The largest grace of any rank. Reading this many of the newest evaluated days is enough to
-     * decide every rank.
+     * The largest grace of any rank. A met day only pauses a countdown, so deciding a rank can need
+     * more days than this: see {@link #lookbackDays}.
      */
     public int longestGrace() {
         int longest = 0;
@@ -203,6 +214,18 @@ public final class RankRules {
             longest = Math.max(longest, graceDays(rank));
         }
         return longest;
+    }
+
+    /**
+     * How many of the newest evaluated days can still bear on a rank: a countdown of the longest
+     * grace can be paused by a run of clear days just short of clearing, over and over.
+     */
+    public int lookbackDays() {
+        int longestClear = 0;
+        for (Rank rank : Rank.values()) {
+            longestClear = Math.max(longestClear, clearDays(rank));
+        }
+        return longestGrace() * longestClear;
     }
 
     public String name(Rank rank) {

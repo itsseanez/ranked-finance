@@ -269,6 +269,13 @@ class HouseholdRankTest {
         UUID joint = staleLinkedSavings(admin, "Joint Savings", Visibility.SHARED);
         staleLinkedSavings(member, "Secret Stash", Visibility.PRIVATE);
         ranks.saveState(household, java.util.Optional.of(Rank.BRONZE), today().minusDays(30));
+        // The job always writes the "started" row with the state: the countdown reads from it.
+        ranks.addHistory(
+                household,
+                today().minusDays(30),
+                java.util.Optional.of(Rank.BRONZE),
+                RankRepository.Change.STARTED,
+                false);
         ranks.upsertDays(
                 household,
                 java.util.Map.of(

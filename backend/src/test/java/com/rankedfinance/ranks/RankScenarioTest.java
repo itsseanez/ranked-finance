@@ -390,7 +390,9 @@ class RankScenarioTest {
         // are stored as skipped and the countdown neither moves nor resets.
         nextDay();
         balance(card, "300.00");
-        endOfDay().andExpect(jsonPath("$.atRisk.daysLeft").value(13));
+        // 12, not 13: step 4's failing day still counts. The two met days since (steps 5 and 6)
+        // only paused the countdown; it takes 14 met days in a row to clear it.
+        endOfDay().andExpect(jsonPath("$.atRisk.daysLeft").value(12));
         int lastEvaluated = today;
         // Ten days pass without a run; the eleventh is the day it runs again.
         for (int i = 0; i < 11; i++) {
@@ -398,7 +400,7 @@ class RankScenarioTest {
         }
         endOfDay()
                 .andExpect(jsonPath("$.rank").value("silver"))
-                .andExpect(jsonPath("$.atRisk.daysLeft").value(12));
+                .andExpect(jsonPath("$.atRisk.daysLeft").value(11));
         assertThat(
                         jdbc.sql("select count(*) from rank_days where skipped")
                                 .query(Integer.class)
@@ -407,7 +409,7 @@ class RankScenarioTest {
         assertThat(today - lastEvaluated).isEqualTo(11);
 
         // 8. Failing Silver on 14 evaluated days in total drops it to Bronze.
-        for (int daysLeft = 11; daysLeft >= 1; daysLeft--) {
+        for (int daysLeft = 10; daysLeft >= 1; daysLeft--) {
             nextDay();
             endOfDay()
                     .andExpect(jsonPath("$.rank").value("silver"))

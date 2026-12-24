@@ -236,10 +236,22 @@ class RankDailyTest {
     /** The warning the Ranks page would show now, from the stored days. */
     private Optional<AtRisk> atRisk() {
         RankRules rules = definitions.rules();
+        List<RankBuffer.Day> days = ranks.lastDays(household, rules.lookbackDays());
+        List<LocalDate> dates = ranks.lastDates(household, rules.lookbackDays());
         return RankBuffer.atRisk(
                 ranks.state(household).flatMap(State::rank),
-                ranks.lastDays(household, rules.longestGrace()),
-                rules);
+                days,
+                rules,
+                RankBuffer.countable(dates, ranks.firstHeld(household)));
+    }
+
+    /** Stores evaluated days directly, as earlier runs of the job would have left them. */
+    private void storeDays(int fromDay, int toDay, Rank metUpTo) {
+        Map<LocalDate, RankBuffer.Day> stored = new LinkedHashMap<>();
+        for (int d = fromDay; d <= toDay; d++) {
+            stored.put(day(d), TestDays.metUpTo(metUpTo));
+        }
+        ranks.upsertDays(household, stored);
     }
 
     private List<HistoryEntry> history() {
@@ -460,6 +472,70 @@ class RankDailyTest {
                         new HistoryEntry(day(14), Optional.of(Rank.SILVER), Change.EARNED, true),
                         new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.DROPPED, false),
                         new HistoryEntry(day(0), Optional.of(Rank.SILVER), Change.STARTED, false));
+    }
+
+    // The pause rule reads the days stored before it shipped: a met day between failing ones only
+    // pauses the count, so the household that held Gold drops on the 14th failing day.
+    @Test
+    void firstEvaluationAfterDeployUsesStoredDays() {
+        ranks.saveState(household, Optional.of(Rank.GOLD), day(0));
+        ranks.addHistory(household, day(0), Optional.of(Rank.GOLD), Change.STARTED, false);
+        storeDays(0, 0, Rank.GOLD);
+        storeDays(1, 13, Rank.SILVER); // Gold failing 13 days
+        storeDays(14, 14, Rank.GOLD); // met 1
+        // Today: a marked fund of 1,500.00 and no spending history meets Silver, not Gold.
+        balance(savings(true), 15, "1500.00");
+
+        evaluateOn(15);
+
+        assertThat(days()).containsEntry(day(15), "silver");
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.SILVER), day(15)));
+        assertThat(history().getFirst())
+                .isEqualTo(
+                        new HistoryEntry(day(15), Optional.of(Rank.SILVER), Change.DROPPED, false));
+    }
+
+    // Days before a rank was first held never count against it: reaching Gold for the first time
+    // starts with the full grace, however long its rule failed before.
+    @Test
+    void rankFirstReachedYesterdayHasFullGrace() {
+        ranks.saveState(household, Optional.of(Rank.GOLD), day(60));
+        ranks.addHistory(household, day(0), Optional.of(Rank.SILVER), Change.STARTED, false);
+        ranks.addHistory(household, day(60), Optional.of(Rank.GOLD), Change.EARNED, false);
+        storeDays(0, 59, Rank.SILVER); // Gold's rule failing for 60 days
+        storeDays(60, 60, Rank.GOLD);
+        balance(savings(true), 61, "1500.00"); // Silver, not Gold
+
+        evaluateOn(61);
+
+        assertThat(held()).contains(Rank.GOLD);
+        assertThat(atRisk()).contains(new AtRisk(Rank.GOLD, Rank.GOLD, 13));
+        assertThat(history()).hasSize(2);
+    }
+
+    // A replay earns a rank partway through, so the day it was first held must be known inside the
+    // loop, before anything is read back from the database. Bronze stands in for Gold here: Gold
+    // needs months of spending history. Bronze fails from day 0 to 19 (before it is held), is
+    // earned on day 20, then fails 5 days, meets 1 (a pause, not a clear), and fails 9 more: the
+    // 14th counted failing day is day 35. Counting the days before day 20 would drop it on day 21;
+    // not knowing when it began would never drop it.
+    @Test
+    void replayEarnsAndPausesWithinOneRun() {
+        UUID fund = savings(true);
+        balances(card(), 0, 39, "300.00"); // keeps Silver away
+        balances(fund, 0, 19, "500.00");
+        balance(fund, 20, "1500.00");
+        balances(fund, 21, 25, "400.00");
+        balance(fund, 26, "1500.00");
+        balances(fund, 27, 39, "400.00");
+
+        daily.replay(household, day(0), day(39));
+
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(35), Optional.of(Rank.IRON), Change.DROPPED, false),
+                        new HistoryEntry(day(20), Optional.of(Rank.BRONZE), Change.EARNED, false),
+                        new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
     }
 
     @Test

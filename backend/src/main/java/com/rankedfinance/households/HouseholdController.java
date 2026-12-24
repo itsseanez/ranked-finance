@@ -38,6 +38,8 @@ class HouseholdController {
     /** US and Canada only in v1. */
     private static final Set<String> CURRENCIES = Set.of("USD", "CAD");
 
+    private static final Set<String> COUNTRIES = Set.of("US", "CA");
+
     private static final int MAX_NAME_LENGTH = 100;
 
     private final HouseholdService households;
@@ -100,7 +102,10 @@ class HouseholdController {
         return people.details(current);
     }
 
-    /** Renames the household or sets its time zone. Admin only; the home currency is fixed. */
+    /**
+     * Renames the household, sets its time zone, its country, or its reference person (an admin or
+     * member of it). Admin only; the home currency is fixed.
+     */
     @PatchMapping("/household")
     HouseholdDetailsResponse update(CurrentUser current, @RequestBody UpdateHouseholdRequest body) {
         if (body.homeCurrency() != null) {
@@ -109,7 +114,10 @@ class HouseholdController {
         }
         String name = body.name() == null ? null : parseName(body.name());
         ZoneId zone = body.timeZone() == null ? null : parseZone(body.timeZone());
-        return people.update(current, name, zone);
+        if (body.country() != null && !COUNTRIES.contains(body.country())) {
+            throw ApiException.invalidField("country", "Choose US or CA.");
+        }
+        return people.update(current, name, zone, body.country(), body.referenceUserId());
     }
 
     /**

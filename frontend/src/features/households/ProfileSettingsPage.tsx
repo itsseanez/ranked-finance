@@ -12,9 +12,12 @@ import { Field, FormError } from "@/components/Field";
 import { PageTitle } from "@/components/PageTitle";
 import { card, inputClass, primaryButton } from "@/components/styles";
 import {
+  useAboutYou,
   useRemovePhoto,
   useRename,
+  useSaveAboutYou,
   useUploadPhoto,
+  type AboutYou,
 } from "@/features/households/api";
 import {
   NotAnImageError,
@@ -30,6 +33,7 @@ import {
   PasskeyUnsupportedError,
   registerPasskey,
 } from "@/lib/passkey";
+import { groupChip, groupFor, yearIn } from "@/lib/peers";
 import { personPhotoUrl } from "@/lib/person-photo";
 import { useSignOut } from "@/lib/sign-out";
 
@@ -302,15 +306,136 @@ function NameForm({ me }: { me: Me }) {
   );
 }
 
+const EARLIEST_BIRTH_YEAR = 1900;
+
 /**
- * Settings, Profile, laid out like Sure's: a Personal card (a centered photo, email, and name), a
- * Passkeys card, and a Sign out row. About you arrives with 5C.
+ * Your About you: birth year, sex, and living situation, with the group your household would be
+ * compared with if you were its reference person. Only you see these.
+ */
+function AboutYouForm({
+  about,
+  timeZone,
+}: {
+  about: AboutYou;
+  timeZone: string | null | undefined;
+}) {
+  const save = useSaveAboutYou();
+  const thisYear = yearIn(timeZone);
+  const [birthYear, setBirthYear] = useState(
+    about.birthYear == null ? "" : String(about.birthYear),
+  );
+  const [sex, setSex] = useState(about.sex ?? "");
+  const [living, setLiving] = useState(about.livingSituation ?? "");
+
+  const draft: AboutYou = {
+    birthYear: /^\d{4}$/.test(birthYear.trim())
+      ? Number(birthYear.trim())
+      : undefined,
+    sex: sex || undefined,
+    livingSituation: living || undefined,
+  };
+  const fields = fieldErrors(save.error);
+  const requestError =
+    save.isError && Object.keys(fields).length === 0
+      ? messageFor(save.error)
+      : null;
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    save.reset();
+    save.mutate({
+      // Anything typed that isn't a year goes to the server as is, so it names the field.
+      birthYear: birthYear.trim() === "" ? undefined : Number(birthYear.trim()),
+      sex: sex || undefined,
+      livingSituation: living || undefined,
+    });
+  };
+
+  return (
+    <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+      <Field label={t.birthYearLabel} error={fields.birthYear}>
+        {(props) => (
+          <input
+            {...props}
+            className={inputClass}
+            type="number"
+            inputMode="numeric"
+            min={EARLIEST_BIRTH_YEAR}
+            max={thisYear}
+            value={birthYear}
+            onChange={(e) => {
+              setBirthYear(e.target.value);
+              save.reset();
+            }}
+          />
+        )}
+      </Field>
+      <Field label={t.sexLabel} error={fields.sex}>
+        {(props) => (
+          <select
+            {...props}
+            className={inputClass}
+            value={sex}
+            onChange={(e) => {
+              setSex(e.target.value);
+              save.reset();
+            }}
+          >
+            <option value="male">{t.sexes.male}</option>
+            <option value="female">{t.sexes.female}</option>
+            <option value="">{t.sexes.none}</option>
+          </select>
+        )}
+      </Field>
+      <Field label={t.livingLabel} error={fields.livingSituation}>
+        {(props) => (
+          <select
+            {...props}
+            className={inputClass}
+            value={living}
+            onChange={(e) => {
+              setLiving(e.target.value);
+              save.reset();
+            }}
+          >
+            <option value="">{t.livingSituations.none}</option>
+            <option value="alone">{t.livingSituations.alone}</option>
+            <option value="partner">{t.livingSituations.partner}</option>
+            <option value="parents">{t.livingSituations.parents}</option>
+            <option value="other">{t.livingSituations.other}</option>
+          </select>
+        )}
+      </Field>
+      <p className="text-sm text-ink/70">
+        {t.groupLine(groupChip(groupFor(draft, thisYear)))}
+      </p>
+      <FormError message={requestError} />
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
+        <p aria-live="polite" className="text-sm">
+          {save.isSuccess && t.saved}
+        </p>
+        <button
+          type="submit"
+          className={`${primaryButton} w-full sm:w-auto`}
+          disabled={save.isPending}
+        >
+          {save.isPending ? t.saving : t.save}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Settings, Profile, laid out like Sure's: a Personal card (a centered photo, email, and name), an
+ * About you card, a Passkeys card, and a Sign out row.
  */
 export function ProfileSettingsPage() {
   const me = useMe();
   const signOutHeadingId = useId();
   const addPasskey = useMutation({ mutationFn: () => registerPasskey() });
   const signOutMutation = useSignOut();
+  const about = useAboutYou();
 
   return (
     <div>
@@ -320,6 +445,12 @@ export function ProfileSettingsPage() {
           <PhotoField me={me.data} />
           {/* Keyed by the person, so the field starts from their saved name once it loads. */}
           {me.data && <NameForm key={me.data.id} me={me.data} />}
+        </Section>
+        <Section heading={t.aboutHeading} subtitle={t.aboutSubtitle}>
+          {about.isError && <FormError message={messageFor(about.error)} />}
+          {about.data && (
+            <AboutYouForm about={about.data} timeZone={me.data?.timeZone} />
+          )}
         </Section>
         <Section heading={t.passkeysHeading} subtitle={t.passkeysBody}>
           <div className="flex flex-col items-start gap-3">

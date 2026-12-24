@@ -1,95 +1,79 @@
-import { RankMedal } from "@/components/RankMedal";
-import { Ladder } from "@/features/ranks/Ladder";
-import { RankHistory } from "@/features/ranks/RankHistory";
-import { text } from "@/features/ranks/text";
-import { nextRank, percentTo, useRanks, type RanksView } from "@/lib/ranks";
-import { SegmentedControl } from "@/components/SegmentedControl";
-import { card } from "@/components/styles";
+import { Link } from "react-router";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
+import { card, textLink } from "@/components/styles";
+import { Ladder } from "@/features/ranks/Ladder";
+import { NextRankCard } from "@/features/ranks/NextRankCard";
+import { PeerNotices } from "@/features/ranks/PeerNotices";
+import { PercentileCard } from "@/features/ranks/PercentileCard";
+import { RankHistory } from "@/features/ranks/RankHistory";
+import { RarityHero } from "@/features/ranks/RarityHero";
+import { SourcesCard } from "@/features/ranks/SourcesCard";
+import { text } from "@/features/ranks/text";
+import { groupChip, usePeers, type PeersView } from "@/lib/peers";
+import { useRanks, type RanksView } from "@/lib/ranks";
 
-/** Two views: Ladder is on, and "How you compare" waits for a later version. */
-function Tabs() {
+/** The one group chip ("Couples, 35–44") and "Edit about you"; never one person's details. */
+function GroupRow({ peers }: { peers: PeersView }) {
+  const group = peers.rankShares?.group ?? peers.requested;
   return (
-    <SegmentedControl
-      legend={text.tabs.label}
-      className="w-fit"
-      value="ladder"
-      onChange={() => {}}
-      options={[
-        { value: "ladder", label: text.tabs.ladder },
-        {
-          value: "compare",
-          label: text.tabs.compare,
-          note: text.tabs.comingLater,
-          disabled: true,
-        },
-      ]}
-    />
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {group && (
+        <p className="inline-flex items-center rounded-full border border-line bg-card px-3 py-1 text-sm">
+          <span className="sr-only">{text.group.label} </span>
+          {groupChip(group)}
+        </p>
+      )}
+      <Link to="/settings/profile" className={textLink}>
+        {text.group.edit}
+      </Link>
+      {peers.aboutYouMissing && (
+        <p className="basis-full text-sm text-ink/70">{text.group.addAge}</p>
+      )}
+    </div>
   );
 }
 
-/** The purple band: your rank, the next rank's requirement, and how far along you are. */
-function YourRank({ view }: { view: RanksView }) {
-  const currency = view.currency ?? "USD";
-  const current = (view.ladder ?? []).find((r) => r.key === view.rank);
-  const next = nextRank(view);
-  const percent = percentTo(view);
-  const detail = next ? text.requirement(next, currency) : "";
+/** The income card's notes: what it counts, and how many months when it's under a year. */
+const incomeNotes = (months: number | undefined) => [
+  text.cards.incomeNote,
+  ...(months != null && months < 12 ? [text.cards.months(months)] : []),
+];
+
+/** "How ranks work": the rules in a few sentences. */
+function HowRanksWork({ view }: { view: RanksView }) {
   return (
-    <section
-      aria-label={text.banner.yourRank}
-      className="flex flex-wrap items-center gap-6 rounded-2xl bg-accent-fill p-6 text-white"
-    >
-      <div className="flex items-center gap-4">
-        <RankMedal rank={view.rank ?? null} size="lg" />
-        <div>
-          <p className="text-xs font-semibold tracking-wider text-white/80 uppercase">
-            {text.banner.yourRank}
-          </p>
-          <p className="text-3xl font-bold">
-            {current?.name ?? text.banner.unranked}
-          </p>
-        </div>
-      </div>
-      <div className="min-w-64 flex-1">
-        {next ? (
-          <>
-            <div className="flex justify-between gap-4">
-              <p className="text-[15px]">
-                <span className="font-semibold">{text.banner.next}</span>{" "}
-                {next.name}, {text.goal(next, currency)}
-              </p>
-              {percent != null && <p className="font-semibold">{percent}%</p>}
-            </div>
-            {percent != null && (
-              <progress
-                className="rank-bar rank-bar-on-accent mt-2 h-2 w-full"
-                max={100}
-                value={percent}
-                aria-label={text.banner.progress(next.name ?? "")}
-              />
-            )}
-            {detail && <p className="mt-2 text-sm text-white/90">{detail}</p>}
-          </>
-        ) : (
-          <p className="font-semibold">{text.banner.topRank}</p>
-        )}
+    <section aria-labelledby="how-ranks-work" className={`${card} h-full p-6`}>
+      <h2 id="how-ranks-work" className="text-sm font-semibold text-ink/70">
+        {text.how.heading}
+      </h2>
+      <div className="mt-3 max-w-prose space-y-3 text-[15px]">
+        {text.how.paragraphs(view.ladder ?? []).map((p) => (
+          <p key={p}>{p}</p>
+        ))}
       </div>
     </section>
   );
 }
 
+/**
+ * The Ranks page is one comparison screen, top to bottom: the group, the rank and how rare it is,
+ * the ladder with each rank's peer share, where the household stands (net worth, income after
+ * tax), the sources, and the rank history. Canada sees the rank and ladder only. On a phone the
+ * same sections stack in the same order.
+ */
 export function RanksPage() {
   const ranks = useRanks();
+  const peersQuery = usePeers();
   const view = ranks.data;
+  const peers = peersQuery.data;
+  const compares = peers != null && !peers.usOnly;
   return (
     <div className="flex flex-col gap-6">
       <div>
         <PageTitle>{text.title}</PageTitle>
         <PageSubtitle>{text.subtitle}</PageSubtitle>
       </div>
-      <Tabs />
       {ranks.isPending ? (
         <p className="text-sm text-ink/70">{text.loading}</p>
       ) : !view ? (
@@ -98,29 +82,63 @@ export function RanksPage() {
         </p>
       ) : (
         <>
-          <YourRank view={view} />
-          <div className="grid items-start gap-6 @min-[52rem]:grid-cols-[3fr_2fr]">
-            <Ladder view={view} />
+          {peers && <PeerNotices peers={peers} />}
+          {compares && <GroupRow peers={peers} />}
+          {peers?.usOnly && (
+            <p className="text-sm text-ink/70">{text.group.usOnly}</p>
+          )}
+          {peersQuery.isError && (
+            <p role="alert" className="text-sm text-warn">
+              {text.group.loadFailed}
+            </p>
+          )}
+          <RarityHero view={view} peers={peers} />
+          {/* Wide: the ladder on the left; beside it, in reading order, the next rank, where you
+              stand, and the sources, so the column is about as tall as the ladder. Rank history
+              and how ranks work share the row below. Narrow: one column in the same order. */}
+          <div className="grid gap-6 @min-[52rem]:grid-cols-[3fr_2fr]">
+            <Ladder view={view} peers={peers} />
             <div className="flex flex-col gap-6">
-              <section
-                aria-labelledby="how-ranks-work"
-                className={`${card} p-6`}
-              >
-                <h2
-                  id="how-ranks-work"
-                  className="text-xs font-semibold tracking-wider text-ink/70 uppercase"
-                >
-                  {text.how.heading}
-                </h2>
-                <div className="mt-4 space-y-3 text-[15px]">
-                  {text.how.paragraphs(view.ladder ?? []).map((p) => (
-                    <p key={p}>{p}</p>
-                  ))}
-                </div>
-              </section>
-              <RankHistory view={view} />
+              {compares ? (
+                <>
+                  <NextRankCard view={view} peers={peers} />
+                  {peers.netWorth && (
+                    <PercentileCard
+                      id="peer-net-worth"
+                      title={text.cards.netWorth}
+                      what={text.cards.standingWhat.netWorth}
+                      view={peers.netWorth}
+                    />
+                  )}
+                  {peers.income && (
+                    <PercentileCard
+                      id="peer-income"
+                      title={text.cards.income}
+                      what={text.cards.standingWhat.income}
+                      view={peers.income}
+                      notes={incomeNotes(peers.income.monthsUsed)}
+                    />
+                  )}
+                  <div className="flex flex-1 flex-col *:flex-1">
+                    <SourcesCard peers={peers} />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <RankHistory view={view} />
+                  <div className="flex flex-1 flex-col *:flex-1">
+                    <HowRanksWork view={view} />
+                  </div>
+                </>
+              )}
             </div>
           </div>
+          {compares && (
+            <div className="grid gap-6 @min-[52rem]:grid-cols-2">
+              <RankHistory view={view} />
+              <HowRanksWork view={view} />
+            </div>
+          )}
         </>
       )}
     </div>

@@ -59,7 +59,8 @@ class RankBufferInvariantsTest {
             int first = 0;
             int atRisk = 0;
             for (Case c : cases) {
-                Optional<Rank> result = RankBuffer.next(c.held(), c.days(), rules);
+                Optional<Rank> result =
+                        RankBuffer.next(c.held(), c.days(), rules, TestDays.allDays(c.days()));
                 int before = level(c.held());
                 int after = level(result);
                 if (c.held().isEmpty()) {
@@ -71,7 +72,8 @@ class RankBufferInvariantsTest {
                 } else {
                     stayed++;
                 }
-                if (RankBuffer.atRisk(result, c.days(), rules).isPresent()) {
+                if (RankBuffer.atRisk(result, c.days(), rules, TestDays.allDays(c.days()))
+                        .isPresent()) {
                     atRisk++;
                 }
             }
@@ -109,12 +111,16 @@ class RankBufferInvariantsTest {
                     }
                     // The rank just above the result is the one that broke the stack.
                     Rank lost = Rank.values()[level(result) + 1];
-                    assertThat(RankBuffer.countdown(lost, c.days()))
+                    // Pause, not reset (spec "The rank-loophole fix"): a rank is lost only when
+                    // today's rule isn't met and the (paused) count has reached its grace.
+                    assertThat(c.days().getFirst().met(lost)).as("%s", c).isFalse();
+                    assertThat(RankBuffer.countdown(lost, c.days(), rules, c.days().size()))
                             .as("%s", c)
                             .isGreaterThanOrEqualTo(rules.graceDays(lost));
                     for (Rank rank : Rank.values()) {
-                        if (rank.ordinal() <= level(result)) {
-                            assertThat(RankBuffer.countdown(rank, c.days()))
+                        // A rule met today is kept even with a spent paused count.
+                        if (rank.ordinal() <= level(result) && !c.days().getFirst().met(rank)) {
+                            assertThat(RankBuffer.countdown(rank, c.days(), rules, c.days().size()))
                                     .as("%s %s", rank, c)
                                     .isLessThan(rules.graceDays(rank));
                         }
@@ -131,7 +137,13 @@ class RankBufferInvariantsTest {
                         if (metPrefix(c.days().get(i)) == Rank.LEGEND.ordinal()) {
                             List<Day> without = new ArrayList<>(c.days());
                             without.remove(i);
-                            assertThat(level(RankBuffer.next(c.held(), without, rules)))
+                            assertThat(
+                                            level(
+                                                    RankBuffer.next(
+                                                            c.held(),
+                                                            without,
+                                                            rules,
+                                                            TestDays.allDays(without))))
                                     .as("without day %d of %s", i, c)
                                     .isLessThanOrEqualTo(level(result));
                         }
@@ -165,7 +177,12 @@ class RankBufferInvariantsTest {
     void feedingTheResultBackInChangesNothing() {
         forEveryCase(
                 (c, rules, result) ->
-                        assertThat(RankBuffer.next(result, c.days(), rules))
+                        assertThat(
+                                        RankBuffer.next(
+                                                result,
+                                                c.days(),
+                                                rules,
+                                                TestDays.allDays(c.days())))
                                 .as("%s", c)
                                 .isEqualTo(result));
     }
@@ -174,12 +191,17 @@ class RankBufferInvariantsTest {
     void atRiskIsTheSoonestCountdownAtOrBelowTheHeldRank() {
         forEveryCase(
                 (c, rules, result) -> {
-                    Optional<AtRisk> atRisk = RankBuffer.atRisk(result, c.days(), rules);
+                    Optional<AtRisk> atRisk =
+                            RankBuffer.atRisk(result, c.days(), rules, TestDays.allDays(c.days()));
                     boolean anyCounting = false;
                     int fewestLeft = Integer.MAX_VALUE;
                     for (Rank rank : Rank.values()) {
-                        int countdown = RankBuffer.countdown(rank, c.days());
-                        if (rank.ordinal() <= level(result) && countdown >= 1) {
+                        int countdown =
+                                RankBuffer.countdown(rank, c.days(), rules, c.days().size());
+                        // Only rules not met today warn; a met rule with a paused count is
+                        // reported by paused() instead (spec "The rank-loophole fix").
+                        boolean unmetToday = !c.days().isEmpty() && !c.days().getFirst().met(rank);
+                        if (rank.ordinal() <= level(result) && unmetToday && countdown >= 1) {
                             anyCounting = true;
                             fewestLeft = Math.min(fewestLeft, rules.graceDays(rank) - countdown);
                         }
@@ -196,8 +218,41 @@ class RankBufferInvariantsTest {
                             .as("%s", c)
                             .isEqualTo(
                                     rules.graceDays(risk.causeRank())
-                                            - RankBuffer.countdown(risk.causeRank(), c.days()));
+                                            - RankBuffer.countdown(
+                                                    risk.causeRank(),
+                                                    c.days(),
+                                                    rules,
+                                                    c.days().size()));
                 });
+    }
+
+    @Test
+    void pausedAppearsOnlyWhenNothingIsAtRiskAndAMetRuleStillCounts() {
+        // Counted per rule set, so the checks below are shown to run, not skipped every time.
+        Map<RankRules, Integer> reached = new java.util.HashMap<>();
+        forEveryCase(
+                (c, rules, result) -> {
+                    var all = TestDays.allDays(c.days());
+                    var paused = RankBuffer.paused(result, c.days(), rules, all);
+                    if (RankBuffer.atRisk(result, c.days(), rules, all).isPresent()
+                            || result.isEmpty()
+                            || c.days().isEmpty()) {
+                        assertThat(paused).as("%s", c).isEmpty();
+                        return;
+                    }
+                    if (paused.isEmpty()) {
+                        return;
+                    }
+                    reached.merge(rules, 1, Integer::sum);
+                    var p = paused.get();
+                    assertThat(c.days().getFirst().met(p.causeRank())).as("%s", c).isTrue();
+                    assertThat(p.causeRank()).as("%s", c).isLessThanOrEqualTo(p.rank());
+                    assertThat(p.daysLeft()).as("%s", c).isNotNegative();
+                    assertThat(p.clearIn()).as("%s", c).isPositive();
+                });
+        for (RankRules rules : RULE_SETS) {
+            assertThat(reached.getOrDefault(rules, 0)).as("paused cases").isGreaterThan(100);
+        }
     }
 
     /** Like a JS callback {@code (c, rules, result) => void}; Java needs the shape declared. */
@@ -209,7 +264,10 @@ class RankBufferInvariantsTest {
     private static void forEveryCase(Check check) {
         for (RankRules rules : RULE_SETS) {
             for (Case c : cases) {
-                check.check(c, rules, RankBuffer.next(c.held(), c.days(), rules));
+                check.check(
+                        c,
+                        rules,
+                        RankBuffer.next(c.held(), c.days(), rules, TestDays.allDays(c.days())));
             }
         }
     }

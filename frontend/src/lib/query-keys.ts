@@ -22,3 +22,5 @@ export const planQueryKey = ["plan"] as const;
  * category change doesn't reload an open list (see features/reports/api.ts).
  */
 export const reportsQueryKey = ["reports"] as const;
+/** How the household compares with U.S. peers. Editing About you or the household's group changes it. */
+export const peersQueryKey = ["peers"] as const;

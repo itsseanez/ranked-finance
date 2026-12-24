@@ -17,6 +17,10 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
  * would break the next test that syncs; this method loads the starter categories and rules again
  * right after truncating. It reloads {@code rank_definitions} the same way, so every test sees the
  * nine ranks.
+ *
+ * <p>Tables the app role can't truncate are kept: those are filled by migrations and read-only to
+ * the app (the peer benchmark tables, V44 and {@code R__peer_benchmarks.sql}), so nothing a test
+ * does through the app can leave rows in them, and emptying them couldn't be undone.
  */
 public final class TestDatabase {
 
@@ -32,6 +36,8 @@ public final class TestDatabase {
                                 from pg_tables
                                 where schemaname = current_schema()
                                   and tablename <> 'flyway_schema_history'
+                                  and has_table_privilege(
+                                        format('%I.%I', schemaname, tablename), 'TRUNCATE')
                                 """)
                         .query(String.class)
                         .single();

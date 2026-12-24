@@ -1,5 +1,6 @@
 package com.rankedfinance.ranks;
 
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
@@ -12,9 +13,10 @@ import java.util.Optional;
  * {@link RankRules}.
  *
  * <p>Promotion is immediate: a rank is held as soon as its rule and every rule below it are met
- * today. A held rank is lost only when one of the rules up to it has gone {@code graceDays} days in
- * a row without being met (failed or unverified), counted back to the newest day it was met. Days
- * the app missed are never in the list, so they neither count nor cancel a countdown.
+ * today. A held rank is lost when one of the rules up to it is not met today and has reached {@code
+ * graceDays} days of not being met (failed or unverified). A met day pauses that count rather than
+ * resetting it; only {@code clearDays} met days in a row clear it (design: "The rank-loophole
+ * fix"). Days the app missed are never in the list, so they neither count nor cancel a countdown.
  */
 public final class RankBuffer {
 
@@ -48,13 +50,43 @@ public final class RankBuffer {
      */
     public record AtRisk(Rank rank, Rank causeRank, int daysLeft) {}
 
+    /**
+     * A held rank whose rule is met today but still has a paused countdown: {@code daysLeft} days
+     * of failing would lose it (at least 1, even with a spent count), and {@code clearIn} more met
+     * days in a row clear the countdown.
+     */
+    public record Paused(Rank rank, Rank causeRank, int daysLeft, int clearIn) {}
+
     private RankBuffer() {}
 
     /**
-     * The rank held after reading {@code days}: the evaluated days, newest first, never a skipped
-     * day. With no rank held yet, the rank is whatever today meets, at once.
+     * For each rank in {@code firstHeld}, how many of the dates (newest first) fall on or after the
+     * day it was first held. Days before that never count against the rank, so reaching a rank for
+     * the first time starts with the full grace. A rank not in the map counts 0.
      */
-    public static Optional<Rank> next(Optional<Rank> held, List<Day> days, RankRules rules) {
+    public static Map<Rank, Integer> countable(
+            List<LocalDate> datesNewestFirst, Map<Rank, LocalDate> firstHeld) {
+        Map<Rank, Integer> countable = new EnumMap<>(Rank.class);
+        firstHeld.forEach(
+                (rank, since) -> {
+                    int count = 0;
+                    // Newest first, so stop at the first date before the rank began.
+                    while (count < datesNewestFirst.size()
+                            && !datesNewestFirst.get(count).isBefore(since)) {
+                        count++;
+                    }
+                    countable.put(rank, count);
+                });
+        return countable;
+    }
+
+    /**
+     * The rank held after reading {@code days}: the evaluated days, newest first, never a skipped
+     * day. With no rank held yet, the rank is whatever today meets, at once. {@code countable} is
+     * how many of the newest days each rank's countdown may read (see {@link #countable}).
+     */
+    public static Optional<Rank> next(
+            Optional<Rank> held, List<Day> days, RankRules rules, Map<Rank, Integer> countable) {
         if (days.isEmpty()) {
             return held;
         }
@@ -66,36 +98,58 @@ public final class RankBuffer {
         // out. Rank.values() is the ladder in order, like Object.values() on a JS enum object.
         Optional<Rank> kept = Optional.empty();
         for (Rank rank : Rank.values()) {
-            if (rank.compareTo(held.get()) > 0 || countdown(rank, days) >= rules.graceDays(rank)) {
+            // Met today keeps the rank even with a spent count: only a failing day finishes it.
+            if (rank.compareTo(held.get()) > 0
+                    || (!today.met(rank)
+                            && countdown(rank, days, rules, countableFor(countable, rank))
+                                    >= rules.graceDays(rank))) {
                 break;
             }
             kept = Optional.of(rank);
         }
         if (kept.equals(held) && allMetUpTo(today, held.get())) {
-            // Nothing up to the held rank is counting down, so climb while each next rule is met.
+            // Nothing up to the held rank is failing today, so climb while each next rule is met.
             return metPrefix(today, held);
         }
         return kept;
     }
 
     /**
-     * How many of the newest days in a row this rank's rule wasn't met (failed or unverified),
-     * counting back to the newest day it was met.
+     * How many days this rule has failed (or been unverified) in the countdown, reading newest
+     * first up to {@code countable} days. A met run shorter than the rank's {@code clearDays} only
+     * pauses the count, which resumes on the next failing day; a run of {@code clearDays} clears
+     * it, and nothing older is read.
      */
-    public static int countdown(Rank rank, List<Day> days) {
+    public static int countdown(Rank rank, List<Day> days, RankRules rules, int countable) {
         int count = 0;
-        while (count < days.size() && !days.get(count).met(rank)) {
-            count++;
+        int i = 0;
+        int limit = Math.min(days.size(), countable);
+        while (i < limit) {
+            if (!days.get(i).met(rank)) {
+                count++;
+                i++;
+                continue;
+            }
+            int run = 0;
+            while (i < limit && days.get(i).met(rank)) {
+                run++;
+                i++;
+            }
+            if (run >= rules.clearDays(rank)) {
+                break;
+            }
         }
         return count;
     }
 
     /**
-     * The held rank's warning, when any rule at or below it is counting down: the one with the
-     * fewest days left, the lowest rank on a tie. A rule already at or past its grace is skipped.
+     * The held rank's warning, when any rule at or below it is failing today with a countdown: the
+     * one with the fewest days left, the lowest rank on a tie. A rule already at or past its grace
+     * is skipped.
      */
-    public static Optional<AtRisk> atRisk(Optional<Rank> held, List<Day> days, RankRules rules) {
-        if (held.isEmpty()) {
+    public static Optional<AtRisk> atRisk(
+            Optional<Rank> held, List<Day> days, RankRules rules, Map<Rank, Integer> countable) {
+        if (held.isEmpty() || days.isEmpty()) {
             return Optional.empty();
         }
         Optional<AtRisk> soonest = Optional.empty();
@@ -103,7 +157,10 @@ public final class RankBuffer {
             if (rank.compareTo(held.get()) > 0) {
                 break;
             }
-            int countdown = countdown(rank, days);
+            if (days.getFirst().met(rank)) {
+                continue;
+            }
+            int countdown = countdown(rank, days, rules, countableFor(countable, rank));
             if (countdown < 1) {
                 continue;
             }
@@ -118,6 +175,49 @@ public final class RankBuffer {
             }
         }
         return soonest;
+    }
+
+    /**
+     * The quiet counterpart of {@link #atRisk}: a rule at or below the held rank is met today but
+     * its countdown is paused above 0. The fewest days left wins, the lowest rank on a tie. Empty
+     * when something is at risk (the warning wins) or nothing is paused.
+     */
+    public static Optional<Paused> paused(
+            Optional<Rank> held, List<Day> days, RankRules rules, Map<Rank, Integer> countable) {
+        if (held.isEmpty() || days.isEmpty() || atRisk(held, days, rules, countable).isPresent()) {
+            return Optional.empty();
+        }
+        Optional<Paused> soonest = Optional.empty();
+        for (Rank rank : Rank.values()) {
+            if (rank.compareTo(held.get()) > 0) {
+                break;
+            }
+            if (!days.getFirst().met(rank)) {
+                continue;
+            }
+            int limit = countableFor(countable, rank);
+            int countdown = countdown(rank, days, rules, limit);
+            if (countdown < 1) {
+                continue;
+            }
+            // A spent count (kept only because today is met) shows 1 day left: like a count one
+            // short of the grace, the next failing day loses the rank.
+            int daysLeft = Math.max(1, rules.graceDays(rank) - countdown);
+            if (soonest.isEmpty() || daysLeft < soonest.get().daysLeft()) {
+                int run = 0;
+                while (run < Math.min(days.size(), limit) && days.get(run).met(rank)) {
+                    run++;
+                }
+                int clearIn = rules.clearDays(rank) - run;
+                soonest = Optional.of(new Paused(held.get(), rank, daysLeft, clearIn));
+            }
+        }
+        return soonest;
+    }
+
+    /** A rank missing from the map has no countable days. */
+    private static int countableFor(Map<Rank, Integer> countable, Rank rank) {
+        return countable.getOrDefault(rank, 0);
     }
 
     /**

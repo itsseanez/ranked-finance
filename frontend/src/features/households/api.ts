@@ -4,7 +4,7 @@ import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
 import { startOverInHousehold } from "@/lib/household-session";
 import { meQueryKey, type Me } from "@/lib/me";
-import { accountsQueryKey } from "@/lib/query-keys";
+import { accountsQueryKey, peersQueryKey } from "@/lib/query-keys";
 
 export type HouseholdDetails =
   components["schemas"]["HouseholdDetailsResponse"];
@@ -20,11 +20,13 @@ export type AcceptInviteRequest = components["schemas"]["AcceptInviteRequest"];
 export type AcceptInviteResponse =
   components["schemas"]["AcceptInviteResponse"];
 export type InvitePreview = components["schemas"]["InvitePreviewResponse"];
+export type AboutYou = components["schemas"]["AboutYou"];
 export type Role = NonNullable<Person["role"]>;
 
 export const roles: Role[] = ["admin", "member", "guest"];
 
 export const householdQueryKey = ["household"] as const;
+export const aboutYouQueryKey = ["me", "about"] as const;
 export const invitesQueryKey = ["household", "invites"] as const;
 
 /** The current household, its settings and people. */
@@ -255,5 +257,30 @@ export function useRemovePhoto() {
   return useMutation({
     mutationFn: () => apiFetch<void>("/api/v1/me/photo", { method: "DELETE" }),
     onSuccess: () => refreshYou(queryClient),
+  });
+}
+
+/** Your own About you: only you see it. */
+export function useAboutYou() {
+  return useQuery({
+    queryKey: aboutYouQueryKey,
+    queryFn: () => apiFetch<AboutYou>("/api/v1/me/about"),
+  });
+}
+
+/** Replaces your About you; a field left out is cleared. */
+export function useSaveAboutYou() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AboutYou) =>
+      apiFetch<AboutYou>("/api/v1/me/about", {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(aboutYouQueryKey, saved);
+      // The household's comparison group may follow this person's About you.
+      void queryClient.invalidateQueries({ queryKey: peersQueryKey });
+    },
   });
 }

@@ -68,7 +68,7 @@ public class RankDefinitions {
         Map<Rank, RankRules.Definition> rows = new EnumMap<>(Rank.class);
         jdbcClient
                 .sql(
-                        "select key, name, grace_days, measure, window_days,"
+                        "select key, name, grace_days, clear_days, measure, window_days,"
                                 + " params::text as params"
                                 + " from rank_definitions")
                 .query(
@@ -79,6 +79,7 @@ public class RankDefinitions {
                                     new RankRules.Definition(
                                             rs.getString("name"),
                                             rs.getInt("grace_days"),
+                                            rs.getInt("clear_days"),
                                             Measure.of(rs.getString("measure")),
                                             // getObject keeps a null window null; getInt gives 0.
                                             rs.getObject("window_days", Integer.class),
@@ -99,13 +100,14 @@ public class RankDefinitions {
         jdbcClient
                 .sql(
                         """
-                        insert into rank_definitions (key, position, name, grace_days, measure,
-                                                  window_days, params)
-                        values (:key, :position, :name, :graceDays, :measure, :windowDays,
+                        insert into rank_definitions (key, position, name, grace_days, clear_days,
+                                                  measure, window_days, params)
+                        values (:key, :position, :name, :graceDays, :clearDays, :measure, :windowDays,
                                 cast(:params as jsonb))
                         on conflict (key) do update
                           set position = excluded.position, name = excluded.name,
-                              grace_days = excluded.grace_days, measure = excluded.measure,
+                              grace_days = excluded.grace_days,
+                              clear_days = excluded.clear_days, measure = excluded.measure,
                               window_days = excluded.window_days,
                               params = excluded.params
                         """)
@@ -113,6 +115,7 @@ public class RankDefinitions {
                 .param("position", position)
                 .param("name", rank.get("name").asString())
                 .param("graceDays", rank.get("graceDays").asInt())
+                .param("clearDays", rank.get("clearDays").asInt())
                 .param("measure", rank.get("measure").asString())
                 .param("windowDays", rank.has("windowDays") ? rank.get("windowDays").asInt() : null)
                 .param("params", rank.get("params").toString())

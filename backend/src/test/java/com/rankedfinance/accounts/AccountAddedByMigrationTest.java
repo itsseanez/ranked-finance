@@ -3,15 +3,14 @@ package com.rankedfinance.accounts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.rankedfinance.TestMigrations;
 import com.rankedfinance.TestcontainersConfiguration;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.Map;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
@@ -48,7 +47,7 @@ class AccountAddedByMigrationTest {
             account(s, household, patsAccount, pat);
         }
 
-        migrate(url, null);
+        TestMigrations.migrate(url, null);
 
         try (Connection c = owner(url);
                 Statement s = c.createStatement()) {
@@ -137,19 +136,8 @@ class AccountAddedByMigrationTest {
             s.execute("create database " + db);
         }
         String url = urlFor(db);
-        migrate(url, "40");
+        TestMigrations.migrate(url, "40");
         return url;
-    }
-
-    private static void migrate(String url, String target) {
-        var config =
-                Flyway.configure()
-                        .dataSource(url, "rankedfinance", "rankedfinance")
-                        .placeholders(Map.of("app_role", "rankedfinance_app"));
-        if (target != null) {
-            config.target(target);
-        }
-        config.load().migrate();
     }
 
     private String urlFor(String db) {

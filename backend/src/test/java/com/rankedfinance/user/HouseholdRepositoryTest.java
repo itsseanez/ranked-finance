@@ -23,7 +23,7 @@ class HouseholdRepositoryTest {
         UUID id = households.create("The Rivers", "CAD");
 
         Household found = households.find(id).orElseThrow();
-        assertThat(found).isEqualTo(new Household(id, "The Rivers", null, "CAD"));
+        assertThat(found).isEqualTo(new Household(id, "The Rivers", null, "CAD", "CA", null));
         assertThat(households.find(UUID.randomUUID())).isEmpty();
     }
 

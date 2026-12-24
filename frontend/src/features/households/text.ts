@@ -103,6 +103,12 @@ export const text = {
     chooseTimeZone: "Choose a time zone",
     currencyLabel: "Home currency",
     currencyHint: "Set when the household was created.",
+    countryLabel: "Country",
+    countryHint: "Comparison data covers the U.S. only for now.",
+    countries: { US: "United States", CA: "Canada" },
+    referenceLabel: "Reference person",
+    referenceHint:
+      "Their About you decides which households yours is compared with. Until you choose, it's the admin who's been here longest.",
     save: "Save",
     saving: "Saving…",
     saved: "Saved.",
@@ -213,6 +219,27 @@ export const text = {
     uploadFailed:
       "Couldn't upload the photo. Check your connection and try again.",
     photoUpdated: "Photo updated.",
+    aboutHeading: "About you",
+    aboutSubtitle:
+      "Used to compare your household with similar ones. Only you see these; others in your households see only the group's name.",
+    birthYearLabel: "Birth year",
+    sexLabel: "Sex",
+    sexes: {
+      male: "Male",
+      female: "Female",
+      none: "Prefer not to say",
+    },
+    livingLabel: "Living situation",
+    livingSituations: {
+      none: "Not set",
+      alone: "On my own",
+      partner: "With a partner",
+      parents: "With my parents",
+      other: "With roommates",
+    },
+    /** The group this person's household would be compared with if they were its reference person. */
+    groupLine: (group: string) =>
+      `If you're the household's reference person, it's compared with: ${group}`,
     passkeysHeading: "Passkeys",
     passkeysBody:
       "You sign in with a passkey. Add one on each device you use, so losing one never locks you out.",

@@ -32,8 +32,7 @@ public class UserRepository {
                         """
                         insert into users (id, email, display_name)
                         values (:id, :email, :displayName)
-                        returning id, email, display_name, birth_year, sex, marital_status,
-                                  living_situation, country
+                        returning id, email, display_name, birth_year, sex, living_situation
                         """)
                 .param("id", UUID.randomUUID())
                 .param("email", email)
@@ -104,8 +103,7 @@ public class UserRepository {
         return jdbcClient
                 .sql(
                         """
-                        select id, email, display_name, birth_year, sex, marital_status,
-                               living_situation, country
+                        select id, email, display_name, birth_year, sex, living_situation
                         from users
                         where email = :email
                         """)
@@ -123,8 +121,7 @@ public class UserRepository {
         return jdbcClient
                 .sql(
                         """
-                        select id, email, display_name, birth_year, sex, marital_status,
-                               living_situation, country
+                        select id, email, display_name, birth_year, sex, living_situation
                         from users
                         where lower(email) = lower(:email)
                         order by created_at
@@ -160,14 +157,38 @@ public class UserRepository {
         return jdbcClient
                 .sql(
                         """
-                        select id, email, display_name, birth_year, sex, marital_status,
-                               living_situation, country
+                        select id, email, display_name, birth_year, sex, living_situation
                         from users
                         where id = :id
                         """)
                 .param("id", id)
                 .query(User.class)
                 .optional();
+    }
+
+    /** The person's About you; empty when there's no such person. */
+    public Optional<AboutYou> aboutYou(UUID id) {
+        return jdbcClient
+                .sql("select birth_year, sex, living_situation from users where id = :id")
+                .param("id", id)
+                .query(AboutYou.class)
+                .optional();
+    }
+
+    /** Replaces the person's About you; the caller has validated it. */
+    public void setAboutYou(UUID id, AboutYou about) {
+        jdbcClient
+                .sql(
+                        """
+                        update users
+                        set birth_year = :birthYear, sex = :sex, living_situation = :living
+                        where id = :id
+                        """)
+                .param("birthYear", about.birthYear())
+                .param("sex", about.sex())
+                .param("living", about.livingSituation())
+                .param("id", id)
+                .update();
     }
 
     /** Changes a person's display name, the name others in their households see. */

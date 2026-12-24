@@ -33,7 +33,7 @@ class HighInterestDebtTest {
         Days live(int count, RankFactsBuilder person) {
             for (int i = 0; i < count; i++) {
                 stored.addFirst(Day.of(RankEvaluator.evaluate(person.build(), RULES)));
-                held = RankBuffer.next(held, stored, RULES);
+                held = RankBuffer.next(held, stored, RULES, TestDays.allDays(stored));
             }
             return this;
         }
@@ -43,7 +43,7 @@ class HighInterestDebtTest {
         }
 
         Optional<AtRisk> atRisk() {
-            return RankBuffer.atRisk(held, stored, RULES);
+            return RankBuffer.atRisk(held, stored, RULES, TestDays.allDays(stored));
         }
     }
 

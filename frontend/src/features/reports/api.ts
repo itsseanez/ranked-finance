@@ -49,12 +49,13 @@ const withQuery = (path: string, search: URLSearchParams) => {
 };
 
 /** The whole report for one period and filter. The last report stays on screen while the next loads. */
-export function useReport(params: ReportParams) {
+export function useReport(params: ReportParams, enabled = true) {
   const search = toApiSearch(params);
   return useQuery({
     queryKey: [...reportsQueryKey, "report", search.toString()],
     queryFn: () => apiFetch<Report>(withQuery(BASE, search)),
     placeholderData: keepPreviousData,
+    enabled,
     // A bad custom range is the user's to fix; asking again won't change the answer.
     retry: false,
   });

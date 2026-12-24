@@ -1,0 +1,137 @@
+package com.rankedfinance.peers;
+
+import com.rankedfinance.ranks.Rank;
+import java.math.BigDecimal;
+import java.sql.Date;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Reads the survey benchmarks. They belong to the install (no {@code household_id}, no row-level
+ * security), and the app role may only read them. Each lookup reads one group through the leading
+ * columns of the {@code peer_benchmarks_group} index.
+ */
+@Repository
+class PeerRepository {
+
+    /**
+     * One group's percentile cut points.
+     *
+     * @param p1to99 the cut points in order, index 0 being p1
+     * @param sampleSize the unweighted households or persons in the group
+     * @param dollarMonth the month the dollars are adjusted to
+     */
+    record Cuts(
+            List<BigDecimal> p1to99,
+            int sampleSize,
+            String source,
+            int surveyYear,
+            LocalDate dollarMonth) {
+
+        Cuts {
+            p1to99 = List.copyOf(p1to99);
+        }
+
+        /** The group's median, the p50 cut point. */
+        BigDecimal median() {
+            return p1to99.get(p1to99.size() / 2);
+        }
+    }
+
+    /** One survey edition; {@code loadedAt} moves only when a new survey year is loaded. */
+    record Edition(String source, int surveyYear, LocalDate dollarMonth, Instant loadedAt) {}
+
+    private final JdbcClient jdbcClient;
+
+    PeerRepository(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    /** The group's cut points for a percentile metric; empty when the group has none. */
+    Optional<Cuts> cuts(String metric, PeerGroup g) {
+        List<BigDecimal> values = new ArrayList<>();
+        Cuts[] first = new Cuts[1];
+        jdbcClient
+                .sql(
+                        """
+                        select value, sample_size, source, survey_year, dollar_month
+                        from peer_benchmarks
+                        where metric = :metric and unit = :unit and age_band = :ageBand
+                          and household_type = :householdType and percentile is not null
+                        order by percentile
+                        """)
+                .param("metric", metric)
+                .param("unit", g.unit())
+                .param("ageBand", g.ageBand())
+                .param("householdType", g.householdType())
+                .query(
+                        rs -> {
+                            values.add(rs.getBigDecimal("value"));
+                            if (first[0] == null) {
+                                Date month = rs.getDate("dollar_month");
+                                first[0] =
+                                        new Cuts(
+                                                List.of(),
+                                                rs.getInt("sample_size"),
+                                                rs.getString("source"),
+                                                rs.getInt("survey_year"),
+                                                month == null ? null : month.toLocalDate());
+                            }
+                        });
+        if (first[0] == null) {
+            return Optional.empty();
+        }
+        Cuts c = first[0];
+        return Optional.of(
+                new Cuts(values, c.sampleSize(), c.source(), c.surveyYear(), c.dollarMonth()));
+    }
+
+    /** The group's SCF rank shares, lowest rank first (Iron never has one); empty when none. */
+    Map<Rank, BigDecimal> shares(PeerGroup g) {
+        Map<Rank, BigDecimal> shares = new EnumMap<>(Rank.class);
+        jdbcClient
+                .sql(
+                        """
+                        select rank, share
+                        from peer_benchmarks
+                        where metric = 'rank_share' and unit = :unit and age_band = :ageBand
+                          and household_type = :householdType and rank is not null
+                        """)
+                .param("unit", g.unit())
+                .param("ageBand", g.ageBand())
+                .param("householdType", g.householdType())
+                .query(
+                        rs -> {
+                            shares.put(Rank.of(rs.getString("rank")), rs.getBigDecimal("share"));
+                        });
+        return shares;
+    }
+
+    /** Every loaded survey edition, the most recently loaded first. */
+    List<Edition> editions() {
+        return jdbcClient
+                .sql(
+                        """
+                        select source, survey_year, dollar_month, loaded_at
+                        from peer_editions
+                        order by loaded_at desc, source
+                        """)
+                .query(
+                        (rs, i) -> {
+                            Date month = rs.getDate("dollar_month");
+                            return new Edition(
+                                    rs.getString("source"),
+                                    rs.getInt("survey_year"),
+                                    month == null ? null : month.toLocalDate(),
+                                    rs.getTimestamp("loaded_at").toInstant());
+                        })
+                .list();
+    }
+}

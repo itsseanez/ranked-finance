@@ -77,21 +77,47 @@ function timeZones(current: string | undefined): string[] {
   return current && !all.includes(current) ? [current, ...all] : all;
 }
 
-/** Admins: the name and time zone, editable; the home currency is fixed at creation. */
+type Country = keyof typeof t.countries;
+
+const countries = Object.keys(t.countries) as Country[];
+
+/** The reference person shown: the one an admin chose, else the fallback the server applied. */
+function referenceOf(household: HouseholdDetails): string {
+  return household.referenceUserId ?? household.effectiveReferenceUserId ?? "";
+}
+
+/** Who may be the reference person: admins and members, not guests (who own no money here). */
+function referenceCandidates(household: HouseholdDetails): Person[] {
+  return (household.people ?? []).filter((p) => p.role !== "guest");
+}
+
+/**
+ * Admins: the name, time zone, country, and reference person, editable; the home currency is fixed
+ * at creation.
+ */
 function DetailsForm({ household }: { household: HouseholdDetails }) {
   const update = useUpdateHousehold();
   const [name, setName] = useState(household.name ?? "");
   const [timeZone, setTimeZone] = useState(household.timeZone ?? "");
+  const [country, setCountry] = useState(household.country ?? "US");
+  const [reference, setReference] = useState(referenceOf(household));
   const errors = fieldErrors(update.error);
   const changed =
     name.trim() !== (household.name ?? "") ||
-    timeZone !== (household.timeZone ?? "");
+    timeZone !== (household.timeZone ?? "") ||
+    country !== (household.country ?? "US") ||
+    reference !== referenceOf(household);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     update.mutate({
       name: name.trim() !== household.name ? name.trim() : undefined,
       timeZone: timeZone !== household.timeZone ? timeZone : undefined,
+      country: country !== household.country ? country : undefined,
+      referenceUserId:
+        reference && reference !== referenceOf(household)
+          ? reference
+          : undefined,
     });
   };
 
@@ -140,6 +166,42 @@ function DetailsForm({ household }: { household: HouseholdDetails }) {
           />
         )}
       </Field>
+      <Field label={t.countryLabel} hint={t.countryHint} error={errors.country}>
+        {(props) => (
+          <select
+            {...props}
+            className={inputClass}
+            value={country}
+            onChange={(e) => setCountry(e.target.value)}
+          >
+            {countries.map((c) => (
+              <option key={c} value={c}>
+                {t.countries[c]}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field
+        label={t.referenceLabel}
+        hint={t.referenceHint}
+        error={errors.referenceUserId}
+      >
+        {(props) => (
+          <select
+            {...props}
+            className={inputClass}
+            value={reference}
+            onChange={(e) => setReference(e.target.value)}
+          >
+            {referenceCandidates(household).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.displayName}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
       {update.isError && Object.keys(errors).length === 0 && (
         <FormError message={messageFor(update.error)} />
       )}
@@ -159,12 +221,23 @@ function DetailsForm({ household }: { household: HouseholdDetails }) {
   );
 }
 
-/** Members and guests: the same details, read-only. */
+/** Members and guests: the same details, read-only (the reference person by name only). */
 function DetailsList({ household }: { household: HouseholdDetails }) {
   const rows: [string, string][] = [
     [t.nameLabel, household.name ?? ""],
     [t.timeZoneLabel, (household.timeZone ?? "").replaceAll("_", " ")],
     [t.currencyLabel, household.homeCurrency ?? ""],
+    [
+      t.countryLabel,
+      t.countries[(household.country ?? "US") as Country] ??
+        household.country ??
+        "",
+    ],
+    [
+      t.referenceLabel,
+      household.people?.find((p) => p.id === referenceOf(household))
+        ?.displayName ?? "",
+    ],
   ];
   return (
     <dl className="divide-y divide-line">

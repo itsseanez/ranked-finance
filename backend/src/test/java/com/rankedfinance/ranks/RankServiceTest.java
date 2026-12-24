@@ -53,6 +53,7 @@ class RankServiceTest {
         return RankService.response(
                 state,
                 days,
+                TestDays.allDays(days),
                 history,
                 RankEvaluator.evaluate(person.build(), RULES),
                 unknownProjections(),
@@ -79,6 +80,7 @@ class RankServiceTest {
                 RankService.response(
                         Optional.empty(),
                         List.of(),
+                        Map.of(),
                         List.of(),
                         RankEvaluator.evaluate(
                                 RankFactsBuilder.aPersonWithNothing().build(), RULES),
@@ -196,6 +198,7 @@ class RankServiceTest {
                 RankService.response(
                         Optional.of(new State(Optional.empty(), SINCE)),
                         days(14, null, 0, null),
+                        TestDays.allDays(days(14, null, 0, null)),
                         List.of(new HistoryEntry(SINCE, Optional.empty(), Change.DROPPED, false)),
                         RankEvaluator.evaluate(aPersonWithNothing().build(), RULES),
                         unknownProjections(),
@@ -622,6 +625,32 @@ class RankServiceTest {
         assertThat(response(Rank.BRONZE, recovered, List.of(), aBronzePerson()).atRisk()).isNull();
     }
 
+    // Met today after a run of failing days: not a warning, but the page still says how many
+    // failing days are left and how many met days clear the count.
+    @Test
+    void ranksResponseShowsPaused() {
+        RanksResponse response =
+                response(Rank.GOLD, days(5, Rank.GOLD, 12, Rank.SILVER), List.of(), aGoldPerson());
+
+        assertThat(response.atRisk()).isNull();
+        assertThat(response.paused()).isEqualTo(new PausedView("gold", "gold", 2, 9));
+    }
+
+    @Test
+    void notPausedWhileAtRiskOrSteady() {
+        RanksResponse atRisk =
+                response(
+                        Rank.BRONZE,
+                        days(2, Rank.IRON, 12, Rank.BRONZE),
+                        List.of(),
+                        aBronzePerson());
+        RanksResponse steady =
+                response(Rank.BRONZE, days(14, Rank.BRONZE, 0, null), List.of(), aBronzePerson());
+
+        assertThat(atRisk.paused()).isNull();
+        assertThat(steady.paused()).isNull();
+    }
+
     @Test
     void historyIsNewestFirst() {
         // The repository hands the rows over newest first; the response keeps that order.
@@ -684,6 +713,7 @@ class RankServiceTest {
                 RankService.response(
                         Optional.of(new State(Optional.of(Rank.BRONZE), SINCE)),
                         List.of(),
+                        Map.of(),
                         List.of(),
                         result,
                         projections,
