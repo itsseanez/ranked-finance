@@ -58,7 +58,8 @@ function AtRiskBanner({ view }: { view: RanksView }) {
  */
 function PausedNote({ view }: { view: RanksView }) {
   const paused = view.paused;
-  const rank = (view.ladder ?? []).find((r) => r.key === paused?.rank);
+  // Name the rule counting down (the cause), not the held rank above it.
+  const rank = (view.ladder ?? []).find((r) => r.key === paused?.causeRank);
   if (!paused || !rank) return null;
   return (
     <p className="border-b border-line bg-card p-4 text-sm text-ink/70">

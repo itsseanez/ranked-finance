@@ -52,7 +52,8 @@ public final class RankBuffer {
 
     /**
      * A held rank whose rule is met today but still has a paused countdown: {@code daysLeft} days
-     * of failing would lose it, and {@code clearIn} more met days in a row clear the countdown.
+     * of failing would lose it (at least 1, even with a spent count), and {@code clearIn} more met
+     * days in a row clear the countdown.
      */
     public record Paused(Rank rank, Rank causeRank, int daysLeft, int clearIn) {}
 
@@ -199,8 +200,9 @@ public final class RankBuffer {
             if (countdown < 1) {
                 continue;
             }
-            // A spent count (kept only because today is met) shows 0 days left.
-            int daysLeft = Math.max(0, rules.graceDays(rank) - countdown);
+            // A spent count (kept only because today is met) shows 1 day left: like a count one
+            // short of the grace, the next failing day loses the rank.
+            int daysLeft = Math.max(1, rules.graceDays(rank) - countdown);
             if (soonest.isEmpty() || daysLeft < soonest.get().daysLeft()) {
                 int run = 0;
                 while (run < Math.min(days.size(), limit) && days.get(run).met(rank)) {

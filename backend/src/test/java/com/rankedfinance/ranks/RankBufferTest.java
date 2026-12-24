@@ -269,6 +269,21 @@ class RankBufferTest {
     }
 
     @Test
+    void pausedWithASpentCountStillShowsOneDayLeft() {
+        // Gold re-met with 14 failing days already counted: the next failing day loses it, the same
+        // as a count of 13, so both show 1 day left, never 0.
+        List<Day> spent = days(run(GOLD, 2), run(SILVER, 14), run(GOLD, 5));
+        List<Day> thirteen = days(run(GOLD, 2), run(SILVER, 13), run(GOLD, 5));
+
+        assertThat(RankBuffer.paused(Optional.of(GOLD), spent, RULES, TestDays.allDays(spent)))
+                .contains(new RankBuffer.Paused(GOLD, GOLD, 1, 12));
+        assertThat(
+                        RankBuffer.paused(
+                                Optional.of(GOLD), thirteen, RULES, TestDays.allDays(thirteen)))
+                .contains(new RankBuffer.Paused(GOLD, GOLD, 1, 12));
+    }
+
+    @Test
     void notPausedWhenAtRiskOrNothingIsCounting() {
         List<Day> failingToday = days(run(SILVER, 1), run(GOLD, 5), run(SILVER, 12));
         assertThat(
