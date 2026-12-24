@@ -3,10 +3,12 @@ package com.rankedfinance.peers;
 import com.rankedfinance.ranks.Rank;
 import java.math.BigDecimal;
 import java.sql.Date;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,8 +56,19 @@ class PeerRepository {
         this.jdbcClient = jdbcClient;
     }
 
-    /** The group's cut points for a percentile metric; empty when the group has none. */
+    /**
+     * The group's cut points for a whole-group percentile metric; empty when the group has none.
+     * Item rows (the asset rows) are never read here.
+     */
     Optional<Cuts> cuts(String metric, PeerGroup g) {
+        return cuts(metric, null, g);
+    }
+
+    /**
+     * The group's cut points for one item of a percentile metric ({@code asset} / {@code cash}), or
+     * for the whole group when {@code item} is null; empty when the group has none.
+     */
+    Optional<Cuts> cuts(String metric, String item, PeerGroup g) {
         List<BigDecimal> values = new ArrayList<>();
         Cuts[] first = new Cuts[1];
         jdbcClient
@@ -64,10 +77,12 @@ class PeerRepository {
                         select value, sample_size, source, survey_year, dollar_month
                         from peer_benchmarks
                         where metric = :metric and unit = :unit and age_band = :ageBand
-                          and household_type = :householdType and percentile is not null
+                          and household_type = :householdType
+                          and item is not distinct from :item and percentile is not null
                         order by percentile
                         """)
                 .param("metric", metric)
+                .param("item", item, Types.VARCHAR)
                 .param("unit", g.unit())
                 .param("ageBand", g.ageBand())
                 .param("householdType", g.householdType())
@@ -112,6 +127,46 @@ class PeerRepository {
                             shares.put(Rank.of(rs.getString("rank")), rs.getBigDecimal("share"));
                         });
         return shares;
+    }
+
+    /**
+     * The group's value per item for a value metric ({@code spending_mean}, {@code
+     * debt_holder_median}); empty when the group has none.
+     */
+    Map<String, BigDecimal> itemValues(String metric, PeerGroup g) {
+        return items(metric, "value", g);
+    }
+
+    /**
+     * The group's share per item for a share metric ({@code debt_holder_share}); a whole-household
+     * share ({@code saved_share}, {@code home_ownership}, {@code payment_over_40_share}) comes back
+     * under the key {@code ""}. Empty when the group has none.
+     */
+    Map<String, BigDecimal> itemShares(String metric, PeerGroup g) {
+        return items(metric, "share", g);
+    }
+
+    private Map<String, BigDecimal> items(String metric, String column, PeerGroup g) {
+        Map<String, BigDecimal> items = new LinkedHashMap<>();
+        // column is one of two constants above, never input, so it is safe to put in the SQL.
+        jdbcClient
+                .sql(
+                        "select coalesce(item, '') as item, "
+                                + column
+                                + " as amount from peer_benchmarks"
+                                + " where metric = :metric and unit = :unit and age_band = :ageBand"
+                                + " and household_type = :householdType and "
+                                + column
+                                + " is not null order by item")
+                .param("metric", metric)
+                .param("unit", g.unit())
+                .param("ageBand", g.ageBand())
+                .param("householdType", g.householdType())
+                .query(
+                        rs -> {
+                            items.put(rs.getString("item"), rs.getBigDecimal("amount"));
+                        });
+        return items;
     }
 
     /** Every loaded survey edition, the most recently loaded first. */

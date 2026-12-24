@@ -1795,6 +1795,32 @@ export interface components {
             name?: string;
             goalAfterRank?: string;
         };
+        AssetRowView: {
+            item?: string;
+            mine?: string;
+            standing?: components["schemas"]["PeerStandingView"];
+            ownersOnly?: boolean;
+        };
+        AssetsView: {
+            group?: components["schemas"]["GroupView"];
+            rows?: components["schemas"]["AssetRowView"][];
+            ownsHome?: boolean;
+            homeOwnershipShare?: string;
+            notComparedKinds?: string[];
+        };
+        DebtRowView: {
+            item?: string;
+            mine?: string;
+            holderShare?: string;
+            holderMedian?: string;
+        };
+        DebtsView: {
+            group?: components["schemas"]["GroupView"];
+            rows?: components["schemas"]["DebtRowView"][];
+            total?: string;
+            totalStanding?: components["schemas"]["PeerStandingView"];
+            ratios?: components["schemas"]["RatiosView"];
+        };
         GroupView: {
             ageBand?: string;
             householdType?: string;
@@ -1808,6 +1834,12 @@ export interface components {
             /** Format: date-time */
             loadedAt?: string;
         };
+        PeerStandingView: {
+            kind?: string;
+            /** Format: int32 */
+            percent?: number;
+            median?: string;
+        };
         PeersResponse: {
             usOnly?: boolean;
             aboutYouMissing?: boolean;
@@ -1818,6 +1850,10 @@ export interface components {
             income?: components["schemas"]["PercentileCardView"];
             sources?: components["schemas"]["SourceView"][];
             notice?: components["schemas"]["NoticeView"];
+            spending?: components["schemas"]["SpendingView"];
+            debts?: components["schemas"]["DebtsView"];
+            assets?: components["schemas"]["AssetsView"];
+            saved?: components["schemas"]["SavedView"];
         };
         PercentileCardView: {
             group?: components["schemas"]["GroupView"];
@@ -1838,6 +1874,23 @@ export interface components {
         RankSharesView: {
             group?: components["schemas"]["GroupView"];
             shares?: components["schemas"]["RankShareView"][];
+        };
+        RatiosView: {
+            debtToIncomePercent?: string;
+            debtToIncome?: components["schemas"]["PeerStandingView"];
+            paymentToIncomePercent?: string;
+            paymentToIncome?: components["schemas"]["PeerStandingView"];
+            over40?: boolean;
+            over40Share?: string;
+            includedNames?: string[];
+            missingNames?: string[];
+        };
+        SavedView: {
+            group?: components["schemas"]["GroupView"];
+            spentLess?: boolean;
+            share?: string;
+            /** Format: int32 */
+            monthsUsed?: number;
         };
         SourceView: {
             source?: string;

@@ -1,42 +1,59 @@
 package com.rankedfinance.peers;
 
+import com.rankedfinance.accounts.Account;
+import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.categories.MonthlyTotalsRepository.MonthTotal;
 import com.rankedfinance.households.ComparisonSettings;
+import com.rankedfinance.households.GrossIncome;
 import com.rankedfinance.households.HouseholdComparison;
 import com.rankedfinance.networth.NetWorthResponse;
 import com.rankedfinance.networth.NetWorthService;
 import com.rankedfinance.peers.PeerRepository.Cuts;
 import com.rankedfinance.peers.PeerRepository.Edition;
+import com.rankedfinance.peers.PeersResponse.AssetRowView;
+import com.rankedfinance.peers.PeersResponse.AssetsView;
+import com.rankedfinance.peers.PeersResponse.DebtRowView;
+import com.rankedfinance.peers.PeersResponse.DebtsView;
 import com.rankedfinance.peers.PeersResponse.GroupView;
 import com.rankedfinance.peers.PeersResponse.NoticeView;
+import com.rankedfinance.peers.PeersResponse.PeerStandingView;
 import com.rankedfinance.peers.PeersResponse.PercentileCardView;
 import com.rankedfinance.peers.PeersResponse.RankShareView;
 import com.rankedfinance.peers.PeersResponse.RankSharesView;
+import com.rankedfinance.peers.PeersResponse.RatiosView;
+import com.rankedfinance.peers.PeersResponse.SavedView;
 import com.rankedfinance.peers.PeersResponse.SourceView;
+import com.rankedfinance.peers.PeersResponse.SpendingRowView;
+import com.rankedfinance.peers.PeersResponse.SpendingView;
 import com.rankedfinance.ranks.Rank;
 import com.rankedfinance.ranks.RankFactsRepository;
 import com.rankedfinance.user.AboutYou;
 import com.rankedfinance.user.AboutYouService;
 import com.rankedfinance.user.HouseholdRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 
 /**
- * Builds {@code GET /api/v1/peers}: the household's comparison group, its SCF rank shares, and its
- * SIPP net worth and CPS income cards. It reads the household's numbers through the other features'
- * public APIs (net worth, monthly totals, the rank facts' oldest transaction), all of them the
- * household's shared accounts only, so everyone in the household gets the same answer. It never
- * changes a rank.
+ * Builds {@code GET /api/v1/peers}: the household's comparison group, its SCF rank shares, its SIPP
+ * net worth and CPS income cards, and (5C-2) its CE spending and SCF debt, asset, and saved
+ * comparisons. It reads the household's numbers through the other features' public APIs (net worth,
+ * monthly totals, the rank facts' oldest transaction), all of them the household's shared accounts
+ * only, so everyone in the household gets the same answer. It never changes a rank.
  */
 @Service
 class PeerService {
@@ -48,7 +65,11 @@ class PeerService {
     private static final String DOLLARS = "USD";
 
     // The order the sources line names them in.
-    private static final List<String> SOURCE_ORDER = List.of("SCF", "SIPP", "CPS");
+    private static final String CE = "CE";
+    private static final List<String> SOURCE_ORDER = List.of("SCF", "SIPP", "CPS", CE);
+
+    /** The item key {@link PeerRepository#itemShares} gives a whole-household share. */
+    private static final String WHOLE_GROUP = "";
 
     private final PeerRepository peers;
     private final HouseholdComparison comparison;
@@ -57,6 +78,7 @@ class PeerService {
     private final NetWorthService netWorth;
     private final MonthlyTotalsRepository monthlyTotals;
     private final RankFactsRepository rankFacts;
+    private final AccountRepository accounts;
     private final Clock clock;
 
     PeerService(
@@ -67,6 +89,7 @@ class PeerService {
             NetWorthService netWorth,
             MonthlyTotalsRepository monthlyTotals,
             RankFactsRepository rankFacts,
+            AccountRepository accounts,
             Clock clock) {
         this.peers = peers;
         this.comparison = comparison;
@@ -75,21 +98,43 @@ class PeerService {
         this.netWorth = netWorth;
         this.monthlyTotals = monthlyTotals;
         this.rankFacts = rankFacts;
+        this.accounts = accounts;
         this.clock = clock;
     }
 
     /**
      * The household's comparison. {@code viewerId} only lets the net worth read run as someone; its
-     * total counts shared accounts whoever asks.
+     * total counts shared accounts whoever asks. Every household input is read once: the shared
+     * accounts, the oldest transaction, one monthly-totals read for the comparison window, the
+     * home-ownership answer, and the income before tax.
      */
     PeersResponse peers(UUID householdId, UUID viewerId) {
         ComparisonSettings settings = comparison.of(householdId);
-        if (!"US".equals(settings.country())) {
-            return new PeersResponse(true, false, null, null, null, null, null, List.of(), null);
-        }
-        List<Edition> editions = peers.editions();
         // "Today" and the age come from the household's date, not the server's.
         LocalDate today = LocalDate.now(clock.withZone(households.timeZone(householdId)));
+        String home = households.homeCurrency(householdId);
+        List<Account> shared = accounts.findShared(householdId);
+        Map<String, BigDecimal> debts = PeerDebts.household(shared, home, today);
+        PeerAssets.Household assets =
+                PeerAssets.household(shared, home, today, households.ownsNoHome(householdId));
+
+        if (!"US".equals(settings.country())) {
+            return new PeersResponse(
+                    true,
+                    false,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    List.of(),
+                    null,
+                    null,
+                    debtsView(null, debts, null, null),
+                    assetsView(null, assets),
+                    null);
+        }
+        List<Edition> editions = peers.editions();
         AboutYou ref =
                 settings.referenceUserId() == null
                         ? AboutYou.EMPTY
@@ -98,13 +143,33 @@ class PeerService {
 
         PercentileCardView netWorthCard = null;
         PercentileCardView incomeCard = null;
-        if (DOLLARS.equals(households.homeCurrency(householdId))) {
+        SpendingView spending = null;
+        SavedView saved = null;
+        DebtsView debtsView;
+        AssetsView assetsView;
+        if (DOLLARS.equals(home)) {
+            // The comparison window: the last 12 complete months (3 to 11 are annualized, under 3
+            // is empty), read once for income, spending, saved, and debt payments.
+            YearMonth lastComplete = YearMonth.from(today).minusMonths(1);
+            Optional<YearMonth> firstDataMonth =
+                    rankFacts.earliestTransaction(householdId).map(YearMonth::from);
+            List<YearMonth> window =
+                    firstDataMonth
+                            .map(first -> PeerMonths.window(first, lastComplete))
+                            .orElse(List.of());
+            Map<YearMonth, List<MonthTotal>> totals =
+                    window.isEmpty()
+                            ? Map.of()
+                            : monthlyTotals.forMonths(
+                                    householdId, window.getFirst(), window.getLast());
+
             netWorthCard =
                     householdNetWorth(householdId, viewerId)
                             .flatMap(value -> card(requested, PeerGroups.NET_WORTH, value, null))
                             .orElse(null);
             incomeCard =
-                    householdIncome(householdId, today)
+                    firstDataMonth
+                            .flatMap(first -> PeerIncome.annual(totals, first, lastComplete))
                             .flatMap(
                                     income ->
                                             card(
@@ -113,6 +178,30 @@ class PeerService {
                                                     income.amount(),
                                                     income.months()))
                             .orElse(null);
+            if (!window.isEmpty()) {
+                spending = spending(requested, totals, window, editions);
+                saved = saved(requested, totals, window);
+            }
+            Found debtGroup =
+                    first(
+                            requested,
+                            PeerGroups.DEBT_HOLDER_SHARE,
+                            g -> peers.itemShares(PeerGroups.DEBT_HOLDER_SHARE, g));
+            BigDecimal annualPayments = PeerRatios.annualPayments(totals, window);
+            debtsView =
+                    debtsView(
+                            requested,
+                            debts,
+                            debtGroup,
+                            ratios(
+                                    debtGroup == null ? null : debtGroup.group(),
+                                    debts,
+                                    annualPayments,
+                                    comparison.grossIncome(householdId)));
+            assetsView = assetsView(requested, assets);
+        } else {
+            debtsView = debtsView(null, debts, null, null);
+            assetsView = assetsView(null, assets);
         }
         return new PeersResponse(
                 false,
@@ -123,7 +212,255 @@ class PeerService {
                 netWorthCard,
                 incomeCard,
                 sources(editions),
-                notice(editions));
+                notice(editions),
+                spending,
+                debtsView,
+                assetsView,
+                saved);
+    }
+
+    /**
+     * The spending section from one group: the first in the chain with any CE average. A group
+     * without a figure for one comparison group (rent, among renters only, may be missing) puts
+     * that spending in "not compared" rather than borrowing another group's figure.
+     */
+    private SpendingView spending(
+            PeerGroup requested,
+            Map<YearMonth, List<MonthTotal>> totals,
+            List<YearMonth> window,
+            List<Edition> editions) {
+        Optional<Edition> ce = editions.stream().filter(e -> e.source().equals(CE)).findFirst();
+        if (ce.isEmpty()) {
+            // Every number names its survey; without the CE edition there is nothing to name.
+            return null;
+        }
+        Found found =
+                first(
+                        requested,
+                        PeerGroups.SPENDING_MEAN,
+                        g -> peers.itemValues(PeerGroups.SPENDING_MEAN, g));
+        if (found == null) {
+            return null;
+        }
+        PeerGroup group = found.group();
+        Map<String, BigDecimal> averages = found.rows();
+        PeerSpending.Household mine = PeerSpending.household(totals, window, averages.keySet());
+        List<String> order = List.copyOf(PeerSpending.GROUPS.keySet());
+        List<SpendingRowView> rows =
+                mine.monthlyByGroup().entrySet().stream()
+                        .sorted(
+                                Comparator.<Map.Entry<String, BigDecimal>, BigDecimal>comparing(
+                                                Map.Entry::getValue, Comparator.reverseOrder())
+                                        .thenComparing(e -> order.indexOf(e.getKey())))
+                        .map(
+                                e ->
+                                        new SpendingRowView(
+                                                e.getKey(),
+                                                money(e.getValue()),
+                                                money(averages.get(e.getKey()))))
+                        .toList();
+        PeerSpending.Totals compared = PeerSpending.comparedTotal(mine.monthlyByGroup(), averages);
+        return new SpendingView(
+                view(group, !group.equals(requested)),
+                mine.months(),
+                rows,
+                money(compared.mine()),
+                money(compared.average()),
+                money(mine.notComparedMonthly()),
+                mine.notComparedCategories(),
+                CE,
+                ce.get().surveyYear());
+    }
+
+    /** Spent less than brought in, against the first group in the chain with the SCF share. */
+    private SavedView saved(
+            PeerGroup requested, Map<YearMonth, List<MonthTotal>> totals, List<YearMonth> window) {
+        Found found =
+                first(
+                        requested,
+                        PeerGroups.SAVED_SHARE,
+                        g -> peers.itemShares(PeerGroups.SAVED_SHARE, g));
+        BigDecimal share = found == null ? null : found.rows().get(WHOLE_GROUP);
+        if (share == null) {
+            return null;
+        }
+        return new SavedView(
+                view(found.group(), !found.group().equals(requested)),
+                PeerSaved.spentLess(totals, window),
+                share.toPlainString(),
+                window.size());
+    }
+
+    /**
+     * The debt rows. With no {@code found} group (Canada, another home currency, or no SCF rows)
+     * only the household's own amounts are filled. Every peer figure comes from that one group,
+     * whose holder shares {@code found} already carries.
+     */
+    private DebtsView debtsView(
+            PeerGroup requested, Map<String, BigDecimal> mine, Found found, RatiosView ratios) {
+        PeerGroup group = found == null ? null : found.group();
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        for (BigDecimal amount : mine.values()) {
+            total = total.add(amount);
+        }
+        Map<String, BigDecimal> holderShares = found == null ? Map.of() : found.rows();
+        Map<String, BigDecimal> holderMedians =
+                group == null ? Map.of() : peers.itemValues(PeerGroups.DEBT_HOLDER_MEDIAN, group);
+        List<DebtRowView> rows = new ArrayList<>();
+        for (var row : mine.entrySet()) {
+            BigDecimal share = holderShares.get(row.getKey());
+            BigDecimal median = holderMedians.get(row.getKey());
+            rows.add(
+                    new DebtRowView(
+                            row.getKey(),
+                            money(row.getValue()),
+                            share == null ? null : share.toPlainString(),
+                            median == null ? null : money(median)));
+        }
+        BigDecimal householdTotal = total;
+        PeerStandingView totalStanding =
+                group == null
+                        ? null
+                        : peers.cuts(PeerGroups.DEBT_TOTAL, group)
+                                .map(c -> lowerIsBetter(c, householdTotal))
+                                .orElse(null);
+        return new DebtsView(
+                group == null ? null : view(group, !group.equals(requested)),
+                List.copyOf(rows),
+                money(total),
+                totalStanding,
+                ratios);
+    }
+
+    /** The ratio rows; null until someone has entered an income before tax above zero. */
+    private RatiosView ratios(
+            PeerGroup group,
+            Map<String, BigDecimal> debts,
+            BigDecimal annualPayments,
+            GrossIncome income) {
+        BigDecimal totalDebt = BigDecimal.ZERO;
+        for (BigDecimal amount : debts.values()) {
+            totalDebt = totalDebt.add(amount);
+        }
+        Optional<PeerRatios.Ratios> found =
+                PeerRatios.of(totalDebt, annualPayments, income.total());
+        if (found.isEmpty()) {
+            return null;
+        }
+        PeerRatios.Ratios r = found.get();
+        PeerStandingView dti =
+                group == null
+                        ? null
+                        : peers.cuts(PeerGroups.DEBT_TO_INCOME, group)
+                                .map(c -> lowerIsBetter(c, r.debtToIncomePercent()))
+                                .orElse(null);
+        PeerStandingView pti = null;
+        String over40Share = null;
+        if (r.paymentToIncomePercent() != null && group != null) {
+            pti =
+                    peers.cuts(PeerGroups.PAYMENT_TO_INCOME, group)
+                            .map(c -> lowerIsBetter(c, r.paymentToIncomePercent()))
+                            .orElse(null);
+            BigDecimal share =
+                    peers.itemShares(PeerGroups.PAYMENT_OVER_40_SHARE, group).get(WHOLE_GROUP);
+            over40Share = share == null ? null : share.toPlainString();
+        }
+        return new RatiosView(
+                r.debtToIncomePercent().toPlainString(),
+                dti,
+                r.paymentToIncomePercent() == null
+                        ? null
+                        : r.paymentToIncomePercent().toPlainString(),
+                pti,
+                r.over40(),
+                over40Share,
+                income.includedNames(),
+                income.missingNames());
+    }
+
+    /**
+     * The asset rows. {@code requested} null means no peer figures (Canada or another home
+     * currency); otherwise the group is the first in the chain with asset cut points. Cash,
+     * retirement, and investments are cut over the same households, so cash stands for "any asset
+     * row".
+     */
+    private AssetsView assetsView(PeerGroup requested, PeerAssets.Household mine) {
+        PeerGroup group = null;
+        Map<String, Cuts> cuts = new HashMap<>();
+        if (requested != null) {
+            for (PeerGroup g : PeerGroups.chain(requested, PeerGroups.ASSET)) {
+                Optional<Cuts> cash = peers.cuts(PeerGroups.ASSET, PeerAssets.CASH, g);
+                if (cash.isPresent()) {
+                    group = g;
+                    cuts.put(PeerAssets.CASH, cash.get());
+                    break;
+                }
+            }
+        }
+        List<AssetRowView> rows = new ArrayList<>();
+        for (var row : mine.amounts().entrySet()) {
+            String item = row.getKey();
+            PeerStandingView standing = null;
+            if (group != null) {
+                PeerGroup g = group;
+                Cuts c =
+                        cuts.computeIfAbsent(
+                                item, key -> peers.cuts(PeerGroups.ASSET, key, g).orElse(null));
+                standing = c == null ? null : higherIsBetter(c, row.getValue());
+            }
+            rows.add(
+                    new AssetRowView(
+                            item,
+                            money(row.getValue()),
+                            standing,
+                            item.equals(PeerAssets.HOME_EQUITY)));
+        }
+        BigDecimal ownership =
+                group == null
+                        ? null
+                        : peers.itemShares(PeerGroups.HOME_OWNERSHIP, group).get(WHOLE_GROUP);
+        return new AssetsView(
+                group == null ? null : view(group, !group.equals(requested)),
+                List.copyOf(rows),
+                mine.ownsHome(),
+                ownership == null ? null : ownership.toPlainString(),
+                mine.notComparedKinds());
+    }
+
+    /** A section's group and the rows its lead lookup found there. */
+    private record Found(PeerGroup group, Map<String, BigDecimal> rows) {}
+
+    /**
+     * The first group in the metric's chain whose lookup has rows, with those rows; null when no
+     * group has any. {@code Function} is a one-method interface, so a lambda like {@code g ->
+     * peers.itemValues(...)} can be passed, as a callback would be in JavaScript.
+     */
+    private static Found first(
+            PeerGroup requested,
+            String metric,
+            Function<PeerGroup, Map<String, BigDecimal>> lookup) {
+        for (PeerGroup g : PeerGroups.chain(requested, metric)) {
+            Map<String, BigDecimal> rows = lookup.apply(g);
+            if (!rows.isEmpty()) {
+                return new Found(g, rows);
+            }
+        }
+        return null;
+    }
+
+    private static PeerStandingView lowerIsBetter(Cuts cuts, BigDecimal value) {
+        PeerStanding s = PeerStanding.lowerIsBetter(cuts.p1to99(), value);
+        return new PeerStandingView(s.kind(), s.percent(), money(cuts.median()));
+    }
+
+    private static PeerStandingView higherIsBetter(Cuts cuts, BigDecimal value) {
+        PeerStanding s = PeerStanding.higherIsBetter(cuts.p1to99(), value);
+        return new PeerStandingView(s.kind(), s.percent(), money(cuts.median()));
+    }
+
+    /** Money (or a percent) as a decimal string with cents, such as {@code "1840.00"}. */
+    private static String money(BigDecimal amount) {
+        return amount.setScale(2, RoundingMode.HALF_EVEN).toPlainString();
     }
 
     /** Today's household net worth (shared accounts); empty when no account counts. */
@@ -136,22 +473,6 @@ class PeerService {
                         .anyMatch(a -> a.inNetWorth());
         // A hidden account isn't listed but still counts, so a non-zero total is data too.
         return anyCounted || total.signum() != 0 ? Optional.of(total) : Optional.empty();
-    }
-
-    /** The last 12 complete months of income deposits; empty with no history or under 3 months. */
-    private Optional<PeerIncome.AnnualIncome> householdIncome(UUID householdId, LocalDate today) {
-        Optional<LocalDate> earliest = rankFacts.earliestTransaction(householdId);
-        if (earliest.isEmpty()) {
-            return Optional.empty();
-        }
-        YearMonth lastComplete = YearMonth.from(today).minusMonths(1);
-        return PeerIncome.annual(
-                monthlyTotals.forMonths(
-                        householdId,
-                        lastComplete.minusMonths(PeerIncome.WINDOW_MONTHS - 1L),
-                        lastComplete),
-                YearMonth.from(earliest.get()),
-                lastComplete);
     }
 
     /** The shares from the first group in the chain that has them. */

@@ -3,6 +3,7 @@ package com.rankedfinance.peers;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.user.AboutYou;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -135,5 +136,26 @@ class PeerGroupsTest {
                         group("under_35", "all", "person"),
                         group("all", "all", "person"),
                         group("all", "all", "household"));
+    }
+
+    // CE and the SCF's newer rows have no person rows either, so they start from household
+    // singles too instead of falling straight through to all households.
+    @Test
+    void surveyItemChainsForPersonUseHouseholdSingles() {
+        PeerGroup livingWithParents = group("under_35", "single_female", "person");
+        for (String metric :
+                List.of(
+                        PeerGroups.SPENDING_MEAN,
+                        PeerGroups.DEBT_HOLDER_SHARE,
+                        PeerGroups.ASSET,
+                        PeerGroups.SAVED_SHARE)) {
+            assertThat(PeerGroups.chain(livingWithParents, metric))
+                    .as(metric)
+                    .containsExactly(
+                            group("under_35", "single_female", "household"),
+                            group("under_35", "single", "household"),
+                            group("under_35", "all", "household"),
+                            group("all", "all", "household"));
+        }
     }
 }

@@ -25,6 +25,16 @@ import java.util.List;
  *     the home currency isn't U.S. dollars
  * @param sources every survey edition loaded: SCF, SIPP, then CPS
  * @param notice the newest edition loaded in the last 30 days, for the data update line; else null
+ * @param spending the household's monthly spending per comparison group against the group's CE
+ *     averages (last 12 complete months, shared accounts); null in Canada, without a U.S. dollar
+ *     home currency, under 3 complete months, or with no CE figures
+ * @param debts today's debts by type against the group (SCF); in Canada or without a U.S. dollar
+ *     home currency it still carries the household's own amounts, with every peer field null
+ * @param assets today's savings and assets by row against the group (SCF); the same Canada and
+ *     currency rule as {@code debts}
+ * @param saved whether the household spent less than it brought in over the last 12 complete
+ *     months, with the share of the group that did (SCF); null when {@code spending} would be, or
+ *     with no SCF figure
  */
 public record PeersResponse(
         boolean usOnly,
@@ -35,7 +45,11 @@ public record PeersResponse(
         PercentileCardView netWorth,
         PercentileCardView income,
         List<SourceView> sources,
-        NoticeView notice) {
+        NoticeView notice,
+        SpendingView spending,
+        DebtsView debts,
+        AssetsView assets,
+        SavedView saved) {
 
     /**
      * A comparison group.
@@ -82,4 +96,132 @@ public record PeersResponse(
 
     /** A survey edition that changed recently: "Comparison data updated to the 2026 SIPP." */
     public record NoticeView(String source, int surveyYear, Instant loadedAt) {}
+
+    /**
+     * Spending vs the group's averages ("average households like yours").
+     *
+     * @param monthsUsed the complete months averaged over (3 to 12)
+     * @param rows one per compared group, the household's largest first
+     * @param comparedMine the household's monthly total over the compared groups
+     * @param comparedAverage the group's monthly total over the same groups
+     * @param notComparedMine the household's monthly spending with no peer figure
+     * @param notComparedCategories the category keys behind it, largest first
+     * @param source always {@code CE}
+     */
+    public record SpendingView(
+            GroupView group,
+            int monthsUsed,
+            List<SpendingRowView> rows,
+            String comparedMine,
+            String comparedAverage,
+            String notComparedMine,
+            List<String> notComparedCategories,
+            String source,
+            int surveyYear) {}
+
+    /**
+     * One comparison group's monthly spending.
+     *
+     * @param item the comparison group key, such as {@code groceries}
+     * @param mine the household's monthly average, never negative
+     * @param average the group's monthly average
+     */
+    public record SpendingRowView(String item, String mine, String average) {}
+
+    /**
+     * Debts vs the group.
+     *
+     * @param group null when no peer figures apply (Canada, another home currency, or no rows)
+     * @param rows card, auto, student, mortgage, and other, in that order
+     * @param total the household's total debt today
+     * @param totalStanding the total against the group's cut points over all households; null when
+     *     there are none
+     * @param ratios debt-to-income and debt payments to income; null until someone enters their
+     *     income before tax (or when no peer figures apply)
+     */
+    public record DebtsView(
+            GroupView group,
+            List<DebtRowView> rows,
+            String total,
+            PeerStandingView totalStanding,
+            RatiosView ratios) {}
+
+    /**
+     * One debt type.
+     *
+     * @param mine the household's balance today (a card paid in full counts as 0.00)
+     * @param holderShare the share of the group with this debt; null without peer figures
+     * @param holderMedian the typical balance among those who have it; null when the group has too
+     *     few holders, or without peer figures
+     */
+    public record DebtRowView(String item, String mine, String holderShare, String holderMedian) {}
+
+    /**
+     * Where a value stands against the group's cut points.
+     *
+     * @param kind {@code none} (zero, "like X% of …"), {@code less}, or {@code more}
+     * @param percent 1 to 99
+     * @param median the group's p50 cut point: dollars, or a percent for the ratios
+     */
+    public record PeerStandingView(String kind, int percent, String median) {}
+
+    /**
+     * Ratios against the household's income before tax, in percent.
+     *
+     * @param debtToIncome null when the group has no cut points
+     * @param paymentToIncomePercent null under 3 complete months
+     * @param paymentToIncome null under 3 complete months or without cut points
+     * @param over40 whether payments are over 40% of income; null under 3 complete months
+     * @param over40Share the share of the group whose payments are; null under 3 complete months or
+     *     without the figure
+     * @param includedNames whose income is included ("Based on Alex's income")
+     * @param missingNames admins and members who haven't entered theirs
+     */
+    public record RatiosView(
+            String debtToIncomePercent,
+            PeerStandingView debtToIncome,
+            String paymentToIncomePercent,
+            PeerStandingView paymentToIncome,
+            Boolean over40,
+            String over40Share,
+            List<String> includedNames,
+            List<String> missingNames) {}
+
+    /**
+     * Savings and assets vs the group.
+     *
+     * @param group null when no peer figures apply
+     * @param rows cash, retirement, investments, then home equity for a household with a primary
+     *     residence
+     * @param ownsHome true with a primary residence, false when the household said it owns no home,
+     *     null when unknown
+     * @param homeOwnershipShare the share of the group who own their home; null without peer
+     *     figures
+     * @param notComparedKinds account kinds with a balance that fit no row, such as {@code crypto}
+     */
+    public record AssetsView(
+            GroupView group,
+            List<AssetRowView> rows,
+            Boolean ownsHome,
+            String homeOwnershipShare,
+            List<String> notComparedKinds) {}
+
+    /**
+     * One asset row.
+     *
+     * @param mine the household's amount today; home equity may be negative
+     * @param standing against the group's cut points over all households (owners only for home
+     *     equity); null without peer figures
+     * @param ownersOnly true for home equity, whose cut points are among owners
+     */
+    public record AssetRowView(
+            String item, String mine, PeerStandingView standing, boolean ownersOnly) {}
+
+    /**
+     * "You spent less than you brought in. So did 58% of …"
+     *
+     * @param share the share of the group whose spending was less than its income
+     * @param monthsUsed the complete months read (3 to 12)
+     */
+    public record SavedView(GroupView group, boolean spentLess, String share, int monthsUsed) {}
 }

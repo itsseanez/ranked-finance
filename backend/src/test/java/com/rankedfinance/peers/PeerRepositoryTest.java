@@ -203,6 +203,125 @@ class PeerRepositoryTest {
                                 "SCF", 2025, null, Instant.parse("2026-01-10T00:00:00Z")));
     }
 
+    private void itemRow(
+            String metric, String item, PeerGroup g, String share, String value, int sample) {
+        ownerJdbc
+                .sql(
+                        """
+                        insert into peer_benchmarks (source, survey_year, dollar_month, unit,
+                          age_band, household_type, metric, item, share, value, sample_size)
+                        values (:source, 2025, :month, :u, :a, :t, :m, :item, :share, :value, :n)
+                        """)
+                .param("source", metric.equals("spending_mean") ? "CE" : "SCF")
+                .param("month", share == null ? LocalDate.of(2026, 11, 1) : null)
+                .param("u", g.unit())
+                .param("a", g.ageBand())
+                .param("t", g.householdType())
+                .param("m", metric)
+                .param("item", item)
+                .param("share", share == null ? null : new BigDecimal(share))
+                .param("value", value == null ? null : new BigDecimal(value))
+                .param("n", sample)
+                .update();
+    }
+
+    private void cutRows(String metric, String item, PeerGroup g, int offset) {
+        for (int p = 1; p <= 99; p++) {
+            ownerJdbc
+                    .sql(
+                            """
+                            insert into peer_benchmarks (source, survey_year, dollar_month, unit,
+                              age_band, household_type, metric, item, percentile, value,
+                              sample_size)
+                            values ('SCF', 2025, '2026-11-01', :u, :a, :t, :m, :item, :p, :v, 400)
+                            """)
+                    .param("u", g.unit())
+                    .param("a", g.ageBand())
+                    .param("t", g.householdType())
+                    .param("m", metric)
+                    .param("item", item)
+                    .param("p", p)
+                    .param("v", BigDecimal.valueOf(offset + p * 10L))
+                    .update();
+        }
+    }
+
+    @Test
+    void itemValuesReadsOneGroup() {
+        PeerGroup couples = new PeerGroup("35_44", "couple", "household");
+        PeerGroup singles = new PeerGroup("35_44", "single", "household");
+        deleteGroup("spending_mean", couples);
+        deleteGroup("spending_mean", singles);
+        deleteGroup("debt_holder_median", couples);
+        itemRow("spending_mean", "groceries", couples, null, "812.40", 900);
+        itemRow("spending_mean", "eating_out", couples, null, "390.00", 900);
+        itemRow("spending_mean", "groceries", singles, null, "410.00", 700);
+        itemRow("debt_holder_median", "card", couples, null, "6100.00", 300);
+
+        assertThat(repository.itemValues("spending_mean", couples))
+                .containsOnly(
+                        Map.entry("groceries", new BigDecimal("812.40")),
+                        Map.entry("eating_out", new BigDecimal("390.00")));
+        assertThat(repository.itemValues("debt_holder_median", couples))
+                .containsOnly(Map.entry("card", new BigDecimal("6100.00")));
+        assertThat(repository.itemValues("spending_mean", new PeerGroup("all", "all", "person")))
+                .isEmpty();
+    }
+
+    @Test
+    void itemSharesIncludesNullItem() {
+        PeerGroup couples = new PeerGroup("35_44", "couple", "household");
+        deleteGroup("debt_holder_share", couples);
+        deleteGroup("saved_share", couples);
+        itemRow("debt_holder_share", "card", couples, "0.38000", null, 900);
+        itemRow("debt_holder_share", "student", couples, "0.21000", null, 900);
+        itemRow("saved_share", null, couples, "0.58000", null, 900);
+
+        assertThat(repository.itemShares("debt_holder_share", couples))
+                .containsOnly(
+                        Map.entry("card", new BigDecimal("0.38000")),
+                        Map.entry("student", new BigDecimal("0.21000")));
+        // A whole-household share has no item; it comes back under "".
+        assertThat(repository.itemShares("saved_share", couples))
+                .containsOnly(Map.entry("", new BigDecimal("0.58000")));
+    }
+
+    @Test
+    void cutsByItem() {
+        PeerGroup couples = new PeerGroup("35_44", "couple", "household");
+        deleteGroup("asset", couples);
+        cutRows("asset", "cash", couples, 0);
+        cutRows("asset", "home_equity", couples, 100000);
+
+        PeerRepository.Cuts cash = repository.cuts("asset", "cash", couples).orElseThrow();
+        PeerRepository.Cuts equity = repository.cuts("asset", "home_equity", couples).orElseThrow();
+
+        assertThat(cash.p1to99()).hasSize(99);
+        assertThat(cash.median()).isEqualByComparingTo("500");
+        assertThat(equity.p1to99()).hasSize(99);
+        assertThat(equity.median()).isEqualByComparingTo("100500");
+        assertThat(equity.source()).isEqualTo("SCF");
+        assertThat(equity.surveyYear()).isEqualTo(2025);
+        assertThat(repository.cuts("asset", "retirement", couples)).isEmpty();
+    }
+
+    @Test
+    void twoArgCutsIgnoresItemRows() {
+        PeerGroup couples = new PeerGroup("35_44", "couple", "household");
+        deleteGroup("asset", couples);
+        deleteGroup("debt_total", couples);
+        cutRows("asset", "cash", couples, 0);
+
+        // Item rows are never read as the metric's whole-group cut points.
+        assertThat(repository.cuts("asset", couples)).isEmpty();
+        assertThat(repository.cuts("asset", null, couples)).isEmpty();
+
+        cutRows("debt_total", null, couples, 7);
+        assertThat(repository.cuts("debt_total", couples).orElseThrow().p1to99()).hasSize(99);
+        assertThat(repository.cuts("debt_total", null, couples).orElseThrow().median())
+                .isEqualByComparingTo("507");
+    }
+
     // The app's own role reads the generated rows (it has select on the peer tables).
     @Test
     void theAppRoleReadsTheGeneratedRows() {
