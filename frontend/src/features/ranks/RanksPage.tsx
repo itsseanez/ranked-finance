@@ -13,7 +13,10 @@ import { text } from "@/features/ranks/text";
 import { groupChip, usePeers, type PeersView } from "@/lib/peers";
 import { useRanks, type RanksView } from "@/lib/ranks";
 
-/** The one group chip ("Couples, 35–44") and "Edit about you"; never one person's details. */
+/**
+ * The one group chip ("Couples, 35–44 · based on Alex") and "Edit about you"; it names the reference
+ * person but never their details.
+ */
 function GroupRow({ peers }: { peers: PeersView }) {
   const group = peers.rankShares?.group ?? peers.requested;
   return (
@@ -22,14 +25,13 @@ function GroupRow({ peers }: { peers: PeersView }) {
         <p className="inline-flex items-center rounded-full border border-line bg-card px-3 py-1 text-sm">
           <span className="sr-only">{text.group.label} </span>
           {groupChip(group)}
+          {peers.referenceName != null &&
+            text.group.basedOn(peers.referenceName)}
         </p>
       )}
       <Link to="/settings/profile" className={textLink}>
         {text.group.edit}
       </Link>
-      {peers.aboutYouMissing && (
-        <p className="basis-full text-sm text-ink/70">{text.group.addAge}</p>
-      )}
     </div>
   );
 }

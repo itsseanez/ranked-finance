@@ -1431,8 +1431,6 @@ export interface components {
             name?: string;
             timeZone?: string;
             homeCurrency?: string;
-            /** Format: uuid */
-            referenceUserId?: string;
             country?: string;
         };
         HouseholdDetailsResponse: {
@@ -1442,10 +1440,6 @@ export interface components {
             timeZone?: string;
             homeCurrency?: string;
             people?: components["schemas"]["PersonResponse"][];
-            /** Format: uuid */
-            referenceUserId?: string;
-            /** Format: uuid */
-            effectiveReferenceUserId?: string;
             country?: string;
         };
         PersonResponse: {
@@ -1817,6 +1811,7 @@ export interface components {
         PeersResponse: {
             usOnly?: boolean;
             aboutYouMissing?: boolean;
+            referenceName?: string;
             requested?: components["schemas"]["GroupView"];
             rankShares?: components["schemas"]["RankSharesView"];
             netWorth?: components["schemas"]["PercentileCardView"];

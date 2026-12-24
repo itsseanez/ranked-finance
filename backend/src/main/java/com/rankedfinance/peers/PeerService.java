@@ -85,7 +85,7 @@ class PeerService {
     PeersResponse peers(UUID householdId, UUID viewerId) {
         ComparisonSettings settings = comparison.of(householdId);
         if (!"US".equals(settings.country())) {
-            return new PeersResponse(true, false, null, null, null, null, List.of(), null);
+            return new PeersResponse(true, false, null, null, null, null, null, List.of(), null);
         }
         List<Edition> editions = peers.editions();
         // "Today" and the age come from the household's date, not the server's.
@@ -94,7 +94,7 @@ class PeerService {
                 settings.referenceUserId() == null
                         ? AboutYou.EMPTY
                         : aboutYou.forUser(settings.referenceUserId());
-        PeerGroup requested = PeerGroups.requested(ref, today.getYear());
+        PeerGroup requested = PeerGroups.requested(ref, settings.couple(), today.getYear());
 
         PercentileCardView netWorthCard = null;
         PercentileCardView incomeCard = null;
@@ -116,7 +116,8 @@ class PeerService {
         }
         return new PeersResponse(
                 false,
-                ref.birthYear() == null,
+                settings.referenceUserId() == null,
+                settings.referenceName(),
                 view(requested, false),
                 rankShares(requested),
                 netWorthCard,

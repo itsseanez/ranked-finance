@@ -6,13 +6,16 @@ import java.util.List;
 
 /**
  * How the household compares (spec, The Ranks page): the same for everyone in it. It names groups
- * only, never the reference person's birth year, sex, or living situation. Money and shares are
- * decimal strings (ADR 0017).
+ * and the reference person, never that person's birth year, sex, or living situation. Money and
+ * shares are decimal strings (ADR 0017).
  *
  * @param usOnly true for a Canadian household: the comparison data covers the U.S. only, so
  *     everything else is null or empty
- * @param aboutYouMissing true when the reference person hasn't given a birth year, so the household
- *     is compared with all U.S. households ("Add your age to compare with households like yours")
+ * @param aboutYouMissing true when no admin or member has given a birth year, so the household is
+ *     compared with all U.S. households; kept for v1 clients, the app no longer reads it
+ * @param referenceName the display name of the person whose About you decides the group (the oldest
+ *     admin or member with a birth year), for "Couples, 35–44 · based on Alex"; null when there is
+ *     none
  * @param requested the group the reference person's About you implies ({@code fellBack} is always
  *     false here); each section names the group it actually used
  * @param rankShares the share of the group that has reached each rank (SCF), Bronze up
@@ -26,6 +29,7 @@ import java.util.List;
 public record PeersResponse(
         boolean usOnly,
         boolean aboutYouMissing,
+        String referenceName,
         GroupView requested,
         RankSharesView rankShares,
         PercentileCardView netWorth,

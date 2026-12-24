@@ -119,7 +119,8 @@ export const text = {
   group: {
     label: "Compared with",
     edit: "Edit about you",
-    addAge: "Add your age to compare with households like yours.",
+    /** After the group chip: "Couples, 35–44 · based on Alex". */
+    basedOn: (name: string) => ` · based on ${name}`,
     usOnly:
       "Comparisons with other households cover the U.S. only for now, so they don't show here yet.",
     loadFailed: "The comparison with other households couldn't be loaded.",

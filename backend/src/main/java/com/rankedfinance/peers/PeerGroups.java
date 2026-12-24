@@ -23,16 +23,20 @@ final class PeerGroups {
     private PeerGroups() {}
 
     /**
-     * The group the reference person's About you implies. No birth year: all U.S. households. With
-     * a partner: couples. With parents: unpartnered adults, person-level. On their own or with
-     * roommates: singles. Singles are split by sex unless it's "prefer not to say". No living
-     * situation: everyone in the age band.
+     * The group the reference person's About you implies. No birth year: all U.S. households. A
+     * couple ({@code couple}: the reference person lives with a partner, or two admins or members
+     * say they do; HouseholdComparison decides) or with a partner: couples. With parents:
+     * unpartnered adults, person-level. On their own or with roommates: singles. Singles are split
+     * by sex unless it's "prefer not to say". No living situation: everyone in the age band.
      */
-    static PeerGroup requested(AboutYou ref, int currentYear) {
+    static PeerGroup requested(AboutYou ref, boolean couple, int currentYear) {
         if (ref.birthYear() == null) {
             return PeerGroup.ALL_HOUSEHOLDS;
         }
         String band = ageBand(currentYear - ref.birthYear());
+        if (couple) {
+            return new PeerGroup(band, COUPLE, PeerGroup.HOUSEHOLD);
+        }
         String living = ref.livingSituation();
         if (living == null) {
             return new PeerGroup(band, PeerGroup.ALL, PeerGroup.HOUSEHOLD);

@@ -19,56 +19,83 @@ class PeerGroupsTest {
 
     @Test
     void groupWithoutBirthYearIsAllHouseholds() {
-        assertThat(PeerGroups.requested(new AboutYou(null, "female", "partner", null), YEAR))
+        assertThat(PeerGroups.requested(new AboutYou(null, "female", "partner", null), false, YEAR))
                 .isEqualTo(group("all", "all", "household"));
-        assertThat(PeerGroups.requested(AboutYou.EMPTY, YEAR)).isEqualTo(PeerGroup.ALL_HOUSEHOLDS);
+        assertThat(PeerGroups.requested(AboutYou.EMPTY, false, YEAR))
+                .isEqualTo(PeerGroup.ALL_HOUSEHOLDS);
     }
 
     @Test
     void partnerIsCouple() {
         // Sex matters only for singles.
-        assertThat(PeerGroups.requested(new AboutYou(1980, "male", "partner", null), YEAR))
+        assertThat(PeerGroups.requested(new AboutYou(1980, "male", "partner", null), false, YEAR))
                 .isEqualTo(group("45_54", "couple", "household"));
-        assertThat(PeerGroups.requested(new AboutYou(1980, null, "partner", null), YEAR))
+        assertThat(PeerGroups.requested(new AboutYou(1980, null, "partner", null), false, YEAR))
                 .isEqualTo(group("45_54", "couple", "household"));
+    }
+
+    // Two admins or members living with a partner make a couple even when the reference person
+    // said otherwise; without a birth year there is no age band, so still all households.
+    @Test
+    void coupleFlagMakesCouple() {
+        assertThat(PeerGroups.requested(new AboutYou(1985, "female", "alone", null), true, YEAR))
+                .isEqualTo(group("35_44", "couple", "household"));
+        assertThat(PeerGroups.requested(new AboutYou(2000, null, "parents", null), true, YEAR))
+                .isEqualTo(group("under_35", "couple", "household"));
+        assertThat(PeerGroups.requested(new AboutYou(1985, null, null, null), true, YEAR))
+                .isEqualTo(group("35_44", "couple", "household"));
+        assertThat(PeerGroups.requested(AboutYou.EMPTY, true, YEAR))
+                .isEqualTo(PeerGroup.ALL_HOUSEHOLDS);
     }
 
     @Test
     void parentsUsesPersonUnit() {
-        assertThat(PeerGroups.requested(new AboutYou(2000, "female", "parents", null), YEAR))
+        assertThat(PeerGroups.requested(new AboutYou(2000, "female", "parents", null), false, YEAR))
                 .isEqualTo(group("under_35", "single_female", "person"));
-        assertThat(PeerGroups.requested(new AboutYou(2000, null, "parents", null), YEAR))
+        assertThat(PeerGroups.requested(new AboutYou(2000, null, "parents", null), false, YEAR))
                 .isEqualTo(group("under_35", "single", "person"));
     }
 
     @Test
     void preferNotToSayUsesSingles() {
-        assertThat(PeerGroups.requested(new AboutYou(1985, null, "alone", null), YEAR))
+        assertThat(PeerGroups.requested(new AboutYou(1985, null, "alone", null), false, YEAR))
                 .isEqualTo(group("35_44", "single", "household"));
         // With roommates counts as single.
-        assertThat(PeerGroups.requested(new AboutYou(1985, "male", "other", null), YEAR))
+        assertThat(PeerGroups.requested(new AboutYou(1985, "male", "other", null), false, YEAR))
                 .isEqualTo(group("35_44", "single_male", "household"));
     }
 
     @Test
     void missingLivingSituationUsesAgeBandAll() {
-        assertThat(PeerGroups.requested(new AboutYou(1970, "male", null, null), YEAR))
+        assertThat(PeerGroups.requested(new AboutYou(1970, "male", null, null), false, YEAR))
                 .isEqualTo(group("55_64", "all", "household"));
     }
 
     @Test
     void ageFromCurrentYear() {
-        assertThat(PeerGroups.requested(new AboutYou(1991, null, null, null), 2026).ageBand())
+        assertThat(
+                        PeerGroups.requested(new AboutYou(1991, null, null, null), false, 2026)
+                                .ageBand())
                 .isEqualTo("35_44");
-        assertThat(PeerGroups.requested(new AboutYou(1992, null, null, null), 2026).ageBand())
+        assertThat(
+                        PeerGroups.requested(new AboutYou(1992, null, null, null), false, 2026)
+                                .ageBand())
                 .isEqualTo("under_35");
-        assertThat(PeerGroups.requested(new AboutYou(1992, null, null, null), 2027).ageBand())
+        assertThat(
+                        PeerGroups.requested(new AboutYou(1992, null, null, null), false, 2027)
+                                .ageBand())
                 .isEqualTo("35_44");
-        assertThat(PeerGroups.requested(new AboutYou(1962, null, null, null), 2026).ageBand())
+        assertThat(
+                        PeerGroups.requested(new AboutYou(1962, null, null, null), false, 2026)
+                                .ageBand())
                 .isEqualTo("55_64");
-        assertThat(PeerGroups.requested(new AboutYou(1952, null, null, null), 2026).ageBand())
+        assertThat(
+                        PeerGroups.requested(new AboutYou(1952, null, null, null), false, 2026)
+                                .ageBand())
                 .isEqualTo("65_74");
-        assertThat(PeerGroups.requested(new AboutYou(1951, null, null, null), 2026).ageBand())
+        assertThat(
+                        PeerGroups.requested(new AboutYou(1951, null, null, null), false, 2026)
+                                .ageBand())
                 .isEqualTo("75_plus");
     }
 

@@ -106,9 +106,6 @@ export const text = {
     countryLabel: "Country",
     countryHint: "Comparison data covers the U.S. only for now.",
     countries: { US: "United States", CA: "Canada" },
-    referenceLabel: "Reference person",
-    referenceHint:
-      "Their About you decides which households yours is compared with. Until you choose, it's the admin who's been here longest.",
     save: "Save",
     saving: "Saving…",
     saved: "Saved.",

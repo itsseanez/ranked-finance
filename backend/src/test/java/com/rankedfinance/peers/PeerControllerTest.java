@@ -248,6 +248,35 @@ class PeerControllerTest {
                 .andExpect(jsonPath("$.rankShares.group.fellBack").value(false));
     }
 
+    // The reference person is picked automatically: the oldest admin or member with a birth year,
+    // named on the chip. Two people living with a partner make a couple, whatever the reference
+    // person said; with no birth year from anyone, nobody is named.
+    @Test
+    void namesReferencePerson() throws Exception {
+        UUID pat = TestOwner.addMember(jdbc, household, PAT, "Pat");
+        users.setAboutYou(owner, new AboutYou(1988, "female", "partner", null));
+        users.setAboutYou(pat, new AboutYou(1970, "male", "alone", null));
+
+        mvc.perform(get("/api/v1/peers").with(asMember(pat, PAT)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.referenceName").value("Pat"))
+                .andExpect(jsonPath("$.aboutYouMissing").value(false))
+                .andExpect(jsonPath("$.requested.ageBand").value("55_64"))
+                .andExpect(jsonPath("$.requested.householdType").value("single_male"));
+
+        users.setAboutYou(pat, new AboutYou(1970, "male", "partner", null));
+        mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(jsonPath("$.referenceName").value("Pat"))
+                .andExpect(jsonPath("$.requested.householdType").value("couple"));
+
+        users.setAboutYou(owner, AboutYou.EMPTY);
+        users.setAboutYou(pat, new AboutYou(null, "male", "partner", null));
+        mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(jsonPath("$.referenceName").value((Object) null))
+                .andExpect(jsonPath("$.aboutYouMissing").value(true))
+                .andExpect(jsonPath("$.requested.ageBand").value("all"));
+    }
+
     @Test
     void noticeWithinThirtyDays() throws Exception {
         Instant now = FixedClock.NOW;
