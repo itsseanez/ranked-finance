@@ -1,6 +1,7 @@
 """Writes the pipeline's results: the repeatable Flyway migration and a readable summary.
 
-`R__peer_benchmarks.sql` empties and refills `peer_benchmarks` and `peer_rank_basis`, and
+`R__peer_benchmarks.sql` empties and refills `peer_benchmarks` (rank shares, percentile rows,
+and item rows) and `peer_rank_basis`, and
 upserts `peer_editions` (ADR 0032). Flyway reruns it whenever its text changes, so the output is
 deterministic: the same rows always produce the same file, and a new edition's diff shows only
 the numbers that moved.
@@ -14,7 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from peerdata.groups import AGE_BANDS, HOUSEHOLD_TYPES
-from peerdata.rows import PercentileRow
+from peerdata.rows import ItemRow, PercentileRow
 from peerdata.scf import RANKS, ShareRow
 
 CENT = Decimal("0.01")
@@ -26,18 +27,34 @@ _TYPE_ORDER = {kind: i for i, kind in enumerate(HOUSEHOLD_TYPES)}
 _RANK_ORDER = {rank: i for i, rank in enumerate(RANKS)}
 _METRIC_ORDER = {"rank_share": 0, "net_worth": 1, "income_after_tax": 2}
 _UNIT_ORDER = {"household": 0, "person": 1}
+# Item metrics, after the 5C metrics; whole-household metrics have no item.
+ITEM_METRICS = [
+    "spending_mean",
+    "debt_holder_share",
+    "debt_holder_median",
+    "debt_total",
+    "debt_to_income",
+    "payment_to_income",
+    "payment_over_40_share",
+    "saved_share",
+    "asset",
+    "home_ownership",
+]
+_ITEM_METRIC_ORDER = {metric: i for i, metric in enumerate(ITEM_METRICS)}
+# Rows in dollars carry their source's `dollar_month`; shares and percents (the two ratios) don't.
+DOLLAR_METRICS = frozenset({"spending_mean", "debt_holder_median", "debt_total", "asset"})
 
 _COLUMNS = (
-    "source, survey_year, dollar_month, unit, age_band, household_type, metric, percentile, "
-    "rank, value, share, sample_size"
+    "source, survey_year, dollar_month, unit, age_band, household_type, metric, item, "
+    "percentile, rank, value, share, sample_size"
 )
 
 
 @dataclass(frozen=True, kw_only=True)
 class Edition:
-    source: str  # SCF | SIPP | CPS
+    source: str  # SCF | SIPP | CPS | CE
     survey_year: int
-    dollar_month: date | None  # null for SCF (shares aren't adjusted)
+    dollar_month: date | None  # the CPI-U month its dollar rows were adjusted to
 
 
 def _text(value: str) -> str:
@@ -72,10 +89,23 @@ def _sorted_percentiles(rows: Iterable[PercentileRow]) -> list[PercentileRow]:
     )
 
 
+def _sorted_items(rows: Iterable[ItemRow]) -> list[ItemRow]:
+    return sorted(
+        rows,
+        key=lambda r: (
+            _ITEM_METRIC_ORDER[r.metric],
+            r.source,
+            r.item or "",
+            *_group_key(r),
+            r.percentile or 0,
+        ),
+    )
+
+
 def _share_tuple(row: ShareRow) -> str:
     return (
         f"({_text(row.source)}, {row.survey_year}, null, {_text(row.unit)}, "
-        f"{_text(row.age_band)}, {_text(row.household_type)}, 'rank_share', null, "
+        f"{_text(row.age_band)}, {_text(row.household_type)}, 'rank_share', null, null, "
         f"{_text(row.rank)}, null, {share_text(row.share)}, {row.sample_size})"
     )
 
@@ -83,8 +113,22 @@ def _share_tuple(row: ShareRow) -> str:
 def _percentile_tuple(row: PercentileRow, dollar_month: date | None) -> str:
     return (
         f"({_text(row.source)}, {row.survey_year}, {_month(dollar_month)}, {_text(row.unit)}, "
-        f"{_text(row.age_band)}, {_text(row.household_type)}, {_text(row.metric)}, "
+        f"{_text(row.age_band)}, {_text(row.household_type)}, {_text(row.metric)}, null, "
         f"{row.percentile}, null, {money(row.value)}, null, {row.sample_size})"
+    )
+
+
+def _or_null(value, to_text) -> str:
+    return "null" if value is None else to_text(value)
+
+
+def _item_tuple(row: ItemRow, dollar_month: date | None) -> str:
+    month = dollar_month if row.metric in DOLLAR_METRICS else None
+    return (
+        f"({_text(row.source)}, {row.survey_year}, {_month(month)}, {_text(row.unit)}, "
+        f"{_text(row.age_band)}, {_text(row.household_type)}, {_text(row.metric)}, "
+        f"{_or_null(row.item, _text)}, {_or_null(row.percentile, str)}, null, "
+        f"{_or_null(row.value, money)}, {_or_null(row.share, share_text)}, {row.sample_size})"
     )
 
 
@@ -100,6 +144,7 @@ def _inserts(table: str, columns: str, tuples: list[str]) -> list[str]:
 def write_sql(
     share_rows: Iterable[ShareRow],
     percentile_rows: Iterable[PercentileRow],
+    item_rows: Iterable[ItemRow],
     basis: dict[str, dict],
     editions: Iterable[Edition],
     path: Path | str,
@@ -109,15 +154,19 @@ def write_sql(
     """Write `R__peer_benchmarks.sql`.
 
     `basis` is rank key -> the params the shares were computed with (iron included, `{}`), in
-    the order to write. Percentile rows take their `dollar_month` from the edition of their
-    source. `note` adds a line to the header (fixture builds say so).
+    the order to write. Percentile rows and dollar item rows (`DOLLAR_METRICS`) take their
+    `dollar_month` from the edition of their source; rank shares and the other item rows (shares
+    and percents) have none. Every insert names `item`, null for rows without one. `note` adds a
+    line to the header (fixture builds say so).
     """
     editions = sorted(editions, key=lambda e: e.source)
     months = {e.source: e.dollar_month for e in editions}
 
-    benchmark_tuples = [_share_tuple(r) for r in _sorted_shares(share_rows)] + [
-        _percentile_tuple(r, months.get(r.source)) for r in _sorted_percentiles(percentile_rows)
-    ]
+    benchmark_tuples = (
+        [_share_tuple(r) for r in _sorted_shares(share_rows)]
+        + [_percentile_tuple(r, months.get(r.source)) for r in _sorted_percentiles(percentile_rows)]
+        + [_item_tuple(r, months.get(r.source)) for r in _sorted_items(item_rows)]
+    )
     basis_tuples = [
         f"({_text(rank)}, {_text(json.dumps(params, sort_keys=True))})"
         for rank, params in basis.items()
@@ -163,9 +212,11 @@ def write_summary(rows: Iterable, path: Path | str, *, header: str = "") -> None
     """A Markdown table per metric, one line per group, so editions diff readably.
 
     Rank shares show every rank's share. Percentile metrics show the main cut points in a table,
-    then every group's p1-p99 on one line each.
+    then every group's p1-p99 on one line each. Item rows get a table per metric and item: the
+    main cut points, the share, or the value per group.
     """
     rows = list(rows)
+    items = _sorted_items(r for r in rows if isinstance(r, ItemRow))
     shares = _sorted_shares(r for r in rows if isinstance(r, ShareRow))
     cuts = _sorted_percentiles(r for r in rows if isinstance(r, PercentileRow))
     lines = ["# Peer benchmarks", ""]
@@ -207,8 +258,55 @@ def write_summary(rows: Iterable, path: Path | str, *, header: str = "") -> None
             lines.append(f"- {' / '.join(key)}: {values}")
         lines.append("")
 
+    for (metric, item), group_rows in _by_metric_item(items):
+        first = group_rows[0]
+        name = f"{metric} · {item}" if item else metric
+        lines += [f"## {name} ({first.source} {first.survey_year})", ""]
+        if first.percentile is not None:
+            lines.append(
+                "| Unit | Age band | Type | n | "
+                + " | ".join(f"p{p}" for p in _SUMMARY_PERCENTILES)
+                + " |"
+            )
+            lines.append(
+                "| --- | --- | --- | ---: | "
+                + " | ".join("---:" for _ in _SUMMARY_PERCENTILES)
+                + " |"
+            )
+            for key, group in _groups(group_rows):
+                by_p = {r.percentile: r.value for r in group}
+                cells = [money(by_p[p]) if p in by_p else "" for p in _SUMMARY_PERCENTILES]
+                lines.append(
+                    f"| {' | '.join(key)} | {group[0].sample_size} | {' | '.join(cells)} |"
+                )
+        else:
+            label = "Share" if first.share is not None else "Value"
+            lines.append(f"| Unit | Age band | Type | n | {label} |")
+            lines.append("| --- | --- | --- | ---: | ---: |")
+            for row in group_rows:
+                cell = f"{row.share * 100:.1f}%" if row.share is not None else money(row.value)
+                lines.append(
+                    f"| {row.unit} | {row.age_band} | {row.household_type} | "
+                    f"{row.sample_size} | {cell} |"
+                )
+        lines.append("")
+
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text("\n".join(lines))
+
+
+def _by_metric_item(rows: list[ItemRow]) -> Iterable[tuple[tuple[str, str | None], list]]:
+    """Consecutive item rows of the same (metric, item); rows are already sorted."""
+    current, group = None, []
+    for row in rows:
+        key = (row.metric, row.item)
+        if key != current and group:
+            yield current, group
+            group = []
+        current = key
+        group.append(row)
+    if group:
+        yield current, group
 
 
 def _groups(rows: list) -> Iterable[tuple[tuple[str, str, str], list]]:

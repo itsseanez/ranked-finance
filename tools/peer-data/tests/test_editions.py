@@ -5,7 +5,7 @@ import pytest
 from peerdata import editions
 
 FIXTURES = Path(__file__).parent / "fixtures" / "editions"
-SEEN = {"SCF": 2025, "SIPP": 2025, "CPS": 2026}
+SEEN = {"SCF": 2025, "SIPP": 2025, "CPS": 2026, "CE": 2025}
 
 
 def pages(**override: str) -> dict[str, str]:
@@ -33,3 +33,8 @@ def test_older_year_than_seen_is_not_new():
 def test_page_without_a_year_fails_loudly():
     with pytest.raises(ValueError, match="CPS"):
         editions.check(pages(CPS="<html>moved</html>"), SEEN)
+
+
+def test_ce_edition_watched():
+    html = (FIXTURES / "ce.html").read_text()
+    assert editions.latest_year("CE", html) == 2025
