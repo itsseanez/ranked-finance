@@ -1,4 +1,5 @@
 import math
+from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -11,6 +12,24 @@ from peerdata.scf import Loan
 FIXTURE = Path(__file__).parent / "fixtures/scf_small.csv"
 RULES = rules.load(Path(__file__).parents[3] / "backend/src/main/resources/ranks/ranks.json")
 NAN = float("nan")
+# The item columns `load` adds, all zero: no debt, no assets, renting, didn't save.
+ZERO_ITEMS = {
+    "debt_card": 0.0,
+    "debt_auto": 0.0,
+    "debt_student": 0.0,
+    "debt_mortgage": 0.0,
+    "debt_other": 0.0,
+    "debt_total": 0.0,
+    "debt_to_income": 0.0,
+    "payment_to_income": 0.0,
+    "payment_over_40": False,
+    "saved": False,
+    "asset_cash": 0.0,
+    "asset_retirement": 0.0,
+    "asset_investments": 0.0,
+    "home_equity": 0.0,
+    "owner": False,
+}
 
 
 def household(hid, age=40, household_type="couple", per_implicate=None, **fields):
@@ -31,6 +50,7 @@ def household(hid, age=40, household_type="couple", per_implicate=None, **fields
         "fi_spending": 0.0,
         "investable": 0.0,
         "retirement": 0.0,
+        **ZERO_ITEMS,
     }
     base.update(fields)
     rows = []
@@ -325,3 +345,170 @@ def test_fixture_households_end_to_end():
     # The 19.99% card stops household 1 at Bronze; household 2's 5% education loan isn't under
     # Platinum's limit; household 3 has under 1,000 in savings.
     assert met_by == {1: ["bronze"], 2: ["bronze", "silver", "gold"], 3: []}
+
+
+# --- Item rows: debts, ratios, saved, and assets ---
+
+
+def items(df, cpi_factor=1.0, min_share=1, min_percentile=1):
+    """`item_rows` keyed by (age_band, household_type, metric, item, percentile)."""
+    rows = scf.item_rows(
+        df, cpi_factor=cpi_factor, min_share=min_share, min_percentile=min_percentile
+    )
+    return {(r.age_band, r.household_type, r.metric, r.item, r.percentile): r for r in rows}
+
+
+def everyone(found, metric, item=None, percentile=None):
+    return found[("all", "all", metric, item, percentile)]
+
+
+def test_holder_share_per_type():
+    df = frame(*(household(h, debt_auto=12000.0 if h == 0 else 0.0) for h in range(4)))
+    found = items(df)
+    auto = everyone(found, "debt_holder_share", "auto")
+    assert auto.share == 0.25
+    assert (auto.source, auto.unit, auto.survey_year) == ("SCF", "household", 2025)
+    assert (auto.value, auto.percentile, auto.sample_size) == (None, None, 4)
+    assert everyone(found, "debt_holder_share", "card").share == 0
+    assert {k[3] for k in found if k[2] == "debt_holder_share"} == {
+        "card",
+        "auto",
+        "student",
+        "mortgage",
+        "other",
+    }
+
+
+def test_holder_median_among_holders_only():
+    balances = [10000.0, 20000.0, 0.0, 0.0]
+    df = frame(*(household(h, debt_auto=b) for h, b in enumerate(balances)))
+    median = everyone(items(df), "debt_holder_median", "auto")
+    assert median.value == Decimal("10000.00")
+    assert (median.share, median.percentile, median.sample_size) == (None, None, 2)
+
+
+def test_holder_median_needs_enough_holders():
+    df = frame(*(household(h, debt_auto=5000.0 if h < 2 else 0.0) for h in range(4)))
+    found = items(df, min_share=3)
+    assert ("all", "all", "debt_holder_median", "auto", None) not in found
+    assert everyone(found, "debt_holder_share", "auto").share == 0.5
+    # No holders at all: a share of 0, never a median.
+    assert ("all", "all", "debt_holder_median", "card", None) not in items(df)
+
+
+def test_heloc_folds_into_mortgage(tmp_path):
+    # The extract's MRTHEL is mortgages plus home equity lines on the home (the macro), so a
+    # household whose only debt is a HELOC holds a mortgage, not other debt.
+    raw = pd.read_csv(FIXTURE)
+    three = raw["YY1"] == 3
+    raw.loc[three, ["X1108", "X1103", "X1136"]] = [2000, 1, 0]
+    raw.loc[three, ["MRTHEL", "OTHLOC", "DEBT", "HOUSES", "HOUSECL"]] = [2000, 0, 2000, 150000, 1]
+    raw.to_csv(tmp_path / "scf.csv", index=False)
+    df = scf.load(tmp_path / "scf.csv")
+    found = items(df[df["household"] == 3])
+    assert everyone(found, "debt_holder_share", "mortgage").share == 1
+    assert everyone(found, "debt_holder_share", "other").share == 0
+    assert everyone(found, "debt_holder_median", "mortgage").value == Decimal("2000.00")
+
+
+def test_asset_percentiles_with_zeros():
+    cash = [0.0] * 6 + [1000.0, 2000.0, 3000.0, 4000.0]
+    df = frame(*(household(h, asset_cash=c) for h, c in enumerate(cash)))
+    found = items(df)
+    cuts = [everyone(found, "asset", "cash", p).value for p in range(1, 100)]
+    assert cuts[:60] == [Decimal("0.00")] * 60
+    assert cuts[60] == Decimal("1000.00")
+    assert cuts[98] == Decimal("4000.00")
+    assert everyone(found, "asset", "cash", 1).sample_size == 10
+    # No owners here, so no home equity rows (see test_home_equity_owners_only).
+    assert {k[3] for k in found if k[2] == "asset"} == {"cash", "retirement", "investments"}
+
+
+def test_home_equity_owners_only():
+    owners = [household(h, owner=True, home_equity=e) for h, e in [(0, 50000.0), (1, 100000.0)]]
+    renters = [household(h) for h in range(2, 5)]
+    found = items(frame(*owners, *renters))
+    first = everyone(found, "asset", "home_equity", 1)
+    assert first.value == Decimal("50000.00")
+    assert first.sample_size == 2
+    assert everyone(found, "asset", "home_equity", 99).value == Decimal("100000.00")
+    assert everyone(found, "home_ownership").share == 0.4
+
+
+def test_home_equity_needs_enough_owners():
+    owners = [household(h, owner=True, home_equity=1.0) for h in range(2)]
+    found = items(frame(*owners, *(household(h) for h in range(2, 5))), min_percentile=3)
+    assert ("all", "all", "asset", "home_equity", 1) not in found
+    assert ("all", "all", "asset", "cash", 1) in found
+
+
+def test_ratio_stored_as_percent():
+    df = frame(*(household(h, debt_to_income=0.35, payment_to_income=0.123) for h in range(3)))
+    found = items(df, cpi_factor=2.0)
+    assert everyone(found, "debt_to_income", None, 50).value == Decimal("35.00")
+    assert everyone(found, "payment_to_income", None, 50).value == Decimal("12.30")
+
+
+def test_dollar_values_adjusted_for_inflation():
+    df = frame(*(household(h, debt_total=1000.0, asset_retirement=1000.0) for h in range(3)))
+    found = items(df, cpi_factor=1.05)
+    assert everyone(found, "debt_total", None, 50).value == Decimal("1050.00")
+    assert everyone(found, "asset", "retirement", 50).value == Decimal("1050.00")
+
+
+def test_payment_over_40_and_saved_shares():
+    df = frame(
+        household(0, payment_over_40=True, saved=True),
+        household(1, saved=True),
+        household(2, saved=True),
+        household(3),
+    )
+    found = items(df)
+    assert everyone(found, "payment_over_40_share").share == 0.25
+    assert everyone(found, "saved_share").share == 0.75
+    assert everyone(found, "saved_share").item is None
+
+
+def test_implicates_averaged():
+    differs = {1: {"saved": True}, 2: {"saved": True}}
+    held = {1: {"debt_card": 100.0}, 3: {"debt_card": 300.0}}
+    df = frame(
+        *(household(h, per_implicate=differs) for h in range(2)),
+        *(household(h, per_implicate=held) for h in range(2, 4)),
+    )
+    found = items(df)
+    assert everyone(found, "saved_share").share == pytest.approx(0.2)
+    assert everyone(found, "debt_holder_share", "card").share == pytest.approx(0.2)
+    # Distinct households, not household-implicate rows.
+    assert everyone(found, "saved_share").sample_size == 4
+    assert everyone(found, "debt_holder_median", "card").sample_size == 2
+
+
+def test_item_shares_rounded_to_five_decimals():
+    df = frame(*(household(h, saved=h == 0) for h in range(300)))
+    assert everyone(items(df), "saved_share").share == 0.00333
+
+
+def test_small_group_has_no_item_rows():
+    df = frame(*(household(h) for h in range(3)), household(9, age=60))
+    found = items(df, min_share=4, min_percentile=4)
+    assert {(k[0], k[1]) for k in found} == {("all", "all")}
+
+
+def test_load_maps_debts_assets_and_ratios():
+    people = _by_household(scf.load(FIXTURE))
+    one, two, three = people[1], people[2], people[3]
+    assert (one["debt_card"], one["debt_auto"], one["debt_student"]) == (1000, 8000, 20000)
+    assert (one["debt_mortgage"], one["debt_other"], one["debt_total"]) == (0, 0, 29000)
+    # Mortgage with its HELOC; other = rental mortgage (RESDBT) + other installment loan.
+    assert (two["debt_mortgage"], two["debt_other"]) == (105000, 53000)
+    assert three["debt_other"] == 2300  # a line of credit not secured by the home
+    assert one["debt_to_income"] == pytest.approx(0.29)
+    assert one["payment_to_income"] == pytest.approx(0.063)
+    assert (bool(one["payment_over_40"]), bool(two["payment_over_40"])) == (False, True)
+    assert (bool(one["saved"]), bool(two["saved"])) == (True, False)
+    assert one["asset_cash"] == 5000
+    assert one["asset_retirement"] == 10000
+    assert one["asset_investments"] == 3000  # funds + stocks
+    assert (bool(one["owner"]), bool(two["owner"])) == (False, True)
+    assert two["home_equity"] == 300000 - 105000

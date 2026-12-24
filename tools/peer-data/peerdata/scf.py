@@ -1,17 +1,21 @@
-"""Per-rank shares from the Survey of Consumer Finances (SCF).
+"""Per-rank shares and the debt, ratio, saved, and asset rows from the Survey of Consumer
+Finances (SCF).
 
-The variables and every approximation are in METHODS.md ("SCF: per-rank shares").
+The variables and every approximation are in METHODS.md ("SCF: per-rank shares" and "SCF:
+debts, assets, and ratios").
 """
 
 import math
 from dataclasses import dataclass
+from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
 
-from peerdata import groups, stats
+from peerdata import groups, rows, stats
+from peerdata.rows import ItemRow
 from peerdata.rules import SCALED_TO_SPENDING, RankThresholds
 
 SURVEY_YEAR = 2025
@@ -32,8 +36,12 @@ class Loan(NamedTuple):
 _SUMMARY = [
     "YY1", "Y1", "WGT", "AGE", "HHSEX", "MARRIED", "LIQ", "CCBAL", "TPAY", "MORTPAY", "RENT",
     "TOTSPENDNH", "CDS", "NMMF", "STOCKS", "BOND", "SAVBND", "OTHMA", "RETQLIQ", "ORESRE",
-    "RESDBT", "NNRESRE",
+    "RESDBT", "NNRESRE", "VEH_INST", "EDN_INST", "MRTHEL", "OTHLOC", "OTH_INST", "ODEBT",
+    "DEBT", "DEBT2INC", "PIRTOTAL", "PIR40", "SAVED", "HOUSES", "HOUSECL",
 ]  # fmt: skip
+
+DEBT_ITEMS = ["card", "auto", "student", "mortgage", "other"]
+ASSET_ITEMS = ["cash", "retirement", "investments", "home_equity"]
 
 # (balance, rate or None, kind). kind is a loan kind, or a column whose value decides it:
 # ("heloc", flag) for lines of credit, ("purpose", code) for other installment loans.
@@ -150,6 +158,11 @@ def load(summary_path: Path | str, full_path: Path | str | None = None) -> pd.Da
     loans (a list of `Loan(balance, rate, kind)`), gold_spending and fi_spending (annual),
     investable (counted assets, undiscounted) and retirement (the retirement-account part of
     investable).
+
+    For `item_rows`: debt_card, debt_auto, debt_student, debt_mortgage (the home, home equity
+    lines included), debt_other, debt_total, debt_to_income and payment_to_income (ratios, not
+    percent), payment_over_40 and saved (bools), asset_cash, asset_retirement,
+    asset_investments, home_equity (`HOUSES` - `MRTHEL`), and owner (bool).
     """
     summary = _read(summary_path, _SUMMARY)
     x = _read(full_path or summary_path, ["Y1", *x_columns()])
@@ -182,6 +195,22 @@ def load(summary_path: Path | str, full_path: Path | str | None = None) -> pd.Da
         + raw["NNRESRE"]
     ).astype(float)
     out["retirement"] = raw["RETQLIQ"].astype(float)
+
+    out["debt_card"] = raw["CCBAL"].astype(float)
+    out["debt_auto"] = raw["VEH_INST"].astype(float)
+    out["debt_student"] = raw["EDN_INST"].astype(float)
+    out["debt_mortgage"] = raw["MRTHEL"].astype(float)
+    out["debt_other"] = raw[["RESDBT", "OTHLOC", "OTH_INST", "ODEBT"]].sum(axis=1).astype(float)
+    out["debt_total"] = raw["DEBT"].astype(float)
+    out["debt_to_income"] = raw["DEBT2INC"].astype(float)
+    out["payment_to_income"] = raw["PIRTOTAL"].astype(float)
+    out["payment_over_40"] = raw["PIR40"] == 1
+    out["saved"] = raw["SAVED"] == 1
+    out["asset_cash"] = (raw["LIQ"] + raw["CDS"]).astype(float)
+    out["asset_retirement"] = raw["RETQLIQ"].astype(float)
+    out["asset_investments"] = raw[["STOCKS", "NMMF", "BOND", "SAVBND"]].sum(axis=1).astype(float)
+    out["owner"] = raw["HOUSECL"] == 1
+    out["home_equity"] = (raw["HOUSES"] - raw["MRTHEL"]).astype(float)
     return out
 
 
@@ -290,3 +319,126 @@ def share_rows(
                 )
             )
     return rows
+
+
+def _percent(ratio: float) -> Decimal:
+    """A ratio as percent, rounded to cents (0.35 -> 35.00); never inflation-adjusted."""
+    return (Decimal(repr(float(ratio))) * 100).quantize(rows.CENT, rounding=ROUND_HALF_EVEN)
+
+
+def _households(df: pd.DataFrame) -> int:
+    return int(df["household"].nunique())
+
+
+def _share(sub: pd.DataFrame, mask_col: str) -> float:
+    """The weighted share where `mask_col` is true, averaged over implicates, to 5 decimals."""
+    share = stats.across_implicates(
+        sub, "implicate", lambda d: stats.weighted_share(d[mask_col], d["weight"])
+    )
+    return round(share, 5)
+
+
+def _cuts(sub: pd.DataFrame, col: str) -> list[float]:
+    """p1..p99 of `col` per implicate, averaged element-wise over the implicates."""
+    return stats.across_implicates(
+        sub, "implicate", lambda d: stats.weighted_percentiles(d[col], d["weight"])
+    )
+
+
+def _holder_median(holders: pd.DataFrame, col: str) -> float:
+    """The weighted median (p50) among holders, averaged over the implicates that have any."""
+    medians = [
+        stats.weighted_percentiles(d[col], d["weight"])[49] for _, d in holders.groupby("implicate")
+    ]
+    return float(np.mean(medians))
+
+
+def item_rows(
+    df: pd.DataFrame,
+    *,
+    cpi_factor: float,
+    min_share: int = groups.MIN_SHARE_SAMPLE,
+    min_percentile: int = groups.MIN_PERCENTILE_SAMPLE,
+    survey_year: int = SURVEY_YEAR,
+) -> list[ItemRow]:
+    """The debt, ratio, saved, and asset rows per group, averaged over implicates.
+
+    `df` is `load`'s output. Shares (`debt_holder_share`, `payment_over_40_share`,
+    `saved_share`, `home_ownership`) need `min_share` distinct households in the group;
+    `debt_holder_median` needs `min_share` distinct holders. Cut points p1..p99 (`debt_total`,
+    `debt_to_income`, `payment_to_income`, `asset`) need `min_percentile` distinct households,
+    and for `home_equity`, owners. Dollar values are adjusted by `cpi_factor`; ratios are
+    stored as percent and shares as 0-1 (5 decimals), neither adjusted. Only fixture builds
+    lower the minimums.
+    """
+    usable = df[df["weight"] > 0]
+    out: list[ItemRow] = []
+    for band, kind, sub in groups.expand(usable, "age", "household_type"):
+        group = _Group(survey_year, band, kind, cpi_factor, out)
+        if _households(sub) >= min_share:
+            group.shares(sub, min_share)
+        group.cuts("debt_total", None, sub, "debt_total", min_percentile, group.dollars)
+        group.cuts("debt_to_income", None, sub, "debt_to_income", min_percentile, _percent)
+        group.cuts("payment_to_income", None, sub, "payment_to_income", min_percentile, _percent)
+        for item in ASSET_ITEMS:
+            # Home equity is over owners only; the other assets over every household.
+            among, col = (
+                (sub[sub["owner"]], item) if item == "home_equity" else (sub, f"asset_{item}")
+            )
+            group.cuts("asset", item, among, col, min_percentile, group.dollars)
+    return out
+
+
+@dataclass
+class _Group:
+    """Appends one group's `ItemRow`s to `out`."""
+
+    survey_year: int
+    band: str
+    kind: str
+    cpi_factor: float
+    out: list[ItemRow]
+
+    def dollars(self, value: float) -> Decimal:
+        return rows.adjust(value, self.cpi_factor)
+
+    def add(self, metric, item=None, *, sample, percentile=None, value=None, share=None):
+        self.out.append(
+            ItemRow(
+                source="SCF",
+                survey_year=self.survey_year,
+                unit="household",
+                age_band=self.band,
+                household_type=self.kind,
+                metric=metric,
+                item=item,
+                percentile=percentile,
+                value=value,
+                share=share,
+                sample_size=sample,
+            )
+        )
+
+    def shares(self, sub: pd.DataFrame, min_share: int) -> None:
+        """Holder shares and medians per debt type, then the whole-household shares."""
+        size = _households(sub)
+        data = sub.assign(**{f"holds_{i}": sub[f"debt_{i}"] > 0 for i in DEBT_ITEMS})
+        for item in DEBT_ITEMS:
+            holds = f"holds_{item}"
+            self.add("debt_holder_share", item, share=_share(data, holds), sample=size)
+            holders = data[data[holds]]
+            count = _households(holders)
+            if count and count >= min_share:
+                median = self.dollars(_holder_median(holders, f"debt_{item}"))
+                self.add("debt_holder_median", item, value=median, sample=count)
+        self.add("payment_over_40_share", share=_share(sub, "payment_over_40"), sample=size)
+        self.add("saved_share", share=_share(sub, "saved"), sample=size)
+        self.add("home_ownership", share=_share(sub, "owner"), sample=size)
+
+    def cuts(self, metric, item, among: pd.DataFrame, col: str, min_sample: int, to_value):
+        """p1..p99 of `col` over `among`, when it has `min_sample` distinct households."""
+        sample = _households(among)
+        if sample == 0 or sample < min_sample:
+            return
+        for percentile, cut in enumerate(_cuts(among, col), start=1):
+            self.add(metric, item, percentile=percentile, value=to_value(cut), sample=sample)

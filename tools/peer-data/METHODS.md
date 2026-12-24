@@ -106,6 +106,60 @@ Ranks stack: a household's flag for a rank is true only when every lower rank's 
 - **Sample size** is the number of distinct households (`YY1`) in the group. A group under 100 households (`groups.MIN_SHARE_SAMPLE`) produces no rows.
 - `share` is a float rounded to 5 decimals (the table's column is `numeric(6,5)`).
 
+## SCF: debts, assets, and ratios
+
+**Source and docs:** the same 2025 summary extract (`SCFP2025`) and SAS macro (`bulletin.macro.txt`) as the rank shares; variables confirmed in both on Dec 24, 2026. Every variable below is in the real 2025 extract's header, so none was substituted. `scf.item_rows(df, *, cpi_factor, min_share, min_percentile)` turns `scf.load`'s output into `rows.ItemRow`s with `source` `SCF` and `unit` `household`.
+
+### Columns `scf.load` adds
+
+| Column | Source (summary extract) |
+| --- | --- |
+| `debt_card` | `CCBAL`: the balance left after the last payment, so a card paid in full is 0 (the carried balance, as ranks count it) |
+| `debt_auto` | `VEH_INST`: vehicle loans 1–4 and remaining, other-vehicle loans 1–2 and remaining |
+| `debt_student` | `EDN_INST`: education loans 1–6 and remaining (the installment-loan purpose 83 the macro also adds never occurs in the public file's collapsed codes) |
+| `debt_mortgage` | `MRTHEL`: first, second, and third mortgages on the primary residence **plus home equity lines secured by it** (`X1108`, `X1119`, `X1130` where `X1103`, `X1114`, `X1125` = 1) and a pro-rated share of the remaining lines (`X1136`). The macro already folds HELOCs in (`MRTHEL` = `NH_MORT` + `HELOC`), matching the app, which files a home equity line under its mortgage type, so nothing is added here. |
+| `debt_other` | `RESDBT` + `OTHLOC` + `OTH_INST` + `ODEBT`: mortgages and loans on other residential property (rentals, vacation homes), lines of credit not secured by the home, other installment loans (`INSTALL` − `VEH_INST` − `EDN_INST`: other home-purchase and home-improvement loans, the purpose-coded installment loans, remaining installment loans, and BNPL), and loans against pensions and life insurance plus margin loans |
+| `debt_total` | `DEBT` = `MRTHEL` + `RESDBT` + `OTHLOC` + `CCBAL` + `INSTALL` + `ODEBT`, so the five types sum to it exactly (checked on the 2026 run: every row) |
+| `debt_to_income` | `DEBT2INC` = `DEBT` ÷ `INCOME` (gross household income); 10 when there is debt and no income, 0 with no debt |
+| `payment_to_income` | `PIRTOTAL` = `TPAY` ÷ the larger of `INCOME` ÷ 12 and a small floor (the macro's `100/&CPIADJ89`) |
+| `payment_over_40` | `PIR40` = 1 (`PIRTOTAL` > 0.4) |
+| `saved` | `SAVED` = 1. The macro: `WSAVED` is 1 spending exceeded income, 2 equaled it, 3 was less, over the past year (`X7508`, `X7509`, `X7510`); `SAVED` = 1 only for 3 ("spent less than income, 0 = all others"). So spending equal to income counts as not saved, as in the app ("You spent less than you brought in") |
+| `asset_cash` | `LIQ` + `CDS` (checking, savings, money market, call, prepaid, plus certificates of deposit) |
+| `asset_retirement` | `RETQLIQ` (IRAs, Keoghs, account-type plans at current and past jobs and those paying out; see Investable assets) |
+| `asset_investments` | `STOCKS` + `NMMF` + `BOND` + `SAVBND` (directly held stocks, mutual funds, bonds, savings bonds; outside retirement accounts) |
+| `owner` | `HOUSECL` = 1 (owns the ranch, farm, mobile home, house, condo, or co-op lived in; 2 otherwise) |
+| `home_equity` | `HOUSES` − `MRTHEL` (the macro's `HOMEEQ`: the home's value minus every loan secured by it, home equity lines included). May be negative (underwater). |
+
+`OTHMA` (annuities, trusts) is in Diamond to Legend's investable assets but in no asset row here: the app's investment row is taxable brokerage. `CASHLI`, `OTHFIN`, vehicles, businesses, and other property are in no row.
+
+### Rows `item_rows` produces
+
+| `metric` | `item` | Kind | Over |
+| --- | --- | --- | --- |
+| `debt_holder_share` | `card`, `auto`, `student`, `mortgage`, `other` | share with a balance > 0 | all households |
+| `debt_holder_median` | same | weighted median (p50) balance | holders of that type |
+| `debt_total` | none | p1–p99 | all households, zeros included |
+| `debt_to_income` | none | p1–p99, **percent** (0.35 → 35.00) | all households |
+| `payment_to_income` | none | p1–p99, percent | all households |
+| `payment_over_40_share` | none | share | all households |
+| `saved_share` | none | share | all households |
+| `asset` | `cash`, `retirement`, `investments` | p1–p99 | all households, zeros included |
+| `asset` | `home_equity` | p1–p99 | **owners** (`HOUSECL` = 1) only |
+| `home_ownership` | none | share | all households |
+
+- **Implicates and weights as for rank shares:** each statistic is computed on each implicate with `WGT` and averaged across the five (cut points element-wise, `stats.across_implicates`). A holder median is averaged over the implicates that have any holder of that type (with 100 holders every implicate has some; a missing implicate would otherwise have no median to average).
+- **Cut points** use `stats.weighted_percentiles` (the smallest value whose cumulative weight reaches p/100), so a median between two holders is the lower one.
+- **Sample sizes** are distinct households (`YY1`): shares need 100 in the group (`groups.MIN_SHARE_SAMPLE`); a holder median needs 100 distinct holders of that type (a household counts if it holds in any implicate); cut points need 200 (`groups.MIN_PERCENTILE_SAMPLE`), for home equity 200 owners. `sample_size` on each row is that count (holders for a median, owners for home equity). Only fixture builds lower the minimums.
+- **Inflation:** dollar values (holder medians, `debt_total`, `asset`) go through `rows.adjust(value, cpi_factor)`; ratios (percent) and shares are not adjusted. Shares are rounded to 5 decimals (`numeric(6,5)`), percents to 2 places.
+
+### Approximations (named, not hidden)
+
+- **BNPL is "other" debt.** `INSTALL` includes buy-now-pay-later balances, so `OTH_INST` and the Other row do. In 2025 that is a small balance for most who have one, but it raises the share holding other debt. The app sees BNPL only where a provider reports it.
+- **Other debt includes other property's mortgages** (`RESDBT`), per the spec's Mortgage row (primary residence only). The app's mortgage debt type covers rental and vacation-home mortgages too, so a household with one compares it against the SCF's Other row only if the backend files it there; the backend task decides and records it.
+- **Investment-property installment loans** (public purpose code 7, mixed with business) fall in `OTH_INST`, so they count as other debt, as in 5C's Platinum rule.
+- **`DEBT2INC` caps at 10** (1,000%) for households with debt and no income; those sit at the top cut points.
+- **`PIRTOTAL` uses `TPAY`**, which includes the macro's assumed card payment (2.5% of `CCBAL`) and BNPL's (33% of `BNPL`), not actual card payments.
+
 ## Percentile rows (SIPP and CPS)
 
 Both surveys produce `PercentileRow`s (`peerdata/rows.py`): `source`, `survey_year`, `unit` (`household` or `person`), `age_band`, `household_type`, `metric`, `percentile` (1–99), `value`, `sample_size`.
