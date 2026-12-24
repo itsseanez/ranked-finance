@@ -630,73 +630,37 @@ Every cut point, p1 to p99:
 
 | Unit | Age band | Type | n | Value |
 | --- | --- | --- | ---: | ---: |
-| household | under_35 | couple | 816 | 139.40 |
-| household | under_35 | single_male | 489 | 35.47 |
-| household | under_35 | single_female | 457 | 68.63 |
-| household | under_35 | single | 942 | 51.59 |
-| household | under_35 | all | 1745 | 94.34 |
-| household | 35_44 | couple | 1104 | 185.45 |
-| household | 35_44 | single_male | 274 | 45.22 |
-| household | 35_44 | single_female | 362 | 87.50 |
-| household | 35_44 | single | 632 | 71.38 |
-| household | 35_44 | all | 1727 | 144.28 |
-| household | 45_54 | couple | 953 | 219.25 |
-| household | 45_54 | single_male | 277 | 77.52 |
-| household | 45_54 | single_female | 311 | 104.18 |
-| household | 45_54 | single | 583 | 92.01 |
-| household | 45_54 | all | 1527 | 170.41 |
-| household | 55_64 | couple | 996 | 248.46 |
-| household | 55_64 | single_male | 325 | 145.21 |
-| household | 55_64 | single_female | 459 | 115.29 |
-| household | 55_64 | single | 780 | 127.96 |
-| household | 55_64 | all | 1772 | 196.14 |
-| household | 65_74 | couple | 907 | 209.78 |
-| household | 65_74 | single_male | 378 | 125.73 |
-| household | 65_74 | single_female | 581 | 167.18 |
-| household | 65_74 | single | 956 | 150.61 |
-| household | 65_74 | all | 1856 | 178.21 |
-| household | 75_plus | couple | 604 | 234.24 |
-| household | 75_plus | single_male | 260 | 199.44 |
-| household | 75_plus | single_female | 636 | 186.49 |
-| household | 75_plus | single | 893 | 190.43 |
-| household | 75_plus | all | 1488 | 206.37 |
-| household | all | all | 9925 | 161.10 |
-
-## spending_mean · home_electronics (CE 2025)
-
-| Unit | Age band | Type | n | Value |
-| --- | --- | --- | ---: | ---: |
-| household | under_35 | couple | 816 | 228.45 |
-| household | under_35 | single_male | 489 | 92.93 |
-| household | under_35 | single_female | 457 | 118.07 |
-| household | under_35 | single | 942 | 105.15 |
-| household | under_35 | all | 1745 | 165.17 |
-| household | 35_44 | couple | 1104 | 235.22 |
-| household | 35_44 | single_male | 274 | 121.93 |
-| household | 35_44 | single_female | 362 | 125.73 |
-| household | 35_44 | single | 632 | 124.28 |
-| household | 35_44 | all | 1727 | 195.18 |
-| household | 45_54 | couple | 953 | 215.90 |
-| household | 45_54 | single_male | 277 | 95.34 |
-| household | 45_54 | single_female | 311 | 119.33 |
-| household | 45_54 | single | 583 | 108.37 |
-| household | 45_54 | all | 1527 | 174.63 |
-| household | 55_64 | couple | 996 | 245.38 |
-| household | 55_64 | single_male | 325 | 159.51 |
-| household | 55_64 | single_female | 459 | 128.70 |
-| household | 55_64 | single | 780 | 141.75 |
-| household | 55_64 | all | 1772 | 200.38 |
-| household | 65_74 | couple | 907 | 201.10 |
-| household | 65_74 | single_male | 378 | 109.02 |
-| household | 65_74 | single_female | 581 | 98.91 |
-| household | 65_74 | single | 956 | 102.95 |
-| household | 65_74 | all | 1856 | 148.74 |
-| household | 75_plus | couple | 604 | 177.88 |
-| household | 75_plus | single_male | 260 | 66.79 |
-| household | 75_plus | single_female | 636 | 60.54 |
-| household | 75_plus | single | 893 | 62.44 |
-| household | 75_plus | all | 1488 | 104.44 |
-| household | all | all | 9925 | 167.97 |
+| household | under_35 | couple | 816 | 116.73 |
+| household | under_35 | single_male | 489 | 23.56 |
+| household | under_35 | single_female | 457 | 52.26 |
+| household | under_35 | single | 942 | 37.51 |
+| household | under_35 | all | 1745 | 76.07 |
+| household | 35_44 | couple | 1104 | 136.38 |
+| household | 35_44 | single_male | 274 | 30.79 |
+| household | 35_44 | single_female | 362 | 58.43 |
+| household | 35_44 | single | 632 | 47.89 |
+| household | 35_44 | all | 1727 | 104.45 |
+| household | 45_54 | couple | 953 | 154.45 |
+| household | 45_54 | single_male | 277 | 55.26 |
+| household | 45_54 | single_female | 311 | 69.66 |
+| household | 45_54 | single | 583 | 63.08 |
+| household | 45_54 | all | 1527 | 119.38 |
+| household | 55_64 | couple | 996 | 170.67 |
+| household | 55_64 | single_male | 325 | 105.48 |
+| household | 55_64 | single_female | 459 | 80.10 |
+| household | 55_64 | single | 780 | 90.85 |
+| household | 55_64 | all | 1772 | 136.01 |
+| household | 65_74 | couple | 907 | 125.15 |
+| household | 65_74 | single_male | 378 | 75.96 |
+| household | 65_74 | single_female | 581 | 123.89 |
+| household | 65_74 | single | 956 | 104.72 |
+| household | 65_74 | all | 1856 | 114.25 |
+| household | 75_plus | couple | 604 | 148.66 |
+| household | 75_plus | single_male | 260 | 145.95 |
+| household | 75_plus | single_female | 636 | 135.69 |
+| household | 75_plus | single | 893 | 138.82 |
+| household | 75_plus | all | 1488 | 142.40 |
+| household | all | all | 9925 | 113.17 |
 
 ## spending_mean · lodging (CE 2025)
 

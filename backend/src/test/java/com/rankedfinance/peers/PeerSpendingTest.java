@@ -127,6 +127,21 @@ class PeerSpendingTest {
         assertThat(result.notComparedCategories()).containsExactly("insurance.health");
     }
 
+    // The CE health figure is medical services only, so pharmacy spending isn't compared.
+    @Test
+    void pharmacyIsNotCompared() {
+        YearMonth only = months(3).getFirst();
+        spend(only, "health.pharmacy", "-45.00");
+        spend(only, "health.medical", "-120.00");
+        spend(only, "health.dental_vision", "-30.00");
+
+        var result = PeerSpending.household(totals, List.of(only), ALL_ITEMS);
+
+        assertThat(result.monthlyByGroup().get("health_care")).isEqualByComparingTo("150.00");
+        assertThat(result.notComparedCategories()).containsExactly("health.pharmacy");
+        assertThat(result.notComparedMonthly()).isEqualByComparingTo("45.00");
+    }
+
     @Test
     void comparedTotalUsesBothSidesOnly() {
         var mine = Map.of("groceries", new BigDecimal("400.00"), "gas", new BigDecimal("80.00"));

@@ -47,7 +47,9 @@ final class PeerSpending {
                 "getting_around",
                 Set.of("transport.transit", "transport.rideshare", "travel.flights"));
         g.put("car_home_insurance", Set.of("insurance.auto", "insurance.home"));
-        g.put("health_care", Set.of("health.medical", "health.pharmacy", "health.dental_vision"));
+        // Medical services only: the survey misses nonprescription drugs, so Pharmacy isn't
+        // compared.
+        g.put("health_care", Set.of("health.medical", "health.dental_vision"));
         g.put("clothing", Set.of("shopping.clothing"));
         g.put("home_electronics", Set.of("shopping.home", "shopping.electronics"));
         g.put(

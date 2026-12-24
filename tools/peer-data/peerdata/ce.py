@@ -30,8 +30,9 @@ def _uccs(codes: str) -> frozenset[str]:
 
 
 # Interview UCCs per comparison group, from BLS's 2024 Interview and 2025 integrated
-# hierarchical groupings (METHODS.md lists each code and where it was confirmed). Pets and
-# personal care are not compared: the Interview misses pet food and personal care products.
+# hierarchical groupings (METHODS.md lists each code and where it was confirmed). Pets, personal
+# care, and home and electronics are not compared: the Interview misses pet food, personal care
+# products, and most small housewares and household equipment.
 GROUP_UCCS: dict[str, frozenset[str]] = {
     "groceries": _uccs("190904 790210"),
     "eating_out": _uccs("190902 190903 190905 790400"),
@@ -49,20 +50,12 @@ GROUP_UCCS: dict[str, frozenset[str]] = {
     ),
     "getting_around": _uccs("530110 530210 530311 530412 530510 530901 530902"),
     "car_home_insurance": _uccs("220121 220122 350110 500110"),
-    "health_care": _uccs(
-        "540000 550110 550340 550350 560110 560210 560310 560330 560410 560420 570111 570220 570240"
-    ),
+    # Medical services only: the Interview misses nonprescription drugs and most supplies, so
+    # prescriptions and supplies (and the app's Pharmacy) are not compared.
+    "health_care": _uccs("560110 560210 560310 560330 560410 560420 570111 570220 570240"),
     "clothing": _uccs(
         "360110 420115 430110 430120 440110 440120 440130 440140 440150 440210 440900 720110 "
         "720210 720310 "
-    ),
-    "home_electronics": _uccs(
-        "230117 230118 280110 280120 280140 280210 280220 290110 290120 290210 290310 290320 "
-        "290410 290420 290430 290440 300111 300112 300216 300217 300311 300312 300321 300322 "
-        "300331 300332 300411 300412 310140 310210 310232 310314 310316 310333 310334 320111 "
-        "320120 320130 320150 320221 320232 320233 320330 320345 320370 320410 320420 320511 "
-        "320512 320521 320522 320901 320902 320903 320904 340904 430130 690111 690117 690119 "
-        "690120 690230 690244 690245 690320 690330 690340 690350 "
     ),
     "entertainment": _uccs(
         "270311 310220 310231 310243 310340 310350 310400 340610 340902 340905 600210 600310 "

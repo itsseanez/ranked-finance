@@ -9111,68 +9111,37 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('CE', 2025, '2026-11-01', 'household', '75_plus', 'single', 'spending_mean', 'groceries', null, null, 456.24, null, 893),
   ('CE', 2025, '2026-11-01', 'household', '75_plus', 'all', 'spending_mean', 'groceries', null, null, 556.96, null, 1488),
   ('CE', 2025, '2026-11-01', 'household', 'all', 'all', 'spending_mean', 'groceries', null, null, 833.85, null, 9925),
-  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'spending_mean', 'health_care', null, null, 139.40, null, 816),
-  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'single_male', 'spending_mean', 'health_care', null, null, 35.47, null, 489),
-  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'single_female', 'spending_mean', 'health_care', null, null, 68.63, null, 457),
-  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'single', 'spending_mean', 'health_care', null, null, 51.59, null, 942),
-  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'all', 'spending_mean', 'health_care', null, null, 94.34, null, 1745),
-  ('CE', 2025, '2026-11-01', 'household', '35_44', 'couple', 'spending_mean', 'health_care', null, null, 185.45, null, 1104),
-  ('CE', 2025, '2026-11-01', 'household', '35_44', 'single_male', 'spending_mean', 'health_care', null, null, 45.22, null, 274),
-  ('CE', 2025, '2026-11-01', 'household', '35_44', 'single_female', 'spending_mean', 'health_care', null, null, 87.50, null, 362),
-  ('CE', 2025, '2026-11-01', 'household', '35_44', 'single', 'spending_mean', 'health_care', null, null, 71.38, null, 632),
-  ('CE', 2025, '2026-11-01', 'household', '35_44', 'all', 'spending_mean', 'health_care', null, null, 144.28, null, 1727),
-  ('CE', 2025, '2026-11-01', 'household', '45_54', 'couple', 'spending_mean', 'health_care', null, null, 219.25, null, 953),
-  ('CE', 2025, '2026-11-01', 'household', '45_54', 'single_male', 'spending_mean', 'health_care', null, null, 77.52, null, 277),
-  ('CE', 2025, '2026-11-01', 'household', '45_54', 'single_female', 'spending_mean', 'health_care', null, null, 104.18, null, 311),
-  ('CE', 2025, '2026-11-01', 'household', '45_54', 'single', 'spending_mean', 'health_care', null, null, 92.01, null, 583),
-  ('CE', 2025, '2026-11-01', 'household', '45_54', 'all', 'spending_mean', 'health_care', null, null, 170.41, null, 1527),
-  ('CE', 2025, '2026-11-01', 'household', '55_64', 'couple', 'spending_mean', 'health_care', null, null, 248.46, null, 996),
-  ('CE', 2025, '2026-11-01', 'household', '55_64', 'single_male', 'spending_mean', 'health_care', null, null, 145.21, null, 325),
-  ('CE', 2025, '2026-11-01', 'household', '55_64', 'single_female', 'spending_mean', 'health_care', null, null, 115.29, null, 459),
-  ('CE', 2025, '2026-11-01', 'household', '55_64', 'single', 'spending_mean', 'health_care', null, null, 127.96, null, 780),
-  ('CE', 2025, '2026-11-01', 'household', '55_64', 'all', 'spending_mean', 'health_care', null, null, 196.14, null, 1772),
-  ('CE', 2025, '2026-11-01', 'household', '65_74', 'couple', 'spending_mean', 'health_care', null, null, 209.78, null, 907),
-  ('CE', 2025, '2026-11-01', 'household', '65_74', 'single_male', 'spending_mean', 'health_care', null, null, 125.73, null, 378),
-  ('CE', 2025, '2026-11-01', 'household', '65_74', 'single_female', 'spending_mean', 'health_care', null, null, 167.18, null, 581),
-  ('CE', 2025, '2026-11-01', 'household', '65_74', 'single', 'spending_mean', 'health_care', null, null, 150.61, null, 956),
-  ('CE', 2025, '2026-11-01', 'household', '65_74', 'all', 'spending_mean', 'health_care', null, null, 178.21, null, 1856),
-  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'couple', 'spending_mean', 'health_care', null, null, 234.24, null, 604),
-  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'single_male', 'spending_mean', 'health_care', null, null, 199.44, null, 260),
-  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'single_female', 'spending_mean', 'health_care', null, null, 186.49, null, 636),
-  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'single', 'spending_mean', 'health_care', null, null, 190.43, null, 893),
-  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'all', 'spending_mean', 'health_care', null, null, 206.37, null, 1488),
-  ('CE', 2025, '2026-11-01', 'household', 'all', 'all', 'spending_mean', 'health_care', null, null, 161.10, null, 9925),
-  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'spending_mean', 'home_electronics', null, null, 228.45, null, 816),
-  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'single_male', 'spending_mean', 'home_electronics', null, null, 92.93, null, 489),
-  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'single_female', 'spending_mean', 'home_electronics', null, null, 118.07, null, 457),
-  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'single', 'spending_mean', 'home_electronics', null, null, 105.15, null, 942),
-  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'all', 'spending_mean', 'home_electronics', null, null, 165.17, null, 1745),
-  ('CE', 2025, '2026-11-01', 'household', '35_44', 'couple', 'spending_mean', 'home_electronics', null, null, 235.22, null, 1104),
-  ('CE', 2025, '2026-11-01', 'household', '35_44', 'single_male', 'spending_mean', 'home_electronics', null, null, 121.93, null, 274),
-  ('CE', 2025, '2026-11-01', 'household', '35_44', 'single_female', 'spending_mean', 'home_electronics', null, null, 125.73, null, 362),
-  ('CE', 2025, '2026-11-01', 'household', '35_44', 'single', 'spending_mean', 'home_electronics', null, null, 124.28, null, 632),
-  ('CE', 2025, '2026-11-01', 'household', '35_44', 'all', 'spending_mean', 'home_electronics', null, null, 195.18, null, 1727),
-  ('CE', 2025, '2026-11-01', 'household', '45_54', 'couple', 'spending_mean', 'home_electronics', null, null, 215.90, null, 953),
-  ('CE', 2025, '2026-11-01', 'household', '45_54', 'single_male', 'spending_mean', 'home_electronics', null, null, 95.34, null, 277),
-  ('CE', 2025, '2026-11-01', 'household', '45_54', 'single_female', 'spending_mean', 'home_electronics', null, null, 119.33, null, 311),
-  ('CE', 2025, '2026-11-01', 'household', '45_54', 'single', 'spending_mean', 'home_electronics', null, null, 108.37, null, 583),
-  ('CE', 2025, '2026-11-01', 'household', '45_54', 'all', 'spending_mean', 'home_electronics', null, null, 174.63, null, 1527),
-  ('CE', 2025, '2026-11-01', 'household', '55_64', 'couple', 'spending_mean', 'home_electronics', null, null, 245.38, null, 996),
-  ('CE', 2025, '2026-11-01', 'household', '55_64', 'single_male', 'spending_mean', 'home_electronics', null, null, 159.51, null, 325),
-  ('CE', 2025, '2026-11-01', 'household', '55_64', 'single_female', 'spending_mean', 'home_electronics', null, null, 128.70, null, 459),
-  ('CE', 2025, '2026-11-01', 'household', '55_64', 'single', 'spending_mean', 'home_electronics', null, null, 141.75, null, 780),
-  ('CE', 2025, '2026-11-01', 'household', '55_64', 'all', 'spending_mean', 'home_electronics', null, null, 200.38, null, 1772),
-  ('CE', 2025, '2026-11-01', 'household', '65_74', 'couple', 'spending_mean', 'home_electronics', null, null, 201.10, null, 907),
-  ('CE', 2025, '2026-11-01', 'household', '65_74', 'single_male', 'spending_mean', 'home_electronics', null, null, 109.02, null, 378),
-  ('CE', 2025, '2026-11-01', 'household', '65_74', 'single_female', 'spending_mean', 'home_electronics', null, null, 98.91, null, 581),
-  ('CE', 2025, '2026-11-01', 'household', '65_74', 'single', 'spending_mean', 'home_electronics', null, null, 102.95, null, 956),
-  ('CE', 2025, '2026-11-01', 'household', '65_74', 'all', 'spending_mean', 'home_electronics', null, null, 148.74, null, 1856),
-  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'couple', 'spending_mean', 'home_electronics', null, null, 177.88, null, 604),
-  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'single_male', 'spending_mean', 'home_electronics', null, null, 66.79, null, 260),
-  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'single_female', 'spending_mean', 'home_electronics', null, null, 60.54, null, 636),
-  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'single', 'spending_mean', 'home_electronics', null, null, 62.44, null, 893),
-  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'all', 'spending_mean', 'home_electronics', null, null, 104.44, null, 1488),
-  ('CE', 2025, '2026-11-01', 'household', 'all', 'all', 'spending_mean', 'home_electronics', null, null, 167.97, null, 9925),
+  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'spending_mean', 'health_care', null, null, 116.73, null, 816),
+  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'single_male', 'spending_mean', 'health_care', null, null, 23.56, null, 489),
+  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'single_female', 'spending_mean', 'health_care', null, null, 52.26, null, 457),
+  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'single', 'spending_mean', 'health_care', null, null, 37.51, null, 942),
+  ('CE', 2025, '2026-11-01', 'household', 'under_35', 'all', 'spending_mean', 'health_care', null, null, 76.07, null, 1745),
+  ('CE', 2025, '2026-11-01', 'household', '35_44', 'couple', 'spending_mean', 'health_care', null, null, 136.38, null, 1104),
+  ('CE', 2025, '2026-11-01', 'household', '35_44', 'single_male', 'spending_mean', 'health_care', null, null, 30.79, null, 274),
+  ('CE', 2025, '2026-11-01', 'household', '35_44', 'single_female', 'spending_mean', 'health_care', null, null, 58.43, null, 362),
+  ('CE', 2025, '2026-11-01', 'household', '35_44', 'single', 'spending_mean', 'health_care', null, null, 47.89, null, 632),
+  ('CE', 2025, '2026-11-01', 'household', '35_44', 'all', 'spending_mean', 'health_care', null, null, 104.45, null, 1727),
+  ('CE', 2025, '2026-11-01', 'household', '45_54', 'couple', 'spending_mean', 'health_care', null, null, 154.45, null, 953),
+  ('CE', 2025, '2026-11-01', 'household', '45_54', 'single_male', 'spending_mean', 'health_care', null, null, 55.26, null, 277),
+  ('CE', 2025, '2026-11-01', 'household', '45_54', 'single_female', 'spending_mean', 'health_care', null, null, 69.66, null, 311),
+  ('CE', 2025, '2026-11-01', 'household', '45_54', 'single', 'spending_mean', 'health_care', null, null, 63.08, null, 583),
+  ('CE', 2025, '2026-11-01', 'household', '45_54', 'all', 'spending_mean', 'health_care', null, null, 119.38, null, 1527),
+  ('CE', 2025, '2026-11-01', 'household', '55_64', 'couple', 'spending_mean', 'health_care', null, null, 170.67, null, 996),
+  ('CE', 2025, '2026-11-01', 'household', '55_64', 'single_male', 'spending_mean', 'health_care', null, null, 105.48, null, 325),
+  ('CE', 2025, '2026-11-01', 'household', '55_64', 'single_female', 'spending_mean', 'health_care', null, null, 80.10, null, 459),
+  ('CE', 2025, '2026-11-01', 'household', '55_64', 'single', 'spending_mean', 'health_care', null, null, 90.85, null, 780),
+  ('CE', 2025, '2026-11-01', 'household', '55_64', 'all', 'spending_mean', 'health_care', null, null, 136.01, null, 1772),
+  ('CE', 2025, '2026-11-01', 'household', '65_74', 'couple', 'spending_mean', 'health_care', null, null, 125.15, null, 907),
+  ('CE', 2025, '2026-11-01', 'household', '65_74', 'single_male', 'spending_mean', 'health_care', null, null, 75.96, null, 378),
+  ('CE', 2025, '2026-11-01', 'household', '65_74', 'single_female', 'spending_mean', 'health_care', null, null, 123.89, null, 581),
+  ('CE', 2025, '2026-11-01', 'household', '65_74', 'single', 'spending_mean', 'health_care', null, null, 104.72, null, 956),
+  ('CE', 2025, '2026-11-01', 'household', '65_74', 'all', 'spending_mean', 'health_care', null, null, 114.25, null, 1856),
+  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'couple', 'spending_mean', 'health_care', null, null, 148.66, null, 604),
+  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'single_male', 'spending_mean', 'health_care', null, null, 145.95, null, 260),
+  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'single_female', 'spending_mean', 'health_care', null, null, 135.69, null, 636),
+  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'single', 'spending_mean', 'health_care', null, null, 138.82, null, 893),
+  ('CE', 2025, '2026-11-01', 'household', '75_plus', 'all', 'spending_mean', 'health_care', null, null, 142.40, null, 1488),
+  ('CE', 2025, '2026-11-01', 'household', 'all', 'all', 'spending_mean', 'health_care', null, null, 113.17, null, 9925),
   ('CE', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'spending_mean', 'lodging', null, null, 75.58, null, 816),
   ('CE', 2025, '2026-11-01', 'household', 'under_35', 'single_male', 'spending_mean', 'lodging', null, null, 29.12, null, 489),
   ('CE', 2025, '2026-11-01', 'household', 'under_35', 'single_female', 'spending_mean', 'lodging', null, null, 30.87, null, 457),
@@ -10023,9 +9992,7 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'all', 'debt_total', null, 68, null, 227670.88, null, 779),
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'all', 'debt_total', null, 69, null, 233223.82, null, 779),
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'all', 'debt_total', null, 70, null, 240321.58, null, 779),
-  ('SCF', 2025, '2026-11-01', 'household', '35_44', 'all', 'debt_total', null, 71, null, 261913.36, null, 779);
-
-insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
+  ('SCF', 2025, '2026-11-01', 'household', '35_44', 'all', 'debt_total', null, 71, null, 261913.36, null, 779),
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'all', 'debt_total', null, 72, null, 276206.98, null, 779),
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'all', 'debt_total', null, 73, null, 286559.27, null, 779),
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'all', 'debt_total', null, 74, null, 292771.89, null, 779),
@@ -10056,7 +10023,9 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'all', 'debt_total', null, 99, null, 1637316.00, null, 779),
   ('SCF', 2025, '2026-11-01', 'household', '45_54', 'couple', 'debt_total', null, 1, null, 0.00, null, 553),
   ('SCF', 2025, '2026-11-01', 'household', '45_54', 'couple', 'debt_total', null, 2, null, 0.00, null, 553),
-  ('SCF', 2025, '2026-11-01', 'household', '45_54', 'couple', 'debt_total', null, 3, null, 0.00, null, 553),
+  ('SCF', 2025, '2026-11-01', 'household', '45_54', 'couple', 'debt_total', null, 3, null, 0.00, null, 553);
+
+insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
   ('SCF', 2025, '2026-11-01', 'household', '45_54', 'couple', 'debt_total', null, 4, null, 0.00, null, 553),
   ('SCF', 2025, '2026-11-01', 'household', '45_54', 'couple', 'debt_total', null, 5, null, 0.00, null, 553),
   ('SCF', 2025, '2026-11-01', 'household', '45_54', 'couple', 'debt_total', null, 6, null, 0.00, null, 553),
@@ -11025,9 +10994,7 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'couple', 'debt_total', null, 78, null, 101998.89, null, 290),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'couple', 'debt_total', null, 79, null, 106862.94, null, 290),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'couple', 'debt_total', null, 80, null, 114795.72, null, 290),
-  ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'couple', 'debt_total', null, 81, null, 133082.87, null, 290);
-
-insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
+  ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'couple', 'debt_total', null, 81, null, 133082.87, null, 290),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'couple', 'debt_total', null, 82, null, 146109.34, null, 290),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'couple', 'debt_total', null, 83, null, 154898.03, null, 290),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'couple', 'debt_total', null, 84, null, 164292.11, null, 290),
@@ -11058,7 +11025,9 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'single', 'debt_total', null, 10, null, 0.00, null, 214),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'single', 'debt_total', null, 11, null, 0.00, null, 214),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'single', 'debt_total', null, 12, null, 0.00, null, 214),
-  ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'single', 'debt_total', null, 13, null, 0.00, null, 214),
+  ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'single', 'debt_total', null, 13, null, 0.00, null, 214);
+
+insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'single', 'debt_total', null, 14, null, 0.00, null, 214),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'single', 'debt_total', null, 15, null, 0.00, null, 214),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'single', 'debt_total', null, 16, null, 0.00, null, 214),
@@ -12027,9 +11996,7 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, null, 'household', '45_54', 'couple', 'debt_to_income', null, 88, null, 287.55, null, 553),
   ('SCF', 2025, null, 'household', '45_54', 'couple', 'debt_to_income', null, 89, null, 294.05, null, 553),
   ('SCF', 2025, null, 'household', '45_54', 'couple', 'debt_to_income', null, 90, null, 312.81, null, 553),
-  ('SCF', 2025, null, 'household', '45_54', 'couple', 'debt_to_income', null, 91, null, 326.81, null, 553);
-
-insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
+  ('SCF', 2025, null, 'household', '45_54', 'couple', 'debt_to_income', null, 91, null, 326.81, null, 553),
   ('SCF', 2025, null, 'household', '45_54', 'couple', 'debt_to_income', null, 92, null, 343.87, null, 553),
   ('SCF', 2025, null, 'household', '45_54', 'couple', 'debt_to_income', null, 93, null, 365.92, null, 553),
   ('SCF', 2025, null, 'household', '45_54', 'couple', 'debt_to_income', null, 94, null, 386.97, null, 553),
@@ -12060,7 +12027,9 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, null, 'household', '45_54', 'single', 'debt_to_income', null, 20, null, 0.00, null, 279),
   ('SCF', 2025, null, 'household', '45_54', 'single', 'debt_to_income', null, 21, null, 0.00, null, 279),
   ('SCF', 2025, null, 'household', '45_54', 'single', 'debt_to_income', null, 22, null, 0.00, null, 279),
-  ('SCF', 2025, null, 'household', '45_54', 'single', 'debt_to_income', null, 23, null, 0.00, null, 279),
+  ('SCF', 2025, null, 'household', '45_54', 'single', 'debt_to_income', null, 23, null, 0.00, null, 279);
+
+insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
   ('SCF', 2025, null, 'household', '45_54', 'single', 'debt_to_income', null, 24, null, 0.11, null, 279),
   ('SCF', 2025, null, 'household', '45_54', 'single', 'debt_to_income', null, 25, null, 0.32, null, 279),
   ('SCF', 2025, null, 'household', '45_54', 'single', 'debt_to_income', null, 26, null, 0.56, null, 279),
@@ -13029,9 +12998,7 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, null, 'household', '75_plus', 'single', 'debt_to_income', null, 98, null, 725.21, null, 214),
   ('SCF', 2025, null, 'household', '75_plus', 'single', 'debt_to_income', null, 99, null, 1184.68, null, 214),
   ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 1, null, 0.00, null, 504),
-  ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 2, null, 0.00, null, 504);
-
-insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
+  ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 2, null, 0.00, null, 504),
   ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 3, null, 0.00, null, 504),
   ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 4, null, 0.00, null, 504),
   ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 5, null, 0.00, null, 504),
@@ -13062,7 +13029,9 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 30, null, 0.00, null, 504),
   ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 31, null, 0.00, null, 504),
   ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 32, null, 0.00, null, 504),
-  ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 33, null, 0.00, null, 504),
+  ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 33, null, 0.00, null, 504);
+
+insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
   ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 34, null, 0.00, null, 504),
   ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 35, null, 0.00, null, 504),
   ('SCF', 2025, null, 'household', '75_plus', 'all', 'debt_to_income', null, 36, null, 0.00, null, 504),
@@ -14031,9 +14000,7 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 9, null, 0.00, null, 832),
   ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 10, null, 0.00, null, 832),
   ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 11, null, 0.00, null, 832),
-  ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 12, null, 0.00, null, 832);
-
-insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
+  ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 12, null, 0.00, null, 832),
   ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 13, null, 0.00, null, 832),
   ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 14, null, 0.00, null, 832),
   ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 15, null, 0.00, null, 832),
@@ -14064,7 +14031,9 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 40, null, 10.21, null, 832),
   ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 41, null, 10.77, null, 832),
   ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 42, null, 11.18, null, 832),
-  ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 43, null, 11.85, null, 832),
+  ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 43, null, 11.85, null, 832);
+
+insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
   ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 44, null, 12.34, null, 832),
   ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 45, null, 12.83, null, 832),
   ('SCF', 2025, null, 'household', '45_54', 'all', 'payment_to_income', null, 46, null, 13.19, null, 832),
@@ -15033,9 +15002,7 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 19, null, 0.00, null, 4360),
   ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 20, null, 0.00, null, 4360),
   ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 21, null, 0.00, null, 4360),
-  ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 22, null, 0.00, null, 4360);
-
-insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
+  ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 22, null, 0.00, null, 4360),
   ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 23, null, 0.00, null, 4360),
   ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 24, null, 0.00, null, 4360),
   ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 25, null, 0.02, null, 4360),
@@ -15066,7 +15033,9 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 50, null, 9.77, null, 4360),
   ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 51, null, 10.24, null, 4360),
   ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 52, null, 10.65, null, 4360),
-  ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 53, null, 11.11, null, 4360),
+  ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 53, null, 11.11, null, 4360);
+
+insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
   ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 54, null, 11.55, null, 4360),
   ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 55, null, 12.08, null, 4360),
   ('SCF', 2025, null, 'household', 'all', 'all', 'payment_to_income', null, 56, null, 12.55, null, 4360),
@@ -16035,9 +16004,7 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', '45_54', 'all', 'asset', 'cash', 70, null, 32323.17, null, 832),
   ('SCF', 2025, '2026-11-01', 'household', '45_54', 'all', 'asset', 'cash', 71, null, 34566.06, null, 832),
   ('SCF', 2025, '2026-11-01', 'household', '45_54', 'all', 'asset', 'cash', 72, null, 37632.71, null, 832),
-  ('SCF', 2025, '2026-11-01', 'household', '45_54', 'all', 'asset', 'cash', 73, null, 41016.66, null, 832);
-
-insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
+  ('SCF', 2025, '2026-11-01', 'household', '45_54', 'all', 'asset', 'cash', 73, null, 41016.66, null, 832),
   ('SCF', 2025, '2026-11-01', 'household', '45_54', 'all', 'asset', 'cash', 74, null, 42778.58, null, 832),
   ('SCF', 2025, '2026-11-01', 'household', '45_54', 'all', 'asset', 'cash', 75, null, 46615.54, null, 832),
   ('SCF', 2025, '2026-11-01', 'household', '45_54', 'all', 'asset', 'cash', 76, null, 50122.66, null, 832),
@@ -16068,7 +16035,9 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'cash', 2, null, 104.38, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'cash', 3, null, 105.42, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'cash', 4, null, 160.74, null, 574),
-  ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'cash', 5, null, 229.63, null, 574),
+  ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'cash', 5, null, 229.63, null, 574);
+
+insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'cash', 6, null, 374.30, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'cash', 7, null, 551.12, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'cash', 8, null, 672.20, null, 574),
@@ -17037,9 +17006,7 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'cash', 80, null, 61960.26, null, 4360),
   ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'cash', 81, null, 67524.69, null, 4360),
   ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'cash', 82, null, 74380.28, null, 4360),
-  ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'cash', 83, null, 80501.05, null, 4360);
-
-insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
+  ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'cash', 83, null, 80501.05, null, 4360),
   ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'cash', 84, null, 87387.96, null, 4360),
   ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'cash', 85, null, 95036.83, null, 4360),
   ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'cash', 86, null, 104925.67, null, 4360),
@@ -17070,7 +17037,9 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'couple', 'asset', 'home_equity', 12, null, 70351.26, null, 338),
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'couple', 'asset', 'home_equity', 13, null, 75778.95, null, 338),
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'couple', 'asset', 'home_equity', 14, null, 77449.01, null, 338),
-  ('SCF', 2025, '2026-11-01', 'household', '35_44', 'couple', 'asset', 'home_equity', 15, null, 83502.98, null, 338),
+  ('SCF', 2025, '2026-11-01', 'household', '35_44', 'couple', 'asset', 'home_equity', 15, null, 83502.98, null, 338);
+
+insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'couple', 'asset', 'home_equity', 16, null, 88095.64, null, 338),
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'couple', 'asset', 'home_equity', 17, null, 93523.34, null, 338),
   ('SCF', 2025, '2026-11-01', 'household', '35_44', 'couple', 'asset', 'home_equity', 18, null, 94567.13, null, 338),
@@ -18039,9 +18008,7 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'all', 'asset', 'home_equity', 90, null, 1043787.25, null, 435),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'all', 'asset', 'home_equity', 91, null, 1093889.04, null, 435),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'all', 'asset', 'home_equity', 92, null, 1171129.30, null, 435),
-  ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'all', 'asset', 'home_equity', 93, null, 1267157.73, null, 435);
-
-insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
+  ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'all', 'asset', 'home_equity', 93, null, 1267157.73, null, 435),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'all', 'asset', 'home_equity', 94, null, 1461093.40, null, 435),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'all', 'asset', 'home_equity', 95, null, 1565680.88, null, 435),
   ('SCF', 2025, '2026-11-01', 'household', '75_plus', 'all', 'asset', 'home_equity', 96, null, 1659204.22, null, 435),
@@ -18072,7 +18039,9 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'home_equity', 22, null, 102854.80, null, 2922),
   ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'home_equity', 23, null, 105422.51, null, 2922),
   ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'home_equity', 24, null, 111058.96, null, 2922),
-  ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'home_equity', 25, null, 116486.66, null, 2922),
+  ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'home_equity', 25, null, 116486.66, null, 2922);
+
+insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
   ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'home_equity', 26, null, 121914.35, null, 2922),
   ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'home_equity', 27, null, 125254.47, null, 2922),
   ('SCF', 2025, '2026-11-01', 'household', 'all', 'all', 'asset', 'home_equity', 28, null, 127759.56, null, 2922),
@@ -19041,9 +19010,7 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 1, null, 0.00, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 2, null, 0.00, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 3, null, 0.00, null, 574),
-  ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 4, null, 0.00, null, 574);
-
-insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
+  ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 4, null, 0.00, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 5, null, 0.00, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 6, null, 0.00, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 7, null, 0.00, null, 574),
@@ -19074,7 +19041,9 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 32, null, 0.00, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 33, null, 0.00, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 34, null, 0.00, null, 574),
-  ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 35, null, 0.00, null, 574),
+  ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 35, null, 0.00, null, 574);
+
+insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 36, null, 0.00, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 37, null, 0.00, null, 574),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'couple', 'asset', 'investments', 38, null, 0.00, null, 574),
@@ -20043,9 +20012,7 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 11, null, 0.00, null, 307),
   ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 12, null, 0.00, null, 307),
   ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 13, null, 0.00, null, 307),
-  ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 14, null, 0.00, null, 307);
-
-insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
+  ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 14, null, 0.00, null, 307),
   ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 15, null, 0.00, null, 307),
   ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 16, null, 0.00, null, 307),
   ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 17, null, 0.00, null, 307),
@@ -20076,7 +20043,9 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 42, null, 70.98, null, 307),
   ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 43, null, 163.87, null, 307),
   ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 44, null, 491.62, null, 307),
-  ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 45, null, 945.67, null, 307),
+  ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 45, null, 945.67, null, 307);
+
+insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
   ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 46, null, 1377.80, null, 307),
   ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 47, null, 1899.69, null, 307),
   ('SCF', 2025, '2026-11-01', 'household', 'under_35', 'couple', 'asset', 'retirement', 48, null, 2296.33, null, 307),
@@ -21045,9 +21014,7 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 21, null, 0.00, null, 267),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 22, null, 0.00, null, 267),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 23, null, 0.00, null, 267),
-  ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 24, null, 0.00, null, 267);
-
-insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
+  ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 24, null, 0.00, null, 267),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 25, null, 0.00, null, 267),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 26, null, 0.00, null, 267),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 27, null, 0.00, null, 267),
@@ -21078,7 +21045,9 @@ insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, 
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 52, null, 0.00, null, 267),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 53, null, 271.38, null, 267),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 54, null, 1711.81, null, 267),
-  ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 55, null, 4070.77, null, 267),
+  ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 55, null, 4070.77, null, 267);
+
+insert into peer_benchmarks (source, survey_year, dollar_month, unit, age_band, household_type, metric, item, percentile, rank, value, share, sample_size) values
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 56, null, 5646.89, null, 267),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 57, null, 8016.29, null, 267),
   ('SCF', 2025, '2026-11-01', 'household', '55_64', 'single', 'asset', 'retirement', 58, null, 9519.34, null, 267),

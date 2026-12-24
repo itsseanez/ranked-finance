@@ -119,6 +119,10 @@ def test_group_uccs_keys():
     # The Interview has no pet food and no personal care products: not compared.
     assert "pets" not in ce.GROUP_UCCS
     assert "personal_care" not in ce.GROUP_UCCS
+    # Home goods run 24% under BLS's published mean (no Diary housewares): not compared.
+    assert "home_electronics" not in ce.GROUP_UCCS
+    # Health care is medical services only: no prescription drugs (54) or supplies (55).
+    assert not any(ucc[:2] in ("54", "55") for ucc in ce.GROUP_UCCS["health_care"])
     assert all(ce.GROUP_UCCS.values())
     # No UCC counts in two groups.
     every = [ucc for uccs in ce.GROUP_UCCS.values() for ucc in uccs]
