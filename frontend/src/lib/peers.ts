@@ -225,3 +225,10 @@ export function standingText(
           : t.more;
   return `${lead} ${t.aboutPercent(percent, who)}`;
 }
+
+/** The element id of a Reports section; Reports sets it and Home's link scrolls to it. */
+export const reportSectionId = (key: string) => `report-section-${key}`;
+
+/** The link to a Reports section, which scrolls there once the page loads. */
+export const reportsSectionHref = (key: string) =>
+  `/reports#${reportSectionId(key)}`;

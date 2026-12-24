@@ -85,7 +85,12 @@ describe("CompareCard", () => {
 
   it("noReferencePersonNamesAllHouseholds", async () => {
     const all = { ageBand: "all", householdType: "all", unit: "household" };
-    renderCard({ ...full, netWorth: { ...full.netWorth, group: all } });
+    renderCard({
+      ...full,
+      netWorth: { ...full.netWorth, group: all },
+      spending: { ...full.spending, group: all },
+      debts: { ...full.debts, group: all },
+    });
     expect(
       await screen.findByText("Compared with all U.S. households"),
     ).toBeTruthy();
@@ -97,5 +102,18 @@ describe("CompareCard", () => {
       name: /see how you compare/i,
     });
     expect(link.getAttribute("href")).toBe("/reports#report-section-compare");
+  });
+
+  it("missingPercentileOmitsTheNetWorthLine", async () => {
+    renderCard({ ...full, netWorth: { group: couples, currency: "USD" } });
+    await screen.findByText("$3,410/mo · average $3,900/mo");
+    expect(screen.queryByText(/higher than|lower than/i)).toBeNull();
+  });
+
+  it("groupLineOnlyWhenAllLinesShareTheGroup", async () => {
+    const all = { ageBand: "all", householdType: "all", unit: "household" };
+    renderCard({ ...full, debts: { ...full.debts, group: all } });
+    await screen.findByText("$3,410/mo · average $3,900/mo");
+    expect(screen.queryByText(/^Compared with /)).toBeNull();
   });
 });

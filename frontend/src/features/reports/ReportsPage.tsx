@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 import { SegmentedControl } from "@/components/SegmentedControl";
@@ -135,9 +135,16 @@ export function ReportsPage() {
   const targetShown =
     targetId != null &&
     sections.some((s) => !s.hidden && sectionId(s.key) === targetId);
+  const loaded = !!data;
+  // Once per link: later data (a new period or filter) must not pull the person back.
+  const scrolledTo = useRef<string | null>(null);
   useEffect(() => {
-    if (targetId && targetShown && data) goToSection(targetId);
-  }, [targetId, targetShown, data]);
+    if (!targetId) scrolledTo.current = null;
+    else if (targetShown && loaded && scrolledTo.current !== targetId) {
+      scrolledTo.current = targetId;
+      goToSection(targetId);
+    }
+  }, [targetId, targetShown, loaded]);
 
   const names = new Map<string, string>();
   for (const g of categories.data ?? []) {

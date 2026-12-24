@@ -5,6 +5,8 @@ import { text } from "@/features/home/text";
 import { formatMoney } from "@/lib/money";
 import {
   groupLabel,
+  reportsSectionHref,
+  sameGroup,
   standing,
   standingText,
   usePeers,
@@ -40,20 +42,22 @@ function Line({
  * failure shows nothing: the rest of Home doesn't depend on it.
  */
 export function CompareCard() {
-  const peers = useCompare();
+  const peers = usePeers().data;
   if (!peers) return null;
-  const { netWorth, spending, debts } = peers.data;
+  const { netWorth, spending, debts } = peers;
   const debtGroup = debts?.group;
   const lines = [
-    netWorth && { key: "netWorth", group: netWorth.group },
+    netWorth?.percentile != null && { key: "netWorth", group: netWorth.group },
     spending?.comparedMine &&
       spending.comparedAverage && { key: "spending", group: spending.group },
     debtGroup && debts.totalStanding && { key: "debt", group: debtGroup },
   ].filter((l) => !!l);
-  const empty = peers.data.usOnly || lines.length === 0;
+  const empty = peers.usOnly || lines.length === 0;
+  // One group line only when every line compares with the same group; each caption names its own.
   const group: GroupView | undefined = lines[0]?.group;
+  const sharedGroup = lines.every((l) => sameGroup(l.group, group));
   const small = "text-xs text-ink/70";
-  const currency = netWorth?.currency ?? "USD";
+  const currency = "USD";
 
   return (
     <section aria-labelledby="home-compare" className={`${card} p-6`}>
@@ -64,15 +68,17 @@ export function CompareCard() {
         <p className="mt-3 max-w-prose text-[15px]">{peersText.usOnly}</p>
       ) : (
         <>
-          <p className="mt-3 text-[15px]">
-            {t.group(group ? groupLabel(group) : peersText.allHouseholds)}
-          </p>
+          {sharedGroup && (
+            <p className="mt-3 text-[15px]">
+              {t.group(group ? groupLabel(group) : peersText.allHouseholds)}
+            </p>
+          )}
           <dl className="mt-4 grid gap-4 sm:grid-cols-3">
-            {netWorth?.group && (
+            {netWorth?.group && netWorth.percentile != null && (
               <Line
                 label={t.netWorth}
                 words={(() => {
-                  const s = standing(netWorth.percentile ?? 0);
+                  const s = standing(netWorth.percentile!);
                   return t.percentile(
                     s.kind,
                     s.percent,
@@ -122,7 +128,7 @@ export function CompareCard() {
             )}
           </dl>
           <p className="mt-4">
-            <Link to={t.href} className={textLink}>
+            <Link to={reportsSectionHref("compare")} className={textLink}>
               {t.link}
             </Link>
           </p>
@@ -130,10 +136,4 @@ export function CompareCard() {
       )}
     </section>
   );
-}
-
-/** The peers response once it has loaded; null while loading or when it failed. */
-function useCompare() {
-  const query = usePeers();
-  return query.data ? { data: query.data } : null;
 }

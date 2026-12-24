@@ -80,8 +80,5 @@ export const text = {
     spendingLine: (mine: string, average: string) =>
       `${mine}/mo · average ${average}/mo`,
     link: "See how you compare",
-    /** Where the link leads: the Reports page's scorecard section. */
-    href: "/reports#report-section-compare",
-    loadFailed: "The comparison with other households couldn't be loaded.",
   },
 };

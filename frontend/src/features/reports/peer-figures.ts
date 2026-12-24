@@ -1,4 +1,4 @@
-import type { PeerStandingView } from "@/lib/peers";
+import { reportSectionId, type PeerStandingView } from "@/lib/peers";
 
 /**
  * Where a standing puts the household's dot on 5C's percentile track (low values on the left).
@@ -53,4 +53,4 @@ export function goToSection(id: string) {
 }
 
 /** The element id of a Reports section, which the scorecard and Home link to. */
-export const sectionId = (key: string) => `report-section-${key}`;
+export const sectionId = reportSectionId;

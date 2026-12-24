@@ -313,6 +313,25 @@ describe("ReportsPage hash links", () => {
   });
 });
 
+describe("ReportsPage hash links (once)", () => {
+  it("hashScrollsOnlyOnce", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { router } = renderAt(
+      "/reports?period=month&at=2026-11#report-section-compare",
+    );
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+    await router.navigate(
+      "/reports?period=month&at=2026-10#report-section-compare",
+    );
+    await vi.waitFor(() =>
+      expect(router.state.location.search).toContain("2026-10"),
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("ReportsPage print", () => {
   it("printCallsTheBrowsersPrint", async () => {
     const print = vi.fn();
