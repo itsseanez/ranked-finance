@@ -24,6 +24,25 @@ def factor(series: pd.DataFrame, from_months: list[date], to_month: date) -> flo
     return _level(series, to_month) / base
 
 
+def published(series: pd.DataFrame, months: list[date]) -> list[date]:
+    """The `months` the series has a value for. BLS skips months it didn't collect (October
+    2025, during the federal shutdown), so an average over a year uses the months it has."""
+    have = set(series["month"])
+    return [m for m in months if m in have]
+
+
 def latest_month(series: pd.DataFrame) -> date:
     """The most recent month in the series."""
     return series["month"].max()
+
+
+def read(path) -> pd.DataFrame:
+    """The series from a `month,value` CSV (`month` as YYYY-MM-DD, the first of the month).
+
+    `python -m peerdata download` writes this file from the BLS API; months BLS didn't publish
+    are left out.
+    """
+    df = pd.read_csv(path)
+    df["month"] = pd.to_datetime(df["month"]).dt.date
+    df["value"] = df["value"].astype(float)
+    return df[["month", "value"]]

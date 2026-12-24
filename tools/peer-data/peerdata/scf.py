@@ -14,6 +14,7 @@ import pandas as pd
 from peerdata import groups, stats
 from peerdata.rules import SCALED_TO_SPENDING, RankThresholds
 
+SURVEY_YEAR = 2025
 RANKS = ["bronze", "silver", "gold", "platinum", *SCALED_TO_SPENDING]
 
 # The macro's assumed monthly card payment, as a share of the balance (CCPAY = .025 * CCBAL).
@@ -75,7 +76,8 @@ _PURPOSE_STUDENT = {83}  # education
 _PURPOSE_MORTGAGE = {67, 78}  # vacation property, investment real estate
 
 
-def _x_columns() -> list[str]:
+def x_columns() -> list[str]:
+    """The raw `X` questions read from the full public dataset."""
     cols = ["X7132"]
     for balance, rate, kind in _SLOTS:
         cols.append(balance)
@@ -146,7 +148,7 @@ def load(summary_path: Path | str, full_path: Path | str | None = None) -> pd.Da
     investable).
     """
     summary = _read(summary_path, _SUMMARY)
-    x = _read(full_path or summary_path, ["Y1", *_x_columns()])
+    x = _read(full_path or summary_path, ["Y1", *x_columns()])
     raw = summary.merge(x, on="Y1", how="left", validate="one_to_one", indicator=True)
     unmatched = raw.loc[raw["_merge"] != "both", "Y1"]
     if not unmatched.empty:
@@ -244,16 +246,23 @@ class ShareRow:
     sample_size: int  # distinct households
 
 
-def share_rows(df: pd.DataFrame, rules: RankThresholds, survey_year: int) -> list[ShareRow]:
+def share_rows(
+    df: pd.DataFrame,
+    rules: RankThresholds,
+    survey_year: int,
+    *,
+    min_sample: int = groups.MIN_SHARE_SAMPLE,
+) -> list[ShareRow]:
     """The weighted share of each group meeting each rank (stacked), averaged over implicates.
 
-    Groups with fewer than `groups.MIN_SHARE_SAMPLE` distinct households produce no rows.
+    Groups with fewer than `min_sample` distinct households produce no rows. Only fixture
+    builds (`build --fixtures`) lower it from `groups.MIN_SHARE_SAMPLE`.
     """
     data = df.join(rank_flags(df, rules))
     rows = []
     for band, kind, sub in groups.expand(data, "age", "household_type"):
         sample_size = int(sub["household"].nunique())
-        if sample_size < groups.MIN_SHARE_SAMPLE:
+        if sample_size < min_sample:
             continue
         for rank in RANKS:
             share = stats.across_implicates(

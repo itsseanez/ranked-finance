@@ -2,13 +2,13 @@ package com.rankedfinance.households;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rankedfinance.TestMigrations;
 import com.rankedfinance.TestcontainersConfiguration;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
@@ -31,12 +31,7 @@ class HouseholdMigrationTest {
             s.execute("create database " + db);
         }
         String url = postgres.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + db + "$1");
-        Flyway.configure()
-                .dataSource(url, "rankedfinance", "rankedfinance")
-                .placeholders(java.util.Map.of("app_role", "rankedfinance_app"))
-                .target("33")
-                .load()
-                .migrate();
+        TestMigrations.migrate(url, "33");
         try (Connection c = DriverManager.getConnection(url, "rankedfinance", "rankedfinance");
                 Statement s = c.createStatement()) {
             s.execute(
@@ -45,11 +40,7 @@ class HouseholdMigrationTest {
                     values (gen_random_uuid(), 'o@example.com', 'Sam', 'America/Toronto', 'CAD')
                     """);
         }
-        Flyway.configure()
-                .dataSource(url, "rankedfinance", "rankedfinance")
-                .placeholders(java.util.Map.of("app_role", "rankedfinance_app"))
-                .load()
-                .migrate();
+        TestMigrations.migrate(url, null);
 
         try (Connection c = DriverManager.getConnection(url, "rankedfinance", "rankedfinance");
                 Statement s = c.createStatement();

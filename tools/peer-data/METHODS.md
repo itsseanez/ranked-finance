@@ -109,7 +109,7 @@ Ranks stack: a household's flag for a rank is true only when every lower rank's 
 Both surveys produce `PercentileRow`s (`peerdata/rows.py`): `source`, `survey_year`, `unit` (`household` or `person`), `age_band`, `household_type`, `metric`, `percentile` (1–99), `value`, `sample_size`.
 
 - **Cut points:** `stats.weighted_percentiles` (the p-th cut point is the smallest value whose cumulative weight share reaches p/100). Weights only need to be proportional, so CPS's implied-decimal weights are used as read.
-- **Inflation:** each cut point is multiplied by `cpi_factor`, which the caller computes with `cpi.factor` (SIPP: net worth is a stock as of Dec 31, 2024, so from December 2024; CPS: income is calendar 2025, so from the 2025 monthly average; both to the latest published month). The product is a `Decimal` rounded to cents with `ROUND_HALF_EVEN`. Negative values (net worth below zero) are kept.
+- **Inflation:** each cut point is multiplied by `cpi_factor`, which the caller computes with `cpi.factor` (SIPP: net worth is a stock as of Dec 31, 2024, so from December 2024; CPS: income is calendar 2025, so from the 2025 monthly average; both to the latest published month). BLS published no CPI-U for October 2025 (the federal shutdown), so the CPS average uses the 11 months it has; `build` says so in `output/summary.md`. The product is a `Decimal` rounded to cents with `ROUND_HALF_EVEN`. Negative values (net worth below zero) are kept.
 - **Groups:** `groups.expand` on the reference person's age and the household type, so each age band × couple / single man / single woman, the singles and whole-band fallbacks, and all households.
 - **Sample sizes:** a group with fewer than 200 unweighted records (`groups.MIN_PERCENTILE_SAMPLE`) produces no rows. `sample_size` counts households (household rows) or persons (person rows) with a usable value and a positive weight.
 - **Living with parents (person rows):** unpartnered adults (18 and over, no spouse or unmarried partner in the household) who are not the householder and have at least one parent in the household, by the survey's parent pointers. A householder whose parent lives with them is in their own home, not their parents', so they are left out. Each age band × single man / single woman, with `single` and `all` fallbacks (both are every such person in the band), plus all ages. The person's own age and sex place them; the couple groups are always empty and are never emitted.
@@ -205,3 +205,21 @@ SIPP has no household weight. The 2025 Users' Guide, section 7.3.3 (Reference Mo
 - **Modeled, not reported:** every tax figure is Census's tax model, not a return.
 - **`FICA` coverage:** the variable is labeled "Social security retirement payroll deduction". **Task 7 checks** whether it includes the Medicare part (compare to 7.65% of wages under the wage base); if it is Social Security only, after-tax income is slightly overstated, and this line says so.
 - **Payroll deductions:** CPS counts pay before 401(k) contributions and health premiums. The app's side (deposits into shared accounts) never sees them, so the app's number runs lower than the CPS definition for households that contribute. The income card says "Deposits after tax and payroll deductions like 401(k)."
+
+## Output
+
+`uv run python -m peerdata build` writes `backend/src/main/resources/db/migration/R__peer_benchmarks.sql` (a repeatable Flyway migration, ADR 0032) and `output/summary.md`. Rows are sorted (metric, source, unit, age band, type, then rank or percentile), so a new edition's diff shows only what moved. `peer_rank_basis` gets one row per rank in `ranks.json`: the params the SCF tests read (`rules.basis`), and `{}` for Iron; the backend's `PeerRankBasisTest` fails when any of them differs from `rank_definitions`. `peer_editions.loaded_at` changes only when a source's survey year changes. SCF rows have no `dollar_month` (shares are ratios); SIPP and CPS rows carry the CPI-U month they were adjusted to.
+
+`build --fixtures` builds from `tests/fixtures/` (with a made-up CPI series, `cpi_small.csv`) and lowers the group minimums to 2 households (shares) and 4 records (percentiles), so the tiny fixtures produce rows. The committed migration says so in its header until the real run replaces it.
+
+## Downloads
+
+`uv run python -m peerdata download` fetches into `raw/`, one folder per source, and runs nothing it downloads:
+
+- SCF 2025 summary extract, CSV: `https://www.federalreserve.gov/econres/files/scfp2025excel.zip` → `raw/scf_summary/`
+- SCF 2025 full public dataset: `https://www.federalreserve.gov/econres/files/scf2025s.zip` → `raw/scf_full/`. The Fed publishes no CSV of it, so the Stata file is read with pandas and only `Y1` and the `X` columns the SCF step uses are written to `raw/scf_full/p25i6_x.csv`.
+- SIPP 2025: `https://www2.census.gov/programs-surveys/sipp/data/datasets/2025/pu2025_csv.zip` → `raw/sipp/`
+- CPS ASEC 2026: `https://www2.census.gov/programs-surveys/cps/datasets/2026/march/asecpub26csv.zip` → `raw/cps/`
+- CPI-U (`CUUR0000SA0`, not seasonally adjusted) from the BLS public API, `https://api.bls.gov/publicAPI/v2/timeseries/data/`, from 2024 → `raw/cpi/cpi_u.csv` (`month,value`; annual averages and unpublished months left out). No key is needed; set `PEERDATA_BLS_KEY` to use a BLS registration key.
+
+Requests send a plain `User-Agent` (`peer-data-pipeline/0.1`) and no personal contact.

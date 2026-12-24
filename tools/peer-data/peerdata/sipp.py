@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from peerdata import rows
+from peerdata import groups, rows
 from peerdata.rows import PercentileRow
 
 SURVEY_YEAR = 2025
@@ -94,7 +94,11 @@ def person_records(december: pd.DataFrame) -> pd.DataFrame:
 
 
 def percentile_rows(
-    path: Path | str, cpi_factor: float, survey_year: int = SURVEY_YEAR
+    path: Path | str,
+    cpi_factor: float,
+    survey_year: int = SURVEY_YEAR,
+    *,
+    min_sample: int = groups.MIN_PERCENTILE_SAMPLE,
 ) -> list[PercentileRow]:
     """Household and person net worth cut points, p1..p99 per group.
 
@@ -102,7 +106,12 @@ def percentile_rows(
     the target month's dollars.
     """
     december = read(path)
-    common = {"source": "SIPP", "survey_year": survey_year, "metric": "net_worth"}
+    common = {
+        "min_sample": min_sample,
+        "source": "SIPP",
+        "survey_year": survey_year,
+        "metric": "net_worth",
+    }
     return rows.percentile_rows(
         household_records(december), unit="household", cpi_factor=cpi_factor, **common
     ) + rows.percentile_rows(

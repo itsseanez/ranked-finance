@@ -12,3 +12,6 @@ Run from this folder (needs [uv](https://docs.astral.sh/uv/)):
 - `uv run pytest`: run the tests
 - `uv run ruff format`: format
 - `uv run ruff check`: lint
+- `uv run python -m peerdata download`: fetch the survey files and CPI-U into `raw/` (about 230 MB of zips; see METHODS.md "Downloads")
+- `uv run python -m peerdata build`: write `backend/src/main/resources/db/migration/R__peer_benchmarks.sql` and `output/summary.md` from `raw/`
+- `uv run python -m peerdata build --fixtures`: the same from the test fixtures, with lowered group minimums (fixture data, not real numbers)

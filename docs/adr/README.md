@@ -37,3 +37,4 @@ To add one, copy [template.md](template.md) to the next number. Don't rewrite an
 | [0029](0029-report-setups-as-json.md) | Report setups are stored as one JSON document | Accepted |
 | [0030](0030-households-own-the-data-with-row-level-security.md) | Households own the data, guarded by row-level security | Accepted |
 | [0031](0031-profile-photos-in-postgres.md) | Profile photos live in Postgres | Accepted |
+| [0032](0032-peer-data-offline-python-pipeline.md) | Peer data from an offline Python pipeline, shipped as a repeatable migration | Accepted |

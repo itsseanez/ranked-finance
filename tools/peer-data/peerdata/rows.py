@@ -41,18 +41,19 @@ def percentile_rows(
     unit: str,
     metric: str,
     cpi_factor: float,
+    min_sample: int = groups.MIN_PERCENTILE_SAMPLE,
 ) -> list[PercentileRow]:
     """p1..p99 of `value` per group, weighted by `weight`.
 
     `records` has one row per household or person, with `age`, `household_type` (couple,
     single_male, single_female), `value`, and `weight`. Rows with a missing value or a missing
-    or non-positive weight are dropped first. Groups with fewer than
-    `groups.MIN_PERCENTILE_SAMPLE` rows produce none.
+    or non-positive weight are dropped first. Groups with fewer than `min_sample` rows produce
+    none; only fixture builds (`build --fixtures`) lower it from `groups.MIN_PERCENTILE_SAMPLE`.
     """
     usable = records[records["value"].notna() & (records["weight"] > 0)]
     rows = []
     for band, kind, sub in groups.expand(usable, "age", "household_type"):
-        if len(sub) < groups.MIN_PERCENTILE_SAMPLE:
+        if len(sub) < min_sample:
             continue
         cuts = stats.weighted_percentiles(sub["value"], sub["weight"])
         for percentile, cut in enumerate(cuts, start=1):
