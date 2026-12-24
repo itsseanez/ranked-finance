@@ -1,0 +1,27 @@
+"""Inflation adjustment with the BLS CPI-U series (NSA, series CUUR0000SA0)."""
+
+from datetime import date
+
+import pandas as pd
+
+
+def _level(series: pd.DataFrame, month: date) -> float:
+    rows = series.loc[series["month"] == month, "value"]
+    if rows.empty:
+        raise ValueError(f"no CPI value for {month}")
+    return float(rows.iloc[0])
+
+
+def factor(series: pd.DataFrame, from_months: list[date], to_month: date) -> float:
+    """Multiplier that restates dollars from `from_months` in `to_month` dollars.
+
+    `series` has a `month` column (a `datetime.date`, the first of the month) and a `value`
+    column (float). The "from" level is the average over `from_months`.
+    """
+    base = sum(_level(series, m) for m in from_months) / len(from_months)
+    return _level(series, to_month) / base
+
+
+def latest_month(series: pd.DataFrame) -> date:
+    """The most recent month in the series."""
+    return series["month"].max()

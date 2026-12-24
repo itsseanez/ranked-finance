@@ -1,0 +1,20 @@
+from datetime import date
+
+import pandas as pd
+
+from peerdata.cpi import factor, latest_month
+
+
+def _series():
+    rows = [(date(2024, m, 1), 300.0) for m in range(1, 13)]
+    rows += [(date(2026, 10, 1), 328.0), (date(2026, 11, 1), 330.0)]
+    return pd.DataFrame(rows, columns=["month", "value"])
+
+
+def test_cpi_factor():
+    f = factor(_series(), [date(2024, m, 1) for m in range(1, 13)], date(2026, 11, 1))
+    assert abs(f - 1.1) < 1e-9
+
+
+def test_latest_month():
+    assert latest_month(_series()) == date(2026, 11, 1)
