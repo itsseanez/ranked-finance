@@ -1,6 +1,7 @@
-"""Percentile rows shared by the SIPP and CPS steps.
+"""Row types shared by the survey steps, and the percentile rows of the SIPP and CPS steps.
 
 How cut points, inflation, groups, and sample sizes work is in METHODS.md ("Percentile rows").
+`ItemRow` carries the per-item rows (CE spending means, SCF debt and asset rows).
 """
 
 from dataclasses import dataclass
@@ -24,6 +25,28 @@ class PercentileRow:
     percentile: int  # 1-99
     value: Decimal  # inflation-adjusted, 2 places, for numeric(14,2)
     sample_size: int  # unweighted households or persons
+
+
+@dataclass(frozen=True, kw_only=True)
+class ItemRow:
+    """A row for one item (debt type, asset row, or spending comparison group), or none.
+
+    The new SCF rows and the CE rows use it. A row carries either cut points (`percentile` and
+    `value`), a mean (`value` only), or a share (`share` only); the fields it doesn't use are
+    None.
+    """
+
+    source: str  # SCF | CE
+    survey_year: int
+    unit: str  # household
+    age_band: str
+    household_type: str
+    metric: str  # spending_mean, debt_holder_share, debt_holder_median, debt_total, ...
+    item: str | None  # e.g. groceries, credit_card, cash; None for whole-household metrics
+    percentile: int | None  # 1-99 for cut points
+    value: Decimal | None  # inflation-adjusted dollars, 2 places, for numeric(14,2)
+    share: float | None  # 0-1, weighted
+    sample_size: int  # unweighted households (CE: distinct consumer units)
 
 
 def adjust(value: float, cpi_factor: float) -> Decimal:

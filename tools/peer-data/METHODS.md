@@ -208,6 +208,127 @@ SIPP has no household weight. The 2025 Users' Guide, section 7.3.3 (Reference Mo
 - **`FICA` coverage:** despite its label ("Social security retirement payroll deduction"), `FICA` is 7.65% of wages for wage earners under the wage base on the 2026 file (median and 5th–95th percentiles all 0.0765), so it includes the Medicare part.
 - **Payroll deductions:** CPS counts pay before 401(k) contributions and health premiums. The app's side (deposits into shared accounts) never sees them, so the app's number runs lower than the CPS definition for households that contribute. The income card says "Deposits after tax and payroll deductions like 401(k)."
 
+## CE: spending means
+
+**Source:** U.S. Bureau of Labor Statistics, Consumer Expenditure Surveys, 2025 Interview Survey public-use microdata (PUMD). Cite the BLS. Read from BLS directly (`www.bls.gov/cex/pumd_data.htm`).
+
+**Docs mapped from (Dec 24, 2026):** the PUMD data dictionary (`www.bls.gov/cex/pumd/ce-pumd-interview-diary-dictionary.xlsx`, Variables and Codes sheets), the hierarchical groupings (`www.bls.gov/cex/pumd/stubs.zip`: `CE-HG-Inter-2024.txt` and `CE-HG-Integ-2025.txt`), and the PUMD Getting Started Guide (`www.bls.gov/cex/pumd-getting-started-guide.htm`, sections 6.1 and 6.3.1). BLS publishes no Interview-only grouping from 2025 on ("only the integrated groupings are available"), so the UCC lists come from the 2024 Interview grouping and the 2025 integrated one together. The real 2025 files weren't downloaded for this step (Task 6 does), so no header was read yet.
+
+### Files
+
+- The 2025 Interview CSV package. A calendar year needs "all four quarters of the year of interest and the first quarter for the subsequent year" (Guide 6.1): 2025 Q1–Q4 and 2026 Q1. Each quarter has an `FMLI` file (one row per CU interview: characteristics and weight), an `MTBI` file (one row per expenditure, by UCC and reference month), and a `MEMI` file (one row per member).
+- `ce.load(fmli_paths, mtbi_paths, *, memi_paths)` takes the five quarters' files of each kind, in any order. **To confirm in the 2026 run (Task 6):** the file names (`fmli251x.csv` … `fmli261.csv` by past convention) and that the 2025 package holds 2025 Q1 (the 2020–2023 packages didn't; the Guide, section 3.2, says to take Q1 from the previous year's package then).
+- Only the needed columns are read. `UCC` is read as text and padded to six digits, so a code with leading zeros (`002120`) matches however the CSV writes it.
+
+### Variables
+
+| Use | Variable | Notes |
+| --- | --- | --- |
+| CU interview id | `NEWID` (FMLI, MTBI, MEMI) | 8 digits: the CU id (`CUID`, "digits 1-7 of NEWID") then the interview number. A CU interviewed in several quarters has one `NEWID` per interview. |
+| Consumer unit | `NEWID // 10` | the first seven digits; `sample_size` counts these |
+| Weight | `FINLWT21` (FMLI) | "Calibration final weight for the full sample" |
+| Interview month and year | `QINTRVMO`, `QINTRVYR` (FMLI) | give the months in scope |
+| Age | `AGE_REF` (FMLI) | "Age of reference person" (`AGE` where `CU_CODE` = 1) |
+| Sex | `SEX_REF` (FMLI) | 1 = male, 2 = female |
+| Married couple | `FAM_TYPE` (FMLI) in 1–5 | 1 married couple only; 2–4 married couple with own children by the oldest child's age; 5 all other husband and wife families. 6–7 one parent, 8 single consumers, 9 other families. |
+| Partner present | `CU_CODE` (MEMI) in (0, 2) | relation to the reference person: 0 unmarried partner, 2 spouse (1 is the reference person) |
+| Tenure | `CUTENURE` (FMLI) | 1–3 owned (with, without, or mortgage not reported), **4 rented**, 5 occupied without cash rent, 6 student housing |
+| Expenditure | `UCC`, `COST` (MTBI) | `COST` is "total cost of item, including sales tax"; it can be negative (a trade-in allowance) and is summed as is |
+| Reference year | `REF_YR` (MTBI) | "Reference Year of this expenditure"; only rows with `REF_YR` = 2025 count |
+
+`REF_MO` (the reference month) and `PUBFLAG` (whether BLS publishes the amount) are not used. Not filtering on `PUBFLAG` matters for groceries: `790210` is in no published grouping, so it may well be flagged unpublished (see Groceries below).
+
+### Couples
+
+A CU is a couple when its family type is a husband and wife family (`FAM_TYPE` 1–5) or any member is the reference person's spouse or unmarried partner (`CU_CODE` 0 or 2 in the member file). The family type alone misses unmarried partners: a cohabiting couple is "other families" (9). Everyone else is single man or single woman by `SEX_REF`. This matches the spec ("a spouse or unmarried partner in it, with or without children or other relatives").
+
+### Calendar-year mean (BLS's method)
+
+From the Guide, section 6.3.1 ("Developing a weighted calendar year estimate"):
+
+- **Months in scope** (`ce.months_in_scope`): an interview covers the three months before it. For an interview in 2025, `QINTRVMO` 1 → 0 months, 2 → 1, 3 → 2, 4–12 → 3; for an interview in 2026 (the fifth quarter), 1 → 3, 2 → 2, 3 → 1. Interviews with 0 months in 2025 are dropped.
+- **Spending in the year:** a CU interview's spending in a group is the sum of `COST` over its `MTBI` rows with a UCC in the group and `REF_YR` = 2025. A January 2025 interview's December 2024 purchases don't count; a February 2026 interview's December 2025 ones do.
+- **Mean**, per group of households and comparison group: the Guide divides `FINLWT21` by 4 (quarters) and scales it by `MO_SCOPE / 3`, so the population is Σ `FINLWT21` × `MO_SCOPE` / 12 and the aggregate is Σ `FINLWT21` × spending:
+
+```python
+annual_mean = (w * spend).sum() / (w * months_in_scope / 12).sum()
+monthly = annual_mean / 12
+```
+
+Every CU interview in the group is in both sums, including those that spent nothing on the item, so it is the mean over all households, like BLS's published means. For **rent**, both sums are over renters only (`CUTENURE` = 4), the spec's "renters only on both sides". Student housing and CUs that pay no cash rent aren't renters.
+- **Inflation:** `value` = `rows.adjust(monthly, cpi_factor)`, a `Decimal` in cents (half to even). Spending is calendar 2025, so `build` computes the factor from the 2025 CPI-U average to the latest month, as for CPS income (Task 6).
+
+### Groups and sample sizes
+
+`groups.expand` on `AGE_REF` and the household type: each age band × couple / single man / single woman, the singles and whole-band fallbacks, and all households. A group with fewer than **200** distinct CUs (`groups.MIN_PERCENTILE_SAMPLE`; the spec reuses 5C's percentile threshold) produces no rows. For rent the count is renters only, so a group can have every row but rent. `sample_size` is distinct CUs (`NEWID // 10`), not CU interviews: a CU interviewed in four quarters counts once. Rows are `rows.ItemRow` with `source` `CE`, `metric` `spending_mean`, `unit` `household`, `item` the comparison group key, `value` the monthly mean, and `percentile` and `share` empty.
+
+### UCC mapping
+
+`ce.GROUP_UCCS`, following the spec's "CE (intent)" column. Every code is an Interview UCC: in the 2024 Interview grouping (`CE-HG-Inter-2024.txt`) and, unless marked, in the 2025 integrated grouping too (as an Interview or Diary source; BLS's integrated tables take some items from the Diary, but the Interview still collects them). Marks: **†** in the 2024 Interview grouping only (missing from the 2025 integrated one because BLS takes that item from the Diary there); **‡** new in the 2025 integrated grouping, as an Interview source; **§** in no grouping, from the dictionary (below). Codes the 2024 grouping marks "through Q20241" were left out (discontinued; their replacements, "new UCC Q20242", are in). Diary-only codes (for example food at home by item, personal care products, nonprescription drugs) are left out: they never appear in `MTBI`.
+
+| `item` | Group | UCCs |
+| --- | --- | --- |
+| `groceries` | Groceries | 190904 Food prepared by consumer unit on out of town trips; 790210 All grocery purchases, including nonfood § |
+| `eating_out` | Eating out | 190902 Catered affairs; 190903 Food on out of town trips; 190905 School meals and board; 790400 Dining out at restaurants, etc. including alcohol † |
+| `alcohol` | Alcohol | 200900 Alcoholic beverages purchased on trips; 790330 Beer, wine, other alcohol † |
+| `rent` | Rent | 210110 Rent |
+| `utilities` | Utilities | 250111 Fuel oil (renter); 250112 Fuel oil (owned home); 250113 Fuel oil (owned vacation); 250114 Fuel oil (rented vacation); 250211 Gas, bottled/tank (renter); 250212 Gas, bottled/tank (owned home); 250213 Gas, bottled/tank (owned vacation); 250214 Gas, bottled/tank (rented vacation); 250911 Coal, wood, and other fuels (renter); 250912 Coal, wood, and other fuels (owned home); 250913 Coal, wood, and other fuels (owned vacation); 250914 Coal, wood, and other fuels (rented vacation); 260111 Electricity (renter); 260112 Electricity (owned home); 260113 Electricity (owned vacation); 260114 Electricity (rented vacation); 260211 Natural gas (renter); 260212 Natural gas (owned home); 260213 Natural gas (owned vacation); 260214 Natural gas (rented vacation); 270102 Cellular phone service; 270104 Phone cards; 270106 Residential telephone including VOIP; 270211 Water/sewer maintenance (renter); 270212 Water/sewer maintenance (owned home); 270213 Water/sewer maintenance (owned vacation); 270214 Water/sewer maintenance (rented vacation); 270310 Cable and satellite television services; 270411 Trash/garbage collection (renter); 270412 Trash/garbage collection (owned home); 270413 Trash/garbage collection (owned vacation); 270414 Trash/garbage collection (rented vacation); 270906 Septic tank cleaning (renter); 270907 Septic tank cleaning (owner); 690114 Computer information services (internet); 690116 Internet services away from home |
+| `gas` | Gas | 470111 Gasoline; 470112 Diesel fuel; 470113 Gasoline on out of town trips; 470311 Electric vehicle charging |
+| `car_upkeep` | Car upkeep and fees | 450350 Car/truck lease payments; 450351 Extra fees for car/truck lease; 450352 Trade in allowance for car/truck lease; 450353 Cash down payment car/truck lease; 450354 Termination fee for car/truck lease; 470212 Motor oil on out of town trips; 480100 Vehicle parts, accessories, fluid excluding tires; 480110 Tires - purchased, replaced, and installed; 490100 Vehicle maintenance/repair excluding tire purchase; 490900 Auto repair service policy; 510115 Vehicle registration including property tax ‡; 520110 State and local vehicle registration †; 520310 Drivers' licenses; 520410 Vehicle inspections; 520516 Auto/truck rental; 520531 Parking fees in home city, excluding residence; 520532 Parking fees on out of town trips; 520541 Tolls or electronic toll passes; 520542 Tolls on out of town trips; 520550 Towing charges; 520902 Motorcycle rental; 520903 Aircraft rental; 620114 Automobile service clubs and GPS services; 950024 Vehicle personal property taxes † |
+| `getting_around` | Getting around | 530110 Airline fares; 530210 Intercity bus fares; 530311 Intracity mass transit fares; 530412 Taxi fares and limousine services; 530510 Intercity train fares; 530901 Ship fares; 530902 School bus |
+| `car_home_insurance` | Car and home insurance | 220121 Homeowners insurance (owned home); 220122 Homeowners insurance (owned vacation home); 350110 Tenant's insurance; 500110 Vehicle insurance |
+| `health_care` | Health care (out of pocket) | 540000 Prescription drugs; 550110 Eyeglasses and contact lenses; 550340 Hearing aids; 550350 Purchase/rental of supportive and convalescent medical equipment; 560110 Physician's services; 560210 Dental services; 560310 Eyecare services; 560330 Lab tests and x-rays; 560410 Non physician services inside the home; 560420 Non physician services outside the home; 570111 Hospital room and services; 570220 Care in convalescent or nursing home; 570240 Medical care in retirement community |
+| `clothing` | Clothing | 360110 Men's suits ‡; 420115 Material and supplies for sewing, needlework, and quilting (includes household items); 430110 Watches; 430120 Jewelry; 440110 Shoe repair and other shoe services; 440120 Coin-operated apparel laundry and dry cleaning; 440130 Alteration, repair, and tailoring of apparel and accessories; 440140 Clothing rental; 440150 Watch and jewelry repair; 440210 Apparel laundry and dry cleaning not coin-operated; 440900 Clothing storage; 720110 Adult clothing †; 720210 Children's clothing †; 720310 Clothing gifts † |
+| `home_electronics` | Home and electronics | 230117 Dishwashers (built-in), garbage disposals, and range hoods (renter); 230118 Dishwashers (built-in), garbage disposals, and range hoods (owned home); 280110 Bathroom linens; 280120 Bedroom linens; 280140 Kitchen, dining room, and other linens; 280210 Curtains and draperies; 280220 Slipcovers and decorative pillows; 290110 Mattresses and springs; 290120 Other bedroom furniture; 290210 Sofas; 290310 Living room chairs; 290320 Living room tables; 290410 Kitchen and dining room furniture; 290420 Infants' furniture; 290430 Outdoor furniture; 290440 Wall units, cabinets, and other furniture; 300111 Refrigerators and freezers (renter); 300112 Refrigerators and freezers (owned home); 300216 Clothes washers or dryers (renter); 300217 Clothes washers or dryers (owned home); 300311 Cooking stoves and ovens (renter); 300312 Cooking stoves and ovens (owned home); 300321 Microwave ovens (renter); 300322 Microwave ovens (owned home); 300331 Portable dishwashers (renter); 300332 Portable dishwashers (owned home); 300411 Window air conditioners (renter); 300412 Window air conditioners (owned home); 310140 Televisions; 310210 VCR's and video disc players; 310232 Video game hardware and accessories; 310314 Personal digital audio players; 310316 Stereos, radios, speakers, and sound components including those in vehicles; 310333 Accessories and other sound equipment †; 310334 Satellite dishes; 320111 Floor coverings, nonpermanent; 320120 Window coverings; 320130 Infants' equipment; 320150 Outdoor equipment; 320221 Lamps, lighting fixtures, and ceiling fans; 320232 Telephones and accessories; 320233 Clocks and other household decorative items; 320330 Flatware; 320345 Dinnerware, glassware, and serving pieces; 320370 Nonelectric cookware; 320410 Lawn and garden equipment; 320420 Power tools; 320511 Electric floor cleaning equipment; 320512 Sewing machines; 320521 Small electric kitchen appliances; 320522 Portable heating and cooling equipment; 320901 Office furniture for home use; 320902 Hand tools; 320903 Indoor plants and fresh flowers; 320904 Closet and storage items; 340904 Rental of furniture; 430130 Luggage; 690111 Computers and computer hardware for nonbusiness use; 690117 Portable memory; 690119 Computer software; 690120 Computer accessories; 690230 Business equipment for home use; 690244 Other household appliances (renter); 690245 Other household appliances (owned home); 690320 Installation of televisions; 690330 Installation of satellite television equipment; 690340 Installation of sound systems; 690350 Installation of other video equipment or sound systems |
+| `entertainment` | Entertainment | 270311 Satellite radio services; 310220 Video cassettes, tapes, and discs; 310231 Video game software; 310243 Rental, streaming, and downloading videos; 310340 CDs, records, and audio tapes; 310350 Streaming and downloading audio; 310400 Applications, games, and ringtones for handheld devices; 340610 Repair of televisions, radio, and sound equipment; 340902 Rental of televisions; 340905 Rental of VCR, radio, and sound equipment; 600210 Athletic gear, game tables, and exercise equipment; 600310 Bicycles; 600311 Bike and E-scooter sharing or rental; 600410 Camping equipment; 600420 Hunting and fishing equipment; 600430 Winter sports equipment; 600901 Water sports equipment; 600902 Other sports equipment; 610110 Toys, games, arts and crafts, and tricycles; 610120 Playground equipment; 610130 Musical instruments and accessories; 610140 Stamp and coin collecting; 610210 Film; 610230 Photographic equipment; 610900 Recreation expenses on out of town trips; 620111 Social, recreation, and health club memberships; 620121 Fees for participant sports; 620122 Participant sports on out of town trips; 620212 Movie and other admissions on out of town trips; 620213 Plays, theater, operas, and concerts; 620215 Tickets to movies; 620216 Tickets to parks or museums; 620221 Admission to sporting events; 620222 Admission to sports events on out of town trips; 620310 Fees for recreational lessons; 620320 Photographer fees; 620330 Photo processing; 620903 Other entertainment services on out of town trips; 620904 Rental and repair of musical instruments; 620905 Repair and rental of photographic equipment; 620908 Rental and repair of miscellaneous sports equipment; 620917 Rental of video hardware/accessories; 620918 Rental of video software; 620930 Online gaming services; 680310 Live entertainment for catered affairs; 680320 Rental of party supplies for catered affairs |
+| `personal_care` | Personal care | 640130 Wigs and hairpieces; 640420 Electric personal care appliances; 650310 Personal care services |
+| `childcare_education` | Childcare and education | 660001 Educational books, supplies, and other expenditures; 670110 College tuition; 670210 Elementary and high school tuition; 670320 Babysitting, childcare, daycare, preschool; 670410 Vocational and technical school tuition; 670903 Test preparation and tutoring services; 671000 Prepaid tuition |
+| `pets` | Pets | 610320 Pet purchase, supplies, and medicine; 620410 Pet services; 620420 Vet services |
+| `giving` | Giving | 800821 Cash contributions to charities and other organizations; 800831 Cash contributions to churches and other religious organizations; 800841 Cash contribution to educational institutions; 800851 Cash contribution to political organizations; 800861 Other cash gifts |
+| `lodging` | Travel lodging | 210210 Lodging on out of town trips |
+
+Choices inside the intent:
+
+- **Groceries:** the Interview no longer asks about food at home. Since 2024 its grocery question is `790210`, "all grocery purchases, including nonfood" (the dictionary's `GROCERCQ`, "Grocery expenditure this quarter", is `SUM (190904, 790210)`, "Updated summary variable taking the place of FDHOME, but including all grocery store purchases"). The list is exactly `GROCERCQ`'s. It includes nonfood items bought at grocery stores, which is close to what the app's Groceries category sees (one card charge per store visit). BLS's published food-at-home figure comes from the Diary instead.
+- **Eating out:** BLS's food away from home without meals as pay (`800700`, a non-cash benefit no bank account sees). Since 2023 Q2, `790400` "dining out at restaurants, etc. including alcohol" replaces `790410` (meals at restaurants) and `790420` (alcohol at restaurants and taverns), per the 2023 Interview grouping, so drinks at restaurants count here, not under Alcohol. (The dictionary's `FDXMAPCQ` formula still names `790410` and `790430`; both are marked "through Q20231" in the 2023 grouping and are left out.)
+- **Alcohol:** BLS's alcoholic beverages (at home, and on trips).
+- **Rent:** rent paid (`210110`) only, renters only. Rent as pay (`800710`, non-cash), tenant's insurance (in Car and home insurance), and renters' repairs are left out.
+- **Utilities:** BLS's utilities, fuels, and public services, plus internet (`690114`, and `690116` internet away from home), and cable and satellite TV (`270310`), which BLS files under household operations, furnishings, and entertainment. Vacation-home utilities are in, since a household pays them from the same accounts.
+- **Car upkeep and fees:** BLS's maintenance and repairs, and vehicle rental, leases, licenses, and other charges (lease payments, registration, licenses, inspections, parking, tolls, towing, service clubs). `510115` (registration including property tax) is the 2025 code; `520110` and `950024` are its 2024 predecessors, kept in case the 2025 files still use them.
+- **Getting around:** BLS's public and other transportation.
+- **Car and home insurance:** vehicle insurance, homeowners insurance (home and vacation home), and tenant's insurance.
+- **Health care:** medical services, prescription drugs, and medical supplies (BLS's healthcare without health insurance, as the spec leaves premiums out).
+- **Clothing:** BLS's apparel and services, which also holds jewelry, watches, and clothing care.
+- **Home and electronics:** BLS's household furnishings and equipment (computers are in it), without internet away from home (in Utilities), plus the audio and video equipment from BLS's entertainment group (TVs, stereos, players, game consoles, and their installation).
+- **Entertainment:** BLS's fees and admissions, audio and video services and media (streaming, games, CDs, rentals, repairs), toys and hobbies, musical instruments, sports and exercise equipment, photography, and entertainment for catered affairs. Boats, campers, other recreational vehicles and their rentals, outboard motors, and docking fees are left out: large purchases the app files elsewhere.
+- **Personal care:** what the Interview asks: personal care services, wigs, and electric appliances. The products (cosmetics, hair and shaving products) are Diary-only.
+- **Childcare and education:** babysitting, childcare, daycare, and preschool (`670320`), and BLS's education without student loan interest (`005520`, a debt cost). Adult and elder care are left out.
+- **Pets:** BLS's pets (purchase, supplies, medicine, services, vet). Pet food is Diary-only.
+- **Giving:** cash contributions to charities, religious organizations, educational institutions, and political organizations, and other cash gifts. Alimony, child support, support for college students, and gifts of securities (BLS's other cash contributions) are left out.
+- **Travel lodging:** lodging on out-of-town trips (`210210`). BLS's other lodging also holds owned vacation homes (mortgage interest, taxes) and housing while at school, which aren't the app's Lodging.
+
+**Groups removed for no match:** none. Every key in the spec's table has at least one Interview UCC.
+
+### Gaps (named, not hidden)
+
+- **Interview only:** BLS's published means combine the Interview and the Diary. These come from the Interview alone, so they won't equal BLS's tables for groceries, eating out, alcohol, personal care, or pets. Rent, utilities, gas, and vehicle insurance are Interview-sourced in BLS's tables too and should come close (Task 6 checks).
+- **Groceries include nonfood**, as above. **Personal care and health care run low:** the Interview doesn't ask about personal care products or nonprescription drugs and vitamins.
+- **Bar tabs:** drinks bought with meals are under Eating out (`790400`); the app files a bar under Bars and alcohol. Couples who drink out a lot compare a little high on Alcohol and low on Eating out.
+- **Car upkeep includes lease payments,** following BLS's grouping and the spec's intent; the app files them under Car payment, which isn't compared.
+- **Age** is the reference person's at the interview.
+
+### To confirm in the 2026 run (Task 6)
+
+No UCC list was guessed: each code is in a BLS grouping or (`790210`) the dictionary. These are the ones the 2024 Interview grouping or the dictionary alone back, and they carry the main spending of four groups, so Task 6 checks each appears in the 2025 `MTBI` files with plausible totals:
+
+- **Groceries:** `790210` (dictionary only).
+- **Eating out:** `790400` (in the 2023 and 2024 Interview groupings, not in the 2025 integrated one, which takes eating out from the Diary).
+- **Alcohol:** `790330` (2024 Interview grouping only).
+- **Clothing:** `720110`, `720210`, `720310` (2024 Interview grouping only; the 2025 integrated grouping takes clothing from the Diary, and lists one new Interview code, `360110`).
+- Also only in the 2024 grouping: `520110`, `950024` (car upkeep; replaced by `510115` in 2025) and `310333` (home and electronics).
+- Any 2025 `MTBI` UCC with spending that is in no grouping at all (a new code), listed so it can be mapped or named as not compared.
+- The column names above, in the real headers, and the file names and quarters in the package.
+
 ## Output
 
 `uv run python -m peerdata build` writes `backend/src/main/resources/db/migration/R__peer_benchmarks.sql` (a repeatable Flyway migration, ADR 0032) and `output/summary.md`. Rows are sorted (metric, source, unit, age band, type, then rank or percentile), so a new edition's diff shows only what moved. `peer_rank_basis` gets one row per rank in `ranks.json`: the params the SCF tests read (`rules.basis`), and `{}` for Iron; the backend's `PeerRankBasisTest` fails when any of them differs from `rank_definitions`. `peer_editions.loaded_at` changes only when a source's survey year changes. SCF rows have no `dollar_month` (shares are ratios); SIPP and CPS rows carry the CPI-U month they were adjusted to.
