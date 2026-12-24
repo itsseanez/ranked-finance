@@ -7,6 +7,9 @@
      it stays saturated while --color-accent lightens for text, borders, focus rings, and bars and
      lines, which need 3:1 against the card and carry no text. */
   --color-accent-fill: #5b3fd6;
+  /* Soft gold for the detail line on the accent-fill hero. The fill is #5b3fd6 in both themes, so
+     one value serves both: 5.4:1 against it (white text is 6.7:1). */
+  --color-on-accent-detail: #fde68a;
   --color-accent-tint: #f1eefc;
   --color-accent-track: #e4defa;
   /* Iron's medal, and the ring of the empty unranked medal. */

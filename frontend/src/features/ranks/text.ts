@@ -112,6 +112,7 @@ export const text = {
     unranked: "Unranked",
     topRank: "You have reached the top rank.",
     next: (rank: string) => `Next: ${rank}`,
+    nextGoal: (rank: string, goal: string) => `Next: ${rank}, ${goal}`,
     percentTo: (percent: number, rank: string) => `${percent}% to ${rank}`,
     progress: (rank: string) => `Progress toward ${rank}`,
   },

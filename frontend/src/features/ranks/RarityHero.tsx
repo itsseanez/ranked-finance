@@ -31,17 +31,19 @@ export function RarityHero({
     share && group && current
       ? peersText.rarity(rarityAmount(share), groupLabel(group), name)
       : null;
+  const currency = view.currency ?? "USD";
+  const detail = next ? text.requirement(next, currency) : "";
   return (
     <section
       aria-label={rare ? text.banner.howRare : text.banner.yourRank}
-      className="flex flex-col gap-5 rounded-2xl bg-accent-fill p-6 text-white"
+      className="flex flex-wrap items-center gap-x-8 gap-y-5 rounded-2xl bg-accent-fill p-6 text-white"
     >
-      <p className="text-xs font-semibold tracking-wider text-white/80 uppercase">
-        {rare ? text.banner.howRare : text.banner.yourRank}
-      </p>
       <div className="flex items-center gap-4">
         <RankMedal rank={view.rank ?? null} size="lg" />
         <div className="min-w-0">
+          <p className="text-xs font-semibold tracking-wider text-white/80 uppercase">
+            {rare ? text.banner.howRare : text.banner.yourRank}
+          </p>
           <p className="text-3xl font-bold">{name}</p>
           {rare && (
             <p className="mt-1 text-[17px] text-white/90">
@@ -50,25 +52,34 @@ export function RarityHero({
           )}
         </div>
       </div>
-      {next ? (
-        <div>
-          <p className="text-[15px] font-semibold">
-            {percent != null
-              ? text.banner.percentTo(percent, next.name ?? "")
-              : text.banner.next(next.name ?? "")}
-          </p>
-          {percent != null && (
-            <progress
-              className="rank-bar rank-bar-on-accent mt-2 h-2 w-full max-w-md"
-              max={100}
-              value={percent}
-              aria-label={text.banner.progress(next.name ?? "")}
-            />
-          )}
-        </div>
-      ) : (
-        <p className="font-semibold">{text.banner.topRank}</p>
-      )}
+      <div className="min-w-64 flex-1">
+        {next ? (
+          <>
+            <div className="flex justify-between gap-4">
+              <p className="text-[15px] font-semibold">
+                {text.banner.nextGoal(
+                  next.name ?? "",
+                  text.goal(next, currency),
+                )}
+              </p>
+              {percent != null && <p className="font-semibold">{percent}%</p>}
+            </div>
+            {percent != null && (
+              <progress
+                className="rank-bar rank-bar-on-accent mt-2 h-2 w-full"
+                max={100}
+                value={percent}
+                aria-label={text.banner.progress(next.name ?? "")}
+              />
+            )}
+            {detail && (
+              <p className="mt-2 text-sm text-on-accent-detail">{detail}</p>
+            )}
+          </>
+        ) : (
+          <p className="font-semibold">{text.banner.topRank}</p>
+        )}
+      </div>
     </section>
   );
 }
