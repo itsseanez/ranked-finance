@@ -190,9 +190,6 @@ export const text = {
       payments: "Debt payments",
       saved: "Saved last year",
     },
-    /** "Gold · about 1 in 5 couples 35–44 have reached it". */
-    rank: (rank: string, amount: string, group: string) =>
-      `${rank} · ${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have reached it`,
     /** "Higher than about 68% of couples 35–44" (net worth, income). */
     percentile: (kind: "higher" | "lower", percent: number, group: string) =>
       `${kind === "higher" ? "Higher" : "Lower"} than about ${percent}% of ${group}`,
@@ -214,6 +211,7 @@ export const text = {
     savedNoShare: (spentLess: boolean) => (spentLess ? "Yes" : "No"),
     /** A row goes to its section: "Total debt, less debt than…; go to Debt". */
     goTo: (section: string) => `go to ${section}`,
+    ranksPage: "Ranks",
     sources: (surveys: string) => `Sources: ${surveys}`,
     dollars: (month: string) => `${month} dollars`,
     trackKey:
@@ -247,6 +245,9 @@ export const text = {
     noneNoShare: "You don't carry one",
     cardNote: "A card paid in full each month counts as no debt.",
     ratiosHeading: "Against income before tax",
+    over40: "Payments over 40% of income",
+    yes: "Yes",
+    no: "No",
     debtToIncome: "Debt-to-income",
     payments: "Debt payments to income",
     paymentsNote: "Payments over the last 12 complete months.",
@@ -265,6 +266,7 @@ export const text = {
       type: "Debt",
       share: "Share who carry it",
       typical: "Typical for those who do",
+      compared: "Compared",
     },
   },
   assets: {
@@ -280,8 +282,10 @@ export const text = {
     /** "Typical for couples 35–44: $8,000"; for home equity, among owners. */
     typical: (amount: string) => `Typical: ${amount}`,
     ownHome: "Own their home",
+    yes: "Yes",
+    no: "No",
     youOwn: "You own your home",
-    youRent: "You rent",
+    youDontOwn: "You don't own a home",
     ownShare: (percent: number, group: string) =>
       `${percent}% of ${group} own their home`,
     notCompared: (kinds: string) =>

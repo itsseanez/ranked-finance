@@ -404,7 +404,7 @@ export function ReportsPage() {
                   <div
                     id={sectionId(key)}
                     tabIndex={-1}
-                    className="scroll-mt-20 outline-none"
+                    className="scroll-mt-20 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
                   >
                     {peer ??
                       (Section && (

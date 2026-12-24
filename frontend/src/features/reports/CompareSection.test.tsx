@@ -165,7 +165,7 @@ describe("CompareSection", () => {
       "/ranks",
     );
     expect(
-      within(card).getByRole("link", { name: /^Total debt\b/ }),
+      within(card).getByRole("link", { name: /^Total debt\b.*go to Debt$/ }),
     ).toHaveAttribute("href", "#report-section-debt");
     expect(card).toHaveTextContent(/Consumer Expenditure Survey/);
   });
@@ -189,6 +189,22 @@ describe("CompareSection", () => {
       "Higher than about 68% of all U.S. households",
     );
     expect(card).not.toHaveTextContent(/about you/i);
+  });
+
+  it("fewMonthsLineWhenNothingElseToCompare", () => {
+    // A new U.S. household: under 3 months and no balances to compare yet. The reason is too
+    // little history, never "Nothing to compare yet".
+    const card = renderScorecard({
+      usOnly: false,
+      requested: couples,
+      debts: { rows: [], total: "0.00" },
+      assets: { rows: [] },
+      sources: [],
+    });
+
+    expect(within(card).queryAllByRole("listitem")).toHaveLength(0);
+    expect(card).toHaveTextContent(/3 complete months/);
+    expect(card).not.toHaveTextContent(/nothing to compare/i);
   });
 
   it("tooFewMonthsHidesFlowRows", () => {

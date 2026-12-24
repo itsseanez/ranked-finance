@@ -82,10 +82,13 @@ function scorecardRows(
     rows.push({
       key: "rank",
       label: t.rows.rank,
-      words: t.rank(
+      words: peersText.rarityLine(
         rankName(held, ranks?.ladder ?? []),
-        rarityAmount(share),
-        groupLabel(rankGroup),
+        peersText.rarity(
+          rarityAmount(share),
+          groupLabel(rankGroup),
+          rankName(held, ranks?.ladder ?? []),
+        ),
       ),
       survey: "SCF",
       to: "/ranks",
@@ -193,7 +196,19 @@ function dollarMonth(peers: PeersView): string | null {
   return latest ? dollarMonthLabel(latest) : null;
 }
 
-function RowContent({ row }: { row: Row }) {
+/** Where each row leads, for the visually hidden "go to …" at the end of its link. */
+const destinations: Record<Row["to"], string> = {
+  "/ranks": t.ranksPage,
+  compare: text.compare.title,
+  debt: text.debt.title,
+  assets: text.assets.title,
+  cash_flow: text.cashFlow.title,
+  spending: text.spending.title,
+  income_spending: text.incomeSpending.title,
+  net_worth: text.netWorth.title,
+};
+
+function RowContent({ row, link }: { row: Row; link: boolean }) {
   return (
     <>
       <span data-row-label className="font-medium">
@@ -212,6 +227,9 @@ function RowContent({ row }: { row: Row }) {
       <span className="text-xs font-medium text-ink/70 sm:text-right">
         {row.survey}
       </span>
+      {link && (
+        <span className="sr-only">, {t.goTo(destinations[row.to])}</span>
+      )}
     </>
   );
 }
@@ -281,8 +299,13 @@ function Scorecard({
     peers.netWorth != null ||
     peers.debts?.group != null ||
     peers.assets?.group != null;
+  // With nothing else to compare either, too little history is still the reason, so the line
+  // shows rather than "Nothing to compare yet".
   const fewMonths =
-    comparesDollars && !peers.income && !peers.spending && !peers.saved;
+    (comparesDollars || rows.length === 0) &&
+    !peers.income &&
+    !peers.spending &&
+    !peers.saved;
   const surveys = (peers.sources ?? []).map((s) =>
     surveyLabel(s.source, s.surveyYear),
   );
@@ -303,7 +326,7 @@ function Scorecard({
             <li key={row.key}>
               {row.to === "/ranks" ? (
                 <Link to="/ranks" className={linkClass}>
-                  <RowContent row={row} />
+                  <RowContent row={row} link />
                 </Link>
               ) : links(row.to) ? (
                 <a
@@ -314,11 +337,11 @@ function Scorecard({
                   }}
                   className={linkClass}
                 >
-                  <RowContent row={row} />
+                  <RowContent row={row} link />
                 </a>
               ) : (
                 <div className={rowClass}>
-                  <RowContent row={row} />
+                  <RowContent row={row} link={false} />
                 </div>
               )}
             </li>

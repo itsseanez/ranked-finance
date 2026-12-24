@@ -55,7 +55,7 @@ export function AssetsSection({
       ? t.ownShare(sharePercent(assets.homeOwnershipShare), who)
       : null;
   const ownsHome =
-    assets?.ownsHome == null ? null : assets.ownsHome ? t.youOwn : t.youRent;
+    assets?.ownsHome == null ? null : assets.ownsHome ? t.youOwn : t.youDontOwn;
   const ownLine = [ownsHome, ownShare].filter(Boolean).join(" · ");
 
   const head: Cell[] = group
@@ -87,6 +87,17 @@ export function AssetsSection({
     ];
   });
 
+  if (group && (ownsHome || ownShare))
+    tableRows.push([
+      { value: t.ownHome },
+      {
+        value: assets?.ownsHome == null ? "–" : assets.ownsHome ? t.yes : t.no,
+        numeric: true,
+      },
+      { value: ownShare ?? "–" },
+      { value: "", numeric: true },
+    ]);
+
   return (
     <PeerSectionCard title={t.title} frame={frame}>
       {peers.isPending ? (
@@ -101,50 +112,55 @@ export function AssetsSection({
             <p className="text-[15px] text-ink/70">{peersText.usOnly}</p>
           )}
           {/* In Canada nothing compares, so the table alone lists the amounts. */}
-          <ul
-            className={group ? "flex flex-col divide-y divide-line" : "hidden"}
-          >
-            {rows.map((row) => (
-              <li key={row.item} className={rowClass}>
-                <span className="font-medium">
-                  {name(row.item)}
-                  {row.ownersOnly && group && (
-                    <span className="font-normal text-ink/70"> {t.owners}</span>
-                  )}
-                </span>
-                <span className="tabular-nums sm:text-right">
-                  {money(row.mine)}
-                </span>
-                {group && row.standing && (
-                  <span className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
-                    <PeerTrack
-                      position={trackPosition(row.standing)}
-                      median={showsMedian(row.standing.median)}
-                      labels={{
-                        you: text.peers.you,
-                        median: text.peers.median,
-                      }}
-                      className="w-full shrink-0 sm:w-40"
-                    />
-                    <span className="flex min-w-0 flex-col">
-                      <span>{standingText(row.standing, "assets", group)}</span>
-                      {showsMedian(row.standing.median) && (
-                        <span className="text-sm text-ink/70">
-                          {t.typical(money(row.standing.median))}
-                        </span>
-                      )}
-                    </span>
+          {group && (
+            <ul className="flex flex-col divide-y divide-line">
+              {rows.map((row) => (
+                <li key={row.item} className={rowClass}>
+                  <span className="font-medium">
+                    {name(row.item)}
+                    {row.ownersOnly && group && (
+                      <span className="font-normal text-ink/70">
+                        {" "}
+                        {t.owners}
+                      </span>
+                    )}
                   </span>
-                )}
-              </li>
-            ))}
-            {group && ownLine && (
-              <li className={rowClass}>
-                <span className="font-medium">{t.ownHome}</span>
-                <span className="sm:col-span-2">{ownLine}</span>
-              </li>
-            )}
-          </ul>
+                  <span className="tabular-nums sm:text-right">
+                    {money(row.mine)}
+                  </span>
+                  {group && row.standing && (
+                    <span className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
+                      <PeerTrack
+                        position={trackPosition(row.standing)}
+                        median={showsMedian(row.standing.median)}
+                        labels={{
+                          you: text.peers.you,
+                          median: text.peers.median,
+                        }}
+                        className="w-full shrink-0 sm:w-40"
+                      />
+                      <span className="flex min-w-0 flex-col">
+                        <span>
+                          {standingText(row.standing, "assets", group)}
+                        </span>
+                        {showsMedian(row.standing.median) && (
+                          <span className="text-sm text-ink/70">
+                            {t.typical(money(row.standing.median))}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  )}
+                </li>
+              ))}
+              {group && ownLine && (
+                <li className={rowClass}>
+                  <span className="font-medium">{t.ownHome}</span>
+                  <span className="sm:col-span-2">{ownLine}</span>
+                </li>
+              )}
+            </ul>
+          )}
           {group && (
             <div className="space-y-1 text-sm text-ink/70">
               {notCompared.length > 0 && (

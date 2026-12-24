@@ -74,6 +74,7 @@ export function DebtSection({
         { value: text.peers.yours, numeric: true },
         { value: t.columns.share, numeric: true },
         { value: t.columns.typical, numeric: true },
+        { value: t.columns.compared },
       ]
     : [{ value: t.columns.type }, { value: text.peers.amount, numeric: true }];
   const tableRows: Cell[][] = [
@@ -94,6 +95,7 @@ export function DebtSection({
                 : "–",
               numeric: true,
             },
+            { value: "" },
           ]
         : [
             { value: name(row.item) },
@@ -106,8 +108,14 @@ export function DebtSection({
           { value: money(debts?.total), numeric: true },
           { value: "", numeric: true },
           { value: "", numeric: true },
+          {
+            value: debts?.totalStanding
+              ? standingText(debts.totalStanding, "debt", group)
+              : "",
+          },
         ]
       : [{ value: t.total }, { value: money(debts?.total), numeric: true }],
+    ...(group && debts?.ratios ? ratioTableRows(debts.ratios, group) : []),
   ];
 
   return (
@@ -124,31 +132,33 @@ export function DebtSection({
             <p className="text-[15px] text-ink/70">{peersText.usOnly}</p>
           )}
           {/* In Canada nothing compares, so the table alone lists the amounts. */}
-          <ul
-            className={group ? "flex flex-col divide-y divide-line" : "hidden"}
-          >
-            {rows.map((row) => {
-              const words = group ? debtWords(row, group, currency) : null;
-              return (
-                <li key={row.item} className={rowClass}>
-                  <span className="font-medium">{name(row.item)}</span>
-                  <span className="tabular-nums sm:text-right">
-                    {money(row.mine)}
+          {group && (
+            <ul className="flex flex-col divide-y divide-line">
+              {rows.map((row) => {
+                const words = group ? debtWords(row, group, currency) : null;
+                return (
+                  <li key={row.item} className={rowClass}>
+                    <span className="font-medium">{name(row.item)}</span>
+                    <span className="tabular-nums sm:text-right">
+                      {money(row.mine)}
+                    </span>
+                    {words && <span className="text-ink/70">{words}</span>}
+                  </li>
+                );
+              })}
+              <li className={rowClass}>
+                <span className="font-semibold">{t.total}</span>
+                <span className="font-semibold tabular-nums sm:text-right">
+                  {money(debts.total)}
+                </span>
+                {group && debts.totalStanding && (
+                  <span>
+                    {standingText(debts.totalStanding, "debt", group)}
                   </span>
-                  {words && <span className="text-ink/70">{words}</span>}
-                </li>
-              );
-            })}
-            <li className={rowClass}>
-              <span className="font-semibold">{t.total}</span>
-              <span className="font-semibold tabular-nums sm:text-right">
-                {money(debts.total)}
-              </span>
-              {group && debts.totalStanding && (
-                <span>{standingText(debts.totalStanding, "debt", group)}</span>
-              )}
-            </li>
-          </ul>
+                )}
+              </li>
+            </ul>
+          )}
           {group && debts.ratios && (
             <Ratios ratios={debts.ratios} group={group} />
           )}
@@ -163,6 +173,50 @@ export function DebtSection({
       )}
     </PeerSectionCard>
   );
+}
+
+/** The ratio rows in the Debt table: debt-to-income, payments to income, and over 40%. */
+function ratioTableRows(ratios: RatiosView, group: GroupView): Cell[][] {
+  const rows: Cell[][] = [];
+  const blank = { value: "", numeric: true };
+  if (ratios.debtToIncomePercent)
+    rows.push([
+      { value: t.debtToIncome },
+      { value: formatRatio(ratios.debtToIncomePercent), numeric: true },
+      blank,
+      blank,
+      {
+        value: ratios.debtToIncome
+          ? standingText(ratios.debtToIncome, "ratio", group)
+          : "",
+      },
+    ]);
+  if (ratios.paymentToIncomePercent)
+    rows.push([
+      { value: t.payments },
+      { value: formatRatio(ratios.paymentToIncomePercent), numeric: true },
+      blank,
+      blank,
+      {
+        value: ratios.paymentToIncome
+          ? standingText(ratios.paymentToIncome, "ratio", group)
+          : "",
+      },
+    ]);
+  if (ratios.over40 != null)
+    rows.push([
+      { value: t.over40 },
+      { value: ratios.over40 ? t.yes : t.no, numeric: true },
+      {
+        value: usableShare(ratios.over40Share)
+          ? `${sharePercent(ratios.over40Share)}%`
+          : "–",
+        numeric: true,
+      },
+      blank,
+      { value: "" },
+    ]);
+  return rows;
 }
 
 /** "Based on Alex's income; Sam hasn't added theirs." */
