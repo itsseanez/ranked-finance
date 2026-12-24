@@ -18,14 +18,15 @@ export function PeerCaption({
   className?: string;
 }) {
   const c = peersText.caption;
-  const when = kind === "flows" ? c.flows : c.today;
-  const based =
-    kind === "flows" && monthsUsed != null && monthsUsed < 12
-      ? ` (${c.basedOn(monthsUsed)})`
-      : "";
+  const short = kind === "flows" && monthsUsed != null && monthsUsed < 12;
+  const when = short
+    ? c.basedOn(monthsUsed)
+    : kind === "flows"
+      ? c.flows
+      : c.today;
   return (
     <p className={className}>
-      {[c.household, `${when}${based}`, c.shared, groupChip(group)].join(" · ")}
+      {[c.household, when, c.shared, groupChip(group)].join(" · ")}
     </p>
   );
 }

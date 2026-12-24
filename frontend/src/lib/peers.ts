@@ -218,8 +218,10 @@ export function standingText(
         : subject === "assets"
           ? t.lessAssets
           : t.lessRatio
-      : subject === "ratio"
-        ? t.moreRatio
-        : t.more;
+      : subject === "debt"
+        ? t.moreDebt
+        : subject === "ratio"
+          ? t.moreRatio
+          : t.more;
   return `${lead} ${t.aboutPercent(percent, who)}`;
 }

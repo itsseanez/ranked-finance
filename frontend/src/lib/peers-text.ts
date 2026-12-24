@@ -51,13 +51,14 @@ export const peersText = {
   /** A standing sentence's leading words. */
   standing: {
     noDebt: "No debt",
-    noAssets: "No assets",
+    noAssets: "None yet",
     noRatio: "None",
     likePercent: (percent: number, group: string) =>
       `like ${percent}% of ${group}`,
     lessDebt: "Less debt than",
     lessAssets: "Less than",
     lessRatio: "Lower than",
+    moreDebt: "More debt than",
     more: "More than",
     moreRatio: "Higher than",
     aboutPercent: (percent: number, group: string) =>

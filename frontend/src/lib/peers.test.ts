@@ -152,7 +152,7 @@ describe("standingText", () => {
       "No debt, like 30% of couples 35–44",
     );
     expect(standingText(s("none", 30), "assets", couples)).toBe(
-      "No assets, like 30% of couples 35–44",
+      "None yet, like 30% of couples 35–44",
     );
   });
 
@@ -170,7 +170,19 @@ describe("standingText", () => {
       "More than about 72% of couples 35–44",
     );
     expect(standingText(s("more", 72), "debt", couples)).toBe(
-      "More than about 72% of couples 35–44",
+      "More debt than about 72% of couples 35–44",
+    );
+  });
+
+  it("ratio", () => {
+    expect(standingText(s("less", 60), "ratio", couples)).toBe(
+      "Lower than about 60% of couples 35–44",
+    );
+    expect(standingText(s("more", 60), "ratio", couples)).toBe(
+      "Higher than about 60% of couples 35–44",
+    );
+    expect(standingText(s("none", 30), "ratio", couples)).toBe(
+      "None, like 30% of couples 35–44",
     );
   });
 });
