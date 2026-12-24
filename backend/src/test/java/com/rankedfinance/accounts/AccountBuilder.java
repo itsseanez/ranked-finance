@@ -79,6 +79,11 @@ public final class AccountBuilder {
         return this;
     }
 
+    public AccountBuilder balance(String v) {
+        balance = new BigDecimal(v);
+        return this;
+    }
+
     public AccountBuilder balanceAsOf(LocalDate v) {
         balanceAsOf = v;
         return this;
