@@ -34,6 +34,7 @@ export function SectionCard({
   dragHandle,
   menu,
   printTable: printOverride,
+  peer,
 }: {
   title: string;
   chart?: ReactNode;
@@ -48,6 +49,8 @@ export function SectionCard({
   menu?: ReactNode;
   /** A shorter table for paper, printed in place of the Table view (Net worth: not one row a day). */
   printTable?: ReactNode;
+  /** The peer comparison under every view (it doesn't follow the view, period, or filters). */
+  peer?: ReactNode;
 }) {
   const headingId = useId();
   const options = views ?? [
@@ -110,6 +113,7 @@ export function SectionCard({
         </div>
       )}
       {note && <p className="text-sm text-ink/70">{note}</p>}
+      {peer}
     </section>
   );
 }

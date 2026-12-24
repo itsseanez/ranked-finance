@@ -25,6 +25,7 @@ import {
 import { DataTable } from "@/features/reports/DataTable";
 import { dateTicks } from "@/features/reports/date-ticks";
 import { printRows } from "@/features/reports/print-rows";
+import { NetWorthPeers } from "@/features/reports/NetWorthPeers";
 import { SectionCard } from "@/features/reports/SectionCard";
 import type { SectionProps } from "@/features/reports/drill";
 import type { SectionView } from "@/features/reports/SectionCard";
@@ -75,7 +76,12 @@ function changeText(group: string, change: string, currency: string): string {
  * Net worth over the range: the net worth line (Chart), or the types stacked with the line on top
  * (By type), each type's change below, and a table. Filters never apply.
  */
-export function NetWorthSection({ report, params, frame }: SectionProps) {
+export function NetWorthSection({
+  report,
+  params,
+  frame,
+  peerContext,
+}: SectionProps) {
   const currency = report.currency ?? "USD";
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
   const nw = report.netWorth ?? {};
@@ -277,6 +283,13 @@ export function NetWorthSection({ report, params, frame }: SectionProps) {
       }
       views={views}
       printTable={points.length > 0 ? tableOf(printRows(points)) : undefined}
+      peer={
+        <NetWorthPeers
+          params={params}
+          context={peerContext}
+          currency={currency}
+        />
+      }
     />
   );
 }

@@ -32,6 +32,7 @@ import {
 import { byPlottedValue } from "@/features/reports/tooltip-order";
 import { DataTable, drillButton } from "@/features/reports/DataTable";
 import { SectionCard } from "@/features/reports/SectionCard";
+import { SpendingPeers } from "@/features/reports/SpendingPeers";
 import { barRows, donutSlices } from "@/features/reports/spending-chart";
 import {
   categoryDrill,
@@ -708,6 +709,7 @@ export function SpendingSection({
   nameOf,
   onDrill,
   frame,
+  peerContext,
 }: SectionProps) {
   // Inside the Reports page the card is controlled (the URL's view wins, then your layout's);
   // on its own it reads and writes the URL.
@@ -740,6 +742,14 @@ export function SpendingSection({
         frame?.onViewChange
           ? frame.onViewChange(next)
           : setUrlView(next as SpendingView)
+      }
+      peer={
+        <SpendingPeers
+          params={params}
+          context={peerContext}
+          currency={currency}
+          nameOf={nameOf}
+        />
       }
       views={[
         {

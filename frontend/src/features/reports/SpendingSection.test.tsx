@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import {
   MemoryRouter,
@@ -12,6 +13,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Report } from "@/features/reports/api";
 import { SpendingSection } from "@/features/reports/SpendingSection";
 import { CURRENT_MONTH } from "@/features/reports/period";
+import type { ReportParams } from "@/features/reports/url-state";
+import type { PeersView } from "@/lib/peers";
+import { peersQueryKey } from "@/lib/query-keys";
 
 beforeAll(() => {
   // Recharts' ResponsiveContainer measures its box; jsdom has no layout.
@@ -234,5 +238,119 @@ describe("SpendingSection scroll", () => {
 
     expect(router.state.location.search).toBe("?spendingView=donut");
     expect(scrollTo).not.toHaveBeenCalledWith(0, 0);
+  });
+});
+
+const couples = {
+  ageBand: "35_44",
+  householdType: "couple",
+  unit: "household",
+};
+
+const peers: PeersView = {
+  usOnly: false,
+  requested: couples,
+  spending: {
+    group: couples,
+    monthsUsed: 12,
+    rows: [
+      { item: "groceries", mine: "900.00", average: "780.00" },
+      { item: "health_care", mine: "200.00", average: "245.00" },
+    ],
+    comparedMine: "1100.00",
+    comparedAverage: "1025.00",
+    notComparedMine: "1840.00",
+    notComparedCategories: [
+      "mortgage",
+      "car_payment",
+      "general_merchandise",
+      "cash_atm",
+    ],
+    source: "CE",
+    surveyYear: 2025,
+  },
+  sources: [{ source: "CE", surveyYear: 2025, dollarMonth: "2026-11-01" }],
+};
+
+const household: ReportParams = {
+  period: CURRENT_MONTH,
+  scope: "household",
+  accountIds: [],
+  categoryKeys: [],
+  merchantKeys: [],
+};
+
+/** The section inside the Reports page, with the peer comparison's data in the cache. */
+function renderWithPeers(params: ReportParams, view?: string) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  client.setQueryData(peersQueryKey, peers);
+  const names: Record<string, string> = {
+    mortgage: "Mortgage",
+    car_payment: "Car payment",
+    general_merchandise: "General merchandise",
+    cash_atm: "Cash and ATM",
+  };
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <SpendingSection
+          report={report}
+          params={params}
+          nameOf={(key) => names[key ?? ""] ?? key ?? ""}
+          onDrill={vi.fn()}
+          frame={view ? { view, onViewChange: vi.fn() } : undefined}
+          peerContext={{ alone: false, hasPrivateAccounts: false }}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const peerBars = () =>
+  screen.queryByRole("list", {
+    name: "Your monthly spending and the average, by comparison group",
+  });
+
+describe("SpendingSection peer comparison", () => {
+  it("peerPartCollapsesWithFilter", () => {
+    renderWithPeers({ ...household, merchantKeys: ["GROCER"] });
+
+    expect(
+      screen.getByText(
+        "Peer comparison shows for the whole household with no filters.",
+      ),
+    ).toBeInTheDocument();
+    expect(peerBars()).not.toBeInTheDocument();
+  });
+
+  it("peerPartShowsInEveryView", () => {
+    for (const view of ["bars", "donut", "table"]) {
+      renderWithPeers(household, view);
+      const rows = within(peerBars()!).getAllByRole("listitem");
+      expect(rows[0]).toHaveTextContent("Groceries");
+      expect(rows[0]).toHaveTextContent("$120 more");
+      expect(rows[1]).toHaveTextContent("Health care (out of pocket)");
+      expect(rows[1]).toHaveTextContent("$45 less");
+      // The FSA/HSA caveat sits under Health care.
+      expect(rows[1]).toHaveTextContent(/FSA or HSA/);
+      expect(
+        screen.getByRole("table", {
+          name: "Your monthly spending and the average, by comparison group",
+        }),
+      ).toBeInTheDocument();
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("notComparedLineNamesAmount", () => {
+    renderWithPeers(household);
+
+    expect(
+      screen.getByText(
+        "$1,840/mo isn't compared (mortgage, car payment, general merchandise, and others) because the survey counts it differently.",
+      ),
+    ).toBeInTheDocument();
   });
 });

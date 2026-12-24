@@ -1,3 +1,4 @@
+import type { PeerContext } from "@/features/reports/PeerPart";
 import type { SectionFrame } from "@/features/reports/SectionCard";
 import type { DrillTarget, Report } from "@/features/reports/api";
 import type { ReportParams } from "@/features/reports/url-state";
@@ -114,4 +115,6 @@ export type SectionProps = {
   onDrill: OnDrill;
   /** The page's control of the card: its view, drag handle, and menu. */
   frame?: SectionFrame;
+  /** Whether the household's peer comparison may show; the section shows none without it. */
+  peerContext?: PeerContext;
 };

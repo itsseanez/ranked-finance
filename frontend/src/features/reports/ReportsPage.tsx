@@ -168,11 +168,19 @@ export function ReportsPage() {
     });
   };
 
+  // Peer parts inside sections compare shared accounts; a one-person household's Just me is the
+  // same money only without private accounts. Until the accounts load, assume there are some.
+  const peerContext = {
+    alone: alone === true,
+    hasPrivateAccounts:
+      accounts.data?.some((a) => a.visibility === "private") ?? true,
+  };
   const sectionProps = data && {
     report: data,
     params,
     nameOf,
     onDrill: setDrill,
+    peerContext,
   };
 
   const titles: Record<SectionKey, string> = {

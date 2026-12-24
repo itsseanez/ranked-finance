@@ -218,6 +218,96 @@ export const text = {
       "On each bar, the dot is you and the line is the median household in the group.",
     when: "Income, spending, and saving cover the last 12 complete months; balances are today's.",
   },
+  /** The peer comparison inside Spending, Income vs spending, and Net worth. */
+  peerPart: {
+    /** In Just me or with a filter, the part collapses to this (spec, What the comparisons measure). */
+    collapsed: "Peer comparison shows for the whole household with no filters.",
+    heading: "Compared with households like yours",
+    /** "Typical: $135,000": a median, so "typical" (CE's averages say "average"). */
+    typical: (amount: string) => `Typical: ${amount}`,
+    typicalYearly: (amount: string) => `Typical: ${amount} a year`,
+    source: (survey: string) => `Source: ${survey}`,
+  },
+  spendingPeers: {
+    heading: "Compared with average households like yours",
+    label: "Your monthly spending and the average, by comparison group",
+    you: "You",
+    average: "Average",
+    perMonth: (amount: string) => `${amount}/mo`,
+    more: (amount: string) => `${amount} more`,
+    less: (amount: string) => `${amount} less`,
+    same: "About the same",
+    key: "Purple bar: you. Gray bar: the average household like yours.",
+    columns: {
+      group: "Comparison group",
+      yours: "Yours per month",
+      average: "Average per month",
+      difference: "Difference",
+    },
+    /** "Compared spending: $3,410/mo · average $3,900/mo". */
+    compared: (mine: string, average: string) =>
+      `Compared spending: ${mine}/mo · average ${average}/mo`,
+    /** "$1,840/mo isn't compared (mortgage, car payment, general merchandise, and others) because…". */
+    notCompared: (amount: string, names: string) =>
+      `${amount}/mo isn't compared (${names}) because the survey counts it differently.`,
+    others: "others",
+    /** The comparison groups' names; the server's keys. */
+    items: {
+      groceries: "Groceries",
+      eating_out: "Eating out",
+      alcohol: "Alcohol",
+      rent: "Rent",
+      utilities: "Utilities",
+      gas: "Gas",
+      car_upkeep: "Car upkeep and fees",
+      getting_around: "Getting around",
+      car_home_insurance: "Car and home insurance",
+      health_care: "Health care (out of pocket)",
+      clothing: "Clothing",
+      home_electronics: "Home goods and electronics",
+      entertainment: "Entertainment",
+      personal_care: "Hair and beauty",
+      childcare_education: "Childcare and education",
+      pets: "Pets",
+      giving: "Giving",
+      lodging: "Travel lodging",
+    } as Record<string, string>,
+    /** Under a row whose spending an unlinked account may pay part of. */
+    caveats: {
+      health_care:
+        "Spending paid from an FSA or HSA you haven't linked isn't counted on your side.",
+      childcare_education:
+        "Spending paid from a dependent-care FSA you haven't linked isn't counted on your side.",
+    } as Record<string, string>,
+  },
+  incomePeers: {
+    /** "Income after tax: higher than about 52% of couples 35–44 (CPS)". */
+    income: (
+      kind: "higher" | "lower",
+      percent: number,
+      group: string,
+      survey: string,
+    ) =>
+      `Income after tax: ${kind} than about ${percent}% of ${group} (${survey})`,
+    /** The SCF has a third answer ("about the same"), so the other share is never 100 − share. */
+    saved: (spentLess: boolean, percent: number, group: string) =>
+      spentLess
+        ? `You spent less than you brought in. So did ${percent}% of ${group}.`
+        : `You spent more than you brought in. ${percent}% of ${group} spent less than they brought in.`,
+    savedNoShare: (spentLess: boolean) =>
+      spentLess
+        ? "You spent less than you brought in."
+        : "You spent more than you brought in.",
+  },
+  netWorthPeers: {
+    /** "Net worth: higher than about 68% of couples 35–44 (SIPP)". */
+    line: (
+      kind: "higher" | "lower",
+      percent: number,
+      group: string,
+      survey: string,
+    ) => `Net worth: ${kind} than about ${percent}% of ${group} (${survey})`,
+  },
   /** Labels shared by the Debt and Savings & assets sections. */
   peers: {
     yours: "Yours",

@@ -19,6 +19,7 @@ import {
   tooltipStyle,
 } from "@/features/reports/chart-style";
 import { DataTable, drillButton } from "@/features/reports/DataTable";
+import { IncomePeers } from "@/features/reports/IncomePeers";
 import { SectionCard } from "@/features/reports/SectionCard";
 import { monthFlowDrill, type SectionProps } from "@/features/reports/drill";
 import { text } from "@/features/reports/text";
@@ -76,6 +77,7 @@ export function IncomeSpendingSection({
   params,
   onDrill,
   frame,
+  peerContext,
 }: SectionProps) {
   const currency = report.currency ?? "USD";
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
@@ -135,6 +137,13 @@ export function IncomeSpendingSection({
       title={text.incomeSpending.title}
       csvSection="income-spending"
       {...frame}
+      peer={
+        <IncomePeers
+          params={params}
+          context={peerContext}
+          currency={currency}
+        />
+      }
       chart={
         is.noIncome ? (
           <p className="text-[15px]">
