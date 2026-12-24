@@ -169,9 +169,132 @@ export const text = {
       leave: "Leave",
     },
   },
-  compare: { title: "How you compare" },
-  debt: { title: "Debt" },
-  assets: { title: "Assets" },
+  compare: {
+    title: "How you compare",
+    /** Under the title: "Couples, 35–44 · household, shared accounts". */
+    subtitle: (group: string) => `${group} · household, shared accounts`,
+    rowsLabel: "Each comparison",
+    loading: "Loading the comparison…",
+    loadFailed: "The comparison with other households couldn't be loaded.",
+    empty: "Nothing to compare yet.",
+    /** Flows need 3 complete months of history (spec, What the comparisons measure). */
+    fewMonths:
+      "Income, spending, and saving compare once the household has 3 complete months of history.",
+    rows: {
+      rank: "Rank",
+      netWorth: "Net worth",
+      income: "Income after tax",
+      spending: "Compared spending",
+      totalDebt: "Total debt",
+      debtToIncome: "Debt-to-income",
+      payments: "Debt payments",
+      saved: "Saved last year",
+    },
+    /** "Gold · about 1 in 5 couples 35–44 have reached it". */
+    rank: (rank: string, amount: string, group: string) =>
+      `${rank} · ${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have reached it`,
+    /** "Higher than about 68% of couples 35–44" (net worth, income). */
+    percentile: (kind: "higher" | "lower", percent: number, group: string) =>
+      `${kind === "higher" ? "Higher" : "Lower"} than about ${percent}% of ${group}`,
+    /** "$3,410/mo · average $3,900/mo" (CE figures are averages). */
+    spending: (mine: string, average: string) =>
+      `${mine}/mo · average ${average}/mo`,
+    /** "15% of income · lower than about 55% of couples 35–44". */
+    ratio: (percent: string, standing: string) =>
+      `${percent} of income · ${standing.replace(/^./, (c) => c.toLowerCase())}`,
+    /** "18% of income · 9% of couples 35–44 pay over 40%". */
+    payments: (percent: string, over40: string | null) =>
+      over40 ? `${percent} of income · ${over40}` : `${percent} of income`,
+    over40: (percent: number, group: string) =>
+      `${percent}% of ${group} pay over 40%`,
+    saved: (spentLess: boolean, percent: number, group: string) =>
+      spentLess
+        ? `Yes · so did ${percent}% of ${group}`
+        : `No · ${percent}% of ${group} did`,
+    savedNoShare: (spentLess: boolean) => (spentLess ? "Yes" : "No"),
+    /** A row goes to its section: "Total debt, less debt than…; go to Debt". */
+    goTo: (section: string) => `go to ${section}`,
+    sources: (surveys: string) => `Sources: ${surveys}`,
+    dollars: (month: string) => `${month} dollars`,
+    trackKey:
+      "On each bar, the dot is you and the line is the median household in the group.",
+    when: "Income, spending, and saving cover the last 12 complete months; balances are today's.",
+  },
+  /** Labels shared by the Debt and Savings & assets sections. */
+  peers: {
+    yours: "Yours",
+    you: "You",
+    median: "Typical",
+    /** For a household in Canada: its own amounts, with no peer columns. */
+    amount: "Amount",
+  },
+  debt: {
+    title: "Debt",
+    items: {
+      card: "Credit cards",
+      auto: "Car loans",
+      student: "Student loans",
+      mortgage: "Mortgage",
+      other: "Other debt",
+    } as Record<string, string>,
+    total: "Total debt",
+    /** "45% of couples 35–44 carry this". */
+    carry: (percent: number, group: string) =>
+      `${percent}% of ${group} carry this`,
+    typical: (amount: string) => `typical balance for those who do: ${amount}`,
+    none: (percent: number, group: string) =>
+      `You don't carry one; ${percent}% of ${group} do`,
+    noneNoShare: "You don't carry one",
+    cardNote: "A card paid in full each month counts as no debt.",
+    ratiosHeading: "Against income before tax",
+    debtToIncome: "Debt-to-income",
+    payments: "Debt payments to income",
+    paymentsNote: "Payments over the last 12 complete months.",
+    over40Yes: (percent: number, group: string) =>
+      `Yours are over 40%, like ${percent}% of ${group}.`,
+    over40No: (percent: number, group: string) =>
+      `Yours aren't; ${percent}% of ${group} put more than 40% of their income toward debt payments.`,
+    over40YesNoShare: "Yours are over 40%.",
+    over40NoNoShare: "Yours aren't over 40%.",
+    /** "Based on Alex's income; Sam hasn't added theirs." The names come already joined. */
+    basedOn: (included: string, missing: string | null, missingCount: number) =>
+      `Based on ${included} income${missing ? `; ${missing} ${missingCount === 1 ? "hasn't" : "haven't"} added theirs` : ""}.`,
+    possessive: (name: string) => `${name}'s`,
+    tableCaption: "Debt by type compared with other households",
+    columns: {
+      type: "Debt",
+      share: "Share who carry it",
+      typical: "Typical for those who do",
+    },
+  },
+  assets: {
+    title: "Savings & assets",
+    items: {
+      cash: "Cash",
+      retirement: "Retirement",
+      investments: "Investments",
+      home_equity: "Home equity",
+    } as Record<string, string>,
+    owners: "(owners)",
+    ownersNote: "Home equity compares with homeowners only.",
+    /** "Typical for couples 35–44: $8,000"; for home equity, among owners. */
+    typical: (amount: string) => `Typical: ${amount}`,
+    ownHome: "Own their home",
+    youOwn: "You own your home",
+    youRent: "You rent",
+    ownShare: (percent: number, group: string) =>
+      `${percent}% of ${group} own their home`,
+    notCompared: (kinds: string) =>
+      `Not compared: ${kinds}. The survey counts them differently.`,
+    kinds: {
+      hsa: "HSA",
+      crypto: "crypto",
+      property: "property other than your home",
+      other_asset: "other assets",
+    } as Record<string, string>,
+    tableCaption: "Savings and assets compared with other households",
+    columns: { row: "Savings or asset", standing: "Compared" },
+  },
   cashFlow: {
     title: "Cash flow",
     sources: "Money in",

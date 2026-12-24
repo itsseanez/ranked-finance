@@ -3,17 +3,20 @@ import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { textLink } from "@/components/styles";
+import { AssetsSection } from "@/features/reports/AssetsSection";
 import { CashFlowSection } from "@/features/reports/CashFlowSection";
+import { CompareSection } from "@/features/reports/CompareSection";
+import { DebtSection } from "@/features/reports/DebtSection";
 import { DrillDown } from "@/features/reports/DrillDown";
 import { HiddenSections } from "@/features/reports/HiddenSections";
 import { FilterBar } from "@/features/reports/FilterBar";
 import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection";
-import type { SectionProps } from "@/features/reports/drill";
-import { PeerSectionPlaceholder } from "@/features/reports/PeerSectionPlaceholder";
 import { NetWorthSection } from "@/features/reports/NetWorthSection";
+import { sectionId } from "@/features/reports/peer-figures";
 import { PeriodPicker } from "@/features/reports/PeriodPicker";
 import { RankLine } from "@/features/reports/RankLine";
 import { SavedReportsHeader } from "@/features/reports/SavedReportsHeader";
+import type { SectionFrame } from "@/features/reports/SectionCard";
 import {
   filtersOf,
   fromSetup as savedStateOf,
@@ -184,10 +187,19 @@ export function ReportsPage() {
   const titleOf = (key: SectionKey) => titles[key];
   const shown = sections.filter((s) => !s.hidden);
   const hiddenKeys = sections.filter((s) => s.hidden).map((s) => s.key);
+  const shownKeys = shown.map((s) => s.key);
+  // The peer sections read GET /api/v1/peers, not the report: they take the home currency, and the
+  // scorecard links only to sections on the page.
+  const currency = data?.currency ?? "USD";
+  const peerSection = (key: SectionKey, frame: SectionFrame) =>
+    key === "compare" ? (
+      <CompareSection frame={frame} shown={shownKeys} currency={currency} />
+    ) : key === "debt" ? (
+      <DebtSection frame={frame} currency={currency} />
+    ) : key === "assets" ? (
+      <AssetsSection frame={frame} currency={currency} />
+    ) : null;
   const components = {
-    compare: ComparePlaceholder,
-    debt: DebtPlaceholder,
-    assets: AssetsPlaceholder,
     cash_flow: CashFlowSection,
     spending: SpendingSection,
     income_spending: IncomeSpendingSection,
@@ -376,17 +388,29 @@ export function ReportsPage() {
               onHide={(key) => setSections((now) => setHidden(now, key, true))}
             >
               {(key, frame) => {
-                const Section = components[key];
                 const state = sections.find((s) => s.key === key);
+                const sectionFrame: SectionFrame = {
+                  ...frame,
+                  view: viewOf(key, state?.view ?? ""),
+                  onViewChange: (view) => changeView(key, view),
+                };
+                const peer = peerSection(key, sectionFrame);
+                const Section =
+                  key === "compare" || key === "debt" || key === "assets"
+                    ? null
+                    : components[key];
+                // The id is what the scorecard and Home's card scroll to; focusable from code only.
                 return (
-                  <Section
-                    {...sectionProps}
-                    frame={{
-                      ...frame,
-                      view: viewOf(key, state?.view ?? ""),
-                      onViewChange: (view) => changeView(key, view),
-                    }}
-                  />
+                  <div
+                    id={sectionId(key)}
+                    tabIndex={-1}
+                    className="scroll-mt-20 outline-none"
+                  >
+                    {peer ??
+                      (Section && (
+                        <Section {...sectionProps} frame={sectionFrame} />
+                      ))}
+                  </div>
                 );
               }}
             </SortableSections>
@@ -402,17 +426,6 @@ export function ReportsPage() {
     </div>
   );
 }
-
-// Placeholders until the compare, debt, and assets sections are built.
-const ComparePlaceholder = ({ frame }: SectionProps) => (
-  <PeerSectionPlaceholder title={text.compare.title} frame={frame} />
-);
-const DebtPlaceholder = ({ frame }: SectionProps) => (
-  <PeerSectionPlaceholder title={text.debt.title} frame={frame} />
-);
-const AssetsPlaceholder = ({ frame }: SectionProps) => (
-  <PeerSectionPlaceholder title={text.assets.title} frame={frame} />
-);
 
 /** The active filters in words for the printed title: "Accounts: Checking, Savings · Merchant: Starbucks". */
 function filterWords(

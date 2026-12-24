@@ -28,6 +28,9 @@ export const personTypes: Record<string, string> = {
 };
 
 export const peersText = {
+  /** 5C's one line for a Canadian household, wherever a comparison would show. */
+  usOnly:
+    "Comparisons with other households cover the U.S. only for now, so they don't show here yet.",
   allHouseholds: "all U.S. households",
   allAdultsWithParents: "U.S. adults living with parents",
   withParents: "living with parents",
@@ -69,5 +72,7 @@ export const peersText = {
     SCF: "Survey of Consumer Finances",
     SIPP: "SIPP",
     CPS: "CPS",
+    // The BLS runs the CE; it's cited by name wherever its figures are.
+    CE: "BLS Consumer Expenditure Survey",
   } as Record<string, string>,
 };

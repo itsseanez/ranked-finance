@@ -1,3 +1,4 @@
+import { PeerTrack } from "@/components/PeerTrack";
 import { card } from "@/components/styles";
 import { text } from "@/features/ranks/text";
 import { formatMoney } from "@/lib/money";
@@ -33,15 +34,6 @@ export function PercentileCard({
   const group = groupLabel(view.group ?? {});
   const median = formatMoney(view.median ?? "0", view.currency ?? "USD");
   const survey = surveyLabel(view.source, view.surveyYear);
-  // The marker never sits on the very edge, so its ring stays inside the card.
-  const position = Math.min(Math.max(p, 1), 99);
-  // Near an end, the "You" label lines up with the marker's edge instead of overflowing the card.
-  const edge =
-    position < 8
-      ? "-translate-x-2"
-      : position > 92
-        ? "-translate-x-[calc(100%-0.5rem)]"
-        : "-translate-x-1/2";
   return (
     <section aria-labelledby={id} className={`${card} p-6`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -50,32 +42,11 @@ export function PercentileCard({
         </h2>
         <p className="text-base font-semibold">{text.cards.percentile(p)}</p>
       </div>
-      <div
-        aria-hidden
-        className="relative mt-4 h-5 text-xs font-semibold text-accent"
-      >
-        <span
-          className={`absolute whitespace-nowrap ${edge}`}
-          style={{ left: `${position}%` }}
-        >
-          {text.cards.you}
-        </span>
-      </div>
-      <div aria-hidden className="relative mb-2 h-4">
-        <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent-track" />
-        <div className="absolute top-0 left-1/2 h-4 w-0.5 -translate-x-1/2 bg-ink/60" />
-        <div
-          className="absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-card p-0.5"
-          style={{ left: `${position}%` }}
-        >
-          <div className="size-full rounded-full bg-accent" />
-        </div>
-      </div>
-      <div aria-hidden className="relative mb-3 h-4 text-xs text-ink/70">
-        <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">
-          {text.cards.medianMark}
-        </span>
-      </div>
+      <PeerTrack
+        position={p}
+        labels={{ you: text.cards.you, median: text.cards.medianMark }}
+        className="mt-4 mb-3"
+      />
       <p className="max-w-prose text-[15px]">
         {text.cards.standing(what, s.kind, s.percent, group)}
       </p>

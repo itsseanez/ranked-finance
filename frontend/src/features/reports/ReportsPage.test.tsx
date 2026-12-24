@@ -444,7 +444,7 @@ describe("ReportsPage layout", () => {
 
     expect(
       await screen.findByText(
-        "7 hidden: Cash flow, Spending, Income vs spending, Net worth, How you compare, Debt, Assets",
+        "7 hidden: Cash flow, Spending, Income vs spending, Net worth, How you compare, Debt, Savings & assets",
       ),
     ).toBeInTheDocument();
     expect(

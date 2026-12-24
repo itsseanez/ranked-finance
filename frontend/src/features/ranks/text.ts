@@ -1,4 +1,5 @@
 import { formatMoney } from "@/lib/money";
+import { peersText } from "@/lib/peers-text";
 import { days, plain, plural, rankText } from "@/lib/rank-text";
 import type { RankHistoryEntry, RankView } from "@/lib/ranks";
 
@@ -121,8 +122,7 @@ export const text = {
     edit: "Edit about you",
     /** After the group chip: "Couples, 35–44 · based on Alex". */
     basedOn: (name: string) => ` · based on ${name}`,
-    usOnly:
-      "Comparisons with other households cover the U.S. only for now, so they don't show here yet.",
+    usOnly: peersText.usOnly,
     loadFailed: "The comparison with other households couldn't be loaded.",
   },
   notices: {
