@@ -36,6 +36,8 @@ How the pipeline turns public survey files into the benchmark rows behind "How y
 
 `TOTSPENDNH` is the annualized answer to `X7790` (spending excluding rent, mortgage and loan payments, investments, and retirement contributions). `RENT` and every `PAY*` variable are monthly.
 
+**Approximation (kept, maintainer decision Dec 23, 2026):** `X7790` asks the household to *include* car and other large purchases, and `TPAY` includes vehicle-loan payments. So a car bought on a loan in the last 12 months can count twice in Gold's spending (the purchase and the payments), which makes Gold slightly harder to meet for those households. Independence spending (Diamond to Legend) keeps only mortgage payments, so it is not affected.
+
 ### Payments (`TPAY`)
 
 The macro builds `TPAY` (monthly) from: `CCPAY` (card, assumed 2.5% of `CCBAL` a month), `BNPLPAY` (33% of `BNPL`), mortgages and land contracts on the home (`PAYMORT1–3`, `PAYLC1–2`, `PAYLCO`), other home-purchase and home-improvement loans (`PAYMORTO`, `PAYHI1–2`), lines of credit (`PAYLOC1–3`, `PAYLOCO`), other residential property (`PAYORE1–2`, `PAYOREV`), vehicles (`PAYVEH1–4`, `PAYVEHM`, `PAYVEO1–2`, `PAYVEOM`), education (`PAYEDU1–7`), other installment loans (`PAYILN1–7`), margin, insurance and pension loans (`PAYMARG`, `PAYINS`, `PAYPEN*`).
@@ -74,7 +76,7 @@ Each loan slot with a balance becomes `Loan(balance, rate, kind)`; `rate` is per
 | Remaining other-vehicle loans | `X2625` | none | other |
 | Student loans 1–6 | `X7824`, `X7847`, `X7870`, `X7924`, `X7947`, `X7970` | none | student |
 | Remaining student loans | `X7179` | none | student |
-| Other installment loans 1–6 | `X2723`, `X2740`, `X2823`, `X2840`, `X2923`, `X2940` | `X2724`, `X2741`, `X2824`, `X2841`, `X2924`, `X2941` | by purpose (`X2710`, `X2727`, `X2810`, `X2827`, `X2910`, `X2927`): 83 (education) → student, 67 (vacation property) or 78 (investment real estate) → mortgage, else other |
+| Other installment loans 1–6 | `X2723`, `X2740`, `X2823`, `X2840`, `X2923`, `X2940` | `X2724`, `X2741`, `X2824`, `X2841`, `X2924`, `X2941` | by purpose (`X2710`, `X2727`, `X2810`, `X2827`, `X2910`, `X2927`), in the public file's collapsed codes: 1 (own home purchase or vacation property) → mortgage, else other. Code 9 mixes medical with education and code 7 mixes business with investment real estate, so neither can be split; every installment loan with a balance carries a rate, so the kind only matters to Platinum's mortgage exclusion |
 | Remaining installment loans | `X7183` | none | other |
 
 Mortgages on other residential property (`MORT1–3` inside `RESDBT`) are left out of the list: no rank test reads a mortgage's rate except Silver's, and their rates aren't asked in the same slots. Their balances still reduce `ORESRE` in investable assets.
@@ -92,7 +94,7 @@ Targets are rounded to the cent before comparing, as the app's `RankEvaluator` d
 | Bronze | `liq` ≥ `emergencyFund`. **Approximation:** `LIQ` is every checking, savings, money market, call, and prepaid account, broader than the account the app's user marks as the emergency fund. |
 | Silver | Fails when `card_balance` > 0 and `card_rate` is over `maxApr` or missing; or when any loan with a balance has a rate over `maxApr`; or when a non-student loan with a balance has no rate. **Approximations:** the SCF records one card rate only (`X7132`, the card with the largest balance) and it is applied to every card balance. Student loans have no rate in the survey, so a student loan with no rate counts as not high-interest. Mortgages count, as in the app (the app's Silver reads every debt). An unknown rate on any other loan fails, mirroring the app, where a debt with no APR keeps Silver from being met. |
 | Gold | `liq` ≥ `spendingMonths` × `gold_spending` ÷ 12. |
-| Platinum | Fails on any carried card balance; on any non-mortgage loan (student loans included) whose rate is missing or at or over `coverBelowApr`; and when `liq` − Gold's target is less than the total of the remaining non-mortgage loans (the covered-loan rule). Mortgages never count. **Approximation:** a student loan has no rate in the survey, so it can never be shown to be under 5% and always fails Platinum, as a debt with no APR does in the app. |
+| Platinum | Fails on any carried card balance; on any non-mortgage loan (student loans included) whose rate is missing or at or over `coverBelowApr`; and when `liq` − Gold's target is less than the total of the remaining non-mortgage loans (the covered-loan rule). Mortgages never count. **Approximation:** a student loan has no rate in the survey, so it can never be shown to be under 5% and always fails Platinum, as a debt with no APR does in the app. The 2025 SCF asks no interest rate for education loans; the nearest item is `X7879` (and its slots `X7884`, `X7889`, `X7894`, `X7899`, `X7994`: whether the loan is a federal student loan). Kept by maintainer decision (Dec 23, 2026). Effect on the under-35 Platinum share (2026 run): 11.1% as built, 12.9% if student loans were treated as covered low-rate debt, 15.3% if they were ignored. **Approximation:** the public file groups investment real estate (purpose 78) with business loans in code 7, so an installment loan on an investment property counts as non-mortgage debt that savings must cover, not as a mortgage. Also kept by maintainer decision. |
 | Diamond / Master / Grandmaster / Legend | `investable` − `preTaxDiscount` × `retirement` ≥ `spendingMultiple` × `fi_spending`. With a target of 0, the household also needs something to count (as the app needs a counted account). |
 
 Ranks stack: a household's flag for a rank is true only when every lower rank's test passes too. Iron (everyone) is never emitted.
@@ -185,7 +187,7 @@ SIPP has no household weight. The 2025 Users' Guide, section 7.3.3 (Reference Mo
 | Partner present | `PECOHAB` > 0 | cohabiting partner's line number, −1 when none |
 | Parents present | `PEPAR1` > 0 or `PEPAR2` > 0 | parent line numbers, −1 when none |
 | Income | `PTOTVAL` | total person income (universe 15+), before taxes; may be negative |
-| Payroll tax | `FICA` | "Social security retirement payroll deduction", every person |
+| Payroll tax | `FICA` | "Social security retirement payroll deduction", every person; on the 2026 file it is 7.65% of wages, so it includes Medicare |
 | Federal income tax | `FEDTAX_AC` | after refundable credits (`FEDTAX_BC` − `ACTC_CRD` − `EIT_CRED`), so it can be negative; universe: tax unit head or dependent filer |
 | State income tax | `STATETAX_A` | after credits; universe: tax unit head or dependent filer |
 | Dependent | `DEP_STAT` > 0 | the line number of the filer claiming this person; 0 when not a dependent |
@@ -203,7 +205,7 @@ SIPP has no household weight. The 2025 Users' Guide, section 7.3.3 (Reference Mo
 
 - **State credits:** `STATETAX_A` is state tax after the credits Census's model applies. State credits outside the model (and local income taxes) aren't in the public file, so a household with them pays a little less than the figure assumes.
 - **Modeled, not reported:** every tax figure is Census's tax model, not a return.
-- **`FICA` coverage:** the variable is labeled "Social security retirement payroll deduction". **Task 7 checks** whether it includes the Medicare part (compare to 7.65% of wages under the wage base); if it is Social Security only, after-tax income is slightly overstated, and this line says so.
+- **`FICA` coverage:** despite its label ("Social security retirement payroll deduction"), `FICA` is 7.65% of wages for wage earners under the wage base on the 2026 file (median and 5th–95th percentiles all 0.0765), so it includes the Medicare part.
 - **Payroll deductions:** CPS counts pay before 401(k) contributions and health premiums. The app's side (deposits into shared accounts) never sees them, so the app's number runs lower than the CPS definition for households that contribute. The income card says "Deposits after tax and payroll deductions like 401(k)."
 
 ## Output
@@ -223,3 +225,38 @@ SIPP has no household weight. The 2025 Users' Guide, section 7.3.3 (Reference Mo
 - CPI-U (`CUUR0000SA0`, not seasonally adjusted) from the BLS public API, `https://api.bls.gov/publicAPI/v2/timeseries/data/`, from 2024 → `raw/cpi/cpi_u.csv` (`month,value`; annual averages and unpublished months left out). No key is needed; set `PEERDATA_BLS_KEY` to use a BLS registration key.
 
 Requests send a plain `User-Agent` (`peer-data-pipeline/0.1`) and no personal contact.
+
+## 2026 run
+
+Run on Dec 23, 2026 with `download` then `build` (default minimums). The downloader worked unchanged. CPI-U runs to **November 2026** (336.040). SIPP factor 1.06475 (from December 2024, 315.605); CPS factor 1.04379 (from the 2025 average over 11 months, with no October 2025 value). Output: **8,746 rows**: SCF 232, SIPP household 3,069, SIPP person 891, CPS household 3,069, CPS person 1,485. That's above the 6–7k estimate because the person (living-with-parents) groups add 24 groups of 99 cut points.
+
+### Checks on the real files
+
+- **Headers:** every expected column is present in every file. SCF summary and the `.dta` export are upper case; SIPP and CPS are upper case. SCF `Y1` sets in the extract and the full file are identical (21,800 rows, 4,360 households).
+- **SCF weights:** `WGT` sums to 26.99M per implicate and 134.96M over all records, so it's already divided by 5 and the all-records sum is the U.S. household count.
+- **SCF derived variables** (checked against `bulletin.macro.txt`, 2025 branch): `TOTSPENDNH = 12 × X7790` at its frequency (the codebook asks for spending excluding rent, mortgage and loan payments, investments, and retirement contributions; it *includes* car purchases, so a financed car can partly count twice next to its loan payment). `CCPAY = .025 × CCBAL` is the first term of `TPAY` (no record has `TPAY` < 0.025 × `CCBAL`). `MORTPAY` includes line-of-credit payments only where the line is secured by the home (`PAYLOC1*(X1103=1)` …), so HELOC payments are in. `RETQLIQ = IRAKH + THRIFT + FUTPEN + CURRPEN`. `OTHMA = ANNUIT + TRUSTS`.
+- **SCF rate codes:** every rate variable uses −1 for no interest and 0 for inapplicable; no balance with a rate slot has code 0. `X1103/X1114/X1125` are 1 (secured by the home), 5 (no), or 0.
+- **SCF loan purposes, fixed:** the public file collapses purposes into codes 1–10 (codebook, MASTER LOAN PURPOSE LIST at `X6723`), so the detailed codes 83, 67, and 78 never appear. Code 1 (home purchase or vacation property) now counts as a mortgage. See the loan table. The fix moved no all-households share at 5 decimals (20 loan records).
+- **SCF education-loan rate:** the 2025 codebook asks no interest rate for education loans (`X7801`–`X7970`, `X7179`). The closest item is `X7879` etc. ("Is this loan a federal student loan?"). Student loans still always fail Platinum. With the rule as coded, the under-35 Platinum share is 11.1%. Counting student loans as covered low-rate debt gives 12.9%; ignoring them gives 15.3%. For all households the three figures are 20.6%, 21.5%, and 22.6%. 36.6% of under-35 households have a student loan.
+- **SIPP households:** 13,919 December residences (`SSUID` + `ERESIDENCEID`, `RIN_UNIV = 1`). Of these, 55 have no interview-time householder and are dropped (0.29% of households, weighted by members' mean weight; 0.16% of persons), and 40 have two householders (split by `SHHADID`). Householders' December `WPFINWGT` sums to 135.3M. `THNETWORTH` equals the sum of December members' `TNETWORTH` in 99.0% of residences. Every residence with more than one `THNETWORTH` value has two householders, so it belongs to the December household. The `_EHC` pointers are blank when not applicable.
+- **CPS households:** 53,344 interviewed households (`H_HHTYPE = 1`), each with exactly one householder. `HSUP_WGT` ÷ 100 sums to 137.1M. `HTOTVAL` equals the members' summed `PTOTVAL` in every household. Across 72,979 tax units (`PH_SEQ` + `TAX_ID`), **none** has a nonzero `FEDTAX_AC` or `STATETAX_A` on more than one non-dependent member, so the household sum counts each unit once. 1,702 dependents carry their own tax (dependent filers), which household rows subtract and person rows don't.
+
+### Sanity checks
+
+| Check | Result |
+| --- | --- |
+| SIPP all-households median net worth, Dec 2024 dollars | $202,530 vs Census *Wealth of Households: 2024* (P70BR-218) $204,900; p10 0 (Census 0); p90 $1.80M (Census $1.81M) |
+| SIPP all-households median, Nov 2026 dollars | $215,643.55 |
+| CPS all-households median after-tax income, 2025 dollars | $76,008 vs Census's published 2025 post-tax median $76,060 (pre-tax `HTOTVAL` median $87,288) |
+| CPS all-households median, Nov 2026 dollars | $79,336.18 |
+| SCF shares fall as rank rises in every group; Bronze > Gold in every group | yes (no exceptions) |
+| SCF all households (n 4,360) | Bronze 79.6%, Silver 43.8%, Gold 27.3%, Platinum 20.6%, Diamond 18.1%, Master 15.1%, Grandmaster 9.8%, Legend 4.8% |
+| SCF couples 35–44 (n 490) | 85.5%, 38.8%, 23.7%, 13.8%, 12.4%, 10.8%, 3.7%, 1.5% |
+| SCF singles under 35 (n 321) | 62.7%, 33.9%, 15.4%, 11.3%, 5.9%, 0.8%, 0.3%, 0.1% |
+| Single men 75+ have no SCF rows (fallback) | yes |
+
+**Groups under the minimum (no rows, so the app falls back):**
+- SCF (100 households): 55–64 single men (99 households) and 75+ single men. The spec expected only 75+ single men to fall back. 55–64 single men use the 55–64 `single` row instead.
+- SIPP household and CPS household: none.
+- SIPP person (200): single men and women at 35–44 and 45–54 (the `single` and `all` rows remain), and every group 55 and over.
+- CPS person (200): single men and women at 55–64 (`single` and `all` remain), and every group 65 and over.
