@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompareCard } from "@/features/home/CompareCard";
+import { peersQueryKey } from "@/lib/query-keys";
 
 const couples = {
   ageBand: "35_44",
@@ -76,11 +77,23 @@ describe("CompareCard", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
-  it("nothingToShowGivesTheOneLine", async () => {
-    renderCard({ usOnly: false });
-    expect(
-      await screen.findByText(/cover the U\.S\. only for now/),
-    ).toBeTruthy();
+  // A U.S. household with nothing to compare yet gets no card, never the Canada line.
+  it("nothingToShowRendersNothing", async () => {
+    const fetch = vi.fn(async () => Response.json({ usOnly: false }));
+    vi.stubGlobal("fetch", fetch);
+    const client = new QueryClient();
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CompareCard />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() =>
+      expect(client.getQueryData(peersQueryKey)).toBeDefined(),
+    );
+    expect(screen.queryByText(/U\.S\. only/)).toBeNull();
+    expect(container.innerHTML).toBe("");
   });
 
   it("noReferencePersonNamesAllHouseholds", async () => {

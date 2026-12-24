@@ -38,8 +38,8 @@ function Line({
 /**
  * Home's last card: three lines from the peer comparison (net worth percentile, compared spending
  * against the average, total debt standing), each only when present, then a link to the Reports
- * scorecard. Canada, or a household with nothing to compare, gets the one line instead. A load
- * failure shows nothing: the rest of Home doesn't depend on it.
+ * scorecard. Canada gets the one line instead; a U.S. household with nothing to compare yet, or a
+ * load failure, shows nothing: the rest of Home doesn't depend on it.
  */
 export function CompareCard() {
   const peers = usePeers().data;
@@ -52,7 +52,9 @@ export function CompareCard() {
       spending.comparedAverage && { key: "spending", group: spending.group },
     debtGroup && debts.totalStanding && { key: "debt", group: debtGroup },
   ].filter((l) => !!l);
-  const empty = peers.usOnly || lines.length === 0;
+  // A U.S. household with nothing to compare yet gets no card; only Canada gets the one line.
+  if (!peers.usOnly && lines.length === 0) return null;
+  const empty = peers.usOnly;
   // One group line only when every line compares with the same group; each caption names its own.
   const group: GroupView | undefined = lines[0]?.group;
   const sharedGroup = lines.every((l) => sameGroup(l.group, group));
