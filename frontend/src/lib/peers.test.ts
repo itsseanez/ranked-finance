@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   dollarMonthLabel,
   groupChip,
-  groupFor,
   groupLabel,
   rarity,
   standing,
@@ -90,41 +89,6 @@ describe("groupLabel", () => {
         unit: "person",
       }),
     ).toBe("Single men, under 35, living with parents");
-  });
-});
-
-describe("groupFor", () => {
-  it("groupForAboutYouMirrorsTheServer", () => {
-    expect(groupFor({}, 2026)).toEqual({
-      ageBand: "all",
-      householdType: "all",
-      unit: "household",
-    });
-    expect(
-      groupFor({ birthYear: 1990, livingSituation: "partner" }, 2026),
-    ).toEqual({ ageBand: "35_44", householdType: "couple", unit: "household" });
-    expect(
-      groupFor(
-        { birthYear: 2001, sex: "male", livingSituation: "parents" },
-        2026,
-      ),
-    ).toEqual({
-      ageBand: "under_35",
-      householdType: "single_male",
-      unit: "person",
-    });
-    expect(
-      groupFor({ birthYear: 1950, livingSituation: "other" }, 2026),
-    ).toEqual({
-      ageBand: "75_plus",
-      householdType: "single",
-      unit: "household",
-    });
-    expect(groupFor({ birthYear: 1970 }, 2026)).toEqual({
-      ageBand: "55_64",
-      householdType: "all",
-      unit: "household",
-    });
   });
 });
 

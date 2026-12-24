@@ -34,7 +34,7 @@ import {
   PasskeyUnsupportedError,
   registerPasskey,
 } from "@/lib/passkey";
-import { groupChip, groupFor, yearIn } from "@/lib/peers";
+import { groupChip, usePeers, yearIn } from "@/lib/peers";
 import { personPhotoUrl } from "@/lib/person-photo";
 import { useSignOut } from "@/lib/sign-out";
 
@@ -311,7 +311,7 @@ const EARLIEST_BIRTH_YEAR = 1900;
 
 /**
  * Your About you: birth year, sex, living situation, and yearly income before tax, with the group
- * your household would be compared with if you were its reference person. Everyone in your
+ * your household is compared with (the server's pick of reference person). Everyone in your
  * household can see these; only you change them.
  */
 function AboutYouForm({
@@ -323,6 +323,9 @@ function AboutYouForm({
 }) {
   const save = useSaveAboutYou();
   const thisYear = yearIn(timeZone);
+  // The server picks the reference person and whether it's a couple; Canada has no group.
+  const peers = usePeers().data;
+  const group = peers && !peers.usOnly ? peers.requested : undefined;
   const [birthYear, setBirthYear] = useState(
     about.birthYear == null ? "" : String(about.birthYear),
   );
@@ -331,13 +334,6 @@ function AboutYouForm({
   const [income, setIncome] = useState(about.grossIncomeYearly ?? "");
   const [incomeInvalid, setIncomeInvalid] = useState(false);
 
-  const draft: AboutYou = {
-    birthYear: /^\d{4}$/.test(birthYear.trim())
-      ? Number(birthYear.trim())
-      : undefined,
-    sex: sex || undefined,
-    livingSituation: living || undefined,
-  };
   const fields = fieldErrors(save.error);
   const requestError =
     save.isError && Object.keys(fields).length === 0
@@ -438,9 +434,11 @@ function AboutYouForm({
           />
         )}
       </Field>
-      <p className="text-sm text-ink/70">
-        {t.groupLine(groupChip(groupFor(draft, thisYear)))}
-      </p>
+      {group && (
+        <p className="text-sm text-ink/70">
+          {t.groupLine(groupChip(group), peers?.referenceName ?? null)}
+        </p>
+      )}
       <FormError message={requestError} />
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
         <p aria-live="polite" className="text-sm">

@@ -68,6 +68,16 @@ function stubFetch(initial: MeState) {
         about = body as typeof about;
         return Response.json(about);
       }
+      if (input === "/api/v1/peers" && method === "GET")
+        return Response.json({
+          usOnly: false,
+          referenceName: "Alex",
+          requested: {
+            ageBand: "35_44",
+            householdType: "couple",
+            unit: "household",
+          },
+        });
       if (input === "/api/v1/me/photo" && method === "DELETE") {
         me.hasPhoto = false;
         me.photoVersion = undefined;
@@ -109,6 +119,18 @@ function saveNameButton() {
 }
 
 describe("ProfileSettingsPage", () => {
+  // The server picks the reference person and the couple rule, so the line shows its answer.
+  it("groupLineShowsTheHouseholdsGroup", async () => {
+    stubFetch({ displayName: "Sam", hasPhoto: false });
+    renderPage();
+
+    expect(
+      await screen.findByText(
+        "Your household is compared with: Couples, 35–44 (based on Alex)",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("profileRenamesYou", async () => {
     const calls = stubFetch({ displayName: "Sam", hasPhoto: false });
     renderPage();

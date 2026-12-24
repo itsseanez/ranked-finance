@@ -246,9 +246,9 @@ export const text = {
       parents: "With my parents",
       other: "With roommates",
     },
-    /** The group this person's household would be compared with if they were its reference person. */
-    groupLine: (group: string) =>
-      `If you're the household's reference person, it's compared with: ${group}`,
+    /** The household's comparison group, as the server picked it: "… Couples, 35–44 (based on Alex)". */
+    groupLine: (group: string, referenceName: string | null) =>
+      `Your household is compared with: ${group}${referenceName ? ` (based on ${referenceName})` : ""}`,
     passkeysHeading: "Passkeys",
     passkeysBody:
       "You sign in with a passkey. Add one on each device you use, so losing one never locks you out.",

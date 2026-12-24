@@ -102,45 +102,6 @@ export function groupChip(g: GroupView): string {
   );
 }
 
-/** The SCF's standard age bands, the server's keys. */
-function ageBand(age: number): string {
-  if (age < 35) return "under_35";
-  if (age < 45) return "35_44";
-  if (age < 55) return "45_54";
-  if (age < 65) return "55_64";
-  if (age < 75) return "65_74";
-  return "75_plus";
-}
-
-/** About you's fields, as the Profile page holds them. */
-export type AboutYouFields = {
-  birthYear?: number;
-  sex?: string;
-  livingSituation?: string;
-};
-
-/**
- * The group a household is compared with when this person is its reference person, before any
- * fallback for a too-small group. Mirrors the server's rule: no birth year is all U.S. households;
- * with a partner, couples; with parents, person-level singles; otherwise singles (split by sex
- * unless it's "prefer not to say"); no living situation, everyone in the age band.
- */
-export function groupFor(about: AboutYouFields, thisYear: number): GroupView {
-  if (about.birthYear == null)
-    return { ageBand: "all", householdType: "all", unit: "household" };
-  const band = ageBand(thisYear - about.birthYear);
-  const living = about.livingSituation;
-  if (!living)
-    return { ageBand: band, householdType: "all", unit: "household" };
-  if (living === "partner")
-    return { ageBand: band, householdType: "couple", unit: "household" };
-  return {
-    ageBand: band,
-    householdType: about.sex ? `single_${about.sex}` : "single",
-    unit: living === "parents" ? "person" : "household",
-  };
-}
-
 /** This year in the given IANA zone (the household's), or the browser's when there's none. */
 export function yearIn(timeZone: string | null | undefined, now = new Date()) {
   return Number(
