@@ -240,26 +240,6 @@ export const text = {
     /** The group this person's household would be compared with if they were its reference person. */
     groupLine: (group: string) =>
       `If you're the household's reference person, it's compared with: ${group}`,
-    groups: {
-      all: "All U.S. households",
-      couples: "Couples",
-      singleMen: "Single men",
-      singleWomen: "Single women",
-      singles: "Singles",
-      bands: {
-        under35: "under 35",
-        "35-44": "35–44",
-        "45-54": "45–54",
-        "55-64": "55–64",
-        "65-74": "65–74",
-        "75plus": "75 and over",
-      },
-      /** "Couples, 35–44"; for someone living with parents, "Single men, under 35, living with parents". */
-      label: (who: string, band: string, withParents: boolean) =>
-        withParents
-          ? `${who}, ${band}, living with parents`
-          : `${who}, ${band}`,
-    },
     passkeysHeading: "Passkeys",
     passkeysBody:
       "You sign in with a passkey. Add one on each device you use, so losing one never locks you out.",

@@ -1,0 +1,48 @@
+/** UI text for the peer comparison, shared by the Ranks page and the Reports header. */
+
+/** Age bands as they read inside a sentence; the server's keys. */
+export const ageBands: Record<string, string> = {
+  under_35: "under 35",
+  "35_44": "35–44",
+  "45_54": "45–54",
+  "55_64": "55–64",
+  "65_74": "65–74",
+  "75_plus": "75 and over",
+};
+
+/** Household types as they read inside a sentence; the server's keys. */
+export const householdTypes: Record<string, string> = {
+  couple: "couples",
+  single_male: "single men",
+  single_female: "single women",
+  single: "singles",
+  all: "all households",
+};
+
+/** Household types for someone living with parents: adults, not households. */
+export const personTypes: Record<string, string> = {
+  single_male: "single men",
+  single_female: "single women",
+  single: "single adults",
+  all: "adults",
+};
+
+export const peersText = {
+  allHouseholds: "all U.S. households",
+  allAdultsWithParents: "U.S. adults living with parents",
+  withParents: "living with parents",
+  /** "about 1 in 5" or "about 83%". */
+  oneIn: (n: number) => `about 1 in ${n}`,
+  percentOf: (percent: number) => `about ${percent}% of`,
+  /** "about 1 in 5 couples 35–44 have reached Gold"; "about 1 in 5 of all U.S. households…". */
+  rarity: (amount: string, group: string, rank: string) =>
+    `${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have reached ${rank}`,
+  /** The Reports header: "Gold · about 1 in 5 couples 35–44 have reached Gold". */
+  rarityLine: (rank: string, sentence: string) => `${rank} · ${sentence}`,
+  /** Survey names in the sources line and the update notice. */
+  sources: {
+    SCF: "Survey of Consumer Finances",
+    SIPP: "SIPP",
+    CPS: "CPS",
+  } as Record<string, string>,
+};

@@ -19,7 +19,6 @@ import {
   useUploadPhoto,
   type AboutYou,
 } from "@/features/households/api";
-import { groupLabel, yearIn } from "@/features/households/group-label";
 import {
   NotAnImageError,
   shrinkPhoto,
@@ -34,6 +33,7 @@ import {
   PasskeyUnsupportedError,
   registerPasskey,
 } from "@/lib/passkey";
+import { groupChip, groupFor, yearIn } from "@/lib/peers";
 import { personPhotoUrl } from "@/lib/person-photo";
 import { useSignOut } from "@/lib/sign-out";
 
@@ -407,7 +407,7 @@ function AboutYouForm({
         )}
       </Field>
       <p className="text-sm text-ink/70">
-        {t.groupLine(groupLabel(draft, thisYear))}
+        {t.groupLine(groupChip(groupFor(draft, thisYear)))}
       </p>
       <FormError message={requestError} />
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">

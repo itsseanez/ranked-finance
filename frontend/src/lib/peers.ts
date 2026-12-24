@@ -1,0 +1,175 @@
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api-client";
+import type { components } from "@/lib/api-schema";
+import {
+  ageBands,
+  householdTypes,
+  peersText,
+  personTypes,
+} from "@/lib/peers-text";
+import { peersQueryKey } from "@/lib/query-keys";
+
+export type PeersView = components["schemas"]["PeersResponse"];
+export type GroupView = components["schemas"]["GroupView"];
+export type PercentileCardView = components["schemas"]["PercentileCardView"];
+
+/** How the household compares with U.S. households like it (`GET /api/v1/peers`). */
+export function usePeers() {
+  return useQuery({
+    queryKey: peersQueryKey,
+    queryFn: () => apiFetch<PeersView>("/api/v1/peers"),
+  });
+}
+
+export type Rarity =
+  { kind: "oneIn"; n: number } | { kind: "percent"; percent: number };
+
+/**
+ * How rare a share is, in words people read easily: under half reads "about 1 in N" (N = round(1 /
+ * share)), half and over reads "about X%". The share is the server's decimal string ("0.21500").
+ */
+export function rarity(share: string): Rarity {
+  const value = Number(share);
+  if (value < 0.5) return { kind: "oneIn", n: Math.round(1 / value) };
+  return { kind: "percent", percent: Math.round(value * 100) };
+}
+
+/** A share as a whole percent ("0.83371" -> 83); a tiny share rounds to 0, which the text words. */
+export const sharePercent = (share: string): number =>
+  Math.round(Number(share) * 100);
+
+/** A share the page can show: a positive number. */
+export const usableShare = (share: string | undefined): share is string =>
+  share != null && Number(share) > 0;
+
+/** "about 1 in 5" or "about 83% of", to lead a sentence's group. */
+export function rarityAmount(share: string): string {
+  const r = rarity(share);
+  return r.kind === "oneIn"
+    ? peersText.oneIn(r.n)
+    : peersText.percentOf(r.percent);
+}
+
+/**
+ * Where a percentile puts the household, capped so it never claims the extremes: 1 to 99 reads
+ * "higher than about p%" (at most 99), and 0 (below the lowest cut point) reads "lower than about
+ * 99%".
+ */
+export function standing(p: number): {
+  kind: "higher" | "lower";
+  percent: number;
+} {
+  if (p >= 1) return { kind: "higher", percent: Math.min(p, 99) };
+  return { kind: "lower", percent: 99 };
+}
+
+const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
+
+/** The group's parts: who, the age band (or none for all ages), and whether it's person-level. */
+function parts(g: GroupView) {
+  const band = g.ageBand && g.ageBand !== "all" ? ageBands[g.ageBand] : null;
+  const person = g.unit === "person";
+  const type = g.householdType ?? "all";
+  const who = (person ? personTypes : householdTypes)[type] ?? type;
+  return { band, person, type, who };
+}
+
+/**
+ * A group as it reads inside a sentence: "couples 35–44", "single women under 35", "all
+ * households 35–44", "all U.S. households", "single men under 35 living with parents".
+ */
+export function groupLabel(g: GroupView): string {
+  const { band, person, type, who } = parts(g);
+  if (!band && type === "all")
+    return person ? peersText.allAdultsWithParents : peersText.allHouseholds;
+  const base = band ? `${who} ${band}` : who;
+  return person ? `${base} ${peersText.withParents}` : base;
+}
+
+/** A group as a name on its own (the chip, the group-change line): "Couples, 35–44". */
+export function groupChip(g: GroupView): string {
+  const { band, person, type, who } = parts(g);
+  if (!band && type === "all") return capital(groupLabel(g));
+  return capital(
+    [who, band, person ? peersText.withParents : null]
+      .filter(Boolean)
+      .join(", "),
+  );
+}
+
+/** The SCF's standard age bands, the server's keys. */
+function ageBand(age: number): string {
+  if (age < 35) return "under_35";
+  if (age < 45) return "35_44";
+  if (age < 55) return "45_54";
+  if (age < 65) return "55_64";
+  if (age < 75) return "65_74";
+  return "75_plus";
+}
+
+/** About you's fields, as the Profile page holds them. */
+export type AboutYouFields = {
+  birthYear?: number;
+  sex?: string;
+  livingSituation?: string;
+};
+
+/**
+ * The group a household is compared with when this person is its reference person, before any
+ * fallback for a too-small group. Mirrors the server's rule: no birth year is all U.S. households;
+ * with a partner, couples; with parents, person-level singles; otherwise singles (split by sex
+ * unless it's "prefer not to say"); no living situation, everyone in the age band.
+ */
+export function groupFor(about: AboutYouFields, thisYear: number): GroupView {
+  if (about.birthYear == null)
+    return { ageBand: "all", householdType: "all", unit: "household" };
+  const band = ageBand(thisYear - about.birthYear);
+  const living = about.livingSituation;
+  if (!living)
+    return { ageBand: band, householdType: "all", unit: "household" };
+  if (living === "partner")
+    return { ageBand: band, householdType: "couple", unit: "household" };
+  return {
+    ageBand: band,
+    householdType: about.sex ? `single_${about.sex}` : "single",
+    unit: living === "parents" ? "person" : "household",
+  };
+}
+
+/** This year in the given IANA zone (the household's), or the browser's when there's none. */
+export function yearIn(timeZone: string | null | undefined, now = new Date()) {
+  return Number(
+    new Intl.DateTimeFormat("en-US", {
+      year: "numeric",
+      timeZone: timeZone ?? undefined,
+    }).format(now),
+  );
+}
+
+/**
+ * A survey's dollar month ("2026-11-01") as "November 2026". It's a plain date, so it's read and
+ * formatted in UTC and never moves a month in a zone west of UTC.
+ */
+export function dollarMonthLabel(isoDate: string, locale?: string): string {
+  const [year, month] = isoDate.split("-").map(Number);
+  return new Intl.DateTimeFormat(locale, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(Date.UTC(year, month - 1, 1));
+}
+
+/** Two groups are the same comparison group. */
+export const sameGroup = (a?: GroupView, b?: GroupView) =>
+  a?.ageBand === b?.ageBand &&
+  a?.householdType === b?.householdType &&
+  a?.unit === b?.unit;
+
+/** A peer share for a rank key, if the server sent a usable one. */
+export function shareFor(
+  peers: PeersView | undefined,
+  rank: string | undefined,
+): string | undefined {
+  const share = peers?.rankShares?.shares?.find((s) => s.rank === rank)?.share;
+  return usableShare(share) ? share : undefined;
+}

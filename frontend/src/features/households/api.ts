@@ -4,7 +4,7 @@ import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
 import { startOverInHousehold } from "@/lib/household-session";
 import { meQueryKey, type Me } from "@/lib/me";
-import { accountsQueryKey } from "@/lib/query-keys";
+import { accountsQueryKey, peersQueryKey } from "@/lib/query-keys";
 
 export type HouseholdDetails =
   components["schemas"]["HouseholdDetailsResponse"];
@@ -277,6 +277,10 @@ export function useSaveAboutYou() {
         method: "PUT",
         body: JSON.stringify(body),
       }),
-    onSuccess: (saved) => queryClient.setQueryData(aboutYouQueryKey, saved),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(aboutYouQueryKey, saved);
+      // The household's comparison group may follow this person's About you.
+      void queryClient.invalidateQueries({ queryKey: peersQueryKey });
+    },
   });
 }
