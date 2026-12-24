@@ -1,8 +1,14 @@
 import type { components } from "@/lib/api-schema";
 
-/** The four report sections, as the layout API names them. */
+/** The report sections, as the layout API names them. */
 export type SectionKey =
-  "cash_flow" | "spending" | "income_spending" | "net_worth";
+  | "compare"
+  | "cash_flow"
+  | "spending"
+  | "income_spending"
+  | "net_worth"
+  | "debt"
+  | "assets";
 
 /**
  * One section's place on the page: its order is its index in the list, hidden sections keep
@@ -13,11 +19,15 @@ export type SectionState = { key: SectionKey; hidden: boolean; view: string };
 
 export type ReportSetup = components["schemas"]["ReportSetup"];
 
+/** The default order, same as the server's. */
 export const SECTION_KEYS: SectionKey[] = [
+  "compare",
   "cash_flow",
   "spending",
   "income_spending",
   "net_worth",
+  "debt",
+  "assets",
 ];
 
 export const isSectionKey = (key: string | undefined): key is SectionKey =>
@@ -37,8 +47,13 @@ export function fromSetup(setup: ReportSetup | undefined): SectionState[] {
   ].map((s) => ({ ...s, view: s.view || defaultView(s.key) }));
 }
 
+/** The peer sections have one view, a list. */
 export const defaultView = (key: SectionKey) =>
-  key === "spending" ? "bars" : "chart";
+  key === "spending"
+    ? "bars"
+    : key === "compare" || key === "debt" || key === "assets"
+      ? "list"
+      : "chart";
 
 export const toSetup = (sections: SectionState[]): ReportSetup => ({
   sections: sections.map(({ key, hidden, view }) => ({ key, hidden, view })),

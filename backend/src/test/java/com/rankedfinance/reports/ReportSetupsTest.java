@@ -124,13 +124,20 @@ class ReportSetupsTest {
     }
 
     @Test
-    void defaultLayoutListsTheFourSectionsShown() {
+    void defaultOrderStartsWithCompare() {
         ReportSetup layout = ReportSetups.defaultLayout();
         assertThat(keys(layout))
-                .containsExactly("cash_flow", "spending", "income_spending", "net_worth");
+                .containsExactly(
+                        "compare",
+                        "cash_flow",
+                        "spending",
+                        "income_spending",
+                        "net_worth",
+                        "debt",
+                        "assets");
         assertThat(layout.sections()).allMatch(x -> !x.hidden());
         assertThat(layout.sections().stream().map(ReportSetup.SectionSetup::view))
-                .containsExactly("chart", "bars", "chart", "chart");
+                .containsExactly("list", "chart", "bars", "chart", "chart", "list", "list");
         assertThat(layout.period()).isNull();
         assertThat(layout.filters()).isNull();
     }
@@ -140,8 +147,43 @@ class ReportSetupsTest {
         ReportSetup stored = withSections(List.of(s("net_worth", "chart"), s("spending", "bars")));
         ReportSetups.Reconciled result = ReportSetups.reconcile(stored, choices());
         assertThat(keys(result.setup()))
-                .containsExactly("net_worth", "spending", "cash_flow", "income_spending");
+                .containsExactly(
+                        "net_worth",
+                        "spending",
+                        "compare",
+                        "cash_flow",
+                        "income_spending",
+                        "debt",
+                        "assets");
         assertThat(result.setup().sections()).allMatch(x -> !x.hidden());
+    }
+
+    @Test
+    void oldLayoutGetsNewKeysAppended() {
+        ReportSetup stored =
+                withSections(
+                        List.of(
+                                s("net_worth", "chart"),
+                                s("spending", "bars"),
+                                s("cash_flow", "chart"),
+                                s("income_spending", "chart")));
+        assertThat(keys(ReportSetups.reconcile(stored, choices()).setup()))
+                .containsExactly(
+                        "net_worth",
+                        "spending",
+                        "cash_flow",
+                        "income_spending",
+                        "compare",
+                        "debt",
+                        "assets");
+    }
+
+    @Test
+    void listIsOnlyViewForNewSections() {
+        validate(withSections(List.of(s("debt", "list"))));
+        assertRefused(() -> validate(withSections(List.of(s("debt", "chart")))));
+        assertRefused(() -> validate(withSections(List.of(s("compare", "table")))));
+        assertRefused(() -> validate(withSections(List.of(s("assets", "bars")))));
     }
 
     @Test
@@ -156,7 +198,7 @@ class ReportSetupsTest {
                                 s("net_worth", "chart")));
         assertThat(keys(ReportSetups.reconcile(stored, choices()).setup()))
                 .doesNotContain("old_thing")
-                .hasSize(4);
+                .hasSize(7);
     }
 
     @Test

@@ -18,10 +18,21 @@ import java.util.UUID;
 /** Pure rules for report setups: the default layout, checking on write, repairing on read. */
 public final class ReportSetups {
 
-    /** The sections in their default order. The rank line is not a section. */
+    /**
+     * The sections in their default order. The rank line is not a section. {@code compare}, {@code
+     * debt}, and {@code assets} are the peer sections; each has the one view {@code list}.
+     */
     public static final List<String> SECTION_KEYS =
-            List.of("cash_flow", "spending", "income_spending", "net_worth");
+            List.of(
+                    "compare",
+                    "cash_flow",
+                    "spending",
+                    "income_spending",
+                    "net_worth",
+                    "debt",
+                    "assets");
 
+    private static final List<String> LIST_VIEWS = List.of("list");
     private static final List<String> CHART_VIEWS = List.of("chart", "table");
     private static final List<String> NET_WORTH_VIEWS = List.of("chart", "by_type", "table");
     private static final List<String> SPENDING_VIEWS = List.of("bars", "donut", "table");
@@ -42,11 +53,16 @@ public final class ReportSetups {
     }
 
     private static String defaultView(String key) {
-        return "spending".equals(key) ? "bars" : "chart";
+        return switch (key) {
+            case "spending" -> "bars";
+            case "compare", "debt", "assets" -> "list";
+            default -> "chart";
+        };
     }
 
     private static List<String> viewsFor(String key) {
         return switch (key) {
+            case "compare", "debt", "assets" -> LIST_VIEWS;
             case "spending" -> SPENDING_VIEWS;
             case "net_worth" -> NET_WORTH_VIEWS;
             default -> CHART_VIEWS;

@@ -39,6 +39,30 @@ export const peersText = {
     `${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have reached ${rank}`,
   /** The Reports header: "Gold · about 1 in 5 couples 35–44 have reached Gold". */
   rarityLine: (rank: string, sentence: string) => `${rank} · ${sentence}`,
+  /** The caption under a peer piece: "Household · last 12 months · shared accounts · Couples, 35–44". */
+  caption: {
+    flows: "last 12 months",
+    today: "today",
+    /** Flows over fewer than 12 complete months, annualized. */
+    basedOn: (months: number) => `based on ${months} months`,
+    household: "Household",
+    shared: "shared accounts",
+  },
+  /** A standing sentence's leading words. */
+  standing: {
+    noDebt: "No debt",
+    noAssets: "No assets",
+    noRatio: "None",
+    likePercent: (percent: number, group: string) =>
+      `like ${percent}% of ${group}`,
+    lessDebt: "Less debt than",
+    lessAssets: "Less than",
+    lessRatio: "Lower than",
+    more: "More than",
+    moreRatio: "Higher than",
+    aboutPercent: (percent: number, group: string) =>
+      `about ${percent}% of ${group}`,
+  },
   /** Survey names in the sources line and the update notice. */
   sources: {
     SCF: "Survey of Consumer Finances",

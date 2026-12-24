@@ -81,18 +81,41 @@ const report = {
 
 const sections = (...specs: [string, boolean?, string?][]) =>
   specs.map(
-    ([key, hidden = false, view = key === "spending" ? "bars" : "chart"]) => ({
+    ([
+      key,
+      hidden = false,
+      view = key === "spending"
+        ? "bars"
+        : ["compare", "debt", "assets"].includes(key)
+          ? "list"
+          : "chart",
+    ]) => ({
       key,
       hidden,
       view,
     }),
   );
 const defaultSections = sections(
+  ["compare"],
   ["cash_flow"],
   ["spending"],
   ["income_spending"],
   ["net_worth"],
+  ["debt"],
+  ["assets"],
 );
+
+/** The four chart sections with the peer sections hidden, so layout tests see only these four. */
+const chartSections = sections(
+  ["cash_flow"],
+  ["spending"],
+  ["income_spending"],
+  ["net_worth"],
+  ["compare", true],
+  ["debt", true],
+  ["assets", true],
+);
+const peerTail = ["compare", "debt", "assets"];
 
 type StoredReport = {
   name: string;
@@ -326,7 +349,7 @@ describe("ReportsPage print", () => {
 
 describe("ReportsPage layout", () => {
   it("menuMovesASectionUpAndDown", async () => {
-    renderAt("/reports");
+    renderAt("/reports", { layout: chartSections });
     await screen.findByRole("heading", { name: "Cash flow" });
 
     await userEvent.click(menuOf("Spending"));
@@ -363,7 +386,7 @@ describe("ReportsPage layout", () => {
         return new DOMRect(0, top, 500, 90);
       },
     );
-    renderAt("/reports");
+    renderAt("/reports", { layout: chartSections });
     await screen.findByRole("heading", { name: "Cash flow" });
 
     screen.getByRole("button", { name: "Move Spending" }).focus();
@@ -413,12 +436,15 @@ describe("ReportsPage layout", () => {
         ["spending", true],
         ["income_spending", true],
         ["net_worth", true],
+        ["compare", true],
+        ["debt", true],
+        ["assets", true],
       ),
     });
 
     expect(
       await screen.findByText(
-        "4 hidden: Cash flow, Spending, Income vs spending, Net worth",
+        "7 hidden: Cash flow, Spending, Income vs spending, Net worth, How you compare, Debt, Assets",
       ),
     ).toBeInTheDocument();
     expect(
@@ -427,7 +453,7 @@ describe("ReportsPage layout", () => {
   });
 
   it("layoutChangesAreSavedOnce", async () => {
-    const { puts } = renderAt("/reports");
+    const { puts } = renderAt("/reports", { layout: chartSections });
     await screen.findByRole("heading", { name: "Cash flow" });
     // The clock also ticks on its own, so Testing Library's waits still finish.
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -443,7 +469,7 @@ describe("ReportsPage layout", () => {
 
     await vi.waitFor(() => expect(puts()).toHaveLength(1));
     expect(puts()[0].setup.sections.map((s: { key: string }) => s.key)).toEqual(
-      ["spending", "cash_flow", "net_worth", "income_spending"],
+      ["spending", "cash_flow", "net_worth", "income_spending", ...peerTail],
     );
   });
 
@@ -531,7 +557,7 @@ describe("ReportsPage layout", () => {
   });
 
   it("aLayoutChangeJustBeforeLeavingThePageIsStillSaved", async () => {
-    const { puts, router } = renderAt("/reports");
+    const { puts, router } = renderAt("/reports", { layout: chartSections });
     await screen.findByRole("heading", { name: "Cash flow" });
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ delay: null });
@@ -544,12 +570,13 @@ describe("ReportsPage layout", () => {
 
     await vi.waitFor(() => expect(puts()).toHaveLength(1));
     expect(puts()[0].setup.sections.map((s: { key: string }) => s.key)).toEqual(
-      ["spending", "cash_flow", "income_spending", "net_worth"],
+      ["spending", "cash_flow", "income_spending", "net_worth", ...peerTail],
     );
   });
 
   it("aLayoutChangeJustBeforeOpeningASavedReportIsStillSaved", async () => {
     const { puts, search } = renderAt("/reports", {
+      layout: chartSections,
       saved: { r1: monthly() },
     });
     await screen.findByRole("heading", { name: "Cash flow" });

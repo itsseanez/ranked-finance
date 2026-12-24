@@ -100,12 +100,19 @@ class ReportSetupServiceTest {
     }
 
     @Test
-    void layoutDefaultsToTheFourSectionsWhenNoneSaved() {
+    void layoutDefaultsToAllSevenSectionsWhenNoneSaved() {
         var view = service.layout(me);
 
         assertThat(view.setup().sections())
                 .extracting(ReportSetup.SectionSetup::key)
-                .containsExactly("cash_flow", "spending", "income_spending", "net_worth");
+                .containsExactly(
+                        "compare",
+                        "cash_flow",
+                        "spending",
+                        "income_spending",
+                        "net_worth",
+                        "debt",
+                        "assets");
         assertThat(view.droppedFilters()).isZero();
     }
 

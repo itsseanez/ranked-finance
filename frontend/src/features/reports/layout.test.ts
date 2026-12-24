@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  defaultView,
+  fromSetup,
   move,
   sameLayout,
   setHidden,
@@ -57,5 +59,46 @@ describe("report layout helpers", () => {
     expect(sameLayout(sections, setView(sections, "spending", "table"))).toBe(
       false,
     );
+  });
+
+  it("fromSetupAppendsNewKeys", () => {
+    const old = {
+      sections: [
+        { key: "net_worth", hidden: true, view: "chart" },
+        { key: "spending", hidden: false, view: "bars" },
+        { key: "cash_flow", hidden: false, view: "chart" },
+        { key: "income_spending", hidden: false, view: "chart" },
+      ],
+    };
+    const result = fromSetup(old);
+    expect(keys(result)).toEqual([
+      "net_worth",
+      "spending",
+      "cash_flow",
+      "income_spending",
+      "compare",
+      "debt",
+      "assets",
+    ]);
+    expect(result[0].hidden).toBe(true);
+    expect(result.slice(4).map((s) => [s.hidden, s.view])).toEqual([
+      [false, "list"],
+      [false, "list"],
+      [false, "list"],
+    ]);
+  });
+
+  it("newUserDefaultOrder", () => {
+    expect(keys(fromSetup(undefined))).toEqual([
+      "compare",
+      "cash_flow",
+      "spending",
+      "income_spending",
+      "net_worth",
+      "debt",
+      "assets",
+    ]);
+    expect(defaultView("debt")).toBe("list");
+    expect(defaultView("cash_flow")).toBe("chart");
   });
 });

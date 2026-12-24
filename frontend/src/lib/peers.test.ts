@@ -6,6 +6,7 @@ import {
   groupLabel,
   rarity,
   standing,
+  standingText,
 } from "@/lib/peers";
 
 describe("rarity", () => {
@@ -131,5 +132,45 @@ describe("dollarMonthLabel", () => {
   it("dollarMonthNeverShiftsWithTheTimeZone", () => {
     // A plain date: the first of November is November everywhere, even west of UTC.
     expect(dollarMonthLabel("2026-11-01", "en-US")).toBe("November 2026");
+  });
+});
+
+describe("standingText", () => {
+  const couples = {
+    ageBand: "35_44",
+    householdType: "couple",
+    unit: "household",
+  };
+  const s = (kind: "none" | "less" | "more", percent: number) => ({
+    kind,
+    percent,
+    median: "0.00",
+  });
+
+  it("none", () => {
+    expect(standingText(s("none", 30), "debt", couples)).toBe(
+      "No debt, like 30% of couples 35–44",
+    );
+    expect(standingText(s("none", 30), "assets", couples)).toBe(
+      "No assets, like 30% of couples 35–44",
+    );
+  });
+
+  it("less", () => {
+    expect(standingText(s("less", 80), "debt", couples)).toBe(
+      "Less debt than about 80% of couples 35–44",
+    );
+    expect(standingText(s("less", 80), "assets", couples)).toBe(
+      "Less than about 80% of couples 35–44",
+    );
+  });
+
+  it("more", () => {
+    expect(standingText(s("more", 72), "assets", couples)).toBe(
+      "More than about 72% of couples 35–44",
+    );
+    expect(standingText(s("more", 72), "debt", couples)).toBe(
+      "More than about 72% of couples 35–44",
+    );
   });
 });

@@ -20,6 +20,9 @@ const state: ReportState = {
     { key: "spending", hidden: false, view: "donut" },
     { key: "cash_flow", hidden: true, view: "chart" },
     { key: "income_spending", hidden: false, view: "chart" },
+    { key: "compare", hidden: false, view: "list" },
+    { key: "debt", hidden: false, view: "list" },
+    { key: "assets", hidden: false, view: "list" },
   ],
 };
 

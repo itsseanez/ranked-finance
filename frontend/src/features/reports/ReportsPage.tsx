@@ -8,6 +8,8 @@ import { DrillDown } from "@/features/reports/DrillDown";
 import { HiddenSections } from "@/features/reports/HiddenSections";
 import { FilterBar } from "@/features/reports/FilterBar";
 import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection";
+import type { SectionProps } from "@/features/reports/drill";
+import { PeerSectionPlaceholder } from "@/features/reports/PeerSectionPlaceholder";
 import { NetWorthSection } from "@/features/reports/NetWorthSection";
 import { PeriodPicker } from "@/features/reports/PeriodPicker";
 import { RankLine } from "@/features/reports/RankLine";
@@ -171,6 +173,9 @@ export function ReportsPage() {
   };
 
   const titles: Record<SectionKey, string> = {
+    compare: text.compare.title,
+    debt: text.debt.title,
+    assets: text.assets.title,
     cash_flow: text.cashFlow.title,
     spending: text.spending.title,
     income_spending: text.incomeSpending.title,
@@ -180,6 +185,9 @@ export function ReportsPage() {
   const shown = sections.filter((s) => !s.hidden);
   const hiddenKeys = sections.filter((s) => s.hidden).map((s) => s.key);
   const components = {
+    compare: ComparePlaceholder,
+    debt: DebtPlaceholder,
+    assets: AssetsPlaceholder,
     cash_flow: CashFlowSection,
     spending: SpendingSection,
     income_spending: IncomeSpendingSection,
@@ -394,6 +402,17 @@ export function ReportsPage() {
     </div>
   );
 }
+
+// Placeholders until the compare, debt, and assets sections are built.
+const ComparePlaceholder = ({ frame }: SectionProps) => (
+  <PeerSectionPlaceholder title={text.compare.title} frame={frame} />
+);
+const DebtPlaceholder = ({ frame }: SectionProps) => (
+  <PeerSectionPlaceholder title={text.debt.title} frame={frame} />
+);
+const AssetsPlaceholder = ({ frame }: SectionProps) => (
+  <PeerSectionPlaceholder title={text.assets.title} frame={frame} />
+);
 
 /** The active filters in words for the printed title: "Accounts: Checking, Savings · Merchant: Starbucks". */
 function filterWords(

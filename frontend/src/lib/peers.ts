@@ -11,6 +11,11 @@ import { peersQueryKey } from "@/lib/query-keys";
 
 export type PeersView = components["schemas"]["PeersResponse"];
 export type GroupView = components["schemas"]["GroupView"];
+export type SpendingView = components["schemas"]["SpendingView"];
+export type DebtsView = components["schemas"]["DebtsView"];
+export type AssetsView = components["schemas"]["AssetsView"];
+export type SavedView = components["schemas"]["SavedView"];
+export type PeerStandingView = components["schemas"]["PeerStandingView"];
 export type PercentileCardView = components["schemas"]["PercentileCardView"];
 
 /** How the household compares with U.S. households like it (`GET /api/v1/peers`). */
@@ -182,4 +187,39 @@ export function shareFor(
 ): string | undefined {
   const share = peers?.rankShares?.shares?.find((s) => s.rank === rank)?.share;
   return usableShare(share) ? share : undefined;
+}
+
+/**
+ * A standing as a sentence: "No debt, like 30% of couples 35–44", "Less debt than about 80% of
+ * couples 35–44", "More than about 72% of couples 35–44". The percent is the server's, never
+ * capped here.
+ */
+export function standingText(
+  s: PeerStandingView,
+  subject: "debt" | "assets" | "ratio",
+  group: GroupView,
+): string {
+  const t = peersText.standing;
+  const percent = s.percent ?? 0;
+  const who = groupLabel(group);
+  if (s.kind === "none") {
+    const none =
+      subject === "debt"
+        ? t.noDebt
+        : subject === "assets"
+          ? t.noAssets
+          : t.noRatio;
+    return `${none}, ${t.likePercent(percent, who)}`;
+  }
+  const lead =
+    s.kind === "less"
+      ? subject === "debt"
+        ? t.lessDebt
+        : subject === "assets"
+          ? t.lessAssets
+          : t.lessRatio
+      : subject === "ratio"
+        ? t.moreRatio
+        : t.more;
+  return `${lead} ${t.aboutPercent(percent, who)}`;
 }

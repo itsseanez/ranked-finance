@@ -169,6 +169,9 @@ export const text = {
       leave: "Leave",
     },
   },
+  compare: { title: "How you compare" },
+  debt: { title: "Debt" },
+  assets: { title: "Assets" },
   cashFlow: {
     title: "Cash flow",
     sources: "Money in",
