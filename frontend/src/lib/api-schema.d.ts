@@ -868,6 +868,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/peers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/net-worth": {
         parameters: {
             query?: never;
@@ -1781,6 +1797,56 @@ export interface components {
             reachable?: boolean;
             name?: string;
             goalAfterRank?: string;
+        };
+        GroupView: {
+            ageBand?: string;
+            householdType?: string;
+            unit?: string;
+            fellBack?: boolean;
+        };
+        NoticeView: {
+            source?: string;
+            /** Format: int32 */
+            surveyYear?: number;
+            /** Format: date-time */
+            loadedAt?: string;
+        };
+        PeersResponse: {
+            usOnly?: boolean;
+            aboutYouMissing?: boolean;
+            requested?: components["schemas"]["GroupView"];
+            rankShares?: components["schemas"]["RankSharesView"];
+            netWorth?: components["schemas"]["PercentileCardView"];
+            income?: components["schemas"]["PercentileCardView"];
+            sources?: components["schemas"]["SourceView"][];
+            notice?: components["schemas"]["NoticeView"];
+        };
+        PercentileCardView: {
+            group?: components["schemas"]["GroupView"];
+            /** Format: int32 */
+            percentile?: number;
+            median?: string;
+            currency?: string;
+            source?: string;
+            /** Format: int32 */
+            surveyYear?: number;
+            /** Format: int32 */
+            monthsUsed?: number;
+        };
+        RankShareView: {
+            rank?: string;
+            share?: string;
+        };
+        RankSharesView: {
+            group?: components["schemas"]["GroupView"];
+            shares?: components["schemas"]["RankShareView"][];
+        };
+        SourceView: {
+            source?: string;
+            /** Format: int32 */
+            surveyYear?: number;
+            /** Format: date */
+            dollarMonth?: string;
         };
         NetWorthAccount: {
             /** Format: uuid */
@@ -4722,6 +4788,44 @@ export interface operations {
                     "image/jpeg": string;
                     "image/png": string;
                     "image/webp": string;
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    peers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PeersResponse"];
                 };
             };
             /** @description Client error */
