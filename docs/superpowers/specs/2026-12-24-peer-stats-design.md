@@ -179,7 +179,7 @@ Sources: 2025 SCF, 2025 SIPP, 2026 CPS, 2025 CE · 2026 dollars (Nov)
 ### Home
 
 - **One How you compare card** at the end of Home's fixed order (after This month): the group, then three lines — net worth percentile, compared spending vs average, and total debt — and "See how you compare" linking to Reports scrolled to the scorecard. *(Claude's call on which three and placement; customizable Home will later let it move or hide, and may split it into a card per statistic.)*
-- Canada and the no-About-you cases show 5C's one line instead.
+- Canada shows 5C's one line instead; with no About you the card compares with all U.S. households, named (maintainer, Dec 24, 2026). A U.S. household with nothing to compare yet (no line present) gets no card. *(Claude's call: the U.S.-only line would be untrue there.)*
 
 ### Pipeline (`tools/peer-data/`)
 
