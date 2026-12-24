@@ -66,4 +66,22 @@ export const text = {
     atYourPace: (phrase: string) => `${phrase} on current pace`,
   },
   page: { title: "Home" },
+  compare: {
+    heading: "How you compare",
+    /** "Compared with couples 35–44" / "Compared with all U.S. households". */
+    group: (group: string) => `Compared with ${group}`,
+    netWorth: "Net worth",
+    spending: "Compared spending",
+    debt: "Total debt",
+    /** "Higher than about 68% of couples 35–44". */
+    percentile: (kind: "higher" | "lower", percent: number, group: string) =>
+      `${kind === "higher" ? "Higher" : "Lower"} than about ${percent}% of ${group}`,
+    /** "$3,410/mo · average $3,900/mo" (CE figures are averages). */
+    spendingLine: (mine: string, average: string) =>
+      `${mine}/mo · average ${average}/mo`,
+    link: "See how you compare",
+    /** Where the link leads: the Reports page's scorecard section. */
+    href: "/reports#report-section-compare",
+    loadFailed: "The comparison with other households couldn't be loaded.",
+  },
 };

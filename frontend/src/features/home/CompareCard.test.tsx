@@ -1,0 +1,101 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CompareCard } from "@/features/home/CompareCard";
+
+const couples = {
+  ageBand: "35_44",
+  householdType: "couple",
+  unit: "household",
+};
+
+const full = {
+  usOnly: false,
+  netWorth: {
+    group: couples,
+    percentile: 72,
+    median: "0.00",
+    currency: "USD",
+    source: "SCF",
+  },
+  spending: {
+    group: couples,
+    monthsUsed: 12,
+    comparedMine: "3410.00",
+    comparedAverage: "3900.00",
+    source: "CE",
+  },
+  debts: {
+    group: couples,
+    totalStanding: { kind: "less", percent: 80 },
+  },
+};
+
+function renderCard(peers: unknown) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(peers)),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <CompareCard />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("CompareCard", () => {
+  it("threeLinesWhenPresent", async () => {
+    renderCard(full);
+    expect(
+      await screen.findByText(/higher than about 72% of couples 35–44/i),
+    ).toBeTruthy();
+    expect(screen.getByText("$3,410/mo · average $3,900/mo")).toBeTruthy();
+    expect(
+      screen.getByText("Less debt than about 80% of couples 35–44"),
+    ).toBeTruthy();
+    expect(screen.queryByText(/\$0/)).toBeNull();
+  });
+
+  it("missingLineOmitted", async () => {
+    renderCard({ ...full, spending: undefined, debts: undefined });
+    await screen.findByText(/higher than about 72%/i);
+    expect(screen.queryByText(/average/i)).toBeNull();
+    expect(screen.queryByText(/debt/i)).toBeNull();
+  });
+
+  it("canadaOneLine", async () => {
+    renderCard({ usOnly: true });
+    expect(
+      await screen.findByText(/cover the U\.S\. only for now/),
+    ).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("nothingToShowGivesTheOneLine", async () => {
+    renderCard({ usOnly: false });
+    expect(
+      await screen.findByText(/cover the U\.S\. only for now/),
+    ).toBeTruthy();
+  });
+
+  it("noReferencePersonNamesAllHouseholds", async () => {
+    const all = { ageBand: "all", householdType: "all", unit: "household" };
+    renderCard({ ...full, netWorth: { ...full.netWorth, group: all } });
+    expect(
+      await screen.findByText("Compared with all U.S. households"),
+    ).toBeTruthy();
+  });
+
+  it("linkGoesToScorecard", async () => {
+    renderCard(full);
+    const link = await screen.findByRole("link", {
+      name: /see how you compare/i,
+    });
+    expect(link.getAttribute("href")).toBe("/reports#report-section-compare");
+  });
+});

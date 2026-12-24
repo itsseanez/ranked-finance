@@ -1,5 +1,6 @@
 import { FormError } from "@/components/Field";
 import { NetWorthCard } from "@/components/NetWorthCard";
+import { CompareCard } from "@/features/home/CompareCard";
 import { RankBadge } from "@/features/home/RankBadge";
 import { RoadToLegend } from "@/features/home/RoadToLegend";
 import { text } from "@/features/home/text";
@@ -18,6 +19,7 @@ export function HomePage() {
       ) : ranks.data ? (
         <RoadToLegend view={ranks.data} />
       ) : null}
+      <CompareCard />
     </div>
   );
 }

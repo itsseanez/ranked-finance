@@ -12,7 +12,7 @@ import { HiddenSections } from "@/features/reports/HiddenSections";
 import { FilterBar } from "@/features/reports/FilterBar";
 import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection";
 import { NetWorthSection } from "@/features/reports/NetWorthSection";
-import { sectionId } from "@/features/reports/peer-figures";
+import { goToSection, sectionId } from "@/features/reports/peer-figures";
 import { PeriodPicker } from "@/features/reports/PeriodPicker";
 import { RankLine } from "@/features/reports/RankLine";
 import { SavedReportsHeader } from "@/features/reports/SavedReportsHeader";
@@ -60,7 +60,7 @@ import {
   type ReportParams,
   type ReportScope,
 } from "@/features/reports/url-state";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { useCanEdit } from "@/lib/can-edit";
 import { useIsOnePerson } from "@/lib/household-size";
 import { useMe } from "@/lib/me";
@@ -93,6 +93,7 @@ export function ReportsPage() {
   const isPending = layout.isPending || (reportOpen && opened.detail.isPending);
   const { saveFailed, retry } = layout;
   const [search] = useSearchParams();
+  const { hash } = useLocation();
   const [, setUrlSpendingView] = useSpendingView();
   const [drill, setDrill] = useState<Drill | null>(null);
   const categories = useCategories();
@@ -128,6 +129,15 @@ export function ReportsPage() {
     (next: Period) => setParams({ ...params, period: next }),
     [params, setParams],
   );
+
+  // A link to a section (Home's How you compare card) lands on it once the page has loaded.
+  const targetId = hash.startsWith(`#${sectionId("")}`) ? hash.slice(1) : null;
+  const targetShown =
+    targetId != null &&
+    sections.some((s) => !s.hidden && sectionId(s.key) === targetId);
+  useEffect(() => {
+    if (targetId && targetShown && data) goToSection(targetId);
+  }, [targetId, targetShown, data]);
 
   const names = new Map<string, string>();
   for (const g of categories.data ?? []) {

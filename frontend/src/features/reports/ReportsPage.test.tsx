@@ -302,6 +302,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("ReportsPage hash links", () => {
+  it("scrollsToTheSectionNamedInTheHash", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    renderAt("/reports#report-section-compare");
+    await screen.findByRole("heading", { name: "How you compare" });
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalled());
+    expect(document.activeElement?.id).toBe("report-section-compare");
+  });
+});
+
 describe("ReportsPage print", () => {
   it("printCallsTheBrowsersPrint", async () => {
     const print = vi.fn();
