@@ -238,7 +238,7 @@ def test_load_maps_loan_kinds_and_rate_codes():
         [
             Loan(100000.0, 3.5, "mortgage"),
             Loan(5000.0, 8.0, "mortgage"),
-            Loan(3000.0, 5.0, "student"),
+            Loan(3000.0, 5.0, "other"),  # purpose 9: medical or education
         ],
     )
     # Rental equity: 200,000 - 50,000 + 10,000 non-residential, plus 20,000 cash.
@@ -247,6 +247,30 @@ def test_load_maps_loan_kinds_and_rate_codes():
     assert three["household_type"] == "single_male"
     assert math.isnan(three["card_rate"])
     assert _same_loans(three["loans"], [Loan(2000.0, 12.0, "other"), Loan(300.0, NAN, "other")])
+
+
+def test_load_reads_the_public_files_collapsed_loan_purposes(tmp_path):
+    # The public dataset collapses loan purposes (codebook, MASTER LOAN PURPOSE LIST): 1 is a
+    # home purchase or vacation property (a mortgage), 7 business and investment (real estate
+    # mixed with business), 9 medical or education, 10 personal and other. The detailed codes
+    # (67, 78, 83) never appear in it.
+    raw = pd.read_csv(FIXTURE)
+    three = raw["YY1"] == 3
+    raw.loc[three, ["X2723", "X2724", "X2710"]] = [40000, 450, 1]
+    raw.loc[three, ["X2740", "X2741", "X2727"]] = [6000, 400, 9]
+    raw.loc[three, ["X2823", "X2824", "X2810"]] = [9000, 700, 7]
+    raw.to_csv(tmp_path / "scf.csv", index=False)
+    loans = _by_household(scf.load(tmp_path / "scf.csv"))[3]["loans"]
+    assert _same_loans(
+        loans,
+        [
+            Loan(2000.0, 12.0, "other"),
+            Loan(300.0, NAN, "other"),
+            Loan(40000.0, 4.5, "mortgage"),
+            Loan(6000.0, 4.0, "other"),
+            Loan(9000.0, 7.0, "other"),
+        ],
+    )
 
 
 def test_load_joins_the_full_dataset_on_y1(tmp_path):

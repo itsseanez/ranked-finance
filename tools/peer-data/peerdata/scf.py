@@ -72,8 +72,12 @@ _SLOTS = [
     ("X7183", None, "other"),
 ]
 
-_PURPOSE_STUDENT = {83}  # education
-_PURPOSE_MORTGAGE = {67, 78}  # vacation property, investment real estate
+# The public dataset collapses loan purposes (codebook, MASTER LOAN PURPOSE LIST). Only code 1
+# (own home purchase, or a vacation property) is clearly a mortgage. Education shares code 9
+# with medical, and investment real estate shares code 7 with business, so both stay "other";
+# every installment slot carries a rate, so only Platinum's mortgage exclusion sees the kind.
+_PURPOSE_STUDENT: set[int] = set()
+_PURPOSE_MORTGAGE = {1}
 
 
 def x_columns() -> list[str]:
