@@ -1,10 +1,16 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import {
+  groupChanged,
+  groupStorageKey,
+  rememberGroups,
+  usedGroups,
+} from "@/features/ranks/group-change";
 import { text } from "@/features/ranks/text";
+import { useMe } from "@/lib/me";
 import { groupChip, type PeersView } from "@/lib/peers";
 import { peersText } from "@/lib/peers-text";
 
-const GROUP_KEY = "peer-group-last";
 const noticeKey = (source: string, year: number) =>
   `peer-notice-dismissed:${source}-${year}`;
 
@@ -23,14 +29,6 @@ function write(key: string, value: string) {
     // Nothing to remember; the notice simply shows again next time.
   }
 }
-
-/** The groups the page used, as one string to compare with the last visit's. */
-const usedGroups = (peers: PeersView) =>
-  JSON.stringify({
-    rankShares: peers.rankShares?.group ?? null,
-    netWorth: peers.netWorth?.group ?? null,
-    income: peers.income?.group ?? null,
-  });
 
 /** "Comparison data updated to the 2026 SIPP…", until this viewer dismisses it. */
 function UpdateNotice({ peers }: { peers: PeersView }) {
@@ -66,17 +64,24 @@ function UpdateNotice({ peers }: { peers: PeersView }) {
 }
 
 /**
- * "Your comparison group is now Couples, 35–44." Shown once, when the groups used differ from the
- * ones this browser last showed (the reference person changed, About you was edited, an age band
- * rolled over, a fallback started or ended). The first visit only remembers them.
+ * "Your comparison group is now Couples, 35–44." Shown once, when a group used differs from the
+ * one this person last saw in this household (the reference person changed, About you was edited,
+ * an age band rolled over, a fallback started or ended). The first visit only remembers them.
  */
-function GroupChange({ peers }: { peers: PeersView }) {
-  // What this browser showed last time, read once when the page opens.
-  const [last] = useState(() => read(GROUP_KEY));
+function GroupChange({
+  peers,
+  storageKey,
+}: {
+  peers: PeersView;
+  storageKey: string;
+}) {
+  // What was shown last time, read once when the page opens.
+  const [last] = useState(() => read(storageKey));
   const current = usedGroups(peers);
-  useEffect(() => write(GROUP_KEY, current), [current]);
+  const stored = rememberGroups(last, current);
+  useEffect(() => write(storageKey, stored), [storageKey, stored]);
   const group = peers.rankShares?.group ?? peers.requested;
-  if (last == null || last === current || !group) return null;
+  if (!groupChanged(last, current) || !group) return null;
   return (
     <output className="block text-sm text-ink/70">
       {text.notices.groupChanged(groupChip(group))}
@@ -86,6 +91,8 @@ function GroupChange({ peers }: { peers: PeersView }) {
 
 /** The data-update notice and the group-change line, for U.S. households only. */
 export function PeerNotices({ peers }: { peers: PeersView }) {
+  const me = useMe().data;
+  const storageKey = groupStorageKey(me?.household?.id, me?.id);
   if (peers.usOnly) return null;
   return (
     <>
@@ -93,7 +100,9 @@ export function PeerNotices({ peers }: { peers: PeersView }) {
         key={`${peers.notice?.source}-${peers.notice?.surveyYear}`}
         peers={peers}
       />
-      <GroupChange peers={peers} />
+      {storageKey && (
+        <GroupChange key={storageKey} peers={peers} storageKey={storageKey} />
+      )}
     </>
   );
 }
