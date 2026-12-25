@@ -1,4 +1,3 @@
-import type { LucideIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
 import { DonutCentre } from "@/features/reports/DonutCentre";
@@ -130,11 +129,10 @@ export function PercentileTile({
   );
 }
 
-/** A row's picture: an icon on a colored tile. Debt and savings use their donut slice's color. */
+/** A row's picture, and its plain color for a donut slice. */
 export type ItemLook = {
-  Icon: LucideIcon;
-  background: string;
-  foreground: string;
+  picture: string;
+  color: string;
 };
 
 /**
@@ -289,6 +287,7 @@ export function BarList({
  */
 export function StripRow({
   look,
+  inDonut = false,
   name,
   note,
   words,
@@ -296,6 +295,8 @@ export function StripRow({
   amount,
 }: {
   look: ItemLook;
+  /** The row has a slice in the donut above, so a dot of the slice's color marks it. */
+  inDonut?: boolean;
   name: string;
   /** Beside the name, lighter: "(owners)". */
   note?: string;
@@ -305,12 +306,11 @@ export function StripRow({
   /** Shown at the right when the row has no strip. */
   amount?: string;
 }) {
-  const { Icon } = look;
   return (
     <li
       className={`flex gap-3 border-b border-line py-3 ${strip ? "items-start @lg:items-center" : "items-center"}`}
     >
-      <IconTile Icon={Icon} color={look.background} />
+      <IconTile picture={look.picture} />
       <div
         className={`flex min-w-0 flex-1 ${strip ? "flex-col gap-1.5 @lg:flex-row @lg:items-center @lg:gap-6" : "items-center gap-3"}`}
       >
@@ -319,6 +319,13 @@ export function StripRow({
           className={`flex min-w-0 flex-col ${strip ? "@lg:w-44 @lg:shrink-0" : "flex-1"}`}
         >
           <span className="text-[15px] font-medium">
+            {inDonut && (
+              <span
+                aria-hidden
+                className="mr-2 inline-block size-2 rounded-full align-middle"
+                style={{ backgroundColor: look.color }}
+              />
+            )}
             {name}
             {note && <span className="font-normal text-ink/70"> {note}</span>}
           </span>

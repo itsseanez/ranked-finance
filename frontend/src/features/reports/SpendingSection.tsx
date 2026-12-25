@@ -508,7 +508,7 @@ function GroupBars({
           : text.spending.share(row.share),
       width: row.width,
       previousWidth: row.previousWidth,
-      color: categoryLook(row.key).background,
+      color: categoryLook(row.key).color,
       negative: row.cents < 0,
       drillLabel: text.spending.drill(name),
       onDrill: () =>
@@ -594,7 +594,7 @@ function Donut({
       ...s,
       name,
       amount,
-      color: categoryLook(s.key).background,
+      color: categoryLook(s.key).color,
       drill:
         s.key == null
           ? undefined

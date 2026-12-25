@@ -34,7 +34,7 @@ describe("percentTo", () => {
 describe("rank banners", () => {
   it("everyRankHasALightAndADarkBannerItsTextCanBeReadOn", async () => {
     const { rankBanners } = await import("@/lib/ranks");
-    const { contrastRatio } = await import("@/components/category-icons");
+    const { contrastRatio } = await import("@/test/contrast");
     const keys = [
       "iron",
       "bronze",

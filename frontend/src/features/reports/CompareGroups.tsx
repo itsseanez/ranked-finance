@@ -71,10 +71,7 @@ function Row({
         className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-2 rounded-lg px-3 py-3 text-left [grid-template-areas:'label_verdict_chevron'_'visual_visual_visual'] hover:bg-card/70 focus-visible:outline-2 focus-visible:outline-accent @2xl:grid-cols-[14rem_minmax(0,1fr)_10rem_auto] @2xl:[grid-template-areas:'label_visual_verdict_chevron']"
       >
         <span className="flex items-center gap-3 text-sm font-medium [grid-area:label]">
-          <IconTile
-            Icon={compareLook(row.key).Icon}
-            color={compareLook(row.key).background}
-          />
+          <IconTile picture={compareLook(row.key).picture} />
           {row.label}
         </span>
         <span className="min-w-0 [grid-area:visual]">

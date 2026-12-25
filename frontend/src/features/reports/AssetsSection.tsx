@@ -156,8 +156,7 @@ export function AssetsSection({
                     name: name(r.item),
                     value: Number(r.mine ?? 0),
                     amount: wholeMoney(r.mine, currency),
-                    color: (assetLooks[r.item ?? ""] ?? fallbackLook)
-                      .background,
+                    color: (assetLooks[r.item ?? ""] ?? fallbackLook).color,
                   }))}
                 />
               )}
@@ -166,6 +165,7 @@ export function AssetsSection({
                   <StripRow
                     key={row.item}
                     look={assetLooks[row.item ?? ""] ?? fallbackLook}
+                    inDonut={counted}
                     name={name(row.item)}
                     note={row.ownersOnly ? t.owners : undefined}
                     // A $0 median is a real figure (more than half hold none) and shows.

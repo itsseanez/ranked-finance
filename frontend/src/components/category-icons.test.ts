@@ -1,46 +1,35 @@
-import { CircleHelp, Tag } from "lucide-react";
 import { expect, test } from "vitest";
-import { categoryLook, contrastRatio } from "@/components/category-icons";
+import { categoryLook } from "@/components/category-icons";
+// oxlint-disable-next-line no-restricted-imports -- the backend's category list, outside src
+import categories from "../../../backend/src/main/resources/categories/categories.json?raw";
 
-const GROUP_KEYS = [
-  "income",
-  "transfer",
-  "housing",
-  "utilities",
-  "food",
-  "transport",
-  "insurance",
-  "health",
-  "debt",
-  "shopping",
-  "entertainment",
-  "travel",
-  "personal",
-  "family",
-  "giving",
-  "gov",
-  "services",
-  "cash",
-  "other",
-];
+const keys = [...categories.matchAll(/"key"\s*:\s*"([^"]+)"/g)].map(
+  (match) => match[1],
+);
 
+test("everyBackendCategoryHasAPicture", () => {
+  expect(keys).toContain("food.groceries");
+  const generic = categoryLook(null).picture;
+  const missing = keys.filter(
+    (key) =>
+      !["other", "uncategorized"].includes(key) &&
+      categoryLook(key).picture === generic,
+  );
+  expect(missing).toEqual([]);
+});
 test("exact category key wins", () => {
-  expect(categoryLook("food.groceries").Icon).not.toBe(
-    categoryLook("food.restaurants").Icon,
+  expect(categoryLook("food.groceries").picture).not.toBe(
+    categoryLook("food.restaurants").picture,
   );
 });
 test("unknownCategoryFallsBackToItsGroup", () => {
   expect(categoryLook("food.not_a_real_key")).toEqual(categoryLook("food"));
 });
 test("unknownGroupFallsBackToGeneric", () => {
-  const generic = categoryLook("nope.nothing");
-  expect(generic).toEqual(categoryLook(null));
-  expect(generic.Icon).toBe(Tag);
+  expect(categoryLook("nope.nothing")).toEqual(categoryLook(null));
 });
-test("uncategorized is neutral with a question mark", () => {
-  expect(categoryLook("uncategorized").Icon).toBe(CircleHelp);
-});
-test.each(GROUP_KEYS)("%s icon contrasts at least 3:1", (key) => {
-  const { background, foreground } = categoryLook(key);
-  expect(contrastRatio(background, foreground)).toBeGreaterThanOrEqual(3);
+test("uncategorizedHasItsOwnPicture", () => {
+  expect(categoryLook("uncategorized").picture).not.toBe(
+    categoryLook(null).picture,
+  );
 });

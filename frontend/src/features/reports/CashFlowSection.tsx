@@ -46,16 +46,16 @@ const LABEL_SIZE = 13;
 function flowColor(key: string): string {
   switch (key) {
     case "invested":
-      return categoryLook("transfer.investment").background;
+      return categoryLook("transfer.investment").color;
     case "kept_in_cash":
     case "from_savings":
       return ACCENT;
     case "net_refunds":
     case "income_reversed":
-      return categoryLook(null).background;
+      return categoryLook(null).color;
     default:
       // An income category (its group's color) or a spending group.
-      return categoryLook(key).background;
+      return categoryLook(key).color;
   }
 }
 

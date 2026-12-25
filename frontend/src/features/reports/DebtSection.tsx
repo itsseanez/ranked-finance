@@ -209,7 +209,7 @@ export function DebtSection({
                     name: name(r.item),
                     value: Number(r.mine ?? 0),
                     amount: wholeMoney(r.mine, currency),
-                    color: (debtLooks[r.item ?? ""] ?? fallbackLook).background,
+                    color: (debtLooks[r.item ?? ""] ?? fallbackLook).color,
                   }))}
                 />
               )}
@@ -218,6 +218,7 @@ export function DebtSection({
                   <StripRow
                     key={row.item}
                     look={debtLooks[row.item ?? ""] ?? fallbackLook}
+                    inDonut={counted}
                     name={name(row.item)}
                     // Holder medians have no spread: a $0-to-max strip with the median's tick.
                     strip={

@@ -242,7 +242,7 @@ export function CategorySelect({
 
   const tile = (key: string | undefined) => {
     const look = categoryLook(key);
-    return <IconTile Icon={look.Icon} color={look.background} size="sm" />;
+    return <IconTile picture={look.picture} size="sm" />;
   };
 
   return (

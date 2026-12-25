@@ -1,36 +1,28 @@
-import type { CSSProperties } from "react";
-import type { LucideIcon } from "lucide-react";
-
 const sizes = {
-  sm: { tile: "size-7 rounded-[8px]", icon: "size-4" },
-  md: { tile: "size-8 rounded-[9px]", icon: "size-[17px]" },
-  lg: { tile: "size-9 rounded-[10px]", icon: "size-[18px]" },
+  sm: { tile: "size-7 rounded-[8px]", picture: "size-[18px]" },
+  md: { tile: "size-8 rounded-[9px]", picture: "size-[21px]" },
+  lg: { tile: "size-9 rounded-[10px]", picture: "size-[23px]" },
 };
 
 /**
- * An icon on a tonal tile: a faint tint of the item's color with a hairline ring, the glyph in the
- * color itself (deepened in light mode, lifted in dark mode; see `.icon-tile` in theme.css). Quiet
- * enough to sit on the monochrome cards, so color is a signal rather than a sticker. Decorative:
- * whatever it sits beside names the item in text.
+ * A color picture on a tile in the theme's tint, so it changes with the rank or chosen theme.
+ * Decorative: whatever it sits beside names the item in text.
  */
 export function IconTile({
-  Icon,
-  color,
+  picture,
   size = "md",
 }: {
-  Icon: LucideIcon;
-  /** The item's color, `#rrggbb` (its category group, debt or asset type). */
-  color: string;
+  /** From categoryLook or picture(). */
+  picture: string;
   size?: keyof typeof sizes;
 }) {
   const s = sizes[size];
   return (
     <span
       aria-hidden
-      className={`icon-tile grid shrink-0 place-items-center ${s.tile}`}
-      style={{ "--tile": color } as CSSProperties}
+      className={`grid shrink-0 place-items-center bg-accent-tint ${s.tile}`}
     >
-      <Icon className={s.icon} strokeWidth={1.75} />
+      <img src={picture} alt="" draggable={false} className={s.picture} />
     </span>
   );
 }
