@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 import { SegmentedControl } from "@/components/SegmentedControl";
@@ -8,13 +15,13 @@ import { CashFlowSection } from "@/features/reports/CashFlowSection";
 import { CompareSection } from "@/features/reports/CompareSection";
 import { DebtSection } from "@/features/reports/DebtSection";
 import { DrillDown } from "@/features/reports/DrillDown";
-import { HiddenSections } from "@/features/reports/HiddenSections";
 import { FilterBar } from "@/features/reports/FilterBar";
 import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection";
 import { NetWorthSection } from "@/features/reports/NetWorthSection";
 import { goToSection, sectionId } from "@/features/reports/peer-figures";
 import { PeriodPicker } from "@/features/reports/PeriodPicker";
 import { RankLine } from "@/features/reports/RankLine";
+import { ReportTabPanel, ReportTablist } from "@/features/reports/ReportTabs";
 import { SavedReportsHeader } from "@/features/reports/SavedReportsHeader";
 import type { SectionFrame } from "@/features/reports/SectionCard";
 import {
@@ -23,7 +30,6 @@ import {
   paramsOf,
   type ReportState,
 } from "@/features/reports/saved";
-import { SortableSections } from "@/features/reports/SortableSections";
 import { SpendingSection } from "@/features/reports/SpendingSection";
 import {
   accountsInScope,
@@ -40,12 +46,19 @@ import {
   type ShownPeriod,
 } from "@/features/reports/period";
 import {
-  move,
-  setHidden,
   setView,
   type SectionKey,
   type SectionState,
 } from "@/features/reports/layout";
+import {
+  DEFAULT_TAB,
+  rememberedTab,
+  sectionsOf,
+  tabForHash,
+  tabIdsOf,
+  tabOf,
+  type TabKey,
+} from "@/features/reports/tabs";
 import { text } from "@/features/reports/text";
 import { useLayoutSections } from "@/features/reports/useLayoutSections";
 import { useOpenReport } from "@/features/reports/useOpenReport";
@@ -85,17 +98,31 @@ export function ReportsPage() {
   const report = useReport(params, roleKnown && !(canEdit && alone === null));
   const showScopeSwitch = canEdit && alone === false;
   const [reportId, showReport] = useReportId();
-  const [urlTab] = useReportTab();
   // With a saved report open, its sections are the page's and your layout is left alone. A guest's
   // rearranging changes the page only: the server keeps no layout for them.
   const layout = useLayoutSections(reportId === null && canEdit);
   const opened = useOpenReport(reportId);
   const reportOpen = reportId !== null && !opened.detail.isError;
   const { sections, setSections } = reportOpen ? opened : layout;
+  // Only browsing with no saved report open is remembered, so a report doesn't change your default.
+  const [urlTab, setTab] = useReportTab(!reportOpen);
   const isPending = layout.isPending || (reportOpen && opened.detail.isPending);
   const { saveFailed, retry } = layout;
   const [search] = useSearchParams();
   const { hash } = useLocation();
+  // The open tab: an old-style section link's, else the URL's, else the open saved report's (one
+  // saved before tabs opens on the default, never on the remembered tab), else this browser's last.
+  const savedDetail =
+    reportOpen && opened.detail.data?.id === reportId
+      ? opened.detail.data
+      : undefined;
+  const tab: TabKey =
+    tabForHash(hash)?.tab ??
+    urlTab ??
+    (reportOpen
+      ? (savedDetail && savedStateOf(savedDetail.setup).tab) || DEFAULT_TAB
+      : (rememberedTab() ?? DEFAULT_TAB));
+  const tabIds = tabIdsOf(useId());
   const [, setUrlSpendingView] = useSpendingView();
   const [drill, setDrill] = useState<Drill | null>(null);
   const categories = useCategories();
@@ -135,8 +162,7 @@ export function ReportsPage() {
   // A link to a section (Home's How you compare card) lands on it once the page has loaded.
   const targetId = hash.startsWith(`#${sectionId("")}`) ? hash.slice(1) : null;
   const targetShown =
-    targetId != null &&
-    sections.some((s) => !s.hidden && sectionId(s.key) === targetId);
+    targetId != null && sectionsOf(tab).some((k) => sectionId(k) === targetId);
   const loaded = !!data;
   // Once per link: later data (a new period or filter) must not pull the person back.
   const scrolledTo = useRef<string | null>(null);
@@ -147,6 +173,21 @@ export function ReportsPage() {
       goToSection(targetId);
     }
   }, [targetId, targetShown, loaded]);
+
+  // A scorecard tile scrolls within its tab, or switches tabs and scrolls once that panel renders.
+  const goingTo = useRef<SectionKey | null>(null);
+  useEffect(() => {
+    const key = goingTo.current;
+    if (key && sectionsOf(tab).includes(key)) {
+      goingTo.current = null;
+      goToSection(sectionId(key));
+    }
+  }, [tab]);
+  const goTo = (key: SectionKey) => {
+    if (tabOf(key) === tab) return goToSection(sectionId(key));
+    goingTo.current = key;
+    setTab(tabOf(key));
+  };
 
   const names = new Map<string, string>();
   for (const g of categories.data ?? []) {
@@ -202,25 +243,11 @@ export function ReportsPage() {
     peerContext,
   };
 
-  const titles: Record<SectionKey, string> = {
-    compare: text.compare.title,
-    debt: text.debt.title,
-    assets: text.assets.title,
-    cash_flow: text.cashFlow.title,
-    spending: text.spending.title,
-    income_spending: text.incomeSpending.title,
-    net_worth: text.netWorth.title,
-  };
-  const titleOf = (key: SectionKey) => titles[key];
-  const shown = sections.filter((s) => !s.hidden);
-  const hiddenKeys = sections.filter((s) => s.hidden).map((s) => s.key);
-  const shownKeys = shown.map((s) => s.key);
-  // The peer sections read GET /api/v1/peers, not the report: they take the home currency, and the
-  // scorecard links only to sections on the page.
+  // The peer sections read GET /api/v1/peers, not the report: they take the home currency.
   const currency = data?.currency ?? "USD";
   const peerSection = (key: SectionKey, frame: SectionFrame) =>
     key === "compare" ? (
-      <CompareSection frame={frame} shown={shownKeys} currency={currency} />
+      <CompareSection frame={frame} onGoTo={goTo} currency={currency} />
     ) : key === "debt" ? (
       <DebtSection frame={frame} currency={currency} />
     ) : key === "assets" ? (
@@ -243,7 +270,7 @@ export function ReportsPage() {
   const current: ReportState = {
     period,
     scope: params.scope,
-    tab: urlTab,
+    tab,
     filters: filtersOf(params),
     sections: sections.map((s) => ({ ...s, view: viewOf(s.key, s.view) })),
   };
@@ -273,10 +300,7 @@ export function ReportsPage() {
       state.tab,
     );
   };
-  const openName =
-    reportOpen && opened.detail.data?.id === reportId
-      ? opened.detail.data.name
-      : undefined;
+  const openName = savedDetail?.name;
 
   const changeView = (key: SectionKey, view: string) => {
     setSections((now) => setView(now, key, view));
@@ -287,7 +311,10 @@ export function ReportsPage() {
     <div className="flex flex-col gap-6 print:gap-4">
       <div data-testid="print-title" className="hidden print:block">
         <h1 className="text-xl font-semibold">
-          {openName ? text.print.titleWith(openName) : text.print.title}
+          {text.print.withTab(
+            openName ? text.print.titleWith(openName) : text.print.title,
+            text.tabs.names[tab],
+          )}
         </h1>
         <p className="text-[15px]">
           {describePeriod(shownPeriod, data?.today)}
@@ -367,13 +394,6 @@ export function ReportsPage() {
         />
       </div>
 
-      <HiddenSections
-        hidden={hiddenKeys}
-        titleOf={titleOf}
-        onShow={(key) => setSections((now) => setHidden(now, key, false))}
-        editable={canEdit}
-      />
-
       {saveFailed && (
         <p role="alert" className="text-sm text-ink/70 print:hidden">
           {text.layout.saveFailed}{" "}
@@ -382,6 +402,8 @@ export function ReportsPage() {
           </button>
         </p>
       )}
+
+      <ReportTablist tab={tab} onChange={setTab} ids={tabIds} />
 
       {report.isPending || isPending ? (
         <p className="text-sm text-ink/70">{text.page.loading}</p>
@@ -403,52 +425,34 @@ export function ReportsPage() {
           className={`transition-opacity motion-reduce:transition-none ${report.isPlaceholderData ? "opacity-60" : ""}`}
           aria-busy={report.isFetching}
         >
-          {shown.length === 0 ? (
-            <p className="text-[15px] text-ink/70">{text.layout.allHidden}</p>
-          ) : (
-            <SortableSections
-              editable={canEdit}
-              keys={shown.map((s) => s.key)}
-              titleOf={titleOf}
-              onMove={(key, toIndex) =>
-                setSections((now) =>
-                  move(
-                    now,
-                    key,
-                    now.findIndex((s) => s.key === shown[toIndex].key),
-                  ),
-                )
-              }
-              onHide={(key) => setSections((now) => setHidden(now, key, true))}
-            >
-              {(key, frame) => {
-                const state = sections.find((s) => s.key === key);
-                const sectionFrame: SectionFrame = {
-                  ...frame,
-                  view: viewOf(key, state?.view ?? ""),
-                  onViewChange: (view) => changeView(key, view),
-                };
-                const peer = peerSection(key, sectionFrame);
-                const Section =
-                  key === "compare" || key === "debt" || key === "assets"
-                    ? null
-                    : components[key];
-                // The id is what the scorecard and Home's card scroll to; focusable from code only.
-                return (
-                  <div
-                    id={sectionId(key)}
-                    tabIndex={-1}
-                    className="scroll-mt-20 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-                  >
-                    {peer ??
-                      (Section && (
-                        <Section {...sectionProps} frame={sectionFrame} />
-                      ))}
-                  </div>
-                );
-              }}
-            </SortableSections>
-          )}
+          <ReportTabPanel tab={tab} ids={tabIds}>
+            {sectionsOf(tab).map((key) => {
+              const state = sections.find((s) => s.key === key);
+              const sectionFrame: SectionFrame = {
+                view: viewOf(key, state?.view ?? ""),
+                onViewChange: (view) => changeView(key, view),
+              };
+              const peer = peerSection(key, sectionFrame);
+              const Section =
+                key === "compare" || key === "debt" || key === "assets"
+                  ? null
+                  : components[key];
+              // The id is what the scorecard and Home's card scroll to; focusable from code only.
+              return (
+                <div
+                  key={key}
+                  id={sectionId(key)}
+                  tabIndex={-1}
+                  className="scroll-mt-20 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+                >
+                  {peer ??
+                    (Section && (
+                      <Section {...sectionProps} frame={sectionFrame} />
+                    ))}
+                </div>
+              );
+            })}
+          </ReportTabPanel>
         </div>
       ) : null}
 

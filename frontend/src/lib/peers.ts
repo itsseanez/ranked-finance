@@ -190,6 +190,20 @@ export function standingText(
 /** The element id of a Reports section; Reports sets it and Home's link scrolls to it. */
 export const reportSectionId = (key: string) => `report-section-${key}`;
 
-/** The link to a Reports section, which scrolls there once the page loads. */
+/**
+ * The Reports tab that holds each section. A copy of `features/reports/tabs.ts` (lib can't import
+ * a feature); keep the two in step.
+ */
+const TAB_OF_SECTION: Record<string, string> = {
+  income_spending: "cash_flow",
+  spending: "spending",
+  cash_flow: "sankey",
+  net_worth: "net_worth",
+  compare: "compare",
+  debt: "compare",
+  assets: "compare",
+};
+
+/** The link to a Reports section: its tab, then the section, which scrolls there once loaded. */
 export const reportsSectionHref = (key: string) =>
-  `/reports#${reportSectionId(key)}`;
+  `/reports?tab=${TAB_OF_SECTION[key] ?? "cash_flow"}#${reportSectionId(key)}`;

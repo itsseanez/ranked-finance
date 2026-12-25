@@ -1,4 +1,5 @@
 /** Every piece of UI text for the Reports page. */
+import type { TabKey } from "@/features/reports/tabs";
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
@@ -57,6 +58,8 @@ export const text = {
     title: "Ranked Finance report",
     /** The printed title with a saved report open: "Ranked Finance report: Monthly check-in". */
     titleWith: (name: string) => `Ranked Finance report: ${name}`,
+    /** The printed title with the open tab: "Ranked Finance report · Sankey". */
+    withTab: (title: string, tab: string) => `${title} · ${tab}`,
     /** "Accounts: Checking, Savings"; one name reads "Account: Checking". */
     filter: (one: string, many: string, names: string[]) =>
       `${names.length === 1 ? one : many}: ${names.join(", ")}`,
@@ -105,28 +108,18 @@ export const text = {
     empty: "Nothing in this range.",
   },
   layout: {
-    handle: (title: string) => `Move ${title}`,
-    menu: (title: string) => `More for ${title}`,
-    moveUp: "Move up",
-    moveDown: "Move down",
-    hide: "Hide section",
-    show: "Show",
-    hidden: (names: string[]) => `${names.length} hidden: ${names.join(", ")}`,
-    allHidden: "Every section is hidden. Use Show to bring one back.",
     saveFailed: "Your layout couldn't be saved.",
     retry: "Retry",
-    drag: {
-      instructions:
-        "To move a section, press Space to pick it up. Use the arrow keys to move it, Space to drop it, or Escape to cancel.",
-      start: (name: string, place: number, count: number) =>
-        `Picked up ${name}. Position ${place} of ${count}.`,
-      over: (name: string, place: number, count: number) =>
-        `${name} moved to position ${place} of ${count}.`,
-      drop: (name: string, place: number, count: number) =>
-        `${name} dropped at position ${place} of ${count}.`,
-      cancel: (name: string) =>
-        `Moving cancelled. ${name} is back where it was.`,
-    },
+  },
+  tabs: {
+    label: "Reports",
+    names: {
+      cash_flow: "Cash flow",
+      spending: "Spending",
+      sankey: "Sankey",
+      net_worth: "Net worth",
+      compare: "Compare",
+    } satisfies Record<TabKey, string>,
   },
   saved: {
     menu: "Saved reports",
@@ -429,7 +422,7 @@ export const text = {
     columns: { row: "Savings or asset", standing: "Compared" },
   },
   cashFlow: {
-    title: "Cash flow",
+    title: "Where your money went",
     sources: "Money in",
     uses: "Money out",
     side: "Side",
@@ -538,7 +531,7 @@ export const text = {
         : `${count} groups had more refunds than purchases, so they aren't slices. Bars and Table show them.`,
   },
   incomeSpending: {
-    title: "Income vs spending",
+    title: "Income and spending by month",
     month: "Month",
     income: "Income",
     spending: "Spending",

@@ -114,7 +114,9 @@ describe("CompareCard", () => {
     const link = await screen.findByRole("link", {
       name: /see how you compare/i,
     });
-    expect(link.getAttribute("href")).toBe("/reports#report-section-compare");
+    expect(link.getAttribute("href")).toBe(
+      "/reports?tab=compare#report-section-compare",
+    );
   });
 
   it("missingPercentileOmitsTheNetWorthLine", async () => {

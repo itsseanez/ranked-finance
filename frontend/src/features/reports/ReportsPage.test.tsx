@@ -115,7 +115,6 @@ const chartSections = sections(
   ["debt", true],
   ["assets", true],
 );
-const peerTail = ["compare", "debt", "assets"];
 
 type StoredReport = {
   name: string;
@@ -195,6 +194,7 @@ function renderAt(
     role = "member",
     people = 2 as number | "error",
     holdHousehold = false,
+    peers = null as Record<string, unknown> | null,
   } = {},
 ) {
   const savedRoutes = savedServer(saved);
@@ -237,16 +237,18 @@ function renderAt(
                         })),
                       }),
                 )
-              : url === "/api/v1/accounts"
-                ? Response.json([
-                    { id: "a1", name: "Checking" },
-                    { id: "a2", name: "Savings" },
-                  ])
-                : url === "/api/v1/categories"
+              : url === "/api/v1/peers" && peers
+                ? Response.json(peers)
+                : url === "/api/v1/accounts"
                   ? Response.json([
-                      { key: "food", name: "Food", categories: [] },
+                      { id: "a1", name: "Checking" },
+                      { id: "a2", name: "Savings" },
                     ])
-                  : Response.json([])),
+                  : url === "/api/v1/categories"
+                    ? Response.json([
+                        { key: "food", name: "Food", categories: [] },
+                      ])
+                    : Response.json([])),
   );
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("ResizeObserver", NoResize);
@@ -293,10 +295,18 @@ const spendingRadio = (name: string) =>
     "radio",
     { name },
   );
-const menuOf = (title: string) =>
-  screen.getByRole("button", { name: `More for ${title}` });
+
+const viewRadio = (section: string, name: string) =>
+  within(
+    document.querySelector(`section[data-section="${section}"]`)!,
+  ).getByRole("radio", { name });
+
+/** Waits for the default tab (Cash flow) to show its section. */
+const loaded = () =>
+  screen.findByRole("heading", { name: "Income and spending by month" });
 
 afterEach(() => {
+  localStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -337,7 +347,7 @@ describe("ReportsPage print", () => {
     const print = vi.fn();
     renderAt("/reports?period=month&at=2026-11");
     vi.stubGlobal("print", print);
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
 
     await userEvent.click(screen.getByRole("button", { name: "Print" }));
 
@@ -362,150 +372,226 @@ describe("ReportsPage print", () => {
 
   it("everySectionKeepsItsTableForPrint", async () => {
     renderAt("/reports?period=month&at=2026-11");
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
 
-    const sections = document.querySelectorAll("section[data-section]");
-    expect(sections).toHaveLength(4);
-    for (const section of sections) {
-      // On screen each shows its chart; the table is there for print.
+    for (const name of ["Cash flow", "Spending", "Sankey", "Net worth"]) {
+      await userEvent.click(screen.getByRole("tab", { name }));
+      // Only the open tab is on the page, so print shows that tab alone.
+      const sections = document.querySelectorAll("section[data-section]");
+      expect(sections, name).toHaveLength(1);
+      // On screen it shows its chart; the table is there for print.
       expect(
-        within(section as HTMLElement).getAllByRole("table", { hidden: true })
-          .length,
-        section.getAttribute("data-section") ?? "",
+        within(sections[0] as HTMLElement).getAllByRole("table", {
+          hidden: true,
+        }).length,
+        name,
       ).toBeGreaterThan(0);
     }
   });
 });
 
-describe("ReportsPage layout", () => {
-  it("menuMovesASectionUpAndDown", async () => {
-    renderAt("/reports", { layout: chartSections });
-    await screen.findByRole("heading", { name: "Cash flow" });
+describe("ReportsPage tabs", () => {
+  const tab = (name: string) => screen.getByRole("tab", { name });
 
-    await userEvent.click(menuOf("Spending"));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
-    expect(order()).toEqual([
-      "spending",
-      "cash-flow",
-      "income-spending",
-      "net-worth",
-    ]);
-
-    // Spending is now first, so it can't move up; Net worth is last, so it can't move down.
-    await userEvent.click(menuOf("Spending"));
-    expect(screen.getByRole("menuitem", { name: "Move up" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    await userEvent.keyboard("{Escape}");
-    await userEvent.click(menuOf("Net worth"));
-    expect(screen.getByRole("menuitem", { name: "Move down" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-  });
-
-  it("keyboardDragMovesASection", async () => {
-    // jsdom has no layout, so give each section a box under the one before it.
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        const at = this.closest("[data-sortable]");
-        const top = at
-          ? [...document.querySelectorAll("[data-sortable]")].indexOf(at) * 100
-          : 0;
-        return new DOMRect(0, top, 500, 90);
-      },
-    );
-    renderAt("/reports", { layout: chartSections });
-    await screen.findByRole("heading", { name: "Cash flow" });
-
-    screen.getByRole("button", { name: "Move Spending" }).focus();
-    await userEvent.keyboard(" ");
-    await userEvent.keyboard("{ArrowDown}");
-    await userEvent.keyboard(" ");
-
-    expect(order()).toEqual([
-      "cash-flow",
-      "income-spending",
-      "spending",
-      "net-worth",
-    ]);
-    expect(
-      await screen.findByText("Spending dropped at position 3 of 4."),
-    ).toBeInTheDocument();
-  });
-
-  it("hideAndShowASection", async () => {
+  it("opensOnCashFlowByDefault", async () => {
     renderAt("/reports");
-    await screen.findByRole("heading", { name: "Cash flow" });
-
-    await userEvent.click(menuOf("Cash flow"));
-    await userEvent.click(
-      screen.getByRole("menuitem", { name: "Hide section" }),
-    );
-    expect(
-      screen.queryByRole("heading", { name: "Cash flow" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("1 hidden: Cash flow")).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Show" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Cash flow" }));
-    expect(order()).toEqual([
-      "cash-flow",
-      "spending",
-      "income-spending",
-      "net-worth",
-    ]);
-    expect(screen.queryByText(/hidden:/)).not.toBeInTheDocument();
-  });
-
-  it("whenEverySectionIsHiddenTheLineAndAnEmptyStateShow", async () => {
-    renderAt("/reports", {
-      layout: sections(
-        ["cash_flow", true],
-        ["spending", true],
-        ["income_spending", true],
-        ["net_worth", true],
-        ["compare", true],
-        ["debt", true],
-        ["assets", true],
-      ),
+    await screen.findByRole("heading", {
+      name: "Income and spending by month",
     });
 
+    expect(tab("Cash flow")).toHaveAttribute("aria-selected", "true");
     expect(
-      await screen.findByText(
-        "7 hidden: Cash flow, Spending, Income vs spending, Net worth, How you compare, Debt, Savings & assets",
-      ),
+      screen.queryByRole("heading", { name: "Where your money went" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Cash flow");
+  });
+
+  it("arrowKeysMoveBetweenTabs", async () => {
+    const { search } = renderAt("/reports");
+    await screen.findByRole("heading", {
+      name: "Income and spending by month",
+    });
+
+    tab("Cash flow").focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(tab("Spending")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Spending")).toHaveFocus();
+    expect(search().get("tab")).toBe("spending");
+
+    await userEvent.keyboard("{End}");
+    expect(tab("Compare")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Compare")).toHaveFocus();
+    // Roving tabindex: only the selected tab is in the Tab order.
+    expect(tab("Compare")).toHaveAttribute("tabindex", "0");
+    expect(tab("Cash flow")).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("tabInTheUrlOpensThatTab", async () => {
+    renderAt("/reports?tab=sankey");
+
+    expect(
+      await screen.findByRole("heading", { name: "Where your money went" }),
     ).toBeInTheDocument();
+    expect(tab("Sankey")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("anUnknownTabInTheUrlOpensTheDefault", async () => {
+    renderAt("/reports?tab=nope");
+
+    await screen.findByRole("heading", {
+      name: "Income and spending by month",
+    });
+    expect(tab("Cash flow")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("oldSectionLinkOpensItsTab", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    renderAt("/reports#report-section-debt");
+
     expect(
-      await screen.findByText(/Every section is hidden/),
+      await screen.findByRole("heading", { name: "Debt" }),
+    ).toBeInTheDocument();
+    expect(tab("Compare")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("scorecardTileOpensItsSectionsTab", async () => {
+    const group = { ageBand: "all", householdType: "all", unit: "household" };
+    Element.prototype.scrollIntoView = vi.fn();
+    renderAt("/reports?tab=compare", {
+      peers: {
+        usOnly: false,
+        requested: group,
+        netWorth: {
+          group,
+          percentile: 68,
+          median: "135000.00",
+          currency: "USD",
+          source: "SIPP",
+          surveyYear: 2025,
+        },
+      },
+    });
+    const list = await screen.findByRole("list", { name: /./ });
+
+    await userEvent.click(
+      within(list).getByRole("link", { name: /Net worth/ }),
+    );
+
+    expect(tab("Net worth")).toHaveAttribute("aria-selected", "true");
+    expect(
+      await screen.findByRole("heading", { name: "Net worth" }),
     ).toBeInTheDocument();
   });
 
+  it("aSavedReportOpensOnItsTab", async () => {
+    renderAt("/reports?report=r1", {
+      saved: {
+        r1: monthly({
+          setup: {
+            sections: defaultSections,
+            period: relativeMonth,
+            tab: "sankey",
+          },
+        }),
+      },
+    });
+    await screen.findByText("Monthly check-in");
+    await screen.findByRole("heading", { name: "Where your money went" });
+    expect(tab("Sankey")).toHaveAttribute("aria-selected", "true");
+
+    await userEvent.click(tab("Spending"));
+
+    expect(tab("Spending")).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("openingAnOldSavedReportOpensCashFlow", async () => {
+    localStorage.setItem("reports-tab", "net_worth");
+    renderAt("/reports?report=r1", { saved: { r1: monthly() } });
+    await screen.findByText("Monthly check-in");
+    await screen.findByRole("heading", {
+      name: "Income and spending by month",
+    });
+
+    expect(tab("Cash flow")).toHaveAttribute("aria-selected", "true");
+    localStorage.clear();
+  });
+
+  it("withNoTabAndNoReportTheBrowsersLastTabOpens", async () => {
+    localStorage.setItem("reports-tab", "net_worth");
+    renderAt("/reports");
+
+    await screen.findByRole("heading", { name: "Net worth" });
+    expect(tab("Net worth")).toHaveAttribute("aria-selected", "true");
+    localStorage.clear();
+  });
+
+  it("tabSwitchSendsNoLayoutSave", async () => {
+    const { puts } = renderAt("/reports");
+    await screen.findByRole("heading", {
+      name: "Income and spending by month",
+    });
+
+    await userEvent.click(tab("Spending"));
+    await userEvent.click(tab("Net worth"));
+    await new Promise((resolve) => setTimeout(resolve, 800));
+
+    expect(puts()).toHaveLength(0);
+  });
+
+  it("savingStoresTheOpenTab", async () => {
+    const { calls } = renderAt("/reports?tab=net_worth");
+    await screen.findByRole("heading", { name: "Net worth" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Name" }),
+      "Wealth{Enter}",
+    );
+
+    await vi.waitFor(() => expect(calls("POST")).toHaveLength(1));
+    expect(calls("POST")[0].body.setup.tab).toBe("net_worth");
+  });
+
+  it("thePrintTitleNamesTheTab", async () => {
+    renderAt("/reports?tab=sankey");
+    await screen.findByRole("heading", { name: "Where your money went" });
+
+    expect(screen.getByTestId("print-title")).toHaveTextContent(
+      "Ranked Finance report · Sankey",
+    );
+  });
+});
+
+describe("ReportsPage layout", () => {
   it("layoutChangesAreSavedOnce", async () => {
     const { puts } = renderAt("/reports", { layout: chartSections });
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
     // The clock also ticks on its own, so Testing Library's waits still finish.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ delay: null });
 
-    await user.click(menuOf("Spending"));
-    await user.click(screen.getByRole("menuitem", { name: "Move up" }));
-    await user.click(menuOf("Net worth"));
-    await user.click(screen.getByRole("menuitem", { name: "Move up" }));
+    await user.click(viewRadio("income-spending", "Table"));
+    await user.click(screen.getByRole("tab", { name: "Spending" }));
+    await user.click(spendingRadio("Donut"));
     expect(puts()).toHaveLength(0);
     await act(() => vi.advanceTimersByTimeAsync(500));
     vi.useRealTimers();
 
     await vi.waitFor(() => expect(puts()).toHaveLength(1));
-    expect(puts()[0].setup.sections.map((s: { key: string }) => s.key)).toEqual(
-      ["spending", "cash_flow", "net_worth", "income_spending", ...peerTail],
+    const views = Object.fromEntries(
+      puts()[0].setup.sections.map((s: { key: string; view: string }) => [
+        s.key,
+        s.view,
+      ]),
     );
+    expect(views.income_spending).toBe("table");
+    expect(views.spending).toBe("donut");
+    expect(puts()[0].setup).not.toHaveProperty("tab");
   });
-
   it("theNetWorthViewIsKeptInYourLayoutAndInASavedReport", async () => {
-    const { puts, calls } = renderAt("/reports");
-    await screen.findByRole("heading", { name: "Cash flow" });
+    const { puts, calls } = renderAt("/reports?tab=net_worth");
+    await screen.findByRole("heading", { name: "Net worth" });
     const netWorth = () =>
       within(
         document.querySelector(
@@ -542,24 +628,22 @@ describe("ReportsPage layout", () => {
 
   it("aFailedLayoutSaveKeepsTheChangeAndOffersRetry", async () => {
     const { puts } = renderAt("/reports", { saveStatus: 500 });
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
 
-    await userEvent.click(menuOf("Spending"));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
+    await userEvent.click(viewRadio("income-spending", "Table"));
 
     const retry = await screen.findByRole(
       "button",
       { name: "Retry" },
       { timeout: 3000 },
     );
-    expect(order()[0]).toBe("spending");
+    expect(viewRadio("income-spending", "Table")).toBeChecked();
     await userEvent.click(retry);
     await vi.waitFor(() => expect(puts()).toHaveLength(2));
-    expect(order()[0]).toBe("spending");
+    expect(viewRadio("income-spending", "Table")).toBeChecked();
   });
-
   it("spendingViewInTheUrlBeatsTheLayout", async () => {
-    renderAt("/reports?spendingView=table", {
+    renderAt("/reports?tab=spending&spendingView=table", {
       layout: sections(
         ["cash_flow"],
         ["spending", false, "donut"],
@@ -573,7 +657,7 @@ describe("ReportsPage layout", () => {
   });
 
   it("anInvalidSpendingViewInTheUrlLeavesTheLayoutsView", async () => {
-    renderAt("/reports?spendingView=garbage", {
+    renderAt("/reports?tab=spending&spendingView=garbage", {
       layout: sections(
         ["cash_flow"],
         ["spending", false, "donut"],
@@ -588,33 +672,32 @@ describe("ReportsPage layout", () => {
 
   it("aLayoutChangeJustBeforeLeavingThePageIsStillSaved", async () => {
     const { puts, router } = renderAt("/reports", { layout: chartSections });
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ delay: null });
 
-    await user.click(menuOf("Spending"));
-    await user.click(screen.getByRole("menuitem", { name: "Move up" }));
+    await user.click(viewRadio("income-spending", "Table"));
     expect(puts()).toHaveLength(0);
     await act(() => router.navigate("/elsewhere"));
     vi.useRealTimers();
 
     await vi.waitFor(() => expect(puts()).toHaveLength(1));
-    expect(puts()[0].setup.sections.map((s: { key: string }) => s.key)).toEqual(
-      ["spending", "cash_flow", "income_spending", "net_worth", ...peerTail],
-    );
+    expect(
+      puts()[0].setup.sections.find(
+        (s: { key: string }) => s.key === "income_spending",
+      ).view,
+    ).toBe("table");
   });
-
   it("aLayoutChangeJustBeforeOpeningASavedReportIsStillSaved", async () => {
     const { puts, search } = renderAt("/reports", {
       layout: chartSections,
       saved: { r1: monthly() },
     });
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ delay: null });
 
-    await user.click(menuOf("Spending"));
-    await user.click(screen.getByRole("menuitem", { name: "Move up" }));
+    await user.click(viewRadio("income-spending", "Table"));
     await user.click(savedMenu());
     await user.click(
       await within(
@@ -625,11 +708,14 @@ describe("ReportsPage layout", () => {
     vi.useRealTimers();
 
     await vi.waitFor(() => expect(puts()).toHaveLength(1));
-    expect(puts()[0].setup.sections[0].key).toBe("spending");
+    expect(
+      puts()[0].setup.sections.find(
+        (s: { key: string }) => s.key === "income_spending",
+      ).view,
+    ).toBe("table");
   });
-
   it("theLayoutsSpendingViewShowsWhenTheUrlHasNone", async () => {
-    renderAt("/reports", {
+    renderAt("/reports?tab=spending", {
       layout: sections(
         ["cash_flow"],
         ["spending", false, "donut"],
@@ -642,8 +728,8 @@ describe("ReportsPage layout", () => {
     expect(spendingRadio("Donut")).toBeChecked();
   });
 
-  it("hiddenSectionsAreLeftOutOfThePage", async () => {
-    renderAt("/reports", {
+  it("hiddenFlagsNoLongerHideASection", async () => {
+    renderAt("/reports?tab=spending", {
       layout: sections(
         ["net_worth"],
         ["spending", true],
@@ -651,10 +737,12 @@ describe("ReportsPage layout", () => {
         ["income_spending"],
       ),
     });
-    await screen.findByRole("heading", { name: "Cash flow" });
 
-    // Print shows exactly what is on screen: the same sections in the same order.
-    expect(order()).toEqual(["net-worth", "cash-flow", "income-spending"]);
+    // Stored hidden flags are kept for older clients but no longer drive the page.
+    expect(
+      await screen.findByRole("heading", { name: "Spending" }),
+    ).toBeInTheDocument();
+    expect(order()).toEqual(["spending"]);
   });
 });
 
@@ -673,7 +761,7 @@ const openSavedMenu = async () => {
 describe("ReportsPage saving the period", () => {
   const saveDialog = async (path: string) => {
     renderAt(path);
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     return screen.getByRole("dialog");
   };
@@ -731,7 +819,7 @@ describe("ReportsPage saving the period", () => {
 describe("ReportsPage saved reports", () => {
   it("saveAddsItToTheMenuAndOpensIt", async () => {
     const { calls, search } = renderAt("/reports?accountId=a1");
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
 
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await userEvent.type(
@@ -747,6 +835,7 @@ describe("ReportsPage saved reports", () => {
         period: relativeMonth,
         scope: "household",
         filters: { accounts: ["a1"], categories: [], merchants: [] },
+        tab: "cash_flow",
       },
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -762,7 +851,7 @@ describe("ReportsPage saved reports", () => {
 
   it("savingAPastPeriodAsRelativeOpensItAsSaved", async () => {
     const { calls, search } = renderAt("/reports?period=month&at=2026-11");
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
 
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     const dialog = screen.getByRole("dialog");
@@ -807,7 +896,7 @@ describe("ReportsPage saved reports", () => {
         },
       },
     });
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
 
     const menu = await openSavedMenu();
     await userEvent.click(
@@ -820,16 +909,13 @@ describe("ReportsPage saved reports", () => {
     expect(search().getAll("accountId")).toEqual(["a1"]);
     expect(search().getAll("merchantKey")).toEqual(["starbucks"]);
     expect(search().get("spendingView")).toBe("table");
+    // Saved before tabs, so it opens on Cash flow, with each section's saved view.
+    expect(search().has("tab")).toBe(false);
     await vi.waitFor(() =>
-      expect(order()).toEqual(["net-worth", "spending", "income-spending"]),
+      expect(viewRadio("income-spending", "Table")).toBeChecked(),
     );
-    expect(screen.getByText("1 hidden: Cash flow")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Spending" }));
     expect(spendingRadio("Table")).toBeChecked();
-    expect(
-      within(
-        document.querySelector('section[data-section="income-spending"]')!,
-      ).getByRole("radio", { name: "Table" }),
-    ).toBeChecked();
     expect(
       fetch.mock.calls.some(([url]) =>
         String(url).includes("range=month%3A2026-11"),
@@ -844,7 +930,7 @@ describe("ReportsPage saved reports", () => {
     const { calls, search } = renderAt("/reports?report=r1", {
       saved: { r1: monthly() },
     });
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
     expect(await screen.findByText("Monthly check-in")).toBeInTheDocument();
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
 
@@ -887,7 +973,7 @@ describe("ReportsPage saved reports", () => {
       "/reports?report=r1&period=month&at=2026-11",
       { saved: { r1: monthly() } },
     );
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
 
     expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
     expect(search().get("at")).toBe("2026-11");
@@ -1077,7 +1163,7 @@ describe("ReportsPage household or just me", () => {
   it("justMeAsksForYourAccountsAndIsRemembered", async () => {
     window.localStorage.removeItem("reports-scope");
     const { fetch, search } = renderAt("/reports");
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
 
     await userEvent.click(
       await screen.findByRole("radio", { name: "Just me" }),
@@ -1094,7 +1180,7 @@ describe("ReportsPage household or just me", () => {
   it("aOnePersonHouseholdHasNoSwitchAndAsksForJustMe", async () => {
     window.localStorage.setItem("reports-scope", "household");
     const { fetch } = renderAt("/reports?scope=household", { people: 1 });
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
 
     expect(screen.queryByRole("radio", { name: "Just me" })).toBeNull();
     expect(screen.queryByRole("radio", { name: "Household" })).toBeNull();
@@ -1116,7 +1202,7 @@ describe("ReportsPage household or just me", () => {
     expect(reportCalls(fetch)).toEqual([]);
 
     releaseHousehold();
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
 
     expect(reportCalls(fetch).length).toBeGreaterThan(0);
     expect(reportCalls(fetch).every((u) => u.includes("scope=me"))).toBe(true);
@@ -1127,7 +1213,7 @@ describe("ReportsPage household or just me", () => {
     const { fetch } = renderAt("/reports", { people: "error" });
 
     // No retries: the report loads at once, with the switch and the household scope.
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
     expect(
       await screen.findByRole("radio", { name: "Just me" }),
     ).toBeInTheDocument();
@@ -1149,7 +1235,7 @@ describe("ReportsPage household or just me", () => {
         },
       },
     });
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
     expect(await screen.findByText("Monthly check-in")).toBeInTheDocument();
     // The forced scope is not a change to the report.
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
@@ -1183,40 +1269,16 @@ describe("ReportsPage household or just me", () => {
 
   it("aTwoPersonHouseholdStillHasTheSwitch", async () => {
     renderAt("/reports", { people: 2 });
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
 
     expect(
       await screen.findByRole("radio", { name: "Just me" }),
     ).toBeInTheDocument();
   });
 
-  it("guestsCantRearrangeTheSections", async () => {
-    renderAt("/reports", {
-      role: "guest",
-      layout: sections(
-        ["cash_flow"],
-        ["spending"],
-        ["income_spending"],
-        ["net_worth", true],
-      ),
-    });
-    await screen.findByRole("heading", { name: "Cash flow" });
-    await screen.findByText("1 hidden: Net worth");
-
-    expect(
-      screen.queryByRole("button", { name: "Move Cash flow" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "More for Cash flow" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Show" }),
-    ).not.toBeInTheDocument();
-  });
-
   it("guestsSeeTheHouseholdWithNoSwitchAndNoSave", async () => {
     const { fetch } = renderAt("/reports?scope=me", { role: "guest" });
-    await screen.findByRole("heading", { name: "Cash flow" });
+    await loaded();
     await vi.waitFor(() =>
       expect(reportCalls(fetch).at(-1)).toContain("scope=household"),
     );

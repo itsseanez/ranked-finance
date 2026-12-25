@@ -735,8 +735,6 @@ export function SpendingSection({
     <SectionCard
       title={text.spending.title}
       csvSection="spending"
-      dragHandle={frame?.dragHandle}
-      menu={frame?.menu}
       view={frame?.view ?? urlView}
       onViewChange={(next) =>
         frame?.onViewChange

@@ -53,6 +53,14 @@ export function tabForHash(
   return isSectionKey(section) ? { tab: tabOf(section), section } : null;
 }
 
+/** Element ids for one set of tabs from a `useId()` base, so the tablist and panel can sit apart. */
+export const tabIdsOf = (base: string) => ({
+  tab: (key: TabKey) => `${base}-tab-${key}`,
+  panel: `${base}-panel`,
+});
+
+export type TabIds = ReturnType<typeof tabIdsOf>;
+
 const STORAGE_KEY = "reports-tab";
 
 /** The tab this browser last showed; null when none, unknown, or storage is refused. */

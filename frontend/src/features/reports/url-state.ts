@@ -248,17 +248,18 @@ export function withTab(
 
 /**
  * The URL's tab (null when it names none, or one this page doesn't know), and a setter that writes
- * it and remembers it in this browser. Never touches the server.
+ * it and, when `remember` (no saved report open), remembers it in this browser. Never touches the
+ * server.
  */
-export function useReportTab() {
+export function useReportTab(remember = true) {
   const [search, setSearch] = useSearchParams();
   const tab = parseTab(search.get(TAB_KEY));
   const setTab = useCallback(
     (next: TabKey) => {
-      rememberTab(next);
+      if (remember) rememberTab(next);
       setSearch((now) => withTab(now, next), IN_PAGE);
     },
-    [setSearch],
+    [setSearch, remember],
   );
   return [tab, setTab] as const;
 }

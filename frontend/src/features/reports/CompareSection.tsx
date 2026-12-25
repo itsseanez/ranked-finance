@@ -295,12 +295,12 @@ const linkTileClass = (rank: boolean) =>
  */
 export function CompareSection({
   frame,
-  shown,
+  onGoTo = (key) => goToSection(sectionId(key)),
   currency = "USD",
 }: {
   frame?: SectionFrame;
-  /** The sections on the page: a row whose section is hidden doesn't link. All when omitted. */
-  shown?: SectionKey[];
+  /** Goes to a tile's section; the page switches to its tab first. Scrolls on this page alone. */
+  onGoTo?: (section: SectionKey) => void;
   currency?: string;
 }) {
   const peers = usePeers();
@@ -324,7 +324,7 @@ export function CompareSection({
           peers={data}
           ranks={ranks.data}
           currency={currency}
-          shown={shown}
+          onGoTo={onGoTo}
         />
       )}
     </PeerSectionCard>
@@ -335,12 +335,12 @@ function Scorecard({
   peers,
   ranks,
   currency,
-  shown,
+  onGoTo,
 }: {
   peers: PeersView;
   ranks: RanksView | undefined;
   currency: string;
-  shown?: SectionKey[];
+  onGoTo: (section: SectionKey) => void;
 }) {
   const rows = scorecardRows(peers, ranks, currency);
   // Flows (income, spending, saving) need 3 complete months; balances compare from the start. The
@@ -360,8 +360,6 @@ function Scorecard({
     surveyLabel(s.source, s.surveyYear),
   );
   const month = dollarMonth(peers);
-  const links = (to: Row["to"]) =>
-    to === "/ranks" || shown == null || shown.includes(to);
   return (
     <div className="flex flex-col gap-4">
       {fewMonths && <p className="text-sm text-ink/70">{t.fewMonths}</p>}
@@ -378,21 +376,17 @@ function Scorecard({
                 <Link to="/ranks" className={linkTileClass(true)}>
                   <RowContent row={row} link />
                 </Link>
-              ) : links(row.to) ? (
+              ) : (
                 <a
                   href={`#${sectionId(row.to)}`}
                   onClick={(e) => {
                     e.preventDefault();
-                    goToSection(sectionId(row.to));
+                    onGoTo(row.to as SectionKey);
                   }}
                   className={linkTileClass(row.key === "rank")}
                 >
                   <RowContent row={row} link />
                 </a>
-              ) : (
-                <div className={tileClass(row.key === "rank")}>
-                  <RowContent row={row} link={false} />
-                </div>
               )}
             </li>
           ))}
