@@ -1,4 +1,5 @@
 import { ChevronRight } from "lucide-react";
+import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { planStepHref } from "@/lib/card-links";
 import { FixLinks } from "@/components/FixLinks";
@@ -8,6 +9,8 @@ import { usePlan } from "@/lib/plan";
 import {
   nextRank,
   percentTo,
+  rankBanners,
+  rankColors,
   type ProgressView,
   type RankView,
   type RanksView,
@@ -100,6 +103,23 @@ export function RoadToLegend({ view }: { view: RanksView }) {
     ? text.ranks.projection(after, today, timeZone, ladder, view.growth)
     : null;
 
+  // Dressed in the ranks' own colors, like the Ranks page: the track in the held rank's color
+  // (Legend's antique gold), the "You" pill and the goal box in the rank banners' colors.
+  const trackColor = (key: string | undefined) =>
+    key === "legend"
+      ? "#B8913F"
+      : (rankColors[key ?? ""] ?? "var(--color-accent)");
+  const bannerStyle = (key: string | undefined) => {
+    const banner = rankBanners[key ?? ""];
+    return banner
+      ? ({
+          "--banner-light": banner.light,
+          "--banner-dark": banner.dark,
+        } as CSSProperties)
+      : undefined;
+  };
+  const goalKey = target?.key;
+
   return (
     <section aria-labelledby="road-to-legend" className={`${card} p-6`}>
       <div className="flex items-start justify-between gap-4">
@@ -137,12 +157,17 @@ export function RoadToLegend({ view }: { view: RanksView }) {
               {i > 0 && (
                 <span
                   aria-hidden
-                  className={`absolute top-[21px] right-1/2 left-[-50%] z-0 h-0.5 ${reached || isYou ? "bg-accent" : "bg-line"}`}
+                  className={`absolute top-[21px] right-1/2 left-[-50%] z-0 h-0.5 ${reached || isYou ? "" : "bg-line"}`}
+                  style={
+                    reached || isYou
+                      ? { background: trackColor(view.rank) }
+                      : undefined
+                  }
                 />
               )}
               <span
                 // Above every connecting line, including the next rank's, which starts at this medal.
-                className={`relative z-10 rounded-full bg-card ${isYou ? "ring-2 ring-accent ring-offset-2" : ""}`}
+                className="relative z-10 rounded-full bg-card"
               >
                 <RankMedal
                   rank={rank.key ?? null}
@@ -160,7 +185,10 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                   text.ranks.states[rank.state ?? ""]}
               </span>
               {isYou && (
-                <span className="sr-only text-xs font-semibold text-accent md:not-sr-only">
+                <span
+                  className="rank-banner sr-only rounded-full px-2 py-0.5 text-xs font-semibold md:not-sr-only"
+                  style={bannerStyle(rank.key)}
+                >
                   {text.ranks.you}
                 </span>
               )}
@@ -170,7 +198,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 </span>
               )}
               {isTarget && !atRisk && percent != null && (
-                <span className="sr-only text-xs font-semibold text-accent md:not-sr-only">
+                <span className="sr-only text-xs font-semibold text-ink/70 md:not-sr-only">
                   {percent}%
                 </span>
               )}
@@ -185,7 +213,10 @@ export function RoadToLegend({ view }: { view: RanksView }) {
       </p>
 
       <div className="mt-6 grid gap-4 @min-[44rem]:grid-cols-[3fr_2fr]">
-        <div className="rounded-xl bg-accent-tint p-4">
+        <div
+          className={`rounded-xl p-4 ${goalKey && rankBanners[goalKey] ? "rank-banner" : "bg-accent-tint"}`}
+          style={bannerStyle(goalKey)}
+        >
           {target ? (
             <>
               <p className="text-[15px]">
@@ -211,13 +242,15 @@ export function RoadToLegend({ view }: { view: RanksView }) {
               <FixLinks links={fix.links} />
               {bar != null && (
                 <progress
-                  className="rank-bar mt-2 h-2 w-full"
+                  className={`rank-bar mt-2 h-2 w-full ${goalKey && rankBanners[goalKey] ? "rank-bar-on-banner" : ""}`}
                   max={100}
                   value={bar}
                   aria-label={text.ranks.progressLabel(target.name ?? "")}
                 />
               )}
-              {detail && <p className="mt-2 text-sm text-ink/70">{detail}</p>}
+              {detail && (
+                <p className="rank-banner-soft mt-2 text-sm">{detail}</p>
+              )}
               {stepOne && (
                 <Link
                   to={planStepHref(1)}
