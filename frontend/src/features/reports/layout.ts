@@ -91,6 +91,11 @@ export const setView = (
   view: string,
 ) => update(sections, key, { view });
 
+/** True when every section has the same view in both lists, whatever their order or hidden flags. */
+export const sameViews = (a: SectionState[], b: SectionState[]) =>
+  a.length === b.length &&
+  a.every((s) => b.find((t) => t.key === s.key)?.view === s.view);
+
 export const sameLayout = (a: SectionState[], b: SectionState[]) =>
   a.length === b.length &&
   a.every(

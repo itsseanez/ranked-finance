@@ -5,6 +5,7 @@ import {
   isDirty,
   opensRelative,
   periodLine,
+  savedReportPath,
   toSetup,
   type ReportState,
 } from "@/features/reports/saved";
@@ -14,6 +15,7 @@ const TODAY = "2026-12-22";
 const state: ReportState = {
   period: { kind: "period", unit: "month", at: null },
   scope: "household",
+  tab: null,
   filters: { accounts: ["a1"], categories: ["food"], merchants: ["starbucks"] },
   sections: [
     { key: "net_worth", hidden: false, view: "table" },
@@ -83,8 +85,6 @@ describe("saved report setups", () => {
     const changed: ReportState[] = [
       { ...opened, period: { kind: "period", unit: "month", at: "2026-11" } },
       { ...opened, filters: { ...opened.filters, accounts: ["a1", "a2"] } },
-      { ...opened, sections: move(opened.sections, "spending", 0) },
-      { ...opened, sections: setHidden(opened.sections, "net_worth", true) },
       { ...opened, sections: setView(opened.sections, "spending", "bars") },
     ];
     for (const current of changed)
@@ -139,5 +139,63 @@ describe("saved report setups", () => {
     ).toBe("Opens to the current quarter");
     expect(periodLine(past, false, TODAY)).toBe("Always November 2026");
     expect(periodLine(current, false, TODAY)).toBe("Always December 2026");
+  });
+
+  it("toSetupAndFromSetupKeepTheTab", () => {
+    const compare: ReportState = { ...state, tab: "compare" };
+    const setup = toSetup(compare, { today: TODAY });
+    expect(setup.tab).toBe("compare");
+    expect(fromSetup(setup)).toEqual(compare);
+
+    expect("tab" in toSetup(state, { today: TODAY })).toBe(false);
+  });
+
+  it("switchingTabsIsNotAnEdit", () => {
+    const stored = toSetup({ ...state, tab: "compare" }, { today: TODAY });
+    expect(
+      isDirty({ ...fromSetup(stored), tab: "sankey" }, stored, TODAY),
+    ).toBe(false);
+  });
+
+  it("orderAndHiddenNoLongerCount", () => {
+    const stored = toSetup(state, { today: TODAY });
+    const opened = fromSetup(stored);
+    expect(
+      isDirty(
+        { ...opened, sections: move(opened.sections, "spending", 0) },
+        stored,
+        TODAY,
+      ),
+    ).toBe(false);
+    expect(
+      isDirty(
+        { ...opened, sections: setHidden(opened.sections, "net_worth", true) },
+        stored,
+        TODAY,
+      ),
+    ).toBe(false);
+    expect(
+      isDirty(
+        { ...opened, sections: setView(opened.sections, "spending", "bars") },
+        stored,
+        TODAY,
+      ),
+    ).toBe(true);
+  });
+
+  it("openingAnOldSavedReportOpensCashFlow", () => {
+    // No tab: the page opens DEFAULT_TAB, never the remembered one (ReportsPage asserts that).
+    const { tab: _, ...setupWithoutTab } = toSetup(
+      { ...state, tab: "sankey" },
+      { today: TODAY },
+    );
+    expect(fromSetup(setupWithoutTab).tab).toBeNull();
+    expect(fromSetup({ ...setupWithoutTab, tab: "nope" }).tab).toBeNull();
+  });
+
+  it("savedReportPathIncludesTheTab", () => {
+    const setup = toSetup({ ...state, tab: "sankey" }, { today: TODAY });
+    const path = savedReportPath({ id: "r1", name: "Flows", setup });
+    expect(new URLSearchParams(path.split("?")[1]).get("tab")).toBe("sankey");
   });
 });

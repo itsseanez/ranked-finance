@@ -14,6 +14,7 @@ import {
   scopeOf,
   type ViewScope,
 } from "@/lib/view-scope";
+import { parseTab, rememberTab, type TabKey } from "@/features/reports/tabs";
 
 /**
  * Whose accounts the report covers: the household's shared accounts, or Just me (the accounts the
@@ -231,6 +232,37 @@ export function useSpendingView() {
   return [view, setView] as const;
 }
 
+/** The open tab (`?tab=sankey`). Kept out of ReportParams: it changes no numbers or API call. */
+const TAB_KEY = "tab";
+
+/** A copy of `search` with the tab set, or removed when null. */
+export function withTab(
+  search: URLSearchParams,
+  tab: TabKey | null,
+): URLSearchParams {
+  const next = new URLSearchParams(search);
+  next.delete(TAB_KEY);
+  if (tab) next.set(TAB_KEY, tab);
+  return next;
+}
+
+/**
+ * The URL's tab (null when it names none, or one this page doesn't know), and a setter that writes
+ * it and remembers it in this browser. Never touches the server.
+ */
+export function useReportTab() {
+  const [search, setSearch] = useSearchParams();
+  const tab = parseTab(search.get(TAB_KEY));
+  const setTab = useCallback(
+    (next: TabKey) => {
+      rememberTab(next);
+      setSearch((now) => withTab(now, next), IN_PAGE);
+    },
+    [setSearch],
+  );
+  return [tab, setTab] as const;
+}
+
 /** The open saved report's id (`?report=<uuid>`), kept beside the period and filters it was opened with. */
 const REPORT_KEY = "report";
 
@@ -247,18 +279,27 @@ function withReportId(search: URLSearchParams, id: string | null) {
 
 /**
  * The open saved report's id, and `show`, which writes a whole report into the URL at once: its id
- * (null for your layout), period, filters, and Spending view. Only an explicit open calls it; a
+ * (null for your layout), period, filters, Spending view, and tab (null leaves it out, so the page
+ * falls back to its default). Only an explicit open calls it; a
  * reload keeps whatever the URL already says.
  */
 export function useReportId() {
   const [search, setSearch] = useSearchParams();
   const id = parseReportId(search);
   const show = useCallback(
-    (next: string | null, params: ReportParams, view: SpendingView) =>
+    (
+      next: string | null,
+      params: ReportParams,
+      view: SpendingView,
+      tab: TabKey | null,
+    ) =>
       setSearch(
-        withReportId(
-          withSpendingView(toSearch(params, rememberedScope()), view),
-          next,
+        withTab(
+          withReportId(
+            withSpendingView(toSearch(params, rememberedScope()), view),
+            next,
+          ),
+          tab,
         ),
         IN_PAGE,
       ),
@@ -278,16 +319,19 @@ export function useReportParams() {
     [key, remembered],
   );
   const setParams = useCallback(
-    // The Spending view and the open report ride along, so changing the period keeps them.
+    // The Spending view, the open report, and the tab ride along, so changing the period keeps them.
     (next: ReportParams) =>
       setSearch(
         (now) =>
-          withReportId(
-            withSpendingView(
-              toSearch(next, rememberedScope()),
-              parseSpendingView(now),
+          withTab(
+            withReportId(
+              withSpendingView(
+                toSearch(next, rememberedScope()),
+                parseSpendingView(now),
+              ),
+              parseReportId(now),
             ),
-            parseReportId(now),
+            parseTab(now.get(TAB_KEY)),
           ),
         IN_PAGE,
       ),

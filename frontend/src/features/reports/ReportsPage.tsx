@@ -55,6 +55,7 @@ import {
   rememberScope,
   scopeFor,
   useReportId,
+  useReportTab,
   useReportParams,
   useSpendingView,
   type ReportParams,
@@ -84,6 +85,7 @@ export function ReportsPage() {
   const report = useReport(params, roleKnown && !(canEdit && alone === null));
   const showScopeSwitch = canEdit && alone === false;
   const [reportId, showReport] = useReportId();
+  const [urlTab] = useReportTab();
   // With a saved report open, its sections are the page's and your layout is left alone. A guest's
   // rearranging changes the page only: the server keeps no layout for them.
   const layout = useLayoutSections(reportId === null && canEdit);
@@ -241,6 +243,7 @@ export function ReportsPage() {
   const current: ReportState = {
     period,
     scope: params.scope,
+    tab: urlTab,
     filters: filtersOf(params),
     sections: sections.map((s) => ({ ...s, view: viewOf(s.key, s.view) })),
   };
@@ -260,9 +263,15 @@ export function ReportsPage() {
           merchantKeys: [],
         },
         "bars",
+        null,
       );
     const state = savedStateOf(saved.setup);
-    showReport(saved.id, paramsOf(state), spendingViewOf(state.sections));
+    showReport(
+      saved.id,
+      paramsOf(state),
+      spendingViewOf(state.sections),
+      state.tab,
+    );
   };
   const openName =
     reportOpen && opened.detail.data?.id === reportId

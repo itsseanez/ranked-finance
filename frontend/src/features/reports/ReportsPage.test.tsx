@@ -977,27 +977,6 @@ describe("ReportsPage saved reports", () => {
     );
   });
 
-  it("layoutChangesToAnOpenReportStayWithTheReport", async () => {
-    const { puts } = renderAt("/reports?report=r1", {
-      saved: { r1: monthly() },
-    });
-    await screen.findByText("Monthly check-in");
-    await screen.findByRole("heading", { name: "Cash flow" });
-
-    await userEvent.click(menuOf("Spending"));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
-    await userEvent.click(menuOf("Net worth"));
-    await userEvent.click(
-      screen.getByRole("menuitem", { name: "Hide section" }),
-    );
-
-    expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
-    expect(order()).toEqual(["spending", "cash-flow", "income-spending"]);
-    // Past the layout's save delay: nothing went to your layout.
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    expect(puts()).toHaveLength(0);
-  });
-
   it("theReportsLinkAsksBeforeClosingAReportWithChanges", async () => {
     const { router, search } = renderAt("/reports?report=r1", {
       saved: { r1: monthly() },

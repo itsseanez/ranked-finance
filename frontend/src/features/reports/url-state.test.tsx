@@ -1,3 +1,6 @@
+import { act, renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { MemoryRouter, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
 import { CURRENT_MONTH } from "@/features/reports/period";
 import {
@@ -5,6 +8,8 @@ import {
   scopeFor,
   toApiSearch,
   toSearch,
+  useReportId,
+  useReportParams,
   type ReportParams,
 } from "@/features/reports/url-state";
 
@@ -184,4 +189,48 @@ describe("report url state", () => {
       merchantKeys: [],
     });
   });
+
+  it("setParamsKeepsTheTab", () => {
+    const { result } = renderAt("/reports?tab=sankey", () => ({
+      params: useReportParams(),
+      location: useLocation(),
+    }));
+    const [params, setParams] = result.current.params;
+
+    act(() =>
+      setParams({
+        ...params,
+        period: { kind: "period", unit: "year", at: "2025" },
+      }),
+    );
+
+    const search = new URLSearchParams(result.current.location.search);
+    expect(search.get("tab")).toBe("sankey");
+    expect(search.get("period")).toBe("year");
+    expect(search.get("at")).toBe("2025");
+  });
+
+  it("showWritesTheSavedReportsTab", () => {
+    const { result } = renderAt("/reports?tab=compare", () => ({
+      report: useReportId(),
+      location: useLocation(),
+    }));
+    const show = result.current.report[1];
+    const search = () => new URLSearchParams(result.current.location.search);
+
+    act(() => show("r1", parse(""), "bars", "net_worth"));
+    expect(search().get("report")).toBe("r1");
+    expect(search().get("tab")).toBe("net_worth");
+
+    act(() => show(null, parse(""), "bars", null));
+    expect(search().has("tab")).toBe(false);
+    expect(search().has("report")).toBe(false);
+  });
 });
+
+function renderAt<T>(path: string, hook: () => T) {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>
+  );
+  return renderHook(hook, { wrapper });
+}
