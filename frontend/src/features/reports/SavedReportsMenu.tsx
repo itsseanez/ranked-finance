@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { Menu, type MenuItem } from "@/components/Menu";
-import { secondaryButton } from "@/components/styles";
+import { toolbarButton } from "@/components/styles";
 import type { SavedSummary } from "@/features/reports/api";
 import { text } from "@/features/reports/text";
 
@@ -49,7 +49,7 @@ export function SavedReportsMenu({
     <Menu
       label={t.menu}
       items={items}
-      buttonClassName={`${secondaryButton} gap-1.5`}
+      buttonClassName={toolbarButton}
       onSelect={(id) =>
         onChoose(
           id === "rename" || id === "delete"

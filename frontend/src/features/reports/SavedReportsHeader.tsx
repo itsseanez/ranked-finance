@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router";
-import { ghostButton, secondaryButton, smallButton } from "@/components/styles";
+import { smallButton, toolbarButton } from "@/components/styles";
 import {
   savedReportQuery,
   useCreateSavedReport,
@@ -182,24 +182,22 @@ export function SavedReportsHeader({
 
   return (
     <div className="flex flex-col gap-2 print:hidden">
-      {/* Phone width: the title on its own row, then every action on one left-aligned row.
-          Wider: the title and saved reports on the left, the rest on the right. */}
-      <div className="flex flex-wrap items-center gap-2 sm:gap-x-3 sm:gap-y-3">
-        <div className="mb-1 min-w-0 basis-full sm:mb-0 sm:basis-auto">
-          {title}
-        </div>
-        <SavedReportsMenu
-          reports={list.data ?? []}
-          openId={openId}
-          canEdit={canEdit}
-          onChoose={choose}
-        />
+      {/* The title on the left; every action in one group on the right, all one height. At phone
+          width the group wraps under the title, left-aligned. */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="min-w-0 basis-full sm:basis-auto">{title}</div>
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
+          <SavedReportsMenu
+            reports={list.data ?? []}
+            openId={openId}
+            canEdit={canEdit}
+            onChoose={choose}
+          />
           {controls}
           {canEdit && (
             <button
               type="button"
-              className={secondaryButton}
+              className={toolbarButton}
               onClick={() => {
                 create.reset();
                 setDialog("save");
@@ -211,7 +209,7 @@ export function SavedReportsHeader({
           <button
             type="button"
             onClick={() => window.print()}
-            className={ghostButton}
+            className={toolbarButton}
           >
             <Printer className="size-4" aria-hidden />
             {/* Icon only at phone width, so the actions fit on one row; still named. */}

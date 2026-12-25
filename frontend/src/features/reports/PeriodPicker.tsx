@@ -78,9 +78,9 @@ export function PeriodPicker({
       <span data-testid="period-live" aria-live="polite" className="sr-only">
         {words}
       </span>
-      {/* Phone width: the switch spans the row, then the picker at the left edge and Custom at the
-          right, lined up with the header's left edge. Wider, all three share one row. */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* The switch, then the picker right beside it, and Custom at the far end. At phone width the
+          switch spans the row and the picker and Custom wrap under it, at the two edges. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <SegmentedControl
           className="w-full sm:w-auto"
           legend={text.period.units}
@@ -138,7 +138,7 @@ export function PeriodPicker({
             type="button"
             onClick={startCustom}
             disabled={!from || !to}
-            className={`${ghostButton} disabled:opacity-60`}
+            className={`${ghostButton} ml-auto disabled:opacity-60`}
           >
             {text.period.custom}
           </button>

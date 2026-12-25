@@ -26,6 +26,9 @@ export const accentButton =
   "inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-accent bg-card px-3 text-[13px] font-medium text-accent hover:bg-accent-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-60";
 
 /** A borderless button that tints on hover: the accounts panel's "+" row. */
+/** A header toolbar button (Reports' Saved reports, Filters, Save, Print): one height and style. */
+export const toolbarButton =
+  "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-line bg-card px-3.5 text-sm font-medium hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
 export const ghostButton =
   "inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[13px] font-medium text-ink/70 hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
