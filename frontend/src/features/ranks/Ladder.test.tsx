@@ -211,7 +211,20 @@ describe("Ladder", () => {
         },
       },
       ladder: [
-        ...(heldSilver.ladder ?? []).slice(0, 5),
+        // Gold's fund is full, so Diamond's own amount is all that's short.
+        ...(heldSilver.ladder ?? []).slice(0, 5).map((rank) =>
+          rank.key === "gold"
+            ? {
+                ...rank,
+                progress: {
+                  kind: "target",
+                  current: "10000.00",
+                  target: "10000.00",
+                  percent: 100,
+                },
+              }
+            : rank,
+        ),
         reached("diamond", "Diamond"),
         ...(heldSilver.ladder ?? []).slice(6),
       ],
@@ -293,6 +306,50 @@ describe("Ladder", () => {
       expect(row(name)).toHaveTextContent("Reached");
       expect(row(name)).not.toHaveTextContent("At risk");
     }
+  });
+
+  // A held rank that slipped shows its way back; one only held up by it has nothing of its own to do.
+  it("aSlippedRankTracksWhatItTakesToGetItBack", () => {
+    renderLadder({
+      ...heldSilver,
+      rank: "platinum",
+      atRisk: {
+        rank: "platinum",
+        daysLeft: 13,
+        causeRank: "gold",
+        shortfall: { kind: "target", current: "1000.00", target: "26703.24" },
+      },
+      ladder: (heldSilver.ladder ?? []).map((rank) => {
+        if (rank.key === "gold")
+          return {
+            ...rank,
+            state: "reached",
+            progress: {
+              kind: "target",
+              current: "1000.00",
+              target: "26703.24",
+              percent: 3,
+            },
+            projection: "projected",
+            projectedOn: "2099-01-10",
+          };
+        return rank.key === "platinum" ? { ...rank, state: "reached" } : rank;
+      }),
+    });
+    const row = (name: string) =>
+      screen.getByRole("heading", { name, level: 3 }).closest("li")!;
+    expect(row("Gold")).toHaveTextContent("At risk · 3%");
+    expect(
+      screen.getByRole("progressbar", { name: "Progress toward Gold" }),
+    ).toHaveAttribute("value", "3");
+    expect(row("Gold")).toHaveTextContent(
+      "$1,000 of $26,703.24 in your emergency fund · $25,703.24 to go",
+    );
+    expect(row("Gold")).toHaveTextContent(
+      "Around January, 2099 on current pace",
+    );
+    expect(row("Platinum")).toHaveTextContent("At risk");
+    expect(row("Platinum")).not.toHaveTextContent("to go");
   });
 
   it("atRiskShowsTheReconnectFixWithALink", () => {

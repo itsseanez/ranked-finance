@@ -239,6 +239,8 @@ export const text = {
     states: rankText.states,
     /** A held rank you would lose if the one that slipped isn't fixed in time. */
     atRisk: "At risk",
+    /** One short of its own bar, with how far back it is. */
+    atRiskPercent: (n: number) => `At risk · ${n}%`,
     inProgress: rankText.states.in_progress,
     percent: (n: number) => `${n}%`,
     progressLabel: (rank: string) => `Progress toward ${rank}`,

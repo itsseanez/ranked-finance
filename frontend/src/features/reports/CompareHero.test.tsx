@@ -111,6 +111,49 @@ describe("CompareHero", () => {
     expect(hero).not.toHaveTextContent("25 years");
   });
 
+  it("heroReadsYourSavingsAmongThoseAtTheRankYouWouldFallTo", () => {
+    const hero = renderHero(
+      { held: "legend", changes: [] },
+      fullPeers({
+        rankShares: {
+          group: couples,
+          shares: [{ rank: "silver", share: "0.5" }],
+          savings: [
+            {
+              rank: "silver",
+              unit: "years",
+              group: couples,
+              steps: [{ value: 6, share: "0.02053" }],
+            },
+          ],
+        },
+      }),
+      {
+        rank: "legend",
+        currency: "USD",
+        atRisk: { rank: "legend", causeRank: "gold", daysLeft: 13 },
+        ladder: [
+          { key: "silver", name: "Silver" },
+          { key: "gold", name: "Gold" },
+          {
+            key: "legend",
+            name: "Legend",
+            params: { spendingMultiple: "25" },
+            progress: {
+              kind: "target",
+              current: "600000",
+              target: "2500000",
+              percent: 24,
+            },
+          },
+        ],
+      },
+    );
+    expect(hero).toHaveTextContent(
+      /You've saved \$600,000, 6 years of your expenses\. About 1 in 49 couples 35–44 who hold Silver or lower have achieved this\./,
+    );
+  });
+
   it("heroHasNoRarityWhenYouWouldFallToIron", () => {
     const hero = renderHero({ held: "gold", changes: [] }, fullPeers(), {
       ...ranks,

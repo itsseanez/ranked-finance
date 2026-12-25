@@ -1,6 +1,12 @@
 import { connectionHref } from "@/lib/connection-link";
 import { formatMoney, wholeMoney } from "@/lib/money";
-import type { AtRiskView, ProgressView, RankView } from "@/lib/ranks";
+import {
+  belowOwnBar,
+  rankOrder,
+  type AtRiskView,
+  type ProgressView,
+  type RankView,
+} from "@/lib/ranks";
 
 /** "8.000" -> "8", "0.15" -> "15" (as a share), so the numbers read like words. */
 export const plain = (value: string | undefined) => String(Number(value ?? 0));
@@ -143,6 +149,67 @@ export function fix(
   return cause ? capital(`${goal(cause, currency)} to keep ${name}`) : "";
 }
 
+/** The slip counting down on its own: "$25,703.24 more in your emergency fund". */
+function fixAlone(
+  risk: AtRiskView,
+  ladder: RankView[],
+  currency: string,
+): string {
+  const cause = ladder.find((r) => r.key === (risk.causeRank ?? risk.rank));
+  const s = risk.shortfall;
+  if (s?.kind === "target" && s.current && s.target)
+    return `${formatMoney(minus(s.target, s.current), currency)} more ${where(cause ?? {})}`;
+  if (s?.kind === "remaining" && s.amount)
+    return `Pay off ${formatMoney(s.amount, currency)}`;
+  return cause ? capital(goal(cause, currency)) : "";
+}
+
+/** What a rank measures: cash set aside, debts, or savings invested. */
+const measureOf = (key: string | undefined) =>
+  key === "bronze" || key === "gold"
+    ? "fund"
+    : key === "silver" || key === "platinum"
+      ? "debts"
+      : "invested";
+
+/**
+ * What the at-risk rank needs besides the slip that is counting down, one phrase per measure from
+ * its highest short rank (Legend's shortfall covers Grandmaster's): "$5,000 of debt paid off and
+ * $1,900,000 more invested". Empty when the one fix is enough.
+ */
+function alsoNeeded(
+  risk: AtRiskView,
+  ladder: RankView[],
+  currency: string,
+): string {
+  const cause = risk.causeRank ?? risk.rank;
+  const top = rankOrder.findIndex((key) => key === risk.rank);
+  const highest = new Map<string, RankView>();
+  for (const key of rankOrder.slice(0, top + 1)) {
+    const rank = ladder.find((r) => r.key === key);
+    if (rank && belowOwnBar(rank)) highest.set(measureOf(key), rank);
+  }
+  const phrases = [...highest]
+    .filter(([, rank]) => rank.key !== cause)
+    .map(([measure, { key, progress }]) => {
+      if (measure === "debts")
+        return `${formatMoney(progress?.amount ?? "0", currency)} of debt paid off`;
+      const more = minus(progress?.target ?? "0", progress?.current ?? "0");
+      // The fix already asks for part of the same money.
+      const inAll = measure === measureOf(cause) ? " in all" : "";
+      return `${formatMoney(more, currency)} more ${where({ key })}${inAll}`;
+    });
+  return new Intl.ListFormat("en-US", { type: "conjunction" }).format(phrases);
+}
+
+/** "$25,703.24 to go" for a rank short of a money target; "" otherwise. */
+export function toGo(rank: RankView, currency: string): string {
+  const p = rank.progress;
+  return p?.kind === "target" && p.current && p.target && belowOwnBar(rank)
+    ? `${formatMoney(minus(p.target, p.current), currency)} to go`
+    : "";
+}
+
 const DAY_MS = 86_400_000;
 const NEAR_DAYS = 90;
 const growthRanks = new Set(["diamond", "master", "grandmaster", "legend"]);
@@ -283,8 +350,18 @@ export function atRiskFix(
         links: [],
         hasDays: true,
       };
-    default:
-      return { text: fix(risk, ladder, currency), links: [], hasDays: false };
+    default: {
+      // One fix keeps the rank only when nothing else it needs is short.
+      const keeps = fix(risk, ladder, currency);
+      const also = risk.reason ? "" : alsoNeeded(risk, ladder, currency);
+      return also
+        ? {
+            text: `${fixAlone(risk, ladder, currency)} within ${left}. ${name} also needs ${also}.`,
+            links: [],
+            hasDays: true,
+          }
+        : { text: keeps, links: [], hasDays: false };
+    }
   }
 }
 
@@ -435,6 +512,7 @@ export const rankText = {
   daysToRecover,
   goal,
   requirement,
+  toGo,
   rankHint,
   noHomeLabel,
   fix,

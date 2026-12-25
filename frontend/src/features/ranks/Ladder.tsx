@@ -16,6 +16,7 @@ import {
   type PeersView,
 } from "@/lib/peers";
 import {
+  belowOwnBar,
   ranksAtRisk,
   type RankView,
   type RanksView,
@@ -124,12 +125,24 @@ function State({
   ladder: RankView[];
   atRisk: boolean;
 }) {
-  if (atRisk)
+  if (atRisk) {
+    // Short of its own bar, it shows how far back it is. Lost only with a lower rank, just words.
+    const back = belowOwnBar(rank) ? percentOf(rank) : null;
+    if (back != null)
+      return (
+        <ProgressState
+          rank={rank}
+          percent={back}
+          label={text.ladder.atRiskPercent(back)}
+          className="text-warn"
+        />
+      );
     return (
       <span className="text-sm font-medium whitespace-nowrap text-warn">
         {text.ladder.atRisk}
       </span>
     );
+  }
   const state = rank.state ?? "";
   // Met on its own but waiting on a lower rank: an open lock and what unlocks it, not "Locked".
   const unlocks = text.ladder.unlocks(rank, ladder);
@@ -167,10 +180,30 @@ function State({
       </span>
     );
   return (
-    <div className="w-36">
-      <p className="text-right text-sm font-semibold text-accent">
-        {text.ladder.percent(percent)}
-      </p>
+    <ProgressState
+      rank={rank}
+      percent={percent}
+      label={text.ladder.percent(percent)}
+      className="text-accent"
+    />
+  );
+}
+
+/** A percent in words over its bar. */
+function ProgressState({
+  rank,
+  percent,
+  label,
+  className,
+}: {
+  rank: RankView;
+  percent: number;
+  label: string;
+  className: string;
+}) {
+  return (
+    <div className="w-36 shrink-0">
+      <p className={`text-right text-sm font-semibold ${className}`}>{label}</p>
       <progress
         className="rank-bar mt-1 h-2 w-full"
         max={100}
@@ -233,6 +266,15 @@ export function Ladder({
           // Held for now, but lost with the rank that slipped, so it isn't "Reached" and what it
           // frees you to do isn't true now.
           const slipping = atRisk.has(rank.key ?? "");
+          // Short of its own bar: the row tracks the way back, like the rank being worked on.
+          const regaining =
+            slipping && (belowOwnBar(rank) || rank.lockedReason != null);
+          const needs = [
+            text.requirement(rank, currency),
+            regaining ? rankText.toGo(rank, currency) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ");
           const share =
             rank.key !== "iron"
               ? rankShareFor(sharePeers, rank.key)
@@ -274,16 +316,17 @@ export function Ladder({
                     />
                   </p>
                 )}
-                {rank.state !== "reached" && !rank.unlocksWith && (
-                  <Projection
-                    rank={rank}
-                    ladder={ladder}
-                    growth={view.growth}
-                  />
-                )}
-                {inProgress && text.requirement(rank, currency) && (
+                {(rank.state !== "reached" || regaining) &&
+                  !rank.unlocksWith && (
+                    <Projection
+                      rank={rank}
+                      ladder={ladder}
+                      growth={view.growth}
+                    />
+                  )}
+                {(inProgress || regaining) && needs && (
                   <p className="mt-1 text-sm">
-                    <Figures text={text.requirement(rank, currency)} />
+                    <Figures text={needs} />
                   </p>
                 )}
                 <Hint rank={rank} />

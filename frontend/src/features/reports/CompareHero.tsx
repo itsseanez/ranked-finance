@@ -8,7 +8,7 @@ import type { RankLine as RankLineView } from "@/features/reports/api";
 import { text } from "@/features/reports/text";
 import { formatDate } from "@/lib/money";
 import { rankName } from "@/lib/plan-text";
-import { fallsTo, rankBanners, useRanks } from "@/lib/ranks";
+import { rankBanners, useRanks } from "@/lib/ranks";
 
 /**
  * The top of How you compare: the rank held today, how rare it is among households like this one
@@ -51,13 +51,11 @@ export function CompareHero({ line }: { line: RankLineView }) {
               className="size-4 text-ink/50 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
             />
           </Link>
-          {/* The household's rank in both views, so the rarity is too. At risk, it's the rank it
-              would fall to (none for Iron). */}
+          {/* The household's rank in both views, so the rarity is too. At risk, it's among
+              households at the rank it would fall to, or lower. */}
           <PeerRarityLine
-            rank={
-              ranks?.atRisk ? undefined : ladder.find((r) => r.key === held)
-            }
-            falling={ranks && fallsTo(ranks)}
+            rank={ladder.find((r) => r.key === held)}
+            view={ranks}
             className="text-sm text-ink/70"
           />
         </div>

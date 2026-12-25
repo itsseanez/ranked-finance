@@ -29,7 +29,11 @@ const gold: RankView = {
 const ladder: RankView[] = [
   { key: "bronze", name: "Bronze", state: "reached" },
   silver,
-  { ...gold, state: "reached" },
+  {
+    ...gold,
+    state: "reached",
+    progress: { ...gold.progress, current: "10000.00", percent: 100 },
+  },
   diamond,
 ];
 
@@ -589,5 +593,87 @@ describe("savedAmount", () => {
         saved("master", { spendingMultiple: "3" }, n * month, 36 * month),
       ).toEqual({ value: n, unit: "months" });
     }
+  });
+});
+
+describe("atRiskFix with more than one rank short", () => {
+  const target = (current: string, bar: string) => ({
+    kind: "target",
+    current,
+    target: bar,
+  });
+  const gold = {
+    key: "gold",
+    name: "Gold",
+    progress: target("1000.00", "26703.24"),
+  };
+  const risk = {
+    rank: "legend",
+    causeRank: "gold",
+    daysLeft: 13,
+    shortfall: gold.progress,
+  };
+  const legend = (current: string) => ({
+    key: "legend",
+    name: "Legend",
+    progress: target(current, "2500000.00"),
+  });
+
+  it("saysFixingOneKeepsTheRankOnlyWhenNothingElseIsShort", () => {
+    expect(atRiskFix(risk, [gold, legend("2500000.00")])).toMatchObject({
+      text: "$25,703.24 more in your emergency fund keeps Legend",
+      hasDays: false,
+    });
+  });
+
+  it("namesEverythingElseTheRankNeeds", () => {
+    const grandmaster = {
+      key: "grandmaster",
+      name: "Grandmaster",
+      progress: target("600000.00", "1000000.00"),
+    };
+    // Grandmaster's shortfall is part of Legend's, so only Legend's shows.
+    expect(
+      atRiskFix(risk, [gold, grandmaster, legend("600000.00")]),
+    ).toMatchObject({
+      text: "$25,703.24 more in your emergency fund within 13 days. Legend also needs $1,900,000 more invested.",
+      hasDays: true,
+    });
+    const platinum = {
+      key: "platinum",
+      name: "Platinum",
+      progress: { kind: "remaining", count: 2, amount: "5000.00" },
+    };
+    expect(atRiskFix(risk, [gold, platinum, legend("600000.00")]).text).toBe(
+      "$25,703.24 more in your emergency fund within 13 days. Legend also needs $5,000 of debt paid off and $1,900,000 more invested.",
+    );
+  });
+
+  it("countsALargerShortfallOfTheSameKindInFull", () => {
+    const grandmaster = {
+      key: "grandmaster",
+      name: "Grandmaster",
+      progress: target("600000.00", "1000000.00"),
+    };
+    expect(
+      atRiskFix(
+        {
+          rank: "legend",
+          causeRank: "grandmaster",
+          daysLeft: 1,
+          shortfall: grandmaster.progress,
+        },
+        [grandmaster, legend("600000.00")],
+      ).text,
+    ).toBe(
+      "$400,000 more invested within 1 day. Legend also needs $1,900,000 more invested in all.",
+    );
+  });
+
+  // A rank you don't hold isn't part of keeping the one you do.
+  it("leavesOutRanksAboveTheHeldOne", () => {
+    expect(
+      atRiskFix({ ...risk, rank: "gold" }, [gold, legend("600000.00")]).text,
+    ).toBe("$25,703.24 more keeps Gold");
   });
 });

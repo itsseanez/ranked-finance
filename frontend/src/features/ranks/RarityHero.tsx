@@ -2,12 +2,12 @@ import type { CSSProperties } from "react";
 import { Figures } from "@/components/Figures";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
+import { atRiskRarity } from "@/lib/at-risk-rarity";
 import {
   depthFor,
   groupLabel,
   rarityAmount,
   rankShareFor,
-  savingsFor,
   type PeersView,
 } from "@/lib/peers";
 import { peersText } from "@/lib/peers-text";
@@ -55,22 +55,10 @@ export function RarityHero({
     amount && !view.atRisk
       ? depthFor(usable, measured?.key, amount)
       : undefined;
-  // At risk, how many at the rank you'd fall to, or lower, have saved as much as you. A rank that
-  // isn't measured in savings (Silver, say) takes the amount from the held rank.
-  const source = amount ? measured : current;
-  const yours = view.atRisk && source ? savedAmount(source) : null;
-  const matched = yours
-    ? savingsFor(usable, measured?.key, yours, source?.key)
-    : undefined;
+  const atRisk = atRiskRarity(view, usable);
   const rarityOf = () => {
     if (!measured) return null;
-    if (matched)
-      return peersText.rarityAchieved(
-        rarityAmount(matched.share, matched.fewer),
-        groupLabel(matched.group),
-        measured.name ?? "",
-        measured.key === "iron",
-      );
+    if (atRisk) return atRisk.line;
     if (depth)
       return peersText.rarityDepth(
         rarityAmount(depth.share, depth.fewer),
