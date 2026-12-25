@@ -273,7 +273,10 @@ export function StripRow({
         <Icon className="size-4" strokeWidth={2.25} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 @lg:flex-row @lg:items-center @lg:gap-6">
-        <div className="flex min-w-0 flex-col @lg:w-44 @lg:shrink-0">
+        {/* With no strip, the name, words, and amount take the whole row. */}
+        <div
+          className={`flex min-w-0 flex-col ${strip ? "@lg:w-44 @lg:shrink-0" : "flex-1"}`}
+        >
           <span className="flex items-baseline justify-between gap-3">
             <span className="text-[15px] font-medium">
               {name}
