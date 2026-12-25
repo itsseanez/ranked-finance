@@ -88,7 +88,10 @@ export function CompareCard() {
     formatMoney(String(Math.round(Number(raw))), currency);
 
   return (
-    <section aria-labelledby="home-compare" className={`${card} p-6`}>
+    <section
+      aria-labelledby="home-compare"
+      className={`${card} @container p-6`}
+    >
       <h2 id="home-compare" className="text-sm font-semibold text-ink/70">
         {t.heading}
       </h2>
@@ -101,7 +104,7 @@ export function CompareCard() {
               {t.group(group ? groupLabel(group) : peersText.allHouseholds)}
             </p>
           )}
-          <dl className="mt-4 grid gap-4 sm:grid-cols-3">
+          <dl className="mt-4 grid gap-x-8 gap-y-5 @3xl:grid-cols-3">
             {netWorth?.group && netWorth.percentile != null && (
               <Line
                 label={t.netWorth}

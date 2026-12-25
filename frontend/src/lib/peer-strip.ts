@@ -102,17 +102,18 @@ export function figureStrip(
   const label = figureCaptions[caption];
   const youAmount = format(mine);
   const amount = format(theirs);
+  const groupAt = Math.round((100 * group) / scale);
+  // Near the left end the group's label would sit on "$0"; the track's start already reads as $0.
+  const zero: Tick[] =
+    groupAt >= 15
+      ? [{ at: 0, amount: format("0"), caption: "", strong: false }]
+      : [];
   return {
     position: Math.round((100 * you) / scale),
     youAmount,
     ticks: [
-      { at: 0, amount: format("0"), caption: "", strong: false },
-      {
-        at: Math.round((100 * group) / scale),
-        amount,
-        caption: label,
-        strong: true,
-      },
+      ...zero,
+      { at: groupAt, amount, caption: label, strong: true },
       ...(extra ? [extra] : []),
     ],
     figures: words(youAmount, `${label.toLowerCase()} ${amount}`, []),

@@ -81,6 +81,16 @@ describe("figureStrip", () => {
     expect(figureStrip("0.00", "0.00", "average", fmt)).toBeNull();
   });
 
+  it("aSmallGroupFigureDropsTheZeroTick", () => {
+    // You $900 vs an average of $100: the average sits at 9%, where "$0" would collide with it.
+    expect(
+      figureStrip("900.00", "100.00", "average", fmt)?.ticks.map((t) => t.at),
+    ).toEqual([9]);
+    expect(
+      figureStrip("100.00", "0.00", "average", fmt)?.ticks.map((t) => t.amount),
+    ).toEqual(["$0"]);
+  });
+
   it("holderMedianCaption", () => {
     expect(figureStrip("0.00", "3000.00", "medianHolders", fmt)?.figures).toBe(
       "You $0; median (holders) $3000",

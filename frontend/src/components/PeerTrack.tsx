@@ -1,12 +1,12 @@
 import type { Tick } from "@/lib/peer-strip";
 
-/** Where a label under (or over) the strip sits: centred, or aligned inward near an end. */
+/** Where a tick's label sits: centred, or aligned inward at the 10th / 90th and the ends. */
 function align(at: number): string {
-  return at < 8
-    ? "-translate-x-0"
-    : at > 92
-      ? "-translate-x-full"
-      : "-translate-x-1/2";
+  return at <= 10
+    ? "-translate-x-0 items-start"
+    : at >= 90
+      ? "-translate-x-full items-end"
+      : "-translate-x-1/2 items-center";
 }
 
 /**
@@ -85,7 +85,7 @@ export function PeerTrack({
           {ticks.map((tick) => (
             <span
               key={`${tick.at}-${tick.caption}`}
-              className={`absolute flex flex-col whitespace-nowrap ${align(tick.at)} ${tick.at < 8 ? "items-start" : tick.at > 92 ? "items-end" : "items-center"}`}
+              className={`absolute flex flex-col whitespace-nowrap ${align(tick.at)}`}
               style={{ left: `${tick.at}%` }}
             >
               <span
