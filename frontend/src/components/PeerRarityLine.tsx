@@ -1,6 +1,6 @@
 import { Figures } from "@/components/Figures";
 import { peersText } from "@/lib/peers-text";
-import { groupLabel, rarityAmount, shareFor, usePeers } from "@/lib/peers";
+import { groupLabel, rarityAmount, rankShareFor, usePeers } from "@/lib/peers";
 import { achieved } from "@/lib/rank-text";
 import type { RankView } from "@/lib/ranks";
 
@@ -20,17 +20,16 @@ export function PeerRarityLine({ rank, className }: PeerRarityLineProps) {
   const data = peers.data;
   const heldRank = rank?.key;
   if (!data || data.usOnly || !rank || !heldRank) return null;
-  const share = shareFor(data, heldRank);
-  const group = data.rankShares?.group;
-  if (!share || !group) return null;
+  const share = rankShareFor(data, heldRank);
+  if (!share) return null;
   return (
     <p className={className}>
       <Figures
         text={peersText.rarityLine(
           // Peer comparisons are U.S. only, so the household's money is in dollars.
           peersText.rarity(
-            rarityAmount(share),
-            groupLabel(group),
+            rarityAmount(share.share),
+            groupLabel(share.group),
             achieved(rank, "USD"),
           ),
         )}

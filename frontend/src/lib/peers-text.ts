@@ -37,7 +37,7 @@ export const peersText = {
   /** Before the group's chips on Reports' Compare tab and the Ranks page. */
   comparedWith: "Compared with",
   /** "about 1 in 5" or "about 83%". */
-  oneIn: (n: number) => `about 1 in ${n}`,
+  oneIn: (n: number) => `about 1 in ${n.toLocaleString()}`,
   percentOf: (percent: number) => `about ${percent}% of`,
   /**
    * "about 1 in 5 couples 35–44 have saved 3 months of their expenses"; "about 1 in 5 of all U.S.
@@ -48,6 +48,30 @@ export const peersText = {
     `${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have done the same`,
   rarity: (amount: string, group: string, achieved: string) =>
     `${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have ${achieved}`,
+  /**
+   * The banner's depth: "about 1 in 2,500 U.S. households hold Legend with 76 years or more";
+   * `fewer` swaps "about" for "fewer than". `amount` is rarityAmount's.
+   */
+  rarityDepth: (
+    amount: string,
+    group: string,
+    rank: string,
+    step: number,
+    unit: "months" | "years",
+    fewer: boolean,
+  ) => {
+    const lead = fewer ? amount.replace(/^about/, "fewer than") : amount;
+    const who = /^(?:about|fewer than) 1 in/.test(lead)
+      ? group.replace(/^all /, "")
+      : group;
+    const amountText =
+      step === 1
+        ? unit === "years"
+          ? "a year"
+          : "a month"
+        : `${step} ${unit}`;
+    return `${lead} ${who} hold ${rank} with ${amountText} or more`;
+  },
   /** How you compare's hero, under "You hold Gold": "About 1 in 5 couples 35–44 have reached Gold." */
   rarityLine: (sentence: string) =>
     `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`,

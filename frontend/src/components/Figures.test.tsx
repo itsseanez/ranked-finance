@@ -28,6 +28,13 @@ describe("Figures", () => {
     ]);
   });
 
+  it("highlightsAYearOrMoreButNotARate", () => {
+    expect(strong("hold Legend with a year or more. Earn 7% a year.")).toEqual([
+      "a year",
+      "7%",
+    ]);
+  });
+
   it("leavesGroupAgesAlone", () => {
     // Ages describe the group; they aren't the stat.
     expect(strong("42% of couples 35–44 carry this")).toEqual(["42%"]);

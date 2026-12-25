@@ -153,13 +153,61 @@ export const sameGroup = (a?: GroupView, b?: GroupView) =>
   a?.householdType === b?.householdType &&
   a?.unit === b?.unit;
 
-/** A peer share for a rank key, if the server sent a usable one. */
-export function shareFor(
+/**
+ * A peer share for a rank key, if the server sent a usable one, with the group it was measured in:
+ * the share's own when it widened past the household's group, else the view's.
+ */
+export function rankShareFor(
   peers: PeersView | undefined,
   rank: string | undefined,
-): string | undefined {
-  const share = peers?.rankShares?.shares?.find((s) => s.rank === rank)?.share;
-  return usableShare(share) ? share : undefined;
+): { share: string; group: GroupView } | undefined {
+  const s = peers?.rankShares?.shares?.find((x) => x.rank === rank);
+  const group = s?.group ?? peers?.rankShares?.group;
+  return s && usableShare(s.share) && group
+    ? { share: s.share, group }
+    : undefined;
+}
+
+/**
+ * The top step of each rank's depth, which the server's list can't show (it sends only the steps
+ * the survey supports): Gold 36 months, the others 100 years. Matches the pipeline's
+ * (tools/peer-data/peerdata/scf.py).
+ */
+const DEPTH_CAP: Record<string, number> = { gold: 36 };
+const DEFAULT_DEPTH_CAP = 100;
+
+/**
+ * How rare the household's own amount is: the share holding `rank` with at least that many months
+ * (Gold) or years (Diamond to Legend) saved. `step` is the household's whole number clamped to
+ * the lowest step sent and the cap. When the survey doesn't support that step the highest
+ * supported one below it stands in with `fewer` set ("fewer than 1 in N"). A years rank measured
+ * in months (under a year) uses the lowest step.
+ */
+export function depthFor(
+  peers: PeersView | undefined,
+  rank: string | undefined,
+  saved: { value: number; unit: "months" | "years" },
+):
+  | { share: string; group: GroupView; step: number; fewer: boolean }
+  | undefined {
+  const depth = peers?.rankShares?.depth?.find((d) => d.rank === rank);
+  const steps = (depth?.steps ?? [])
+    .filter((s) => s.value != null && usableShare(s.share))
+    .sort((a, b) => a.value! - b.value!);
+  if (!depth?.group || steps.length === 0) return undefined;
+  const lowest = steps[0].value!;
+  const cap = DEPTH_CAP[rank ?? ""] ?? DEFAULT_DEPTH_CAP;
+  const unit = rank === "gold" ? "months" : "years";
+  const value = saved.unit === unit ? saved.value : 0;
+  const step = Math.min(Math.max(value, lowest), cap);
+  const exact = steps.find((s) => s.value === step);
+  const lower = [...steps].reverse().find((s) => s.value! <= step)!;
+  return {
+    share: (exact ?? lower).share!,
+    group: depth.group,
+    step,
+    fewer: !exact,
+  };
 }
 
 /**

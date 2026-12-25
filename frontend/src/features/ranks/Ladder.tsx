@@ -11,7 +11,7 @@ import { useCanEdit } from "@/lib/can-edit";
 import {
   groupLabel,
   rankShareSurvey,
-  shareFor,
+  rankShareFor,
   sharePercent,
   type PeersView,
 } from "@/lib/peers";
@@ -199,7 +199,7 @@ export function Ladder({
   const currency = view.currency ?? "USD";
   const ladder = view.ladder ?? [];
   const rows = [...ladder].reverse();
-  const group = peers?.usOnly ? undefined : peers?.rankShares?.group;
+  const sharePeers = peers?.usOnly ? undefined : peers;
   const sharesFrom = rankShareSurvey(peers);
   return (
     <section
@@ -215,8 +215,8 @@ export function Ladder({
         {rows.map((rank) => {
           const inProgress = rank.state === "in_progress";
           const share =
-            group && rank.key !== "iron"
-              ? shareFor(peers, rank.key)
+            rank.key !== "iron"
+              ? rankShareFor(sharePeers, rank.key)
               : undefined;
           return (
             <li
@@ -243,12 +243,12 @@ export function Ladder({
                 </p>
                 {/* What the rank frees you to do, in peace of mind or freedom. */}
                 <p className="text-sm text-ink">{rankText.freedom(rank)}</p>
-                {share && group && (
+                {share && (
                   <p className="text-sm text-ink/70">
                     <Figures
                       text={text.ladder.share(
-                        sharePercent(share),
-                        groupLabel(group),
+                        sharePercent(share.share),
+                        groupLabel(share.group),
                       )}
                     />
                   </p>
@@ -272,7 +272,7 @@ export function Ladder({
           );
         })}
       </ol>
-      {group && sharesFrom && (
+      {sharePeers?.rankShares?.group && sharesFrom && (
         <p className="mt-auto border-t border-line px-4 py-3 text-xs text-ink/70">
           {text.ladder.sharesFrom(sharesFrom)}
         </p>

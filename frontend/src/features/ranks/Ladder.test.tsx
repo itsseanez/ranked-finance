@@ -347,4 +347,48 @@ describe("Ladder peer shares", () => {
       "No more high interest eating your paycheck.",
     );
   });
+
+  it("aShareThatFellBackNamesItsOwnGroup", () => {
+    render(
+      <QueryClientProvider client={memberClient()}>
+        <MemoryRouter>
+          <Ladder
+            view={heldSilver}
+            peers={{
+              usOnly: false,
+              rankShares: {
+                group: {
+                  ageBand: "under_35",
+                  householdType: "single_male",
+                  unit: "household",
+                },
+                shares: [
+                  {
+                    rank: "gold",
+                    share: "0.21",
+                    group: {
+                      ageBand: "under_35",
+                      householdType: "all",
+                      unit: "household",
+                    },
+                  },
+                  { rank: "silver", share: "0.40" },
+                ],
+              },
+            }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const row = (name: string) =>
+      screen
+        .getAllByRole("listitem")
+        .find((li) => li.textContent?.startsWith(name))!;
+    expect(row("Gold")).toHaveTextContent(
+      "21% of all households under 35 have achieved this",
+    );
+    expect(row("Silver")).toHaveTextContent(
+      "40% of single men under 35 have achieved this",
+    );
+  });
 });

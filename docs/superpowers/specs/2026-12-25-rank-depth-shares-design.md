@@ -1,7 +1,7 @@
 # Rank Shares That Match What You Saved (Design)
 
 **Date:** Dec 25, 2026
-**Status:** Draft, awaiting the maintainer's approval.
+**Status:** Approved Dec 25, 2026.
 **Builds on:** the Ranks banner's saved line ("You've saved $3,656,798, 76 years of your expenses.", Dec 25) and the peer data pipeline (ADR 0032, `tools/peer-data`).
 **Size:** a project. Pipeline output, a new Flyway migration widening `peer_benchmarks`, a rebuilt `R__peer_benchmarks.sql`, an additive API field, and the banner's math.
 

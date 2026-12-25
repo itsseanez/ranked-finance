@@ -3,10 +3,13 @@ import {
   dollarMonthLabel,
   groupChip,
   groupChips,
+  depthFor,
   groupLabel,
   rarity,
+  rankShareFor,
   standing,
   standingText,
+  type PeersView,
 } from "@/lib/peers";
 
 describe("rarity", () => {
@@ -171,5 +174,103 @@ describe("groupChips", () => {
     expect(
       groupChips({ ageBand: "all", householdType: "all", unit: "household" }),
     ).toEqual(["All U.S. households"]);
+  });
+});
+
+const group = {
+  ageBand: "under_35",
+  householdType: "single_male",
+  unit: "household",
+};
+const wider = { ageBand: "under_35", householdType: "all", unit: "household" };
+const allUs = { ageBand: "all", householdType: "all", unit: "household" };
+const legendSteps = [
+  { value: 25, share: "0.0100" },
+  { value: 60, share: "0.0004" },
+  { value: 76, share: "0.0002" },
+  { value: 100, share: "0.0001" },
+];
+const peersWith = (
+  steps: { value: number; share: string }[],
+  rank = "legend",
+) =>
+  ({
+    usOnly: false,
+    rankShares: {
+      group,
+      shares: [],
+      depth: [{ rank, group: allUs, steps }],
+    },
+  }) as PeersView;
+
+describe("rankShareFor", () => {
+  it("namesTheSharesOwnGroupWhenItFellBack", () => {
+    const peers = {
+      usOnly: false,
+      rankShares: {
+        group,
+        shares: [
+          { rank: "gold", share: "0.21", group: wider },
+          { rank: "silver", share: "0.40" },
+          { rank: "bronze", share: "0" },
+        ],
+      },
+    } as PeersView;
+    expect(rankShareFor(peers, "gold")).toEqual({
+      share: "0.21",
+      group: wider,
+    });
+    expect(rankShareFor(peers, "silver")).toEqual({ share: "0.40", group });
+    expect(rankShareFor(peers, "bronze")).toBeUndefined();
+    expect(rankShareFor(peers, "legend")).toBeUndefined();
+  });
+});
+
+describe("depthFor", () => {
+  const years = (value: number) => ({ value, unit: "years" as const });
+  it("pickTheHouseholdsStep", () => {
+    expect(depthFor(peersWith(legendSteps), "legend", years(76))).toEqual({
+      share: "0.0002",
+      group: allUs,
+      step: 76,
+      fewer: false,
+    });
+  });
+  it("aboveTheTopStepUsesTheTop", () => {
+    const r = depthFor(peersWith(legendSteps), "legend", years(120));
+    expect(r).toMatchObject({ share: "0.0001", step: 100, fewer: false });
+  });
+  it("belowTheLowestStepUsesTheLowest", () => {
+    const r = depthFor(peersWith(legendSteps), "legend", years(10));
+    expect(r).toMatchObject({ share: "0.0100", step: 25, fewer: false });
+  });
+  it("pastTheFloorSaysFewerThan", () => {
+    const r = depthFor(peersWith(legendSteps.slice(0, 2)), "legend", years(76));
+    expect(r).toMatchObject({ share: "0.0004", step: 76, fewer: true });
+  });
+  it("capsGoldAtThirtySixMonths", () => {
+    const steps = [3, 6, 36].map((value) => ({ value, share: "0.2" }));
+    const r = depthFor(peersWith(steps, "gold"), "gold", {
+      value: 50,
+      unit: "months",
+    });
+    expect(r).toMatchObject({ step: 36, fewer: false });
+  });
+  it("neverReadsMonthsAsYears", () => {
+    const steps = [
+      { value: 1, share: "0.3" },
+      { value: 3, share: "0.1" },
+    ];
+    const r = depthFor(peersWith(steps, "diamond"), "diamond", {
+      value: 11,
+      unit: "months",
+    });
+    expect(r).toMatchObject({ step: 1, share: "0.3", fewer: false });
+  });
+  it("noDepthIsUndefined", () => {
+    expect(
+      depthFor(peersWith(legendSteps), "master", years(5)),
+    ).toBeUndefined();
+    expect(depthFor(undefined, "legend", years(5))).toBeUndefined();
   });
 });

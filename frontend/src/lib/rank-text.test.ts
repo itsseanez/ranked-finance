@@ -521,3 +521,35 @@ describe("what you've saved, in your own expenses", () => {
     ).toBe("You've saved $20,000, 6 months of your expenses.");
   });
 });
+
+describe("savedAmount", () => {
+  it("namesTheUnitExplicitly", async () => {
+    const { savedAmount } = await import("@/lib/rank-text");
+    const target = (
+      key: string,
+      params: Record<string, string>,
+      current: string,
+      goal: string,
+    ) =>
+      ({
+        key,
+        params,
+        progress: { kind: "target", current, target: goal },
+      }) as RankView;
+    expect(
+      savedAmount(
+        target("legend", { spendingMultiple: "25" }, "3656798.04", "1200000"),
+      ),
+    ).toEqual({ value: 76, unit: "years" });
+    expect(
+      savedAmount(target("gold", { spendingMonths: "3" }, "20000", "10000")),
+    ).toEqual({ value: 6, unit: "months" });
+    // A Diamond in a grace period under a year: months, never read as years.
+    expect(
+      savedAmount(
+        target("diamond", { spendingMultiple: "1" }, "45000", "48000"),
+      ),
+    ).toEqual({ value: 11, unit: "months" });
+    expect(savedAmount({ key: "silver" } as RankView)).toBeNull();
+  });
+});

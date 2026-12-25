@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { RarityHero } from "@/features/ranks/RarityHero";
+import type { PeersView } from "@/lib/peers";
 import type { RanksView } from "@/lib/ranks";
 
 const keys = [
@@ -62,5 +63,162 @@ describe("RarityHero", () => {
     );
     // No row of insignia.
     expect(container.querySelector("[data-earned]")).toBeNull();
+  });
+});
+
+describe("RarityHero depth", () => {
+  const allUs = { ageBand: "all", householdType: "all", unit: "household" };
+  const legend = (current: string): RanksView => ({
+    rank: "legend",
+    currency: "USD",
+    ladder: keys.map((key) => ({
+      key,
+      name: key.replace(/^./, (c) => c.toUpperCase()),
+      state: "reached",
+      ...(key === "legend" && {
+        params: { spendingMultiple: "25" },
+        progress: {
+          kind: "target",
+          current,
+          target: "1200000.00",
+          percent: 100,
+        },
+      }),
+    })),
+  });
+  const steps = (values: number[]) =>
+    values.map((value) => ({ value, share: String(1 / (value * 33)) }));
+  const peers = (
+    values: number[],
+    extra: Record<string, unknown> = {},
+  ): PeersView =>
+    ({
+      usOnly: false,
+      rankShares: {
+        group: couples,
+        shares: [{ rank: "legend", share: "0.0031" }],
+        depth: [{ rank: "legend", group: allUs, steps: steps(values) }],
+        ...extra,
+      },
+    }) as PeersView;
+  const saved76 = "3656798.04";
+
+  it("namesTheStepAndTheDepthGroup", () => {
+    const { container } = render(
+      <RarityHero view={legend(saved76)} peers={peers([25, 60, 76, 100])} />,
+    );
+    expect(container).toHaveTextContent(
+      "You've saved $3,656,798, 76 years of your expenses. About 1 in 2,508 U.S. households hold Legend with 76 years or more.",
+    );
+    expect(container).not.toHaveTextContent("have done the same");
+  });
+
+  it("saysFewerThanPastTheFloor", () => {
+    const { container } = render(
+      <RarityHero view={legend(saved76)} peers={peers([25, 60])} />,
+    );
+    expect(container).toHaveTextContent(
+      "Fewer than 1 in 1,980 U.S. households hold Legend with 76 years or more.",
+    );
+  });
+
+  it("fallsBackToTheFlooredShareWithItsOwnGroup", () => {
+    const { container } = render(
+      <RarityHero
+        view={legend(saved76)}
+        peers={{
+          usOnly: false,
+          rankShares: {
+            group: couples,
+            shares: [
+              {
+                rank: "legend",
+                share: "0.0031",
+                group: {
+                  ageBand: "under_35",
+                  householdType: "all",
+                  unit: "household",
+                },
+              },
+            ],
+          },
+        }}
+      />,
+    );
+    expect(container).toHaveTextContent(
+      "76 years of your expenses. About 1 in 323 of all households under 35 have done the same.",
+    );
+  });
+
+  it("showsTheSavedLineAloneWithNoShareAtAll", () => {
+    const { container } = render(
+      <RarityHero
+        view={legend(saved76)}
+        peers={{ usOnly: false, rankShares: { group: couples, shares: [] } }}
+      />,
+    );
+    expect(container).toHaveTextContent(
+      "You've saved $3,656,798, 76 years of your expenses.",
+    );
+    expect(container).not.toHaveTextContent("households");
+  });
+
+  it("showsNoPeerLineForCanada", () => {
+    const { container } = render(
+      <RarityHero
+        view={legend(saved76)}
+        peers={{ ...peers([25, 60, 76, 100]), usOnly: true }}
+      />,
+    );
+    expect(container).not.toHaveTextContent("hold Legend");
+    expect(container).not.toHaveTextContent("have done the same");
+  });
+
+  it("readsAYearForTheFirstStepAndPercentKeepsAll", () => {
+    const diamond: RanksView = {
+      rank: "diamond",
+      currency: "USD",
+      ladder: keys.map((key) => ({
+        key,
+        name: key.replace(/^./, (c) => c.toUpperCase()),
+        state: "reached",
+        ...(key === "diamond" && {
+          params: { spendingMultiple: "1" },
+          progress: {
+            kind: "target",
+            current: "60000.00",
+            target: "48000.00",
+            percent: 100,
+          },
+        }),
+      })),
+    };
+    const { container } = render(
+      <RarityHero
+        view={diamond}
+        peers={
+          {
+            usOnly: false,
+            rankShares: {
+              group: couples,
+              shares: [],
+              depth: [
+                {
+                  rank: "diamond",
+                  group: allUs,
+                  steps: [
+                    { value: 1, share: "0.62" },
+                    { value: 3, share: "0.3" },
+                  ],
+                },
+              ],
+            },
+          } as PeersView
+        }
+      />,
+    );
+    expect(container).toHaveTextContent(
+      "About 62% of all U.S. households hold Diamond with a year or more.",
+    );
   });
 });

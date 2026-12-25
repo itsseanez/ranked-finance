@@ -379,33 +379,47 @@ export function freedom(rank: RankView): string {
  * others, or with no amount yet. It leads the banner, then how many did the same.
  */
 export function savedLine(rank: RankView, currency: string): string | null {
+  const amount = savedAmount(rank);
+  if (!amount || !rank.progress?.current) return null;
+  const { value, unit } = amount;
+  const what =
+    unit === "months"
+      ? `${value} ${value === 1 ? "month" : "months"}`
+      : value === 1
+        ? "a year"
+        : `${value} years`;
+  return `You've saved ${wholeMoney(rank.progress.current, currency)}, ${what} of your expenses.`;
+}
+
+/**
+ * The whole number the saved line shows, with its unit: months of expenses for Gold, whole years
+ * for Diamond to Legend, or months for a years rank under one year (a grace period). Null for the
+ * other ranks, or with no amount yet.
+ */
+export function savedAmount(
+  rank: RankView,
+): { value: number; unit: "months" | "years" } | null {
   const p = rank.params ?? {};
   const progress = rank.progress;
   if (progress?.kind !== "target" || !progress.current || !progress.target)
     return null;
   const share = Number(progress.current) / Number(progress.target);
   if (!(share > 0) || !Number.isFinite(share)) return null;
-  let what: string | null = null;
   if (rank.key === "gold") {
     // Gold's target is its months of expenses, so the months you're at scale with it.
-    const months = Math.floor(Number(p.spendingMonths) * share);
-    what = `${months} ${months === 1 ? "month" : "months"}`;
-  } else if (
-    ["diamond", "master", "grandmaster", "legend"].includes(rank.key ?? "")
-  ) {
+    return {
+      value: Math.floor(Number(p.spendingMonths) * share),
+      unit: "months",
+    };
+  }
+  if (["diamond", "master", "grandmaster", "legend"].includes(rank.key ?? "")) {
     // Diamond and up: the target is its years of expenses, so the years you're at scale with it.
     const years = Number(p.spendingMultiple) * share;
-    const months = Math.floor(years * 12);
-    what =
-      years >= 2
-        ? `${Math.floor(years)} years`
-        : years >= 1
-          ? "a year"
-          : `${months} ${months === 1 ? "month" : "months"}`;
+    return years >= 1
+      ? { value: Math.floor(years), unit: "years" }
+      : { value: Math.floor(years * 12), unit: "months" };
   }
-  return what
-    ? `You've saved ${wholeMoney(progress.current, currency)}, ${what} of your expenses.`
-    : null;
+  return null;
 }
 
 /** The wording the Home and Ranks pages share, so the two never disagree. */
@@ -424,6 +438,7 @@ export const rankText = {
   achieved,
   freedom,
   savedLine,
+  savedAmount,
   projectionPhrase,
   growthNote,
 };

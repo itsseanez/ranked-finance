@@ -2,7 +2,7 @@ import { Figures } from "@/components/Figures";
 import { text } from "@/features/ranks/text";
 import {
   groupLabel,
-  shareFor,
+  rankShareFor,
   sharePercent,
   type PeersView,
 } from "@/lib/peers";
@@ -17,9 +17,8 @@ export function NextRankCard({
   peers: PeersView | undefined;
 }) {
   const next = nextRank(view);
-  const share = peers?.usOnly ? undefined : shareFor(peers, next?.key);
-  const group = peers?.rankShares?.group;
-  if (!next || !share || !group) return null;
+  const share = peers?.usOnly ? undefined : rankShareFor(peers, next?.key);
+  if (!next || !share) return null;
   return (
     <section
       aria-labelledby="next-rank-peers"
@@ -32,8 +31,8 @@ export function NextRankCard({
         <Figures
           text={text.next.line(
             next.name ?? "",
-            sharePercent(share),
-            groupLabel(group),
+            sharePercent(share.share),
+            groupLabel(share.group),
           )}
         />
       </p>
