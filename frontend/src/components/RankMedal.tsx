@@ -73,7 +73,7 @@ function body(family: Family, paint: { fill: string; className: string }) {
   }
 }
 
-/** Iron, Bronze, Silver: one, two, three raised pips, like rank insignia; Gold keeps the star. */
+/** Iron, Bronze, Silver: one, two, three raised pips, like rank insignia; Gold wears a crown. */
 const pips: Record<string, [number, number][]> = {
   iron: [[16, 16]],
   bronze: [
@@ -107,11 +107,14 @@ const rays = Array.from({ length: 8 }, (_, i) => [
   burstPoints[(i * 2 + 15) % 16],
   burstPoints[i * 2 + 1],
 ]);
-const sealStar = star(5, 6.4, 2.7);
+/** Gold's crown, the top of the coins. */
+const crown = "9.6,20.6 9,12.4 12.9,15.6 16,10.2 19.1,15.6 23,12.4 22.4,20.6";
+/** Legend's summit, the top of the climb: two peaks, the higher one left of center. */
+const summit = "8.8,20.4 14.2,11.4 16.9,15.6 18.7,13.1 23.2,20.4";
 
 /** Shapes cut clean through a lit emblem, so the card shows through them. */
 function cutouts(family: Family): ReactNode {
-  if (family === "seal") return <polygon points={sealStar} />;
+  if (family === "seal") return <polygon points={summit} />;
   const bands = chevronBands[family];
   return bands?.map((y) => <polygon key={y} points={chevron(y)} />) ?? null;
 }
@@ -152,10 +155,11 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
             ))
           ) : (
             <polygon
-              points={smallStar}
+              // Gold wears the crown; the unranked empty coin keeps a plain star outline.
+              points={rank === "gold" ? crown : smallStar}
               fill={faint ? "none" : "currentColor"}
               stroke="currentColor"
-              strokeWidth={faint ? 1.25 : 0.75}
+              strokeWidth={faint ? 1.25 : 0.6}
               strokeLinejoin="round"
             />
           )}
@@ -245,7 +249,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
     }
     case "seal":
       // A radiant seal: each ray split into a lit side and a shaded side, like a compass rose, a
-      // fine ring, and (lit) the star cut through the middle (see cutouts).
+      // fine ring, and (lit) the summit cut through the middle (see cutouts).
       return faint ? (
         <>
           <circle
@@ -257,7 +261,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
             opacity={0.6}
           />
           <polygon
-            points={smallStar}
+            points={summit}
             fill="none"
             stroke="currentColor"
             strokeWidth={1.25}
@@ -296,10 +300,10 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
 }
 
 /**
- * A rank's insignia: a struck coin for Iron to Gold (one, two, three pips, then Gold's star), a
+ * A rank's insignia: a struck coin for Iron to Gold (one, two, three pips, then Gold's crown), a
  * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, a bevelled shield with one
- * or two chevrons cut through it for Master and Grandmaster, and a faceted starburst seal with its
- * star cut through for Legend. Lit from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark
+ * or two chevrons cut through it for Master and Grandmaster, and a faceted starburst seal with a
+ * summit cut through it for Legend (the top of the climb). Lit from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark
  * mode). Decorative: the rank's name is always written next to it.
  */
 export function RankMedal({
