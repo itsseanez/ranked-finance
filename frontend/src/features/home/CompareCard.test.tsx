@@ -170,3 +170,38 @@ describe("CompareCard", () => {
     expect(screen.queryByText(/^Compared with /)).toBeNull();
   });
 });
+
+describe("CompareCard curves", () => {
+  const curved = {
+    ...full,
+    netWorth: {
+      ...full.netWorth,
+      // 99 cut points, p1 first: below zero at the bottom, a long right tail.
+      cuts: Array.from({ length: 99 }, (_, i) =>
+        (i < 50 ? -2000 + 40 * i : (i - 49) ** 2 * 400).toFixed(2),
+      ),
+    },
+  };
+
+  it("curveRowsDrawTheCurve", async () => {
+    renderCard(curved);
+    const card = await screen.findByRole("region", { name: "How you compare" });
+    await waitFor(() =>
+      expect(card).toHaveTextContent(
+        "You $250,000; median $0; 10th -$2,000, 90th $900,000",
+      ),
+    );
+    expect(card.querySelector("[data-peer-curve]")).not.toBeNull();
+  });
+
+  it("noCutsDrawNoCurve", async () => {
+    renderCard(full);
+    const card = await screen.findByRole("region", { name: "How you compare" });
+    await waitFor(() =>
+      expect(card).toHaveTextContent(
+        "You $250,000; median $0; 10th -$2,000, 90th $900,000",
+      ),
+    );
+    expect(card.querySelector("[data-peer-curve]")).toBeNull();
+  });
+});

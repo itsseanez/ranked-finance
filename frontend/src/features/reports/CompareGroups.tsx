@@ -40,6 +40,7 @@ function RowVisual({ visual }: { visual: Visual }) {
       position={visual.position}
       labels={{ you: peersText.strip.you(visual.youAmount) }}
       ticks={visual.ticks}
+      curve={visual.curve}
       className="w-full"
     />
   );

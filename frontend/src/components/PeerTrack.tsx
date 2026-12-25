@@ -1,4 +1,54 @@
+import type { Curve } from "@/lib/peer-curve";
 import type { Tick } from "@/lib/peer-strip";
+
+/** How far the hill rises in the curve's 0–100 box, leaving room for the line at the top. */
+const HILL = 94;
+
+/**
+ * The group's distribution as an area under a line, from the bottom of its box (the baseline),
+ * and the share at exactly $0 as a short solid bar. The box is stretched to the band.
+ */
+function CurveShape({ curve }: { curve: Curve }) {
+  const y = (v: number) => 100 - v * HILL;
+  const line = curve.points
+    .map(([x, v], i) => `${i === 0 ? "M" : "L"}${x} ${y(v)}`)
+    .join(" ");
+  const first = curve.points[0];
+  const last = curve.points.at(-1);
+  return (
+    <svg
+      data-peer-curve
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      className="absolute inset-x-0 top-0 h-[calc(100%-0.625rem)] w-full overflow-visible"
+    >
+      {first && last && (
+        <>
+          <path
+            d={`M${first[0]} 100 ${line.replace(/^M/, "L")} L${last[0]} 100 Z`}
+            className="fill-accent-track"
+          />
+          <path
+            d={line}
+            className="fill-none stroke-accent"
+            strokeWidth={1.5}
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </>
+      )}
+      {curve.zero && (
+        <rect
+          x={curve.zero.at - 0.8}
+          width={1.6}
+          y={y(curve.zero.share)}
+          height={curve.zero.share * HILL}
+          className="fill-accent"
+        />
+      )}
+    </svg>
+  );
+}
 
 /** Where a tick's label sits: centred, or aligned inward at the 10th / 90th and the ends. */
 function align(at: number): string {
@@ -22,18 +72,24 @@ function align(at: number): string {
  * `labels.median` is only for the single median tick; with `ticks` leave it out.
  * `ticks` (the shared peer strip, `lib/peer-strip`) replaces the single median tick: each tick's
  * amount and caption sit under the strip ("$135,000 / Median"), the strong one with a tick line.
+ *
+ * `curve` (peer curves spec) draws the group's distribution instead of the flat track: the dot and
+ * the tick lines stand on its baseline. The band is the same height with or without it, so a curve
+ * row and a line row line up.
  */
 export function PeerTrack({
   position: raw,
   median = true,
   labels,
   ticks,
+  curve,
   className = "",
 }: {
   position: number;
   median?: boolean;
   labels?: { you: string; median?: string };
   ticks?: Tick[];
+  curve?: Curve;
   className?: string;
 }) {
   const position = Math.min(Math.max(raw, 1), 99);
@@ -46,6 +102,16 @@ export function PeerTrack({
         : "-translate-x-1/2";
   const compact = labels == null && ticks == null;
   const showMedian = ticks == null && median;
+  const curved = curve != null && !compact;
+  // On a curve the dot and ticks stand on the baseline; on the line they're centred on the track.
+  const tickClass = (strong: boolean) =>
+    curved
+      ? strong
+        ? "bottom-2.5 h-5 bg-ink/60"
+        : "bottom-2.5 h-2.5 bg-ink/25"
+      : strong
+        ? "top-1/2 h-4 -translate-y-1/2 bg-ink/60"
+        : "top-1/2 h-2 -translate-y-1/2 bg-ink/25";
   return (
     <div aria-hidden className={className}>
       {labels && (
@@ -58,24 +124,31 @@ export function PeerTrack({
           </span>
         </div>
       )}
-      <div className={`relative ${compact ? "h-3.5" : "mb-2 h-4"}`}>
-        <div
-          className={`absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-full bg-accent-track ${compact ? "h-1" : "h-1.5"}`}
-        />
+      <div className={`relative ${compact ? "h-3.5" : "mb-2 h-8"}`}>
+        {curved ? (
+          <>
+            <CurveShape curve={curve} />
+            <div className="absolute inset-x-0 bottom-2.5 h-px bg-accent/40" />
+          </>
+        ) : (
+          <div
+            className={`absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-full bg-accent-track ${compact ? "h-1" : "h-1.5"}`}
+          />
+        )}
         {showMedian && (
           <div
-            className={`absolute top-0 left-1/2 w-0.5 -translate-x-1/2 bg-ink/60 ${compact ? "h-3.5" : "h-4"}`}
+            className={`absolute top-1/2 left-1/2 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-ink/60 ${compact ? "h-3.5" : "h-4"}`}
           />
         )}
         {ticks?.map((tick) => (
           <div
             key={`${tick.at}-${tick.caption}`}
-            className={`absolute w-0.5 -translate-x-1/2 ${tick.strong ? "top-0 h-4 bg-ink/60" : "top-1/2 h-2 -translate-y-1/2 bg-ink/25"}`}
+            className={`absolute w-0.5 -translate-x-1/2 ${tickClass(tick.strong)}`}
             style={{ left: `${tick.at}%` }}
           />
         ))}
         <div
-          className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-card ${compact ? "size-3.5 p-px" : "size-5 p-0.5"}`}
+          className={`absolute -translate-x-1/2 rounded-full border-2 border-accent bg-card ${curved ? "bottom-2.5 translate-y-1/2" : "top-1/2 -translate-y-1/2"} ${compact ? "size-3.5 p-px" : "size-5 p-0.5"}`}
           style={{ left: `${position}%` }}
         >
           <div className="size-full rounded-full bg-accent" />

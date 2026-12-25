@@ -76,8 +76,9 @@ describe("compareGroups", () => {
     expect(row(fullPeers(), "netWorth")).toMatchObject({
       visual: {
         youAmount: money("292605.00"),
+        // On the curve the 10th sits next to the median, so only its line draws.
         ticks: [
-          { amount: money("4800.00"), strong: false },
+          { amount: "", strong: false },
           { amount: money("135000.00"), strong: true },
           { amount: money("1200000.00"), strong: false },
         ],
@@ -123,7 +124,8 @@ describe("compareGroups", () => {
       youAmount: wholeMoney("12000.00", "USD"),
     });
     const ratio = row(view, "debtToIncome").visual;
-    expect(ratio?.ticks.map((t) => t.amount)).toEqual(["0%", "40%", "300%"]);
+    // On the curve 0% sits next to the 40% median, so only its line draws.
+    expect(ratio?.ticks.map((t) => t.amount)).toEqual(["", "40%", "300%"]);
     expect(ratio?.youAmount).toBe("15%");
     expect(row(view, "debtToIncome").figures).toBe(
       "You 15%; median 40%; 10th 0%, 90th 300%",

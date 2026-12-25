@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { DebtSection } from "@/features/reports/DebtSection";
-import { fullPeers } from "@/features/reports/peers-fixture";
+import { fullPeers, withoutCuts } from "@/features/reports/peers-fixture";
 import type { PeersView, PeerStandingView } from "@/lib/peers";
 import { peersQueryKey } from "@/lib/query-keys";
 
@@ -100,5 +100,21 @@ describe("DebtSection", () => {
     };
     renderDebtWith(view);
     expect(document.body).toHaveTextContent("Stretched");
+  });
+});
+
+describe("DebtSection curves", () => {
+  const words = "You $12,000; median $40,000; 10th $0, 90th $180,000";
+
+  it("curveRowsDrawTheCurve", () => {
+    const { container } = renderDebtWith(fullPeers());
+    expect(container.querySelector("[data-peer-curve]")).not.toBeNull();
+    expect(container).toHaveTextContent(words);
+  });
+
+  it("noCutsDrawNoCurve", () => {
+    const { container } = renderDebtWith(withoutCuts(fullPeers()));
+    expect(container.querySelector("[data-peer-curve]")).toBeNull();
+    expect(container).toHaveTextContent(words);
   });
 });

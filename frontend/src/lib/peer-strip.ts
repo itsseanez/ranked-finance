@@ -98,7 +98,7 @@ export function percentileStrip(
   return {
     position: shaped ? shaped.axis.at(Number(points.mine)) : position,
     youAmount,
-    ticks: [...low, ...median, ...high],
+    ticks: shaped ? uncrowded(low, median, high) : [...low, ...median, ...high],
     figures: words(
       youAmount,
       median[0] && `${s.median.toLowerCase()} ${median[0].amount}`,
@@ -106,6 +106,30 @@ export function percentileStrip(
     ),
     ...(shaped && { curve: shaped.curve, axis: shaped.axis }),
   };
+}
+
+/**
+ * On a curve row the ticks sit where their amounts fall, so two can land close together. The
+ * median (the group's own figure) keeps its label; a 10th or 90th near a labelled tick follows
+ * `markTick`'s rule: within 10 only its line, within 20 its amount without the caption.
+ */
+function uncrowded(low: Tick[], median: Tick[], high: Tick[]): Tick[] {
+  const placed = [...median];
+  const fit = (tick: Tick): Tick => {
+    const nearest = Math.min(
+      Infinity,
+      ...placed.map((t) => Math.abs(t.at - tick.at)),
+    );
+    const kept: Tick = {
+      ...tick,
+      amount: nearest < CROWDED ? "" : tick.amount,
+      caption: nearest < SNUG ? "" : tick.caption,
+    };
+    if (kept.amount !== "") placed.push(kept);
+    return kept;
+  };
+  const [lowFit, highFit] = [low.map(fit), high.map(fit)];
+  return [...lowFit, ...median, ...highFit];
 }
 
 const figureCaptions = {

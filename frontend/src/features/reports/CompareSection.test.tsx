@@ -10,6 +10,7 @@ import {
   couples,
   everyone,
   fullPeers as peers,
+  withoutCuts,
 } from "@/features/reports/peers-fixture";
 import { text } from "@/features/reports/text";
 import type { PeersView } from "@/lib/peers";
@@ -231,5 +232,21 @@ describe("CompareSection", () => {
       "Debt-to-income",
     ]);
     expect(card).toHaveTextContent(/3 complete months/);
+  });
+});
+
+describe("CompareSection curves", () => {
+  it("curveRowsDrawTheCurve", () => {
+    const words = "You $292,605; median $135,000; 10th $4,800, 90th $1,200,000";
+    const curved = renderScorecard(peers());
+    expect(curved.querySelector("[data-peer-curve]")).not.toBeNull();
+    expect(curved).toHaveTextContent(words);
+  });
+
+  it("noCutsDrawNoCurve", () => {
+    const words = "You $292,605; median $135,000; 10th $4,800, 90th $1,200,000";
+    const line = renderScorecard(withoutCuts(peers()));
+    expect(line.querySelector("[data-peer-curve]")).toBeNull();
+    expect(line).toHaveTextContent(words);
   });
 });

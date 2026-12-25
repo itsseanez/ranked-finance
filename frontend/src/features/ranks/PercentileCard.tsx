@@ -52,6 +52,7 @@ export function PercentileCard({
           position={strip.position}
           labels={{ you: peersText.strip.you(strip.youAmount) }}
           ticks={strip.ticks}
+          curve={strip.curve}
         />
         <span className="sr-only">{strip.figures}</span>
       </div>

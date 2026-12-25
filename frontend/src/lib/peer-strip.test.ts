@@ -233,3 +233,34 @@ describe("curve rows", () => {
     expect(markValue(line, 40, "40%", "Stretched")).toBe(line);
   });
 });
+
+describe("crowded curve ticks", () => {
+  it("crowdedTicksDropTheirLabels", () => {
+    // Net worth: p1 -$20,000, a long right tail, so the 10th ($4,800) lands next to the median.
+    const cuts = Array.from({ length: 99 }, (_, i) => {
+      const p = i + 1;
+      return (
+        p <= 10 ? -20000 + (p - 1) * 2755 : (p - 10) ** 4 * 2 + 4800
+      ).toFixed(2);
+    });
+    const strip = percentileStrip(
+      68,
+      {
+        mine: "292605.00",
+        low: cuts[9],
+        median: cuts[49],
+        high: cuts[89],
+        cuts,
+      },
+      fmt,
+    );
+    const [low, median, high] = strip.ticks;
+    // The median is the group's figure and keeps its label; the 10th keeps only its line.
+    expect(median.at - low.at).toBeLessThan(10);
+    expect(median).toMatchObject({ amount: fmt(cuts[49]), caption: "Median" });
+    expect(low).toMatchObject({ amount: "", caption: "" });
+    expect(high.caption).toBe("90th");
+    // The words still carry every figure.
+    expect(strip.figures).toContain(`10th ${fmt(cuts[9])}`);
+  });
+});

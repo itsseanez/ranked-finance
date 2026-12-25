@@ -12,7 +12,7 @@ export const everyone = {
 };
 
 /** 99 cut points (p1 first) straight between the given [percentile, value] anchors. */
-function cutsThrough(anchors: [number, number][]): string[] {
+export function cutsThrough(anchors: [number, number][]): string[] {
   return Array.from({ length: 99 }, (_, i) => {
     const p = i + 1;
     const k = anchors.findIndex(([q]) => q >= p);
@@ -186,4 +186,11 @@ export function fullPeers(
     ],
     ...over,
   };
+}
+
+/** The view with every group's cut points removed, as an older server or a group with none. */
+export function withoutCuts<T>(view: T): T {
+  return JSON.parse(
+    JSON.stringify(view, (key, value) => (key === "cuts" ? undefined : value)),
+  ) as T;
 }
