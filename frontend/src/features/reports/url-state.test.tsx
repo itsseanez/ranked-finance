@@ -191,7 +191,7 @@ describe("report url state", () => {
   });
 
   it("setParamsKeepsTheTab", () => {
-    const { result } = renderAt("/reports?tab=sankey", () => ({
+    const { result } = renderAt("/reports?tab=compare", () => ({
       params: useReportParams(),
       location: useLocation(),
     }));
@@ -205,7 +205,7 @@ describe("report url state", () => {
     );
 
     const search = new URLSearchParams(result.current.location.search);
-    expect(search.get("tab")).toBe("sankey");
+    expect(search.get("tab")).toBe("compare");
     expect(search.get("period")).toBe("year");
     expect(search.get("at")).toBe("2025");
   });

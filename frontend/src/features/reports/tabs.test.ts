@@ -17,7 +17,7 @@ afterEach(() => {
 describe("report tabs", () => {
   it("sectionsOfFollowsTheSpec", () => {
     expect(sectionsOf("cash_flow")).toEqual(["income_spending"]);
-    expect(sectionsOf("sankey")).toEqual(["cash_flow"]);
+    expect(sectionsOf("spending")).toEqual(["spending", "cash_flow"]);
     expect(sectionsOf("compare")).toEqual(["compare"]);
     expect(sectionsOf("net_worth")).toEqual(["net_worth", "assets", "debt"]);
   });
@@ -29,7 +29,9 @@ describe("report tabs", () => {
   });
 
   it("parseTabIgnoresUnknownValues", () => {
-    expect(parseTab("sankey")).toBe("sankey");
+    expect(parseTab("spending")).toBe("spending");
+    // The Sankey tab was removed before release (Dec 24, 2026); its links open the default.
+    expect(parseTab("sankey")).toBeNull();
     expect(parseTab("nope")).toBeNull();
     expect(parseTab(null)).toBeNull();
     // Income arrives in stage 3.
@@ -38,7 +40,7 @@ describe("report tabs", () => {
 
   it("tabForHashMapsEverySection", () => {
     expect(tabForHash("#report-section-cash_flow")).toEqual({
-      tab: "sankey",
+      tab: "spending",
       section: "cash_flow",
     });
     expect(tabForHash("#report-section-debt")).toEqual({

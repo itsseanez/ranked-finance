@@ -15,7 +15,8 @@ What the screenshot shows, and this design copies:
 
 ## Goals
 
-- **Six tabs**, fixed order: **Cash flow · Spending · Income · Sankey · Net worth · Compare.**
+- **Changed Dec 24, 2026 (maintainer, after trying stage 1):** there is **no Sankey tab**. The flow diagram ("Where your money went") sits on the Spending tab under the spending section, so the tabs are **Cash flow · Spending · Income · Net worth · Compare**, and the tab key `sankey` doesn't exist (old `#report-section-cash_flow` links open Spending). Debt and Assets moved to the Net worth tab (Assets above Debt; "Savings & assets" renamed "Assets"), Compare holds How you compare alone, the period sits on its own line above the tabs, and the rank line shows only on Compare. Where the text below says Sankey tab, read the Spending tab's diagram. *Builder's call for stage 2:* the Spending tab's transactions list shows spending; a click on the diagram's income or Invested part narrows the list to that flow.
+- **Six tabs** (as first designed), fixed order: **Cash flow · Spending · Income · Sankey · Net worth · Compare.**
   - Cash flow shows today's *Income vs spending* section (income and spending by month), like Monarch's Cash Flow tab.
   - Sankey shows today's *Cash flow* section (the flow diagram), renamed as Monarch does.
   - Spending and Net worth are today's sections.

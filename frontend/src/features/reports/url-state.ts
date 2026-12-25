@@ -232,7 +232,7 @@ export function useSpendingView() {
   return [view, setView] as const;
 }
 
-/** The open tab (`?tab=sankey`). Kept out of ReportParams: it changes no numbers or API call. */
+/** The open tab (`?tab=spending`). Kept out of ReportParams: it changes no numbers or API call. */
 const TAB_KEY = "tab";
 
 /** A copy of `search` with the tab set, or removed when null. */

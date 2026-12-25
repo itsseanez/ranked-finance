@@ -285,14 +285,16 @@ class ReportSetupsTest {
 
     @Test
     void validateKeepsAKnownTabAndAcceptsNone() {
-        assertThat(ReportSetups.validate(setupWithTab("sankey"), choices(), TODAY).tab())
-                .isEqualTo("sankey");
+        assertThat(ReportSetups.validate(setupWithTab("spending"), choices(), TODAY).tab())
+                .isEqualTo("spending");
         assertThat(ReportSetups.validate(setupWithTab(null), choices(), TODAY).tab()).isNull();
     }
 
     @Test
     void validateRefusesAnUnknownTab() {
         assertRefused(() -> ReportSetups.validate(setupWithTab("nope"), choices(), TODAY));
+        // The Sankey tab was removed before release; its diagram is on the Spending tab.
+        assertRefused(() -> ReportSetups.validate(setupWithTab("sankey"), choices(), TODAY));
     }
 
     @Test

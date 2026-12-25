@@ -34,11 +34,12 @@ public final class ReportSetups {
 
     /**
      * The Reports tabs a saved report can open on. Tab keys, not section keys: the {@code
-     * cash_flow} tab shows the {@code income_spending} section and {@code sankey} shows {@code
-     * cash_flow}. {@code income} is accepted ahead of the Income tab so it needs no API change.
+     * cash_flow} tab shows the {@code income_spending} section, and {@code spending} shows {@code
+     * spending} and {@code cash_flow}. {@code income} is accepted ahead of the Income tab so it
+     * needs no API change.
      */
     public static final List<String> TAB_KEYS =
-            List.of("cash_flow", "spending", "income", "sankey", "net_worth", "compare");
+            List.of("cash_flow", "spending", "income", "net_worth", "compare");
 
     private static final List<String> LIST_VIEWS = List.of("list");
     private static final List<String> CHART_VIEWS = List.of("chart", "table");

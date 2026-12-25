@@ -153,7 +153,7 @@ describe("saved report setups", () => {
   it("switchingTabsIsNotAnEdit", () => {
     const stored = toSetup({ ...state, tab: "compare" }, { today: TODAY });
     expect(
-      isDirty({ ...fromSetup(stored), tab: "sankey" }, stored, TODAY),
+      isDirty({ ...fromSetup(stored), tab: "spending" }, stored, TODAY),
     ).toBe(false);
   });
 
@@ -186,7 +186,7 @@ describe("saved report setups", () => {
   it("openingAnOldSavedReportOpensCashFlow", () => {
     // No tab: the page opens DEFAULT_TAB, never the remembered one (ReportsPage asserts that).
     const { tab: _, ...setupWithoutTab } = toSetup(
-      { ...state, tab: "sankey" },
+      { ...state, tab: "spending" },
       { today: TODAY },
     );
     expect(fromSetup(setupWithoutTab).tab).toBeNull();
@@ -194,8 +194,8 @@ describe("saved report setups", () => {
   });
 
   it("savedReportPathIncludesTheTab", () => {
-    const setup = toSetup({ ...state, tab: "sankey" }, { today: TODAY });
+    const setup = toSetup({ ...state, tab: "spending" }, { today: TODAY });
     const path = savedReportPath({ id: "r1", name: "Flows", setup });
-    expect(new URLSearchParams(path.split("?")[1]).get("tab")).toBe("sankey");
+    expect(new URLSearchParams(path.split("?")[1]).get("tab")).toBe("spending");
   });
 });

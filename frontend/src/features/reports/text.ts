@@ -58,7 +58,7 @@ export const text = {
     title: "Ranked Finance report",
     /** The printed title with a saved report open: "Ranked Finance report: Monthly check-in". */
     titleWith: (name: string) => `Ranked Finance report: ${name}`,
-    /** The printed title with the open tab: "Ranked Finance report · Sankey". */
+    /** The printed title with the open tab: "Ranked Finance report · Spending". */
     withTab: (title: string, tab: string) => `${title} · ${tab}`,
     /** "Accounts: Checking, Savings"; one name reads "Account: Checking". */
     filter: (one: string, many: string, names: string[]) =>
@@ -118,7 +118,6 @@ export const text = {
     names: {
       cash_flow: "Cash flow",
       spending: "Spending",
-      sankey: "Sankey",
       net_worth: "Net worth",
       compare: "Compare",
     } satisfies Record<TabKey, string>,

@@ -269,7 +269,7 @@ class ReportSetupServiceTest {
         service.saveLayout(
                 me,
                 new ReportSetup(
-                        ReportSetups.defaultLayout().sections(), null, null, null, "sankey"));
+                        ReportSetups.defaultLayout().sections(), null, null, null, "spending"));
 
         assertThat(service.layout(me).setup().tab()).isNull();
     }

@@ -379,18 +379,23 @@ describe("ReportsPage print", () => {
     renderAt("/reports?period=month&at=2026-11");
     await loaded();
 
-    for (const name of ["Cash flow", "Spending", "Sankey", "Net worth"]) {
+    const charts: [string, string[]][] = [
+      ["Cash flow", ["income-spending"]],
+      ["Spending", ["spending", "cash-flow"]],
+      ["Net worth", ["net-worth"]],
+    ];
+    for (const [name, expected] of charts) {
       await userEvent.click(screen.getByRole("tab", { name }));
       // Only the open tab is on the page, so print shows that tab alone.
-      const sections = document.querySelectorAll("section[data-section]");
-      expect(sections, name).toHaveLength(1);
-      // On screen it shows its chart; the table is there for print.
-      expect(
-        within(sections[0] as HTMLElement).getAllByRole("table", {
-          hidden: true,
-        }).length,
-        name,
-      ).toBeGreaterThan(0);
+      expect(order(), name).toEqual(expected);
+      // On screen each shows its chart; the table is there for print.
+      for (const section of document.querySelectorAll("section[data-section]"))
+        expect(
+          within(section as HTMLElement).getAllByRole("table", {
+            hidden: true,
+          }).length,
+          section.getAttribute("data-section") ?? "",
+        ).toBeGreaterThan(0);
     }
   });
 });
@@ -432,12 +437,19 @@ describe("ReportsPage tabs", () => {
   });
 
   it("tabInTheUrlOpensThatTab", async () => {
-    renderAt("/reports?tab=sankey");
+    renderAt("/reports?tab=spending");
 
+    // Spending holds the spending section, then the flow diagram.
     expect(
       await screen.findByRole("heading", { name: "Where your money went" }),
     ).toBeInTheDocument();
-    expect(tab("Sankey")).toHaveAttribute("aria-selected", "true");
+    expect(
+      screen.getByRole("heading", { name: "Spending" }),
+    ).toBeInTheDocument();
+    expect(tab("Spending")).toHaveAttribute("aria-selected", "true");
+    expect(
+      screen.queryByRole("tab", { name: "Sankey" }),
+    ).not.toBeInTheDocument();
   });
 
   it("anUnknownTabInTheUrlOpensTheDefault", async () => {
@@ -510,14 +522,14 @@ describe("ReportsPage tabs", () => {
           setup: {
             sections: defaultSections,
             period: relativeMonth,
-            tab: "sankey",
+            tab: "net_worth",
           },
         }),
       },
     });
     await screen.findByText("Monthly check-in");
-    await screen.findByRole("heading", { name: "Where your money went" });
-    expect(tab("Sankey")).toHaveAttribute("aria-selected", "true");
+    await screen.findByRole("heading", { name: "Net worth" });
+    expect(tab("Net worth")).toHaveAttribute("aria-selected", "true");
 
     await userEvent.click(tab("Spending"));
 
@@ -574,11 +586,11 @@ describe("ReportsPage tabs", () => {
   });
 
   it("thePrintTitleNamesTheTab", async () => {
-    renderAt("/reports?tab=sankey");
-    await screen.findByRole("heading", { name: "Where your money went" });
+    renderAt("/reports?tab=net_worth");
+    await screen.findByRole("heading", { name: "Net worth" });
 
     expect(screen.getByTestId("print-title")).toHaveTextContent(
-      "Ranked Finance report · Sankey",
+      "Ranked Finance report · Net worth",
     );
   });
 });
@@ -870,7 +882,7 @@ describe("ReportsPage layout", () => {
     expect(
       await screen.findByRole("heading", { name: "Spending" }),
     ).toBeInTheDocument();
-    expect(order()).toEqual(["spending"]);
+    expect(order()).toEqual(["spending", "cash-flow"]);
   });
 });
 

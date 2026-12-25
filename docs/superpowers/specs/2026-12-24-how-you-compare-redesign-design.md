@@ -1,7 +1,7 @@
 # How You Compare: Hero and Grouped Rows (Design)
 
 **Date:** Dec 24, 2026
-**Status:** Waiting for the maintainer's review.
+**Status:** Approved by the maintainer, Dec 24, 2026.
 **Stage:** 4 of [Reports: Tabs, Transactions, and Income](2026-12-24-reports-tabs-design.md) ("Compare's new look").
 **Size:** a small change: one section's presentation. No API, data, or rule changes.
 
