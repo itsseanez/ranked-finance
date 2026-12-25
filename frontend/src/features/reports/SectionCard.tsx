@@ -10,6 +10,9 @@ import { text } from "@/features/reports/text";
 export type SectionFrame = {
   view?: string;
   onViewChange?: (view: string) => void;
+  /** Views of cards inside the section, card key to view (Spending: `merchants`). */
+  cardViews?: Record<string, string>;
+  onCardViewChange?: (card: string, view: string) => void;
 };
 
 export type SectionView = { value: string; label: string; content: ReactNode };

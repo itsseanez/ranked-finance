@@ -82,6 +82,8 @@ function Where() {
   return <output data-testid="search">{useLocation().search}</output>;
 }
 const search = () => screen.getByTestId("search").textContent;
+const card = (name: string) => screen.getByRole("region", { name });
+const whereItWent = () => within(card("Where it went"));
 
 function renderSection(onDrill = vi.fn()) {
   const names: Record<string, string> = { food: "Food", home: "Home" };
@@ -114,9 +116,9 @@ describe("SpendingSection views", () => {
     const rows = within(bars).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("Home$90075%");
     expect(rows[1]).toHaveTextContent("Food$30025%");
-    // The only tables are the print copy that follows the chart.
-    expect(screen.getAllByRole("table").length).toBeGreaterThan(0);
-    for (const table of screen.getAllByRole("table"))
+    // The card's only table is the print copy that follows the chart.
+    expect(whereItWent().getAllByRole("table").length).toBeGreaterThan(0);
+    for (const table of whereItWent().getAllByRole("table"))
       expect(table.closest("[data-print-table]")).not.toBeNull();
   });
 
@@ -124,7 +126,7 @@ describe("SpendingSection views", () => {
     const user = userEvent.setup();
     renderSection();
 
-    await user.click(screen.getByRole("radio", { name: "Donut" }));
+    await user.click(whereItWent().getByRole("radio", { name: "Donut" }));
     expect(
       screen.getByRole("figure", {
         name: "Donut chart of each category group's share of spending",
@@ -137,9 +139,11 @@ describe("SpendingSection views", () => {
     ).not.toBeInTheDocument();
     expect(search()).toBe("?spendingView=donut");
 
-    await user.click(screen.getByRole("radio", { name: "Table" }));
-    expect(screen.getAllByRole("table").length).toBeGreaterThan(0);
-    expect(document.querySelector("[data-print-table]")).toBeNull();
+    await user.click(whereItWent().getByRole("radio", { name: "Table" }));
+    expect(whereItWent().getAllByRole("table").length).toBeGreaterThan(0);
+    expect(
+      card("Where it went").querySelector("[data-print-table]"),
+    ).toBeNull();
     expect(
       screen.queryByRole("figure", { name: /Donut chart/ }),
     ).not.toBeInTheDocument();
@@ -161,7 +165,9 @@ describe("SpendingSection views", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText("November")[0]).toBeInTheDocument();
 
-    await user.click(screen.getByRole("radio", { name: "Table" }));
+    await user.click(
+      within(card("Spending pace")).getByRole("button", { name: "Show table" }),
+    );
     const table = screen.getByRole("table", {
       name: "Running total of spending, this period and the previous one",
     });
@@ -190,6 +196,46 @@ describe("SpendingSection views", () => {
         target: { groupKey: "food", flow: "spending", month: undefined },
       }),
     );
+  });
+});
+
+describe("SpendingSection cards", () => {
+  it("fourLabelledCards", () => {
+    renderWithPeers(household);
+    for (const name of [
+      "Where it went",
+      "Top merchants",
+      "Spending pace",
+      "Compared with households like yours",
+    ])
+      expect(card(name)).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Spending" }),
+    ).toBeInTheDocument();
+  });
+
+  it("merchantsSwitchShowsTheDonut", async () => {
+    const user = userEvent.setup();
+    renderSection();
+    const merchants = within(card("Top merchants"));
+    expect(
+      merchants.getByRole("list", { name: "Top merchants by spending" }),
+    ).toBeInTheDocument();
+
+    await user.click(merchants.getByRole("radio", { name: "Donut" }));
+
+    const donut = merchants.getByRole("list", {
+      name: "Each top merchant's share of all spending",
+    });
+    expect(donut).toHaveTextContent("Grocer$12010%");
+    expect(donut).toHaveTextContent("Everything else$1,08090%");
+    // Where it went keeps its own view.
+    expect(
+      whereItWent().getByRole("list", {
+        name: "Spending by category group, largest first",
+      }),
+    ).toBeInTheDocument();
+    expect(search()).not.toContain("spendingView");
   });
 });
 
@@ -234,7 +280,7 @@ describe("SpendingSection scroll", () => {
     render(<RouterProvider router={router} />);
     scrollTo.mockClear();
 
-    await user.click(screen.getByRole("radio", { name: "Donut" }));
+    await user.click(whereItWent().getByRole("radio", { name: "Donut" }));
 
     expect(router.state.location.search).toBe("?spendingView=donut");
     expect(scrollTo).not.toHaveBeenCalledWith(0, 0);

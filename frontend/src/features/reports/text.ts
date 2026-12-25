@@ -532,6 +532,21 @@ export const text = {
     donutTotal: "Spent",
     other: "Other",
     otherGroups: (names: string) => `Other: ${names}`,
+    /** The four cards on the Spending tab. */
+    cards: {
+      whereItWent: "Where it went",
+      merchants: "Top merchants",
+      pace: "Spending pace",
+      compared: "Compared with households like yours",
+    },
+    everythingElse: "Everything else",
+    merchantsDonutLabel:
+      "Donut chart of each top merchant's share of all spending",
+    merchantsDonutList: "Each top merchant's share of all spending",
+    merchantsLeftOut: (count: number) =>
+      count === 1
+        ? "One merchant had more refunds than purchases, so it isn't a slice. Bars and Table show it."
+        : `${count} merchants had more refunds than purchases, so they aren't slices. Bars and Table show them.`,
     leftOut: (count: number) =>
       count === 1
         ? "One group had more refunds than purchases, so it isn't a slice. Bars and Table show it."

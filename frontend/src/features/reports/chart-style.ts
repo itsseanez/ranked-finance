@@ -9,6 +9,25 @@ export const WARN = "var(--color-warn)";
 /** A neutral gray that reads in both themes, for a series beside a red one (loans beside cards). */
 export const MUTED = "var(--color-chart-neutral)";
 
+/**
+ * Slices that aren't category groups (the top merchants donut), in order, each readable on the card
+ * in both themes. The list beside the donut names every slice, so color is never the only signal.
+ */
+export const SLICE_COLORS = [
+  "#5B3FD6",
+  "#0E7490",
+  "#B45309",
+  "#15803D",
+  "#BE185D",
+  "#4338CA",
+  "#A16207",
+  "#0F766E",
+  "#9333EA",
+  "#C2410C",
+];
+/** The "Everything else" slice: grey, so it reads as the rest rather than one more merchant. */
+export const REST_SLICE = "#D4D4D4";
+
 /** Axis ticks: small, and the same muted ink as the page's secondary text. */
 export const tick = { fill: INK, fillOpacity: 0.7, fontSize: 12 };
 

@@ -55,14 +55,19 @@ export function SpendingPeers({
   context,
   currency,
   nameOf,
+  heading = t.heading,
+  card,
 }: {
   params: ReportParams;
   context?: PeerContext;
   currency: string;
   nameOf: (key: string | undefined) => string;
+  /** The Spending tab's card names it; elsewhere the part's own heading. */
+  heading?: string;
+  card?: boolean;
 }) {
   return (
-    <PeerPart params={params} context={context} heading={t.heading}>
+    <PeerPart params={params} context={context} heading={heading} card={card}>
       {(peers: PeersView) => {
         // Dollar comparisons need a U.S. dollar home currency; with no CE edition there's no
         // survey to name. Both leave the part out.

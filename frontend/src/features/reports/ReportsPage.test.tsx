@@ -291,11 +291,13 @@ const order = () =>
   [...document.querySelectorAll("section[data-section]")].map((s) =>
     s.getAttribute("data-section"),
   );
+/** The Spending view's switch, on the Where it went card. */
 const spendingRadio = (name: string) =>
-  within(document.querySelector('section[data-section="spending"]')!).getByRole(
-    "radio",
-    { name },
-  );
+  within(
+    within(
+      document.querySelector<HTMLElement>('section[data-section="spending"]')!,
+    ).getByRole("region", { name: "Where it went" }),
+  ).getByRole("radio", { name });
 
 const viewRadio = (section: string, name: string) =>
   within(
