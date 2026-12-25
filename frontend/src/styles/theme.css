@@ -305,10 +305,10 @@ select:not([multiple]) {
 
 /*
  * Rank insignia (components/RankMedal.tsx): the emblem filled with a soft top-lit gradient of the
- * rank's color, a hairline edge, and its mark (star, facets, chevrons) in white. Dark mode tones the
- * gradient down toward the card so saturated emblems don't glare on the near-black page, and lifts
- * the mark. Legend is a holographic sweep of its own, with a white mark. A locked rank (faint) is its
- * shape as a grey outline; an unranked person's empty coin is an outline in Iron's color.
+ * rank's color, a hairline edge, and its mark in white, in both themes (dark mode lifts the top a
+ * little more and lightens the edge). Legend is a holographic sweep of its own, with a white mark.
+ * A locked rank (faint) is its shape as a grey outline; an unranked person's empty coin is an
+ * outline in Iron's color.
  */
 .rank-medal-top {
   stop-color: color-mix(in oklab, var(--medal) 72%, white);
@@ -329,17 +329,19 @@ select:not([multiple]) {
 .rank-medal-legend .rank-medal-edge {
   stroke: rgb(0 0 0 / 0.35);
 }
+/* Dark mode keeps each rank's true color, lifted slightly at the top, so every insignia stands
+   about 3:1 or better against the dark card (darkening toward the card sank them to ~1.3:1). */
 :root[data-theme="dark"] .rank-medal-top {
-  stop-color: color-mix(in oklab, var(--medal) 62%, var(--color-card));
+  stop-color: color-mix(in oklab, var(--medal) 80%, white);
 }
 :root[data-theme="dark"] .rank-medal-bottom {
-  stop-color: color-mix(in oklab, var(--medal) 34%, var(--color-card));
+  stop-color: var(--medal);
 }
 :root[data-theme="dark"] .rank-medal-edge {
-  stroke: color-mix(in oklab, var(--medal) 80%, var(--color-card));
+  stroke: color-mix(in oklab, var(--medal) 70%, white);
 }
 :root[data-theme="dark"] .rank-medal-mark {
-  color: color-mix(in oklab, var(--medal) 40%, white);
+  color: #fff;
 }
 /* Legend's mark stays white on its holographic medallion in dark mode too. */
 :root[data-theme="dark"] .rank-medal-legend .rank-medal-mark {
