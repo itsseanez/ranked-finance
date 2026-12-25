@@ -73,7 +73,8 @@ describe("IncomePeers", () => {
       },
       <IncomePeers params={params} context={context} currency="USD" />,
     );
-    expect(screen.queryByText(/Income after tax:/)).toBeNull();
+    expect(screen.queryByText(/Income after tax/)).toBeNull();
+    expect(screen.queryByText(/than about/)).toBeNull();
     expect(screen.getByText(/You spent less/)).toBeTruthy();
   });
 });

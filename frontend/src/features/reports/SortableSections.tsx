@@ -12,7 +12,7 @@ import {
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
-  verticalListSortingStrategy,
+  rectSortingStrategy,
 } from "@dnd-kit/sortable";
 import { GripVertical } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
@@ -26,8 +26,25 @@ type MenuAction = "up" | "down" | "hide";
 const handleClass =
   "grid size-11 shrink-0 cursor-grab touch-none place-items-center rounded-xl text-ink/70 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:cursor-grabbing";
 
+/**
+ * One column, or two once the content is wide (a big screen): the sections that read as a list
+ * (Debt, Savings & assets, Income vs spending, Net worth) pair up, and the wide ones (the
+ * scorecard, Cash flow, Spending) keep the full width. Dense packing fills a gap a move leaves.
+ * Print is always one column.
+ */
+const gridClass =
+  "grid items-start gap-6 @5xl:grid-flow-row-dense @5xl:grid-cols-2 print:flex print:flex-col";
+const fullWidth: ReadonlySet<SectionKey> = new Set([
+  "compare",
+  "cash_flow",
+  "spending",
+]);
+const spanClass = (key: SectionKey) =>
+  fullWidth.has(key) ? "min-w-0 @5xl:col-span-2" : "min-w-0";
+
 function SortableItem({
   id,
+  className,
   title,
   index,
   count,
@@ -36,6 +53,7 @@ function SortableItem({
   children,
 }: {
   id: SectionKey;
+  className?: string;
   title: string;
   index: number;
   count: number;
@@ -58,7 +76,12 @@ function SortableItem({
     { id: "hide", label: text.layout.hide },
   ];
   return (
-    <div ref={sortable.setNodeRef} style={style} data-sortable>
+    <div
+      ref={sortable.setNodeRef}
+      style={style}
+      className={className}
+      data-sortable
+    >
       {children({
         dragHandle: (
           <button
@@ -137,9 +160,11 @@ export function SortableSections({
   };
   if (!editable)
     return (
-      <div className="flex flex-col gap-6">
+      <div className={gridClass}>
         {keys.map((key) => (
-          <div key={key}>{children(key, {})}</div>
+          <div key={key} className={spanClass(key)}>
+            {children(key, {})}
+          </div>
         ))}
       </div>
     );
@@ -153,10 +178,11 @@ export function SortableSections({
       }}
       onDragEnd={onDragEnd}
     >
-      <SortableContext items={keys} strategy={verticalListSortingStrategy}>
-        <div className="flex flex-col gap-6">
+      <SortableContext items={keys} strategy={rectSortingStrategy}>
+        <div className={gridClass}>
           {keys.map((key, index) => (
             <SortableItem
+              className={spanClass(key)}
               key={key}
               id={key}
               title={titleOf(key)}

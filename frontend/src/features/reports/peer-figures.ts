@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import { reportSectionId, type PeerStandingView } from "@/lib/peers";
 
 /**
@@ -54,3 +55,19 @@ export function goToSection(id: string) {
 
 /** The element id of a Reports section, which the scorecard and Home link to. */
 export const sectionId = reportSectionId;
+
+const ordinalRules = new Intl.PluralRules("en-US", { type: "ordinal" });
+const ordinalSuffix: Record<string, string> = {
+  one: "st",
+  two: "nd",
+  few: "rd",
+  other: "th",
+};
+
+/** A percentile as an ordinal: 1 → "1st", 22 → "22nd", 77 → "77th". */
+export const ordinal = (n: number): string =>
+  `${n}${ordinalSuffix[ordinalRules.select(n)] ?? "th"}`;
+
+/** A balance to the dollar for a big number or a row ("$292,605"); the tables keep the cents. */
+export const wholeMoney = (amount: string | undefined, currency: string) =>
+  formatMoney(String(Math.round(Number(amount ?? 0))), currency);

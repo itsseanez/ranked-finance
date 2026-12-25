@@ -1,11 +1,23 @@
 import { PeerCaption } from "@/components/PeerCaption";
-import { DataTable } from "@/features/reports/DataTable";
 import { joinList } from "@/features/reports/peer-figures";
 import { PeerPart, type PeerContext } from "@/features/reports/PeerPart";
+import { spendingLook } from "@/features/reports/peer-looks";
+import {
+  BarList,
+  BarRow,
+  SeriesKey,
+  TableToggle,
+  Verdict,
+} from "@/features/reports/PeerVisuals";
 import { text } from "@/features/reports/text";
 import type { ReportParams } from "@/features/reports/url-state";
 import { formatMoney } from "@/lib/money";
-import { surveyLabel, type PeersView, type SpendingView } from "@/lib/peers";
+import {
+  groupLabel,
+  surveyLabel,
+  type PeersView,
+  type SpendingView,
+} from "@/lib/peers";
 
 const t = text.spendingPeers;
 
@@ -33,8 +45,8 @@ function notComparedNames(
 }
 
 /**
- * Spending against average households like this one (CE): a pair of bars per comparison group,
- * yours and the average, largest of yours first, each with its difference in words; the same
+ * Spending against average households like this one (CE): a bar per comparison group for yours
+ * with the average as a tick, largest of yours first, each with its difference as a pill; the same
  * figures in a table; the compared total; and what isn't compared, with its amount. It doesn't
  * follow the section's view, period, or filters (they collapse it).
  */
@@ -97,56 +109,77 @@ function Comparison({
     return diff > 0 ? t.more(amount) : t.less(amount);
   };
   const rows = spending.rows ?? [];
-  const largest = Math.max(
-    1,
-    ...rows.flatMap((r) => [cents(r.mine), cents(r.average)]),
-  );
-  const width = (v: string | undefined) =>
-    `${Math.max((cents(v) / largest) * 100, 1)}%`;
   const notCompared = spending.notComparedCategories ?? [];
   const group = spending.group ?? {};
+  const comparedMine = spending.comparedMine;
+  const comparedAverage = spending.comparedAverage;
+  // The total's difference as a percent of the average, from the whole-dollar amounts shown.
+  const totalPercent =
+    comparedMine && comparedAverage && dollars(comparedAverage) > 0
+      ? Math.round(
+          ((dollars(comparedMine) - dollars(comparedAverage)) /
+            dollars(comparedAverage)) *
+            100,
+        )
+      : null;
+  // One scale for every group, so the rows read against each other.
+  const scale = Math.max(
+    1,
+    ...rows.flatMap((r) => [Number(r.mine ?? 0), Number(r.average ?? 0)]),
+  );
   return (
     <div className="flex flex-col gap-5">
-      <ul aria-label={t.label} className="flex flex-col gap-4">
-        {rows.map((row) => {
-          const caveat = t.caveats[row.item ?? ""];
-          return (
-            <li key={row.item} className="flex flex-col gap-1.5">
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="font-medium">{itemName(row.item)}</span>
-                <span className="shrink-0 whitespace-nowrap tabular-nums">
-                  {difference(row.mine, row.average)}
-                </span>
-              </div>
-              {caveat && <p className="text-xs text-ink/70">{caveat}</p>}
-              <div className="grid grid-cols-[4rem_1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
-                <span className="text-ink/70">{t.you}</span>
-                <span aria-hidden className="h-2.5 rounded-full bg-ink/[0.04]">
-                  <span
-                    className="block h-full rounded-full bg-accent"
-                    style={{ width: width(row.mine) }}
-                  />
-                </span>
-                <span className="text-right whitespace-nowrap tabular-nums">
-                  {monthly(row.mine)}
-                </span>
-                <span className="text-ink/70">{t.average}</span>
-                <span aria-hidden className="h-2.5 rounded-full bg-ink/[0.04]">
-                  <span
-                    className="block h-full rounded-full bg-ink/35"
-                    style={{ width: width(row.average) }}
-                  />
-                </span>
-                <span className="text-right whitespace-nowrap tabular-nums">
-                  {monthly(row.average)}
-                </span>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      {rows.length > 0 && <p className="text-sm text-ink/70">{t.key}</p>}
-      <DataTable
+      {comparedMine && comparedAverage && totalPercent != null && (
+        <Verdict
+          headline={t.verdict(
+            Math.abs(totalPercent),
+            totalPercent < 0,
+            groupLabel(group),
+          )}
+          detail={t.verdictDetail(whole(comparedMine), whole(comparedAverage))}
+        />
+      )}
+      <div className="flex flex-col gap-2">
+        <SeriesKey group={text.peers.averageSeries} />
+        <BarList label={t.label} columns={2}>
+          {rows.map((row) => (
+            <BarRow
+              key={row.item}
+              look={spendingLook(row.item)}
+              name={itemName(row.item)}
+              words={t.caveats[row.item ?? ""]}
+              scale={scale}
+              mine={{ value: Number(row.mine ?? 0), label: monthly(row.mine) }}
+              typical={{
+                value: Number(row.average ?? 0),
+                label: monthly(row.average),
+              }}
+            />
+          ))}
+        </BarList>
+      </div>
+      {cents(spending.notComparedMine) > 0 && notCompared.length > 0 && (
+        <p className="text-sm text-ink/70">
+          {t.notCompared(
+            whole(spending.notComparedMine),
+            notComparedNames(notCompared, nameOf),
+          )}
+        </p>
+      )}
+      <div className="flex flex-col gap-0.5 text-xs text-ink/70">
+        <PeerCaption
+          kind="flows"
+          group={group}
+          monthsUsed={spending.monthsUsed}
+          className=""
+        />
+        <p>
+          {text.peerPart.source(
+            surveyLabel(spending.source, spending.surveyYear),
+          )}
+        </p>
+      </div>
+      <TableToggle
         caption={t.label}
         head={[
           { value: t.columns.group },
@@ -161,37 +194,6 @@ function Comparison({
           { value: difference(row.mine, row.average), numeric: true },
         ])}
       />
-      <div className="space-y-1 text-sm">
-        {spending.comparedMine && spending.comparedAverage && (
-          <p className="font-medium">
-            {t.compared(
-              whole(spending.comparedMine),
-              whole(spending.comparedAverage),
-            )}
-          </p>
-        )}
-        {cents(spending.notComparedMine) > 0 && notCompared.length > 0 && (
-          <p className="text-ink/70">
-            {t.notCompared(
-              whole(spending.notComparedMine),
-              notComparedNames(notCompared, nameOf),
-            )}
-          </p>
-        )}
-      </div>
-      <div className="space-y-1 text-xs text-ink/70">
-        <PeerCaption
-          kind="flows"
-          group={group}
-          monthsUsed={spending.monthsUsed}
-          className=""
-        />
-        <p>
-          {text.peerPart.source(
-            surveyLabel(spending.source, spending.surveyYear),
-          )}
-        </p>
-      </div>
     </div>
   );
 }

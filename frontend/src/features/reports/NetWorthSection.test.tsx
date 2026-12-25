@@ -193,9 +193,7 @@ describe("NetWorthSection peer comparison", () => {
     renderWithPeers("household");
 
     expect(
-      screen.getByText(
-        "Net worth: higher than about 68% of couples 35–44 (SIPP)",
-      ),
+      screen.getByText("Higher than about 68% of couples 35–44 (SIPP)"),
     ).toBeInTheDocument();
     expect(screen.getByText("Typical: $135,000")).toBeInTheDocument();
   });
@@ -208,6 +206,6 @@ describe("NetWorthSection peer comparison", () => {
         "Peer comparison shows for the whole household with no filters.",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/higher than about/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/than about/i)).not.toBeInTheDocument();
   });
 });

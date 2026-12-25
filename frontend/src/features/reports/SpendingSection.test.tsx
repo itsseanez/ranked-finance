@@ -330,9 +330,13 @@ describe("SpendingSection peer comparison", () => {
       renderWithPeers(household, view);
       const rows = within(peerBars()!).getAllByRole("listitem");
       expect(rows[0]).toHaveTextContent("Groceries");
-      expect(rows[0]).toHaveTextContent("$120 more");
-      expect(rows[1]).toHaveTextContent("Health care (out of pocket)");
-      expect(rows[1]).toHaveTextContent("$45 less");
+      expect(rows[1]).toHaveTextContent("Doctor, dental, and vision");
+      // Each row's difference is in the table behind the bars.
+      const table = screen.getByRole("table", {
+        name: "Your monthly spending and the average, by comparison group",
+      });
+      expect(table).toHaveTextContent("$120 more");
+      expect(table).toHaveTextContent("$45 less");
       // The FSA/HSA caveat sits under Health care.
       expect(rows[1]).toHaveTextContent(/FSA or HSA/);
       expect(

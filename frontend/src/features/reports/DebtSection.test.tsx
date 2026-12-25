@@ -47,6 +47,8 @@ describe("DebtSection", () => {
     renderDebt(debts(undefined));
     expect(screen.queryByText(/You don't carry one/)).toBeNull();
     expect(screen.queryByText(/No debt/)).toBeNull();
-    expect(screen.getByText("45% of couples 35–44 carry this")).toBeTruthy();
+    expect(
+      screen.getAllByText("45% of couples 35–44 carry this").length,
+    ).toBeGreaterThan(0);
   });
 });

@@ -1,5 +1,7 @@
 import { PeerCaption } from "@/components/PeerCaption";
-import { PeerFigure } from "@/features/reports/PeerFigure";
+import { PeerTrack } from "@/components/PeerTrack";
+import { ordinal, showsMedian } from "@/features/reports/peer-figures";
+import { StatTile, TileGrid } from "@/features/reports/PeerVisuals";
 import { PeerPart, type PeerContext } from "@/features/reports/PeerPart";
 import { text } from "@/features/reports/text";
 import type { ReportParams } from "@/features/reports/url-state";
@@ -16,7 +18,7 @@ import {
 
 const t = text.incomePeers;
 
-/** "Income after tax: higher than about 52% of couples 35–44 (CPS)". */
+/** "Higher than about 52% of couples 35–44 (CPS)": the tile's label already says what. */
 function incomeWords(income: PercentileCardView, percentile: number): string {
   const s = standing(percentile);
   return t.income(
@@ -62,45 +64,75 @@ export function IncomePeers({
           sameGroup(income.group, saved.group) &&
           income.monthsUsed === saved.monthsUsed;
         return (
-          <div className="flex flex-col gap-4">
-            {income && percentile != null && (
-              <div className="flex flex-col gap-1.5">
-                <PeerFigure
-                  percentile={percentile}
-                  median={income.median}
-                  words={incomeWords(income, percentile)}
-                  typical={(m) =>
-                    text.peerPart.typicalYearly(formatMoney(m, currency))
-                  }
-                />
-                {!oneCaption && (
-                  <PeerCaption
-                    kind="flows"
-                    group={income.group ?? {}}
-                    monthsUsed={income.monthsUsed}
-                    className={caption}
+          <div className="flex flex-col gap-3">
+            <TileGrid columns={income && saved?.spentLess != null ? 2 : 1}>
+              {income && percentile != null && (
+                <StatTile
+                  label={t.incomeLabel}
+                  headline={ordinal(Math.min(Math.max(percentile, 1), 99))}
+                  unit={text.compare.percentileUnit}
+                >
+                  <PeerTrack
+                    position={percentile}
+                    median={showsMedian(income.median)}
+                    className="w-full"
                   />
-                )}
-              </div>
-            )}
-            {saved && saved.spentLess != null && (
-              <div className="flex flex-col gap-1.5">
-                <p className="text-[15px]">
-                  {usableShare(saved.share)
-                    ? t.saved(
-                        saved.spentLess,
-                        sharePercent(saved.share),
-                        groupLabel(saved.group ?? {}),
-                      )
-                    : t.savedNoShare(saved.spentLess)}
-                </p>
-                <PeerCaption
-                  kind="flows"
-                  group={saved.group ?? {}}
-                  monthsUsed={saved.monthsUsed}
-                  className={caption}
-                />
-              </div>
+                  <p className="text-sm text-ink/80">
+                    {incomeWords(income, percentile)}
+                  </p>
+                  {showsMedian(income.median) && (
+                    <p className="text-sm text-ink/70">
+                      {text.peerPart.typicalYearly(
+                        formatMoney(income.median, currency),
+                      )}
+                    </p>
+                  )}
+                  {/* Each tile names its own group when the two differ (CPS has person-level
+                      groups, the SCF only households). */}
+                  {!oneCaption && (
+                    <PeerCaption
+                      kind="flows"
+                      group={income.group ?? {}}
+                      monthsUsed={income.monthsUsed}
+                      className={caption}
+                    />
+                  )}
+                </StatTile>
+              )}
+              {saved && saved.spentLess != null && (
+                <StatTile
+                  label={t.savedLabel}
+                  headline={
+                    saved.spentLess ? text.compare.yes : text.compare.no
+                  }
+                >
+                  <p className="text-sm text-ink/80">
+                    {usableShare(saved.share)
+                      ? t.saved(
+                          saved.spentLess,
+                          sharePercent(saved.share),
+                          groupLabel(saved.group ?? {}),
+                        )
+                      : t.savedNoShare(saved.spentLess)}
+                  </p>
+                  {!oneCaption && (
+                    <PeerCaption
+                      kind="flows"
+                      group={saved.group ?? {}}
+                      monthsUsed={saved.monthsUsed}
+                      className={caption}
+                    />
+                  )}
+                </StatTile>
+              )}
+            </TileGrid>
+            {oneCaption && income && (
+              <PeerCaption
+                kind="flows"
+                group={income.group ?? {}}
+                monthsUsed={income.monthsUsed}
+                className={caption}
+              />
             )}
           </div>
         );

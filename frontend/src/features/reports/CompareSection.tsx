@@ -1,10 +1,13 @@
 import { Link } from "react-router";
 import { PeerTrack } from "@/components/PeerTrack";
+import { badge } from "@/components/styles";
 import type { SectionKey } from "@/features/reports/layout";
 import { PeerSectionCard } from "@/features/reports/PeerSectionCard";
 import {
   formatRatio,
   goToSection,
+  ordinal,
+  wholeMoney,
   sectionId,
   showsMedian,
   trackPosition,
@@ -31,11 +34,20 @@ import { peersText } from "@/lib/peers-text";
 import { rankName } from "@/lib/plan-text";
 import { useRanks, type RanksView } from "@/lib/ranks";
 
-/** One scorecard row: what it compares, in words, from which survey, and where it leads. */
+/**
+ * One scorecard tile: what it compares, its big number (a figure or a percentile), the comparison
+ * in words, the survey, and where it leads.
+ */
 type Row = {
   key: string;
   label: string;
+  /** The tile's big number: "Gold", "77th", "$3,410", "18%", "Yes". */
+  headline: string;
+  /** Beside the big number, smaller: "percentile", "/mo", "of income". */
+  unit?: string;
   words: string;
+  /** A short difference beside the words, like "13% less" for spending against the average. */
+  chip?: { text: string; good: boolean };
   survey: string;
   /** The section the row scrolls to, or the Ranks page for the rank. */
   to: SectionKey | "/ranks";
@@ -45,7 +57,9 @@ type Row = {
 
 const t = text.compare;
 
-/** Net worth or income on the track: its percentile, with the median marked unless it's $0. */
+const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
+
+/** Net worth or income: its percentile as the big number, on the track with the median marked. */
 function percentileRow(
   key: string,
   label: string,
@@ -57,6 +71,8 @@ function percentileRow(
   return {
     key,
     label,
+    headline: ordinal(Math.min(Math.max(p, 1), 99)),
+    unit: t.percentileUnit,
     words: t.percentile(s.kind, s.percent, groupLabel(view.group ?? {})),
     survey: view.source ?? "",
     to,
@@ -65,9 +81,9 @@ function percentileRow(
 }
 
 /**
- * The rows that can be computed, in the spec's order: Rank, Net worth, Income after tax, Compared
+ * The tiles that can be computed, in the spec's order: Rank, Net worth, Income after tax, Compared
  * spending, Total debt, Debt-to-income, Debt payments, Saved last year, then the savings rows. A
- * row with no figure is left out, never shown empty.
+ * tile with no figure is left out, never shown empty.
  */
 function scorecardRows(
   peers: PeersView,
@@ -78,21 +94,19 @@ function scorecardRows(
   const held = ranks?.rank;
   const share = shareFor(peers, held);
   const rankGroup = peers.rankShares?.group;
-  if (held && share && rankGroup)
+  if (held && share && rankGroup) {
+    const name = rankName(held, ranks?.ladder ?? []);
     rows.push({
       key: "rank",
       label: t.rows.rank,
-      words: peersText.rarityLine(
-        rankName(held, ranks?.ladder ?? []),
-        peersText.rarity(
-          rarityAmount(share),
-          groupLabel(rankGroup),
-          rankName(held, ranks?.ladder ?? []),
-        ),
+      headline: name,
+      words: capital(
+        peersText.rarity(rarityAmount(share), groupLabel(rankGroup), name),
       ),
       survey: "SCF",
       to: "/ranks",
     });
+  }
   if (peers.netWorth?.percentile != null)
     rows.push(
       percentileRow("netWorth", t.rows.netWorth, peers.netWorth, "net_worth"),
@@ -102,53 +116,63 @@ function scorecardRows(
       percentileRow("income", t.rows.income, peers.income, "income_spending"),
     );
   const spending = peers.spending;
-  if (spending?.comparedMine && spending.comparedAverage)
+  if (spending?.comparedMine && spending.comparedAverage) {
+    // The difference is between the amounts as shown, so it matches what the tile says.
+    const mine = Math.round(Number(spending.comparedMine));
+    const average = Math.round(Number(spending.comparedAverage));
+    const diff =
+      average > 0 ? Math.round(((mine - average) / average) * 100) : 0;
     rows.push({
       key: "spending",
       label: t.rows.spending,
-      words: t.spending(
-        formatMoney(spending.comparedMine, currency),
-        formatMoney(spending.comparedAverage, currency),
-      ),
+      headline: formatMoney(spending.comparedMine, currency),
+      unit: t.perMonth,
+      words: t.average(formatMoney(spending.comparedAverage, currency)),
+      chip:
+        diff !== 0
+          ? { text: t.difference(Math.abs(diff), diff < 0), good: diff < 0 }
+          : undefined,
       survey: spending.source ?? "CE",
       to: "spending",
     });
+  }
   const debts = peers.debts;
   const debtGroup = debts?.group;
   if (debtGroup && debts.totalStanding)
     rows.push({
       key: "totalDebt",
       label: t.rows.totalDebt,
+      headline: wholeMoney(debts.total, currency),
       words: standingText(debts.totalStanding, "debt", debtGroup),
       survey: "SCF",
       to: "debt",
+      track: {
+        position: trackPosition(debts.totalStanding),
+        median: showsMedian(debts.totalStanding.median),
+      },
     });
   const ratios = debtGroup ? debts?.ratios : undefined;
-  if (debtGroup && ratios?.debtToIncomePercent) {
-    const percent = formatRatio(ratios.debtToIncomePercent);
+  if (debtGroup && ratios?.debtToIncomePercent)
     rows.push({
       key: "debtToIncome",
       label: t.rows.debtToIncome,
+      headline: formatRatio(ratios.debtToIncomePercent),
+      unit: t.ofIncome,
       words: ratios.debtToIncome
-        ? t.ratio(
-            percent,
-            standingText(ratios.debtToIncome, "ratio", debtGroup),
-          )
-        : t.payments(percent, null),
+        ? standingText(ratios.debtToIncome, "ratio", debtGroup)
+        : "",
       survey: "SCF",
       to: "debt",
     });
-  }
   if (debtGroup && ratios?.paymentToIncomePercent)
     rows.push({
       key: "payments",
       label: t.rows.payments,
-      words: t.payments(
-        formatRatio(ratios.paymentToIncomePercent),
-        usableShare(ratios.over40Share)
-          ? t.over40(sharePercent(ratios.over40Share), groupLabel(debtGroup))
-          : null,
-      ),
+      headline: formatRatio(ratios.paymentToIncomePercent),
+      unit: t.ofIncome,
+      words: usableShare(ratios.over40Share)
+        ? t.over40Words(sharePercent(ratios.over40Share), groupLabel(debtGroup))
+        : "",
       survey: "SCF",
       to: "debt",
     });
@@ -157,13 +181,14 @@ function scorecardRows(
     rows.push({
       key: "saved",
       label: t.rows.saved,
+      headline: saved.spentLess ? t.yes : t.no,
       words: usableShare(saved.share)
-        ? t.saved(
+        ? t.savedWords(
             saved.spentLess,
             sharePercent(saved.share),
             groupLabel(saved.group),
           )
-        : t.savedNoShare(saved.spentLess),
+        : t.savedNoShareWords,
       survey: "SCF",
       to: "income_spending",
     });
@@ -175,6 +200,7 @@ function scorecardRows(
     rows.push({
       key: `asset-${row.item}`,
       label: text.assets.items[row.item ?? ""] ?? row.item ?? "",
+      headline: wholeMoney(row.mine, currency),
       words: row.ownersOnly ? `${words} ${text.assets.owners}` : words,
       survey: "SCF",
       to: "assets",
@@ -209,34 +235,58 @@ const destinations: Record<Row["to"], string> = {
 };
 
 function RowContent({ row, link }: { row: Row; link: boolean }) {
+  const rank = row.key === "rank";
   return (
     <>
-      <span data-row-label className="font-medium">
-        {row.label}
+      <span className="flex items-baseline justify-between gap-3">
+        <span data-row-label className="text-sm font-medium text-ink/70">
+          {row.label}
+        </span>
+        <span aria-hidden className="text-[11px] font-medium text-ink/50">
+          {row.survey}
+        </span>
       </span>{" "}
-      <span className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
-        {row.track && (
-          <PeerTrack
-            position={row.track.position}
-            median={row.track.median}
-            className="w-full shrink-0 sm:w-36"
-          />
-        )}
-        <span className="min-w-0">{row.words}</span>
+      <span className="flex items-baseline gap-1.5">
+        <span
+          className={`text-[1.75rem] leading-tight font-semibold tracking-tight tabular-nums ${rank ? "text-accent" : ""}`}
+        >
+          {row.headline}
+        </span>
+        {row.unit && <span className="text-sm text-ink/70">{row.unit}</span>}
       </span>{" "}
-      <span className="text-xs font-medium text-ink/70 sm:text-right">
-        {row.survey}
-      </span>
-      {link && (
-        <span className="sr-only">, {t.goTo(destinations[row.to])}</span>
+      {row.track && (
+        <PeerTrack
+          position={row.track.position}
+          median={row.track.median}
+          className="w-full"
+        />
       )}
+      {(row.words || row.chip) && (
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink/80">
+          {row.words && <span>{row.words}</span>}
+          {row.chip && (
+            <span
+              className={`${badge} ${row.chip.good ? "border-gain/30 text-gain" : "border-warn/40 text-warn"}`}
+            >
+              {row.chip.text}
+            </span>
+          )}
+        </span>
+      )}
+      <span className="sr-only">
+        {" "}
+        {row.survey}
+        {link && `, ${t.goTo(destinations[row.to])}`}
+      </span>
     </>
   );
 }
 
-const rowClass =
-  "grid gap-x-4 gap-y-1 py-3 text-[15px] sm:grid-cols-[11rem_1fr_3rem] sm:items-center";
-const linkClass = `${rowClass} -mx-2 rounded-xl px-2 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent`;
+const tileBase = "flex h-full flex-col gap-2 p-4 sm:p-5";
+const tileClass = (rank: boolean) =>
+  `${tileBase} ${rank ? "bg-accent-tint" : "bg-card"}`;
+const linkTileClass = (rank: boolean) =>
+  `${tileClass(rank)} ${rank ? "hover:bg-accent-track" : "hover:bg-ink/[0.03]"} focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`;
 
 /**
  * The How you compare scorecard: one row per comparison that can be computed, each in words (and
@@ -320,12 +370,12 @@ function Scorecard({
       ) : (
         <ul
           aria-label={t.rowsLabel}
-          className="flex flex-col divide-y divide-line"
+          className="grid gap-px overflow-hidden rounded-xl border border-line bg-line @xl:grid-cols-2 @4xl:grid-cols-3 @7xl:grid-cols-4"
         >
           {rows.map((row) => (
-            <li key={row.key}>
+            <li key={row.key} className="bg-card">
               {row.to === "/ranks" ? (
-                <Link to="/ranks" className={linkClass}>
+                <Link to="/ranks" className={linkTileClass(true)}>
                   <RowContent row={row} link />
                 </Link>
               ) : links(row.to) ? (
@@ -335,12 +385,12 @@ function Scorecard({
                     e.preventDefault();
                     goToSection(sectionId(row.to));
                   }}
-                  className={linkClass}
+                  className={linkTileClass(row.key === "rank")}
                 >
                   <RowContent row={row} link />
                 </a>
               ) : (
-                <div className={rowClass}>
+                <div className={tileClass(row.key === "rank")}>
                   <RowContent row={row} link={false} />
                 </div>
               )}
@@ -348,17 +398,36 @@ function Scorecard({
           ))}
         </ul>
       )}
-      <div className="space-y-1 border-t border-line pt-3 text-xs text-ink/70">
-        <p>{t.when}</p>
-        {rows.some((r) => r.track) && <p>{t.trackKey}</p>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3 text-xs text-ink/70">
+        {rows.some((r) => r.track) && (
+          <span className="flex items-center gap-3">
+            <span className="flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="size-2.5 rounded-full border-2 border-accent bg-accent"
+              />
+              {t.keyYou}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden className="h-3 w-0.5 bg-ink/60" />
+              {t.keyMedian}
+            </span>
+          </span>
+        )}
+        <span>{t.when}</span>
         {surveys.length > 0 && (
-          <p>
-            {t.sources(
-              [surveys.join(", "), month && t.dollars(month)]
-                .filter(Boolean)
-                .join(" · "),
-            )}
-          </p>
+          <details className="open:basis-full">
+            <summary className="cursor-pointer list-none underline decoration-ink/30 underline-offset-2 hover:text-ink focus-visible:rounded focus-visible:outline-2 focus-visible:outline-accent">
+              {t.sourcesToggle}
+            </summary>
+            <p className="mt-1">
+              {t.sources(
+                [surveys.join(", "), month && t.dollars(month)]
+                  .filter(Boolean)
+                  .join(" · "),
+              )}
+            </p>
+          </details>
         )}
       </div>
     </div>

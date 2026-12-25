@@ -1,5 +1,7 @@
 import { PeerCaption } from "@/components/PeerCaption";
-import { PeerFigure } from "@/features/reports/PeerFigure";
+import { PeerTrack } from "@/components/PeerTrack";
+import { ordinal, showsMedian } from "@/features/reports/peer-figures";
+import { StatTile, TileGrid } from "@/features/reports/PeerVisuals";
 import { PeerPart, type PeerContext } from "@/features/reports/PeerPart";
 import { text } from "@/features/reports/text";
 import type { ReportParams } from "@/features/reports/url-state";
@@ -30,17 +32,33 @@ export function NetWorthPeers({
         const s = standing(percentile);
         return (
           <div className="flex flex-col gap-3">
-            <PeerFigure
-              percentile={percentile}
-              median={card.median}
-              words={text.netWorthPeers.line(
-                s.kind,
-                s.percent,
-                groupLabel(group),
-                card.source ?? "SIPP",
-              )}
-              typical={(m) => text.peerPart.typical(formatMoney(m, currency))}
-            />
+            <TileGrid columns={1}>
+              <StatTile
+                label={text.compare.rows.netWorth}
+                headline={ordinal(Math.min(Math.max(percentile, 1), 99))}
+                unit={text.compare.percentileUnit}
+              >
+                <PeerTrack
+                  position={percentile}
+                  median={showsMedian(card.median)}
+                  labels={{ you: text.peers.you, median: text.peers.median }}
+                  className="w-full max-w-xl"
+                />
+                <p className="text-sm text-ink/80">
+                  {text.netWorthPeers.line(
+                    s.kind,
+                    s.percent,
+                    groupLabel(group),
+                    card.source ?? "SIPP",
+                  )}
+                </p>
+                {showsMedian(card.median) && (
+                  <p className="text-sm text-ink/70">
+                    {text.peerPart.typical(formatMoney(card.median, currency))}
+                  </p>
+                )}
+              </StatTile>
+            </TileGrid>
             <PeerCaption
               kind="today"
               group={group}

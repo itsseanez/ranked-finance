@@ -1,12 +1,25 @@
 import { PeerCaption } from "@/components/PeerCaption";
-import { PeerTrack } from "@/components/PeerTrack";
 import { DataTable, type Cell } from "@/features/reports/DataTable";
 import { PeerSectionCard } from "@/features/reports/PeerSectionCard";
 import {
   joinList,
   showsMedian,
-  trackPosition,
+  wholeMoney,
 } from "@/features/reports/peer-figures";
+import {
+  assetLooks,
+  assetOrder,
+  fallbackLook,
+  homeLook,
+} from "@/features/reports/peer-looks";
+import {
+  BarList,
+  BarRow,
+  PeerDonut,
+  SeriesKey,
+  TableToggle,
+  Verdict,
+} from "@/features/reports/PeerVisuals";
 import type { SectionFrame } from "@/features/reports/SectionCard";
 import { text } from "@/features/reports/text";
 import { formatMoney } from "@/lib/money";
@@ -20,9 +33,6 @@ import {
 import { peersText } from "@/lib/peers-text";
 
 const t = text.assets;
-
-const rowClass =
-  "grid gap-x-4 gap-y-1 py-3 text-[15px] sm:grid-cols-[11rem_7rem_1fr] sm:items-center";
 
 /**
  * The Savings & assets section: cash, retirement, investments, and home equity today, each placed
@@ -50,13 +60,36 @@ export function AssetsSection({
   const notCompared = group
     ? (assets?.notComparedKinds ?? []).map((k) => t.kinds[k] ?? k)
     : [];
-  const ownShare =
+  const ownedShare =
     group && usableShare(assets?.homeOwnershipShare)
-      ? t.ownShare(sharePercent(assets.homeOwnershipShare), who)
+      ? sharePercent(assets.homeOwnershipShare)
       : null;
+  const ownShare = ownedShare != null ? t.ownShare(ownedShare, who) : null;
+  // The server leaves every standing out when no shared account counts, and cash always has
+  // cut points where the group does, so a standing on any row means the household's zeros are real.
+  const counted = rows.some((r) => r.standing != null);
+  // The rows the survey compares.
+  const compared = counted ? rows.filter((r) => r.standing != null) : [];
+  const totalMine = rows.reduce((sum, r) => sum + Number(r.mine ?? 0), 0);
+  // One scale for the card's bars, so the rows can be read against each other.
+  const scale = Math.max(
+    1,
+    ...compared.flatMap((r) => [
+      Number(r.mine ?? 0),
+      Number(r.standing?.median ?? 0),
+    ]),
+  );
+  const ordered = assetOrder
+    .map((key) => rows.find((r) => r.item === key))
+    .filter((r): r is NonNullable<typeof r> => r != null)
+    .concat(rows.filter((r) => !assetOrder.includes(r.item ?? "")));
   const ownsHome =
-    assets?.ownsHome == null ? null : assets.ownsHome ? t.youOwn : t.youDontOwn;
-  const ownLine = [ownsHome, ownShare].filter(Boolean).join(" · ");
+    group && assets?.ownsHome != null
+      ? assets.ownsHome
+        ? t.youOwn
+        : t.youDontOwn
+      : null;
+  const ownLine = ownsHome != null || ownShare != null;
 
   const head: Cell[] = group
     ? [
@@ -87,11 +120,11 @@ export function AssetsSection({
     ];
   });
 
-  if (group && (ownsHome || ownShare))
+  if (group && ownLine)
     tableRows.push([
       { value: t.ownHome },
       {
-        value: assets?.ownsHome == null ? "–" : assets.ownsHome ? t.yes : t.no,
+        value: ownsHome ?? "–",
         numeric: true,
       },
       { value: ownShare ?? "–" },
@@ -107,70 +140,113 @@ export function AssetsSection({
           {text.compare.loadFailed}
         </p>
       ) : (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
           {data.usOnly && (
             <p className="text-[15px] text-ink/70">{peersText.usOnly}</p>
           )}
           {/* In Canada nothing compares, so the table alone lists the amounts. */}
           {group && (
-            <ul className="flex flex-col divide-y divide-line">
-              {rows.map((row) => (
-                <li key={row.item} className={rowClass}>
-                  <span className="font-medium">
-                    {name(row.item)}
-                    {row.ownersOnly && group && (
-                      <span className="font-normal text-ink/70">
-                        {" "}
-                        {t.owners}
-                      </span>
-                    )}
-                  </span>
-                  <span className="tabular-nums sm:text-right">
-                    {money(row.mine)}
-                  </span>
-                  {group && row.standing && (
-                    <span className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
-                      <PeerTrack
-                        position={trackPosition(row.standing)}
-                        median={showsMedian(row.standing.median)}
-                        labels={{
-                          you: text.peers.you,
-                          median: text.peers.median,
-                        }}
-                        className="w-full shrink-0 sm:w-40"
-                      />
-                      <span className="flex min-w-0 flex-col">
-                        <span>
-                          {standingText(row.standing, "assets", group)}
-                        </span>
-                        {showsMedian(row.standing.median) && (
-                          <span className="text-sm text-ink/70">
-                            {t.typical(money(row.standing.median))}
-                          </span>
-                        )}
-                      </span>
-                    </span>
+            <>
+              {/* No cut points for total savings, so the headline is the total alone: a count
+                  of rows "above typical" would count every $0 median as a win. */}
+              {counted && (
+                <Verdict
+                  headline={t.verdictDetail(
+                    wholeMoney(String(totalMine), currency),
                   )}
-                </li>
-              ))}
-              {group && ownLine && (
-                <li className={rowClass}>
-                  <span className="font-medium">{t.ownHome}</span>
-                  <span className="sm:col-span-2">{ownLine}</span>
-                </li>
+                />
               )}
-            </ul>
+              {counted && (
+                <PeerDonut
+                  label={t.donutLabel}
+                  totalLabel={t.donutTotal}
+                  total={wholeMoney(String(totalMine), currency)}
+                  slices={ordered.map((r) => ({
+                    key: r.item ?? "",
+                    name: name(r.item),
+                    value: Number(r.mine ?? 0),
+                    amount: wholeMoney(r.mine, currency),
+                    color: (assetLooks[r.item ?? ""] ?? fallbackLook)
+                      .background,
+                  }))}
+                />
+              )}
+              <div className="flex flex-col gap-2">
+                {counted && <SeriesKey group={text.peers.typicalSeries} />}
+                <BarList>
+                  {ordered.map((row) => {
+                    // Bars once a shared account counts and the survey has a figure; a $0 median
+                    // is a real figure (more than half hold none) and draws an empty gray bar.
+                    const bars = counted && row.standing != null;
+                    return (
+                      <BarRow
+                        key={row.item}
+                        look={assetLooks[row.item ?? ""] ?? fallbackLook}
+                        name={name(row.item)}
+                        note={row.ownersOnly ? t.owners : undefined}
+                        scale={scale}
+                        mine={
+                          bars
+                            ? {
+                                value: Number(row.mine ?? 0),
+                                label: wholeMoney(row.mine, currency),
+                              }
+                            : undefined
+                        }
+                        typical={
+                          bars
+                            ? {
+                                value: Number(row.standing?.median ?? 0),
+                                label: wholeMoney(
+                                  row.standing?.median,
+                                  currency,
+                                ),
+                              }
+                            : undefined
+                        }
+                        amount={wholeMoney(row.mine, currency)}
+                      />
+                    );
+                  })}
+                  {ownLine && (
+                    <BarRow
+                      look={homeLook}
+                      name={t.ownHome}
+                      scale={scale}
+                      amount={ownsHome ?? undefined}
+                      words={ownShare}
+                    />
+                  )}
+                </BarList>
+              </div>
+            </>
           )}
           {group && (
-            <div className="space-y-1 text-sm text-ink/70">
-              {notCompared.length > 0 && (
-                <p>{t.notCompared(joinList(notCompared))}</p>
+            <div className="flex flex-col gap-1 text-xs text-ink/70">
+              {(notCompared.length > 0 || rows.some((r) => r.ownersOnly)) && (
+                <p>
+                  {[
+                    notCompared.length > 0
+                      ? t.notCompared(joinList(notCompared))
+                      : null,
+                    rows.some((r) => r.ownersOnly) ? t.ownersNote : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                </p>
               )}
-              {rows.some((r) => r.ownersOnly) && <p>{t.ownersNote}</p>}
               <PeerCaption kind="today" group={group} className="" />
             </div>
           )}
-          <DataTable caption={t.tableCaption} head={head} rows={tableRows} />
+          {group ? (
+            <TableToggle
+              caption={t.tableCaption}
+              head={head}
+              rows={tableRows}
+            />
+          ) : (
+            <DataTable caption={t.tableCaption} head={head} rows={tableRows} />
+          )}
         </div>
       )}
     </PeerSectionCard>
