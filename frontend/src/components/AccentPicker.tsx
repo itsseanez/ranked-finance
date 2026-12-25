@@ -7,29 +7,29 @@ import { ACCENTS, useAccent, type Accent } from "@/lib/theme";
 const text = {
   legend: "Color",
   names: {
+    rank: "Your rank",
     gold: "Gold",
     mono: "Mono",
     purple: "Purple",
     blue: "Blue",
     rose: "Rose",
-    rank: "Your rank",
   } satisfies Record<Accent, string>,
 };
 
 /** Each accent's button color (--color-accent-fill in theme.css); your rank's shows its badge. */
 const swatches: Record<Accent, string> = {
+  rank: "var(--color-card)",
   gold: "#b8913f",
   mono: "linear-gradient(135deg, #171717 50%, #ffffff 50%)",
   purple: "#5b3fd6",
   blue: "#0969da",
   rose: "#d02670",
-  rank: "var(--color-card)",
 };
 
 /**
  * The app's color theme, on native radio buttons (arrow keys move between them). The chosen one
- * has a check and its name is written out, so color is never the only signal. "Your rank"
- * takes the household's rank's colors and changes with it. It sits under the Light / Dark / System control in the profile menu.
+ * has a check and its name is written out, so color is never the only signal. "Your rank",
+ * the default, takes the household's rank's colors and changes with it. It sits under the Light / Dark / System control in the profile menu.
  */
 export function AccentPicker() {
   const [accent, choose] = useAccent();

@@ -1,12 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  applyAccent,
   applyChoice,
-  followRank,
-  readAccent,
   readChoice,
-  saveAccent,
   saveChoice,
+  type Accent,
   watchSystemTheme,
 } from "@/lib/theme";
 // oxlint-disable-next-line no-restricted-imports -- a static file outside src, which @/ can't reach
@@ -101,65 +98,102 @@ describe("theme", () => {
 });
 
 describe("accent", () => {
-  it("goldIsTheDefaultAndNeedsNoAttribute", () => {
-    expect(readAccent()).toBe("gold");
-    applyAccent("purple");
-    expect(document.documentElement.dataset.accent).toBe("purple");
-    applyAccent("gold");
-    expect(document.documentElement.dataset.accent).toBeUndefined();
+  const root = document.documentElement;
+  // A fresh copy per test: theme.ts remembers the pick and the rank for when storage is blocked.
+  let theme: typeof import("@/lib/theme");
+  beforeEach(async () => {
+    vi.resetModules();
+    theme = await import("@/lib/theme");
+    systemPrefersDark(false);
   });
 
-  it("aSavedAccentIsReadBackAndAnUnknownOneMeansGold", () => {
-    saveAccent("blue");
-    expect(readAccent()).toBe("blue");
-    saveAccent("gold");
-    expect(localStorage.getItem("accent")).toBeNull();
-    localStorage.setItem("accent", "plaid");
-    expect(readAccent()).toBe("gold");
-  });
+  /** What the picker does. */
+  function pick(accent: Accent) {
+    theme.saveAccent(accent);
+    theme.applyAccent(accent);
+  }
+  /** The script index.html runs before anything paints. */
+  function firstPaint() {
+    delete root.dataset.accent;
+    // oxlint-disable-next-line no-implied-eval, no-new-func -- runs our own static file
+    new Function(themeScript)();
+  }
+  function blockStorage() {
+    for (const method of ["getItem", "setItem"] as const)
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new Error("blocked");
+      });
+  }
 
-  it("blockedStorageMeansGold", () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    expect(readAccent()).toBe("gold");
-    expect(() => saveAccent("blue")).not.toThrow();
-  });
-
-  it("rankTakesTheHouseholdsRankAndChangesWithIt", () => {
-    const root = document.documentElement;
-    followRank("silver");
+  it("yourRankIsTheDefaultAndStaysGoldUntilARankIsSeen", () => {
+    expect(theme.readAccent()).toBe("rank");
+    firstPaint();
+    expect(root.dataset.accent).toBeUndefined();
+    theme.applyAccent("rank");
     expect(root.dataset.accent).toBeUndefined();
 
-    applyAccent("rank");
+    theme.followRank("silver");
     expect(root.dataset.accent).toBe("rank-silver");
-    followRank("gold");
+  });
+
+  it("aPickedGoldIsKeptAcrossReloadsAndRankChanges", () => {
+    theme.followRank("silver");
+    pick("gold");
+    expect(root.dataset.accent).toBeUndefined();
+    expect(theme.readAccent()).toBe("gold");
+    theme.followRank("diamond");
+    expect(root.dataset.accent).toBeUndefined();
+    firstPaint();
+    expect(root.dataset.accent).toBeUndefined();
+  });
+
+  it("aSavedAccentIsReadBackAndPainted", () => {
+    pick("blue");
+    expect(theme.readAccent()).toBe("blue");
+    firstPaint();
+    expect(root.dataset.accent).toBe("blue");
+  });
+
+  it("anUnknownOrRemovedAccentMeansYourRank", () => {
+    theme.followRank("diamond");
+    localStorage.setItem("accent", "custom");
+    expect(theme.readAccent()).toBe("rank");
+    firstPaint();
+    expect(root.dataset.accent).toBe("rank-diamond");
+  });
+
+  it("blockedStorageStillFollowsTheRankForThisVisit", () => {
+    blockStorage();
+    expect(theme.readAccent()).toBe("rank");
+    theme.followRank("gold");
     expect(root.dataset.accent).toBe("rank-gold");
-    followRank(null);
+  });
+
+  it("blockedStorageKeepsAPickForThisVisit", () => {
+    blockStorage();
+    pick("gold");
+    theme.followRank("silver");
+    expect(theme.readAccent()).toBe("gold");
+    expect(root.dataset.accent).toBeUndefined();
+  });
+
+  it("yourRankChangesWithTheRankAndIsIronWithoutOne", () => {
+    theme.followRank("silver");
+    theme.followRank("gold");
+    expect(root.dataset.accent).toBe("rank-gold");
+    theme.followRank(null);
     expect(root.dataset.accent).toBe("rank-iron");
   });
 
   it("aRankChangeLeavesTheOtherThemesAlone", () => {
-    applyAccent("purple");
-    followRank("master");
-    expect(document.documentElement.dataset.accent).toBe("purple");
+    pick("purple");
+    theme.followRank("master");
+    expect(root.dataset.accent).toBe("purple");
   });
 
   it("theFirstPaintUsesTheRankLastSeen", () => {
-    saveAccent("rank");
-    followRank("diamond");
-    systemPrefersDark(false);
-    // The script index.html runs before anything paints.
-    // oxlint-disable-next-line no-implied-eval, no-new-func -- runs our own static file
-    new Function(themeScript)();
-    expect(document.documentElement.dataset.accent).toBe("rank-diamond");
-  });
-
-  it("theRemovedColorWheelsChoiceMeansGold", () => {
-    localStorage.setItem("accent", "custom");
-    expect(readAccent()).toBe("gold");
+    theme.followRank("diamond");
+    firstPaint();
+    expect(root.dataset.accent).toBe("rank-diamond");
   });
 });

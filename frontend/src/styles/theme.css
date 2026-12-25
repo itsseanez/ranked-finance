@@ -181,7 +181,7 @@ body {
 }
 
 /*
- * The other themes (AccentPicker sets data-accent; gold is the default above, with none). Each
+ * The other themes (AccentPicker sets data-accent; gold is the base above, with none). Each
  * provided one is a whole palette a real product ships, both modes written out in full because a
  * light block would otherwise override the dark base; theme.test.ts holds them all to WCAG AA.
  * Rank ones are the ranks' colors. Screen only, so print keeps its black links.

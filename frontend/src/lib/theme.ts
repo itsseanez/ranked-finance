@@ -9,16 +9,17 @@ const STORAGE_KEY = "theme";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 /**
- * The app's color themes. Gold (Legend's) is the default; mono, purple, blue, and rose are whole
- * palettes in theme.css; "rank" is the household's rank's own palette, and changes with the rank.
+ * The app's color themes. "rank", the default, is the household's rank's own palette, and changes
+ * with the rank; gold (Legend's) is theme.css's base; mono, purple, blue, and rose are whole
+ * palettes there.
  */
 export const ACCENTS = [
+  "rank",
   "gold",
   "mono",
   "purple",
   "blue",
   "rose",
-  "rank",
 ] as const;
 export type Accent = (typeof ACCENTS)[number];
 const ACCENT_KEY = "accent";
@@ -26,46 +27,56 @@ const ACCENT_KEY = "accent";
 const RANK_KEY = "accent-rank";
 /** The rank last seen, for when storage is blocked. */
 let seenRank: string | null = null;
+/** The accent picked on this visit, for when storage is blocked. */
+let pickedAccent: Accent | null = null;
 
-/** The saved accent; nothing saved, an unknown value, or blocked storage means gold. */
+/** The saved accent; nothing saved or an unknown value means the household's rank's. */
 export function readAccent(): Accent {
   try {
     const saved = window.localStorage.getItem(ACCENT_KEY);
-    return ACCENTS.find((accent) => accent === saved) ?? "gold";
+    return ACCENTS.find((accent) => accent === saved) ?? "rank";
   } catch {
-    return "gold";
+    return pickedAccent ?? "rank";
   }
 }
 
 /** Remembers the accent in this browser, like the theme. */
 export function saveAccent(accent: Accent) {
+  pickedAccent = accent;
   try {
-    if (accent === "gold") window.localStorage.removeItem(ACCENT_KEY);
-    else window.localStorage.setItem(ACCENT_KEY, accent);
+    window.localStorage.setItem(ACCENT_KEY, accent);
   } catch {
     // Blocked storage: it still applies for this visit.
   }
 }
 
-/** The rank whose colors "rank" uses; Iron's before there is one, as on the profile picture's ring. */
-function readRank(): string {
+/** The rank whose colors "rank" uses; null until one has been seen in this browser. */
+function readRank(): string | null {
   let saved = seenRank;
   try {
     saved ??= window.localStorage.getItem(RANK_KEY);
   } catch {
-    // Blocked storage: Iron until the rank loads.
+    // Blocked storage: unknown until the rank loads.
   }
-  return rankOrder.find((rank) => rank === saved) ?? "iron";
+  return rankOrder.find((rank) => rank === saved) ?? null;
 }
 
-/** Sets data-accent on <html>, which swaps the tokens in theme.css. Gold has none. */
+/**
+ * Sets data-accent on <html>, which swaps the tokens in theme.css. Gold has none, and neither does
+ * "rank" before a rank has been seen (sign-in, first-run setup), so those screens are gold.
+ */
 export function applyAccent(accent: Accent) {
   const root = document.documentElement;
-  if (accent === "gold") delete root.dataset.accent;
-  else root.dataset.accent = accent === "rank" ? `rank-${readRank()}` : accent;
+  const rank = accent === "rank" ? readRank() : null;
+  if (rank) root.dataset.accent = `rank-${rank}`;
+  else if (accent === "gold" || accent === "rank") delete root.dataset.accent;
+  else root.dataset.accent = accent;
 }
 
-/** Remembers the household's rank and, when the theme follows it, changes the colors with it. */
+/**
+ * Remembers the household's rank and, when the theme follows it, changes the colors with it. A
+ * household with no rank yet gets Iron's, as on the profile picture's ring.
+ */
 export function followRank(rank: string | null) {
   seenRank = rank ?? "iron";
   try {
@@ -73,9 +84,7 @@ export function followRank(rank: string | null) {
   } catch {
     // Blocked storage: remembered for this visit only.
   }
-  // Not applyAccent for every accent: with blocked storage, readAccent can't see the one in use.
-  if (document.documentElement.dataset.accent?.startsWith("rank-"))
-    applyAccent("rank");
+  if (readAccent() === "rank") applyAccent("rank");
 }
 
 /** The saved choice; nothing saved, an unknown value, or blocked storage means "system". */
