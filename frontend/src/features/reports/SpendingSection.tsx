@@ -35,6 +35,7 @@ import {
 } from "@/features/reports/pace";
 import { byPlottedValue } from "@/features/reports/tooltip-order";
 import { DataTable, drillButton } from "@/features/reports/DataTable";
+import { DonutCentre } from "@/features/reports/DonutCentre";
 import { TableToggle } from "@/features/reports/PeerVisuals";
 import { SpendingPeers } from "@/features/reports/SpendingPeers";
 import {
@@ -581,6 +582,7 @@ function Donut({
   nameOf: (key: string | undefined) => string;
   onDrill: OnDrill;
 }) {
+  const [hovered, setHovered] = useState<number | null>(null);
   const { slices, leftOut } = donutSlices(spending.groups ?? []);
   if (slices.length === 0)
     return <p className="text-sm text-ink/70">{text.section.empty}</p>;
@@ -623,6 +625,8 @@ function Donut({
                 isAnimationActive={false}
                 rootTabIndex={-1}
                 onClick={(_, index) => data[index]?.drill?.()}
+                onMouseEnter={(_, index) => setHovered(index)}
+                onMouseLeave={() => setHovered(null)}
               >
                 {data.map((d) => (
                   <Cell
@@ -632,29 +636,22 @@ function Donut({
                   />
                 ))}
               </Pie>
-              <Tooltip
-                {...tooltipStyle}
-                formatter={(_value, _name, item) => {
-                  const d = item.payload as (typeof data)[number];
-                  return [
-                    `${d.amount} (${text.spending.share(d.share)})`,
-                    d.name,
-                  ];
-                }}
-              />
             </PieChart>
           </ResponsiveContainer>
-          <figcaption
-            aria-hidden
-            className="pointer-events-none absolute inset-0 grid place-content-center text-center"
-          >
-            <span className="text-xs text-ink/70">
-              {text.spending.donutTotal}
-            </span>
-            <span className="text-lg font-semibold tabular-nums">
-              {formatMoney((totalCents / 100).toFixed(2), currency)}
-            </span>
-          </figcaption>
+          {hovered != null && data[hovered] ? (
+            <DonutCentre
+              size="lg"
+              label={data[hovered].name}
+              amount={data[hovered].amount}
+              share={text.spending.share(data[hovered].share)}
+            />
+          ) : (
+            <DonutCentre
+              size="lg"
+              label={text.spending.donutTotal}
+              amount={formatMoney((totalCents / 100).toFixed(2), currency)}
+            />
+          )}
         </figure>
         <ul className="flex w-full min-w-0 flex-col gap-2 text-sm">
           {data.map((d) => (
@@ -719,6 +716,7 @@ function MerchantDonut({
   params: ReportParams;
   onDrill: OnDrill;
 }) {
+  const [hovered, setHovered] = useState<number | null>(null);
   const { slices, leftOut } = merchantSlices(
     spending.topMerchants ?? [],
     spending.groups ?? [],
@@ -773,6 +771,8 @@ function MerchantDonut({
                 isAnimationActive={false}
                 rootTabIndex={-1}
                 onClick={(_, index) => data[index]?.drill?.()}
+                onMouseEnter={(_, index) => setHovered(index)}
+                onMouseLeave={() => setHovered(null)}
               >
                 {data.map((d) => (
                   <Cell
@@ -782,29 +782,22 @@ function MerchantDonut({
                   />
                 ))}
               </Pie>
-              <Tooltip
-                {...tooltipStyle}
-                formatter={(_value, _name, item) => {
-                  const d = item.payload as (typeof data)[number];
-                  return [
-                    `${d.amount} (${text.spending.share(d.share)})`,
-                    d.name,
-                  ];
-                }}
-              />
             </PieChart>
           </ResponsiveContainer>
-          <figcaption
-            aria-hidden
-            className="pointer-events-none absolute inset-0 grid place-content-center text-center"
-          >
-            <span className="text-xs text-ink/70">
-              {text.spending.donutTotal}
-            </span>
-            <span className="text-lg font-semibold tabular-nums">
-              {formatMoney((totalCents / 100).toFixed(2), currency)}
-            </span>
-          </figcaption>
+          {hovered != null && data[hovered] ? (
+            <DonutCentre
+              size="lg"
+              label={data[hovered].name}
+              amount={data[hovered].amount}
+              share={text.spending.share(data[hovered].share)}
+            />
+          ) : (
+            <DonutCentre
+              size="lg"
+              label={text.spending.donutTotal}
+              amount={formatMoney((totalCents / 100).toFixed(2), currency)}
+            />
+          )}
         </figure>
         <ul
           aria-label={text.spending.merchantsDonutList}

@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { tooltipStyle } from "@/features/reports/chart-style";
+import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
+import { DonutCentre } from "@/features/reports/DonutCentre";
 import {
   DataTable,
   type Cell as TableCell,
@@ -191,9 +191,11 @@ export function PeerDonut({
   totalLabel: string;
   total: string;
 }) {
+  const [hovered, setHovered] = useState<number | null>(null);
   const shown = slices.filter((s) => s.value > 0);
   if (shown.length === 0) return null;
   const sum = shown.reduce((a, s) => a + s.value, 0);
+  const active = hovered != null ? shown[hovered] : undefined;
   return (
     <div className="flex flex-col items-center gap-5 @md:flex-row @md:items-center">
       <figure aria-hidden className="relative size-44 shrink-0">
@@ -210,27 +212,24 @@ export function PeerDonut({
               strokeWidth={2}
               isAnimationActive={false}
               rootTabIndex={-1}
+              onMouseEnter={(_, index) => setHovered(index)}
+              onMouseLeave={() => setHovered(null)}
             >
               {shown.map((s) => (
                 <Cell key={s.key} fill={s.color} />
               ))}
             </Pie>
-            <Tooltip
-              {...tooltipStyle}
-              formatter={(_value, _name, item) => {
-                const s = item.payload as DonutSlice;
-                return [
-                  `${s.amount} (${shareFormat.format(s.value / sum)})`,
-                  s.name,
-                ];
-              }}
-            />
           </PieChart>
         </ResponsiveContainer>
-        <figcaption className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-          <span className="text-xs text-ink/70">{totalLabel}</span>
-          <span className="text-base font-semibold tabular-nums">{total}</span>
-        </figcaption>
+        {active ? (
+          <DonutCentre
+            label={active.name}
+            amount={active.amount}
+            share={shareFormat.format(active.value / sum)}
+          />
+        ) : (
+          <DonutCentre label={totalLabel} amount={total} />
+        )}
       </figure>
       <ul
         aria-label={label}
