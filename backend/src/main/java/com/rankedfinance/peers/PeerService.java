@@ -486,13 +486,28 @@ class PeerService {
     private static PeerStandingView lowerIsBetter(Cuts cuts, BigDecimal value) {
         PeerStanding s = PeerStanding.lowerIsBetter(cuts.p1to99(), value);
         return new PeerStandingView(
-                s.kind(), s.percent(), money(cuts.median()), money(cuts.low()), money(cuts.high()));
+                s.kind(),
+                s.percent(),
+                money(cuts.median()),
+                money(cuts.low()),
+                money(cuts.high()),
+                cutStrings(cuts));
     }
 
     private static PeerStandingView higherIsBetter(Cuts cuts, BigDecimal value) {
         PeerStanding s = PeerStanding.higherIsBetter(cuts.p1to99(), value);
         return new PeerStandingView(
-                s.kind(), s.percent(), money(cuts.median()), money(cuts.low()), money(cuts.high()));
+                s.kind(),
+                s.percent(),
+                money(cuts.median()),
+                money(cuts.low()),
+                money(cuts.high()),
+                cutStrings(cuts));
+    }
+
+    /** The p1 to p99 cut points as decimal strings with cents, p1 first. */
+    private static List<String> cutStrings(Cuts cuts) {
+        return cuts.p1to99().stream().map(PeerService::money).toList();
     }
 
     /** Money (or a percent) as a decimal string with cents, such as {@code "1840.00"}. */
@@ -549,7 +564,8 @@ class PeerService {
                                 DOLLARS,
                                 cuts.source(),
                                 cuts.surveyYear(),
-                                monthsUsed));
+                                monthsUsed,
+                                cutStrings(cuts)));
             }
         }
         return Optional.empty();

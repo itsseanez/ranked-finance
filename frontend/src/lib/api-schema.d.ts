@@ -1858,6 +1858,7 @@ export interface components {
             median?: string;
             low?: string;
             high?: string;
+            cuts?: string[];
         };
         PeersResponse: {
             usOnly?: boolean;
@@ -1888,6 +1889,7 @@ export interface components {
             surveyYear?: number;
             /** Format: int32 */
             monthsUsed?: number;
+            cuts?: string[];
         };
         RankShareView: {
             rank?: string;

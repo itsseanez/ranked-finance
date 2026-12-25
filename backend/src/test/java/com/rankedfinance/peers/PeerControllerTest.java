@@ -272,6 +272,14 @@ class PeerControllerTest {
                 .andExpect(jsonPath("$.netWorth.low").value(netWorthCuts.get(9).toPlainString()))
                 .andExpect(jsonPath("$.netWorth.high").value(netWorthCuts.get(89).toPlainString()))
                 .andExpect(jsonPath("$.netWorth.mine").value("25000.00"))
+                .andExpect(jsonPath("$.netWorth.cuts.length()").value(99))
+                .andExpect(
+                        jsonPath("$.netWorth.cuts[0]").value(netWorthCuts.get(0).toPlainString()))
+                .andExpect(
+                        jsonPath("$.netWorth.cuts[98]").value(netWorthCuts.get(98).toPlainString()))
+                .andExpect(jsonPath("$.income.cuts.length()").value(99))
+                .andExpect(jsonPath("$.income.cuts[0]").value(incomeCuts.get(0).toPlainString()))
+                .andExpect(jsonPath("$.income.cuts[98]").value(incomeCuts.get(98).toPlainString()))
                 .andExpect(jsonPath("$.income.low").value(incomeCuts.get(9).toPlainString()))
                 .andExpect(jsonPath("$.income.high").value(incomeCuts.get(89).toPlainString()))
                 .andExpect(jsonPath("$.income.mine").value("60000.00"))
@@ -499,6 +507,11 @@ class PeerControllerTest {
                 .andExpect(jsonPath("$.debts.totalStanding.low").value(PeerRows.cut(DEBT_CUTS, 10)))
                 .andExpect(
                         jsonPath("$.debts.totalStanding.high").value(PeerRows.cut(DEBT_CUTS, 90)))
+                .andExpect(jsonPath("$.debts.totalStanding.cuts.length()").value(99))
+                .andExpect(
+                        jsonPath("$.debts.totalStanding.cuts[9]")
+                                .value(PeerRows.cut(DEBT_CUTS, 10)))
+                .andExpect(jsonPath("$.assets.rows[0].standing.cuts.length()").value(99))
                 .andExpect(jsonPath("$.assets.rows[0].standing.low").isString())
                 .andExpect(jsonPath("$.assets.rows[0].standing.high").isString())
                 .andExpect(jsonPath("$.debts.ratios").value((Object) null))
@@ -553,6 +566,7 @@ class PeerControllerTest {
                 .andExpect(jsonPath("$.debts.ratios.paymentToIncome.kind").value("less"))
                 .andExpect(jsonPath("$.debts.ratios.paymentToIncome.percent").value(80))
                 .andExpect(jsonPath("$.debts.ratios.paymentToIncome.median").value("50.00"))
+                .andExpect(jsonPath("$.debts.ratios.paymentToIncome.cuts[39]").value("40.00"))
                 .andExpect(jsonPath("$.debts.ratios.over40").value(false))
                 .andExpect(jsonPath("$.debts.ratios.over40Share").value("0.07000"))
                 // PTI cut points are p -> p%, so 40% sits at the 40th percentile.

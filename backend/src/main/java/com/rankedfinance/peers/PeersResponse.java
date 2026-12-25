@@ -80,6 +80,8 @@ public record PeersResponse(
      * @param mine the household's value the percentile was computed from
      * @param currency the household's home currency, always {@code USD} when a card is shown
      * @param monthsUsed the complete months the income was read from (3 to 12); null for net worth
+     * @param cuts the group's p1 to p99 cut points in order (index 0 is p1), in the same unit as
+     *     {@code median}, for drawing the group's distribution
      */
     public record PercentileCardView(
             GroupView group,
@@ -91,7 +93,8 @@ public record PeersResponse(
             String currency,
             String source,
             int surveyYear,
-            Integer monthsUsed) {}
+            Integer monthsUsed,
+            List<String> cuts) {}
 
     /**
      * One survey edition.
@@ -174,9 +177,11 @@ public record PeersResponse(
      * @param median the group's p50 cut point: dollars, or a percent for the ratios
      * @param low the group's p10 cut point, in the same unit as {@code median}
      * @param high the group's p90 cut point, in the same unit as {@code median}
+     * @param cuts the group's p1 to p99 cut points in order (index 0 is p1), in the same unit as
+     *     {@code median}, for drawing the group's distribution
      */
     public record PeerStandingView(
-            String kind, int percent, String median, String low, String high) {}
+            String kind, int percent, String median, String low, String high, List<String> cuts) {}
 
     /**
      * Ratios against the household's income before tax, in percent.
