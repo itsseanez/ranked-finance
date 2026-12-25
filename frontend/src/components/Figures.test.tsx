@@ -58,7 +58,10 @@ describe("Figures", () => {
       strong("3 months of expenses in your emergency fund ($10,000)"),
     ).toEqual(["3 months", "$10,000"]);
     expect(strong("10 years of expenses saved")).toEqual(["10 years"]);
-    expect(strong("No debt over 8% APR")).toEqual(["No debt", "8% APR"]);
+    expect(strong("No debt over 8% APR besides a mortgage")).toEqual([
+      "No debt",
+      "8% APR",
+    ]);
     // The date, not the "Around" before it.
     expect(strong("Around May, 2027 on current pace")).toEqual(["May, 2027"]);
     expect(strong("Around Dec 8 on current pace")).toEqual(["Dec 8"]);

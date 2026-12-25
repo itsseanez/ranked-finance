@@ -219,7 +219,10 @@ def _cents(values) -> pd.Series:
 
 
 def _silver_loans_ok(loans: list[Loan], max_apr: float) -> bool:
+    # Silver leaves mortgages out, like the app (Dec 25, 2026): Platinum allows a mortgage.
     for loan in loans:
+        if loan.kind == "mortgage":
+            continue
         if math.isnan(loan.rate):
             if loan.kind != "student":
                 return False

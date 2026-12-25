@@ -104,8 +104,13 @@ def test_silver_other_loan_without_rate_fails():
 
 def test_silver_any_loan_over_max_apr_fails():
     assert not flags(**SAVED, loans=[Loan(8000.0, 8.5, "other")])["silver"]
-    assert not flags(**SAVED, loans=[Loan(5000.0, 9.0, "mortgage")])["silver"]
     assert flags(**SAVED, loans=[Loan(5000.0, 8.0, "other")])["silver"]
+
+
+def test_silver_leaves_mortgages_out():
+    # Like the app (Dec 25, 2026): a mortgage over 8%, or with no rate, doesn't block Silver.
+    assert flags(**SAVED, loans=[Loan(5000.0, 9.0, "mortgage")])["silver"]
+    assert flags(**SAVED, loans=[Loan(5000.0, NAN, "mortgage")])["silver"]
 
 
 def test_gold_uses_gold_spending():

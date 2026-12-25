@@ -19,7 +19,8 @@ function describe(rank: RankView, currency: string): string {
     case "bronze":
       return `${money(p.emergencyFund)} emergency fund`;
     case "silver":
-      return `No debt over ${plain(p.maxApr)}% APR`;
+      // A mortgage is left out (Dec 25, 2026), so a high-rate mortgage never blocks the climb.
+      return `No debt over ${plain(p.maxApr)}% APR besides a mortgage`;
     case "gold":
       return `${p.spendingMonths} months of expenses in your emergency fund${amount}`;
     case "platinum":
