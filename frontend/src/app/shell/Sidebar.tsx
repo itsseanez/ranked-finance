@@ -43,7 +43,7 @@ export function Sidebar({ unreadCount }: { unreadCount: number }) {
           className="mt-auto flex flex-col gap-1 px-1.5"
         >
           {footItems.map((item) => (
-            <RailLink
+            <FootLink
               key={item.to}
               {...item}
               unread={item.to === NOTIFICATIONS_PATH ? unreadCount : 0}
@@ -57,12 +57,7 @@ export function Sidebar({ unreadCount }: { unreadCount: number }) {
 }
 
 /** Shorter on a short window, so the profile button at the foot always stays in reach. */
-function RailLink({
-  to,
-  label,
-  icon: Icon,
-  unread = 0,
-}: NavItem & { unread?: number }) {
+function RailLink({ to, label, icon: Icon }: NavItem) {
   return (
     <NavLink
       to={to}
@@ -70,31 +65,51 @@ function RailLink({
       className={({ isActive }) =>
         `flex h-14 shrink-0 flex-col items-center justify-center gap-1 rounded-[10px] text-[11px] leading-none whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [@media(max-height:700px)]:h-11 ${
           isActive
-            ? "bg-accent-tint font-semibold text-accent [&>span>svg]:text-accent-line"
+            ? "bg-accent-tint font-semibold text-accent [&>svg]:text-accent-line"
             : "hover:bg-ink/5"
         }`
       }
     >
-      <span className="relative">
-        <Icon className="size-[18px] shrink-0" aria-hidden />
+      <Icon className="size-[18px] shrink-0" aria-hidden />
+      <span>{label}</span>
+    </NavLink>
+  );
+}
+
+/**
+ * Notifications and Settings: a circle the size of the profile picture under them, with no written
+ * name (it's the tooltip and the accessible name). The empty space beside it is as wide as the
+ * profile button's chevron, so all three circles line up.
+ */
+function FootLink({
+  to,
+  label,
+  icon: Icon,
+  unread = 0,
+}: NavItem & { unread?: number }) {
+  const name = unread > 0 ? label + t.notificationsUnread(unread) : label;
+  return (
+    <NavLink
+      to={to}
+      aria-label={name}
+      title={name}
+      className={({ isActive }) =>
+        `flex h-11 shrink-0 items-center justify-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+          isActive
+            ? "[&>span]:border-accent-line [&>span]:bg-accent-tint [&_svg]:text-accent-line"
+            : ""
+        }`
+      }
+    >
+      <span className="relative mr-3.5 grid size-9 place-items-center rounded-full border-2 border-line">
+        <Icon className="size-[18px]" aria-hidden />
         {unread > 0 && (
           <span
             aria-hidden
-            className="absolute -top-1.5 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full bg-debt-fill px-1 text-[10px] leading-none font-semibold text-white"
+            className="absolute -top-1.5 -right-2 grid h-4 min-w-4 place-items-center rounded-full bg-debt-fill px-1 text-[10px] leading-none font-semibold text-white"
           >
             {unread}
           </span>
-        )}
-      </span>
-      {/* "Notifications" is the one name as wide as the rail's column. */}
-      <span
-        className={
-          label.length > 10 ? "text-[10px] font-medium tracking-tight" : ""
-        }
-      >
-        {label}
-        {unread > 0 && (
-          <span className="sr-only">{t.notificationsUnread(unread)}</span>
         )}
       </span>
     </NavLink>
