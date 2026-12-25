@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { categoryLook } from "@/components/category-icons";
+import { IconTile } from "@/components/IconTile";
 import { textLink } from "@/components/styles";
 import { reportCsvUrl } from "@/features/reports/api";
 import {
@@ -176,9 +177,10 @@ function GroupsTable({
                       ) : (
                         <span className="w-6.5 shrink-0" />
                       )}
+                      <IconTile picture={categoryLook(key).picture} size="sm" />
                       <button
                         type="button"
-                        className={drillButton}
+                        className={`${drillButton} ml-1.5`}
                         aria-label={text.spending.drill(name)}
                         onClick={() =>
                           onDrill(
@@ -205,23 +207,29 @@ function GroupsTable({
                     >
                       <th
                         scope="row"
-                        className="py-2 pr-2 pl-8.5 text-left font-normal whitespace-nowrap"
+                        className="py-1.5 pr-2 pl-17 text-left font-normal whitespace-nowrap"
                       >
-                        <button
-                          type="button"
-                          className={drillButton}
-                          aria-label={text.spending.drill(categoryName)}
-                          onClick={() =>
-                            onDrill(
-                              categoryDrill(params, category.key ?? "", {
-                                title: categoryName,
-                                total: money(category.amount),
-                              }),
-                            )
-                          }
-                        >
-                          {categoryName}
-                        </button>
+                        <span className="flex items-center gap-2.5">
+                          <IconTile
+                            picture={categoryLook(category.key).picture}
+                            size="sm"
+                          />
+                          <button
+                            type="button"
+                            className={drillButton}
+                            aria-label={text.spending.drill(categoryName)}
+                            onClick={() =>
+                              onDrill(
+                                categoryDrill(params, category.key ?? "", {
+                                  title: categoryName,
+                                  total: money(category.amount),
+                                }),
+                              )
+                            }
+                          >
+                            {categoryName}
+                          </button>
+                        </span>
                       </th>
                       {numbers(category)}
                     </tr>
@@ -411,6 +419,8 @@ function PaceTable({ pace, currency }: { pace: PaceData; currency: string }) {
 type BarItem = {
   id: string;
   name: string;
+  /** A picture before the row: the category's. */
+  picture?: string;
   amount: string;
   /** Shown after the amount, e.g. the share or a transaction count. */
   detail?: string;
@@ -432,48 +442,51 @@ function BarList({ label, items }: { label: string; items: BarItem[] }) {
   return (
     <ul aria-label={label} className="flex flex-col gap-3">
       {items.map((item) => (
-        <li key={item.id} className="flex flex-col gap-1.5">
-          <div className="flex items-baseline justify-between gap-3 text-sm">
-            {item.onDrill ? (
-              <button
-                type="button"
-                className={`${drillButton} truncate text-left font-medium`}
-                aria-label={item.drillLabel}
-                onClick={item.onDrill}
-              >
-                {item.name}
-              </button>
-            ) : (
-              <span className="truncate font-medium">{item.name}</span>
-            )}
-            <span className="shrink-0 whitespace-nowrap tabular-nums">
-              {item.amount}
-              {item.detail && (
-                <span className="ml-2 text-ink/70">{item.detail}</span>
+        <li key={item.id} className="flex items-center gap-3">
+          {item.picture && <IconTile picture={item.picture} />}
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              {item.onDrill ? (
+                <button
+                  type="button"
+                  className={`${drillButton} truncate text-left font-medium`}
+                  aria-label={item.drillLabel}
+                  onClick={item.onDrill}
+                >
+                  {item.name}
+                </button>
+              ) : (
+                <span className="truncate font-medium">{item.name}</span>
               )}
-            </span>
-          </div>
-          <div
-            aria-hidden
-            className="relative h-2.5 rounded-full bg-ink/[0.04]"
-          >
-            {item.previousWidth != null && item.previousWidth > 0 && (
+              <span className="shrink-0 whitespace-nowrap tabular-nums">
+                {item.amount}
+                {item.detail && (
+                  <span className="ml-2 text-ink/70">{item.detail}</span>
+                )}
+              </span>
+            </div>
+            <div
+              aria-hidden
+              className="relative h-2.5 rounded-full bg-ink/[0.04]"
+            >
+              {item.previousWidth != null && item.previousWidth > 0 && (
+                <span
+                  className="absolute inset-y-0 left-0 rounded-full bg-ink/15"
+                  style={{ width: `${item.previousWidth * 100}%` }}
+                />
+              )}
               <span
-                className="absolute inset-y-0 left-0 rounded-full bg-ink/15"
-                style={{ width: `${item.previousWidth * 100}%` }}
+                className={`absolute left-0 rounded-full ${
+                  item.negative
+                    ? "inset-y-0 border border-dashed border-ink/50"
+                    : "inset-y-0.5"
+                }`}
+                style={{
+                  width: `${Math.max(item.width * 100, 1)}%`,
+                  background: item.negative ? undefined : item.color,
+                }}
               />
-            )}
-            <span
-              className={`absolute left-0 rounded-full ${
-                item.negative
-                  ? "inset-y-0 border border-dashed border-ink/50"
-                  : "inset-y-0.5"
-              }`}
-              style={{
-                width: `${Math.max(item.width * 100, 1)}%`,
-                background: item.negative ? undefined : item.color,
-              }}
-            />
+            </div>
           </div>
         </li>
       ))}
@@ -508,6 +521,7 @@ function GroupBars({
           : text.spending.share(row.share),
       width: row.width,
       previousWidth: row.previousWidth,
+      picture: categoryLook(row.key).picture,
       color: categoryLook(row.key).color,
       negative: row.cents < 0,
       drillLabel: text.spending.drill(name),
@@ -594,6 +608,7 @@ function Donut({
       ...s,
       name,
       amount,
+      picture: categoryLook(s.key).picture,
       color: categoryLook(s.key).color,
       drill:
         s.key == null
@@ -661,6 +676,7 @@ function Donut({
                 className="size-3 shrink-0 rounded"
                 style={{ background: d.color }}
               />
+              <IconTile picture={d.picture} size="sm" />
               {d.drill ? (
                 <button
                   type="button"
