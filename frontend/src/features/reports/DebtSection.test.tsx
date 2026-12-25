@@ -39,13 +39,13 @@ const debts = (totalStanding?: PeerStandingView): PeersView => ({
 });
 
 describe("DebtSection", () => {
-  it("zeroBalanceSaysYouCarryNone", () => {
+  it("zeroBalanceSaysWhoCarriesIt", () => {
     renderDebt(debts({ kind: "none", percent: 30, median: "40000.00" }));
-    // The row says it beside the amount, and the table repeats it.
+    // The row's $0 already says you carry none, so the words say only who does, like other rows.
     expect(
-      screen.getAllByText("You don't carry one; 45% of couples 35–44 do")
-        .length,
+      screen.getAllByText("45% of couples 35–44 carry this").length,
     ).toBeGreaterThan(0);
+    expect(screen.queryByText(/You don't carry one/)).toBeNull();
   });
 
   // No counted shared account: the server sends no standing, and the zeros mean "no data", so the

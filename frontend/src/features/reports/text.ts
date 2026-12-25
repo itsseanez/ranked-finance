@@ -363,9 +363,6 @@ export const text = {
     carry: (percent: number, group: string) =>
       `${percent}% of ${group} carry this`,
     typical: (amount: string) => `typical balance for those who do: ${amount}`,
-    none: (percent: number, group: string) =>
-      `You don't carry one; ${percent}% of ${group} do`,
-    noneNoShare: "You don't carry one",
     /** The verdict at the top, from where the total stands. */
     verdictMore: (group: string) => `You have more debt than most ${group}`,
     verdictLess: (group: string) => `You have less debt than most ${group}`,

@@ -41,9 +41,10 @@ type RatiosView = NonNullable<DebtsView["ratios"]>;
 const t = text.debt;
 
 /**
- * One debt type's peer sentence: who carries it and the typical balance, or "You don't carry one".
- * Without a total standing (no counted shared account) a zero is missing data, not "none", so the
- * row only describes the group.
+ * One debt type's peer sentence: who carries it, and the typical balance when you carry one too.
+ * A $0 row says only who carries it: its amount already says you don't (the maintainer, Dec 25,
+ * 2026). Without a counted shared account a zero is missing data, so the row only describes the
+ * group either way.
  */
 function debtWords(
   row: NonNullable<DebtsView["rows"]>[number],
@@ -55,10 +56,9 @@ function debtWords(
   const share = usableShare(row.holderShare)
     ? sharePercent(row.holderShare)
     : null;
-  if (counted && Number(row.mine ?? 0) === 0)
-    return share != null ? t.none(share, who) : t.noneNoShare;
   if (share == null) return null;
   const carry = t.carry(share, who);
+  if (counted && Number(row.mine ?? 0) === 0) return carry;
   return showsMedian(row.holderMedian)
     ? `${carry} · ${t.typical(formatMoney(row.holderMedian, currency))}`
     : carry;
@@ -79,8 +79,6 @@ function shareWords(
   const share = usableShare(row.holderShare)
     ? sharePercent(row.holderShare)
     : null;
-  if (Number(row.mine ?? 0) === 0)
-    return share != null ? t.none(share, groupLabel(group)) : t.noneNoShare;
   return share != null ? t.carry(share, groupLabel(group)) : null;
 }
 
