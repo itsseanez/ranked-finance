@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { figureStrip, percentileStrip } from "@/lib/peer-strip";
+import { figureStrip, markTick, percentileStrip } from "@/lib/peer-strip";
 
 const fmt = (raw: string) => `$${Math.round(Number(raw))}`;
 
@@ -96,11 +96,37 @@ describe("figureStrip", () => {
       "You $0; median (holders) $3000",
     );
   });
+});
 
-  it("extraTickIsAppended", () => {
-    const extra = { at: 60, amount: "40%", caption: "Over", strong: false };
-    expect(
-      figureStrip("10.00", "20.00", "median", fmt, extra)?.ticks.at(-1),
-    ).toEqual(extra);
+describe("markTick", () => {
+  const base = percentileStrip(50, { median: "12.0" }, fmt);
+
+  it("markTickAddsALabelledTick", () => {
+    const marked = markTick(base, 70, "40%", "Stretched");
+    expect(marked.ticks.at(-1)).toEqual({
+      at: 70,
+      amount: "40%",
+      caption: "Stretched",
+      strong: false,
+    });
+    expect(marked.figures).toBe(base.figures);
+    expect(marked.ticks).toHaveLength(base.ticks.length + 1);
+  });
+
+  it("over40AtTheEnd", () => {
+    const withHigh = percentileStrip(
+      50,
+      { low: "0", median: "12", high: "35" },
+      fmt,
+    );
+    // Within 10 of the 90th tick: the line only, no label to collide.
+    expect(markTick(withHigh, 99, "40%", "Stretched").ticks.at(-1)).toEqual({
+      at: 99,
+      amount: "",
+      caption: "",
+      strong: false,
+    });
+    expect(markTick(base, 150, "40%", "Stretched").ticks.at(-1)?.at).toBe(99);
+    expect(markTick(base, -5, "40%", "Stretched").ticks.at(-1)?.at).toBe(1);
   });
 });

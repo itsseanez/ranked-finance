@@ -211,6 +211,24 @@ describe("compareGroups", () => {
     });
   });
 
+  it("paymentsStripMarks40", () => {
+    const ticksOf = (view: PeersView) => {
+      const visual = row(view, "payments").visual;
+      return visual?.kind === "strip" ? visual.ticks : [];
+    };
+    // 93 is within 10 of the 90th tick, so only its line draws.
+    expect(ticksOf(fullPeers())).toContainEqual(
+      expect.objectContaining({ at: 93, caption: "" }),
+    );
+    expect(ticksOf(withRatios({ over40Position: 70 }))).toContainEqual(
+      expect.objectContaining({ at: 70, amount: "40%", caption: "Stretched" }),
+    );
+    expect(ticksOf(withRatios({ over40Position: undefined }))).toHaveLength(3);
+    // Debt-to-income never gets the mark.
+    const dti = row(withRatios({ over40Position: 70 }), "debtToIncome").visual;
+    expect(dti?.kind === "strip" ? dti.ticks : []).toHaveLength(3);
+  });
+
   it("paymentsWithoutAStandingShowTheRatio", () => {
     const view = withRatios({ paymentToIncome: undefined });
     expect(row(view, "payments")).toMatchObject({

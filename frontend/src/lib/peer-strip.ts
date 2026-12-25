@@ -93,7 +93,6 @@ export function figureStrip(
   theirs: string,
   caption: keyof typeof figureCaptions,
   format: (raw: string) => string,
-  extra?: Tick,
 ): Strip | null {
   const you = Math.max(Number(mine), 0);
   const group = Math.max(Number(theirs), 0);
@@ -111,12 +110,35 @@ export function figureStrip(
   return {
     position: Math.round((100 * you) / scale),
     youAmount,
-    ticks: [
-      ...zero,
-      { at: groupAt, amount, caption: label, strong: true },
-      ...(extra ? [extra] : []),
-    ],
+    ticks: [...zero, { at: groupAt, amount, caption: label, strong: true }],
     figures: words(youAmount, `${label.toLowerCase()} ${amount}`, []),
+  };
+}
+
+/** How close (in strip points) another tick may sit before a marked tick drops its label. */
+const CROWDED = 10;
+
+/**
+ * Adds a light tick at `at` (kept between 1 and 99, like the dot), such as the payments strip's
+ * 40% mark. Within 10 of an existing tick it keeps only its line: amount and caption become "", so
+ * labels never overlap. The figures stay as they are; the caller says the mark in words.
+ */
+export function markTick(
+  strip: Strip,
+  at: number,
+  amount: string,
+  caption: string,
+): Strip {
+  const where = Math.min(Math.max(Math.round(at), 1), 99);
+  const crowded = strip.ticks.some((t) => Math.abs(t.at - where) < CROWDED);
+  return {
+    ...strip,
+    ticks: [
+      ...strip.ticks,
+      crowded
+        ? { at: where, amount: "", caption: "", strong: false }
+        : { at: where, amount, caption, strong: false },
+    ],
   };
 }
 

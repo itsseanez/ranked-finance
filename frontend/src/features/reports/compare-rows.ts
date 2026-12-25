@@ -7,7 +7,13 @@ import {
 } from "@/features/reports/peer-figures";
 import { text } from "@/features/reports/text";
 import { formatMoney } from "@/lib/money";
-import { figureStrip, percentileStrip, type Strip } from "@/lib/peer-strip";
+import {
+  figureStrip,
+  markTick,
+  percentileStrip,
+  type Strip,
+} from "@/lib/peer-strip";
+import { peersText } from "@/lib/peers-text";
 import {
   groupLabel,
   sharePercent,
@@ -113,12 +119,21 @@ function percentileRow(
  * A debt ratio row: your ratio on the group's strip when there's a standing; with no standing,
  * just the ratio "of income".
  */
+/** The payments strip with its 40% mark, when the server says where 40% falls. */
+export function paymentsStrip(strip: Strip, over40Position?: number): Strip {
+  const mark = peersText.strip.over40;
+  return over40Position == null
+    ? strip
+    : markTick(strip, over40Position, mark.amount, mark.caption);
+}
+
 function ratioRow(
   key: string,
   label: string,
   percent: string,
   s: PeerStandingView | undefined,
   detail: string,
+  over40Position?: number,
 ): CompareRow {
   const base = { key, label, detail, survey: "SCF", to: "debt" as const };
   if (!s)
@@ -133,7 +148,12 @@ function ratioRow(
   return {
     ...base,
     ...standingVerdict(s),
-    ...strip(trackPosition(s), { ...s, mine: percent }, formatRatio),
+    ...asRow(
+      paymentsStrip(
+        percentileStrip(trackPosition(s), { ...s, mine: percent }, formatRatio),
+        over40Position,
+      ),
+    ),
     tone: lowerTone(trackPosition(s)),
   };
 }
@@ -285,6 +305,7 @@ function debtRows(peers: PeersView, currency: string): CompareRow[] {
         ]
           .filter(Boolean)
           .join(". "),
+        ratios.over40Position,
       ),
     );
   return rows;

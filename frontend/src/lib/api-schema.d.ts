@@ -1101,6 +1101,9 @@ export interface components {
             key?: string;
             hidden?: boolean;
             view?: string;
+            cardViews?: {
+                [key: string]: string;
+            };
         };
         UpdateRequest: {
             name?: string;
@@ -1901,6 +1904,8 @@ export interface components {
             paymentToIncome?: components["schemas"]["PeerStandingView"];
             over40?: boolean;
             over40Share?: string;
+            /** Format: int32 */
+            over40Position?: number;
             includedNames?: string[];
             missingNames?: string[];
         };

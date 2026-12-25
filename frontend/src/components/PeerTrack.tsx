@@ -82,20 +82,22 @@ export function PeerTrack({
       </div>
       {ticks && ticks.length > 0 && (
         <div className="relative h-8 text-xs text-ink/70">
-          {ticks.map((tick) => (
-            <span
-              key={`${tick.at}-${tick.caption}`}
-              className={`absolute flex flex-col whitespace-nowrap ${align(tick.at)}`}
-              style={{ left: `${tick.at}%` }}
-            >
+          {ticks
+            .filter((tick) => tick.amount !== "")
+            .map((tick) => (
               <span
-                className={`tabular-nums ${tick.strong ? "font-semibold text-ink" : ""}`}
+                key={`${tick.at}-${tick.caption}`}
+                className={`absolute flex flex-col whitespace-nowrap ${align(tick.at)}`}
+                style={{ left: `${tick.at}%` }}
               >
-                {tick.amount}
+                <span
+                  className={`tabular-nums ${tick.strong ? "font-semibold text-ink" : ""}`}
+                >
+                  {tick.amount}
+                </span>
+                {tick.caption && <span>{tick.caption}</span>}
               </span>
-              {tick.caption && <span>{tick.caption}</span>}
-            </span>
-          ))}
+            ))}
         </div>
       )}
       {labels && showMedian && (

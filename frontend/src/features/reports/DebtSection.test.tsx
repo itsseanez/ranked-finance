@@ -83,4 +83,14 @@ describe("DebtSection", () => {
     );
     expect(document.body).toHaveTextContent(/9% of couples 35–44/);
   });
+
+  it("paymentsTileMarks40", () => {
+    const view = fullPeers();
+    view.debts = {
+      ...view.debts,
+      ratios: { ...view.debts?.ratios, over40Position: 70 },
+    };
+    renderDebtWith(view);
+    expect(document.body).toHaveTextContent("Stretched");
+  });
 });
