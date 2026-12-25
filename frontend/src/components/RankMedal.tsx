@@ -66,13 +66,43 @@ const winged: Partial<
   },
 };
 
-type Family = "coin" | "plate" | "gem" | "katana" | "kabuto" | "shield3";
+/** Iron to Platinum (and the unranked coin): a crest shape with an inner rim and a mon mark. Gold
+ * alone keeps the round coin. */
+type Crest = "coin" | "square" | "octagon" | "hishi" | "plate";
+type Family = Crest | "gem" | "katana" | "kabuto" | "shield3";
+
+const circlePath = (r: number) =>
+  `M${16 - r} 16 A${r} ${r} 0 1 0 ${16 + r} 16 A${r} ${r} 0 1 0 ${16 - r} 16 Z`;
+const polyPath = (points: string) => `M${points.split(" ").join(" L")} Z`;
+const roundedSquare = (half: number, r: number) => {
+  const [a, b] = [16 - half, 16 + half];
+  return `M${a + r} ${a} H${b - r} Q${b} ${a} ${b} ${a + r} V${b - r} Q${b} ${b} ${b - r} ${b} H${a + r} Q${a} ${b} ${a} ${b - r} V${a + r} Q${a} ${a} ${a + r} ${a} Z`;
+};
+const octagon = (r: number) =>
+  polyPath(
+    Array.from({ length: 8 }, (_, i) => {
+      const a = (Math.PI / 4) * i + Math.PI / 8;
+      return `${(16 + r * Math.cos(a)).toFixed(2)},${(16 + r * Math.sin(a)).toFixed(2)}`;
+    }).join(" "),
+  );
+const hishi = (half: number) =>
+  `M16 ${16 - half} L${16 + half} 16 L16 ${16 + half} L${16 - half} 16 Z`;
+
+/** Each crest's outline and the inner rim inside it. */
+const crests: Record<Crest, { outer: string; inner: string }> = {
+  coin: { outer: circlePath(14.5), inner: circlePath(11) },
+  square: { outer: roundedSquare(13.6, 4.6), inner: roundedSquare(10.2, 2.8) },
+  octagon: { outer: octagon(14.9), inner: octagon(11.2) },
+  hishi: { outer: hishi(15.2), inner: hishi(11.4) },
+  plate: { outer: polyPath(hexagon), inner: polyPath(innerHexagon) },
+};
+const isCrest = (family: Family): family is Crest => family in crests;
 
 /** The emblem climbs with the ladder, so a tier reads from its shape as well as its color. */
 const families: Record<string, Family> = {
-  iron: "coin",
-  bronze: "coin",
-  silver: "coin",
+  iron: "square",
+  bronze: "octagon",
+  silver: "hishi",
   gold: "coin",
   platinum: "plate",
   diamond: "gem",
@@ -89,11 +119,8 @@ function body(family: Family, paint: { fill: string; className: string }) {
     strokeWidth: 1,
     strokeLinejoin: "round" as const,
   };
+  if (isCrest(family)) return <path d={crests[family].outer} {...props} />;
   switch (family) {
-    case "coin":
-      return <circle cx={16} cy={16} r={14.5} {...props} />;
-    case "plate":
-      return <polygon points={hexagon} {...props} />;
     case "gem":
       return <polygon points="8,5 24,5 30,12 16,29 2,12" {...props} />;
     case "katana":
@@ -130,7 +157,8 @@ function body(family: Family, paint: { fill: string; className: string }) {
  * The marks on Iron to Platinum: Japanese mon (family crest) motifs that climb in prestige,
  * matching the samurai ranks above them. Iron's bamboo (humble, steady growth), Bronze's shuriken
  * (the student's first weapon), Silver's sakura, Gold's kiku (the imperial chrysanthemum), and
- * Platinum's torii gate (the threshold to mastery).
+ * and Platinum's Mount Fuji (the summit
+ * in sight).
  */
 function monMark(rank: string | null): ReactNode {
   switch (rank) {
@@ -171,13 +199,17 @@ function monMark(rank: string | null): ReactNode {
         </>
       );
     case "platinum":
+      // Mount Fuji: its snowcap solid, the slopes below drawn as a line.
       return (
         <>
-          <path d="M8.4 10.6 C12 11.5 20 11.5 23.6 10.6 L23.1 12.6 C19.8 13.3 12.2 13.3 8.9 12.6 Z" />
-          <rect x={10.2} y={15} width={11.6} height={1.5} rx={0.3} />
-          <rect x={11.3} y={12.4} width={1.9} height={10} rx={0.3} />
-          <rect x={18.8} y={12.4} width={1.9} height={10} rx={0.3} />
-          <rect x={15.25} y={12.6} width={1.5} height={2.6} />
+          <path
+            d="M7.6 21.4 L13.5 12.3 C14.3 11.1 17.7 11.1 18.5 12.3 L24.4 21.4"
+            fill="none"
+            strokeWidth={1.5}
+            strokeLinecap="round"
+          />
+          <path d="M13.5 12.3 C14.3 11.1 17.7 11.1 18.5 12.3 L20.9 16 L19.2 15 L17.7 16.6 L16 15.1 L14.3 16.6 L12.8 15 L11.1 16 Z" />
+          <rect x={7} y={22.2} width={18} height={1.4} rx={0.7} />
         </>
       );
     default:
@@ -229,13 +261,9 @@ const ribs = [
 function cutouts(family: Family): ReactNode {
   // The inner rim, a thin line cut through so the card shows.
   const rimLine = { fill: "none", stroke: "#000", strokeWidth: 1.1 };
-  const rim =
-    family === "coin" ? (
-      <circle cx={16} cy={16} r={11} {...rimLine} />
-    ) : family === "plate" ? (
-      <polygon points={innerHexagon} {...rimLine} strokeLinejoin="round" />
-    ) : null;
-  return rim;
+  return isCrest(family) ? (
+    <path d={crests[family].inner} {...rimLine} strokeLinejoin="round" />
+  ) : null;
 }
 
 /**
@@ -259,7 +287,12 @@ function inlays(family: Family): ReactNode {
         ))}
       </>
     ) : family === "kabuto" ? (
-      <g fill="none" stroke="#0b0b0e" strokeWidth={1.1} strokeLinecap="round">
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.1}
+        strokeLinecap="round"
+      >
         {ribs.map((d) => (
           <path key={d} d={d} />
         ))}
@@ -267,7 +300,13 @@ function inlays(family: Family): ReactNode {
     ) : null;
   if (!bands && !text) return null;
   return (
-    <g fill="#0b0b0e" stroke="#0b0b0e" strokeWidth={0}>
+    // Black in light mode, white in dark mode (rank-medal-inlay in theme.css).
+    <g
+      className="rank-medal-inlay"
+      fill="currentColor"
+      stroke="currentColor"
+      strokeWidth={0}
+    >
       {bands}
       {text}
     </g>
@@ -282,52 +321,29 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
     strokeLinecap: "round" as const,
     strokeLinejoin: "round" as const,
   };
+  if (isCrest(family))
+    return (
+      <>
+        {/* The inner rim: cut through when lit (see cutouts), drawn when locked. */}
+        {faint && (
+          <path
+            d={crests[family].inner}
+            {...line}
+            strokeWidth={1}
+            opacity={0.45}
+          />
+        )}
+        <g
+          fill={faint ? "none" : "currentColor"}
+          stroke="currentColor"
+          strokeWidth={faint ? 1.1 : 0.3}
+          strokeLinejoin="round"
+        >
+          {monMark(rank)}
+        </g>
+      </>
+    );
   switch (family) {
-    case "coin":
-      return (
-        <>
-          {/* The raised rim of a struck coin: cut through when lit (see cutouts), drawn when locked. */}
-          {faint && (
-            <circle
-              cx={16}
-              cy={16}
-              r={11}
-              {...line}
-              strokeWidth={1}
-              opacity={0.45}
-            />
-          )}
-          <g
-            fill={faint ? "none" : "currentColor"}
-            stroke="currentColor"
-            strokeWidth={faint ? 1.1 : 0.3}
-            strokeLinejoin="round"
-          >
-            {monMark(rank)}
-          </g>
-        </>
-      );
-    case "plate":
-      return (
-        <>
-          {faint && (
-            <polygon
-              points={innerHexagon}
-              {...line}
-              strokeWidth={1}
-              opacity={0.45}
-            />
-          )}
-          <g
-            fill={faint ? "none" : "currentColor"}
-            stroke="currentColor"
-            strokeWidth={faint ? 1.1 : 0.3}
-            strokeLinejoin="round"
-          >
-            {monMark("platinum")}
-          </g>
-        </>
-      );
     case "gem":
       // A cut stone: each facet catches the light differently, so it reads solid, not drawn.
       return faint ? (
@@ -441,8 +457,9 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
 }
 
 /**
- * A rank's insignia: a struck coin for Iron to Gold and a hexagonal plate for Platinum, each with a
- * mon motif (bamboo, shuriken, sakura, kiku, torii), a cut gem with shaded facets for Diamond, crossed katanas inlaid
+ * A rank's insignia: a crest for Iron to Silver (square, octagon, hishi), Gold's round coin (the only circle), and a
+ * hexagonal plate for Platinum, each with a
+ * mon motif (bamboo, shuriken, sakura, kiku, Fuji), a cut gem with shaded facets for Diamond, crossed katanas inlaid
  * in black on a four-lobed tsuba for Master and a kabuto (the samurai war helmet) for Grandmaster, the samurai master of lore, and a
  * winged cream shield with three black chevrons and a crown jewel for Legend. Lit
  * from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark mode).
