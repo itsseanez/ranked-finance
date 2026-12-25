@@ -2,8 +2,8 @@ import { Fragment } from "react";
 
 /**
  * The figures that carry a stat: "1 in 5" (not the "about" before it), a share ("94%"), an amount
- * ("$275,616", "$5,052/mo"), an ordinal ("68th"), a duration ("3 months", "A year of"), and a
- * projected date ("May, 2027", "Dec 8"; not the "around" before it). Group ages ("under 35",
+ * ("$275,616", "$5,052/mo"), an ordinal ("68th"), a duration ("3 months", "A year of"), "No debt", and
+ * a projected date ("May, 2027", "Dec 8"; not the "around" before it). Group ages ("under 35",
  * "35–44") aren't matched: they say who the group is, not how you compare.
  */
 const MONTH =
@@ -15,6 +15,8 @@ const FIGURE = new RegExp(
     "\\d+(?:\\.\\d+)?%",
     "\\d+(?:st|nd|rd|th)\\b",
     "\\d+ (?:months?|years?)\\b",
+    // Silver's and Platinum's ask starts "No debt".
+    "\\bNo debt\\b",
     // "A year of expenses" (Diamond's ask), not a rate like "7% a year".
     "\\b[Aa] year(?= of\\b)",
     // A projected date: "May, 2027" or "Dec 8" (capitalized, so "may" the word never matches).
