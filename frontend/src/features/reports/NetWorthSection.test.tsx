@@ -195,7 +195,9 @@ describe("NetWorthSection peer comparison", () => {
     expect(
       screen.getByText("Higher than about 68% of couples 35–44 (SIPP)"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Typical: $135,000")).toBeInTheDocument();
+    // The typical household is the strip's median (no separate "Typical" line).
+    expect(document.body).toHaveTextContent(/median \$135,000/i);
+    expect(screen.queryByText(/^Typical:/)).toBeNull();
   });
 
   it("peerPartHiddenInJustMe", () => {
