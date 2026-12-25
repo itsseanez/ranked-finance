@@ -73,8 +73,29 @@ function body(family: Family, paint: { fill: string; className: string }) {
   }
 }
 
-/** What sits on the emblem: a star, facets, chevrons. Drawn in the glyph color. */
-function mark(family: Family, faint: boolean): ReactNode {
+/** Iron, Bronze, Silver: one, two, three raised pips, like rank insignia; Gold keeps the star. */
+const pips: Record<string, [number, number][]> = {
+  iron: [[16, 16]],
+  bronze: [
+    [12, 16],
+    [20, 16],
+  ],
+  silver: [
+    [16, 12.4],
+    [12.6, 18.2],
+    [19.4, 18.2],
+  ],
+};
+
+/** A shield shrunk toward its middle: the inner bevel, like a coin's rim. */
+const innerShield = "translate(16 16) scale(0.74) translate(-16 -15.6)";
+
+/** A filled chevron band, its point at (16, y + 5). */
+const chevron = (y: number) =>
+  `8.5,${y} 16,${y + 5} 23.5,${y} 23.5,${y + 3.6} 16,${y + 8.6} 8.5,${y + 3.6}`;
+
+/** What sits on the emblem: pips, a star, facets, chevrons. Drawn in the glyph color. */
+function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
   const line = {
     fill: "none",
     stroke: "currentColor",
@@ -82,7 +103,8 @@ function mark(family: Family, faint: boolean): ReactNode {
     strokeLinejoin: "round" as const,
   };
   switch (family) {
-    case "coin":
+    case "coin": {
+      const dots = rank ? pips[rank] : undefined;
       return (
         <>
           {/* The raised rim of a struck coin. */}
@@ -94,15 +116,30 @@ function mark(family: Family, faint: boolean): ReactNode {
             strokeWidth={1}
             opacity={0.45}
           />
-          <polygon
-            points={smallStar}
-            fill={faint ? "none" : "currentColor"}
-            stroke="currentColor"
-            strokeWidth={faint ? 1.25 : 0.75}
-            strokeLinejoin="round"
-          />
+          {dots ? (
+            dots.map(([cx, cy]) => (
+              <circle
+                key={`${cx}-${cy}`}
+                cx={cx}
+                cy={cy}
+                r={dots.length === 1 ? 3.8 : dots.length === 2 ? 3.1 : 2.7}
+                fill={faint ? "none" : "currentColor"}
+                stroke="currentColor"
+                strokeWidth={faint ? 1.25 : 0}
+              />
+            ))
+          ) : (
+            <polygon
+              points={smallStar}
+              fill={faint ? "none" : "currentColor"}
+              stroke="currentColor"
+              strokeWidth={faint ? 1.25 : 0.75}
+              strokeLinejoin="round"
+            />
+          )}
         </>
       );
+    }
     case "plate":
       return (
         <>
@@ -122,22 +159,66 @@ function mark(family: Family, faint: boolean): ReactNode {
         </>
       );
     case "gem":
-      return (
-        <g {...line} strokeWidth={1.1} opacity={0.75}>
+      // A cut stone: each facet catches the light differently, so it reads solid, not drawn.
+      return faint ? (
+        <g {...line} strokeWidth={1}>
           <path d="M2 12 H30" />
-          <path d="M8 5 L12 12 L16 5 L20 12 L24 5" />
-          <path d="M12 12 L16 29 L20 12" />
+          <path d="M8 5 L11 12 L16 5 L21 12 L24 5" />
+          <path d="M11 12 L16 29 L21 12" />
+        </g>
+      ) : (
+        <g stroke="none">
+          <polygon points="8,5 2,12 11,12" fill="#fff" opacity={0.18} />
+          <polygon points="8,5 16,5 11,12" fill="#fff" opacity={0.5} />
+          <polygon points="16,5 11,12 21,12" fill="#fff" opacity={0.3} />
+          <polygon points="16,5 24,5 21,12" fill="#fff" opacity={0.55} />
+          <polygon points="24,5 21,12 30,12" fill="#fff" opacity={0.22} />
+          <polygon points="2,12 11,12 16,29" fill="#000" opacity={0.18} />
+          <polygon points="11,12 21,12 16,29" fill="#fff" opacity={0.12} />
+          <polygon points="21,12 30,12 16,29" fill="#000" opacity={0.3} />
+          <path
+            d="M2 12 H30 M8 5 L11 12 L16 5 L21 12 L24 5 M11 12 L16 29 L21 12"
+            {...line}
+            strokeWidth={0.6}
+            opacity={0.35}
+          />
         </g>
       );
     case "shield1":
-      return <path d="M10 13 L16 17.5 L22 13" {...line} strokeWidth={2.2} />;
-    case "shield2":
+    case "shield2": {
+      const bands = family === "shield1" ? [11.2] : [8.4, 15.4];
       return (
-        <g {...line} strokeWidth={2.2}>
-          <path d="M10 10.5 L16 15 L22 10.5" />
-          <path d="M10 16.5 L16 21 L22 16.5" />
-        </g>
+        <>
+          {/* Light falls on the left half; the right stays in the shield's own color. */}
+          {!faint && (
+            <path
+              d="M16 2 L4 6 V15 C4 22 9.4 27.4 16 30 Z"
+              fill="#fff"
+              opacity={0.12}
+              stroke="none"
+            />
+          )}
+          <path
+            d={shieldPath}
+            transform={innerShield}
+            {...line}
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+            opacity={0.45}
+          />
+          {bands.map((y) => (
+            <polygon
+              key={y}
+              points={chevron(y)}
+              fill={faint ? "none" : "currentColor"}
+              stroke="currentColor"
+              strokeWidth={faint ? 1.25 : 0.5}
+              strokeLinejoin="round"
+            />
+          ))}
+        </>
       );
+    }
     case "seal":
       return (
         <>
@@ -162,9 +243,9 @@ function mark(family: Family, faint: boolean): ReactNode {
 }
 
 /**
- * A rank's insignia: a struck coin for Iron to Gold, a hexagonal plate for Platinum, a cut gem for
- * Diamond, a shield with one or two chevrons for Master and Grandmaster, and a starburst seal for
- * Legend. Lit from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark
+ * A rank's insignia: a struck coin for Iron to Gold (one, two, three pips, then Gold's star), a
+ * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, a bevelled shield with one
+ * or two solid chevrons for Master and Grandmaster, and a starburst seal for Legend. Lit from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark
  * mode). Decorative: the rank's name is always written next to it.
  */
 export function RankMedal({
@@ -198,7 +279,7 @@ export function RankMedal({
         fill: outline ? "none" : `url(#${gradient})`,
         className: "rank-medal-edge",
       })}
-      <g className="rank-medal-mark">{mark(family, outline)}</g>
+      <g className="rank-medal-mark">{mark(family, rank, outline)}</g>
     </svg>
   );
 }
