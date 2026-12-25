@@ -17,6 +17,10 @@
   --color-accent-deep: #0a0a0a;
   /* Soft gold for the detail line on that banner and on dark rank banners. */
   --color-on-accent-detail: #fde68a;
+  /* Rank banners (the Ranks page, How you compare, Road to Legend's goal) in the theme's own
+     colors: a pale tint under black text in light mode, a deep tone under white in dark mode. */
+  --color-banner-light: #f6eedc;
+  --color-banner-dark: #2a2a2a;
   --color-accent-tint: #f4f4f4;
   --color-accent-track: #e8e8e8;
   /* Iron's medal, and the ring of the empty unranked medal. */
@@ -164,6 +168,19 @@ body {
 }
 
 /*
+ * Rank banners and Road to Legend's line follow the theme. "Your rank" is the exception: with these
+ * unset, each falls back to its rank's own colors (--banner-light and --rank-accent, set inline).
+ */
+:root {
+  --banner-line: var(--color-accent-line);
+}
+:root[data-accent^="rank-"] {
+  --color-banner-light: initial;
+  --color-banner-dark: initial;
+  --banner-line: initial;
+}
+
+/*
  * The other themes (AccentPicker sets data-accent; gold is the default above, with none). Each
  * provided one is a whole palette a real product ships, both modes written out in full because a
  * light block would otherwise override the dark base; theme.test.ts holds them all to WCAG AA.
@@ -172,6 +189,9 @@ body {
 @media screen {
   /* Vercel's Geist greys, on white and on true black. */
   :root[data-accent="mono"] {
+    --color-banner-light: #ebebeb;
+    --color-banner-dark: #1f1f1f;
+    --color-on-accent-detail: #d4d4d4;
     --color-page: #fafafa;
     --color-card: #ffffff;
     --color-line: #ebebeb;
@@ -204,6 +224,8 @@ body {
 
   /* Ranked Finance's own theme before gold (until Dec 25, 2026), surfaces included. */
   :root[data-accent="purple"] {
+    --color-banner-light: #e6e0fd;
+    --color-banner-dark: #1e1b4b;
     --color-page: #fafafa;
     --color-card: #ffffff;
     --color-line: #e3e3e3;
@@ -237,6 +259,9 @@ body {
   /* GitHub's light theme, and its softer dark one (Primer's dark dimmed). GitHub's dark link blue is
      under 4.5:1 on these cards, so links take the next lighter step of the same scale. */
   :root[data-accent="blue"] {
+    --color-banner-light: #ddf4ff;
+    --color-banner-dark: #143d79;
+    --color-on-accent-detail: #b6e3ff;
     --color-page: #f6f8fa;
     --color-card: #ffffff;
     --color-line: #d1d9e0;
@@ -269,6 +294,9 @@ body {
 
   /* IBM Carbon's magenta scale on its Gray 10 and Gray 100 themes' surfaces. */
   :root[data-accent="rose"] {
+    --color-banner-light: #ffd6e8;
+    --color-banner-dark: #510224;
+    --color-on-accent-detail: #ffd6e8;
     --color-page: #f4f4f4;
     --color-card: #ffffff;
     --color-line: #e0e0e0;
@@ -733,13 +761,23 @@ progress.rank-bar::-moz-progress-bar {
  * tone with white text, amber detail, and a white bar.
  */
 .rank-banner {
-  background-color: var(--banner-light);
+  background-color: var(--color-banner-light, var(--banner-light));
   color: #0a0a0a;
+}
+/* Links on a banner take its text color: the accent isn't always readable on it. */
+.rank-banner a.text-accent {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* Road to Legend's line, up to the held rank. */
+.rank-track {
+  background: var(--banner-line, var(--rank-accent));
 }
 /* The pattern behind a banner's text (RankBannerArt), fading out toward the words, and fainter on
    phones, where the words run over more of it. */
 .rank-banner-art {
-  fill: var(--own-accent);
+  fill: var(--banner-line, var(--own-accent));
   opacity: 0.1;
   mask-image: linear-gradient(to left, #000 40%, transparent 90%);
 }
@@ -765,13 +803,13 @@ progress.rank-bar.rank-bar-on-banner::-webkit-progress-bar {
   background: rgb(10 10 10 / 0.12);
 }
 progress.rank-bar.rank-bar-on-banner::-webkit-progress-value {
-  background: var(--banner-dark);
+  background: var(--color-banner-dark, var(--banner-dark));
 }
 progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
-  background: var(--banner-dark);
+  background: var(--color-banner-dark, var(--banner-dark));
 }
 :root[data-theme="dark"] .rank-banner {
-  background-color: var(--banner-dark);
+  background-color: var(--color-banner-dark, var(--banner-dark));
   color: #fff;
 }
 /* A hairline, so the charcoal banners keep an edge on the page. */

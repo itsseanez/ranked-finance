@@ -104,9 +104,8 @@ export function RoadToLegend({ view }: { view: RanksView }) {
     ? text.ranks.projection(after, today, timeZone, ladder, view.growth)
     : null;
 
-  // Dressed in the ranks' own colors, like the Ranks page: the track in the held rank's color
-  // (Legend's antique gold), the "You" pill and the goal box in the rank banners' colors.
-  const trackColor = (key: string | undefined) => rankAccent(key);
+  // The track, the "You" pill, and the goal box follow the color theme (theme.css). These are the
+  // ranks' own colors, which show when the theme is "Your rank".
   const bannerStyle = (key: string | undefined) => {
     const banner = rankBanners[key ?? ""];
     return banner
@@ -155,11 +154,9 @@ export function RoadToLegend({ view }: { view: RanksView }) {
               {i > 0 && (
                 <span
                   aria-hidden
-                  className={`absolute top-[23px] right-1/2 left-[-50%] z-0 h-0.5 ${reached || isYou ? "" : "bg-line"}`}
+                  className={`absolute top-[23px] right-1/2 left-[-50%] z-0 h-0.5 ${reached || isYou ? "rank-track" : "bg-line"}`}
                   style={
-                    reached || isYou
-                      ? { background: trackColor(view.rank) }
-                      : undefined
+                    { "--rank-accent": rankAccent(view.rank) } as CSSProperties
                   }
                 />
               )}

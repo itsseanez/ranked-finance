@@ -69,7 +69,7 @@ const themes = [
 ] as [string, Record<string, string>][];
 
 describe("every provided theme meets WCAG AA", () => {
-  it.each(themes)("%s", (_, t) => {
+  it.each(themes)("%s", (name, t) => {
     const text: [string, string][] = [
       ["ink", "page"],
       ["ink", "card"],
@@ -84,6 +84,13 @@ describe("every provided theme meets WCAG AA", () => {
       ["debt", "card"],
       ["warn", "card"],
     ];
+    // Rank themes leave the banners in each rank's own colors.
+    if (!name.startsWith("rank-")) {
+      expect(contrast("#0a0a0a", t["banner-light"])).toBeGreaterThanOrEqual(12);
+      expect(contrast("#ffffff", t["banner-dark"])).toBeGreaterThanOrEqual(9);
+      text.push(["on-accent-detail", "banner-dark"]);
+      text.push(["on-accent-detail", "accent-deep"]);
+    }
     for (const [on, under] of text)
       expect(
         contrast(t[on], t[under]),

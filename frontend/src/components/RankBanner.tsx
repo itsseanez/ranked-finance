@@ -32,7 +32,8 @@ import {
 } from "@/lib/ranks";
 
 /**
- * The rank band, in the held rank's own colors (black with none): the held rank, how rare it is
+ * The rank band, in the color theme's colors, or the held rank's own when the theme is "Your rank"
+ * (black with none): the held rank, how rare it is
  * among households like this one (SCF), and how far along the next rank is. Without a share
  * (Canada, Iron, no rank, or still loading) it shows the rank and progress alone. Ranks and How
  * you compare show the same one.
@@ -109,7 +110,7 @@ export function RankBanner({
   return (
     <section
       aria-label={peersLine ? text.howRare : text.yourRank}
-      // The held rank's own banner (rank-banner in theme.css: a pale tint with dark text in light
+      // rank-banner in theme.css picks the theme's colors or these, the held rank's ( a pale tint with dark text in light
       // mode, a deep tone with white text in dark mode); with no rank it is black in both.
       className={`flex flex-wrap items-center gap-x-8 gap-y-5 rounded-2xl p-6 ${banner ? "rank-banner relative isolate overflow-hidden" : "bg-accent-deep text-white"}`}
       style={
