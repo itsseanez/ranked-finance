@@ -116,25 +116,6 @@ export function Verdict({
   );
 }
 
-/** The key for the bar rows: purple is you, gray is the group's typical or average amount. */
-export function SeriesKey({ group }: { group: string }) {
-  return (
-    <div
-      aria-hidden
-      className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink/70"
-    >
-      <span className="flex items-center gap-1.5">
-        <span className="h-2 w-3 rounded-sm bg-accent" />
-        {text.peers.you}
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="h-2 w-3 rounded-sm bg-ink/30" />
-        {group}
-      </span>
-    </div>
-  );
-}
-
 export type DonutSlice = {
   key: string;
   name: string;
@@ -255,96 +236,6 @@ export function BarList({
         {children}
       </ul>
     </div>
-  );
-}
-
-/**
- * One row, as Status Money drew them: an icon tile and the name, then the household's bar and the
- * group's bar on the card's shared scale, each with its amount at the start. A row the survey has
- * no figure for shows the amount alone, with no bars. Drawn bars are hidden from screen readers;
- * the amounts are text, and the section's table holds everything.
- */
-export function BarRow({
-  look,
-  name,
-  note,
-  mine,
-  typical,
-  scale,
-  amount,
-  words,
-}: {
-  look: ItemLook;
-  name: string;
-  /** Beside the name, lighter: "(owners)". */
-  note?: string;
-  mine?: { value: number; label: string };
-  /** The group's figure; with `mine`, the row draws both bars. */
-  typical?: { value: number; label: string };
-  scale: number;
-  /** Shown at the right when the row has no bars. */
-  amount?: string;
-  /** A line under the name: a caveat, or the group's figures when nothing of yours compares. */
-  words?: string | null;
-}) {
-  const width = (v: number) =>
-    v > 0 ? `max(${(v / Math.max(scale, 1)) * 100}%, 2px)` : "0";
-  const { Icon } = look;
-  const bars = mine && typical;
-  return (
-    <li className="flex items-start gap-3 border-b border-line py-3">
-      <span
-        aria-hidden
-        className="grid size-8 shrink-0 place-content-center rounded-lg"
-        style={{ background: look.background, color: look.foreground }}
-      >
-        <Icon className="size-4" strokeWidth={2.25} />
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 @lg:flex-row @lg:items-center @lg:gap-4">
-        <div className="flex min-w-0 flex-col @lg:w-44 @lg:shrink-0">
-          <span className="flex items-baseline justify-between gap-3">
-            <span className="text-[15px] font-medium">
-              {name}
-              {note && <span className="font-normal text-ink/70"> {note}</span>}
-            </span>
-            {!bars && amount && (
-              <span className="text-[15px] tabular-nums @lg:hidden">
-                {amount}
-              </span>
-            )}
-          </span>
-          {words && <span className="text-xs text-ink/70">{words}</span>}
-        </div>
-        {bars ? (
-          <div className="grid min-w-0 flex-1 grid-cols-[6rem_1fr] items-center gap-x-3 gap-y-1">
-            <span className="text-right text-sm font-medium tabular-nums">
-              {mine.label}
-            </span>
-            <span aria-hidden className="h-2.5 rounded-full bg-ink/[0.05]">
-              <span
-                className="block h-full rounded-full bg-accent"
-                style={{ width: width(mine.value) }}
-              />
-            </span>
-            <span className="text-right text-sm text-ink/70 tabular-nums">
-              {typical.label}
-            </span>
-            <span aria-hidden className="h-2.5 rounded-full bg-ink/[0.05]">
-              <span
-                className="block h-full rounded-full bg-ink/30"
-                style={{ width: width(typical.value) }}
-              />
-            </span>
-          </div>
-        ) : (
-          amount && (
-            <span className="ml-auto hidden text-[15px] tabular-nums @lg:block">
-              {amount}
-            </span>
-          )
-        )}
-      </div>
-    </li>
   );
 }
 

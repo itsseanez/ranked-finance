@@ -15,15 +15,16 @@ import {
 } from "@/features/reports/peer-looks";
 import {
   BarList,
-  BarRow,
   PeerDonut,
-  SeriesKey,
+  StripRow,
   TableToggle,
+  TileStrip,
   Verdict,
 } from "@/features/reports/PeerVisuals";
 import type { SectionFrame } from "@/features/reports/SectionCard";
 import { text } from "@/features/reports/text";
 import { formatMoney } from "@/lib/money";
+import { figureStrip, percentileStrip } from "@/lib/peer-strip";
 import {
   groupLabel,
   sharePercent,
@@ -62,6 +63,26 @@ function debtWords(
   return showsMedian(row.holderMedian)
     ? `${carry} · ${t.typical(formatMoney(row.holderMedian, currency))}`
     : carry;
+}
+
+/**
+ * A debt type row's words beside its strip: who carries it (the strip has the typical balance).
+ * Without a counted account it's the group's full sentence, since there's no strip.
+ */
+function shareWords(
+  row: NonNullable<DebtsView["rows"]>[number],
+  group: GroupView,
+  currency: string,
+  counted: boolean,
+): string | null {
+  if (!counted || row.holderMedian == null)
+    return debtWords(row, group, currency, counted);
+  const share = usableShare(row.holderShare)
+    ? sharePercent(row.holderShare)
+    : null;
+  if (Number(row.mine ?? 0) === 0)
+    return share != null ? t.none(share, groupLabel(group)) : t.noneNoShare;
+  return share != null ? t.carry(share, groupLabel(group)) : null;
 }
 
 /**
@@ -140,15 +161,7 @@ export function DebtSection({
   ];
 
   const counted = !!debts?.totalStanding;
-  // One scale for the card's bars, so a row can be read against the others, as in Status Money.
-  const scale = Math.max(
-    1,
-    ...rows.flatMap((r) =>
-      counted && showsMedian(r.holderMedian)
-        ? [Number(r.mine ?? 0), Number(r.holderMedian)]
-        : [],
-    ),
-  );
+  const whole = (raw: string) => wholeMoney(raw, currency);
   const ordered = debtOrder
     .map((key) => rows.find((r) => r.item === key))
     .filter((r): r is NonNullable<typeof r> => r != null)
@@ -178,6 +191,16 @@ export function DebtSection({
                   )}
                 />
               )}
+              {debts.totalStanding && (
+                <TileStrip
+                  strip={percentileStrip(
+                    trackPosition(debts.totalStanding),
+                    { ...debts.totalStanding, mine: debts.total ?? "0" },
+                    whole,
+                  )}
+                  className="w-full max-w-xl"
+                />
+              )}
               {counted && (
                 <PeerDonut
                   label={t.donutLabel}
@@ -192,46 +215,30 @@ export function DebtSection({
                   }))}
                 />
               )}
-              <div className="flex flex-col gap-2">
-                {counted && <SeriesKey group={text.peers.typicalSeries} />}
-                <BarList>
-                  {ordered.map((row) => {
-                    const hasTypical = counted && showsMedian(row.holderMedian);
-                    return (
-                      <BarRow
-                        key={row.item}
-                        look={debtLooks[row.item ?? ""] ?? fallbackLook}
-                        name={name(row.item)}
-                        scale={scale}
-                        mine={
-                          hasTypical
-                            ? {
-                                value: Number(row.mine ?? 0),
-                                label: wholeMoney(row.mine, currency),
-                              }
-                            : undefined
-                        }
-                        typical={
-                          hasTypical
-                            ? {
-                                value: Number(row.holderMedian),
-                                label: wholeMoney(row.holderMedian, currency),
-                              }
-                            : undefined
-                        }
-                        amount={wholeMoney(row.mine, currency)}
-                        // Without a counted account a zero is missing data: the row says only
-                        // what the group does.
-                        words={
-                          counted
-                            ? null
-                            : debtWords(row, group, currency, false)
-                        }
-                      />
-                    );
-                  })}
-                </BarList>
-              </div>
+              <BarList>
+                {ordered.map((row) => (
+                  <StripRow
+                    key={row.item}
+                    look={debtLooks[row.item ?? ""] ?? fallbackLook}
+                    name={name(row.item)}
+                    // Holder medians have no spread: a $0-to-max strip with the median's tick.
+                    strip={
+                      counted && row.holderMedian != null
+                        ? figureStrip(
+                            row.mine ?? "0",
+                            row.holderMedian,
+                            "medianHolders",
+                            whole,
+                          )
+                        : null
+                    }
+                    amount={wholeMoney(row.mine, currency)}
+                    // Who carries it, in words. Without a counted account a zero is missing data:
+                    // the row says only what the group does.
+                    words={shareWords(row, group, currency, counted)}
+                  />
+                ))}
+              </BarList>
             </>
           )}
           {group && debts.ratios && (
@@ -342,9 +349,6 @@ function Ratios({ ratios, group }: { ratios: RatiosView; group: GroupView }) {
           ? t.over40YesNoShare
           : t.over40NoNoShare;
   const based = basedOn(ratios);
-  const payments = ratios.paymentToIncomePercent
-    ? Number(ratios.paymentToIncomePercent)
-    : null;
   return (
     <div className="flex flex-col gap-3">
       <h3 className="text-[15px] font-semibold">{t.ratiosHeading}</h3>
@@ -358,13 +362,25 @@ function Ratios({ ratios, group }: { ratios: RatiosView; group: GroupView }) {
               {formatRatio(ratios.debtToIncomePercent)}
             </span>
             {ratios.debtToIncome && (
+              <TileStrip
+                strip={percentileStrip(
+                  trackPosition(ratios.debtToIncome),
+                  {
+                    ...ratios.debtToIncome,
+                    mine: ratios.debtToIncomePercent,
+                  },
+                  formatRatio,
+                )}
+              />
+            )}
+            {ratios.debtToIncome && (
               <span className="text-sm text-ink/80">
                 {standingText(ratios.debtToIncome, "ratio", group)}
               </span>
             )}
           </div>
         )}
-        {ratios.paymentToIncomePercent && payments != null && (
+        {ratios.paymentToIncomePercent && (
           <div className="flex flex-col gap-2 bg-card p-4 sm:p-5">
             <span className="text-sm font-medium text-ink/70">
               {t.payments}
@@ -372,7 +388,18 @@ function Ratios({ ratios, group }: { ratios: RatiosView; group: GroupView }) {
             <span className="text-[1.75rem] leading-tight font-semibold tracking-tight tabular-nums">
               {formatRatio(ratios.paymentToIncomePercent)}
             </span>
-            <PaymentMeter percent={payments} />
+            {ratios.paymentToIncome && (
+              <TileStrip
+                strip={percentileStrip(
+                  trackPosition(ratios.paymentToIncome),
+                  {
+                    ...ratios.paymentToIncome,
+                    mine: ratios.paymentToIncomePercent,
+                  },
+                  formatRatio,
+                )}
+              />
+            )}
             {ratios.paymentToIncome && (
               <span className="text-sm text-ink/80">
                 {standingText(ratios.paymentToIncome, "ratio", group)}
@@ -387,38 +414,6 @@ function Ratios({ ratios, group }: { ratios: RatiosView; group: GroupView }) {
           .filter(Boolean)
           .join(" ")}
       </p>
-    </div>
-  );
-}
-
-/**
- * Payments to income on a 0–60% scale with the 40% line marked, the share lenders treat as
- * stretched. Drawn only: the tile says the percent and whether it's over 40% in words.
- */
-function PaymentMeter({ percent }: { percent: number }) {
-  const scale = 60;
-  const fill = Math.min(percent, scale) / scale;
-  const over = percent > 40;
-  return (
-    <div aria-hidden className="flex flex-col gap-1">
-      <div className="relative h-2.5 rounded-full bg-ink/5">
-        <div
-          className={`h-full rounded-full ${over ? "bg-debt" : "bg-accent"}`}
-          style={{ width: `${Math.max(fill * 100, 2)}%` }}
-        />
-        <div
-          className="absolute -top-1 h-4.5 w-0.5 bg-ink/60"
-          style={{ left: `${(40 / scale) * 100}%` }}
-        />
-      </div>
-      <div className="relative h-4 text-[11px] text-ink/60">
-        <span
-          className="absolute -translate-x-1/2"
-          style={{ left: `${(40 / scale) * 100}%` }}
-        >
-          40%
-        </span>
-      </div>
     </div>
   );
 }

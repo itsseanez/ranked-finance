@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { DebtSection } from "@/features/reports/DebtSection";
+import { fullPeers } from "@/features/reports/peers-fixture";
 import type { PeersView, PeerStandingView } from "@/lib/peers";
 import { peersQueryKey } from "@/lib/query-keys";
 
@@ -12,11 +13,15 @@ const couples = {
 };
 
 function renderDebt(view: PeersView) {
+  renderDebtWith(view);
+}
+
+function renderDebtWith(view: PeersView) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   client.setQueryData(peersQueryKey, view);
-  render(
+  return render(
     <QueryClientProvider client={client}>
       <DebtSection />
     </QueryClientProvider>,
@@ -36,9 +41,11 @@ const debts = (totalStanding?: PeerStandingView): PeersView => ({
 describe("DebtSection", () => {
   it("zeroBalanceSaysYouCarryNone", () => {
     renderDebt(debts({ kind: "none", percent: 30, median: "40000.00" }));
+    // The row says it beside the amount, and the table repeats it.
     expect(
-      screen.getByText("You don't carry one; 45% of couples 35–44 do"),
-    ).toBeTruthy();
+      screen.getAllByText("You don't carry one; 45% of couples 35–44 do")
+        .length,
+    ).toBeGreaterThan(0);
   });
 
   // No counted shared account: the server sends no standing, and the zeros mean "no data", so the
@@ -50,5 +57,30 @@ describe("DebtSection", () => {
     expect(
       screen.getAllByText("45% of couples 35–44 carry this").length,
     ).toBeGreaterThan(0);
+  });
+
+  it("debtRowsAreStrips", () => {
+    renderDebt(fullPeers());
+    const card = screen
+      .getAllByRole("listitem")
+      .find((li) => li.textContent?.includes("Credit card"));
+    expect(card).toHaveTextContent("You $0; median (holders) $3,000");
+    expect(card).toHaveTextContent("45% of couples 35–44");
+    expect(document.body).toHaveTextContent(
+      "You $12,000; median $40,000; 10th $0, 90th $180,000",
+    );
+    expect(document.body).toHaveTextContent(
+      "You 15%; median 40%; 10th 0%, 90th 300%",
+    );
+  });
+
+  it("paymentsHaveNoMeter", () => {
+    const { container } = renderDebtWith(fullPeers());
+    // The old meter put its 40% line two-thirds along a 0–60% scale.
+    expect(container.querySelector('[style*="66.66"]')).toBeNull();
+    expect(document.body).toHaveTextContent(
+      "You 18%; median 12%; 10th 0%, 90th 35%",
+    );
+    expect(document.body).toHaveTextContent(/9% of couples 35–44/);
   });
 });

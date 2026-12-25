@@ -4,6 +4,7 @@ import { PeerSectionCard } from "@/features/reports/PeerSectionCard";
 import {
   joinList,
   showsMedian,
+  trackPosition,
   wholeMoney,
 } from "@/features/reports/peer-figures";
 import {
@@ -14,15 +15,15 @@ import {
 } from "@/features/reports/peer-looks";
 import {
   BarList,
-  BarRow,
+  StripRow,
   PeerDonut,
-  SeriesKey,
   TableToggle,
   Verdict,
 } from "@/features/reports/PeerVisuals";
 import type { SectionFrame } from "@/features/reports/SectionCard";
 import { text } from "@/features/reports/text";
 import { formatMoney } from "@/lib/money";
+import { percentileStrip } from "@/lib/peer-strip";
 import {
   groupLabel,
   sharePercent,
@@ -68,17 +69,7 @@ export function AssetsSection({
   // The server leaves every standing out when no shared account counts, and cash always has
   // cut points where the group does, so a standing on any row means the household's zeros are real.
   const counted = rows.some((r) => r.standing != null);
-  // The rows the survey compares.
-  const compared = counted ? rows.filter((r) => r.standing != null) : [];
   const totalMine = rows.reduce((sum, r) => sum + Number(r.mine ?? 0), 0);
-  // One scale for the card's bars, so the rows can be read against each other.
-  const scale = Math.max(
-    1,
-    ...compared.flatMap((r) => [
-      Number(r.mine ?? 0),
-      Number(r.standing?.median ?? 0),
-    ]),
-  );
   const ordered = assetOrder
     .map((key) => rows.find((r) => r.item === key))
     .filter((r): r is NonNullable<typeof r> => r != null)
@@ -171,54 +162,36 @@ export function AssetsSection({
                   }))}
                 />
               )}
-              <div className="flex flex-col gap-2">
-                {counted && <SeriesKey group={text.peers.typicalSeries} />}
-                <BarList>
-                  {ordered.map((row) => {
-                    // Bars once a shared account counts and the survey has a figure; a $0 median
-                    // is a real figure (more than half hold none) and draws an empty gray bar.
-                    const bars = counted && row.standing != null;
-                    return (
-                      <BarRow
-                        key={row.item}
-                        look={assetLooks[row.item ?? ""] ?? fallbackLook}
-                        name={name(row.item)}
-                        note={row.ownersOnly ? t.owners : undefined}
-                        scale={scale}
-                        mine={
-                          bars
-                            ? {
-                                value: Number(row.mine ?? 0),
-                                label: wholeMoney(row.mine, currency),
-                              }
-                            : undefined
-                        }
-                        typical={
-                          bars
-                            ? {
-                                value: Number(row.standing?.median ?? 0),
-                                label: wholeMoney(
-                                  row.standing?.median,
-                                  currency,
-                                ),
-                              }
-                            : undefined
-                        }
-                        amount={wholeMoney(row.mine, currency)}
-                      />
-                    );
-                  })}
-                  {ownLine && (
-                    <BarRow
-                      look={homeLook}
-                      name={t.ownHome}
-                      scale={scale}
-                      amount={ownsHome ?? undefined}
-                      words={ownShare}
-                    />
-                  )}
-                </BarList>
-              </div>
+              <BarList>
+                {ordered.map((row) => (
+                  <StripRow
+                    key={row.item}
+                    look={assetLooks[row.item ?? ""] ?? fallbackLook}
+                    name={name(row.item)}
+                    note={row.ownersOnly ? t.owners : undefined}
+                    // A $0 median is a real figure (more than half hold none) and shows.
+                    strip={
+                      counted && row.standing != null
+                        ? percentileStrip(
+                            trackPosition(row.standing),
+                            { ...row.standing, mine: row.mine },
+                            (raw) => wholeMoney(raw, currency),
+                          )
+                        : null
+                    }
+                    amount={wholeMoney(row.mine, currency)}
+                  />
+                ))}
+                {ownLine && (
+                  <StripRow
+                    look={homeLook}
+                    name={t.ownHome}
+                    strip={null}
+                    amount={ownsHome ?? undefined}
+                    words={ownShare}
+                  />
+                )}
+              </BarList>
             </>
           )}
           {group && (

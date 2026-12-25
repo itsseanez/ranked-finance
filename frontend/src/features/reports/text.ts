@@ -333,17 +333,11 @@ export const text = {
   /** Labels shared by the Debt and Assets sections. */
   peers: {
     yours: "Yours",
-    you: "You",
     median: "Typical",
     /** For a household in Canada: its own amounts, with no peer columns. */
     amount: "Amount",
     showTable: "Show table",
     hideTable: "Hide table",
-    /** The gray series in a bar list's key. */
-    typicalSeries: "Typical",
-    averageSeries: "Average",
-    /** Under the tick: "Typical $15,000". */
-    typicalAmount: (amount: string) => `Typical ${amount}`,
     /** The pill on a row: the gap between the two amounts shown. */
     more: (amount: string) => `${amount} more`,
     less: (amount: string) => `${amount} less`,
