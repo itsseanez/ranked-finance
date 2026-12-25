@@ -380,8 +380,8 @@ describe("ReportsPage print", () => {
     await loaded();
 
     const charts: [string, string[]][] = [
-      ["Cash flow", ["income-spending"]],
-      ["Spending", ["spending", "cash-flow"]],
+      ["Cash flow", ["cash-flow", "income-spending"]],
+      ["Spending", ["spending"]],
       ["Net worth", ["net-worth"]],
     ];
     for (const [name, expected] of charts) {
@@ -410,9 +410,8 @@ describe("ReportsPage tabs", () => {
     });
 
     expect(tab("Cash flow")).toHaveAttribute("aria-selected", "true");
-    expect(
-      screen.queryByRole("heading", { name: "Where your money went" }),
-    ).not.toBeInTheDocument();
+    // The flow diagram comes first on Cash flow, above income and spending over time.
+    expect(order()).toEqual(["cash-flow", "income-spending"]);
     expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Cash flow");
   });
 
@@ -439,13 +438,12 @@ describe("ReportsPage tabs", () => {
   it("tabInTheUrlOpensThatTab", async () => {
     renderAt("/reports?tab=spending");
 
-    // Spending holds the spending section, then the flow diagram.
     expect(
-      await screen.findByRole("heading", { name: "Where your money went" }),
+      await screen.findByRole("heading", { name: "Spending" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Spending" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("heading", { name: "Where your money went" }),
+    ).not.toBeInTheDocument();
     expect(tab("Spending")).toHaveAttribute("aria-selected", "true");
     expect(
       screen.queryByRole("tab", { name: "Sankey" }),
@@ -882,7 +880,7 @@ describe("ReportsPage layout", () => {
     expect(
       await screen.findByRole("heading", { name: "Spending" }),
     ).toBeInTheDocument();
-    expect(order()).toEqual(["spending", "cash-flow"]);
+    expect(order()).toEqual(["spending"]);
   });
 });
 

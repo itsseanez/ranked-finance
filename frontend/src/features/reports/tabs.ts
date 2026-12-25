@@ -3,9 +3,9 @@ import { reportSectionId } from "@/lib/peers";
 
 /**
  * The Reports tabs, as the URL (`?tab=`) and saved reports name them. Tab keys, not section
- * keys: the `cash_flow` tab shows the `income_spending` section, and `spending` shows `spending` and
- * then `cash_flow` (the flow diagram, "Where your money went"; there was a Sankey tab until Dec 24,
- * 2026, removed before release).
+ * keys: the `cash_flow` tab shows the `cash_flow` section (the flow diagram, "Where your money
+ * went") and then `income_spending`. There was a Sankey tab until Dec 24, 2026, removed before
+ * release.
  */
 export type TabKey = "cash_flow" | "spending" | "net_worth" | "compare";
 
@@ -20,8 +20,8 @@ export const TAB_KEYS: TabKey[] = [
 export const DEFAULT_TAB: TabKey = "cash_flow";
 
 const SECTIONS: Record<TabKey, SectionKey[]> = {
-  cash_flow: ["income_spending"],
-  spending: ["spending", "cash_flow"],
+  cash_flow: ["cash_flow", "income_spending"],
+  spending: ["spending"],
   // Debt and Assets compare balances, so they sit under the net worth chart (Dec 24, 2026).
   net_worth: ["net_worth", "assets", "debt"],
   compare: ["compare"],

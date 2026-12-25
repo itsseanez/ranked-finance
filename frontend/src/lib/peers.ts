@@ -197,7 +197,7 @@ export const reportSectionId = (key: string) => `report-section-${key}`;
 const TAB_OF_SECTION: Record<string, string> = {
   income_spending: "cash_flow",
   spending: "spending",
-  cash_flow: "spending",
+  cash_flow: "cash_flow",
   net_worth: "net_worth",
   compare: "compare",
   debt: "net_worth",
