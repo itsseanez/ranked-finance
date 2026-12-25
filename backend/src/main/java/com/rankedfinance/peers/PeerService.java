@@ -537,8 +537,9 @@ class PeerService {
 
     /**
      * Each rank's share from the first group in the chain with at least {@link
-     * PeerFloor#MIN_HOUSEHOLDS} survey households behind it, and each depth rank's supported steps
-     * from the first group with any. The view's group is the first group with any shares at all.
+     * PeerFloor#MIN_HOUSEHOLDS} survey households behind it, and each depth rank's steps, each from
+     * the first group with that many at the step. The view's group is the first group with any
+     * shares at all.
      */
     private RankSharesView rankShares(PeerGroup requested) {
         List<PeerGroup> chain = PeerGroups.chain(requested, PeerGroups.RANK_SHARE);
@@ -575,31 +576,17 @@ class PeerService {
 
         List<RankDepthView> depthViews = new ArrayList<>();
         for (Rank rank : DEPTH_RANKS) {
-            PeerFloor.firstSupported(
-                            chain,
-                            g -> {
-                                List<DepthStepView> steps =
-                                        peers.depth(g, rank).stream()
-                                                .filter(s -> PeerFloor.supported(s.households()))
-                                                .map(
-                                                        s ->
-                                                                new DepthStepView(
-                                                                        s.value(),
-                                                                        s.share().toPlainString()))
-                                                .toList();
-                                return steps.isEmpty()
-                                        ? Optional.<List<DepthStepView>>empty()
-                                        : Optional.of(steps);
-                            })
-                    .ifPresent(
-                            picked ->
-                                    depthViews.add(
-                                            new RankDepthView(
-                                                    rank.key(),
-                                                    view(
-                                                            picked.group(),
-                                                            !picked.group().equals(requested)),
-                                                    picked.value())));
+            List<PeerFloor.Picked<PeerRepository.DepthStep>> steps =
+                    PeerFloor.supportedSteps(chain, g -> peers.depth(g, rank));
+            if (steps.isEmpty()) {
+                continue;
+            }
+            PeerGroup lowest = steps.getFirst().group();
+            depthViews.add(
+                    new RankDepthView(
+                            rank.key(),
+                            view(lowest, !lowest.equals(requested)),
+                            steps.stream().map(s -> depthStep(s, lowest, requested)).toList()));
         }
 
         if (shareViews.isEmpty() && depthViews.isEmpty()) {
@@ -609,6 +596,18 @@ class PeerService {
             viewGroup = depthViews.get(0).group();
         }
         return new RankSharesView(viewGroup, shareViews, depthViews.isEmpty() ? null : depthViews);
+    }
+
+    /** A depth step, naming its group only when it isn't the rank's (its lowest step's). */
+    private static DepthStepView depthStep(
+            PeerFloor.Picked<PeerRepository.DepthStep> picked,
+            PeerGroup rankGroup,
+            PeerGroup requested) {
+        PeerGroup g = picked.group();
+        return new DepthStepView(
+                picked.value().value(),
+                picked.value().share().toPlainString(),
+                g.equals(rankGroup) ? null : view(g, !g.equals(requested)));
     }
 
     /** A card from the first group in the metric's chain that has cut points. */

@@ -1829,6 +1829,7 @@ export interface components {
             /** Format: int32 */
             value?: number;
             share?: string;
+            group?: components["schemas"]["GroupView"];
         };
         GroupView: {
             ageBand?: string;

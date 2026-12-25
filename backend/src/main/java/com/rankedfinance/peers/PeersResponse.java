@@ -66,8 +66,9 @@ public record PeersResponse(
      * @param group the first group in the fallback chain that has any rank shares, before the
      *     survey-size floor; a share from another group names it
      * @param shares one share per rank some group in the chain supports, lowest rank first
-     * @param depth how long each rank stays within reach, for the ranks that have a depth curve
-     *     (Gold, Diamond, Master, Grandmaster, Legend); null when none has a supported step
+     * @param depth the share holding the rank with at least each step saved, for the ranks that
+     *     have a depth curve (Gold, Diamond, Master, Grandmaster, Legend); null when none has a
+     *     supported step
      */
     public record RankSharesView(
             GroupView group, List<RankShareView> shares, List<RankDepthView> depth) {}
@@ -86,9 +87,9 @@ public record PeersResponse(
     /**
      * One rank's depth curve: how the share meeting the rank shrinks as the savings it needs grow.
      *
-     * @param group the group the steps come from: the first in the fallback chain with a supported
-     *     step for this rank; all the steps come from it
-     * @param steps the supported steps, lowest first
+     * @param group the group the lowest step comes from; a step from another group names it
+     * @param steps the supported steps, lowest first, each from the first group in the fallback
+     *     chain with enough survey households at that step
      */
     public record RankDepthView(String rank, GroupView group, List<DepthStepView> steps) {}
 
@@ -99,8 +100,10 @@ public record PeersResponse(
      *     (Diamond, Master, Grandmaster, Legend)
      * @param share the fraction of the group that holds the rank and has saved at least {@code
      *     value}, such as {@code "0.08400"}
+     * @param group the group the step comes from when it isn't the rank's group (with {@code
+     *     fellBack} set against the requested group); null when it is the rank's group
      */
-    public record DepthStepView(int value, String share) {}
+    public record DepthStepView(int value, String share, GroupView group) {}
 
     /**
      * A "where you stand" card.

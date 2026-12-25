@@ -367,19 +367,25 @@ class PeerControllerTest {
                 .andExpect(jsonPath("$.rankShares.shares[0].rank").value("bronze"));
     }
 
-    // Depth steps come from the first group with any supported step, with that group named. Only
-    // its supported steps are sent, and steps from two groups are never mixed.
+    // Each depth step comes from the first group with five households at it. The rank names its
+    // lowest step's group, and a step from another group names its own.
     @Test
-    void depthStepsComeFromOneGroupAndSkipThinSteps() throws Exception {
+    void aDepthStepNamesItsGroupWhenItDiffersFromTheRanks() throws Exception {
         users.setAboutYou(owner, new AboutYou(1988, "female", "partner", null));
         rows.rankShare(COUPLES, "gold", "0.30000", 400)
-                .rankDepth(COUPLES, "gold", 0, "0.30000", 400)
+                .rankDepth(COUPLES, "gold", 3, "0.30000", 400)
                 .rankDepth(COUPLES, "gold", 6, "0.20000", 4)
                 .rankDepth(COUPLES, "gold", 12, "0.10000", 5)
-                // Couples have only a thin step for Diamond, so Diamond takes the wider group.
+                .rankDepth(ALL_35_44, "gold", 3, "0.28000", 900)
+                .rankDepth(ALL_35_44, "gold", 6, "0.18000", 50)
+                .rankDepth(ALL_35_44, "gold", 12, "0.08000", 20)
+                // Couples have only a thin step for Diamond, so Diamond starts at the wider group.
+                // No group supports its last step.
                 .rankDepth(COUPLES, "diamond", 1, "0.05000", 2)
                 .rankDepth(ALL_35_44, "diamond", 1, "0.04000", 90)
-                .rankDepth(ALL_35_44, "diamond", 2, "0.02000", 60);
+                .rankDepth(ALL_35_44, "diamond", 2, "0.02000", 60)
+                .rankDepth(ALL_35_44, "diamond", 3, "0.00100", 1)
+                .rankDepth(EVERYONE, "diamond", 3, "0.00200", 4);
 
         String gold = "$.rankShares.depth[?(@.rank=='gold')]";
         String diamond = "$.rankShares.depth[?(@.rank=='diamond')]";
@@ -387,15 +393,34 @@ class PeerControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(gold + ".group.householdType").value("couple"))
                 .andExpect(jsonPath(gold + ".group.fellBack").value(false))
-                .andExpect(jsonPath(gold + ".steps[*].value").value(contains(0, 12)))
-                .andExpect(jsonPath(gold + ".steps[*].share").value(contains("0.30000", "0.10000")))
+                .andExpect(jsonPath(gold + ".steps[*].value").value(contains(3, 6, 12)))
+                .andExpect(
+                        jsonPath(gold + ".steps[*].share")
+                                .value(contains("0.30000", "0.18000", "0.10000")))
+                .andExpect(jsonPath(gold + ".steps[0].group").value((Object) null))
+                .andExpect(jsonPath(gold + ".steps[1].group.ageBand").value("35_44"))
+                .andExpect(jsonPath(gold + ".steps[1].group.householdType").value("all"))
+                .andExpect(jsonPath(gold + ".steps[1].group.fellBack").value(true))
+                .andExpect(jsonPath(gold + ".steps[2].group").value((Object) null))
                 .andExpect(jsonPath(diamond + ".group.ageBand").value("35_44"))
                 .andExpect(jsonPath(diamond + ".group.householdType").value("all"))
                 .andExpect(jsonPath(diamond + ".group.fellBack").value(true))
                 .andExpect(jsonPath(diamond + ".steps[*].value").value(contains(1, 2)))
                 .andExpect(
-                        jsonPath(diamond + ".steps[*].share")
-                                .value(contains("0.04000", "0.02000")));
+                        jsonPath(diamond + ".steps[*].share").value(contains("0.04000", "0.02000")))
+                .andExpect(jsonPath(diamond + ".steps[0].group").value((Object) null))
+                .andExpect(jsonPath(diamond + ".steps[1].group").value((Object) null));
+    }
+
+    @Test
+    void depthIsNullWhenNoGroupHasDepthRows() throws Exception {
+        users.setAboutYou(owner, new AboutYou(1988, "female", "partner", null));
+        rows.none("rank_depth", COUPLES).none("rank_depth", ALL_35_44).none("rank_depth", EVERYONE);
+
+        mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rankShares.shares").isNotEmpty())
+                .andExpect(jsonPath("$.rankShares.depth").value((Object) null));
     }
 
     // The reference person is picked automatically: the oldest admin or member with a birth year,

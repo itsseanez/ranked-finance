@@ -80,6 +80,12 @@ final class PeerRows {
         return this;
     }
 
+    /** Leaves the group with no rows for the metric. */
+    PeerRows none(String metric, PeerGroup g) {
+        clear(metric, g);
+        return this;
+    }
+
     /** Cut points p1..p99; {@code item} null for a whole-group metric. */
     PeerRows cuts(String metric, PeerGroup g, String item, IntFunction<BigDecimal> cut) {
         clear(metric, g);
