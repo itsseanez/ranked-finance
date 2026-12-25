@@ -77,9 +77,9 @@ function RailLink({ to, label, icon: Icon }: NavItem) {
 }
 
 /**
- * Notifications and Settings: a circle the size of the profile picture under them, with no written
+ * Notifications and Settings: an icon the size of the profile picture under them, with no written
  * name (it's the tooltip and the accessible name). The empty space beside it is as wide as the
- * profile button's chevron, so all three circles line up.
+ * profile button's chevron, so all three line up.
  */
 function FootLink({
   to,
@@ -94,19 +94,18 @@ function FootLink({
       aria-label={name}
       title={name}
       className={({ isActive }) =>
-        `flex h-11 shrink-0 items-center justify-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-          isActive
-            ? "[&>span]:border-accent-line [&>span]:bg-accent-tint [&_svg]:text-accent-line"
-            : ""
+        `mr-3.5 grid size-11 shrink-0 place-items-center self-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+          isActive ? "bg-accent-tint [&_svg]:text-accent-line" : ""
         }`
       }
     >
-      <span className="relative mr-3.5 grid size-9 place-items-center rounded-full border-2 border-line">
-        <Icon className="size-[18px]" aria-hidden />
+      <span className="relative">
+        {/* A thinner line than the small icons', which would be heavy at this size. */}
+        <Icon className="size-9" strokeWidth={1.4} aria-hidden />
         {unread > 0 && (
           <span
             aria-hidden
-            className="absolute -top-1.5 -right-2 grid h-4 min-w-4 place-items-center rounded-full bg-debt-fill px-1 text-[10px] leading-none font-semibold text-white"
+            className="absolute -top-1 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-debt-fill px-1 text-[10px] leading-none font-semibold text-white"
           >
             {unread}
           </span>
