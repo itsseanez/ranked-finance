@@ -8,18 +8,12 @@ import {
   type PeersView,
 } from "@/lib/peers";
 import { peersText } from "@/lib/peers-text";
-import {
-  nextRank,
-  percentTo,
-  RANK_BANNER,
-  rankGlows,
-  type RanksView,
-} from "@/lib/ranks";
+import { nextRank, percentTo, rankBanners, type RanksView } from "@/lib/ranks";
 
 /**
- * The purple band: the held rank, how rare it is among households like this one (SCF), and how far
- * along the next rank is. Without a share (Canada, Iron, no rank, or still loading) it shows the
- * rank and progress alone.
+ * The rank band, in the held rank's own color (purple with none): the held rank, how rare it is
+ * among households like this one (SCF), and how far along the next rank is. Without a share
+ * (Canada, Iron, no rank, or still loading) it shows the rank and progress alone.
  */
 export function RarityHero({
   view,
@@ -39,22 +33,14 @@ export function RarityHero({
       ? peersText.rarity(rarityAmount(share), groupLabel(group), name)
       : null;
   const currency = view.currency ?? "USD";
-  const glow = view.rank ? rankGlows[view.rank] : undefined;
+  const banner = view.rank ? rankBanners[view.rank] : undefined;
   const detail = next ? text.requirement(next, currency) : "";
   return (
     <section
       aria-label={rare ? text.banner.howRare : text.banner.yourRank}
       className="flex flex-wrap items-center gap-x-8 gap-y-5 rounded-2xl bg-accent-fill p-6 text-white"
-      // One deep near-black for every rank, so each insignia stands out, with the held rank's
-      // color glowing behind it; with no rank it stays the accent.
-      style={
-        glow
-          ? {
-              backgroundColor: RANK_BANNER,
-              backgroundImage: `radial-gradient(circle at 3.5rem 50%, color-mix(in oklab, ${glow} 55%, transparent), transparent 9rem), linear-gradient(120deg, ${RANK_BANNER}, color-mix(in oklab, ${RANK_BANNER} 86%, ${glow}))`,
-            }
-          : undefined
-      }
+      // The held rank's own solid banner color; with no rank it stays the accent.
+      style={banner ? { backgroundColor: banner } : undefined}
     >
       <div className="flex items-center gap-4">
         <RankMedal rank={view.rank ?? null} size="lg" />

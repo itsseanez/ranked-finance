@@ -50,22 +50,21 @@ export const rankColors: Record<string, string> = {
 };
 
 /**
- * The Ranks page banner: one deep near-black for every rank, so each rank's insignia stands out,
- * with a soft glow of the rank's own color behind the insignia. White text on it passes AA. The
- * same in light and dark mode, since the banner carries its own background.
+ * Each rank's banner on the Ranks page: one solid, very deep tone of the rank's own color, far
+ * darker than its insignia so the insignia stands out, and dark enough for white text. The same in
+ * light and dark mode, since the banner carries its own background. Legend's is a deep espresso
+ * for its cream and gold.
  */
-export const RANK_BANNER = "#16161D";
-/** The glow behind each rank's insignia: its color, brightened where the rank's own is dark. */
-export const rankGlows: Record<string, string> = {
-  iron: "#A8A29E",
-  bronze: "#D9622B",
-  silver: "#A3B1C6",
-  gold: "#E0A93B",
-  platinum: "#7C5CFF",
-  diamond: "#22B8CF",
-  master: "#E8457F",
-  grandmaster: "#6787E0",
-  legend: "#D4AF6A",
+export const rankBanners: Record<string, string> = {
+  iron: "#1C1917",
+  bronze: "#431407",
+  silver: "#1E293B",
+  gold: "#3B2006",
+  platinum: "#1E1B4B",
+  diamond: "#083344",
+  master: "#500724",
+  grandmaster: "#172554",
+  legend: "#2B2116",
 };
 
 export function useRanks() {
