@@ -182,17 +182,19 @@ export function SavedReportsHeader({
 
   return (
     <div className="flex flex-col gap-2 print:hidden">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="min-w-0">{title}</div>
-          <SavedReportsMenu
-            reports={list.data ?? []}
-            openId={openId}
-            canEdit={canEdit}
-            onChoose={choose}
-          />
+      {/* Phone width: the title on its own row, then every action on one left-aligned row.
+          Wider: the title and saved reports on the left, the rest on the right. */}
+      <div className="flex flex-wrap items-center gap-2 sm:gap-x-3 sm:gap-y-3">
+        <div className="mb-1 min-w-0 basis-full sm:mb-0 sm:basis-auto">
+          {title}
         </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <SavedReportsMenu
+          reports={list.data ?? []}
+          openId={openId}
+          canEdit={canEdit}
+          onChoose={choose}
+        />
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
           {controls}
           {canEdit && (
             <button
@@ -212,7 +214,8 @@ export function SavedReportsHeader({
             className={ghostButton}
           >
             <Printer className="size-4" aria-hidden />
-            {text.print.button}
+            {/* Icon only at phone width, so the actions fit on one row; still named. */}
+            <span className="sr-only sm:not-sr-only">{text.print.button}</span>
           </button>
         </div>
       </div>
