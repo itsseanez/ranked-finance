@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { ghostButton, inputClass, textLink } from "@/components/styles";
+import { ghostButton, textLink } from "@/components/styles";
 import {
   CURRENT_MONTH,
   describePeriod,
@@ -119,19 +119,26 @@ export function PeriodPicker({
             </button>
           </div>
         ) : (
-          <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-accent/40 bg-accent-tint pr-1 pl-3 text-[13px] font-medium text-accent">
-            <span data-testid="period-label" aria-hidden>
-              {words}
-            </span>
+          // Custom: the two dates sit in the row themselves, so no chip repeats them.
+          <div className="flex flex-wrap items-center gap-2">
+            {period.kind === "custom" && (
+              <CustomDates
+                period={period}
+                today={today}
+                errorId={error ? errorId : undefined}
+                onChange={onChange}
+              />
+            )}
             <button
               type="button"
               aria-label={text.period.clearCustom}
+              title={text.period.clearCustom}
               onClick={() => onChange(CURRENT_MONTH)}
-              className="grid size-6 place-items-center rounded-full hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              className={arrowButton}
             >
-              <X className="size-3.5" aria-hidden />
+              <X className="size-4" aria-hidden />
             </button>
-          </span>
+          </div>
         )}
         {!isCustom && (
           <button
@@ -144,14 +151,6 @@ export function PeriodPicker({
           </button>
         )}
       </div>
-      {period.kind === "custom" && (
-        <CustomDates
-          period={period}
-          today={today}
-          errorId={error ? errorId : undefined}
-          onChange={onChange}
-        />
-      )}
       {error && (
         <div className="flex flex-wrap items-center gap-3">
           <p id={errorId} role="alert" className="text-sm text-debt">
@@ -171,6 +170,10 @@ export function PeriodPicker({
     </div>
   );
 }
+
+/** A date field the height of the toolbar buttons, sized to its date. */
+const dateInput =
+  "h-10 w-40 rounded-xl border border-line bg-card px-3 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-invalid:border-debt";
 
 /** The two dates of a custom range. Each applies on blur, Enter, or once both are whole dates. */
 function CustomDates({
@@ -213,14 +216,11 @@ function CustomDates({
   };
 
   return (
-    <fieldset className="m-0 flex flex-wrap items-end gap-3 border-0 p-0">
+    <fieldset className="m-0 flex flex-wrap items-center gap-2 border-0 p-0">
       <legend className="sr-only">{text.period.customDates}</legend>
       {([0, 1] as const).map((index) => (
-        <div
-          key={index}
-          className="flex min-w-0 flex-1 flex-col gap-1.5 sm:w-44 sm:flex-none"
-        >
-          <label htmlFor={`${id}-${index}`} className="text-sm font-medium">
+        <div key={index} className="flex items-center gap-2">
+          <label htmlFor={`${id}-${index}`} className="text-sm text-ink/70">
             {index === 0 ? text.period.from : text.period.to}
           </label>
           <input
@@ -235,7 +235,7 @@ function CustomDates({
             }}
             aria-invalid={Boolean(errorId)}
             aria-describedby={errorId}
-            className={inputClass}
+            className={dateInput}
           />
         </div>
       ))}
