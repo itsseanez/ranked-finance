@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { contrast } from "@/lib/accent-color";
+import { rankOrder } from "@/lib/ranks";
 import css from "@/styles/theme.css?raw";
+
+/** WCAG relative luminance. */
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The WCAG contrast ratio between two colors, 1 to 21. */
+function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
 
 /** The --color-* tokens in the first block that opens with `selector`. */
 function block(selector: string): Record<string, string> {
@@ -36,7 +51,14 @@ const rootDark = (() => {
 const themes = [
   ["gold light", root],
   ["gold dark", { ...root, ...rootDark }],
-  ...["mono", "purple", "blue", "rose"].flatMap((name) => {
+  ...[
+    "mono",
+    "purple",
+    "blue",
+    "rose",
+    // Legend's is the default theme.
+    ...rankOrder.filter((r) => r !== "legend").map((r) => `rank-${r}`),
+  ].flatMap((name) => {
     const light = block(`:root[data-accent="${name}"]`);
     const dark = block(`:root[data-theme="dark"][data-accent="${name}"]`);
     return [

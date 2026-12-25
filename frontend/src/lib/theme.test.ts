@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyAccent,
   applyChoice,
+  followRank,
   readAccent,
   readChoice,
   saveAccent,
@@ -128,28 +129,37 @@ describe("accent", () => {
     expect(() => saveAccent("blue")).not.toThrow();
   });
 
-  it("aCustomColorIsSavedWithItsShadesForTheFirstPaint", () => {
-    saveAccent("custom", "#ffff66");
-    expect(readAccent()).toBe("custom");
-    applyAccent("gold");
-    document.documentElement.removeAttribute("style");
-    systemPrefersDark(false);
+  it("rankTakesTheHouseholdsRankAndChangesWithIt", () => {
+    const root = document.documentElement;
+    followRank("silver");
+    expect(root.dataset.accent).toBeUndefined();
 
+    applyAccent("rank");
+    expect(root.dataset.accent).toBe("rank-silver");
+    followRank("gold");
+    expect(root.dataset.accent).toBe("rank-gold");
+    followRank(null);
+    expect(root.dataset.accent).toBe("rank-iron");
+  });
+
+  it("aRankChangeLeavesTheOtherThemesAlone", () => {
+    applyAccent("purple");
+    followRank("master");
+    expect(document.documentElement.dataset.accent).toBe("purple");
+  });
+
+  it("theFirstPaintUsesTheRankLastSeen", () => {
+    saveAccent("rank");
+    followRank("diamond");
+    systemPrefersDark(false);
     // The script index.html runs before anything paints.
     // oxlint-disable-next-line no-implied-eval, no-new-func -- runs our own static file
     new Function(themeScript)();
-
-    const root = document.documentElement;
-    expect(root.dataset.accent).toBe("custom");
-    expect(root.style.getPropertyValue("--custom-fill")).toBe("#ffff66");
-    expect(root.style.getPropertyValue("--custom-light")).toMatch(/^#/);
+    expect(document.documentElement.dataset.accent).toBe("rank-diamond");
   });
 
-  it("aBrokenCustomColorMeansGold", () => {
+  it("theRemovedColorWheelsChoiceMeansGold", () => {
     localStorage.setItem("accent", "custom");
-    localStorage.setItem("accent-custom", '{"fill":"url(x)"}');
-    expect(readAccent()).toBe("gold");
-    localStorage.setItem("accent-custom", "{nope");
     expect(readAccent()).toBe("gold");
   });
 });

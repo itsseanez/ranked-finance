@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { accentTokens, parseHex, type AccentTokens } from "@/lib/accent-color";
+import { rankOrder } from "@/lib/ranks";
 
 /** What the user picked. "system" follows the OS setting, and keeps following it. */
 export type ThemeChoice = "light" | "dark" | "system";
@@ -10,7 +10,7 @@ const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 /**
  * The app's color themes. Gold (Legend's) is the default; mono, purple, blue, and rose are whole
- * palettes in theme.css; "custom" is any accent color from the wheel.
+ * palettes in theme.css; "rank" is the household's rank's own palette, and changes with the rank.
  */
 export const ACCENTS = [
   "gold",
@@ -18,58 +18,28 @@ export const ACCENTS = [
   "purple",
   "blue",
   "rose",
-  "custom",
+  "rank",
 ] as const;
 export type Accent = (typeof ACCENTS)[number];
 const ACCENT_KEY = "accent";
-/** The custom color's tokens as JSON, already worked out, so public/theme.js only copies them. */
-const CUSTOM_KEY = "accent-custom";
-/** Where the wheel starts before anyone has picked a color. */
-const FIRST_CUSTOM = "#b8913f";
-
-/** The CSS variables theme.css reads for the custom accent. */
-const customVariables: Record<keyof AccentTokens, string> = {
-  fill: "--custom-fill",
-  on: "--custom-on",
-  light: "--custom-light",
-  dark: "--custom-dark",
-  lightLine: "--custom-light-line",
-  darkLine: "--custom-dark-line",
-};
-
-/** The saved custom color, or null when there's none (or it isn't a color). */
-function readCustom(): string | null {
-  try {
-    const saved: unknown = JSON.parse(
-      window.localStorage.getItem(CUSTOM_KEY) ?? "null",
-    );
-    return saved && typeof saved === "object" && "fill" in saved
-      ? parseHex(String(saved.fill))
-      : null;
-  } catch {
-    return null;
-  }
-}
+/** The rank last seen here, so public/theme.js can paint its colors before the rank loads. */
+const RANK_KEY = "accent-rank";
+/** The rank last seen, for when storage is blocked. */
+let seenRank: string | null = null;
 
 /** The saved accent; nothing saved, an unknown value, or blocked storage means gold. */
 export function readAccent(): Accent {
   try {
     const saved = window.localStorage.getItem(ACCENT_KEY);
-    if (saved === "custom" && !readCustom()) return "gold";
     return ACCENTS.find((accent) => accent === saved) ?? "gold";
   } catch {
     return "gold";
   }
 }
 
-/** Remembers the accent in this browser, like the theme. A custom one needs its color. */
-export function saveAccent(accent: Accent, custom?: string) {
+/** Remembers the accent in this browser, like the theme. */
+export function saveAccent(accent: Accent) {
   try {
-    if (custom)
-      window.localStorage.setItem(
-        CUSTOM_KEY,
-        JSON.stringify(accentTokens(custom)),
-      );
     if (accent === "gold") window.localStorage.removeItem(ACCENT_KEY);
     else window.localStorage.setItem(ACCENT_KEY, accent);
   } catch {
@@ -77,15 +47,35 @@ export function saveAccent(accent: Accent, custom?: string) {
   }
 }
 
-/** Sets data-accent on <html>, which swaps the accent tokens in theme.css. Gold has none. */
-export function applyAccent(accent: Accent, custom?: string) {
+/** The rank whose colors "rank" uses; Iron's before there is one, as on the profile picture's ring. */
+function readRank(): string {
+  let saved = seenRank;
+  try {
+    saved ??= window.localStorage.getItem(RANK_KEY);
+  } catch {
+    // Blocked storage: Iron until the rank loads.
+  }
+  return rankOrder.find((rank) => rank === saved) ?? "iron";
+}
+
+/** Sets data-accent on <html>, which swaps the tokens in theme.css. Gold has none. */
+export function applyAccent(accent: Accent) {
   const root = document.documentElement;
   if (accent === "gold") delete root.dataset.accent;
-  else root.dataset.accent = accent;
-  if (!custom) return;
-  const tokens = accentTokens(custom);
-  for (const key of Object.keys(customVariables) as (keyof AccentTokens)[])
-    root.style.setProperty(customVariables[key], tokens[key]);
+  else root.dataset.accent = accent === "rank" ? `rank-${readRank()}` : accent;
+}
+
+/** Remembers the household's rank and, when the theme follows it, changes the colors with it. */
+export function followRank(rank: string | null) {
+  seenRank = rank ?? "iron";
+  try {
+    window.localStorage.setItem(RANK_KEY, seenRank);
+  } catch {
+    // Blocked storage: remembered for this visit only.
+  }
+  // Not applyAccent for every accent: with blocked storage, readAccent can't see the one in use.
+  if (document.documentElement.dataset.accent?.startsWith("rank-"))
+    applyAccent("rank");
 }
 
 /** The saved choice; nothing saved, an unknown value, or blocked storage means "system". */
@@ -144,21 +134,13 @@ export function useThemeChoice(): [ThemeChoice, (choice: ThemeChoice) => void] {
   return [choice, choose];
 }
 
-/** The current accent, the custom color, and setters that apply and save them. */
-export function useAccent() {
+/** The current accent and a setter that applies and saves it. */
+export function useAccent(): [Accent, (accent: Accent) => void] {
   const [accent, setAccent] = useState<Accent>(readAccent);
-  const [custom, setCustom] = useState(() => readCustom() ?? FIRST_CUSTOM);
-  const choose = (next: Accent, color = custom) => {
-    const picked = next === "custom" ? color : undefined;
-    saveAccent(next, picked);
-    applyAccent(next, picked);
+  const choose = (next: Accent) => {
+    saveAccent(next);
+    applyAccent(next);
     setAccent(next);
-    setCustom(color);
   };
-  return {
-    accent,
-    custom,
-    choose: (next: Accent) => choose(next),
-    chooseCustom: (color: string) => choose("custom", color),
-  };
+  return [accent, choose];
 }

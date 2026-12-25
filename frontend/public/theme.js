@@ -4,11 +4,11 @@
 (function () {
   var choice = null;
   var accent = null;
-  var custom = null;
+  var rank = null;
   try {
     choice = window.localStorage.getItem("theme");
     accent = window.localStorage.getItem("accent");
-    custom = JSON.parse(window.localStorage.getItem("accent-custom"));
+    rank = window.localStorage.getItem("accent-rank");
   } catch {
     choice = null;
   }
@@ -17,25 +17,10 @@
     (choice !== "light" &&
       window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  // Gold is the default and needs no attribute. A custom color also needs its saved shades.
-  var root = document.documentElement;
-  if (["mono", "purple", "blue", "rose"].indexOf(accent) !== -1)
-    root.dataset.accent = accent;
-  var shades = {
-    fill: "--custom-fill",
-    on: "--custom-on",
-    light: "--custom-light",
-    dark: "--custom-dark",
-    lightLine: "--custom-light-line",
-    darkLine: "--custom-dark-line",
-  };
-  var isColor = function (key) {
-    return custom && /^#[0-9a-f]{6}$/.test(custom[key]);
-  };
-  if (accent === "custom" && Object.keys(shades).every(isColor)) {
-    Object.keys(shades).forEach(function (key) {
-      root.style.setProperty(shades[key], custom[key]);
-    });
-    root.dataset.accent = "custom";
-  }
+  // Gold is the default and needs no attribute. "rank" uses the rank last seen in this browser; the
+  // app corrects it if the rank has changed since. An unknown name matches nothing in theme.css.
+  if (accent === "rank")
+    document.documentElement.dataset.accent = "rank-" + (rank || "iron");
+  else if (["mono", "purple", "blue", "rose"].indexOf(accent) !== -1)
+    document.documentElement.dataset.accent = accent;
 })();
