@@ -1,5 +1,11 @@
 import { NavLink } from "react-router";
-import { navItems } from "@/app/shell/nav";
+import {
+  footItems,
+  navItems,
+  NOTIFICATIONS_PATH,
+  type NavItem,
+} from "@/app/shell/nav";
+import { shellText as t } from "@/app/shell/text";
 import { ProfileMenu } from "@/app/shell/ProfileMenu";
 import { HouseholdSwitcher } from "@/features/households/HouseholdSwitcher";
 import { Wordmark } from "@/components/Wordmark";
@@ -7,8 +13,8 @@ import { shellHeaderRow } from "@/lib/shell-layout";
 
 /**
  * Desktop navigation (≥900px): a fixed 72px rail where each page's icon sits above its name in
- * small text, the compact wordmark at the top with the household switcher under it, and your
- * profile button at the foot (its menu holds Notifications, Settings, the theme, and Sign out).
+ * small text, the compact wordmark at the top with the household switcher under it, and at the
+ * foot Notifications and Settings, then your profile button (its menu holds the theme, color, and Sign out).
  * The column runs the full height of the page, so its background and border never end partway
  * down a long page; its contents stay pinned to the window as the page scrolls.
  */
@@ -27,27 +33,70 @@ export function Sidebar({ unreadCount }: { unreadCount: number }) {
         <HouseholdSwitcher variant="rail" />
         {/* Each link is a 60px column (6px either side of 72px): the icon centered over its name. */}
         <nav aria-label="Main" className="flex flex-col gap-1 px-1.5">
-          {navItems.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === "/"}
-              className={({ isActive }) =>
-                `flex h-14 flex-col items-center justify-center gap-1 rounded-[10px] text-[11px] leading-none whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                  isActive
-                    ? "bg-accent-tint font-semibold text-accent [&>svg]:text-accent-line"
-                    : "hover:bg-ink/5"
-                }`
-              }
-            >
-              <Icon className="size-[18px] shrink-0" aria-hidden />
-              <span>{label}</span>
-            </NavLink>
+          {navItems.map((item) => (
+            <RailLink key={item.to} {...item} />
           ))}
         </nav>
         {/* Pinned to the foot; its menu opens to the right of the rail, above the side panel. */}
-        <ProfileMenu unreadCount={unreadCount} />
+        <nav
+          aria-label={t.footNav}
+          className="mt-auto flex flex-col gap-1 px-1.5"
+        >
+          {footItems.map((item) => (
+            <RailLink
+              key={item.to}
+              {...item}
+              unread={item.to === NOTIFICATIONS_PATH ? unreadCount : 0}
+            />
+          ))}
+        </nav>
+        <ProfileMenu />
       </div>
     </aside>
+  );
+}
+
+/** Shorter on a short window, so the profile button at the foot always stays in reach. */
+function RailLink({
+  to,
+  label,
+  icon: Icon,
+  unread = 0,
+}: NavItem & { unread?: number }) {
+  return (
+    <NavLink
+      to={to}
+      end={to === "/"}
+      className={({ isActive }) =>
+        `flex h-14 shrink-0 flex-col items-center justify-center gap-1 rounded-[10px] text-[11px] leading-none whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [@media(max-height:700px)]:h-11 ${
+          isActive
+            ? "bg-accent-tint font-semibold text-accent [&>span>svg]:text-accent-line"
+            : "hover:bg-ink/5"
+        }`
+      }
+    >
+      <span className="relative">
+        <Icon className="size-[18px] shrink-0" aria-hidden />
+        {unread > 0 && (
+          <span
+            aria-hidden
+            className="absolute -top-1.5 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full bg-debt-fill px-1 text-[10px] leading-none font-semibold text-white"
+          >
+            {unread}
+          </span>
+        )}
+      </span>
+      {/* "Notifications" is the one name as wide as the rail's column. */}
+      <span
+        className={
+          label.length > 10 ? "text-[10px] font-medium tracking-tight" : ""
+        }
+      >
+        {label}
+        {unread > 0 && (
+          <span className="sr-only">{t.notificationsUnread(unread)}</span>
+        )}
+      </span>
+    </NavLink>
   );
 }
