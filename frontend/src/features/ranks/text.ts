@@ -23,7 +23,8 @@ function describe(rank: RankView, currency: string): string {
     case "gold":
       return `${p.spendingMonths} months of expenses in your emergency fund${amount}`;
     case "platinum":
-      return "Debt-free except your mortgage";
+      // Low-rate loans you could pay off today (cash beyond Gold's emergency fund) count too.
+      return `No debt except a mortgage, or loans under ${plain(p.coverBelowApr)}% APR you could pay off today`;
     case "diamond":
     case "master":
     case "grandmaster":

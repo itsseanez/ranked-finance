@@ -71,7 +71,11 @@ describe("Figures", () => {
       "A year",
       "$48,000",
     ]);
-    expect(strong("Debt-free except your mortgage")).toEqual(["Debt-free"]);
+    expect(
+      strong(
+        "No debt except a mortgage, or loans under 5% APR you could pay off today",
+      ),
+    ).toEqual(["5%"]);
     // A rate isn't a duration.
     expect(strong("assumes 7% a year investment return")).toEqual(["7%"]);
   });
