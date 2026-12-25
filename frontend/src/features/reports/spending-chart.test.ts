@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { barRows, donutSlices } from "@/features/reports/spending-chart";
+import {
+  barRows,
+  donutSlices,
+  merchantSlices,
+} from "@/features/reports/spending-chart";
 import {
   parseSpendingView,
   withSpendingView,
@@ -103,5 +107,68 @@ describe("spending view in the URL", () => {
       "bars",
     );
     expect(back.toString()).toBe("range=ytd");
+  });
+});
+
+describe("merchantSlices", () => {
+  const m = (merchantKey: string, spending: string, merchant?: string) => ({
+    merchantKey,
+    merchant,
+    spending,
+    count: 1,
+  });
+  const groups = [g("food", "600.00"), g("home", "400.00")];
+
+  it("merchantsThenEverythingElse", () => {
+    const { slices, leftOut } = merchantSlices(
+      [m("costco", "300.00", "Costco"), m("shell", "100.00")],
+      groups,
+    );
+    expect(slices).toEqual([
+      {
+        key: "costco",
+        name: "Costco",
+        amount: "300.00",
+        cents: 30000,
+        share: 0.3,
+      },
+      {
+        key: "shell",
+        name: "shell",
+        amount: "100.00",
+        cents: 10000,
+        share: 0.1,
+      },
+      { key: null, name: "", amount: "600.00", cents: 60000, share: 0.6 },
+    ]);
+    expect(leftOut).toBe(0);
+  });
+
+  it("netRefundMerchantsAreLeftOut", () => {
+    const { slices, leftOut } = merchantSlices(
+      [m("costco", "300.00"), m("returns", "-20.00")],
+      groups,
+    );
+    expect(slices.map((s) => s.key)).toEqual(["costco", null]);
+    expect(leftOut).toBe(1);
+  });
+
+  it("noPositiveMerchantsIsEmpty", () => {
+    expect(
+      merchantSlices([m("returns", "-20.00"), m("zero", "0.00")], groups),
+    ).toEqual({
+      slices: [],
+      leftOut: 1,
+    });
+    expect(merchantSlices([], groups).slices).toEqual([]);
+  });
+
+  it("noEverythingElseWhenMerchantsCoverIt", () => {
+    const { slices } = merchantSlices(
+      [m("costco", "600.00"), m("rent", "400.00")],
+      groups,
+    );
+    expect(slices.map((s) => s.key)).toEqual(["costco", "rent"]);
+    expect(slices.map((s) => s.share)).toEqual([0.6, 0.4]);
   });
 });
