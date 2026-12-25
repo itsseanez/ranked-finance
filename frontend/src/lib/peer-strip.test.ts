@@ -23,7 +23,8 @@ describe("percentileStrip", () => {
         { at: 50, amount: "$135000", caption: "Median", strong: true },
         { at: 90, amount: "$1200000", caption: "90th", strong: false },
       ],
-      figures: "You $292605; median $135000; 10th $4800, 90th $1200000",
+      figures:
+        "You're at $292605. The median is $135000, the 10th percentile is $4800 and the 90th is $1200000.",
     });
   });
 
@@ -38,10 +39,10 @@ describe("percentileStrip", () => {
     const strip = percentileStrip(40, { median: "8000.00" }, fmt);
     expect(strip.ticks).toHaveLength(1);
     expect(strip.youAmount).toBeUndefined();
-    expect(strip.figures).toBe("Median $8000");
+    expect(strip.figures).toBe("The median is $8000.");
     expect(percentileStrip(40, { mine: "5.00" }, fmt)).toMatchObject({
       ticks: [],
-      figures: "You $5",
+      figures: "You're at $5.",
     });
   });
 
@@ -63,6 +64,26 @@ describe("percentileStrip", () => {
   });
 });
 
+describe("figures in words", () => {
+  it("onlyOneSideOfTheSpread", () => {
+    expect(
+      percentileStrip(50, { mine: "5", median: "8", high: "20" }, fmt).figures,
+    ).toBe("You're at $5. The median is $8 and the 90th percentile is $20.");
+    expect(percentileStrip(50, { low: "1", high: "20" }, fmt).figures).toBe(
+      "The 10th percentile is $1 and the 90th is $20.",
+    );
+  });
+
+  it("neverUsesASemicolon", () => {
+    const strip = percentileStrip(
+      50,
+      { mine: "5", low: "1", median: "8", high: "20" },
+      fmt,
+    );
+    expect(strip.figures).not.toContain(";");
+  });
+});
+
 describe("figureStrip", () => {
   it("figureStripScale", () => {
     expect(figureStrip("3410.00", "3900.00", "average", fmt)).toEqual({
@@ -72,7 +93,7 @@ describe("figureStrip", () => {
         { at: 0, amount: "$0", caption: "", strong: false },
         { at: 80, amount: "$3900", caption: "Average", strong: true },
       ],
-      figures: "You $3410; average $3900",
+      figures: "You're at $3410. The average is $3900.",
     });
     // The scale grows with you, so both marks stay on the strip.
     expect(figureStrip("9000.00", "3900.00", "average", fmt)).toMatchObject({
@@ -93,7 +114,7 @@ describe("figureStrip", () => {
 
   it("holderMedianCaption", () => {
     expect(figureStrip("0.00", "3000.00", "medianHolders", fmt)?.figures).toBe(
-      "You $0; median (holders) $3000",
+      "You're at $0. The median among those who have one is $3000.",
     );
   });
 });
@@ -182,6 +203,6 @@ describe("crowded curve ticks", () => {
     expect(low).toMatchObject({ amount: "", caption: "" });
     expect(high.caption).toBe("90th");
     // The words still carry every figure.
-    expect(strip.figures).toContain(`10th ${fmt(cuts[9])}`);
+    expect(strip.figures).toContain(`10th percentile is ${fmt(cuts[9])}`);
   });
 });

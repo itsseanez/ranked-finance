@@ -75,6 +75,23 @@ export const peersText = {
     high: "90th",
     average: "Average",
     medianHolders: "Median (holders)",
+    /**
+     * The strip's figures in words, for screen readers: "You're at $292,605. The median is
+     * $135,000, the 10th percentile is $4,800 and the 90th is $1,200,000."
+     */
+    words: {
+      you: (amount: string) => `You're at ${amount}.`,
+      figure: {
+        median: "the median",
+        average: "the average",
+        medianHolders: "the median among those who have one",
+      },
+      is: (name: string, amount: string) => `${name} is ${amount}`,
+      low: "the 10th percentile",
+      high: "the 90th percentile",
+      /** The 90th after the 10th: "the 10th percentile is $4,800 and the 90th is $1,200,000". */
+      highAfterLow: "the 90th",
+    },
   },
   /** Survey names in the sources line and the update notice. */
   sources: {

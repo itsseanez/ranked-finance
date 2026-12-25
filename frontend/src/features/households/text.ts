@@ -152,7 +152,7 @@ export const text = {
       "Copy link makes a new link for that invite. The old link stops working.",
     copiedOldStops: "Copied. The old link stops working.",
     copyFailedShowLink:
-      "Couldn't copy. Copy this new link yourself; the old link stops working.",
+      "Couldn't copy. Copy this new link yourself. The old link stops working.",
     newLinkLabel: (name: string) => `New invite link for ${name}`,
     revoke: "Revoke",
     revokeLabel: (name: string) => `Revoke invite: ${name}`,
@@ -226,7 +226,7 @@ export const text = {
     photoUpdated: "Photo updated.",
     aboutHeading: "About you",
     aboutSubtitle:
-      "Used to compare your household with similar ones. Everyone in your household can see these; only you can change them.",
+      "Used to compare your household with similar ones. Everyone in your household can see these, but only you can change them.",
     birthYearLabel: "Birth year",
     sexLabel: "Sex",
     sexes: {

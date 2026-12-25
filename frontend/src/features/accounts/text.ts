@@ -88,10 +88,10 @@ export const text = {
       "Used only when your bank doesn't report your statements.",
     monthlyContribution: "Monthly contribution from your paycheck or employer",
     monthlyContributionHint:
-      "Payroll deductions and employer match that don't pass through your bank. Leave transfers from your bank out; they're counted already.",
+      "Payroll deductions and employer match that don't pass through your bank. Leave transfers from your bank out, since they're counted already.",
     roth: "Roth (after-tax)",
     rothHint:
-      "Roth money is already taxed, so it counts in full toward your rank; other retirement money counts at 85% for the tax due when you take it out.",
+      "Roth money is already taxed, so it counts in full toward your rank. Other retirement money counts at 85% for the tax due when you take it out.",
   },
   /** The add forms' switch: a new account is shared with the household unless this is on. */
   keepPrivate: {

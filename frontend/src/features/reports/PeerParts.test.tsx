@@ -88,7 +88,7 @@ describe("IncomePeers strip", () => {
       <IncomePeers params={params} context={context} currency="USD" />,
     );
     expect(document.body).toHaveTextContent(
-      "You $84,000; median $80,000; 10th $22,000, 90th $190,000",
+      "You're at $84,000. The median is $80,000, the 10th percentile is $22,000 and the 90th is $190,000.",
     );
   });
 });
@@ -100,7 +100,7 @@ describe("NetWorthPeers", () => {
       <NetWorthPeers params={params} context={context} currency="USD" />,
     );
     expect(document.body).toHaveTextContent(
-      "You $292,605; median $135,000; 10th $4,800, 90th $1,200,000",
+      "You're at $292,605. The median is $135,000, the 10th percentile is $4,800 and the 90th is $1,200,000.",
     );
   });
 
@@ -129,7 +129,7 @@ describe("SpendingPeers", () => {
     );
     const groceries = screen.getByRole("listitem");
     expect(groceries).toHaveTextContent(
-      `You ${formatMoney("900", "USD")}; average ${formatMoney("800", "USD")}`,
+      `You're at ${formatMoney("900", "USD")}. The average is ${formatMoney("800", "USD")}.`,
     );
   });
 

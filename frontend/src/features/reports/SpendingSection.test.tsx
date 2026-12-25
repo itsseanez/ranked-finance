@@ -441,7 +441,9 @@ describe("SpendingSection peer comparison", () => {
       period: { kind: "period", unit: "quarter", at: null },
     });
     // Groceries: $900 and $780 a month are $2,700 and $2,340 a quarter.
-    expect(document.body).toHaveTextContent("You $2,700; average $2,340");
+    expect(document.body).toHaveTextContent(
+      "You're at $2,700. The average is $2,340.",
+    );
     expect(table()).toHaveTextContent("$2,700/qtr");
     expect(table()).toHaveTextContent("$360 more");
     expect(table()).toHaveTextContent("Yours per quarter");
@@ -454,7 +456,9 @@ describe("SpendingSection peer comparison", () => {
       ...household,
       period: { kind: "period", unit: "year", at: null },
     });
-    expect(document.body).toHaveTextContent("You $10,800; average $9,360");
+    expect(document.body).toHaveTextContent(
+      "You're at $10,800. The average is $9,360.",
+    );
     expect(table()).toHaveTextContent("$10,800/yr");
     expect(table()).toHaveTextContent("Average per year");
     // The percent doesn't change with the period.

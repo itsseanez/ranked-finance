@@ -83,7 +83,7 @@ describe("compareGroups", () => {
           { amount: money("1200000.00"), strong: false },
         ],
       },
-      figures: `You ${money("292605.00")}; median ${money("135000.00")}; 10th ${money("4800.00")}, 90th ${money("1200000.00")}`,
+      figures: `You're at ${money("292605.00")}. The median is ${money("135000.00")}, the 10th percentile is ${money("4800.00")} and the 90th is ${money("1200000.00")}.`,
     });
   });
 
@@ -114,7 +114,7 @@ describe("compareGroups", () => {
         { at: 90 },
       ],
     });
-    expect(r.figures).toContain(`median ${wholeMoney("0", "USD")}`);
+    expect(r.figures).toContain(`median is ${wholeMoney("0", "USD")}`);
   });
 
   it("debtIsAStrip", () => {
@@ -128,7 +128,7 @@ describe("compareGroups", () => {
     expect(ratio?.ticks.map((t) => t.amount)).toEqual(["", "40%", "300%"]);
     expect(ratio?.youAmount).toBe("15%");
     expect(row(view, "debtToIncome").figures).toBe(
-      "You 15%; median 40%; 10th 0%, 90th 300%",
+      "You're at 15%. The median is 40%, the 10th percentile is 0% and the 90th is 300%.",
     );
   });
 
@@ -140,7 +140,7 @@ describe("compareGroups", () => {
         youAmount: formatMoney("3410.00", "USD"),
         ticks: [{ at: 0 }, { at: 80, caption: "Average", strong: true }],
       },
-      figures: `You ${formatMoney("3410.00", "USD")}; average ${formatMoney("3900.00", "USD")}`,
+      figures: `You're at ${formatMoney("3410.00", "USD")}. The average is ${formatMoney("3900.00", "USD")}.`,
       value: "13% less",
       words: "than the average",
       tone: "good",
@@ -252,7 +252,7 @@ describe("compareGroups", () => {
     };
     expect(row(view, "totalDebt")).toMatchObject({
       visual: { kind: "strip", position: 39, ticks: [] },
-      figures: `You ${wholeMoney("12000.00", "USD")}`,
+      figures: `You're at ${wholeMoney("12000.00", "USD")}.`,
     });
   });
 });

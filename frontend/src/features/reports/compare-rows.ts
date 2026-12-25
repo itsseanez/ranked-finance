@@ -208,7 +208,8 @@ function flowRows(peers: PeersView, currency: string): CompareRow[] {
           spending.comparedMine,
           spending.comparedAverage,
           "average",
-          (raw) => formatMoney(raw, currency),
+          // Whole dollars, like every other strip: the averages carry cents no one reads.
+          (raw) => wholeMoney(raw, currency),
         ),
       ),
       value: diff === 0 ? v.same : t.difference(Math.abs(diff), diff < 0),

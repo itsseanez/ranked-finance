@@ -64,13 +64,15 @@ describe("DebtSection", () => {
     const card = screen
       .getAllByRole("listitem")
       .find((li) => li.textContent?.includes("Credit card"));
-    expect(card).toHaveTextContent("You $0; median (holders) $3,000");
+    expect(card).toHaveTextContent(
+      "You're at $0. The median among those who have one is $3,000.",
+    );
     expect(card).toHaveTextContent("45% of couples 35–44");
     expect(document.body).toHaveTextContent(
-      "You $12,000; median $40,000; 10th $0, 90th $180,000",
+      "You're at $12,000. The median is $40,000, the 10th percentile is $0 and the 90th is $180,000.",
     );
     expect(document.body).toHaveTextContent(
-      "You 15%; median 40%; 10th 0%, 90th 300%",
+      "You're at 15%. The median is 40%, the 10th percentile is 0% and the 90th is 300%.",
     );
   });
 
@@ -79,7 +81,7 @@ describe("DebtSection", () => {
     // The old meter put its 40% line two-thirds along a 0–60% scale.
     expect(container.querySelector('[style*="66.66"]')).toBeNull();
     expect(document.body).toHaveTextContent(
-      "You 18%; median 12%; 10th 0%, 90th 35%",
+      "You're at 18%. The median is 12%, the 10th percentile is 0% and the 90th is 35%.",
     );
     expect(document.body).toHaveTextContent(/9% of couples 35–44/);
   });
@@ -106,7 +108,8 @@ describe("DebtSection", () => {
 });
 
 describe("DebtSection curves", () => {
-  const words = "You $12,000; median $40,000; 10th $0, 90th $180,000";
+  const words =
+    "You're at $12,000. The median is $40,000, the 10th percentile is $0 and the 90th is $180,000.";
 
   it("curveRowsDrawTheCurve", () => {
     const { container } = renderDebtWith(fullPeers());

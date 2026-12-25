@@ -26,7 +26,7 @@ describe("AssetsSection", () => {
       // The donut's legend also lists Cash; the strip row is the one that says "You".
       .find((li) => /^Cash.*You /.test(li.textContent ?? ""));
     expect(cash).toHaveTextContent(
-      "You $20,000; median $8,000; 10th $0, 90th $95,000",
+      "You're at $20,000. The median is $8,000, the 10th percentile is $0 and the 90th is $95,000.",
     );
   });
 });

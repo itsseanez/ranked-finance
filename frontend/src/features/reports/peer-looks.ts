@@ -1,13 +1,18 @@
 import {
   Banknote,
+  CalendarClock,
   Car,
   CreditCard,
   GraduationCap,
   Home,
   Landmark,
+  Percent,
   PiggyBank,
   Receipt,
+  Scale,
+  ShoppingBag,
   TrendingUp,
+  Wallet,
 } from "lucide-react";
 import { categoryLook } from "@/components/category-icons";
 import type { ItemLook } from "@/features/reports/PeerVisuals";
@@ -80,3 +85,23 @@ export function spendingLook(item: string | undefined): ItemLook {
 }
 
 export const fallbackLook = look(Banknote, GRAY);
+
+const VIOLET = "#5B3FD6";
+
+/** How you compare's rows that aren't one debt or asset type: an icon that says what they measure. */
+const compareLooks: Record<string, ItemLook> = {
+  netWorth: look(Scale, VIOLET),
+  income: look(Wallet, GREEN),
+  spending: look(ShoppingBag, AMBER),
+  saved: look(PiggyBank, GREEN),
+  totalDebt: look(Landmark, ROSE),
+  debtToIncome: look(Percent, ROSE),
+  payments: look(CalendarClock, ROSE),
+};
+
+/** A How you compare row's look, by its key ("netWorth", "asset-cash", …). */
+export function compareLook(key: string): ItemLook {
+  if (key.startsWith("asset-"))
+    return assetLooks[key.slice("asset-".length)] ?? fallbackLook;
+  return compareLooks[key] ?? fallbackLook;
+}

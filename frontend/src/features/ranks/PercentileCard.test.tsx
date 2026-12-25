@@ -48,7 +48,7 @@ describe("PercentileCard strip", () => {
       />,
     );
     expect(document.body).toHaveTextContent(
-      "You $292,605; median $135,000; 10th $4,800, 90th $1,200,000",
+      "You're at $292,605. The median is $135,000, the 10th percentile is $4,800 and the 90th is $1,200,000.",
     );
     // The sentence stays.
     expect(document.body).toHaveTextContent(/net worth/i);
@@ -69,7 +69,8 @@ describe("PercentileCard curve", () => {
   const cuts = Array.from({ length: 99 }, (_, i) =>
     (150 * (i + 1) ** 2).toFixed(2),
   );
-  const words = "You $292,605; median $135,000; 10th $4,800, 90th $1,200,000";
+  const words =
+    "You're at $292,605. The median is $135,000, the 10th percentile is $4,800 and the 90th is $1,200,000.";
 
   it("curveRowsDrawTheCurve", () => {
     const { container } = render(

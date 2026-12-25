@@ -10,6 +10,8 @@ import type {
 } from "@/features/reports/compare-rows";
 import type { SectionKey } from "@/features/reports/layout";
 import { sectionId } from "@/features/reports/peer-figures";
+import { compareLook } from "@/features/reports/peer-looks";
+import type { ItemLook } from "@/features/reports/PeerVisuals";
 import { text } from "@/features/reports/text";
 import { peersText } from "@/lib/peers-text";
 
@@ -32,6 +34,20 @@ const toneClass: Record<Tone, string> = {
   bad: "text-debt",
   neutral: "text-ink/70",
 };
+
+/** The row's icon tile, the same as the Debt and Assets rows'. */
+function RowIcon({ look }: { look: ItemLook }) {
+  const { Icon } = look;
+  return (
+    <span
+      aria-hidden
+      className="grid size-8 shrink-0 place-content-center rounded-lg"
+      style={{ background: look.background, color: look.foreground }}
+    >
+      <Icon className="size-4" strokeWidth={2.25} />
+    </span>
+  );
+}
 
 /** The shared strip: "You $X" over the dot, the group's figures under it. */
 function RowVisual({ visual }: { visual: Visual }) {
@@ -56,7 +72,7 @@ function Row({
   const [open, setOpen] = useState(false);
   const detailId = useId();
   const verdict = `${row.label}, ${row.value} ${row.words}`.trim();
-  const name = row.figures ? `${verdict}; ${row.figures}` : verdict;
+  const name = row.figures ? `${verdict}. ${row.figures}` : verdict;
   return (
     <li className="border-t border-line first:border-t-0">
       <button
@@ -65,9 +81,10 @@ function Row({
         aria-controls={detailId}
         aria-label={name}
         onClick={() => setOpen((o) => !o)}
-        className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-2 rounded-lg px-3 py-3 text-left [grid-template-areas:'label_verdict_chevron'_'visual_visual_visual'] hover:bg-card/70 focus-visible:outline-2 focus-visible:outline-accent @2xl:grid-cols-[11rem_minmax(0,1fr)_10rem_auto] @2xl:[grid-template-areas:'label_visual_verdict_chevron']"
+        className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-2 rounded-lg px-3 py-3 text-left [grid-template-areas:'label_verdict_chevron'_'visual_visual_visual'] hover:bg-card/70 focus-visible:outline-2 focus-visible:outline-accent @2xl:grid-cols-[14rem_minmax(0,1fr)_10rem_auto] @2xl:[grid-template-areas:'label_visual_verdict_chevron']"
       >
-        <span className="text-sm font-medium [grid-area:label]">
+        <span className="flex items-center gap-3 text-sm font-medium [grid-area:label]">
+          <RowIcon look={compareLook(row.key)} />
           {row.label}
         </span>
         <span className="min-w-0 [grid-area:visual]">
@@ -98,7 +115,6 @@ function Row({
         hidden={!open}
         className="flex flex-col gap-1 px-3 pb-3 text-sm text-ink/80"
       >
-        {row.figures && <p>{row.figures}</p>}
         {row.detail && <p>{row.detail}</p>}
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink/70">
           <span>{peersText.sources[row.survey] ?? row.survey}</span>

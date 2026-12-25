@@ -34,18 +34,32 @@ const s = peersText.strip;
 const capitalize = (words: string) =>
   words.charAt(0).toUpperCase() + words.slice(1);
 
-/** "You $292,605; median $135,000; 10th $4,800, 90th $1,200,000", leaving out unknown parts. */
+type FigureName = keyof typeof s.words.figure;
+
+/**
+ * "You're at $292,605. The median is $135,000, the 10th percentile is $4,800 and the 90th is
+ * $1,200,000.", leaving out unknown parts.
+ */
 function words(
   youAmount: string | undefined,
-  figure: string | undefined,
-  spread: string[],
+  figure: { name: FigureName; amount: string } | undefined,
+  low: string | undefined,
+  high: string | undefined,
 ): string {
-  const parts = [
-    youAmount && s.you(youAmount),
-    figure,
-    spread.length > 0 && spread.join(", "),
+  const w = s.words;
+  const group = [
+    figure && w.is(w.figure[figure.name], figure.amount),
+    low && w.is(w.low, low),
+    high && w.is(low ? w.highAfterLow : w.high, high),
   ].filter(Boolean) as string[];
-  return capitalize(parts.join("; "));
+  // "a, b and c" / "a and b" / "a"
+  const joined =
+    group.length > 1
+      ? `${group.slice(0, -1).join(", ")} and ${group.at(-1)}`
+      : (group[0] ?? "");
+  return [youAmount && w.you(youAmount), joined && `${capitalize(joined)}.`]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** A percentile row's points; `cuts` are the group's p1–p99 cut points, p1 first. */
@@ -92,17 +106,15 @@ export function percentileStrip(
   const low = at(points.low, 10, s.low, false);
   const median = at(points.median, 50, s.median, true);
   const high = at(points.high, 90, s.high, false);
-  const spread = [...low, ...high].map(
-    (t) => `${t.caption.toLowerCase()} ${t.amount}`,
-  );
   return {
     position: shaped ? shaped.axis.at(Number(points.mine)) : position,
     youAmount,
     ticks: shaped ? uncrowded(low, median, high) : [...low, ...median, ...high],
     figures: words(
       youAmount,
-      median[0] && `${s.median.toLowerCase()} ${median[0].amount}`,
-      spread,
+      median[0] && { name: "median", amount: median[0].amount },
+      low[0]?.amount,
+      high[0]?.amount,
     ),
     ...(shaped && { curve: shaped.curve, axis: shaped.axis }),
   };
@@ -165,7 +177,7 @@ export function figureStrip(
     position: Math.round((100 * you) / scale),
     youAmount,
     ticks: [...zero, { at: groupAt, amount, caption: label, strong: true }],
-    figures: words(youAmount, `${label.toLowerCase()} ${amount}`, []),
+    figures: words(youAmount, { name: caption, amount }, undefined, undefined),
   };
 }
 

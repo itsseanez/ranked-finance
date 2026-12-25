@@ -86,12 +86,12 @@ describe("CompareSection", () => {
 
     expect(
       within(card).getByRole("button", {
-        name: /^Net worth, 68th percentile; You \$292,605; median \$135,000; 10th \$4,800, 90th \$1,200,000$/,
+        name: /^Net worth, 68th percentile\. You're at \$292,605\. The median is \$135,000, the 10th percentile is \$4,800 and the 90th is \$1,200,000\.$/,
       }),
     ).toBeInTheDocument();
     expect(
       within(card).getByRole("button", {
-        name: /^Total debt, Less than 61% of the group; You \$12,000; median \$40,000; 10th \$0, 90th \$180,000$/,
+        name: /^Total debt, Less than 61% of the group\. You're at \$12,000\. The median is \$40,000, the 10th percentile is \$0 and the 90th is \$180,000\.$/,
       }),
     ).toBeInTheDocument();
   });
@@ -148,7 +148,7 @@ describe("CompareSection", () => {
     const went: SectionKey[] = [];
     const card = renderScorecard(peers(), { onGoTo: (s) => went.push(s) });
     const row = within(card).getByRole("button", {
-      name: /^Net worth, 68th percentile; You \$292,605; median \$135,000; 10th \$4,800, 90th \$1,200,000$/,
+      name: /^Net worth, 68th percentile\. You're at \$292,605\. The median is \$135,000, the 10th percentile is \$4,800 and the 90th is \$1,200,000\.$/,
     });
 
     row.focus();
@@ -235,18 +235,28 @@ describe("CompareSection", () => {
   });
 });
 
+/** A literal for a RegExp: the figures carry "$" and ".". */
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 describe("CompareSection curves", () => {
   it("curveRowsDrawTheCurve", () => {
-    const words = "You $292,605; median $135,000; 10th $4,800, 90th $1,200,000";
+    const words =
+      "You're at $292,605. The median is $135,000, the 10th percentile is $4,800 and the 90th is $1,200,000.";
     const curved = renderScorecard(peers());
     expect(curved.querySelector("[data-peer-curve]")).not.toBeNull();
-    expect(curved).toHaveTextContent(words);
+    // The figures are the row's name for screen readers (the open row doesn't repeat them).
+    expect(
+      within(curved).getByRole("button", { name: new RegExp(escape(words)) }),
+    ).toBeInTheDocument();
   });
 
   it("noCutsDrawNoCurve", () => {
-    const words = "You $292,605; median $135,000; 10th $4,800, 90th $1,200,000";
+    const words =
+      "You're at $292,605. The median is $135,000, the 10th percentile is $4,800 and the 90th is $1,200,000.";
     const line = renderScorecard(withoutCuts(peers()));
     expect(line.querySelector("[data-peer-curve]")).toBeNull();
-    expect(line).toHaveTextContent(words);
+    expect(
+      within(line).getByRole("button", { name: new RegExp(escape(words)) }),
+    ).toBeInTheDocument();
   });
 });

@@ -78,12 +78,12 @@ describe("CompareCard", () => {
     });
     await waitFor(() =>
       expect(card).toHaveTextContent(
-        "You $250,000; median $0; 10th -$2,000, 90th $900,000",
+        "You're at $250,000. The median is $0, the 10th percentile is -$2,000 and the 90th is $900,000.",
       ),
     );
-    expect(card).toHaveTextContent("You $3,410; average $3,900");
+    expect(card).toHaveTextContent("You're at $3,410. The average is $3,900.");
     expect(card).toHaveTextContent(
-      "You $12,000; median $40,000; 10th $0, 90th $180,000",
+      "You're at $12,000. The median is $40,000, the 10th percentile is $0 and the 90th is $180,000.",
     );
   });
 
@@ -95,7 +95,7 @@ describe("CompareCard", () => {
     });
     await waitFor(() =>
       expect(card).toHaveTextContent(
-        "You $0; median $40,000; 10th $0, 90th $180,000",
+        "You're at $0. The median is $40,000, the 10th percentile is $0 and the 90th is $180,000.",
       ),
     );
   });
@@ -188,7 +188,7 @@ describe("CompareCard curves", () => {
     const card = await screen.findByRole("region", { name: "How you compare" });
     await waitFor(() =>
       expect(card).toHaveTextContent(
-        "You $250,000; median $0; 10th -$2,000, 90th $900,000",
+        "You're at $250,000. The median is $0, the 10th percentile is -$2,000 and the 90th is $900,000.",
       ),
     );
     expect(card.querySelector("[data-peer-curve]")).not.toBeNull();
@@ -199,7 +199,7 @@ describe("CompareCard curves", () => {
     const card = await screen.findByRole("region", { name: "How you compare" });
     await waitFor(() =>
       expect(card).toHaveTextContent(
-        "You $250,000; median $0; 10th -$2,000, 90th $900,000",
+        "You're at $250,000. The median is $0, the 10th percentile is -$2,000 and the 90th is $900,000.",
       ),
     );
     expect(card.querySelector("[data-peer-curve]")).toBeNull();

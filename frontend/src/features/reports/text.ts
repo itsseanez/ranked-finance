@@ -234,9 +234,9 @@ export const text = {
     },
     /** An open row's link to the section behind it. */
     seeSection: (title: string) => `See ${title} →`,
-    /** An open spending row: "You spend $3,410/mo on the compared categories; the average is $3,900/mo." */
+    /** An open spending row: "You spend $3,410/mo on the categories the survey compares. The average is $3,900/mo." */
     spendingDetail: (mine: string, average: string) =>
-      `You spend ${mine}/mo on the categories the survey compares; the average is ${average}/mo.`,
+      `You spend ${mine}/mo on the categories the survey compares. The average is ${average}/mo.`,
   },
   /** The peer comparison inside Spending, Income vs spending, and Net worth. */
   peerPart: {
@@ -385,12 +385,12 @@ export const text = {
     over40Yes: (percent: number, group: string) =>
       `Yours are over 40%, like ${percent}% of ${group}.`,
     over40No: (percent: number, group: string) =>
-      `Yours aren't; ${percent}% of ${group} put more than 40% of their income toward debt payments.`,
+      `Yours aren't, but ${percent}% of ${group} put more than 40% of their income toward debt payments.`,
     over40YesNoShare: "Yours are over 40%.",
     over40NoNoShare: "Yours aren't over 40%.",
-    /** "Based on Alex's income; Sam hasn't added theirs." The names come already joined. */
+    /** "Based on Alex's income. Sam hasn't added theirs yet." The names come already joined. */
     basedOn: (included: string, missing: string | null, missingCount: number) =>
-      `Based on ${included} income${missing ? `; ${missing} ${missingCount === 1 ? "hasn't" : "haven't"} added theirs` : ""}.`,
+      `Based on ${included} income.${missing ? ` ${missing} ${missingCount === 1 ? "hasn't" : "haven't"} added theirs yet.` : ""}`,
     possessive: (name: string) => `${name}'s`,
     tableCaption: "Debt by type compared with other households",
     columns: {
