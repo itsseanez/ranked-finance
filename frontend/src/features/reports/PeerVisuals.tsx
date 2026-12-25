@@ -264,7 +264,9 @@ export function StripRow({
 }) {
   const { Icon } = look;
   return (
-    <li className="flex items-start gap-3 border-b border-line py-3 @lg:items-center">
+    <li
+      className={`flex gap-3 border-b border-line py-3 ${strip ? "items-start @lg:items-center" : "items-center"}`}
+    >
       <span
         aria-hidden
         className="grid size-8 shrink-0 place-content-center rounded-lg"
@@ -272,19 +274,16 @@ export function StripRow({
       >
         <Icon className="size-4" strokeWidth={2.25} />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 @lg:flex-row @lg:items-center @lg:gap-6">
-        {/* With no strip, the name, words, and amount take the whole row. */}
+      <div
+        className={`flex min-w-0 flex-1 ${strip ? "flex-col gap-1.5 @lg:flex-row @lg:items-center @lg:gap-6" : "items-center gap-3"}`}
+      >
+        {/* With no strip, the name and words take the row and the amount sits centred at its end. */}
         <div
           className={`flex min-w-0 flex-col ${strip ? "@lg:w-44 @lg:shrink-0" : "flex-1"}`}
         >
-          <span className="flex items-baseline justify-between gap-3">
-            <span className="text-[15px] font-medium">
-              {name}
-              {note && <span className="font-normal text-ink/70"> {note}</span>}
-            </span>
-            {!strip && amount && (
-              <span className="text-[15px] tabular-nums">{amount}</span>
-            )}
+          <span className="text-[15px] font-medium">
+            {name}
+            {note && <span className="font-normal text-ink/70"> {note}</span>}
           </span>
           {words && <span className="text-xs text-ink/70">{words}</span>}
         </div>
@@ -299,6 +298,9 @@ export function StripRow({
             />
             <span className="sr-only">{strip.figures}</span>
           </div>
+        )}
+        {!strip && amount && (
+          <span className="shrink-0 text-[15px] tabular-nums">{amount}</span>
         )}
         {/* Side by side, a row with no strip keeps a strip row's height. */}
         {!strip && <PeerTrackSpace className="hidden w-0 shrink-0 @lg:block" />}
