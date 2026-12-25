@@ -58,7 +58,7 @@ function RankHeader({
         <RankCrest
           rank={section.rank ?? null}
           size="sm"
-          look={rankLook(rank)}
+          look={rankLook(rank, context.ladder)}
         />
         <div>
           <h3 className="text-[15px] font-semibold">{name}</h3>

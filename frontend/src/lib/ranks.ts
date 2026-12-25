@@ -32,16 +32,33 @@ export const rankOrder = [
 export type RankLook = "filled" | "outline" | "hidden";
 
 /**
- * A rank keeps its color to itself until it's close: filled in once held (or waiting only on a
- * lower rank), an outline in its color while it's one of the next two or was held before, and grey
- * otherwise.
+ * A rank keeps its color to itself until it's close: filled in once held (or when it comes with the
+ * rank in progress), an outline in its color while it's one of the next two or was held before, and
+ * grey otherwise.
  */
 export function rankLook(
-  rank: Pick<RankView, "state" | "unlocksWith" | "unlocked"> | undefined,
+  rank: RankView | undefined,
+  ladder: RankView[],
 ): RankLook {
-  if (rank?.state === "reached" || rank?.unlocksWith) return "filled";
-  const close = rank?.state === "in_progress" || rank?.state === "next";
-  return close || rank?.unlocked ? "outline" : "hidden";
+  if (!rank) return "hidden";
+  if (rank.state === "reached" || comesWithInProgress(rank, ladder))
+    return "filled";
+  const close = rank.state === "in_progress" || rank.state === "next";
+  return close || rank.unlocked ? "outline" : "hidden";
+}
+
+/**
+ * Whether earning the rank in progress earns this one too: its own number is met, and so is every
+ * rank's in between. The ladder is lowest first.
+ */
+function comesWithInProgress(rank: RankView, ladder: RankView[]): boolean {
+  const from = ladder.findIndex((r) => r.state === "in_progress");
+  const to = ladder.findIndex((r) => r.key === rank.key);
+  return (
+    from !== -1 &&
+    to > from &&
+    ladder.slice(from + 1, to + 1).every((r) => r.unlocksWith)
+  );
 }
 
 /** The ranks the household has ever held, whose colors can be picked as the app's theme. */

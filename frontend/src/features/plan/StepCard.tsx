@@ -211,7 +211,7 @@ export function StepCard({
   const tag = text.step.recoveryTag(step, context.ladder);
   const rank = context.ladder.find((r) => r.key === step.rank);
   // An out-of-reach rank keeps its color to itself here too.
-  const hidden = rankLook(rank) === "hidden";
+  const hidden = rankLook(rank, context.ladder) === "hidden";
   return (
     <CardFrame step={step}>
       {tag && (

@@ -318,7 +318,7 @@ function RankRow({
         rank={rank.key ?? null}
         // As tall as the name and the ask beside it, so it reads as part of the heading.
         size="lg"
-        look={rankLook(rank)}
+        look={rankLook(rank, ladder)}
       />
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         <div>

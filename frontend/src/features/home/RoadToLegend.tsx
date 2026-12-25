@@ -217,7 +217,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 <RankCrest
                   rank={rank.key ?? null}
                   size={isYou ? "lg" : "md"}
-                  look={rankLook(rank)}
+                  look={rankLook(rank, ladder)}
                 />
               </span>
               <span

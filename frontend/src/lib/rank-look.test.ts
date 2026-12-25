@@ -1,23 +1,66 @@
 import { describe, expect, it } from "vitest";
-import { rankLook } from "@/lib/ranks";
+import { rankLook, type RankView } from "@/lib/ranks";
+
+/** Silver is held and Gold is in progress; `changes` sets the rest of a rank. */
+function looks(changes: Record<string, Partial<RankView>> = {}) {
+  const states = {
+    silver: "reached",
+    gold: "in_progress",
+    platinum: "next",
+    diamond: "locked",
+    master: "locked",
+    grandmaster: "locked",
+  };
+  const ladder: RankView[] = Object.entries(states).map(([key, state]) => ({
+    key,
+    state,
+    ...changes[key],
+  }));
+  return Object.fromEntries(
+    ladder.map((rank) => [rank.key, rankLook(rank, ladder)]),
+  );
+}
 
 describe("rankLook", () => {
-  it("aRankOutOfReachHidesItsColor", () => {
-    expect(rankLook({ state: "locked" })).toBe("hidden");
-    expect(rankLook(undefined)).toBe("hidden");
+  it("onlyHeldRanksAndTheNextTwoShowTheirColor", () => {
+    expect(looks()).toEqual({
+      silver: "filled",
+      gold: "outline",
+      platinum: "outline",
+      diamond: "hidden",
+      master: "hidden",
+      grandmaster: "hidden",
+    });
+    expect(rankLook(undefined, [])).toBe("hidden");
   });
 
-  it("theRanksComingUpShowTheirOutline", () => {
-    expect(rankLook({ state: "in_progress" })).toBe("outline");
-    expect(rankLook({ state: "next" })).toBe("outline");
+  it("ranksThatAllComeWithTheOneInProgressAreFilledIn", () => {
+    const withGold = { unlocksWith: "gold" };
+    expect(
+      looks({ platinum: withGold, diamond: withGold, master: withGold }),
+    ).toMatchObject({
+      platinum: "filled",
+      diamond: "filled",
+      master: "filled",
+      grandmaster: "hidden",
+    });
   });
 
-  it("aRankThatUnlocksWithAnotherOrIsHeldIsFilledIn", () => {
-    expect(rankLook({ state: "locked", unlocksWith: "gold" })).toBe("filled");
-    expect(rankLook({ state: "reached" })).toBe("filled");
-  });
+  // Earning Gold doesn't bring Diamond while Platinum still has work of its own.
+  it.each(["gold", "platinum"])(
+    "aMetRankAboveAnUnfinishedOneStaysHidden (named %s)",
+    (unlocksWith) => {
+      expect(
+        looks({ diamond: { unlocksWith }, master: { unlocksWith } }),
+      ).toMatchObject({
+        platinum: "outline",
+        diamond: "hidden",
+        master: "hidden",
+      });
+    },
+  );
 
   it("aRankHeldBeforeKeepsItsColor", () => {
-    expect(rankLook({ state: "locked", unlocked: true })).toBe("outline");
+    expect(looks({ diamond: { unlocked: true } }).diamond).toBe("outline");
   });
 });
