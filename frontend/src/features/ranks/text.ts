@@ -118,10 +118,9 @@ export const text = {
     progress: (rank: string) => `Progress toward ${rank}`,
   },
   group: {
-    label: "Compared with",
     edit: "Edit about you",
-    /** After the group chip: "Couples, 35–44 · based on Alex". */
-    basedOn: (name: string) => ` · based on ${name}`,
+    /** After the group's chips: "Based on Alex". */
+    basedOn: (name: string) => `Based on ${name}`,
     usOnly: peersText.usOnly,
     loadFailed: "The comparison with other households couldn't be loaded.",
   },

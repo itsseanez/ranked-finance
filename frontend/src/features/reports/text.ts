@@ -173,8 +173,6 @@ export const text = {
   },
   compare: {
     title: "How you compare",
-    /** Under the title, before the group's chips. */
-    comparedWith: "Compared with",
     /** After the chips: what's being compared. */
     scope: "Household, shared accounts",
     loading: "Loading the comparison…",

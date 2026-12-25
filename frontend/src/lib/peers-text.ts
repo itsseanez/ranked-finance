@@ -34,6 +34,8 @@ export const peersText = {
   allHouseholds: "all U.S. households",
   allAdultsWithParents: "U.S. adults living with parents",
   withParents: "living with parents",
+  /** Before the group's chips on Reports' Compare tab and the Ranks page. */
+  comparedWith: "Compared with",
   /** "about 1 in 5" or "about 83%". */
   oneIn: (n: number) => `about 1 in ${n}`,
   percentOf: (percent: number) => `about ${percent}% of`,

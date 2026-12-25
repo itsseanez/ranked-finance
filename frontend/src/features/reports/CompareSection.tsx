@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { PeerGroupChips } from "@/components/PeerGroupChips";
 import { card } from "@/components/styles";
 import type { RankLine as RankLineView } from "@/features/reports/api";
 import { compareGroups } from "@/features/reports/compare-rows";
@@ -10,7 +11,6 @@ import type { SectionFrame } from "@/features/reports/SectionCard";
 import { text } from "@/features/reports/text";
 import {
   dollarMonthLabel,
-  groupChips,
   surveyLabel,
   usePeers,
   type PeersView,
@@ -54,7 +54,7 @@ export function CompareSection({
   const headingId = useId();
   const data = peers.data;
   const group = data?.requested;
-  const chips = data && !data.usOnly && group ? groupChips(group) : [];
+  const chips = Boolean(data && !data.usOnly && group);
   return (
     <section
       aria-labelledby={headingId}
@@ -64,28 +64,7 @@ export function CompareSection({
         <h2 id={headingId} className="text-lg font-semibold">
           {t.title}
         </h2>
-        {/* The group as chips (like the How you compare mockup), then what's compared. */}
-        {chips.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm text-ink/70">{t.comparedWith}</span>
-              <ul
-                aria-label={t.comparedWith}
-                className="flex flex-wrap gap-1.5"
-              >
-                {chips.map((chip) => (
-                  <li
-                    key={chip}
-                    className="inline-flex h-8 items-center rounded-full border border-line bg-card px-3 text-sm font-medium"
-                  >
-                    {chip}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <span className="text-sm text-ink/60 sm:ml-auto">{t.scope}</span>
-          </div>
-        )}
+        {group && chips && <PeerGroupChips group={group} end={t.scope} />}
       </div>
       {rankLine && <CompareHero line={rankLine} />}
       {peers.isPending ? (
