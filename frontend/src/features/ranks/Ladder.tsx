@@ -315,8 +315,9 @@ function RankRow({
     >
       <RankCrest
         rank={rank.key ?? null}
-        size="row"
-        // Struck once earned. A waiting rank's own number is met, so its badge is struck too.
+        // As tall as the name and the ask beside it, so it reads as part of the heading.
+        size="lg"
+        // Filled in once earned. A waiting rank's own number is met, so its badge is too.
         earned={rank.state === "reached" || Boolean(rank.unlocksWith)}
       />
       <div className="flex min-w-0 flex-1 flex-col gap-4">

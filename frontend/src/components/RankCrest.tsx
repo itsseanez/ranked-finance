@@ -9,8 +9,6 @@ const sizes = {
   md: "size-9",
   lg: "size-12",
   xl: "size-20",
-  /** The ladder's: as large as the row has room for. */
-  row: "size-20 @min-[30rem]:size-28",
 };
 
 /** The warm metals, whose light side is golden rather than chalky. */

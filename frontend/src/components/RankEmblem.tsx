@@ -69,7 +69,7 @@ function monMark(rank: string | null): ReactNode {
         </>
       );
     default:
-      // The unranked empty coin keeps a plain star.
+      // The unranked shield keeps a plain star.
       return <polygon points={smallStar} />;
   }
 }
