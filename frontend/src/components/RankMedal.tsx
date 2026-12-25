@@ -31,13 +31,20 @@ const hexagon = hexagonAt(15);
 const innerHexagon = hexagonAt(10.5);
 
 const smallStar = star(5, 6.2, 2.6);
-/** Legend: Grandmaster's shield evolved, a little narrower to make room for its wings. */
+/** The winged shield (Grandmaster, Legend): a little narrower to make room for the wings. */
 const legendShield =
   "M16 3 L25.4 6.6 V14.8 C25.4 20.8 21.2 25.6 16 27.8 C10.8 25.6 6.6 20.8 6.6 14.8 V6.6 Z";
 const legendLeftHalf = "M16 3 L6.6 6.6 V14.8 C6.6 20.8 10.8 25.6 16 27.8 Z";
-const leftWing = [
+/** Grandmaster's wings: two swept feathers a side. */
+const wing2 = [
   "6.9,7.2 0.6,4.4 1.5,7.7 6.9,9.9",
   "6.9,10.7 0.4,9.5 1.4,12.6 6.9,13.4",
+];
+/** Legend's wings, grown: three feathers a side. */
+const wing3 = [
+  "6.9,6.6 0.4,3.6 1.3,6.8 6.9,9.2",
+  "6.9,9.9 0.2,8.6 1.2,11.6 6.9,12.6",
+  "6.9,13.3 1.4,13.6 2.8,16.2 7.2,15.8",
 ];
 const mirror = (points: string) =>
   points
@@ -47,16 +54,27 @@ const mirror = (points: string) =>
       return `${(32 - x).toFixed(2)},${y}`;
     })
     .join(" ");
-const wings = [...leftWing, ...leftWing.map(mirror)];
 /** A chevron band `half` wide each side of the middle, its point at (16, y + 4.2). */
 const chevronAt = (y: number, half: number) =>
   `${16 - half},${y} 16,${y + 4.2} ${16 + half},${y} ${16 + half},${y + 3} 16,${y + 7.2} ${16 - half},${y + 3}`;
-/** Legend's three chevrons, narrowing with the shield. */
-const legendChevrons = [
-  chevronAt(7.2, 6.2),
-  chevronAt(12.2, 5.8),
-  chevronAt(17.2, 4.8),
-];
+/** Legend's crown jewel, set at the top of the shield. */
+const jewel = "16,0.4 18.6,3.3 16,6.4 13.4,3.3";
+
+/** The winged shields: Grandmaster (two feathers, two chevrons), Legend (three, three, a jewel). */
+const winged: Partial<
+  Record<Family, { wing: string[]; chevrons: string[]; jewel: boolean }>
+> = {
+  shield2: {
+    wing: wing2,
+    chevrons: [chevronAt(8.6, 6.1), chevronAt(14.6, 5.4)],
+    jewel: false,
+  },
+  shield3: {
+    wing: wing3,
+    chevrons: [chevronAt(7.2, 6.2), chevronAt(12.2, 5.8), chevronAt(17.2, 4.8)],
+    jewel: true,
+  },
+};
 const shieldPath =
   "M16 2 L28 6 V15 C28 22 22.6 27.4 16 30 C9.4 27.4 4 22 4 15 V6 Z";
 
@@ -91,17 +109,20 @@ function body(family: Family, paint: { fill: string; className: string }) {
     case "gem":
       return <polygon points="8,5 24,5 30,12 16,29 2,12" {...props} />;
     case "shield1":
-    case "shield2":
       return <path d={shieldPath} {...props} />;
-    case "shield3":
+    case "shield2":
+    case "shield3": {
+      const w = winged[family]!;
       return (
         <>
-          {wings.map((points) => (
+          {[...w.wing, ...w.wing.map(mirror)].map((points) => (
             <polygon key={points} points={points} {...props} />
           ))}
           <path d={legendShield} {...props} />
+          {w.jewel && <polygon points={jewel} {...props} />}
         </>
       );
+    }
   }
 }
 
@@ -129,7 +150,6 @@ const chevron = (y: number) =>
 /** Where Master's one and Grandmaster's two chevrons sit. */
 const chevronBands: Partial<Record<Family, number[]>> = {
   shield1: [11.2],
-  shield2: [8.4, 15.4],
 };
 
 /** Gold's crown, the top of the coins. */
@@ -137,10 +157,9 @@ const crown = "9.6,20.6 9,12.4 12.9,15.6 16,10.2 19.1,15.6 23,12.4 22.4,20.6";
 
 /** Shapes cut clean through a lit emblem, so the card shows through them. */
 function cutouts(family: Family): ReactNode {
-  if (family === "shield3")
-    return legendChevrons.map((points) => (
-      <polygon key={points} points={points} />
-    ));
+  const w = winged[family];
+  if (w)
+    return w.chevrons.map((points) => <polygon key={points} points={points} />);
   const bands = chevronBands[family];
   return bands?.map((y) => <polygon key={y} points={chevron(y)} />) ?? null;
 }
@@ -236,8 +255,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
           />
         </g>
       );
-    case "shield1":
-    case "shield2": {
+    case "shield1": {
       const bands = chevronBands[family] ?? [];
       return (
         <>
@@ -273,16 +291,21 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
         </>
       );
     }
-    case "shield3":
-      // Grandmaster's treatment, evolved: lit left half and upper feathers, the inner bevel, and
-      // (lit) three chevrons cut through (see cutouts); locked, the chevrons are drawn.
+    case "shield2":
+    case "shield3": {
+      // Winged: the lit left half and top feathers, the inner bevel, Legend's jewel catching the
+      // light, and (lit) the chevrons cut through (see cutouts); locked, the chevrons are drawn.
+      const w = winged[family]!;
       return (
         <>
           {!faint && (
             <g fill="#fff" stroke="none">
               <path d={legendLeftHalf} opacity={0.14} />
-              <polygon points={leftWing[0]} opacity={0.3} />
-              <polygon points={mirror(leftWing[0])} opacity={0.3} />
+              <polygon points={w.wing[0]} opacity={0.3} />
+              <polygon points={mirror(w.wing[0])} opacity={0.3} />
+              {w.jewel && (
+                <polygon points="16,0.4 13.4,3.3 16,6.4" opacity={0.45} />
+              )}
             </g>
           )}
           <path
@@ -294,7 +317,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
             opacity={0.45}
           />
           {faint &&
-            legendChevrons.map((points) => (
+            w.chevrons.map((points) => (
               <polygon
                 key={points}
                 points={points}
@@ -306,15 +329,17 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
             ))}
         </>
       );
+    }
   }
 }
 
 /**
  * A rank's insignia: a struck coin for Iron to Gold (one, two, three pips, then Gold's crown), a
- * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, a bevelled shield with one
- * or two chevrons cut through it for Master and Grandmaster, and for Legend Grandmaster's shield
- * evolved: wings, three chevrons cut through, and a holographic finish. Lit from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark
- * mode). Decorative: the rank's name is always written next to it.
+ * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, a bevelled shield with a
+ * chevron cut through for Master, the same shield winged with two chevrons for Grandmaster, and for
+ * Legend that evolved: bigger wings, three chevrons, a crown jewel, and a holographic finish. Lit
+ * from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark mode).
+ * Decorative: the rank's name is always written next to it.
  */
 export function RankMedal({
   rank,
