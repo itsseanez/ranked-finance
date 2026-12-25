@@ -1,6 +1,8 @@
 import {
+  cardViewOf,
   fromSetup as sectionsOf,
   sameViews,
+  sectionSetup,
   type ReportSetup,
   type SectionState,
 } from "@/features/reports/layout";
@@ -19,9 +21,11 @@ import { parseTab, type TabKey } from "@/features/reports/tabs";
 import { text } from "@/features/reports/text";
 import type { SavedDetail } from "@/features/reports/api";
 import {
+  parseMerchantsView,
   parseSpendingView,
   rememberedScope,
   toSearch,
+  withMerchantsView,
   withSpendingView,
   withTab,
   scopeOf,
@@ -87,11 +91,7 @@ export function toSetup(
 ): ReportSetup {
   const { period } = state;
   return {
-    sections: state.sections.map(({ key, hidden, view }) => ({
-      key,
-      hidden,
-      view,
-    })),
+    sections: state.sections.map(sectionSetup),
     period:
       relative && period.kind === "period"
         ? { kind: "relative", unit: period.unit }
@@ -228,8 +228,19 @@ export function savedReportPath(saved: SavedDetail): string {
         state.sections.find((s) => s.key === "spending")?.view ?? "",
     }),
   );
+  const merchants = parseMerchantsView(
+    new URLSearchParams({
+      merchantsView: cardViewOf(
+        state.sections.find((s) => s.key === "spending"),
+        "merchants",
+      ),
+    }),
+  );
   const search = withTab(
-    withSpendingView(toSearch(paramsOf(state), rememberedScope()), view),
+    withMerchantsView(
+      withSpendingView(toSearch(paramsOf(state), rememberedScope()), view),
+      merchants,
+    ),
     state.tab,
   );
   if (saved.id) search.set("report", saved.id);

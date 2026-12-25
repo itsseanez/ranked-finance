@@ -53,6 +53,7 @@ import {
 import type { Report } from "@/features/reports/api";
 import { text } from "@/features/reports/text";
 import {
+  useMerchantsView,
   useReportParams,
   useSpendingView,
   type ReportParams,
@@ -856,7 +857,7 @@ export function SpendingSection({
   // Inside the Reports page the views are controlled (the URL's wins, then the saved report's or
   // your layout's); on its own the section reads and writes the URL.
   const [urlView, setUrlView] = useSpendingView();
-  const [localMerchants, setLocalMerchants] = useState("bars");
+  const [urlMerchants, setUrlMerchants] = useMerchantsView();
   const [reportParams] = useReportParams();
   const headingId = useId();
   const currency = report.currency ?? "USD";
@@ -918,11 +919,11 @@ export function SpendingSection({
       />
       <ViewCard
         title={cards.merchants}
-        view={frame?.cardViews?.merchants ?? localMerchants}
+        view={frame?.cardViews?.merchants ?? urlMerchants}
         onViewChange={(next) =>
           frame?.onCardViewChange
             ? frame.onCardViewChange("merchants", next)
-            : setLocalMerchants(next)
+            : setUrlMerchants(next as SpendingView)
         }
         views={[
           {

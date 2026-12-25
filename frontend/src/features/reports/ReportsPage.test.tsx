@@ -299,6 +299,13 @@ const spendingRadio = (name: string) =>
     ).getByRole("region", { name: "Where it went" }),
   ).getByRole("radio", { name });
 
+/** The Top merchants card's own switch. */
+const merchantsRadio = (name: string) =>
+  within(screen.getByRole("region", { name: "Top merchants" })).getByRole(
+    "radio",
+    { name },
+  );
+
 const viewRadio = (section: string, name: string) =>
   within(
     document.querySelector(`section[data-section="${section}"]`)!,
@@ -801,6 +808,28 @@ describe("ReportsPage layout", () => {
     await screen.findByRole("heading", { name: "Spending" });
 
     expect(spendingRadio("Table")).toBeChecked();
+  });
+
+  it("urlMerchantsViewBeatsTheLayout", async () => {
+    const layout = sections(
+      ["cash_flow"],
+      ["spending"],
+      ["income_spending"],
+      ["net_worth"],
+    ).map((s) =>
+      s.key === "spending" ? { ...s, cardViews: { merchants: "table" } } : s,
+    );
+    renderAt("/reports?tab=spending&merchantsView=donut", { layout });
+    await screen.findByRole("heading", { name: "Spending" });
+    expect(merchantsRadio("Donut")).toBeChecked();
+    document.body.innerHTML = "";
+
+    renderAt("/reports?tab=spending", { layout });
+    await screen.findByRole("heading", { name: "Spending" });
+    expect(
+      merchantsRadio("Table"),
+      "the layout's, with none in the URL",
+    ).toBeChecked();
   });
 
   it("anInvalidSpendingViewInTheUrlLeavesTheLayoutsView", async () => {

@@ -29,6 +29,28 @@ const state: ReportState = {
 };
 
 describe("saved report setups", () => {
+  it("cardViewsRoundTrip", () => {
+    const withMerchants: ReportState = {
+      ...state,
+      sections: state.sections.map((s) =>
+        s.key === "spending" ? { ...s, cardViews: { merchants: "donut" } } : s,
+      ),
+    };
+    const setup = toSetup(withMerchants, { today: TODAY });
+    expect(
+      setup.sections?.find((s) => s.key === "spending")?.cardViews,
+    ).toEqual({ merchants: "donut" });
+    expect(fromSetup(setup)).toEqual(withMerchants);
+    expect(
+      isDirty(state, setup, TODAY),
+      "only the merchants view differs",
+    ).toBe(true);
+    expect(isDirty(withMerchants, setup, TODAY)).toBe(false);
+    expect(savedReportPath({ id: "r1", name: "R", setup })).toContain(
+      "merchantsView=donut",
+    );
+  });
+
   it("toSetupAndFromSetupRoundTrip", () => {
     const relative = toSetup(state, { today: TODAY });
     expect(relative.period).toEqual({ kind: "relative", unit: "month" });

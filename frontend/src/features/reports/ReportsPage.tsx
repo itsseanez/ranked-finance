@@ -46,6 +46,8 @@ import {
   type ShownPeriod,
 } from "@/features/reports/period";
 import {
+  cardViewOf,
+  setCardView,
   setView,
   type SectionKey,
   type SectionState,
@@ -63,7 +65,9 @@ import { text } from "@/features/reports/text";
 import { useLayoutSections } from "@/features/reports/useLayoutSections";
 import { useOpenReport } from "@/features/reports/useOpenReport";
 import {
+  hasMerchantsView,
   hasSpendingView,
+  parseMerchantsView,
   parseSpendingView,
   rememberScope,
   scopeFor,
@@ -71,6 +75,7 @@ import {
   useReportTab,
   withTab,
   useReportParams,
+  useMerchantsView,
   useSpendingView,
   type ReportParams,
   type ReportScope,
@@ -142,6 +147,7 @@ export function ReportsPage() {
     );
   }, [hashTab, urlTab, locationSearch, hash, navigate]);
   const [, setUrlSpendingView] = useSpendingView();
+  const [, setUrlMerchantsView] = useMerchantsView();
   const [drill, setDrill] = useState<Drill | null>(null);
   const categories = useCategories();
   const data = report.data;
@@ -289,13 +295,28 @@ export function ReportsPage() {
       : view;
   const asSpendingView = (view: string) =>
     parseSpendingView(new URLSearchParams({ spendingView: view }));
-  // What the page shows now, for "Unsaved changes" and for saving: the Spending view on screen.
+  // The merchants view the same way: the URL's, else the saved report's or your layout's.
+  const asMerchantsView = (view: string) =>
+    parseMerchantsView(new URLSearchParams({ merchantsView: view }));
+  const merchantsViewOf = (state: SectionState | undefined) =>
+    hasMerchantsView(search)
+      ? parseMerchantsView(search)
+      : asMerchantsView(cardViewOf(state, "merchants"));
+  // What the page shows now, for "Unsaved changes" and for saving: the views on screen.
   const current: ReportState = {
     period,
     scope: params.scope,
     tab,
     filters: filtersOf(params),
-    sections: sections.map((s) => ({ ...s, view: viewOf(s.key, s.view) })),
+    sections: sections.map((s) =>
+      s.key === "spending"
+        ? {
+            ...s,
+            view: viewOf(s.key, s.view),
+            cardViews: { ...s.cardViews, merchants: merchantsViewOf(s) },
+          }
+        : { ...s, view: viewOf(s.key, s.view) },
+    ),
   };
   const spendingViewOf = (list: SectionState[]) =>
     asSpendingView(list.find((s) => s.key === "spending")?.view ?? "");
@@ -321,6 +342,12 @@ export function ReportsPage() {
       paramsOf(state),
       spendingViewOf(state.sections),
       state.tab,
+      asMerchantsView(
+        cardViewOf(
+          state.sections.find((s) => s.key === "spending"),
+          "merchants",
+        ),
+      ),
     );
   };
   const openName = savedDetail?.name;
@@ -328,6 +355,11 @@ export function ReportsPage() {
   const changeView = (key: SectionKey, view: string) => {
     setSections((now) => setView(now, key, view));
     if (key === "spending") setUrlSpendingView(asSpendingView(view));
+  };
+  const changeCardView = (key: SectionKey, card: string, view: string) => {
+    setSections((now) => setCardView(now, key, card, view));
+    if (key === "spending" && card === "merchants")
+      setUrlMerchantsView(asMerchantsView(view));
   };
 
   return (
@@ -458,6 +490,11 @@ export function ReportsPage() {
               const sectionFrame: SectionFrame = {
                 view: viewOf(key, state?.view ?? ""),
                 onViewChange: (view) => changeView(key, view),
+                ...(key === "spending" && {
+                  cardViews: { merchants: merchantsViewOf(state) },
+                  onCardViewChange: (card: string, view: string) =>
+                    changeCardView(key, card, view),
+                }),
               };
               const peer = peerSection(key, sectionFrame);
               const Section =

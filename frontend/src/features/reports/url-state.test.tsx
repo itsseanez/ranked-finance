@@ -4,12 +4,15 @@ import { MemoryRouter, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
 import { CURRENT_MONTH } from "@/features/reports/period";
 import {
+  hasMerchantsView,
+  parseMerchantsView,
   parseReportParams,
   scopeFor,
   toApiSearch,
   toSearch,
   useReportId,
   useReportParams,
+  withMerchantsView,
   type ReportParams,
 } from "@/features/reports/url-state";
 
@@ -17,6 +20,24 @@ const parse = (query: string) => parseReportParams(new URLSearchParams(query));
 const periodOf = (query: string) => parse(query).period;
 
 describe("report url state", () => {
+  it("merchantsViewInTheUrl", () => {
+    const base = new URLSearchParams("period=month&spendingView=donut");
+    const donut = withMerchantsView(base, "donut");
+    expect(donut.get("merchantsView")).toBe("donut");
+    expect(donut.get("spendingView"), "other keys stay").toBe("donut");
+    expect(parseMerchantsView(donut)).toBe("donut");
+    expect(hasMerchantsView(donut)).toBe(true);
+
+    const bars = withMerchantsView(donut, "bars");
+    expect(bars.has("merchantsView"), "bars is left out").toBe(false);
+    expect(parseMerchantsView(bars)).toBe("bars");
+    expect(hasMerchantsView(bars)).toBe(false);
+
+    const unknown = new URLSearchParams("merchantsView=pie");
+    expect(parseMerchantsView(unknown)).toBe("bars");
+    expect(hasMerchantsView(unknown)).toBe(false);
+  });
+
   it("scopeRoundTripsInTheUrl", () => {
     const params: ReportParams = { ...parse(""), scope: "me" };
 

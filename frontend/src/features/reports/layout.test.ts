@@ -4,6 +4,8 @@ import {
   fromSetup,
   move,
   sameLayout,
+  sameViews,
+  setCardView,
   setHidden,
   setView,
   type SectionState,
@@ -100,5 +102,36 @@ describe("report layout helpers", () => {
     ]);
     expect(defaultView("debt")).toBe("list");
     expect(defaultView("cash_flow")).toBe("chart");
+  });
+});
+
+describe("card views", () => {
+  it("merchantsViewCountsAsAChange", () => {
+    const donut = setCardView(sections, "spending", "merchants", "donut");
+    expect(donut.find((s) => s.key === "spending")?.cardViews).toEqual({
+      merchants: "donut",
+    });
+    expect(sameViews(sections, donut)).toBe(false);
+    expect(sameLayout(sections, donut), "the layout saves it").toBe(false);
+    // Missing reads as bars, so an older setup isn't "changed".
+    const bars = setCardView(sections, "spending", "merchants", "bars");
+    expect(sameViews(sections, bars)).toBe(true);
+    expect(sameLayout(sections, bars)).toBe(true);
+  });
+
+  it("cardViewsComeFromTheSetup", () => {
+    const read = fromSetup({
+      sections: [
+        {
+          key: "spending",
+          hidden: false,
+          view: "bars",
+          cardViews: { merchants: "table" },
+        },
+      ],
+    });
+    expect(read.find((s) => s.key === "spending")?.cardViews).toEqual({
+      merchants: "table",
+    });
   });
 });

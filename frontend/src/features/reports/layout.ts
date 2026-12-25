@@ -15,7 +15,13 @@ export type SectionKey =
  * their slot (so Show puts them back where they were), and `view` is how it is drawn.
  * Where this list came from (your layout, a saved report) is the caller's business.
  */
-export type SectionState = { key: SectionKey; hidden: boolean; view: string };
+export type SectionState = {
+  key: SectionKey;
+  hidden: boolean;
+  view: string;
+  /** Views of cards inside the section (Spending: `merchants`); a missing card reads as bars. */
+  cardViews?: Record<string, string>;
+};
 
 export type ReportSetup = components["schemas"]["ReportSetup"];
 
@@ -37,7 +43,14 @@ export const isSectionKey = (key: string | undefined): key is SectionKey =>
 export function fromSetup(setup: ReportSetup | undefined): SectionState[] {
   const listed = (setup?.sections ?? []).flatMap((s) =>
     isSectionKey(s.key)
-      ? [{ key: s.key, hidden: s.hidden ?? false, view: s.view ?? "" }]
+      ? [
+          {
+            key: s.key,
+            hidden: s.hidden ?? false,
+            view: s.view ?? "",
+            ...(s.cardViews && { cardViews: s.cardViews }),
+          },
+        ]
       : [],
   );
   const missing = SECTION_KEYS.filter((k) => !listed.some((s) => s.key === k));
@@ -55,8 +68,24 @@ export const defaultView = (key: SectionKey) =>
       ? "list"
       : "chart";
 
+/**
+ * One section as the server stores it. Card views on bars (the default) are left out, and the
+ * field goes only when one remains, so a setup without card views stays as it was.
+ */
+export function sectionSetup({ key, hidden, view, cardViews }: SectionState) {
+  const chosen = Object.fromEntries(
+    Object.entries(cardViews ?? {}).filter(([, v]) => v !== "bars"),
+  );
+  return {
+    key,
+    hidden,
+    view,
+    ...(Object.keys(chosen).length > 0 && { cardViews: chosen }),
+  };
+}
+
 export const toSetup = (sections: SectionState[]): ReportSetup => ({
-  sections: sections.map(({ key, hidden, view }) => ({ key, hidden, view })),
+  sections: sections.map(sectionSetup),
 });
 
 /** A copy with `key` moved to index `toIndex`; the others keep their relative order. */
@@ -91,14 +120,48 @@ export const setView = (
   view: string,
 ) => update(sections, key, { view });
 
-/** True when every section has the same view in both lists, whatever their order or hidden flags. */
+export const setCardView = (
+  sections: SectionState[],
+  key: SectionKey,
+  card: string,
+  view: string,
+) =>
+  sections.map((s) =>
+    s.key === key ? { ...s, cardViews: { ...s.cardViews, [card]: view } } : s,
+  );
+
+/** A card's view, bars when none is stored. */
+export const cardViewOf = (section: SectionState | undefined, card: string) =>
+  section?.cardViews?.[card] ?? "bars";
+
+/** True when both have the same card views, a missing one counting as bars. */
+const sameCardViews = (a: SectionState, b: SectionState | undefined) => {
+  const cards = new Set([
+    ...Object.keys(a.cardViews ?? {}),
+    ...Object.keys(b?.cardViews ?? {}),
+  ]);
+  return [...cards].every(
+    (card) => cardViewOf(a, card) === cardViewOf(b, card),
+  );
+};
+
+/**
+ * True when every section has the same view (and card views) in both lists, whatever their order
+ * or hidden flags.
+ */
 export const sameViews = (a: SectionState[], b: SectionState[]) =>
   a.length === b.length &&
-  a.every((s) => b.find((t) => t.key === s.key)?.view === s.view);
+  a.every((s) => {
+    const other = b.find((t) => t.key === s.key);
+    return other?.view === s.view && sameCardViews(s, other);
+  });
 
 export const sameLayout = (a: SectionState[], b: SectionState[]) =>
   a.length === b.length &&
   a.every(
     (s, i) =>
-      s.key === b[i].key && s.hidden === b[i].hidden && s.view === b[i].view,
+      s.key === b[i].key &&
+      s.hidden === b[i].hidden &&
+      s.view === b[i].view &&
+      sameCardViews(s, b[i]),
   );

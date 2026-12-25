@@ -232,6 +232,44 @@ export function useSpendingView() {
   return [view, setView] as const;
 }
 
+/**
+ * The Top merchants card's view (`?merchantsView=`), remembered like the Spending view: the same
+ * values, bars (the default) left out of the URL, an unknown value read as bars.
+ */
+const MERCHANTS_VIEW_KEY = "merchantsView";
+
+export function parseMerchantsView(search: URLSearchParams): SpendingView {
+  const value = search.get(MERCHANTS_VIEW_KEY);
+  return SPENDING_VIEWS.find((v) => v === value) ?? "bars";
+}
+
+/** True when the URL names a merchants view this page knows. */
+export const hasMerchantsView = (search: URLSearchParams): boolean =>
+  SPENDING_VIEWS.some((v) => v === search.get(MERCHANTS_VIEW_KEY));
+
+/** A copy of `search` with the merchants view set; bars is left out. */
+export function withMerchantsView(
+  search: URLSearchParams,
+  view: SpendingView,
+): URLSearchParams {
+  const next = new URLSearchParams(search);
+  next.delete(MERCHANTS_VIEW_KEY);
+  if (view !== "bars") next.set(MERCHANTS_VIEW_KEY, view);
+  return next;
+}
+
+/** The merchants view from the URL, and a setter that keeps everything else. */
+export function useMerchantsView() {
+  const [search, setSearch] = useSearchParams();
+  const view = parseMerchantsView(search);
+  const setView = useCallback(
+    (next: SpendingView) =>
+      setSearch((now) => withMerchantsView(now, next), IN_PAGE),
+    [setSearch],
+  );
+  return [view, setView] as const;
+}
+
 /** The open tab (`?tab=spending`). Kept out of ReportParams: it changes no numbers or API call. */
 const TAB_KEY = "tab";
 
@@ -280,7 +318,7 @@ function withReportId(search: URLSearchParams, id: string | null) {
 
 /**
  * The open saved report's id, and `show`, which writes a whole report into the URL at once: its id
- * (null for your layout), period, filters, Spending view, and tab (null leaves it out, so the page
+ * (null for your layout), period, filters, Spending and merchants views, and tab (null leaves it out, so the page
  * falls back to its default). Only an explicit open calls it; a
  * reload keeps whatever the URL already says.
  */
@@ -293,11 +331,15 @@ export function useReportId() {
       params: ReportParams,
       view: SpendingView,
       tab: TabKey | null,
+      merchantsView: SpendingView = "bars",
     ) =>
       setSearch(
         withTab(
           withReportId(
-            withSpendingView(toSearch(params, rememberedScope()), view),
+            withMerchantsView(
+              withSpendingView(toSearch(params, rememberedScope()), view),
+              merchantsView,
+            ),
             next,
           ),
           tab,
@@ -320,15 +362,18 @@ export function useReportParams() {
     [key, remembered],
   );
   const setParams = useCallback(
-    // The Spending view, the open report, and the tab ride along, so changing the period keeps them.
+    // The Spending and merchants views, the open report, and the tab ride along, so changing the period keeps them.
     (next: ReportParams) =>
       setSearch(
         (now) =>
           withTab(
             withReportId(
-              withSpendingView(
-                toSearch(next, rememberedScope()),
-                parseSpendingView(now),
+              withMerchantsView(
+                withSpendingView(
+                  toSearch(next, rememberedScope()),
+                  parseSpendingView(now),
+                ),
+                parseMerchantsView(now),
               ),
               parseReportId(now),
             ),
