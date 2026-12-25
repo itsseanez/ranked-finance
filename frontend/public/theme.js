@@ -17,10 +17,10 @@
     (choice !== "light" &&
       window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  // Gold needs no attribute. Anything else is "rank", the default: the rank last seen in this
-  // browser (the app corrects it if the rank has changed since), or gold until one has been.
-  if (["mono", "purple", "blue", "rose"].indexOf(accent) !== -1)
+  // A theme, or one rank's own color ("rank-silver"). Anything else is "rank", the default: the rank
+  // last seen in this browser (the app corrects it if the rank has changed since), or none, which is
+  // gold, until one has been.
+  if (/^(mono|purple|blue|rose|rank-[a-z]+)$/.test(accent || ""))
     document.documentElement.dataset.accent = accent;
-  else if (accent !== "gold" && rank)
-    document.documentElement.dataset.accent = "rank-" + rank;
+  else if (rank) document.documentElement.dataset.accent = "rank-" + rank;
 })();

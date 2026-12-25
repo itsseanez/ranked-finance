@@ -9,7 +9,12 @@ import { messageFor } from "@/lib/errors";
 import { useCanEdit } from "@/lib/can-edit";
 import { type LoanRoute, type PlanStep, useSetLoanRoute } from "@/lib/plan";
 import { rankText } from "@/lib/rank-text";
-import { rankColors, useAnswerNoHome, useProjectionClock } from "@/lib/ranks";
+import {
+  rankColors,
+  rankLook,
+  useAnswerNoHome,
+  useProjectionClock,
+} from "@/lib/ranks";
 
 /**
  * The step's place in the route; a check for a done step. A step off the route (a reached rank's
@@ -204,6 +209,9 @@ export function StepCard({
   const title = text.step.title(step, context);
   const detail = text.step.detail(step, context);
   const tag = text.step.recoveryTag(step, context.ladder);
+  const rank = context.ladder.find((r) => r.key === step.rank);
+  // An out-of-reach rank keeps its color to itself here too.
+  const hidden = rankLook(rank) === "hidden";
   return (
     <CardFrame step={step}>
       {tag && (
@@ -224,7 +232,11 @@ export function StepCard({
           <span
             aria-hidden
             className="size-2.5 rounded-full"
-            style={{ background: rankColors[step.rank ?? ""] }}
+            style={{
+              background: hidden
+                ? "var(--color-locked)"
+                : rankColors[step.rank ?? ""],
+            }}
           />
           {text.step.unlocks(step, context.ladder)}
         </span>

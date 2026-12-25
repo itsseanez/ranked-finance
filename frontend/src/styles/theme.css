@@ -24,6 +24,8 @@
   --color-accent-tint: #f4f4f4;
   --color-accent-track: #e8e8e8;
   /* Iron's medal, and the ring of the empty unranked medal. */
+  /* The badge of a rank still out of reach. */
+  --color-locked: #8a8a8a;
   --color-medal-iron: #57534e;
   /* A neutral chart series beside a red one (loans beside credit cards on Reports). */
   --color-chart-neutral: #57534e;
@@ -181,7 +183,7 @@ body {
 }
 
 /*
- * The other themes (AccentPicker sets data-accent; gold is the base above, with none). Each
+ * The other themes (AccentPicker sets data-accent; Legend's gold is the base above). Each
  * provided one is a whole palette a real product ships, both modes written out in full because a
  * light block would otherwise override the dark base; theme.test.ts holds them all to WCAG AA.
  * Rank ones are the ranks' colors. Screen only, so print keeps its black links.

@@ -1729,6 +1729,7 @@ export interface components {
             /** Format: date */
             projectedOn?: string;
             unlocksWith?: string;
+            unlocked?: boolean;
         };
         RanksResponse: {
             rank?: string;

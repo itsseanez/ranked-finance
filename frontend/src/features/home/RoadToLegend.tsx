@@ -13,6 +13,7 @@ import {
   percentTo,
   rankAccent,
   rankBanners,
+  rankLook,
   type ProgressView,
   type RankView,
   type RanksView,
@@ -216,7 +217,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 <RankCrest
                   rank={rank.key ?? null}
                   size={isYou ? "lg" : "md"}
-                  earned={reached || Boolean(rank.unlocksWith)}
+                  look={rankLook(rank)}
                 />
               </span>
               <span

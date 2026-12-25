@@ -9,7 +9,7 @@ import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
 import { Sidebar } from "@/app/shell/Sidebar";
 import { TopBar } from "@/app/shell/TopBar";
 import { HouseholdNotice } from "@/features/households/HouseholdNotice";
-import { useRanks } from "@/lib/ranks";
+import { unlockedRanks, useRanks } from "@/lib/ranks";
 import { followRank } from "@/lib/theme";
 import { useMediaQuery } from "@/lib/use-media-query";
 
@@ -33,7 +33,7 @@ function ShellLayout() {
   const ranks = useRanks().data;
   // The "Your rank" color theme follows the rank, on every page.
   useEffect(() => {
-    if (ranks) followRank(ranks.rank ?? null);
+    if (ranks) followRank(ranks.rank ?? null, unlockedRanks(ranks));
   }, [ranks]);
   const isDesktop = useMediaQuery("(min-width: 900px)");
   const unreadCount = 0; // Notifications arrive in a later milestone.

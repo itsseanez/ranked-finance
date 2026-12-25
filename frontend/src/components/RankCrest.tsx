@@ -2,7 +2,7 @@ import { useId, type CSSProperties } from "react";
 import { crests, enamel, shield } from "@/components/crest-shapes";
 import { rankEngravings } from "@/components/rank-engravings";
 import { RankEmblem } from "@/components/RankEmblem";
-import { rankAccent, rankBanners } from "@/lib/ranks";
+import { rankAccent, rankBanners, type RankLook } from "@/lib/ranks";
 
 const sizes = {
   sm: "size-7",
@@ -18,23 +18,24 @@ const area = { x: 0, y: -8, width: 120, height: 120 };
 /**
  * A rank's badge, the same one everywhere: a flat shield in the rank's color with its emblem on
  * enamel. Each rank adds to the one below it (guards, wings, armor, a crown; see crest-shapes.ts).
- * Not `earned` yet, or no rank at all, it is only a line drawing. Decorative: the rank's name is
+ * Until it is `filled` (see rankLook), or with no rank at all, it is only a line drawing, grey while
+ * the rank is still out of reach. Decorative: the rank's name is
  * always written beside it. Colors are in theme.css (`rank-crest`).
  */
 export function RankCrest({
   rank,
   size = "md",
-  earned = true,
+  look = "filled",
 }: {
   rank: string | null;
   size?: keyof typeof sizes;
-  earned?: boolean;
+  look?: RankLook;
 }) {
   // useId's own characters aren't all valid inside url(#…).
   const id = `crest-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   // No rank, or one this build doesn't know, gets Iron's plain shield.
   const { pairs, crown, gem } = crests[rank ?? ""] ?? crests.iron;
-  const solid = earned && rank != null;
+  const solid = look === "filled" && rank != null;
   const small = size === "sm" || size === "md";
   const banner = rankBanners[rank ?? ""] ?? rankBanners.iron;
   const right = `url(#${id}-right)`;
@@ -52,7 +53,8 @@ export function RankCrest({
       className={`rank-crest shrink-0 ${sizes[size]} ${rank && warm.has(rank) ? "rank-crest-warm" : ""} ${solid ? "" : "rank-crest-drawing"}`}
       style={
         {
-          "--rank-accent": rankAccent(rank),
+          "--rank-accent":
+            look === "hidden" ? "var(--color-locked)" : rankAccent(rank),
           "--crest-enamel": banner.dark,
         } as CSSProperties
       }

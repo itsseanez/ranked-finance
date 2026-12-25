@@ -10,18 +10,17 @@ const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 /**
  * The app's color themes. "rank", the default, is the household's rank's own palette, and changes
- * with the rank; gold (Legend's) is theme.css's base; mono, purple, blue, and rose are whole
- * palettes there.
+ * with the rank; mono, purple, blue, and rose are whole palettes in theme.css.
  */
-export const ACCENTS = [
-  "rank",
-  "gold",
-  "mono",
-  "purple",
-  "blue",
-  "rose",
-] as const;
-export type Accent = (typeof ACCENTS)[number];
+export const ACCENTS = ["rank", "mono", "purple", "blue", "rose"] as const;
+type RankName = (typeof rankOrder)[number];
+/** One rank's palette, kept whatever the rank is now. Offered once that rank is unlocked. */
+export type RankTheme = `rank-${RankName}`;
+export type Accent = (typeof ACCENTS)[number] | RankTheme;
+const themes: readonly Accent[] = [
+  ...ACCENTS,
+  ...rankOrder.map((rank): RankTheme => `rank-${rank}`),
+];
 const ACCENT_KEY = "accent";
 /** The rank last seen here, so public/theme.js can paint its colors before the rank loads. */
 const RANK_KEY = "accent-rank";
@@ -34,7 +33,7 @@ let pickedAccent: Accent | null = null;
 export function readAccent(): Accent {
   try {
     const saved = window.localStorage.getItem(ACCENT_KEY);
-    return ACCENTS.find((accent) => accent === saved) ?? "rank";
+    return themes.find((accent) => accent === saved) ?? "rank";
   } catch {
     return pickedAccent ?? "rank";
   }
@@ -62,28 +61,35 @@ function readRank(): string | null {
 }
 
 /**
- * Sets data-accent on <html>, which swaps the tokens in theme.css. Gold has none, and neither does
- * "rank" before a rank has been seen (sign-in, first-run setup), so those screens are gold.
+ * Sets data-accent on <html>, which swaps the tokens in theme.css. Legend's gold is the base there,
+ * so "rank" sets none before a rank has been seen (sign-in, first-run setup), so those screens are gold.
  */
 export function applyAccent(accent: Accent) {
   const root = document.documentElement;
   const rank = accent === "rank" ? readRank() : null;
   if (rank) root.dataset.accent = `rank-${rank}`;
-  else if (accent === "gold" || accent === "rank") delete root.dataset.accent;
+  else if (accent === "rank") delete root.dataset.accent;
   else root.dataset.accent = accent;
 }
 
 /**
  * Remembers the household's rank and, when the theme follows it, changes the colors with it. A
- * household with no rank yet gets Iron's, as on the profile picture's ring.
+ * household with no rank yet gets Iron's, as on the profile picture's ring. A saved rank color this
+ * household hasn't unlocked goes back to following the rank.
  */
-export function followRank(rank: string | null) {
+export function followRank(rank: string | null, unlocked: readonly RankName[]) {
   seenRank = rank ?? "iron";
   try {
     window.localStorage.setItem(RANK_KEY, seenRank);
   } catch {
     // Blocked storage: remembered for this visit only.
   }
+  const accent = readAccent();
+  if (
+    accent.startsWith("rank-") &&
+    !unlocked.some((name) => accent === `rank-${name}`)
+  )
+    saveAccent("rank");
   if (readAccent() === "rank") applyAccent("rank");
 }
 

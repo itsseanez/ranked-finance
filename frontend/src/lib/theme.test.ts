@@ -132,19 +132,33 @@ describe("accent", () => {
     theme.applyAccent("rank");
     expect(root.dataset.accent).toBeUndefined();
 
-    theme.followRank("silver");
+    theme.followRank("silver", ["silver"]);
     expect(root.dataset.accent).toBe("rank-silver");
   });
 
-  it("aPickedGoldIsKeptAcrossReloadsAndRankChanges", () => {
-    theme.followRank("silver");
-    pick("gold");
-    expect(root.dataset.accent).toBeUndefined();
-    expect(theme.readAccent()).toBe("gold");
-    theme.followRank("diamond");
-    expect(root.dataset.accent).toBeUndefined();
+  it("anUnlockedRanksColorIsKeptAcrossReloadsAndRankChanges", () => {
+    theme.followRank("silver", ["iron", "bronze", "silver"]);
+    pick("rank-bronze");
+    expect(root.dataset.accent).toBe("rank-bronze");
+    theme.followRank("gold", ["iron", "bronze", "silver", "gold"]);
+    expect(theme.readAccent()).toBe("rank-bronze");
     firstPaint();
-    expect(root.dataset.accent).toBeUndefined();
+    expect(root.dataset.accent).toBe("rank-bronze");
+  });
+
+  it("aColorWhoseRankIsNotUnlockedGoesBackToYourRank", () => {
+    pick("rank-legend");
+    theme.followRank("silver", ["iron", "bronze", "silver"]);
+    expect(theme.readAccent()).toBe("rank");
+    expect(root.dataset.accent).toBe("rank-silver");
+  });
+
+  it("theOldGoldThemeMeansYourRank", () => {
+    theme.followRank("silver", ["silver"]);
+    localStorage.setItem("accent", "gold");
+    expect(theme.readAccent()).toBe("rank");
+    firstPaint();
+    expect(root.dataset.accent).toBe("rank-silver");
   });
 
   it("aSavedAccentIsReadBackAndPainted", () => {
@@ -155,7 +169,7 @@ describe("accent", () => {
   });
 
   it("anUnknownOrRemovedAccentMeansYourRank", () => {
-    theme.followRank("diamond");
+    theme.followRank("diamond", ["diamond"]);
     localStorage.setItem("accent", "custom");
     expect(theme.readAccent()).toBe("rank");
     firstPaint();
@@ -165,34 +179,34 @@ describe("accent", () => {
   it("blockedStorageStillFollowsTheRankForThisVisit", () => {
     blockStorage();
     expect(theme.readAccent()).toBe("rank");
-    theme.followRank("gold");
+    theme.followRank("gold", ["gold"]);
     expect(root.dataset.accent).toBe("rank-gold");
   });
 
   it("blockedStorageKeepsAPickForThisVisit", () => {
     blockStorage();
-    pick("gold");
-    theme.followRank("silver");
-    expect(theme.readAccent()).toBe("gold");
-    expect(root.dataset.accent).toBeUndefined();
+    pick("blue");
+    theme.followRank("silver", ["silver"]);
+    expect(theme.readAccent()).toBe("blue");
+    expect(root.dataset.accent).toBe("blue");
   });
 
   it("yourRankChangesWithTheRankAndIsIronWithoutOne", () => {
-    theme.followRank("silver");
-    theme.followRank("gold");
+    theme.followRank("silver", ["silver"]);
+    theme.followRank("gold", ["gold"]);
     expect(root.dataset.accent).toBe("rank-gold");
-    theme.followRank(null);
+    theme.followRank(null, []);
     expect(root.dataset.accent).toBe("rank-iron");
   });
 
   it("aRankChangeLeavesTheOtherThemesAlone", () => {
     pick("purple");
-    theme.followRank("master");
+    theme.followRank("master", ["master"]);
     expect(root.dataset.accent).toBe("purple");
   });
 
   it("theFirstPaintUsesTheRankLastSeen", () => {
-    theme.followRank("diamond");
+    theme.followRank("diamond", ["diamond"]);
     firstPaint();
     expect(root.dataset.accent).toBe("rank-diamond");
   });

@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,6 +73,7 @@ public class RankService {
             List<Day> days,
             Map<Rank, Integer> countable,
             List<HistoryEntry> history,
+            Set<Rank> unlocked,
             Map<UUID, AtRiskAccountView> accounts) {}
 
     /** The household's snapshot today, without any date estimate. */
@@ -88,6 +90,7 @@ public class RankService {
                 loaded.days(),
                 loaded.countable(),
                 loaded.history(),
+                loaded.unlocked(),
                 today.result(),
                 projections(householdId, today),
                 today.rules(),
@@ -106,10 +109,9 @@ public class RankService {
         // A met day only pauses a countdown, so it can reach back further than its grace; days
         // before a rank was first held never count against it (see RankDaily.advance).
         List<Day> days = ranks.lastDays(householdId, rules.lookbackDays());
+        Map<Rank, LocalDate> firstHeld = ranks.firstHeld(householdId);
         Map<Rank, Integer> countable =
-                RankBuffer.countable(
-                        ranks.lastDates(householdId, rules.lookbackDays()),
-                        ranks.firstHeld(householdId));
+                RankBuffer.countable(ranks.lastDates(householdId, rules.lookbackDays()), firstHeld);
         List<HistoryEntry> history = ranks.history(householdId, HISTORY_LIMIT);
         Optional<Rank> held = state.flatMap(State::rank);
         RankToday snapshot =
@@ -123,7 +125,14 @@ public class RankService {
                         droppedFrom(history, held),
                         context.homeCurrency(),
                         facts.flows(context, today));
-        return new Loaded(snapshot, state, days, countable, history, accountViews(context));
+        return new Loaded(
+                snapshot,
+                state,
+                days,
+                countable,
+                history,
+                firstHeld.keySet(),
+                accountViews(context));
     }
 
     /**
@@ -218,6 +227,7 @@ public class RankService {
      * @param countable how many of the newest days each rank's countdown may read (see {@link
      *     RankBuffer#countable})
      * @param history the stored changes, newest first
+     * @param unlocked every rank the household has ever held
      * @param today each rank's outcome and progress from today's numbers
      * @param projections each rank's estimated date, from {@link RankPaceService}
      * @param accounts the user's accounts by id, to name the stale ones in the warning
@@ -227,6 +237,7 @@ public class RankService {
             List<Day> days,
             Map<Rank, Integer> countable,
             List<HistoryEntry> history,
+            Set<Rank> unlocked,
             RankResult today,
             Map<Rank, Projection> projections,
             RankRules rules,
@@ -263,7 +274,8 @@ public class RankService {
                             projection.unlocksWith() == null
                                             || (rank.ordinal() <= heldAt && atRisk == null)
                                     ? null
-                                    : projection.unlocksWith().key()));
+                                    : projection.unlocksWith().key(),
+                            unlocked.contains(rank)));
         }
 
         // Never alongside atRisk: paused() is empty whenever something is at risk.

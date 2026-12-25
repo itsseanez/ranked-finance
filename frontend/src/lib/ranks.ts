@@ -28,6 +28,29 @@ export const rankOrder = [
   "legend",
 ] as const;
 
+/** How a rank's badge is drawn: filled in, its colored outline, or a grey outline. */
+export type RankLook = "filled" | "outline" | "hidden";
+
+/**
+ * A rank keeps its color to itself until it's close: filled in once held (or waiting only on a
+ * lower rank), an outline in its color while it's one of the next two or was held before, and grey
+ * otherwise.
+ */
+export function rankLook(
+  rank: Pick<RankView, "state" | "unlocksWith" | "unlocked"> | undefined,
+): RankLook {
+  if (rank?.state === "reached" || rank?.unlocksWith) return "filled";
+  const close = rank?.state === "in_progress" || rank?.state === "next";
+  return close || rank?.unlocked ? "outline" : "hidden";
+}
+
+/** The ranks the household has ever held, whose colors can be picked as the app's theme. */
+export function unlockedRanks(view: RanksView | undefined) {
+  return rankOrder.filter((key) =>
+    view?.ladder?.some((rank) => rank.key === key && rank.unlocked),
+  );
+}
+
 /**
  * Whether today's numbers fall short of a rank's own rule. A held rank can be: at risk, or held on
  * its 30-day average. False when its progress doesn't say. Its rarity then counts who holds the

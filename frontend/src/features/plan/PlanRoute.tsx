@@ -35,6 +35,7 @@ import {
   type PlanView,
   type RouteSlot,
 } from "@/lib/plan";
+import { rankLook } from "@/lib/ranks";
 
 type Gap = Extract<RouteSlot, { kind: "gap" }>;
 /** Goal ids by gap key, as they stand during a drag. */
@@ -54,7 +55,11 @@ function RankHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
-        <RankCrest rank={section.rank ?? null} size="sm" />
+        <RankCrest
+          rank={section.rank ?? null}
+          size="sm"
+          look={rankLook(rank)}
+        />
         <div>
           <h3 className="text-[15px] font-semibold">{name}</h3>
           {rank && (

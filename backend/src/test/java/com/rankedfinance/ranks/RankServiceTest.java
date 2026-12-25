@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -55,6 +56,7 @@ class RankServiceTest {
                 days,
                 TestDays.allDays(days),
                 history,
+                Set.of(),
                 RankEvaluator.evaluate(person.build(), RULES),
                 unknownProjections(),
                 RULES,
@@ -82,6 +84,7 @@ class RankServiceTest {
                         List.of(),
                         Map.of(),
                         List.of(),
+                        Set.of(),
                         RankEvaluator.evaluate(
                                 RankFactsBuilder.aPersonWithNothing().build(), RULES),
                         projections,
@@ -91,6 +94,26 @@ class RankServiceTest {
 
         assertThat(view(response, Rank.DIAMOND).unlocksWith()).isEqualTo("platinum");
         assertThat(view(response, Rank.GOLD).unlocksWith()).isNull();
+    }
+
+    // Its color is the household's to pick from then on, even after the rank is lost.
+    @Test
+    void aRankIsUnlockedOnceTheHouseholdHasHeldIt() {
+        RanksResponse response =
+                RankService.response(
+                        Optional.of(new State(Optional.of(Rank.SILVER), SINCE)),
+                        List.of(),
+                        Map.of(),
+                        List.of(),
+                        Set.of(Rank.IRON, Rank.BRONZE, Rank.SILVER, Rank.GOLD),
+                        RankEvaluator.evaluate(aSilverPerson().build(), RULES),
+                        unknownProjections(),
+                        RULES,
+                        "USD",
+                        Map.of());
+
+        assertThat(response.ladder().stream().filter(RankView::unlocked).map(RankView::key))
+                .containsExactly("iron", "bronze", "silver", "gold");
     }
 
     /**
@@ -116,6 +139,7 @@ class RankServiceTest {
                 days,
                 TestDays.allDays(days),
                 List.of(),
+                Set.of(),
                 RankEvaluator.evaluate(aDiamondPerson().emergencyFund("8600.00").build(), RULES),
                 projections,
                 RULES,
@@ -230,6 +254,7 @@ class RankServiceTest {
                         days(14, null, 0, null),
                         TestDays.allDays(days(14, null, 0, null)),
                         List.of(new HistoryEntry(SINCE, Optional.empty(), Change.DROPPED, false)),
+                        Set.of(),
                         RankEvaluator.evaluate(aPersonWithNothing().build(), RULES),
                         unknownProjections(),
                         RULES,
@@ -745,6 +770,7 @@ class RankServiceTest {
                         List.of(),
                         Map.of(),
                         List.of(),
+                        Set.of(),
                         result,
                         projections,
                         RULES,
