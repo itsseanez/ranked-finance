@@ -196,7 +196,7 @@ export function PeerDonut({
       </figure>
       <ul
         aria-label={label}
-        className="flex w-full min-w-0 flex-col gap-2 text-sm @md:max-w-sm"
+        className="flex w-full min-w-0 flex-col gap-2 text-sm @md:flex-1"
       >
         {shown.map((s) => (
           <li key={s.key} className="flex items-center gap-2.5">

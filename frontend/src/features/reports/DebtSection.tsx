@@ -197,7 +197,7 @@ export function DebtSection({
                     { ...debts.totalStanding, mine: debts.total ?? "0" },
                     whole,
                   )}
-                  className="w-full max-w-xl"
+                  className="w-full"
                 />
               )}
               {counted && (
