@@ -157,8 +157,8 @@ function body(family: Family, paint: { fill: string; className: string }) {
  * The marks on Iron to Platinum: Japanese mon (family crest) motifs that climb in prestige,
  * matching the samurai ranks above them. Iron's bamboo (humble, steady growth), Bronze's shuriken
  * (the student's first weapon), Silver's sakura, Gold's kiku (the imperial chrysanthemum), and
- * and Platinum's Mount Fuji (the summit
- * in sight).
+ * and Platinum's sensu (the folding fan of
+ * a samurai house).
  */
 function monMark(rank: string | null): ReactNode {
   switch (rank) {
@@ -199,17 +199,13 @@ function monMark(rank: string | null): ReactNode {
         </>
       );
     case "platinum":
-      // Mount Fuji: its snowcap solid, the slopes below drawn as a line.
+      // A sensu (folding fan): seven slats opening from a pivot, a small rivet at its base.
       return (
         <>
-          <path
-            d="M7.6 21.4 L13.5 12.3 C14.3 11.1 17.7 11.1 18.5 12.3 L24.4 21.4"
-            fill="none"
-            strokeWidth={1.5}
-            strokeLinecap="round"
-          />
-          <path d="M13.5 12.3 C14.3 11.1 17.7 11.1 18.5 12.3 L20.9 16 L19.2 15 L17.7 16.6 L16 15.1 L14.3 16.6 L12.8 15 L11.1 16 Z" />
-          <rect x={7} y={22.2} width={18} height={1.4} rx={0.7} />
+          {fanSlats.map((d) => (
+            <path key={d} d={d} />
+          ))}
+          <circle cx={16} cy={20.6} r={1.2} />
         </>
       );
     default:
@@ -218,6 +214,16 @@ function monMark(rank: string | null): ReactNode {
   }
 }
 
+/** Platinum's fan: seven slats between 160° and 20° above the pivot, a hair apart. */
+const fanSlats = Array.from({ length: 7 }, (_, i) => {
+  const [cx, cy, inner, outer] = [16, 20.6, 2.6, 8.8];
+  const span = 140 / 7;
+  const from = (-160 + i * span + 0.9) * (Math.PI / 180);
+  const to = (-160 + (i + 1) * span - 0.9) * (Math.PI / 180);
+  const pt = (r: number, a: number) =>
+    `${(cx + r * Math.cos(a)).toFixed(2)} ${(cy + r * Math.sin(a)).toFixed(2)}`;
+  return `M${pt(inner, from)} L${pt(outer, from)} A${outer} ${outer} 0 0 1 ${pt(outer, to)} L${pt(inner, to)} A${inner} ${inner} 0 0 0 ${pt(inner, from)} Z`;
+});
 /** Bronze's shuriken: a four-point throwing star with a hole through its middle. */
 const shuriken = `M${star(4, 8.4, 2.6)
   .split(" ")
@@ -459,7 +465,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
 /**
  * A rank's insignia: a crest for Iron to Silver (square, octagon, hishi), Gold's round coin (the only circle), and a
  * hexagonal plate for Platinum, each with a
- * mon motif (bamboo, shuriken, sakura, kiku, Fuji), a cut gem with shaded facets for Diamond, crossed katanas inlaid
+ * mon motif (bamboo, shuriken, sakura, kiku, sensu), a cut gem with shaded facets for Diamond, crossed katanas inlaid
  * in black on a four-lobed tsuba for Master and a kabuto (the samurai war helmet) for Grandmaster, the samurai master of lore, and a
  * winged cream shield with three black chevrons and a crown jewel for Legend. Lit
  * from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark mode).
