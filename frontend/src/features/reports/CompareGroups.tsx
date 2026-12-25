@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
-import { PeerTrack } from "@/components/PeerTrack";
+import { PeerTrack, PeerTrackSpace } from "@/components/PeerTrack";
 import { card } from "@/components/styles";
 import type {
   CompareGroup,
@@ -71,7 +71,12 @@ function Row({
           {row.label}
         </span>
         <span className="min-w-0 [grid-area:visual]">
-          {row.visual && <RowVisual visual={row.visual} />}
+          {row.visual ? (
+            <RowVisual visual={row.visual} />
+          ) : (
+            // In the wide layout, a row with no strip keeps a strip row's height.
+            <PeerTrackSpace className="hidden @2xl:block" />
+          )}
         </span>
         <span className="flex flex-col items-end text-right [grid-area:verdict]">
           <span

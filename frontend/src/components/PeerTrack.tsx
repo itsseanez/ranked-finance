@@ -184,3 +184,17 @@ export function PeerTrack({
     </div>
   );
 }
+
+/**
+ * The room a labelled `PeerTrack` takes ("You $X" row, the band, the labels row), empty, so a row
+ * with no strip is the same height as one with a strip. Keep its heights in step with PeerTrack's.
+ */
+export function PeerTrackSpace({ className = "" }: { className?: string }) {
+  return (
+    <div aria-hidden className={className}>
+      <div className="h-5" />
+      <div className="mb-2 h-8" />
+      <div className="h-8" />
+    </div>
+  );
+}

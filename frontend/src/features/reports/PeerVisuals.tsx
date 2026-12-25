@@ -6,7 +6,7 @@ import {
   DataTable,
   type Cell as TableCell,
 } from "@/features/reports/DataTable";
-import { PeerTrack } from "@/components/PeerTrack";
+import { PeerTrack, PeerTrackSpace } from "@/components/PeerTrack";
 import { text } from "@/features/reports/text";
 import type { Strip } from "@/lib/peer-strip";
 import { peersText } from "@/lib/peers-text";
@@ -300,6 +300,8 @@ export function StripRow({
             <span className="sr-only">{strip.figures}</span>
           </div>
         )}
+        {/* Side by side, a row with no strip keeps a strip row's height. */}
+        {!strip && <PeerTrackSpace className="hidden w-0 shrink-0 @lg:block" />}
       </div>
     </li>
   );
