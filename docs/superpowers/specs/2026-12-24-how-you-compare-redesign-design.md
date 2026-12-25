@@ -14,6 +14,7 @@ The maintainer looked at how other apps present comparisons (a hero fact like Wr
 ## Goals
 
 - **One thing leads:** the rank hero at the top.
+- **The rank is said once:** the hero absorbs the rank card ("You hold Silver", its rarity, and the rank changes in the period), which shows at the top of the Compare tab since Dec 24, 2026. On Compare the separate rank card goes away.
 - **Each kind of number has one look:** percentiles get a range strip; amounts and ratios get you-vs-group bars.
 - **Few words up front:** each row is one line: name, its visual, a short verdict. The full sentence opens on demand.
 - **Grouped by topic**, each group a light tinted panel inside the existing card.
@@ -44,8 +45,9 @@ Within 1, **A2 (soft panels)** over A1 (open list with dividers), to match the e
 ```
 ┌ How you compare ─────────────────────── Couples, 35–44 · household ┐
 │ ┌ hero (accent tint) ───────────────────────────────────────────┐ │
-│ │ (GOLD)  Rarer than 79% of households like yours               │ │
+│ │ (GOLD)  You hold Gold · rarer than 79% of households like yours│ │
 │ │         Only 21% of couples 35–44 have reached Gold.          │ │
+│ │         This period: (S) Earned Silver Mar 3 · (G) Earned Gold │ │
 │ └───────────────────────────────────────────────────────────────┘ │
 │ ┌ WEALTH ───────────────────────────────────────────────────────┐ │
 │ │ Net worth     ├──────│───●──┤        68th percentile    ⌄    │ │
@@ -63,7 +65,7 @@ Within 1, **A2 (soft panels)** over A1 (open list with dividers), to match the e
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Hero:** the rank badge and the rarity line ("Rarer than 79% of households like yours") with the share sentence under it, on the accent tint. It links to Ranks as the rank tile does today. With no rank or no share, there's no hero and the groups start the card.
+- **Hero** (merged with the rank card, the maintainer's call, Dec 24, 2026): on the accent tint, the rank medal and "You hold Gold" (or "No rank yet"), linking to Ranks; the rarity ("rarer than 79% of households like yours") and the share sentence when the peers data has them (U.S. only, as today); and the rank changes inside the report's period as today's rank card lists them (medal, "Earned Gold Mar 3", a drop in debt red), or "No rank changes in this range." The hero always shows, since the rank card always did; only the rarity parts drop out when there's no share. In Canada (`usOnly`) the hero shows, then today's one U.S.-only line instead of the groups. The held rank and the changes come from the report's `rank` line (they follow the period and the Household / Just me view, as the rank card's do); the rarity comes from `GET /api/v1/peers`, like the rest of the card. The page passes the report's rank line into the Compare section and no longer renders the separate rank card there; with that, `RankLine` has no other use, so its parts move into the hero.
 - **Groups and rows**, in this order, each group shown only if it has a row:
   - **Wealth:** Net worth (percentile strip), then one row per asset item the server compares (Cash, Retirement, Investments, Home equity; strip from its standing; "owners only" in the detail).
   - **Income & spending:** Income after tax (strip), Compared spending (you vs average bars), Saved last year (verdict only, no visual).
@@ -81,7 +83,7 @@ Within 1, **A2 (soft panels)** over A1 (open list with dividers), to match the e
 
 ## Left to the builder
 
-- Component split (hero, group panel, row, strip, bars) and their tests: TDD for the row grouping and order, which rows appear with partial data (no rank, Canada / `usOnly`, too few months), the verdict wording and its good/bad classification, and the disclosure behavior. No tests for styling.
+- Component split (hero, group panel, row, strip, bars) and their tests, including the hero with and without a rank, with and without a share, and with rank changes and none: TDD for the row grouping and order, which rows appear with partial data (no rank, Canada / `usOnly`, too few months), the verdict wording and its good/bad classification, and the disclosure behavior. No tests for styling.
 - Exact spacing and colors within the design tokens; the panel tint is a light accent wash like the mockup.
 - UI text in `features/reports/text.ts` (`compare` block), replacing tile wording that no longer appears.
 
