@@ -78,7 +78,8 @@ export function PeriodPicker({
       <span data-testid="period-live" aria-live="polite" className="sr-only">
         {words}
       </span>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Phone width wraps it onto two lines, each centred; wider, it spreads across the row. */}
+      <div className="flex flex-wrap items-center justify-center gap-3 sm:justify-between">
         <SegmentedControl
           legend={text.period.units}
           value={unit ?? ""}

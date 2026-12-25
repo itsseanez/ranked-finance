@@ -131,7 +131,7 @@ export function ProfileBlock({
   itemClass: string;
 }) {
   return (
-    <div className="mt-3 border-t border-line pt-3 pb-6">
+    <div className="mt-3 border-t border-line pb-6">
       <ProfileItems
         unreadCount={unreadCount}
         onNavigate={onNavigate}
