@@ -165,29 +165,76 @@ const rivets = (size: number) =>
     .map((i) => dot(40.2, (turn * (i + 0.5)) / 8, size))
     .join("");
 
-/** Legend's light: rays from behind the shield, their tips making a twelve-point star. */
-const rays = steps(144).map((i) => {
-  const a = (turn * i) / 144;
-  const toPoint = Math.abs(((i + 6) % 12) - 6) / 6;
-  return line([at(15, a), at(40.6 - 10.5 * toPoint, a)]);
+/** Legend's dial: its own shield, wide enough for the wings, reaching the bezel at each corner. */
+const shield = (() => {
+  // The right side from the top point down to the tip: a dipping shoulder, then one long curve.
+  const curve = (
+    [a, b, c, d]: [number, number][],
+    n: number,
+  ): [number, number][] =>
+    steps(n).map((i) => {
+      const t = i / n;
+      const mix = (k: 0 | 1) =>
+        (1 - t) ** 3 * a[k] +
+        3 * (1 - t) ** 2 * t * b[k] +
+        3 * (1 - t) * t ** 2 * c[k] +
+        t ** 3 * d[k];
+      return [mix(0), mix(1)];
+    });
+  const right = [
+    ...curve(
+      [
+        [50, 9],
+        [58, 16],
+        [69, 19],
+        [81, 20.5],
+      ],
+      16,
+    ),
+    ...curve(
+      [
+        [81, 20.5],
+        [86, 52],
+        [78, 76],
+        [50, 91.5],
+      ],
+      40,
+    ),
+  ];
+  const left = right
+    .slice(1)
+    .map(([x, y]): [number, number] => [100 - x, y])
+    .reverse();
+  return [...right, [50, 91.5] as [number, number], ...left];
+})();
+/** Legend's light: rays from behind the winged shield, every third one cut short. */
+const rays = steps(120).map((i) => {
+  const a = (turn * i) / 120;
+  return line([at(15, a), at(i % 3 === 1 ? 31 : 46, a)]);
 });
-/** Legend's stones: one set between each pair of points, like a watch's hour markers. */
-const stones = steps(12)
-  .map((i) => {
-    const a = (turn * (i + 0.5)) / 12;
-    return closed([
-      at(39.6, a),
-      at(36.6, a + 0.05),
-      at(33, a),
-      at(36.6, a - 0.05),
-    ]);
-  })
+/** Legend's laurels: a branch up each side of the shield, its leaves in pairs along the stem. */
+const laurels = [1, -1]
+  .flatMap((side) =>
+    steps(8).flatMap((i) => {
+      // From near the shield's tip up to its widest, following the gold between it and the bezel.
+      const a = (side * turn * (157 - i * 9.5)) / 360;
+      const r = 39.4 - i * 0.12;
+      return [1, -1].map((out) => {
+        const long = side * 0.15;
+        const reach = out * (i === 7 ? 1.4 : 2.5);
+        const [base, tip] = [at(r, a), at(r + reach, a - long)];
+        const belly = at(r + reach * 1.25, a - long * 0.42);
+        const back = at(r + reach * 0.12, a - long * 0.62);
+        return `M${pt(base)}Q${pt(belly)} ${pt(tip)}Q${pt(back)} ${pt(base)}Z`;
+      });
+    }),
+  )
   .join("");
 /** Legend's bezel: polished flutes, every other face catching the light. */
 const flutes = steps(60)
   .map((i) => {
     const [a, b] = [(turn * i) / 60, (turn * (i + 0.5)) / 60];
-    return closed([at(43, a), at(49.4, a), at(49.4, b), at(43, b)]);
+    return closed([at(44, a), at(49.4, a), at(49.4, b), at(44, b)]);
   })
   .join("");
 
@@ -228,11 +275,11 @@ export const coinArt: Record<string, CoinArt> = {
     raised: rivets(1.8),
   },
   legend: {
-    dial: round,
+    dial: shield,
     enamel: "#0d0a06",
     engraving: rays,
-    cuts: milled(120, 0, 43, 49.4),
-    raised: flutes + stones,
+    cuts: milled(120, 0, 44, 49.4) + laurels,
+    raised: flutes + laurels,
   },
 };
 
