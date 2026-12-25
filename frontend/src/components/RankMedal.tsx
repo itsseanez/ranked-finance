@@ -66,7 +66,7 @@ const winged: Partial<
   },
 };
 
-type Family = "coin" | "plate" | "gem" | "tome" | "wreath" | "shield3";
+type Family = "coin" | "plate" | "gem" | "katana" | "kabuto" | "shield3";
 
 /** The emblem climbs with the ladder, so a tier reads from its shape as well as its color. */
 const families: Record<string, Family> = {
@@ -76,8 +76,8 @@ const families: Record<string, Family> = {
   gold: "coin",
   platinum: "plate",
   diamond: "gem",
-  master: "tome",
-  grandmaster: "wreath",
+  master: "katana",
+  grandmaster: "kabuto",
   legend: "shield3",
 };
 
@@ -96,46 +96,19 @@ function body(family: Family, paint: { fill: string; className: string }) {
       return <polygon points={hexagon} {...props} />;
     case "gem":
       return <polygon points="8,5 24,5 30,12 16,29 2,12" {...props} />;
-    case "tome":
+    case "katana":
+      // A mokko, the four-lobed shape of a classic katana guard; the swords are cut through it.
+      return <path d={mokko} {...props} />;
+    case "kabuto":
+      // The samurai war helmet: crescent horns, ribbed dome, peak, and the flared neck guard.
       return (
         <>
-          <path d={tomeCover} {...props} />
-          <path d={leftPage} {...props} />
-          <path d={rightPage} {...props} />
-        </>
-      );
-    case "wreath":
-      return (
-        <>
-          {leaves.map(([cx, cy, r]) => (
-            <ellipse
-              key={`${cx}-${cy}`}
-              cx={cx}
-              cy={cy}
-              rx={1.4}
-              ry={2.8}
-              transform={`rotate(${r} ${cx} ${cy})`}
-              {...props}
-            />
+          <path d={kuwagata} {...props} />
+          <path d={dome} {...props} />
+          <path d={peak} {...props} />
+          {neckGuard.map((d) => (
+            <path key={d} d={d} {...props} />
           ))}
-          <path d={flame} {...props} />
-          <g transform={tomeInWreath}>
-            <path
-              d={tomeCover}
-              {...props}
-              strokeWidth={1 / TOME_IN_WREATH_SCALE}
-            />
-            <path
-              d={leftPage}
-              {...props}
-              strokeWidth={1 / TOME_IN_WREATH_SCALE}
-            />
-            <path
-              d={rightPage}
-              {...props}
-              strokeWidth={1 / TOME_IN_WREATH_SCALE}
-            />
-          </g>
         </>
       );
     case "shield3": {
@@ -167,35 +140,36 @@ const pips: Record<string, [number, number][]> = {
   ],
 };
 
-/** Master's open tome: the cover behind, two pages, and three lines of text a page. */
-const tomeCover =
-  "M3 9.6 L4 8.4 V23.4 C8.5 22.4 13 22.6 16 24.5 C19 22.6 23.5 22.4 28 23.4 V8.4 L29 9.6 V25.4 C24 24.4 19 24.6 16 26.6 C13 24.6 8 24.4 3 25.4 Z";
-const leftPage =
-  "M16 9.5 C13 7.6 8.5 7.4 4 8.4 V23.4 C8.5 22.4 13 22.6 16 24.5 Z";
-const rightPage =
-  "M16 9.5 C19 7.6 23.5 7.4 28 8.4 V23.4 C23.5 22.4 19 22.6 16 24.5 Z";
-const textLines = [12.2, 15.4, 18.6].flatMap((y) => [
-  `M6.6 ${y} C9 ${y - 0.6} 11.6 ${y - 0.4} 13.6 ${y + 0.6}`,
-  `M25.4 ${y} C23 ${y - 0.6} 20.4 ${y - 0.4} 18.4 ${y + 0.6}`,
-]);
-/** Grandmaster: the same tome, smaller, inside a laurel wreath, a flame of knowledge above. */
-const tomeInWreath = "translate(16 18.2) scale(0.68) translate(-16 -17)";
-const TOME_IN_WREATH_SCALE = 0.68;
-const leftLeaves: [number, number, number][] = [
-  [8.6, 27, -62],
-  [5.8, 24.2, -40],
-  [4.2, 20.6, -18],
-  [3.9, 16.6, 2],
-  [4.9, 12.7, 22],
-  [6.8, 9.4, 42],
+/** One katana lying along the middle, its tip to the right; the two cross at ±36°. */
+const blade = "M11 15 C17 14.6 23 13.6 29.4 11.4 C24 14.6 18 16.3 11 17 Z";
+const swords = [
+  "rotate(-36 16 16)",
+  "translate(32 0) scale(-1 1) rotate(-36 16 16)",
 ];
-const leaves = [
-  ...leftLeaves,
-  ...leftLeaves.map(
-    ([cx, cy, r]) => [32 - cx, cy, -r] as [number, number, number],
-  ),
+/** Master's plate: a mokko, the four-lobed outline of a classic tsuba (katana guard). */
+const mokko =
+  "M16 1.5 C21.5 1.5 23.5 5.5 23 9 C26.5 8.5 30.5 10.5 30.5 16 C30.5 21.5 26.5 23.5 23 23 C23.5 26.5 21.5 30.5 16 30.5 C10.5 30.5 8.5 26.5 9 23 C5.5 23.5 1.5 21.5 1.5 16 C1.5 10.5 5.5 8.5 9 9 C8.5 5.5 10.5 1.5 16 1.5 Z";
+/** A crossed sword drawn smaller, to sit inside the plate. */
+const swordOnPlate = (transform: string) =>
+  `translate(16 16) scale(0.78) translate(-16 -16) ${transform}`;
+
+/** The kabuto's parts: crescent horns (kuwagata), dome, peak, and a three-plate neck guard. */
+const kuwagata =
+  "M16 12.6 C11 11.8 7.4 7.8 7.2 1.8 C9.3 6.4 12.6 9 16 9.4 C19.4 9 22.7 6.4 24.8 1.8 C24.6 7.8 21 11.8 16 12.6 Z";
+const dome =
+  "M7.6 19.2 C7.6 13.6 11.4 10.6 16 10.6 C20.6 10.6 24.4 13.6 24.4 19.2 Z";
+const peak = "M6.4 19.4 H25.6 L24.2 21.4 H7.8 Z";
+const neckGuard = [
+  "M7.6 22 H24.4 L27.8 24.8 H4.2 Z",
+  "M4 25.4 H28 L29.8 28 H2.2 Z",
+  "M2 28.6 H30 L30.8 30.4 H1.2 Z",
 ];
-const flame = "M16 1.4 C18.7 4.3 19.1 6.6 16 9.2 C12.9 6.6 13.3 4.3 16 1.4 Z";
+/** The dome's ribs (suji), cut through. */
+const ribs = [
+  "M16 11.2 V19",
+  "M12.3 19 C12.3 15.6 13.4 12.8 15.2 11.5",
+  "M19.7 19 C19.7 15.6 18.6 12.8 16.8 11.5",
+];
 
 /** Gold's crown, the top of the coins. */
 const crown = "9.6,20.6 9,12.4 12.9,15.6 16,10.2 19.1,15.6 23,12.4 22.4,20.6";
@@ -214,23 +188,21 @@ function cutouts(family: Family): ReactNode {
   const bands = w?.chevrons.map((points) => (
     <polygon key={points} points={points} />
   ));
-  // The tome's lines of text, cut through the pages.
+  // Katana: the handle wrap's diamonds; kabuto: the dome's ribs. Cut through.
   const text =
-    family === "tome" ? (
-      <g fill="none" stroke="#000" strokeWidth={1.1} strokeLinecap="round">
-        {textLines.map((d) => (
-          <path key={d} d={d} />
+    family === "katana" ? (
+      <>
+        {swords.map((transform) => (
+          <g key={transform} transform={swordOnPlate(transform)}>
+            <path d={blade} />
+            <ellipse cx={10.4} cy={16} rx={1} ry={2.9} />
+            <rect x={3} y={14.7} width={7} height={2.6} rx={1} />
+          </g>
         ))}
-      </g>
-    ) : family === "wreath" ? (
-      <g
-        transform={tomeInWreath}
-        fill="none"
-        stroke="#000"
-        strokeWidth={1.1 / TOME_IN_WREATH_SCALE}
-        strokeLinecap="round"
-      >
-        {textLines.map((d) => (
+      </>
+    ) : family === "kabuto" ? (
+      <g fill="none" stroke="#000" strokeWidth={1} strokeLinecap="round">
+        {ribs.map((d) => (
           <path key={d} d={d} />
         ))}
       </g>
@@ -339,29 +311,46 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
           />
         </g>
       );
-    case "tome":
-    case "wreath": {
-      // Light on the pages (the left more than the right); lit, the text is cut through (see
-      // cutouts); locked, it's drawn.
-      const inWreath = family === "wreath";
+    case "katana":
+      // Lit, the swords are cut through the plate (see cutouts); locked, they're drawn.
+      return faint ? (
+        <>
+          {swords.map((transform) => (
+            <g
+              key={transform}
+              transform={swordOnPlate(transform)}
+              {...line}
+              strokeWidth={1}
+            >
+              <path d={blade} />
+              <ellipse cx={10.4} cy={16} rx={1} ry={2.9} />
+              <rect x={3} y={14.7} width={7} height={2.6} rx={1} />
+            </g>
+          ))}
+        </>
+      ) : null;
+    case "kabuto":
+      // Light on the dome's left and the horns; locked, the ribs are drawn.
       return (
-        <g transform={inWreath ? tomeInWreath : undefined}>
+        <>
           {!faint && (
             <g fill="#fff" stroke="none">
-              <path d={leftPage} opacity={0.3} />
-              <path d={rightPage} opacity={0.16} />
+              <path
+                d="M7.6 19.2 C7.6 13.6 11.4 10.6 16 10.6 V19.2 Z"
+                opacity={0.2}
+              />
+              <path d={kuwagata} opacity={0.22} />
             </g>
           )}
           {faint && (
-            <g {...line} strokeWidth={inWreath ? 1 / TOME_IN_WREATH_SCALE : 1}>
-              {textLines.map((d) => (
+            <g {...line} strokeWidth={1}>
+              {ribs.map((d) => (
                 <path key={d} d={d} />
               ))}
             </g>
           )}
-        </g>
+        </>
       );
-    }
     case "shield3": {
       // Winged: the lit left half and top feathers, Legend's jewel catching the
       // light, and (lit) the chevrons cut through (see cutouts); locked, the chevrons are drawn.
@@ -410,9 +399,9 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
 
 /**
  * A rank's insignia: a struck coin for Iron to Gold (one, two, three pips, then Gold's crown), a
- * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, an open tome for Master,
- * the tome in a laurel wreath under a flame of knowledge for Grandmaster (scholarly, as in lore),
- * and a winged cream shield with three chevrons and a crown jewel for Legend. Lit
+ * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, crossed katanas cut
+ * through a four-lobed tsuba for Master and a kabuto (the samurai war helmet) for Grandmaster, the samurai master of lore, and a
+ * winged cream shield with three chevrons and a crown jewel for Legend. Lit
  * from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark mode).
  * Decorative: the rank's name is always written next to it.
  */
