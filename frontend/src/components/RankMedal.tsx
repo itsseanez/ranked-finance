@@ -263,7 +263,9 @@ const ribs = [
 ];
 
 /** The rims cut clean through a lit coin or plate, so the card shows through them. */
-function cutouts(family: Family): ReactNode {
+function cutouts(family: Family, rank: string | null): ReactNode {
+  // Gold's rim is drawn white with its kiku instead (see mark), so Gold reads all white.
+  if (rank === "gold") return null;
   // The inner rim, a thin line cut through so the card shows.
   const rimLine = { fill: "none", stroke: "#000", strokeWidth: 1.1 };
   const inner = isCrest(family) ? crests[family].inner : null;
@@ -328,7 +330,15 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
   if (isCrest(family))
     return (
       <>
-        {/* The inner rim: cut through when lit (see cutouts), drawn when locked. */}
+        {/* The inner rim: cut through when lit (see cutouts), drawn when locked. Gold's is drawn
+            solid in its mark color (white), so its whole mark is white in both themes. */}
+        {!faint && rank === "gold" && crests[family].inner && (
+          <path
+            d={crests[family].inner ?? undefined}
+            {...line}
+            strokeWidth={1.1}
+          />
+        )}
         {faint && crests[family].inner && (
           <path
             d={crests[family].inner ?? undefined}
@@ -482,7 +492,7 @@ export function RankMedal({
   // useId's ":r0:"-style ids aren't valid inside url(#…), so keep only safe characters.
   const base = `medal-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const gradient = `${base}-fill`;
-  const holes = outline ? null : cutouts(family);
+  const holes = outline ? null : cutouts(family, rank);
   const mask = `${base}-cut`;
   const sheen = `${base}-sheen`;
   return (
