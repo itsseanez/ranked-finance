@@ -78,9 +78,11 @@ export function PeriodPicker({
       <span data-testid="period-live" aria-live="polite" className="sr-only">
         {words}
       </span>
-      {/* Phone width wraps it onto two lines, each centred; wider, it spreads across the row. */}
-      <div className="flex flex-wrap items-center justify-center gap-3 sm:justify-between">
+      {/* Phone width: the switch spans the row, then the picker at the left edge and Custom at the
+          right, lined up with the header's left edge. Wider, all three share one row. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
+          className="w-full sm:w-auto"
           legend={text.period.units}
           value={unit ?? ""}
           onChange={(next) => {
