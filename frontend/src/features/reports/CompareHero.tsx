@@ -52,8 +52,7 @@ export function CompareHero({ line }: { line: RankLineView }) {
           </Link>
           {/* The household's rank in both views, so the rarity is too. */}
           <PeerRarityLine
-            heldRank={held}
-            rankName={held ? name(held) : undefined}
+            rank={ladder.find((r) => r.key === held)}
             className="text-sm text-ink/70"
           />
         </div>

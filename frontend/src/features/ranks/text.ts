@@ -196,12 +196,11 @@ export const text = {
     /** Under the ladder: where its shares come from. */
     sharesFrom: (survey: string) => `Shares of households from the ${survey}.`,
     /**
-     * "83% of couples 35–44 have reached this"; a tiny share reads "Fewer than 1%". A rank that
-     * scales with spending (Gold, Diamond to Legend) adds that each household was measured
-     * against its own expenses, so the share isn't read as one dollar figure.
+     * "83% of couples 35–44 have achieved this", short because the rank's requirement is printed
+     * just above it; a tiny share reads "Fewer than 1%".
      */
-    share: (percent: number, group: string, ownExpenses: boolean) =>
-      `${percent < 1 ? "Fewer than 1%" : `${percent}%`} of ${group} have reached this${ownExpenses ? peersText.ownExpenses : ""}`,
+    share: (percent: number, group: string) =>
+      `${percent < 1 ? "Fewer than 1%" : `${percent}%`} of ${group} have achieved this`,
     youAreHere: "You are here",
     states: rankText.states,
     inProgress: rankText.states.in_progress,

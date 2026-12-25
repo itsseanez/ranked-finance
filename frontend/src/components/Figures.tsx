@@ -18,7 +18,7 @@ const FIGURE = new RegExp(
     "\\d+(?:st|nd|rd|th)\\b",
     "\\d+ (?:months?|years?)\\b",
     // Silver's and Platinum's ask starts "No debt".
-    "\\bNo debt\\b",
+    "\\b[Nn]o debt\\b",
     // Platinum's "pay off today": the loan has to be payable now, not someday.
     "\\btoday\\b",
     // Iron's ask: "Accounts connected".

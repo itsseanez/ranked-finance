@@ -50,21 +50,6 @@ export const rankColors: Record<string, string> = {
 };
 
 /**
- * Whether a rank is measured against each household's own expenses (Gold's months of expenses,
- * Diamond to Legend's years). A share of households "reaching" one of these never means reaching
- * your number, so every sentence about it says so.
- */
-export function scaledToExpenses(rank: string | null | undefined): boolean {
-  return (
-    rank === "gold" ||
-    rank === "diamond" ||
-    rank === "master" ||
-    rank === "grandmaster" ||
-    rank === "legend"
-  );
-}
-
-/**
  * A rank's accent for rings and lines (the profile avatar's ring, the household badge, Road to
  * Legend's track): its color, with Legend's antique gold (its insignia is cream and gold, not its
  * ink color), and Iron's grey with no rank yet.

@@ -17,7 +17,6 @@ import {
 import {
   type RankView,
   type RanksView,
-  scaledToExpenses,
   useAnswerNoHome,
   useProjectionClock,
 } from "@/lib/ranks";
@@ -247,7 +246,6 @@ export function Ladder({
                       text={text.ladder.share(
                         sharePercent(share),
                         groupLabel(group),
-                        scaledToExpenses(rank.key),
                       )}
                     />
                   </p>

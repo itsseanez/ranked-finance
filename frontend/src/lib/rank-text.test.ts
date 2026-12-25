@@ -421,3 +421,31 @@ describe("projection wording", () => {
     ).not.toContain("assumes");
   });
 });
+
+describe("what holding a rank means", () => {
+  it("saysWhatEachRankActuallyAsks", async () => {
+    const { achieved } = await import("@/lib/rank-text");
+    const rank = (key: string, params: Record<string, string>): RankView => ({
+      key,
+      params,
+    });
+    expect(achieved(rank("bronze", { emergencyFund: "1000.00" }), "USD")).toBe(
+      "saved a $1,000 emergency fund",
+    );
+    expect(achieved(rank("silver", { maxApr: "8.000" }), "USD")).toBe(
+      "no debt over 8% APR besides a mortgage",
+    );
+    expect(achieved(rank("gold", { spendingMonths: "3" }), "USD")).toBe(
+      "saved 3 months of their expenses",
+    );
+    expect(achieved(rank("platinum", { coverBelowApr: "5.000" }), "USD")).toBe(
+      "no debt except a mortgage, or loans under 5% APR they could pay off today",
+    );
+    expect(achieved(rank("diamond", { spendingMultiple: "1" }), "USD")).toBe(
+      "saved a year of their expenses",
+    );
+    expect(achieved(rank("legend", { spendingMultiple: "25" }), "USD")).toBe(
+      "saved 25 years of their expenses",
+    );
+  });
+});

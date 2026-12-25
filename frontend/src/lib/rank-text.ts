@@ -314,6 +314,36 @@ export function unlocksText(
   return `Unlocks with ${lower?.name ?? capital(rank.unlocksWith)}`;
 }
 
+/**
+ * What holding a rank means, to finish "About 1 in 5 couples 35–44 have …": the real ask, never a
+ * dollar figure that depends on your own expenses (each household was measured on its own), so the
+ * sentence stays true. Bronze's fund is the same amount for everyone, so it names the dollars.
+ */
+export function achieved(rank: RankView, currency: string): string {
+  const p = rank.params ?? {};
+  const years = (n: string | undefined) =>
+    n === "1" ? "a year" : `${n} years`;
+  switch (rank.key) {
+    case "iron":
+      return "connected their accounts";
+    case "bronze":
+      return `saved a ${formatMoney(p.emergencyFund ?? "0", currency)} emergency fund`;
+    case "silver":
+      return `no debt over ${plain(p.maxApr)}% APR besides a mortgage`;
+    case "gold":
+      return `saved ${p.spendingMonths} months of their expenses`;
+    case "platinum":
+      return `no debt except a mortgage, or loans under ${plain(p.coverBelowApr)}% APR they could pay off today`;
+    case "diamond":
+    case "master":
+    case "grandmaster":
+    case "legend":
+      return `saved ${years(p.spendingMultiple)} of their expenses`;
+    default:
+      return `reached ${rank.name ?? capital(rank.key ?? "")}`;
+  }
+}
+
 /** The wording the Home and Ranks pages share, so the two never disagree. */
 export const rankText = {
   states,
@@ -327,6 +357,7 @@ export const rankText = {
   atRiskFix,
   projectionText,
   unlocksText,
+  achieved,
   projectionPhrase,
   growthNote,
 };

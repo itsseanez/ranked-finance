@@ -14,7 +14,7 @@ const ranks: RanksView = {
   rank: "gold",
   ladder: [
     { key: "silver", name: "Silver" },
-    { key: "gold", name: "Gold" },
+    { key: "gold", name: "Gold", params: { spendingMonths: "3" } },
   ],
 };
 
@@ -67,11 +67,10 @@ describe("CompareHero", () => {
 
   it("heroRarityNeedsAShare", () => {
     const withShare = renderHero({ held: "gold", changes: [] });
-    expect(withShare).toHaveTextContent(/have reached Gold/);
-    // One sentence: the title already names the rank, so no "Gold · " prefix repeats it.
-    // Gold scales with spending, so the sentence says each household was measured on its own.
+    // One sentence saying what holding Gold means (each household's own 3 months), so it never
+    // reads as reaching your number; the title already names the rank.
     expect(withShare).toHaveTextContent(
-      /About 1 in \d+ .* have reached Gold, measured against their own expenses\./,
+      /About 1 in \d+ .* have saved 3 months of their expenses\./,
     );
     expect(withShare).not.toHaveTextContent(/Gold · /);
   });
@@ -82,6 +81,6 @@ describe("CompareHero", () => {
       fullPeers({ rankShares: undefined }),
     );
     expect(hero).toHaveTextContent("You hold Gold");
-    expect(hero).not.toHaveTextContent(/have reached/);
+    expect(hero).not.toHaveTextContent(/About 1 in/);
   });
 });

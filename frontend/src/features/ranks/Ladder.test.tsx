@@ -332,13 +332,12 @@ describe("Ladder peer shares", () => {
         .getAllByRole("listitem")
         .find((li) => li.textContent?.startsWith(name))!;
     // Gold scales with spending: each household was measured against its own expenses.
+    // Short: the requirement is printed just above, so "this" points at it.
     expect(row("Gold")).toHaveTextContent(
-      "21% of couples 35–44 have reached this, measured against their own expenses",
+      "21% of couples 35–44 have achieved this",
     );
-    // Silver is the same bar for everyone.
     expect(row("Silver")).toHaveTextContent(
-      "40% of couples 35–44 have reached this",
+      "40% of couples 35–44 have achieved this",
     );
-    expect(row("Silver")).not.toHaveTextContent("own expenses");
   });
 });

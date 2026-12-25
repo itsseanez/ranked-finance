@@ -9,13 +9,8 @@ import {
   type PeersView,
 } from "@/lib/peers";
 import { peersText } from "@/lib/peers-text";
-import {
-  nextRank,
-  percentTo,
-  rankBanners,
-  scaledToExpenses,
-  type RanksView,
-} from "@/lib/ranks";
+import { achieved } from "@/lib/rank-text";
+import { nextRank, percentTo, rankBanners, type RanksView } from "@/lib/ranks";
 
 /**
  * The rank band, in the held rank's own colors (purple with none): the held rank, how rare it is
@@ -40,8 +35,7 @@ export function RarityHero({
       ? peersText.rarity(
           rarityAmount(share),
           groupLabel(group),
-          name,
-          scaledToExpenses(view.rank),
+          achieved(current, view.currency ?? "USD"),
         )
       : null;
   const currency = view.currency ?? "USD";

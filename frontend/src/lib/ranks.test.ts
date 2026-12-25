@@ -72,13 +72,3 @@ describe("rank accent", () => {
     expect(rankAccent(undefined)).toBe("var(--color-medal-iron)");
   });
 });
-
-describe("expense-based ranks", () => {
-  it("areTheRanksMeasuredAgainstEachHouseholdsOwnExpenses", async () => {
-    const { scaledToExpenses } = await import("@/lib/ranks");
-    for (const key of ["gold", "diamond", "master", "grandmaster", "legend"])
-      expect(scaledToExpenses(key), key).toBe(true);
-    for (const key of ["iron", "bronze", "silver", "platinum", null])
-      expect(scaledToExpenses(key), String(key)).toBe(false);
-  });
-});
