@@ -37,12 +37,16 @@ const reportOf = (search: string) => parseReportId(new URLSearchParams(search));
 type Dialog = "save" | "rename" | "delete" | null;
 
 /**
- * The page header: the title, the open saved report's name and "Unsaved changes" (with Update and
- * Save as new), and Saved reports ▾, Save, and Print. It also asks "Leave without saving?" before
+ * The page header, one line: the title with Saved reports ▾ beside it, the tabs, then at the right
+ * the page's controls (Filters ▾, the period), Save, and Print. Under it, the open saved report's
+ * name and "Unsaved changes" (with Update and Save as new). At narrow widths the tabs take their
+ * own line under the title and the controls wrap under them. It also asks "Leave without saving?" before
  * switching reports or leaving the page with changes, and lets the browser ask before closing.
  */
 export function SavedReportsHeader({
   title,
+  tabs,
+  controls,
   openId,
   detail,
   current: shown,
@@ -52,6 +56,10 @@ export function SavedReportsHeader({
   onSaved,
 }: {
   title: ReactNode;
+  /** The tablist, on the header line. */
+  tabs?: ReactNode;
+  /** Controls before Save at the right of the line (Filters ▾, the period). */
+  controls?: ReactNode;
   openId: string | null;
   /** The open report as stored (reconciled), once loaded. */
   detail: SavedDetail | undefined;
@@ -177,9 +185,45 @@ export function SavedReportsHeader({
   };
 
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
-      <div>
-        {title}
+    <div className="flex flex-col gap-2 print:hidden">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="min-w-0">{title}</div>
+          <SavedReportsMenu
+            reports={list.data ?? []}
+            openId={openId}
+            canEdit={canEdit}
+            onChoose={choose}
+          />
+        </div>
+        {tabs && (
+          <div className="w-full min-w-0 xl:w-auto xl:flex-1">{tabs}</div>
+        )}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {controls}
+          {canEdit && (
+            <button
+              type="button"
+              className={secondaryButton}
+              onClick={() => {
+                create.reset();
+                setDialog("save");
+              }}
+            >
+              {t.save}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className={ghostButton}
+          >
+            <Printer className="size-4" aria-hidden />
+            {text.print.button}
+          </button>
+        </div>
+      </div>
+      <div className="empty:hidden">
         {name !== null && (
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <p className="text-[15px] font-medium">{name}</p>
@@ -224,35 +268,6 @@ export function SavedReportsHeader({
           </p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <SavedReportsMenu
-          reports={list.data ?? []}
-          openId={openId}
-          canEdit={canEdit}
-          onChoose={choose}
-        />
-        {canEdit && (
-          <button
-            type="button"
-            className={secondaryButton}
-            onClick={() => {
-              create.reset();
-              setDialog("save");
-            }}
-          >
-            {t.save}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className={ghostButton}
-        >
-          <Printer className="size-4" aria-hidden />
-          {text.print.button}
-        </button>
-      </div>
-
       {dialog === "save" && (
         <SaveReportDialog
           mode="save"

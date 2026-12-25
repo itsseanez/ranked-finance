@@ -301,6 +301,10 @@ const viewRadio = (section: string, name: string) =>
     document.querySelector(`section[data-section="${section}"]`)!,
   ).getByRole("radio", { name });
 
+/** Opens Filters ▾, where the pickers and Household / Just me live. */
+const openFilters = () =>
+  userEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+
 /** Waits for the default tab (Cash flow) to show its section. */
 const loaded = () =>
   screen.findByRole("heading", { name: "Income and spending by month" });
@@ -560,6 +564,84 @@ describe("ReportsPage tabs", () => {
     expect(screen.getByTestId("print-title")).toHaveTextContent(
       "Ranked Finance report · Sankey",
     );
+  });
+});
+
+describe("ReportsPage header line", () => {
+  it("filtersLiveBehindOneButton", async () => {
+    renderAt("/reports");
+    await loaded();
+    expect(
+      screen.queryByRole("button", { name: "Accounts" }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Filters" }));
+    await userEvent.click(screen.getByRole("button", { name: "Accounts" }));
+    await userEvent.click(
+      await screen.findByRole("checkbox", { name: /Checking/ }),
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Filters · 1" }),
+    ).toBeInTheDocument();
+    const chip = screen.getByRole("button", {
+      name: "Remove filter: Checking",
+    });
+    await userEvent.click(chip);
+    expect(
+      await screen.findByRole("button", { name: "Filters" }),
+    ).toBeInTheDocument();
+  });
+
+  it("escapeClosesFiltersAndReturnsFocus", async () => {
+    renderAt("/reports");
+    await loaded();
+    const button = screen.getByRole("button", { name: "Filters" });
+
+    await userEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Accounts" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("button", { name: "Accounts" }),
+    ).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+
+  it("escapeInsideAPickerClosesOnlyThePicker", async () => {
+    renderAt("/reports");
+    await loaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "Filters" }));
+    const accounts = screen.getByRole("button", { name: "Accounts" });
+    await userEvent.click(accounts);
+    await screen.findByRole("checkbox", { name: /Checking/ });
+    await userEvent.keyboard("{Escape}");
+
+    expect(
+      screen.queryByRole("checkbox", { name: /Checking/ }),
+    ).not.toBeInTheDocument();
+    expect(accounts).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("aClickOutsideClosesFilters", async () => {
+    renderAt("/reports");
+    await loaded();
+    await userEvent.click(screen.getByRole("button", { name: "Filters" }));
+
+    await userEvent.click(
+      screen.getByRole("heading", { name: "Income and spending by month" }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Accounts" }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -1164,6 +1246,7 @@ describe("ReportsPage household or just me", () => {
     window.localStorage.removeItem("reports-scope");
     const { fetch, search } = renderAt("/reports");
     await loaded();
+    await openFilters();
 
     await userEvent.click(
       await screen.findByRole("radio", { name: "Just me" }),
@@ -1181,6 +1264,8 @@ describe("ReportsPage household or just me", () => {
     window.localStorage.setItem("reports-scope", "household");
     const { fetch } = renderAt("/reports?scope=household", { people: 1 });
     await loaded();
+    await openFilters();
+    expect(screen.getByRole("button", { name: "Accounts" })).toBeVisible();
 
     expect(screen.queryByRole("radio", { name: "Just me" })).toBeNull();
     expect(screen.queryByRole("radio", { name: "Household" })).toBeNull();
@@ -1214,6 +1299,7 @@ describe("ReportsPage household or just me", () => {
 
     // No retries: the report loads at once, with the switch and the household scope.
     await loaded();
+    await openFilters();
     expect(
       await screen.findByRole("radio", { name: "Just me" }),
     ).toBeInTheDocument();
@@ -1270,6 +1356,7 @@ describe("ReportsPage household or just me", () => {
   it("aTwoPersonHouseholdStillHasTheSwitch", async () => {
     renderAt("/reports", { people: 2 });
     await loaded();
+    await openFilters();
 
     expect(
       await screen.findByRole("radio", { name: "Just me" }),
@@ -1282,6 +1369,7 @@ describe("ReportsPage household or just me", () => {
     await vi.waitFor(() =>
       expect(reportCalls(fetch).at(-1)).toContain("scope=household"),
     );
+    await openFilters();
 
     expect(
       screen.queryByRole("radio", { name: "Just me" }),

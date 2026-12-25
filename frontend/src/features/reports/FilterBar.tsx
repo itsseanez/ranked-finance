@@ -128,7 +128,7 @@ function FilterPopover({
         onClick={() => onOpenChange(!open)}
         className={triggerClass(count > 0)}
       >
-        {text.filters.button(name, count)}
+        {text.filters.picker(name, count)}
         <ChevronDown
           className={`size-4 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
           aria-hidden
@@ -139,6 +139,8 @@ function FilterPopover({
         <fieldset
           ref={panel}
           id={panelId}
+          // Escape here closes this picker only, not Filters ▾ around it (see FiltersButton).
+          data-filter-panel=""
           className="absolute top-full left-0 z-20 mt-2 flex w-[min(22rem,100%)] flex-col rounded-xl border border-line bg-card shadow-lg"
         >
           <legend className="sr-only">{name}</legend>
@@ -158,24 +160,31 @@ function Message({ children }: { children: ReactNode }) {
   return <p className="px-2 py-2 text-sm text-ink/70">{children}</p>;
 }
 
-/** Filters by account, category (a whole group or single categories), and merchant. */
-export function FilterBar({
+/** The category groups a report can be filtered by: transfer groups never count, so they aren't offered. */
+function useFilterGroups() {
+  const categories = useCategories();
+  const groups = (categories.data ?? []).filter((g) => g.kind !== "TRANSFER");
+  return { categories, groups };
+}
+
+/**
+ * The pickers that live inside Filters ▾: by account, category (a whole group or single
+ * categories), and merchant. The active filters show as chips under the header (FilterChips).
+ */
+export function FilterPickers({
   params,
   onChange,
-  merchantNames,
   onMerchantPicked,
 }: {
   params: ReportParams;
   onChange: (params: ReportParams) => void;
-  /** Names for merchant keys this page has seen (the report's top merchants and picks). */
-  merchantNames: Record<string, string>;
   /** A merchant picked from a search, so its name outlives the search (the chip, print). */
   onMerchantPicked: (key: string, name: string) => void;
 }) {
   const [open, setOpen] = useState<Panel | null>(null);
   const [q, setQ] = useState("");
   const accounts = useAccountOptions();
-  const categories = useCategories();
+  const { categories, groups } = useFilterGroups();
   const merchants = useMerchantOptions(q, params.scope, open === "merchants");
   const offered = accountsInScope(accounts.data ?? [], params.scope);
 
@@ -190,8 +199,143 @@ export function FilterBar({
   const openChange = (panel: Panel) => (next: boolean) =>
     setOpen(next ? panel : null);
 
-  // Spending and income are what reports total; transfer groups never count, so they aren't offered.
-  const groups = (categories.data ?? []).filter((g) => g.kind !== "TRANSFER");
+  return (
+    <fieldset className="relative m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0">
+      <legend className="sr-only">{text.filters.label}</legend>
+      <FilterPopover
+        name={text.filters.accounts}
+        count={params.accountIds.length}
+        open={open === "accounts"}
+        onOpenChange={openChange("accounts")}
+      >
+        {accounts.isPending ? (
+          <Message>{text.filters.loading}</Message>
+        ) : accounts.isError ? (
+          <Message>{text.filters.accountsFailed}</Message>
+        ) : offered.length === 0 ? (
+          <Message>{text.filters.noAccounts}</Message>
+        ) : (
+          offered.map((a) => (
+            <Check
+              key={a.id}
+              label={a.name ?? ""}
+              detail={a.mask ? `••${a.mask}` : a.institutionName}
+              checked={params.accountIds.includes(a.id ?? "")}
+              onChange={() => set("accountIds", a.id ?? "")}
+            />
+          ))
+        )}
+      </FilterPopover>
+
+      <FilterPopover
+        name={text.filters.categories}
+        count={params.categoryKeys.length}
+        open={open === "categories"}
+        onOpenChange={openChange("categories")}
+      >
+        {categories.isPending ? (
+          <Message>{text.filters.loading}</Message>
+        ) : categories.isError ? (
+          <Message>{text.filters.categoriesFailed}</Message>
+        ) : groups.length === 0 ? (
+          <Message>{text.filters.noCategories}</Message>
+        ) : (
+          groups.map((g) => {
+            const whole = params.categoryKeys.includes(g.key ?? "");
+            return (
+              <fieldset key={g.key} className="mb-1 border-0 p-0">
+                <legend className="px-2 pt-2 pb-1 text-sm font-semibold">
+                  {g.name}
+                </legend>
+                <Check
+                  label={text.filters.wholeGroup(g.name ?? "")}
+                  checked={whole}
+                  onChange={() => toggleGroup(g.key ?? "", g.categories ?? [])}
+                />
+                {(g.categories ?? []).map((c) => (
+                  <Check
+                    key={c.key}
+                    indent
+                    label={c.name ?? ""}
+                    // A chosen group already covers its categories.
+                    checked={whole || params.categoryKeys.includes(c.key ?? "")}
+                    disabled={whole}
+                    onChange={() => set("categoryKeys", c.key ?? "")}
+                  />
+                ))}
+              </fieldset>
+            );
+          })
+        )}
+      </FilterPopover>
+
+      <FilterPopover
+        name={text.filters.merchants}
+        count={params.merchantKeys.length}
+        open={open === "merchants"}
+        onOpenChange={openChange("merchants")}
+      >
+        <div className="relative mb-1">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink/60"
+            aria-hidden
+          />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            aria-label={text.filters.searchMerchants}
+            placeholder={text.filters.searchMerchants}
+            className={`${inputClass} pl-9`}
+          />
+        </div>
+        {merchants.isPending ? (
+          <Message>{text.filters.loading}</Message>
+        ) : merchants.isError ? (
+          <Message>{text.filters.merchantsFailed}</Message>
+        ) : (merchants.data ?? []).length === 0 ? (
+          <Message>{text.filters.noMerchants}</Message>
+        ) : (
+          (merchants.data ?? []).map((m) => {
+            const key = m.merchantKey ?? "";
+            return (
+              <Check
+                key={key}
+                label={m.merchant ?? key}
+                detail={
+                  m.count != null
+                    ? text.filters.merchantCount(m.count)
+                    : undefined
+                }
+                checked={params.merchantKeys.includes(key)}
+                onChange={() => {
+                  onMerchantPicked(key, m.merchant ?? key);
+                  set("merchantKeys", key);
+                }}
+              />
+            );
+          })
+        )}
+      </FilterPopover>
+    </fieldset>
+  );
+}
+
+/** The active filters as removable chips, with Clear filters; nothing when none are active. */
+export function FilterChips({
+  params,
+  onChange,
+  merchantNames,
+}: {
+  params: ReportParams;
+  onChange: (params: ReportParams) => void;
+  /** Names for merchant keys this page has seen (the report's top merchants and picks). */
+  merchantNames: Record<string, string>;
+}) {
+  const accounts = useAccountOptions();
+  const { groups } = useFilterGroups();
+  const set = (field: ListField, value: string) =>
+    onChange({ ...params, [field]: toggle(params[field], value) });
   const categoryName = new Map<string, string>();
   for (const g of groups) {
     if (g.key) categoryName.set(g.key, g.name ?? g.key);
@@ -221,164 +365,38 @@ export function FilterBar({
     })),
   ];
 
+  if (chips.length === 0) return null;
   return (
-    <div className="flex flex-col gap-3">
-      <fieldset className="relative m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0">
-        <legend className="sr-only">{text.filters.label}</legend>
-        <FilterPopover
-          name={text.filters.accounts}
-          count={params.accountIds.length}
-          open={open === "accounts"}
-          onOpenChange={openChange("accounts")}
-        >
-          {accounts.isPending ? (
-            <Message>{text.filters.loading}</Message>
-          ) : accounts.isError ? (
-            <Message>{text.filters.accountsFailed}</Message>
-          ) : offered.length === 0 ? (
-            <Message>{text.filters.noAccounts}</Message>
-          ) : (
-            offered.map((a) => (
-              <Check
-                key={a.id}
-                label={a.name ?? ""}
-                detail={a.mask ? `••${a.mask}` : a.institutionName}
-                checked={params.accountIds.includes(a.id ?? "")}
-                onChange={() => set("accountIds", a.id ?? "")}
-              />
-            ))
-          )}
-        </FilterPopover>
-
-        <FilterPopover
-          name={text.filters.categories}
-          count={params.categoryKeys.length}
-          open={open === "categories"}
-          onOpenChange={openChange("categories")}
-        >
-          {categories.isPending ? (
-            <Message>{text.filters.loading}</Message>
-          ) : categories.isError ? (
-            <Message>{text.filters.categoriesFailed}</Message>
-          ) : groups.length === 0 ? (
-            <Message>{text.filters.noCategories}</Message>
-          ) : (
-            groups.map((g) => {
-              const whole = params.categoryKeys.includes(g.key ?? "");
-              return (
-                <fieldset key={g.key} className="mb-1 border-0 p-0">
-                  <legend className="px-2 pt-2 pb-1 text-sm font-semibold">
-                    {g.name}
-                  </legend>
-                  <Check
-                    label={text.filters.wholeGroup(g.name ?? "")}
-                    checked={whole}
-                    onChange={() =>
-                      toggleGroup(g.key ?? "", g.categories ?? [])
-                    }
-                  />
-                  {(g.categories ?? []).map((c) => (
-                    <Check
-                      key={c.key}
-                      indent
-                      label={c.name ?? ""}
-                      // A chosen group already covers its categories.
-                      checked={
-                        whole || params.categoryKeys.includes(c.key ?? "")
-                      }
-                      disabled={whole}
-                      onChange={() => set("categoryKeys", c.key ?? "")}
-                    />
-                  ))}
-                </fieldset>
-              );
-            })
-          )}
-        </FilterPopover>
-
-        <FilterPopover
-          name={text.filters.merchants}
-          count={params.merchantKeys.length}
-          open={open === "merchants"}
-          onOpenChange={openChange("merchants")}
-        >
-          <div className="relative mb-1">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink/60"
-              aria-hidden
-            />
-            <input
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              aria-label={text.filters.searchMerchants}
-              placeholder={text.filters.searchMerchants}
-              className={`${inputClass} pl-9`}
-            />
-          </div>
-          {merchants.isPending ? (
-            <Message>{text.filters.loading}</Message>
-          ) : merchants.isError ? (
-            <Message>{text.filters.merchantsFailed}</Message>
-          ) : (merchants.data ?? []).length === 0 ? (
-            <Message>{text.filters.noMerchants}</Message>
-          ) : (
-            (merchants.data ?? []).map((m) => {
-              const key = m.merchantKey ?? "";
-              return (
-                <Check
-                  key={key}
-                  label={m.merchant ?? key}
-                  detail={
-                    m.count != null
-                      ? text.filters.merchantCount(m.count)
-                      : undefined
-                  }
-                  checked={params.merchantKeys.includes(key)}
-                  onChange={() => {
-                    onMerchantPicked(key, m.merchant ?? key);
-                    set("merchantKeys", key);
-                  }}
-                />
-              );
-            })
-          )}
-        </FilterPopover>
-      </fieldset>
-
-      {chips.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <ul aria-label={text.filters.active} className="flex flex-wrap gap-2">
-            {chips.map((chip) => (
-              <li key={`${chip.field}:${chip.value}`}>
-                <button
-                  type="button"
-                  onClick={() => set(chip.field, chip.value)}
-                  aria-label={text.filters.remove(chip.label)}
-                  className="inline-flex h-8 max-w-64 items-center gap-1.5 rounded-full border border-accent/40 bg-accent-tint pr-2 pl-3 text-[13px] font-medium text-accent hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                >
-                  <span className="truncate">{chip.label}</span>
-                  <X className="size-3.5 shrink-0" aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button
-            type="button"
-            onClick={() =>
-              onChange({
-                ...params,
-                accountIds: [],
-                categoryKeys: [],
-                merchantKeys: [],
-              })
-            }
-            className={`${textLink} ml-1`}
-          >
-            {text.filters.clear}
-          </button>
-        </div>
-      )}
+    <div className="flex flex-wrap items-center gap-2 print:hidden">
+      <ul aria-label={text.filters.active} className="flex flex-wrap gap-2">
+        {chips.map((chip) => (
+          <li key={`${chip.field}:${chip.value}`}>
+            <button
+              type="button"
+              onClick={() => set(chip.field, chip.value)}
+              aria-label={text.filters.remove(chip.label)}
+              className="inline-flex h-8 max-w-64 items-center gap-1.5 rounded-full border border-accent/40 bg-accent-tint pr-2 pl-3 text-[13px] font-medium text-accent hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <span className="truncate">{chip.label}</span>
+              <X className="size-3.5 shrink-0" aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={() =>
+          onChange({
+            ...params,
+            accountIds: [],
+            categoryKeys: [],
+            merchantKeys: [],
+          })
+        }
+        className={`${textLink} ml-1`}
+      >
+        {text.filters.clear}
+      </button>
     </div>
   );
 }

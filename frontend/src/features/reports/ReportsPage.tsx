@@ -15,7 +15,8 @@ import { CashFlowSection } from "@/features/reports/CashFlowSection";
 import { CompareSection } from "@/features/reports/CompareSection";
 import { DebtSection } from "@/features/reports/DebtSection";
 import { DrillDown } from "@/features/reports/DrillDown";
-import { FilterBar } from "@/features/reports/FilterBar";
+import { FilterChips, FilterPickers } from "@/features/reports/FilterBar";
+import { FiltersButton } from "@/features/reports/FiltersButton";
 import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection";
 import { NetWorthSection } from "@/features/reports/NetWorthSection";
 import { goToSection, sectionId } from "@/features/reports/peer-figures";
@@ -342,6 +343,42 @@ export function ReportsPage() {
             )}
           </>
         }
+        tabs={<ReportTablist tab={tab} onChange={setTab} ids={tabIds} />}
+        controls={
+          <>
+            <FiltersButton count={filterCount(params)}>
+              {showScopeSwitch && (
+                <SegmentedControl<ReportScope>
+                  legend={text.scope.legend}
+                  options={[
+                    { value: "household", label: text.scope.household },
+                    { value: "me", label: text.scope.me },
+                  ]}
+                  value={params.scope}
+                  onChange={setScope}
+                  className="self-start"
+                />
+              )}
+              <FilterPickers
+                params={params}
+                onChange={setParams}
+                onMerchantPicked={(key, name) =>
+                  setPicked((now) => ({ ...now, [key]: name }))
+                }
+              />
+            </FiltersButton>
+            {/* The period sets what every tab shows. */}
+            <PeriodPicker
+              compact
+              period={shownPeriod}
+              from={data?.from}
+              to={data?.to}
+              today={data?.today}
+              error={rangeError}
+              onChange={setPeriod}
+            />
+          </>
+        }
         openId={reportOpen ? reportId : null}
         detail={opened.detail.data}
         current={current}
@@ -357,42 +394,13 @@ export function ReportsPage() {
         </p>
       )}
 
-      {/* The period sets what every section shows, so it comes first, right under the title. */}
-      <div className="print:hidden">
-        <PeriodPicker
-          period={shownPeriod}
-          from={data?.from}
-          to={data?.to}
-          today={data?.today}
-          error={rangeError}
-          onChange={setPeriod}
-        />
-      </div>
+      <FilterChips
+        params={params}
+        onChange={setParams}
+        merchantNames={merchantNames}
+      />
 
       {data?.rank && <RankLine line={data.rank} />}
-
-      <div className="flex flex-col gap-3 print:hidden">
-        {showScopeSwitch && (
-          <SegmentedControl<ReportScope>
-            legend={text.scope.legend}
-            options={[
-              { value: "household", label: text.scope.household },
-              { value: "me", label: text.scope.me },
-            ]}
-            value={params.scope}
-            onChange={setScope}
-            className="self-start"
-          />
-        )}
-        <FilterBar
-          params={params}
-          onChange={setParams}
-          merchantNames={merchantNames}
-          onMerchantPicked={(key, name) =>
-            setPicked((now) => ({ ...now, [key]: name }))
-          }
-        />
-      </div>
 
       {saveFailed && (
         <p role="alert" className="text-sm text-ink/70 print:hidden">
@@ -402,8 +410,6 @@ export function ReportsPage() {
           </button>
         </p>
       )}
-
-      <ReportTablist tab={tab} onChange={setTab} ids={tabIds} />
 
       {report.isPending || isPending ? (
         <p className="text-sm text-ink/70">{text.page.loading}</p>
@@ -464,6 +470,11 @@ export function ReportsPage() {
     </div>
   );
 }
+
+const filterCount = (params: ReportParams) =>
+  params.accountIds.length +
+  params.categoryKeys.length +
+  params.merchantKeys.length;
 
 /** The active filters in words for the printed title: "Accounts: Checking, Savings · Merchant: Starbucks". */
 function filterWords(

@@ -80,8 +80,10 @@ export const text = {
     accounts: "Accounts",
     categories: "Categories",
     merchants: "Merchants",
-    /** The button's text: "Accounts" or "Accounts (2)". */
-    button: (name: string, count: number) =>
+    /** The header's button: "Filters", or "Filters · 2" with two active. */
+    button: (count: number) => (count ? `Filters · ${count}` : "Filters"),
+    /** A picker's button inside Filters: "Accounts" or "Accounts (2)". */
+    picker: (name: string, count: number) =>
       count ? `${name} (${count})` : name,
     noAccounts: "No accounts yet.",
     noCategories: "No categories yet.",
