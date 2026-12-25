@@ -619,6 +619,30 @@ class PeerControllerTest {
                 .andExpect(jsonPath("$.assets.homeOwnershipShare").value("0.64000"));
     }
 
+    // The debt section comes from one group that has total-debt cut points as well as holder
+    // shares, so a zero can read "none": single men under 35 have shares but no total, so the
+    // section falls back to singles under 35, whose card median comes with it.
+    @Test
+    void debtGroupNeedsTotalCutPoints() throws Exception {
+        PeerGroup singleMen = new PeerGroup("under_35", "single_male", "household");
+        PeerGroup singles = new PeerGroup("under_35", "single", "household");
+        users.setAboutYou(owner, new AboutYou(2000, "male", "alone", null));
+        rows.share("debt_holder_share", singleMen, "card", "0.40000")
+                .share("debt_holder_share", singles, "card", "0.42000")
+                .value("debt_holder_median", singles, "card", "2500.00")
+                .cuts("debt_total", singles, null, DEBT_CUTS);
+        account("Checking", AccountKind.CASH, "5000.00");
+
+        mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.debts.group.householdType").value("single"))
+                .andExpect(jsonPath("$.debts.group.fellBack").value(true))
+                .andExpect(jsonPath("$.debts.rows[0].item").value("card"))
+                .andExpect(jsonPath("$.debts.rows[0].holderShare").value("0.42000"))
+                .andExpect(jsonPath("$.debts.rows[0].holderMedian").value("2500.00"))
+                .andExpect(jsonPath("$.debts.totalStanding.kind").value("none"));
+    }
+
     // Peer figures count the household's shared accounts only, whoever asks. The shared checking
     // account counts, so the total debt still stands ("none"), without the private card.
     @Test

@@ -191,11 +191,16 @@ class PeerService {
                 spending = spending(requested, totals, window, editions);
                 saved = saved(requested, totals, window);
             }
+            // The debt group needs total-debt cut points as well as holder shares: without a total
+            // a zero couldn't read "none", and the section would describe only the group.
             Found debtGroup =
                     first(
                             requested,
                             PeerGroups.DEBT_HOLDER_SHARE,
-                            g -> peers.itemShares(PeerGroups.DEBT_HOLDER_SHARE, g));
+                            g ->
+                                    peers.cuts(PeerGroups.DEBT_TOTAL, g).isPresent()
+                                            ? peers.itemShares(PeerGroups.DEBT_HOLDER_SHARE, g)
+                                            : Map.of());
             BigDecimal annualPayments = PeerRatios.annualPayments(totals, window);
             debtsView =
                     debtsView(
@@ -310,9 +315,10 @@ class PeerService {
 
     /**
      * The debt rows. With no {@code found} group (Canada, another home currency, or no SCF rows)
-     * only the household's own amounts are filled. Every peer figure comes from that one group,
-     * whose holder shares {@code found} already carries. Without {@code standable} (no counted
-     * shared account) the total has no standing; the group's shares and medians still show.
+     * only the household's own amounts are filled. Every peer figure comes from that one group (the
+     * first with holder shares and total-debt cut points), whose holder shares {@code found}
+     * already carries. Without {@code standable} (no counted shared account) the total has no
+     * standing; the group's shares and medians still show.
      */
     private DebtsView debtsView(
             PeerGroup requested,
