@@ -160,6 +160,35 @@ public class RankDaily {
                 });
     }
 
+    /**
+     * Works out the ranks again from {@code from} on, with the accounts there are now: for an
+     * account deleted permanently, from the day it was added. The history and the held rank go back
+     * to how they stood before that day, then every stored day since is evaluated again. Days the
+     * app missed stay skipped, and earlier days are untouched. Past days are judged with today's
+     * settings (APRs, the emergency fund choice), which aren't stored per day.
+     *
+     * <p>Joins the caller's transaction when there is one, so it sees a delete not yet committed.
+     */
+    public void redoFrom(UUID householdId, LocalDate from) {
+        transaction.executeWithoutResult(
+                status -> {
+                    writeLock.lock(householdId);
+                    LocalDate today = today(householdId);
+                    LocalDate start = from.isAfter(today) ? today : from;
+                    ranks.rewindTo(householdId, start);
+                    List<LocalDate> dates = ranks.evaluatedDatesFrom(householdId, start);
+                    if (dates.isEmpty()) {
+                        // Nothing stored since; the next evaluation starts from the rewound rank.
+                        return;
+                    }
+                    RankFactsService.Context context =
+                            facts.context(householdId, today, dates.getFirst(), dates.getLast());
+                    Map<LocalDate, Day> days = new LinkedHashMap<>();
+                    dates.forEach(date -> days.put(date, day(context, date)));
+                    advance(householdId, context.rules(), days);
+                });
+    }
+
     /** Every rank's outcome on one day. */
     private Day day(RankFactsService.Context context, LocalDate date) {
         return Day.of(RankEvaluator.evaluate(facts.factsFor(context, date), context.rules()));

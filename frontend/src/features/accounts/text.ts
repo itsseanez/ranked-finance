@@ -168,7 +168,11 @@ export const text = {
   remove: {
     title: (name: string) => `Delete ${name}?`,
     body: (name: string) =>
-      `This permanently deletes ${name}, its transactions, and its balance history. Your net worth chart will no longer include it. Your past ranks stay as they were. This can't be undone.`,
+      `This permanently deletes ${name}, its transactions, and its balance history. Your net worth chart will no longer include it. This can't be undone.`,
+    /** A shared account counts toward the ranks; a private one never did. */
+    ranks:
+      "Your ranks are worked out again without it, so you lose any rank it earned you.",
+    closeInstead: "To keep those ranks, mark it closed instead.",
     linked: (institution: string) =>
       `It won't come back when ${institution} syncs.`,
     confirmLabel: (name: string) => `Type ${name} to confirm`,

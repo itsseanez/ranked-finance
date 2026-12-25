@@ -42,11 +42,15 @@ export function DeleteAccountDialog({
     remove.mutate(account.id, { onError: (e) => setError(messageFor(e)) });
   };
 
+  const ranked = account.visibility !== "private";
+
   return (
     <Modal title={text.remove.title(name)} onClose={onClose}>
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <p id={warningId} className="text-sm text-ink/70">
           {text.remove.body(name)}
+          {ranked && ` ${text.remove.ranks}`}
+          {ranked && !account.closedOn && ` ${text.remove.closeInstead}`}
           {linked && ` ${text.remove.linked(account.institutionName ?? "")}`}
         </p>
         <Field label={text.remove.confirmLabel(name)}>
