@@ -195,11 +195,13 @@ export const text = {
     heading: "The nine ranks, Legend first",
     /** Under the ladder: where its shares come from. */
     sharesFrom: (survey: string) => `Shares of households from the ${survey}.`,
-    /** "83% of couples 35–44 have reached this"; a tiny share reads "Fewer than 1%". */
-    share: (percent: number, group: string) =>
-      percent < 1
-        ? `Fewer than 1% of ${group} have reached this`
-        : `${percent}% of ${group} have reached this`,
+    /**
+     * "83% of couples 35–44 have reached this"; a tiny share reads "Fewer than 1%". A rank that
+     * scales with spending (Gold, Diamond to Legend) adds that each household was measured
+     * against its own expenses, so the share isn't read as one dollar figure.
+     */
+    share: (percent: number, group: string, ownExpenses: boolean) =>
+      `${percent < 1 ? "Fewer than 1%" : `${percent}%`} of ${group} have reached this${ownExpenses ? ", each against their own expenses" : ""}`,
     youAreHere: "You are here",
     states: rankText.states,
     inProgress: rankText.states.in_progress,

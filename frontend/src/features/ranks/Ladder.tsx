@@ -184,6 +184,15 @@ function Projection({
   ) : null;
 }
 
+/** The ranks measured against the household's own expenses (Gold's months, Diamond's years on). */
+const SCALED_TO_SPENDING = new Set([
+  "gold",
+  "diamond",
+  "master",
+  "grandmaster",
+  "legend",
+]);
+
 /**
  * The nine ranks, Legend at the top, each with its state in words and, for U.S. households, the
  * share of similar households that have reached it (none for Iron: everyone starts there).
@@ -246,6 +255,7 @@ export function Ladder({
                       text={text.ladder.share(
                         sharePercent(share),
                         groupLabel(group),
+                        SCALED_TO_SPENDING.has(rank.key ?? ""),
                       )}
                     />
                   </p>

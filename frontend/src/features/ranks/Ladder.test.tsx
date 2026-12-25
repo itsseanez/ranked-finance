@@ -300,3 +300,45 @@ describe("Ladder waiting ranks", () => {
     expect(row("Master")).toHaveTextContent("Locked");
   });
 });
+
+describe("Ladder peer shares", () => {
+  it("expenseBasedRanksSayTheyWereMeasuredOnEachHouseholdsOwnExpenses", () => {
+    const couples = {
+      ageBand: "35_44",
+      householdType: "couple",
+      unit: "household",
+    };
+    render(
+      <QueryClientProvider client={memberClient()}>
+        <MemoryRouter>
+          <Ladder
+            view={heldSilver}
+            peers={{
+              usOnly: false,
+              rankShares: {
+                group: couples,
+                shares: [
+                  { rank: "silver", share: "0.40" },
+                  { rank: "gold", share: "0.21" },
+                ],
+              },
+            }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const row = (name: string) =>
+      screen
+        .getAllByRole("listitem")
+        .find((li) => li.textContent?.startsWith(name))!;
+    // Gold scales with spending: each household was measured against its own expenses.
+    expect(row("Gold")).toHaveTextContent(
+      "21% of couples 35–44 have reached this, each against their own expenses",
+    );
+    // Silver is the same bar for everyone.
+    expect(row("Silver")).toHaveTextContent(
+      "40% of couples 35–44 have reached this",
+    );
+    expect(row("Silver")).not.toHaveTextContent("own expenses");
+  });
+});
