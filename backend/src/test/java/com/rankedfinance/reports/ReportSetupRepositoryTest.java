@@ -62,7 +62,8 @@ class ReportSetupRepositoryTest {
                         new SectionSetup("cash_flow", true, "chart")),
                 new PeriodSetup("relative", "month", null),
                 new FilterSetup(List.of(UUID.randomUUID()), List.of("groceries"), List.of()),
-                "me");
+                "me",
+                null);
     }
 
     @Test
@@ -70,7 +71,11 @@ class ReportSetupRepositoryTest {
         ReportSetup first = setup("bars");
         ReportSetup second =
                 new ReportSetup(
-                        List.of(new SectionSetup("net_worth", false, "table")), null, null, null);
+                        List.of(new SectionSetup("net_worth", false, "table")),
+                        null,
+                        null,
+                        null,
+                        null);
 
         assertThat(repo.layout(owner)).isEmpty();
         repo.saveLayout(owner, first);

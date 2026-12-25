@@ -1095,6 +1095,7 @@ export interface components {
             period?: components["schemas"]["PeriodSetup"];
             filters?: components["schemas"]["FilterSetup"];
             scope?: string;
+            tab?: string;
         };
         SectionSetup: {
             key?: string;

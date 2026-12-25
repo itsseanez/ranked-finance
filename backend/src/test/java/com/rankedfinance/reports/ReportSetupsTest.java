@@ -21,13 +21,14 @@ class ReportSetupsTest {
     }
 
     private static ReportSetup withSections(List<ReportSetup.SectionSetup> sections) {
-        return new ReportSetup(sections, null, null, null);
+        return new ReportSetup(sections, null, null, null, null);
     }
 
     private static ReportSetup withPeriod(String kind, String unit, String range) {
         return new ReportSetup(
                 ReportSetups.defaultLayout().sections(),
                 new ReportSetup.PeriodSetup(kind, unit, range),
+                null,
                 null,
                 null);
     }
@@ -38,6 +39,7 @@ class ReportSetupsTest {
                 ReportSetups.defaultLayout().sections(),
                 null,
                 new ReportSetup.FilterSetup(accounts, categories, merchants),
+                null,
                 null);
     }
 
@@ -55,7 +57,8 @@ class ReportSetupsTest {
                 ReportSetups.defaultLayout().sections(),
                 null,
                 new ReportSetup.FilterSetup(List.of(accounts), List.of(), List.of()),
-                scope);
+                scope,
+                null);
     }
 
     @Test
@@ -274,5 +277,28 @@ class ReportSetupsTest {
     void validateRefusesBlankOrLongFilterKeys() {
         assertRefused(() -> validate(withFilters(List.of(), List.of(""), List.of())));
         assertRefused(() -> validate(withFilters(List.of(), List.of(), List.of("x".repeat(201)))));
+    }
+
+    private static ReportSetup setupWithTab(String tab) {
+        return new ReportSetup(ReportSetups.defaultLayout().sections(), null, null, null, tab);
+    }
+
+    @Test
+    void validateKeepsAKnownTabAndAcceptsNone() {
+        assertThat(ReportSetups.validate(setupWithTab("sankey"), choices(), TODAY).tab())
+                .isEqualTo("sankey");
+        assertThat(ReportSetups.validate(setupWithTab(null), choices(), TODAY).tab()).isNull();
+    }
+
+    @Test
+    void validateRefusesAnUnknownTab() {
+        assertRefused(() -> ReportSetups.validate(setupWithTab("nope"), choices(), TODAY));
+    }
+
+    @Test
+    void reconcileKeepsAKnownTabAndDropsAnUnknownOne() {
+        assertThat(ReportSetups.reconcile(setupWithTab("compare"), choices()).setup().tab())
+                .isEqualTo("compare");
+        assertThat(ReportSetups.reconcile(setupWithTab("nope"), choices()).setup().tab()).isNull();
     }
 }

@@ -32,6 +32,14 @@ public final class ReportSetups {
                     "debt",
                     "assets");
 
+    /**
+     * The Reports tabs a saved report can open on. Tab keys, not section keys: the {@code
+     * cash_flow} tab shows the {@code income_spending} section and {@code sankey} shows {@code
+     * cash_flow}. {@code income} is accepted ahead of the Income tab so it needs no API change.
+     */
+    public static final List<String> TAB_KEYS =
+            List.of("cash_flow", "spending", "income", "sankey", "net_worth", "compare");
+
     private static final List<String> LIST_VIEWS = List.of("list");
     private static final List<String> CHART_VIEWS = List.of("chart", "table");
     private static final List<String> NET_WORTH_VIEWS = List.of("chart", "by_type", "table");
@@ -49,7 +57,7 @@ public final class ReportSetups {
         for (String key : SECTION_KEYS) {
             sections.add(new SectionSetup(key, false, defaultView(key)));
         }
-        return new ReportSetup(List.copyOf(sections), null, null, null);
+        return new ReportSetup(List.copyOf(sections), null, null, null, null);
     }
 
     private static String defaultView(String key) {
@@ -110,7 +118,15 @@ public final class ReportSetups {
                 List.copyOf(sections),
                 validPeriod(setup.period(), today),
                 validFilters(setup.filters(), accounts.forScope(scope)),
-                scope);
+                scope,
+                validTab(setup.tab()));
+    }
+
+    private static String validTab(String tab) {
+        if (tab != null && !TAB_KEYS.contains(tab)) {
+            throw refuse("Unknown tab.");
+        }
+        return tab;
     }
 
     private static String validScope(String scope) {
@@ -222,8 +238,13 @@ public final class ReportSetups {
                             List.copyOf(orEmpty(stored.filters().merchants())));
         }
         PeriodSetup period = stored == null ? null : stored.period();
+        // An unknown tab (from a newer version, say) opens on the default tab instead.
+        String tab =
+                stored != null && stored.tab() != null && TAB_KEYS.contains(stored.tab())
+                        ? stored.tab()
+                        : null;
         return new Reconciled(
-                new ReportSetup(List.copyOf(byKey.values()), period, filters, scope), dropped);
+                new ReportSetup(List.copyOf(byKey.values()), period, filters, scope, tab), dropped);
     }
 
     private static <T> List<T> orEmpty(List<T> list) {
