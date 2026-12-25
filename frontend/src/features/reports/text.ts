@@ -217,6 +217,28 @@ export const text = {
     sourcesToggle: "Sources",
     sources: (surveys: string) => surveys,
     dollars: (month: string) => `${month} dollars`,
+    /** The panels, in order (spec, Decided). */
+    groups: {
+      wealth: "Wealth",
+      income_spending: "Income & spending",
+      debt: "Debt",
+    },
+    /** A row's verdict: a short value on top, a few words under it. Never color alone. */
+    verdict: {
+      percentile: "percentile",
+      less: (percent: number) => `Less than ${percent}%`,
+      more: (percent: number) => `More than ${percent}%`,
+      none: "None",
+      ofGroup: "of the group",
+      like: (percent: number) => `like ${percent}% of them`,
+      thanAverage: "than the average",
+      same: "Same",
+      share: (percent: number) => `${percent}% of them did`,
+    },
+    bars: { you: "You", average: "Average", median: "Median" },
+    /** An open spending row: "You spend $3,410/mo on the compared categories; the average is $3,900/mo." */
+    spendingDetail: (mine: string, average: string) =>
+      `You spend ${mine}/mo on the categories the survey compares; the average is ${average}/mo.`,
   },
   /** The peer comparison inside Spending, Income vs spending, and Net worth. */
   peerPart: {
