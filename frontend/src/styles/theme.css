@@ -468,6 +468,29 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
   background: #fff;
 }
 
+/*
+ * A ladder row's bar in its rank's own color (--rank-accent) on the rank's banner tone, like the
+ * circle behind its insignia. Dark mode lightens the fill so the deeper colors stay visible.
+ */
+progress.rank-bar.rank-bar-own {
+  --bar-track: var(--banner-light);
+  --bar-fill: var(--rank-accent);
+}
+:root[data-theme="dark"] progress.rank-bar.rank-bar-own {
+  --bar-track: var(--banner-dark);
+  --bar-fill: color-mix(in srgb, var(--rank-accent) 70%, white);
+}
+progress.rank-bar.rank-bar-own,
+progress.rank-bar.rank-bar-own::-webkit-progress-bar {
+  background: var(--bar-track);
+}
+progress.rank-bar.rank-bar-own::-webkit-progress-value {
+  background: var(--bar-fill);
+}
+progress.rank-bar.rank-bar-own::-moz-progress-bar {
+  background: var(--bar-fill);
+}
+
 /* The same bar on the purple Ranks banner: a white fill on a translucent white track. */
 progress.rank-bar.rank-bar-on-accent,
 progress.rank-bar.rank-bar-on-accent::-webkit-progress-bar {

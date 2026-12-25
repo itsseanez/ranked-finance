@@ -26,6 +26,7 @@ import {
 } from "@/lib/peers";
 import {
   belowOwnBar,
+  rankAccent,
   rankBanners,
   ranksAtRisk,
   type RankView,
@@ -206,20 +207,26 @@ function Status({
   }
 }
 
-/** The insignia on a circle in its own rank's banner color, the same color the page's banner uses. */
-function RankSeal({ rank }: { rank: RankView }) {
+/** A rank's colors for its seal and its bar: the banner's two tones and the rank's own accent. */
+function rankStyle(rank: RankView): CSSProperties | undefined {
   const banner = rankBanners[rank.key ?? ""];
   return (
+    banner &&
+    ({
+      "--banner-light": banner.light,
+      "--banner-dark": banner.dark,
+      "--rank-accent": rankAccent(rank.key),
+    } as CSSProperties)
+  );
+}
+
+/** The insignia on a circle in its own rank's banner color, the same color the page's banner uses. */
+function RankSeal({ rank }: { rank: RankView }) {
+  const style = rankStyle(rank);
+  return (
     <span
-      className={`grid size-16 shrink-0 place-items-center rounded-full ${banner ? "rank-banner" : "bg-accent-tint"}`}
-      style={
-        banner
-          ? ({
-              "--banner-light": banner.light,
-              "--banner-dark": banner.dark,
-            } as CSSProperties)
-          : undefined
-      }
+      className={`grid size-16 shrink-0 place-items-center rounded-full ${style ? "rank-banner" : "bg-accent-tint"}`}
+      style={style}
     >
       <RankMedal
         rank={rank.key ?? null}
@@ -239,6 +246,7 @@ function ProgressSection({
   rank: RankView;
   currency: string;
 }) {
+  const style = rankStyle(rank);
   const percent = percentOf(rank);
   const standing = text.ladder.standing(rank, currency);
   const toGo = text.ladder.toGo(rank, currency);
@@ -248,7 +256,8 @@ function ProgressSection({
       {percent != null && (
         <div className="flex items-center gap-3">
           <progress
-            className="rank-bar h-2 min-w-0 flex-1"
+            className={`rank-bar h-2 min-w-0 flex-1 ${style ? "rank-bar-own" : ""}`}
+            style={style}
             max={100}
             value={percent}
             aria-label={text.ladder.progressLabel(rank.name ?? "")}
@@ -317,8 +326,8 @@ function RankRow({
     ? text.ladder.date(rank, today, timeZone)
     : null;
   const share = rank.key !== "iron" ? rankShareFor(peers, rank.key) : undefined;
-  // What the rank frees you to do, in peace of mind or freedom. Not true of one that's slipping.
-  const frees = slipping ? "" : rankText.freedom(rank);
+  // What the rank frees you to do, on every row: nobody should have to earn one to find out.
+  const frees = rankText.freedom(rank);
   return (
     <li
       className={`flex gap-4 border-b border-line p-5 last:border-b-0 ${inProgress ? "bg-accent-tint" : ""}`}

@@ -256,14 +256,10 @@ describe("Ladder", () => {
     ).toBeInTheDocument();
   });
 
-  // Neither promise is true right now: Legend is slipping because Gold's rule isn't met.
-  it("atRiskDropsWhatTheRankAndItsCauseFreeYouToDo", () => {
-    const legendText = /You don't have to work anymore/;
-    const goldText = /Lose your job and you have 3 months/;
-    const silverText = /No more high interest/;
+  // Every row says what its rank gives you, so nobody has to earn or keep one to find out.
+  it("everyRankSaysWhatItGivesYouWhateverItsState", () => {
     const { unmount } = renderLadder(heldSilver);
-    for (const line of [legendText, goldText, silverText])
-      expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.getAllByText("What it gives you")).toHaveLength(9);
     unmount();
 
     renderLadder({
@@ -271,9 +267,10 @@ describe("Ladder", () => {
       rank: "legend",
       atRisk: { rank: "legend", daysLeft: 20, causeRank: "gold" },
     });
-    expect(screen.queryByText(legendText)).toBeNull();
-    expect(screen.queryByText(goldText)).toBeNull();
-    expect(screen.getByText(silverText)).toBeInTheDocument();
+    expect(screen.getAllByText("What it gives you")).toHaveLength(9);
+    expect(
+      screen.getByText(/You don't have to work anymore/),
+    ).toBeInTheDocument();
   });
 
   // Ranks stack: with Gold's fund short, everything from Gold up goes and Silver stays.
@@ -299,8 +296,6 @@ describe("Ladder", () => {
     ]) {
       expect(row(name)).toHaveTextContent("At risk");
       expect(row(name)).not.toHaveTextContent("Reached");
-      // What it frees you to do isn't safe to promise either.
-      expect(row(name)).not.toHaveTextContent(/saved\. Work|runway|of freedom/);
     }
     for (const name of ["Silver", "Bronze", "Iron"]) {
       expect(row(name)).toHaveTextContent("Reached");

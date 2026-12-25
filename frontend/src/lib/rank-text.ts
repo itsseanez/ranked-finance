@@ -423,11 +423,12 @@ export function achieved(rank: RankView, currency: string): string {
   }
 }
 
-/** What each rank frees you to do, in peace of mind or freedom: one short line per rank. */
+/**
+ * What each rank frees you to do, in peace of mind or freedom: one short line per rank. The years a
+ * rank asks for are never repeated here, because they are printed right beside it.
+ */
 export function freedom(rank: RankView): string {
   const p = rank.params ?? {};
-  const years = (n: string | undefined) =>
-    n === "1" ? "A year" : `${n} years`;
   switch (rank.key) {
     case "iron":
       return "Your whole financial picture, in one place.";
@@ -440,11 +441,11 @@ export function freedom(rank: RankView): string {
     case "platinum":
       return "Your paycheck is yours again, not your lenders'.";
     case "diamond":
-      return `${years(p.spendingMultiple)} of freedom: time to switch careers, rest, or take a risk.`;
+      return "Time to switch careers, rest, or take a risk.";
     case "master":
-      return `${years(p.spendingMultiple)} of runway. Money no longer decides your choices.`;
+      return "Money no longer decides your choices.";
     case "grandmaster":
-      return `${years(p.spendingMultiple)} saved. Work is something you choose, not something you need.`;
+      return "Work is something you choose, not something you need.";
     case "legend":
       return "You don't have to work anymore. Your savings pay for the life you live.";
     default:
