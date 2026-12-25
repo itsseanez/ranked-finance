@@ -6,6 +6,7 @@ import {
   DataTable,
   type Cell as TableCell,
 } from "@/features/reports/DataTable";
+import { IconTile } from "@/components/IconTile";
 import { PeerTrack, PeerTrackSpace } from "@/components/PeerTrack";
 import { text } from "@/features/reports/text";
 import type { Strip } from "@/lib/peer-strip";
@@ -304,13 +305,7 @@ export function StripRow({
     <li
       className={`flex gap-3 border-b border-line py-3 ${strip ? "items-start @lg:items-center" : "items-center"}`}
     >
-      <span
-        aria-hidden
-        className="grid size-8 shrink-0 place-content-center rounded-lg"
-        style={{ background: look.background, color: look.foreground }}
-      >
-        <Icon className="size-4" strokeWidth={2.25} />
-      </span>
+      <IconTile Icon={Icon} color={look.background} />
       <div
         className={`flex min-w-0 flex-1 ${strip ? "flex-col gap-1.5 @lg:flex-row @lg:items-center @lg:gap-6" : "items-center gap-3"}`}
       >

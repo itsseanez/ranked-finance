@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { categoryLook } from "@/components/category-icons";
+import { IconTile } from "@/components/IconTile";
 
 type TransactionMarkProps = {
   /** The transaction's category, like `food.groceries`; none shows a neutral tag. */
@@ -10,7 +11,7 @@ type TransactionMarkProps = {
   merchantLogoColor?: string | null;
 };
 
-const tile = "grid size-9 shrink-0 place-items-center rounded-lg";
+const tile = "grid size-9 shrink-0 place-items-center rounded-[10px]";
 
 /**
  * A tile beside a transaction: the merchant's logo when there is one, otherwise its category's
@@ -44,14 +45,5 @@ export function TransactionMark({
       </span>
     );
   }
-  const { Icon, background, foreground } = look;
-  return (
-    <span
-      className={tile}
-      style={{ backgroundColor: background, color: foreground }}
-      aria-hidden
-    >
-      <Icon className="size-5" />
-    </span>
-  );
+  return <IconTile Icon={look.Icon} color={look.background} size="lg" />;
 }

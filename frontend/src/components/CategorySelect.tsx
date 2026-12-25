@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { categoryLook } from "@/components/category-icons";
+import { IconTile } from "@/components/IconTile";
 import type { CategoryGroup } from "@/lib/categories";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useScrollLock } from "@/lib/use-scroll-lock";
@@ -241,15 +242,7 @@ export function CategorySelect({
 
   const tile = (key: string | undefined) => {
     const look = categoryLook(key);
-    return (
-      <span
-        aria-hidden
-        className="grid size-7 shrink-0 place-items-center rounded-md"
-        style={{ background: look.background, color: look.foreground }}
-      >
-        <look.Icon className="size-4" />
-      </span>
-    );
+    return <IconTile Icon={look.Icon} color={look.background} size="sm" />;
   };
 
   return (

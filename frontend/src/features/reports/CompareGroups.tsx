@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
+import { IconTile } from "@/components/IconTile";
 import { PeerTrack, PeerTrackSpace } from "@/components/PeerTrack";
 import { card } from "@/components/styles";
 import type {
@@ -11,7 +12,6 @@ import type {
 import type { SectionKey } from "@/features/reports/layout";
 import { sectionId } from "@/features/reports/peer-figures";
 import { compareLook } from "@/features/reports/peer-looks";
-import type { ItemLook } from "@/features/reports/PeerVisuals";
 import { text } from "@/features/reports/text";
 import { peersText } from "@/lib/peers-text";
 
@@ -34,20 +34,6 @@ const toneClass: Record<Tone, string> = {
   bad: "text-debt",
   neutral: "text-ink/70",
 };
-
-/** The row's icon tile, the same as the Debt and Assets rows'. */
-function RowIcon({ look }: { look: ItemLook }) {
-  const { Icon } = look;
-  return (
-    <span
-      aria-hidden
-      className="grid size-8 shrink-0 place-content-center rounded-lg"
-      style={{ background: look.background, color: look.foreground }}
-    >
-      <Icon className="size-4" strokeWidth={2.25} />
-    </span>
-  );
-}
 
 /** The shared strip: "You $X" over the dot, the group's figures under it. */
 function RowVisual({ visual }: { visual: Visual }) {
@@ -84,7 +70,10 @@ function Row({
         className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-2 rounded-lg px-3 py-3 text-left [grid-template-areas:'label_verdict_chevron'_'visual_visual_visual'] hover:bg-card/70 focus-visible:outline-2 focus-visible:outline-accent @2xl:grid-cols-[14rem_minmax(0,1fr)_10rem_auto] @2xl:[grid-template-areas:'label_visual_verdict_chevron']"
       >
         <span className="flex items-center gap-3 text-sm font-medium [grid-area:label]">
-          <RowIcon look={compareLook(row.key)} />
+          <IconTile
+            Icon={compareLook(row.key).Icon}
+            color={compareLook(row.key).background}
+          />
           {row.label}
         </span>
         <span className="min-w-0 [grid-area:visual]">
