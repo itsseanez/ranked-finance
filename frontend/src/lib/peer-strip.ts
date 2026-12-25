@@ -1,0 +1,119 @@
+import { peersText } from "@/lib/peers-text";
+
+/**
+ * The one strip every comparison with other households is drawn on (peer cut points spec): your
+ * dot with "You $X" over it and labelled ticks under it. Pure, and in `lib` because Home can't
+ * import a Reports feature; callers pass their own formatter (whole dollars, or a percent).
+ */
+
+/** A labelled point under the strip, `at` 0–100. The group's own figure is the strong one. */
+export type Tick = {
+  at: number;
+  amount: string;
+  caption: string;
+  strong: boolean;
+};
+export type Strip = {
+  /** Where your dot sits, 0–100. */
+  position: number;
+  /** Your amount, formatted, when known. */
+  youAmount?: string;
+  ticks: Tick[];
+  /** The same figures in words, since the strip is hidden from screen readers. */
+  figures: string;
+};
+
+const s = peersText.strip;
+
+const capitalize = (words: string) =>
+  words.charAt(0).toUpperCase() + words.slice(1);
+
+/** "You $292,605; median $135,000; 10th $4,800, 90th $1,200,000", leaving out unknown parts. */
+function words(
+  youAmount: string | undefined,
+  figure: string | undefined,
+  spread: string[],
+): string {
+  const parts = [
+    youAmount && s.you(youAmount),
+    figure,
+    spread.length > 0 && spread.join(", "),
+  ].filter(Boolean) as string[];
+  return capitalize(parts.join("; "));
+}
+
+/**
+ * A percentile row: your dot at `position` and ticks at 10, 50, 90 for whichever of the group's
+ * 10th, median, and 90th are present. A $0 median is still a median and shows.
+ */
+export function percentileStrip(
+  position: number,
+  points: { mine?: string; low?: string; median?: string; high?: string },
+  format: (raw: string) => string,
+): Strip {
+  const youAmount = points.mine != null ? format(points.mine) : undefined;
+  const at = (
+    raw: string | undefined,
+    where: number,
+    caption: string,
+    strong: boolean,
+  ): Tick[] =>
+    raw != null ? [{ at: where, amount: format(raw), caption, strong }] : [];
+  const low = at(points.low, 10, s.low, false);
+  const median = at(points.median, 50, s.median, true);
+  const high = at(points.high, 90, s.high, false);
+  const spread = [...low, ...high].map(
+    (t) => `${t.caption.toLowerCase()} ${t.amount}`,
+  );
+  return {
+    position,
+    youAmount,
+    ticks: [...low, ...median, ...high],
+    figures: words(
+      youAmount,
+      median[0] && `${s.median.toLowerCase()} ${median[0].amount}`,
+      spread,
+    ),
+  };
+}
+
+const figureCaptions = {
+  average: s.average,
+  median: s.median,
+  medianHolders: s.medianHolders,
+};
+
+/**
+ * One group figure with no spread (CE averages, debt holder medians): a $0-to-max scale, max being
+ * the larger of you and the figure plus a quarter so neither sits at the end. Null when both are 0.
+ */
+export function figureStrip(
+  mine: string,
+  theirs: string,
+  caption: keyof typeof figureCaptions,
+  format: (raw: string) => string,
+  extra?: Tick,
+): Strip | null {
+  const you = Math.max(Number(mine), 0);
+  const group = Math.max(Number(theirs), 0);
+  const scale = Math.max(you, group) * 1.25;
+  if (!(scale > 0)) return null;
+  const label = figureCaptions[caption];
+  const youAmount = format(mine);
+  const amount = format(theirs);
+  return {
+    position: Math.round((100 * you) / scale),
+    youAmount,
+    ticks: [
+      { at: 0, amount: format("0"), caption: "", strong: false },
+      {
+        at: Math.round((100 * group) / scale),
+        amount,
+        caption: label,
+        strong: true,
+      },
+      ...(extra ? [extra] : []),
+    ],
+    figures: words(youAmount, `${label.toLowerCase()} ${amount}`, []),
+  };
+}

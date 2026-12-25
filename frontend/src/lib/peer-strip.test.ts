@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { figureStrip, percentileStrip } from "@/lib/peer-strip";
+
+const fmt = (raw: string) => `$${Math.round(Number(raw))}`;
+
+describe("percentileStrip", () => {
+  it("percentileTicks", () => {
+    const strip = percentileStrip(
+      68,
+      {
+        mine: "292605.00",
+        low: "4800.00",
+        median: "135000.00",
+        high: "1200000.00",
+      },
+      fmt,
+    );
+    expect(strip).toEqual({
+      position: 68,
+      youAmount: "$292605",
+      ticks: [
+        { at: 10, amount: "$4800", caption: "10th", strong: false },
+        { at: 50, amount: "$135000", caption: "Median", strong: true },
+        { at: 90, amount: "$1200000", caption: "90th", strong: false },
+      ],
+      figures: "You $292605; median $135000; 10th $4800, 90th $1200000",
+    });
+  });
+
+  it("aZeroMedianShows", () => {
+    const strip = percentileStrip(70, { median: "0.00" }, fmt);
+    expect(strip.ticks).toEqual([
+      { at: 50, amount: "$0", caption: "Median", strong: true },
+    ]);
+  });
+
+  it("missingPointsAreLeftOut", () => {
+    const strip = percentileStrip(40, { median: "8000.00" }, fmt);
+    expect(strip.ticks).toHaveLength(1);
+    expect(strip.youAmount).toBeUndefined();
+    expect(strip.figures).toBe("Median $8000");
+    expect(percentileStrip(40, { mine: "5.00" }, fmt)).toMatchObject({
+      ticks: [],
+      figures: "You $5",
+    });
+  });
+
+  it("negativeAmounts", () => {
+    const money = (raw: string) =>
+      new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 0,
+      }).format(Number(raw));
+    const strip = percentileStrip(
+      5,
+      { mine: "-12000.00", low: "-50000.00", median: "1000.00" },
+      money,
+    );
+    expect(strip.youAmount).toBe(money("-12000.00"));
+    expect(strip.ticks[0].amount).toBe(money("-50000.00"));
+    expect(strip.figures).not.toContain("NaN");
+  });
+});
+
+describe("figureStrip", () => {
+  it("figureStripScale", () => {
+    expect(figureStrip("3410.00", "3900.00", "average", fmt)).toEqual({
+      position: 70,
+      youAmount: "$3410",
+      ticks: [
+        { at: 0, amount: "$0", caption: "", strong: false },
+        { at: 80, amount: "$3900", caption: "Average", strong: true },
+      ],
+      figures: "You $3410; average $3900",
+    });
+    // The scale grows with you, so both marks stay on the strip.
+    expect(figureStrip("9000.00", "3900.00", "average", fmt)).toMatchObject({
+      position: 80,
+    });
+    expect(figureStrip("0.00", "0.00", "average", fmt)).toBeNull();
+  });
+
+  it("holderMedianCaption", () => {
+    expect(figureStrip("0.00", "3000.00", "medianHolders", fmt)?.figures).toBe(
+      "You $0; median (holders) $3000",
+    );
+  });
+
+  it("extraTickIsAppended", () => {
+    const extra = { at: 60, amount: "40%", caption: "Over", strong: false };
+    expect(
+      figureStrip("10.00", "20.00", "median", fmt, extra)?.ticks.at(-1),
+    ).toEqual(extra);
+  });
+});

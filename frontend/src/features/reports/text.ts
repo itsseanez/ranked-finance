@@ -224,17 +224,6 @@ export const text = {
       same: "Same",
       share: (percent: number) => `${percent}% of them did`,
     },
-    bars: { you: "You", average: "Average", median: "Median" },
-    /** A row's figures in words, for screen readers and the open row: "You $12,000, median $40,000". */
-    figures: (mine: string, label?: string, theirs?: string) =>
-      label && theirs ? `You ${mine}, ${label} ${theirs}` : `You ${mine}`,
-    /** A strip with only the median known: "Median $135,000". */
-    medianFigure: (amount: string) => `Median ${amount}`,
-    /** On a percentile strip: "You $20,000" over the dot, "Median $8,000" under the tick. */
-    onStrip: {
-      you: (amount: string) => `You ${amount}`,
-      median: (amount: string) => `Median ${amount}`,
-    },
     /** An open row's link to the section behind it. */
     seeSection: (title: string) => `See ${title} →`,
     /** An open spending row: "You spend $3,410/mo on the compared categories; the average is $3,900/mo." */

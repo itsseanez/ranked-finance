@@ -1,3 +1,14 @@
+import type { Tick } from "@/lib/peer-strip";
+
+/** Where a label under (or over) the strip sits: centred, or aligned inward near an end. */
+function align(at: number): string {
+  return at < 8
+    ? "-translate-x-0"
+    : at > 92
+      ? "-translate-x-full"
+      : "-translate-x-1/2";
+}
+
 /**
  * 5C's percentile track: a purple track from the lowest to the highest household in the group, a
  * dot where this household sits, and a tick at the median (the middle, by definition). It's drawn
@@ -7,16 +18,21 @@
  * `median: false` leaves the tick out, for a group whose median is $0: a tick there would read as a
  * typical balance. `labels` adds "You" over the dot and "Median" under the tick, as on the Ranks
  * page's cards; the compact form (a scorecard row) goes without.
+ *
+ * `ticks` (the shared peer strip, `lib/peer-strip`) replaces the single median tick: each tick's
+ * amount and caption sit under the strip ("$135,000 / Median"), the strong one with a tick line.
  */
 export function PeerTrack({
   position: raw,
   median = true,
   labels,
+  ticks,
   className = "",
 }: {
   position: number;
   median?: boolean;
   labels?: { you: string; median: string };
+  ticks?: Tick[];
   className?: string;
 }) {
   const position = Math.min(Math.max(raw, 1), 99);
@@ -27,7 +43,8 @@ export function PeerTrack({
       : position > 92
         ? "-translate-x-[calc(100%-0.5rem)]"
         : "-translate-x-1/2";
-  const compact = labels == null;
+  const compact = labels == null && ticks == null;
+  const showMedian = ticks == null && median;
   return (
     <div aria-hidden className={className}>
       {labels && (
@@ -44,11 +61,18 @@ export function PeerTrack({
         <div
           className={`absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-full bg-accent-track ${compact ? "h-1" : "h-1.5"}`}
         />
-        {median && (
+        {showMedian && (
           <div
             className={`absolute top-0 left-1/2 w-0.5 -translate-x-1/2 bg-ink/60 ${compact ? "h-3.5" : "h-4"}`}
           />
         )}
+        {ticks?.map((tick) => (
+          <div
+            key={`${tick.at}-${tick.caption}`}
+            className={`absolute w-0.5 -translate-x-1/2 ${tick.strong ? "top-0 h-4 bg-ink/60" : "top-1/2 h-2 -translate-y-1/2 bg-ink/25"}`}
+            style={{ left: `${tick.at}%` }}
+          />
+        ))}
         <div
           className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-card ${compact ? "size-3.5 p-px" : "size-5 p-0.5"}`}
           style={{ left: `${position}%` }}
@@ -56,7 +80,25 @@ export function PeerTrack({
           <div className="size-full rounded-full bg-accent" />
         </div>
       </div>
-      {labels && median && (
+      {ticks && ticks.length > 0 && (
+        <div className="relative h-8 text-xs text-ink/70">
+          {ticks.map((tick) => (
+            <span
+              key={`${tick.at}-${tick.caption}`}
+              className={`absolute flex flex-col whitespace-nowrap ${align(tick.at)} ${tick.at < 8 ? "items-start" : tick.at > 92 ? "items-end" : "items-center"}`}
+              style={{ left: `${tick.at}%` }}
+            >
+              <span
+                className={`tabular-nums ${tick.strong ? "font-semibold text-ink" : ""}`}
+              >
+                {tick.amount}
+              </span>
+              {tick.caption && <span>{tick.caption}</span>}
+            </span>
+          ))}
+        </div>
+      )}
+      {labels && showMedian && (
         <div className="relative h-4 text-xs text-ink/70">
           <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">
             {labels.median}

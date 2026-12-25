@@ -67,6 +67,15 @@ export const peersText = {
     aboutPercent: (percent: number, group: string) =>
       `about ${percent}% of ${group}`,
   },
+  /** The shared peer strip: "You $X" over the dot, captions under its ticks. */
+  strip: {
+    you: (amount?: string) => (amount ? `You ${amount}` : "You"),
+    low: "10th",
+    median: "Median",
+    high: "90th",
+    average: "Average",
+    medianHolders: "Median (holders)",
+  },
   /** Survey names in the sources line and the update notice. */
   sources: {
     SCF: "Survey of Consumer Finances",

@@ -33,64 +33,15 @@ const toneClass: Record<Tone, string> = {
   neutral: "text-ink/70",
 };
 
-function Bars({ visual }: { visual: Extract<Visual, { kind: "bars" }> }) {
-  const lines = [
-    {
-      label: t.bars.you,
-      amount: visual.mine,
-      width: visual.mineWidth,
-      you: true,
-    },
-    {
-      label: visual.theirsLabel === "average" ? t.bars.average : t.bars.median,
-      amount: visual.theirs,
-      width: visual.theirsWidth,
-      you: false,
-    },
-  ];
-  return (
-    <div aria-hidden className="flex flex-col gap-1 text-xs text-ink/70">
-      {lines.map((line) => (
-        <div
-          key={line.label}
-          className="grid grid-cols-[3.75rem_1fr] items-center gap-2"
-        >
-          <span className="truncate">{line.label}</span>
-          <span className="flex min-w-0 items-center gap-2">
-            {/* Both bars fill the same track, so their widths share one scale. */}
-            <span className="min-w-0 flex-1">
-              <span
-                // A zero still shows as a sliver so the line reads as a bar.
-                className={`block h-2 min-w-0.5 rounded-full ${line.you ? "bg-accent" : "bg-ink/30"}`}
-                style={{ width: `${line.width}%` }}
-              />
-            </span>
-            <span className="w-20 text-right whitespace-nowrap tabular-nums">
-              {line.amount}
-            </span>
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
+/** The shared strip: "You $X" over the dot, the group's figures under it. */
 function RowVisual({ visual }: { visual: Visual }) {
-  return visual.kind === "strip" ? (
-    // "You" over the dot and "Median" under the tick, each with its amount when known.
+  return (
     <PeerTrack
       position={visual.position}
-      median={visual.median}
-      labels={{
-        you: visual.youAmount ? t.onStrip.you(visual.youAmount) : t.bars.you,
-        median: visual.medianAmount
-          ? t.onStrip.median(visual.medianAmount)
-          : t.bars.median,
-      }}
+      labels={{ you: peersText.strip.you(visual.youAmount), median: "" }}
+      ticks={visual.ticks}
       className="w-full"
     />
-  ) : (
-    <Bars visual={visual} />
   );
 }
 

@@ -54,7 +54,7 @@ describe("compareGroups", () => {
   it("percentileRow", () => {
     expect(row(fullPeers(), "netWorth")).toMatchObject({
       label: "Net worth",
-      visual: { kind: "strip", position: 68, median: true },
+      visual: { kind: "strip", position: 68 },
       value: "68th",
       words: "percentile",
       tone: "good",
@@ -63,16 +63,83 @@ describe("compareGroups", () => {
     });
   });
 
-  it("spendingBars", () => {
+  it("everyRowIsAStrip", () => {
+    const rows = compareGroups(fullPeers(), "USD").flatMap((g) => g.rows);
+    expect(rows.filter((r) => r.visual == null).map((r) => r.key)).toEqual([
+      "saved",
+    ]);
+    for (const r of rows) if (r.visual) expect(r.visual.kind).toBe("strip");
+  });
+
+  it("percentileRowsCarryTheirNumbers", () => {
+    const money = (raw: string) => wholeMoney(raw, "USD");
+    expect(row(fullPeers(), "netWorth")).toMatchObject({
+      visual: {
+        youAmount: money("292605.00"),
+        ticks: [
+          { at: 10, amount: money("4800.00"), strong: false },
+          { at: 50, amount: money("135000.00"), strong: true },
+          { at: 90, amount: money("1200000.00"), strong: false },
+        ],
+      },
+      figures: `You ${money("292605.00")}; median ${money("135000.00")}; 10th ${money("4800.00")}, 90th ${money("1200000.00")}`,
+    });
+  });
+
+  it("aZeroMedianIsOnTheStrip", () => {
+    const view = fullPeers();
+    view.assets = {
+      ...view.assets,
+      rows: [
+        {
+          item: "investments",
+          mine: "5000.00",
+          standing: {
+            kind: "more",
+            percent: 70,
+            median: "0.00",
+            low: "0.00",
+            high: "95000.00",
+          },
+          ownersOnly: false,
+        },
+      ],
+    };
+    const r = row(view, "asset-investments");
+    expect(r.visual).toMatchObject({
+      ticks: [
+        { at: 10, amount: wholeMoney("0", "USD") },
+        { at: 50, amount: wholeMoney("0", "USD"), strong: true },
+        { at: 90 },
+      ],
+    });
+    expect(r.figures).toContain(`median ${wholeMoney("0", "USD")}`);
+  });
+
+  it("debtIsAStrip", () => {
+    const view = fullPeers();
+    expect(row(view, "totalDebt").visual).toMatchObject({
+      kind: "strip",
+      position: 39,
+      youAmount: wholeMoney("12000.00", "USD"),
+    });
+    const ratio = row(view, "debtToIncome").visual;
+    expect(ratio?.ticks.map((t) => t.amount)).toEqual(["0%", "40%", "300%"]);
+    expect(ratio?.youAmount).toBe("15%");
+    expect(row(view, "debtToIncome").figures).toBe(
+      "You 15%; median 40%; 10th 0%, 90th 300%",
+    );
+  });
+
+  it("spendingIsAFigureStrip", () => {
     expect(row(fullPeers(), "spending")).toMatchObject({
       visual: {
-        kind: "bars",
-        mine: formatMoney("3410.00", "USD"),
-        theirs: formatMoney("3900.00", "USD"),
-        theirsLabel: "average",
-        mineWidth: 87,
-        theirsWidth: 100,
+        kind: "strip",
+        position: 70,
+        youAmount: formatMoney("3410.00", "USD"),
+        ticks: [{ at: 0 }, { at: 80, caption: "Average", strong: true }],
       },
+      figures: `You ${formatMoney("3410.00", "USD")}; average ${formatMoney("3900.00", "USD")}`,
       value: "13% less",
       words: "than the average",
       tone: "good",
@@ -86,7 +153,6 @@ describe("compareGroups", () => {
       value: "Less than 61%",
       words: "of the group",
       tone: "good",
-      visual: { kind: "bars", theirsLabel: "median", mineWidth: 30 },
       survey: "SCF",
       to: "debt",
     });
@@ -95,36 +161,6 @@ describe("compareGroups", () => {
       words: "of the group",
       tone: "neutral",
     });
-  });
-
-  it("barsShareOneScale", () => {
-    const huge = withRatios({
-      paymentToIncomePercent: "1000.00",
-      paymentToIncome: { kind: "more", percent: 99, median: "12.0" },
-    });
-    expect(row(huge, "payments").visual).toMatchObject({
-      mineWidth: 100,
-      theirsWidth: 1,
-    });
-
-    const zero = fullPeers();
-    zero.debts = {
-      ...zero.debts,
-      total: "0.00",
-      totalStanding: { kind: "none", percent: 30, median: "40000.00" },
-    };
-    expect(row(zero, "totalDebt").visual).toMatchObject({
-      mineWidth: 0,
-      theirsWidth: 100,
-    });
-
-    const both = fullPeers();
-    both.debts = {
-      ...both.debts,
-      total: "0.00",
-      totalStanding: { kind: "none", percent: 70, median: "0.00" },
-    };
-    expect(row(both, "totalDebt").visual).toBeNull();
   });
 
   it("noneReadsAsNone", () => {
@@ -185,15 +221,6 @@ describe("compareGroups", () => {
     });
   });
 
-  it("barsHaveATextEquivalent", () => {
-    const view = fullPeers();
-    expect(row(view, "totalDebt").figures).toBe(
-      `You ${formatMoney("12000", "USD")}, median ${formatMoney("40000", "USD")}`,
-    );
-    expect(row(view, "payments").figures).toBe("You 18%, median 12%");
-    expect(row(view, "saved").figures).toBe("");
-  });
-
   it("debtWithoutAMedianKeepsItsAmount", () => {
     const view = fullPeers();
     view.debts = {
@@ -201,50 +228,8 @@ describe("compareGroups", () => {
       totalStanding: { kind: "less", percent: 61 },
     };
     expect(row(view, "totalDebt")).toMatchObject({
-      visual: null,
-      figures: `You ${formatMoney("12000", "USD")}`,
-    });
-  });
-
-  it("stripsCarryTheAmounts", () => {
-    const view = fullPeers();
-    // Net worth: the survey's median is known, the household's own amount isn't in the peers data.
-    expect(row(view, "netWorth")).toMatchObject({
-      visual: {
-        kind: "strip",
-        median: true,
-        medianAmount: wholeMoney("135000.00", "USD"),
-        youAmount: undefined,
-      },
-      figures: `Median ${wholeMoney("135000.00", "USD")}`,
-    });
-    // An asset item has both.
-    expect(row(view, "asset-cash")).toMatchObject({
-      visual: {
-        kind: "strip",
-        youAmount: wholeMoney("20000.00", "USD"),
-        medianAmount: wholeMoney("8000.00", "USD"),
-      },
-      figures: `You ${wholeMoney("20000.00", "USD")}, median ${wholeMoney("8000.00", "USD")}`,
-    });
-  });
-
-  it("aZeroMedianHasNoAmount", () => {
-    const view = fullPeers();
-    view.assets = {
-      ...view.assets,
-      rows: [
-        {
-          item: "investments",
-          mine: "5000.00",
-          standing: { kind: "more", percent: 70, median: "0.00" },
-          ownersOnly: false,
-        },
-      ],
-    };
-    expect(row(view, "asset-investments")).toMatchObject({
-      visual: { median: false, medianAmount: undefined },
-      figures: `You ${wholeMoney("5000.00", "USD")}`,
+      visual: { kind: "strip", position: 39, ticks: [] },
+      figures: `You ${wholeMoney("12000.00", "USD")}`,
     });
   });
 });

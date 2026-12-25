@@ -1853,6 +1853,8 @@ export interface components {
             /** Format: int32 */
             percent?: number;
             median?: string;
+            low?: string;
+            high?: string;
         };
         PeersResponse: {
             usOnly?: boolean;
@@ -1874,6 +1876,9 @@ export interface components {
             /** Format: int32 */
             percentile?: number;
             median?: string;
+            low?: string;
+            high?: string;
+            mine?: string;
             currency?: string;
             source?: string;
             /** Format: int32 */

@@ -85,12 +85,12 @@ describe("CompareSection", () => {
 
     expect(
       within(card).getByRole("button", {
-        name: /^Net worth, 68th percentile; Median \$135,000/,
+        name: /^Net worth, 68th percentile; You \$292,605; median \$135,000; 10th \$4,800, 90th \$1,200,000$/,
       }),
     ).toBeInTheDocument();
     expect(
       within(card).getByRole("button", {
-        name: /^Total debt, Less than 61% of the group; You \$12,000/,
+        name: /^Total debt, Less than 61% of the group; You \$12,000; median \$40,000; 10th \$0, 90th \$180,000$/,
       }),
     ).toBeInTheDocument();
   });
@@ -147,7 +147,7 @@ describe("CompareSection", () => {
     const went: SectionKey[] = [];
     const card = renderScorecard(peers(), { onGoTo: (s) => went.push(s) });
     const row = within(card).getByRole("button", {
-      name: /^Net worth, 68th percentile; Median \$135,000/,
+      name: /^Net worth, 68th percentile; You \$292,605; median \$135,000; 10th \$4,800, 90th \$1,200,000$/,
     });
 
     row.focus();

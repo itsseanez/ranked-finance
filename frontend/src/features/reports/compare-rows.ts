@@ -2,12 +2,12 @@ import type { SectionKey } from "@/features/reports/layout";
 import {
   formatRatio,
   ordinal,
-  showsMedian,
   trackPosition,
   wholeMoney,
 } from "@/features/reports/peer-figures";
 import { text } from "@/features/reports/text";
 import { formatMoney } from "@/lib/money";
+import { figureStrip, percentileStrip, type Strip } from "@/lib/peer-strip";
 import {
   groupLabel,
   sharePercent,
@@ -22,25 +22,8 @@ import {
 export type CompareGroupKey = "wealth" | "income_spending" | "debt";
 /** Green good, red bad, grey around the middle of the group (the maintainer's rule, Dec 24, 2026). */
 export type Tone = "good" | "bad" | "neutral";
-export type Visual =
-  | {
-      kind: "strip";
-      position: number;
-      median: boolean;
-      /** Read on the strip, when known: over your dot ("$20,000") and under the median tick. */
-      youAmount?: string;
-      medianAmount?: string;
-    }
-  | {
-      kind: "bars";
-      /** Formatted: "$3,410", "$12,000", "18%". */
-      mine: string;
-      theirs: string;
-      theirsLabel: "average" | "median";
-      /** 0–100, each a share of the larger of the two, so both sit on one scale. */
-      mineWidth: number;
-      theirsWidth: number;
-    };
+/** Every row with a visual draws the shared peer strip (peer cut points spec). */
+export type Visual = { kind: "strip" } & Strip;
 export type CompareRow = {
   key: string;
   label: string;
@@ -52,7 +35,7 @@ export type CompareRow = {
   tone: Tone;
   /**
    * The figures behind the visual, in words, since the visual is hidden from screen readers:
-   * "You $12,000, median $40,000", or "You $12,000" with no median. Empty when the verdict says it.
+   * "You $12,000; median $40,000; 10th $0, 90th $180,000". Empty when the verdict says it.
    */
   figures: string;
   /** The full sentence, shown when the row opens. */
@@ -72,48 +55,14 @@ const higherTone = (position: number): Tone =>
 const lowerTone = (position: number): Tone =>
   position <= 40 ? "good" : position >= 60 ? "bad" : "neutral";
 
-/** You against the group on one scale; nothing to draw when both are zero. */
-function bars(
-  mine: number,
-  theirs: number,
-  format: (n: number) => string,
-  theirsLabel: "average" | "median",
-): Visual | null {
-  const max = Math.max(mine, theirs);
-  if (!(max > 0)) return null;
-  return {
-    kind: "bars",
-    mine: format(mine),
-    theirs: format(theirs),
-    theirsLabel,
-    mineWidth: Math.round((100 * mine) / max),
-    theirsWidth: Math.round((100 * theirs) / max),
-  };
-}
-
-/**
- * Your figure against the group's (`theirs`, when there is one): the bars, and the same figures
- * in words.
- */
-function compared(
-  mine: number,
-  theirs: string | undefined,
-  format: (n: number) => string,
-  theirsLabel: "average" | "median",
-): { visual: Visual | null; figures: string } {
-  const visual =
-    theirs != null ? bars(mine, Number(theirs), format, theirsLabel) : null;
-  return {
-    visual,
-    figures:
-      visual?.kind === "bars"
-        ? t.figures(
-            visual.mine,
-            text.compare.bars[theirsLabel].toLowerCase(),
-            visual.theirs,
-          )
-        : t.figures(format(mine)),
-  };
+/** A strip as a row's visual, with its figures in words. */
+function asRow(strip: Strip | null): {
+  visual: Visual | null;
+  figures: string;
+} {
+  return strip
+    ? { visual: { kind: "strip", ...strip }, figures: strip.figures }
+    : { visual: null, figures: "" };
 }
 
 /** A standing's verdict for a less/more comparison: "Less than 61%", "of the group". */
@@ -129,29 +78,13 @@ function standingVerdict(s: PeerStandingView): {
   };
 }
 
-/**
- * A percentile strip with the amounts it can name: the median when it's worth marking (never $0)
- * and your own amount when the peers data has it. The figures say the same in words.
- */
+/** A percentile row's strip: your amount and the group's 10th, median, and 90th. */
 function strip(
   position: number,
-  medianRaw: string | undefined,
-  mineRaw: string | undefined,
-  currency: string,
-): { visual: Visual; figures: string } {
-  const median = showsMedian(medianRaw);
-  const youAmount = mineRaw != null ? wholeMoney(mineRaw, currency) : undefined;
-  const medianAmount = median ? wholeMoney(medianRaw, currency) : undefined;
-  return {
-    visual: { kind: "strip", position, median, youAmount, medianAmount },
-    figures: youAmount
-      ? medianAmount
-        ? t.figures(youAmount, t.bars.median.toLowerCase(), medianAmount)
-        : t.figures(youAmount)
-      : medianAmount
-        ? t.medianFigure(medianAmount)
-        : "",
-  };
+  points: { mine?: string; low?: string; median?: string; high?: string },
+  format: (raw: string) => string,
+) {
+  return asRow(percentileStrip(position, points, format));
 }
 
 function percentileRow(
@@ -166,7 +99,7 @@ function percentileRow(
   return {
     key,
     label,
-    ...strip(p, view.median, undefined, view.currency ?? currency),
+    ...strip(p, view, (raw) => wholeMoney(raw, view.currency ?? currency)),
     value: ordinal(Math.min(Math.max(p, 1), 99)),
     words: v.percentile,
     tone: higherTone(p),
@@ -177,7 +110,7 @@ function percentileRow(
 }
 
 /**
- * A debt ratio row: you vs the group's median when there's a standing with one; with no standing,
+ * A debt ratio row: your ratio on the group's strip when there's a standing; with no standing,
  * just the ratio "of income".
  */
 function ratioRow(
@@ -200,12 +133,7 @@ function ratioRow(
   return {
     ...base,
     ...standingVerdict(s),
-    ...compared(
-      Number(percent),
-      s.median,
-      (n) => formatRatio(String(n)),
-      "median",
-    ),
+    ...strip(trackPosition(s), { ...s, mine: percent }, formatRatio),
     tone: lowerTone(trackPosition(s)),
   };
 }
@@ -231,7 +159,9 @@ function wealthRows(peers: PeersView, currency: string): CompareRow[] {
     rows.push({
       key: `asset-${item.item}`,
       label: text.assets.items[item.item ?? ""] ?? item.item ?? "",
-      ...strip(position, s.median, item.mine, currency),
+      ...strip(position, { ...s, mine: item.mine }, (raw) =>
+        wholeMoney(raw, currency),
+      ),
       ...(s.kind === "none"
         ? { value: v.none, words: v.like(s.percent ?? 0) }
         : { value: ordinal(position), words: v.percentile }),
@@ -267,11 +197,13 @@ function flowRows(peers: PeersView, currency: string): CompareRow[] {
     rows.push({
       key: "spending",
       label: t.rows.spending,
-      ...compared(
-        Number(spending.comparedMine),
-        spending.comparedAverage,
-        (n) => formatMoney(n.toFixed(2), currency),
-        "average",
+      ...asRow(
+        figureStrip(
+          spending.comparedMine,
+          spending.comparedAverage,
+          "average",
+          (raw) => formatMoney(raw, currency),
+        ),
       ),
       value: diff === 0 ? v.same : t.difference(Math.abs(diff), diff < 0),
       words: v.thanAverage,
@@ -314,11 +246,10 @@ function debtRows(peers: PeersView, currency: string): CompareRow[] {
     rows.push({
       key: "totalDebt",
       label: t.rows.totalDebt,
-      ...compared(
-        Number(debts.total ?? 0),
-        total.median,
-        (n) => wholeMoney(String(n), currency),
-        "median",
+      ...strip(
+        trackPosition(total),
+        { ...total, mine: debts.total ?? "0" },
+        (raw) => wholeMoney(raw, currency),
       ),
       ...standingVerdict(total),
       tone: lowerTone(trackPosition(total)),
