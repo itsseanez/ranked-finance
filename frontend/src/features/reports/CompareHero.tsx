@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { PeerRarityLine } from "@/components/PeerRarityLine";
 import { RankMedal } from "@/components/RankMedal";
+import { card } from "@/components/styles";
 import type { RankLine as RankLineView } from "@/features/reports/api";
 import { text } from "@/features/reports/text";
 import { formatDate } from "@/lib/money";
@@ -21,7 +22,7 @@ export function CompareHero({ line }: { line: RankLineView }) {
   return (
     <section
       aria-label={text.rank.label}
-      className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-xl border border-line px-5 py-4"
+      className={`${card} flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-4`}
     >
       <div className="flex flex-col gap-0.5">
         <Link

@@ -202,9 +202,7 @@ export const text = {
     /** "Higher than about 68% of couples 35–44" (net worth, income). */
     percentile: (kind: "higher" | "lower", percent: number, group: string) =>
       `${kind === "higher" ? "Higher" : "Lower"} than about ${percent}% of ${group}`,
-    /** The footer: a key for the strips, the time frame, and the surveys. */
-    keyYou: "You",
-    keyMedian: "Median",
+    /** Under the cards: the time frame and the surveys. */
     when: "Last 12 months · balances today",
     sources: (surveys: string) => surveys,
     dollars: (month: string) => `${month} dollars`,
@@ -230,6 +228,13 @@ export const text = {
     /** A row's figures in words, for screen readers and the open row: "You $12,000, median $40,000". */
     figures: (mine: string, label?: string, theirs?: string) =>
       label && theirs ? `You ${mine}, ${label} ${theirs}` : `You ${mine}`,
+    /** A strip with only the median known: "Median $135,000". */
+    medianFigure: (amount: string) => `Median ${amount}`,
+    /** On a percentile strip: "You $20,000" over the dot, "Median $8,000" under the tick. */
+    onStrip: {
+      you: (amount: string) => `You ${amount}`,
+      median: (amount: string) => `Median ${amount}`,
+    },
     /** An open row's link to the section behind it. */
     seeSection: (title: string) => `See ${title} →`,
     /** An open spending row: "You spend $3,410/mo on the compared categories; the average is $3,900/mo." */

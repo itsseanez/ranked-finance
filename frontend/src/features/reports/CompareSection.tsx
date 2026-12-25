@@ -1,9 +1,10 @@
+import { useId } from "react";
+import { card } from "@/components/styles";
 import type { RankLine as RankLineView } from "@/features/reports/api";
 import { compareGroups } from "@/features/reports/compare-rows";
 import { CompareGroups } from "@/features/reports/CompareGroups";
 import { CompareHero } from "@/features/reports/CompareHero";
 import type { SectionKey } from "@/features/reports/layout";
-import { PeerSectionCard } from "@/features/reports/PeerSectionCard";
 import { goToSection, sectionId } from "@/features/reports/peer-figures";
 import type { SectionFrame } from "@/features/reports/SectionCard";
 import { text } from "@/features/reports/text";
@@ -27,17 +28,21 @@ function dollarMonth(peers: PeersView): string | null {
   return latest ? dollarMonthLabel(latest) : null;
 }
 
+/** A line on its own card, for the states with no rows (loading, failed, Canada, too new). */
+const lineCard = `${card} px-5 py-4 text-sm text-ink/70`;
+
 /**
- * How you compare: the rank hero first (from the report, so it shows whatever the peers load
+ * How you compare: a heading with the group, then separate cards (the maintainer's call, Dec 24,
+ * 2026): the rank first (from the report, so it shows whatever the peers load
  * does), then the comparisons in grouped one-line rows, then the surveys behind them. Canada shows
  * 5C's one line instead of the rows (spec, Decided).
  */
 export function CompareSection({
-  frame,
   onGoTo = (key) => goToSection(sectionId(key)),
   currency = "USD",
   rankLine,
 }: {
+  /** Accepted like every section's frame; How you compare has no view to control. */
   frame?: SectionFrame;
   /** Goes to a row's section; the page switches to its tab first. Scrolls on this page alone. */
   onGoTo?: (section: SectionKey) => void;
@@ -46,25 +51,35 @@ export function CompareSection({
   rankLine?: RankLineView;
 }) {
   const peers = usePeers();
+  const headingId = useId();
   const data = peers.data;
   const group = data?.requested;
   const subtitle =
     data && !data.usOnly && group ? t.subtitle(groupChip(group)) : undefined;
   return (
-    <PeerSectionCard title={t.title} subtitle={subtitle} frame={frame}>
+    <section
+      aria-labelledby={headingId}
+      className="flex min-w-0 flex-col gap-4"
+    >
+      <div>
+        <h2 id={headingId} className="text-lg font-semibold">
+          {t.title}
+        </h2>
+        {subtitle && <p className="text-sm text-ink/70">{subtitle}</p>}
+      </div>
       {rankLine && <CompareHero line={rankLine} />}
       {peers.isPending ? (
-        <p className="text-sm text-ink/70">{t.loading}</p>
+        <p className={lineCard}>{t.loading}</p>
       ) : !data ? (
-        <p role="alert" className="text-sm text-warn">
+        <p role="alert" className={`${card} px-5 py-4 text-sm text-warn`}>
           {t.loadFailed}
         </p>
       ) : data.usOnly ? (
-        <p className="text-[15px] text-ink/70">{peersText.usOnly}</p>
+        <p className={lineCard}>{peersText.usOnly}</p>
       ) : (
         <Comparisons peers={data} currency={currency} onGoTo={onGoTo} />
       )}
-    </PeerSectionCard>
+    </section>
   );
 }
 
@@ -98,28 +113,14 @@ function Comparisons({
   const month = dollarMonth(peers);
   return (
     <div className="flex flex-col gap-4">
-      {fewMonths && <p className="text-sm text-ink/70">{t.fewMonths}</p>}
+      {fewMonths && <p className={lineCard}>{t.fewMonths}</p>}
       {rows.length === 0 ? (
-        !fewMonths && <p className="text-sm text-ink/70">{t.empty}</p>
+        !fewMonths && <p className={lineCard}>{t.empty}</p>
       ) : (
         <CompareGroups groups={groups} onGoTo={onGoTo} />
       )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3 text-xs text-ink/70">
-        {rows.some((r) => r.visual?.kind === "strip") && (
-          <span className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5">
-              <span
-                aria-hidden
-                className="size-2.5 rounded-full border-2 border-accent bg-accent"
-              />
-              {t.keyYou}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span aria-hidden className="h-3 w-0.5 bg-ink/60" />
-              {t.keyMedian}
-            </span>
-          </span>
-        )}
+      {/* The surveys under the cards, visible without a click (spec, Anti-goals). */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-ink/70">
         <span>{t.when}</span>
         {surveys.length > 0 && (
           <span>

@@ -23,7 +23,14 @@ export type CompareGroupKey = "wealth" | "income_spending" | "debt";
 /** Green good, red bad, grey around the middle of the group (the maintainer's rule, Dec 24, 2026). */
 export type Tone = "good" | "bad" | "neutral";
 export type Visual =
-  | { kind: "strip"; position: number; median: boolean }
+  | {
+      kind: "strip";
+      position: number;
+      median: boolean;
+      /** Read on the strip, when known: over your dot ("$20,000") and under the median tick. */
+      youAmount?: string;
+      medianAmount?: string;
+    }
   | {
       kind: "bars";
       /** Formatted: "$3,410", "$12,000", "18%". */
@@ -122,19 +129,44 @@ function standingVerdict(s: PeerStandingView): {
   };
 }
 
+/**
+ * A percentile strip with the amounts it can name: the median when it's worth marking (never $0)
+ * and your own amount when the peers data has it. The figures say the same in words.
+ */
+function strip(
+  position: number,
+  medianRaw: string | undefined,
+  mineRaw: string | undefined,
+  currency: string,
+): { visual: Visual; figures: string } {
+  const median = showsMedian(medianRaw);
+  const youAmount = mineRaw != null ? wholeMoney(mineRaw, currency) : undefined;
+  const medianAmount = median ? wholeMoney(medianRaw, currency) : undefined;
+  return {
+    visual: { kind: "strip", position, median, youAmount, medianAmount },
+    figures: youAmount
+      ? medianAmount
+        ? t.figures(youAmount, t.bars.median.toLowerCase(), medianAmount)
+        : t.figures(youAmount)
+      : medianAmount
+        ? t.medianFigure(medianAmount)
+        : "",
+  };
+}
+
 function percentileRow(
   key: string,
   label: string,
   view: PercentileCardView,
   to: SectionKey,
+  currency: string,
 ): CompareRow {
   const p = view.percentile ?? 0;
   const s = standing(p);
   return {
     key,
     label,
-    visual: { kind: "strip", position: p, median: showsMedian(view.median) },
-    figures: "",
+    ...strip(p, view.median, undefined, view.currency ?? currency),
     value: ordinal(Math.min(Math.max(p, 1), 99)),
     words: v.percentile,
     tone: higherTone(p),
@@ -178,11 +210,17 @@ function ratioRow(
   };
 }
 
-function wealthRows(peers: PeersView): CompareRow[] {
+function wealthRows(peers: PeersView, currency: string): CompareRow[] {
   const rows: CompareRow[] = [];
   if (peers.netWorth?.percentile != null)
     rows.push(
-      percentileRow("netWorth", t.rows.netWorth, peers.netWorth, "net_worth"),
+      percentileRow(
+        "netWorth",
+        t.rows.netWorth,
+        peers.netWorth,
+        "net_worth",
+        currency,
+      ),
     );
   const group = peers.assets?.group;
   for (const item of group ? (peers.assets?.rows ?? []) : []) {
@@ -193,8 +231,7 @@ function wealthRows(peers: PeersView): CompareRow[] {
     rows.push({
       key: `asset-${item.item}`,
       label: text.assets.items[item.item ?? ""] ?? item.item ?? "",
-      visual: { kind: "strip", position, median: showsMedian(s.median) },
-      figures: "",
+      ...strip(position, s.median, item.mine, currency),
       ...(s.kind === "none"
         ? { value: v.none, words: v.like(s.percent ?? 0) }
         : { value: ordinal(position), words: v.percentile }),
@@ -211,7 +248,13 @@ function flowRows(peers: PeersView, currency: string): CompareRow[] {
   const rows: CompareRow[] = [];
   if (peers.income?.percentile != null)
     rows.push(
-      percentileRow("income", t.rows.income, peers.income, "income_spending"),
+      percentileRow(
+        "income",
+        t.rows.income,
+        peers.income,
+        "income_spending",
+        currency,
+      ),
     );
   const spending = peers.spending;
   if (spending?.comparedMine && spending.comparedAverage) {
@@ -325,7 +368,7 @@ export function compareGroups(
   currency: string,
 ): CompareGroup[] {
   const groups: CompareGroup[] = [
-    { key: "wealth", rows: wealthRows(peers) },
+    { key: "wealth", rows: wealthRows(peers, currency) },
     { key: "income_spending", rows: flowRows(peers, currency) },
     { key: "debt", rows: debtRows(peers, currency) },
   ];

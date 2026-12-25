@@ -4,6 +4,7 @@ import {
   type CompareRow,
 } from "@/features/reports/compare-rows";
 import { fullPeers } from "@/features/reports/peers-fixture";
+import { wholeMoney } from "@/features/reports/peer-figures";
 import { text } from "@/features/reports/text";
 import { formatMoney } from "@/lib/money";
 import type { PeersView } from "@/lib/peers";
@@ -190,7 +191,7 @@ describe("compareGroups", () => {
       `You ${formatMoney("12000", "USD")}, median ${formatMoney("40000", "USD")}`,
     );
     expect(row(view, "payments").figures).toBe("You 18%, median 12%");
-    expect(row(view, "netWorth").figures).toBe("");
+    expect(row(view, "saved").figures).toBe("");
   });
 
   it("debtWithoutAMedianKeepsItsAmount", () => {
@@ -202,6 +203,48 @@ describe("compareGroups", () => {
     expect(row(view, "totalDebt")).toMatchObject({
       visual: null,
       figures: `You ${formatMoney("12000", "USD")}`,
+    });
+  });
+
+  it("stripsCarryTheAmounts", () => {
+    const view = fullPeers();
+    // Net worth: the survey's median is known, the household's own amount isn't in the peers data.
+    expect(row(view, "netWorth")).toMatchObject({
+      visual: {
+        kind: "strip",
+        median: true,
+        medianAmount: wholeMoney("135000.00", "USD"),
+        youAmount: undefined,
+      },
+      figures: `Median ${wholeMoney("135000.00", "USD")}`,
+    });
+    // An asset item has both.
+    expect(row(view, "asset-cash")).toMatchObject({
+      visual: {
+        kind: "strip",
+        youAmount: wholeMoney("20000.00", "USD"),
+        medianAmount: wholeMoney("8000.00", "USD"),
+      },
+      figures: `You ${wholeMoney("20000.00", "USD")}, median ${wholeMoney("8000.00", "USD")}`,
+    });
+  });
+
+  it("aZeroMedianHasNoAmount", () => {
+    const view = fullPeers();
+    view.assets = {
+      ...view.assets,
+      rows: [
+        {
+          item: "investments",
+          mine: "5000.00",
+          standing: { kind: "more", percent: 70, median: "0.00" },
+          ownersOnly: false,
+        },
+      ],
+    };
+    expect(row(view, "asset-investments")).toMatchObject({
+      visual: { median: false, medianAmount: undefined },
+      figures: `You ${wholeMoney("5000.00", "USD")}`,
     });
   });
 });

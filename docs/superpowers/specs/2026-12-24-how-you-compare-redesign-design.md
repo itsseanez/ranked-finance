@@ -75,6 +75,12 @@ Within 1, **A2 (soft panels)** over A1 (open list with dividers), to match the e
 - **Footer:** the key (● you, │ middle of the group), the dollar month, and the survey list, as today.
 - **Phone width:** the visual moves under the name and verdict; groups stay stacked.
 
+### Revised after the first build (the maintainer, Dec 24, 2026)
+
+- **No purple tint:** the hero and the groups are plain cards with a border, not on the accent tint or a wash.
+- **Separate cards:** "How you compare" and the group are a heading over separate cards (the rank, Wealth, Income & spending, Debt), not panels inside one card. The surveys line sits under the last card.
+- **Markers on the strip:** "You" over the dot and "Median" under the tick, on the strip itself; the footer key is gone. Each label carries its amount when known ("You $20,000", "Median $8,000"); net worth and income have only the median amount, since `GET /api/v1/peers` doesn't carry the household's own figure for them. A $0 median keeps no tick and no amount.
+
 ### Strips and bars
 
 - A **strip** spans the group from low to high with a tick at the median (only when the server marks the median as showable, as today) and your dot at your position (`trackPosition` / the percentile).

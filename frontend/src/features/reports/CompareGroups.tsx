@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import { PeerTrack } from "@/components/PeerTrack";
+import { card } from "@/components/styles";
 import type {
   CompareGroup,
   CompareRow,
@@ -76,9 +77,16 @@ function Bars({ visual }: { visual: Extract<Visual, { kind: "bars" }> }) {
 
 function RowVisual({ visual }: { visual: Visual }) {
   return visual.kind === "strip" ? (
+    // "You" over the dot and "Median" under the tick, each with its amount when known.
     <PeerTrack
       position={visual.position}
       median={visual.median}
+      labels={{
+        you: visual.youAmount ? t.onStrip.you(visual.youAmount) : t.bars.you,
+        median: visual.medianAmount
+          ? t.onStrip.median(visual.medianAmount)
+          : t.bars.median,
+      }}
       className="w-full"
     />
   ) : (
@@ -154,7 +162,7 @@ function Row({
 }
 
 /**
- * How you compare's groups: each a bordered panel labelled by its heading, holding one-line rows.
+ * How you compare's groups: each its own card, labelled by its heading, holding one-line rows.
  * A row is a disclosure: open, it shows its sentence, its survey, and a link to its tab.
  */
 export function CompareGroups({
@@ -165,7 +173,7 @@ export function CompareGroups({
   onGoTo: (section: SectionKey) => void;
 }) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       {groups.map((group) => (
         <Group key={group.key} group={group} onGoTo={onGoTo} />
       ))}
@@ -184,12 +192,9 @@ function Group({
   return (
     <section
       aria-labelledby={headingId}
-      className="rounded-xl border border-line px-2 pt-3 pb-1"
+      className={`${card} px-2 pt-4 pb-1 sm:px-3`}
     >
-      <h3
-        id={headingId}
-        className="px-3 text-xs font-semibold tracking-wide text-ink/70 uppercase"
-      >
+      <h3 id={headingId} className="px-3 text-base font-semibold">
         {t.groups[group.key]}
       </h3>
       <ul>

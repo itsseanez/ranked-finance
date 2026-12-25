@@ -84,7 +84,9 @@ describe("CompareSection", () => {
     const card = renderScorecard(peers());
 
     expect(
-      within(card).getByRole("button", { name: "Net worth, 68th percentile" }),
+      within(card).getByRole("button", {
+        name: /^Net worth, 68th percentile; Median \$135,000/,
+      }),
     ).toBeInTheDocument();
     expect(
       within(card).getByRole("button", {
@@ -145,7 +147,7 @@ describe("CompareSection", () => {
     const went: SectionKey[] = [];
     const card = renderScorecard(peers(), { onGoTo: (s) => went.push(s) });
     const row = within(card).getByRole("button", {
-      name: "Net worth, 68th percentile",
+      name: /^Net worth, 68th percentile; Median \$135,000/,
     });
 
     row.focus();
