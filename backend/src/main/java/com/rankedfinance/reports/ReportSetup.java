@@ -1,6 +1,7 @@
 package com.rankedfinance.reports;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -22,9 +23,12 @@ public record ReportSetup(
 
     /**
      * One report section: {@code view} is {@code chart}, {@code table}, {@code bars}, or {@code
-     * donut}.
+     * donut}. {@code cardViews} holds the views of cards inside the section, card key to view; only
+     * {@code spending} has one ({@code merchants}: {@code bars}, {@code donut}, or {@code table}).
+     * Null when none: the client shows each card's first view.
      */
-    public record SectionSetup(String key, boolean hidden, String view) {}
+    public record SectionSetup(
+            String key, boolean hidden, String view, Map<String, String> cardViews) {}
 
     /**
      * {@code kind} is {@code relative} (with {@code unit} month, quarter, or year) or {@code fixed}

@@ -7,6 +7,7 @@ import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,7 @@ class ReportSetupsTest {
     private static final UUID A1 = UUID.randomUUID();
 
     private static ReportSetup.SectionSetup s(String key, String view) {
-        return new ReportSetup.SectionSetup(key, false, view);
+        return new ReportSetup.SectionSetup(key, false, view, null);
     }
 
     private static ReportSetup withSections(List<ReportSetup.SectionSetup> sections) {
@@ -302,5 +303,80 @@ class ReportSetupsTest {
         assertThat(ReportSetups.reconcile(setupWithTab("compare"), choices()).setup().tab())
                 .isEqualTo("compare");
         assertThat(ReportSetups.reconcile(setupWithTab("nope"), choices()).setup().tab()).isNull();
+    }
+
+    private static ReportSetup.SectionSetup withCards(String key, Map<String, String> cardViews) {
+        return new ReportSetup.SectionSetup(
+                key, false, key.equals("spending") ? "bars" : "chart", cardViews);
+    }
+
+    @Test
+    void acceptsMerchantsCardView() {
+        ReportSetup result =
+                ReportSetups.validate(
+                        withSections(List.of(withCards("spending", Map.of("merchants", "donut")))),
+                        choices(A1),
+                        TODAY);
+        assertThat(result.sections().get(0).cardViews()).isEqualTo(Map.of("merchants", "donut"));
+    }
+
+    @Test
+    void refusesCardViewsElsewhere() {
+        assertRefused(
+                () ->
+                        validate(
+                                withSections(
+                                        List.of(
+                                                withCards(
+                                                        "cash_flow",
+                                                        Map.of("merchants", "donut"))))));
+    }
+
+    @Test
+    void refusesUnknownCardViewKeyOrValue() {
+        assertRefused(
+                () ->
+                        validate(
+                                withSections(
+                                        List.of(withCards("spending", Map.of("pace", "bars"))))));
+        assertRefused(
+                () ->
+                        validate(
+                                withSections(
+                                        List.of(
+                                                withCards(
+                                                        "spending", Map.of("merchants", "pie"))))));
+    }
+
+    @Test
+    void reconcileDropsUnknownCardViews() {
+        ReportSetup stored =
+                withSections(
+                        List.of(withCards("spending", Map.of("merchants", "pie", "other", "x"))));
+        assertThat(spending(ReportSetups.reconcile(stored, choices()).setup()).cardViews())
+                .isNull();
+
+        ReportSetup mixed =
+                withSections(
+                        List.of(withCards("spending", Map.of("merchants", "table", "other", "x"))));
+        assertThat(spending(ReportSetups.reconcile(mixed, choices()).setup()).cardViews())
+                .isEqualTo(Map.of("merchants", "table"));
+    }
+
+    // A setup stored before card views existed reads with none, which the client shows as bars.
+    @Test
+    void missingCardViewsReadAsBars() {
+        ReportSetup stored = withSections(List.of(withCards("spending", null)));
+        ReportSetup read = ReportSetups.reconcile(stored, choices()).setup();
+        assertThat(spending(read).cardViews()).isNull();
+        // And it saves again unchanged.
+        assertThat(spending(ReportSetups.validate(read, choices(A1), TODAY)).cardViews()).isNull();
+    }
+
+    private static ReportSetup.SectionSetup spending(ReportSetup setup) {
+        return setup.sections().stream()
+                .filter(s -> s.key().equals("spending"))
+                .findFirst()
+                .orElseThrow();
     }
 }

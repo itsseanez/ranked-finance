@@ -44,6 +44,11 @@ public final class ReportSetups {
     private static final List<String> CHART_VIEWS = List.of("chart", "table");
     private static final List<String> NET_WORTH_VIEWS = List.of("chart", "by_type", "table");
     private static final List<String> SPENDING_VIEWS = List.of("bars", "donut", "table");
+
+    /** Section key to the cards inside it that have their own view, and each card's views. */
+    private static final Map<String, Map<String, List<String>>> CARD_VIEWS =
+            Map.of("spending", Map.of("merchants", SPENDING_VIEWS));
+
     private static final Set<String> UNITS = Set.of("month", "quarter", "year");
     private static final int MAX_KEY_LENGTH = 200;
 
@@ -55,7 +60,7 @@ public final class ReportSetups {
     public static ReportSetup defaultLayout() {
         List<SectionSetup> sections = new ArrayList<>();
         for (String key : SECTION_KEYS) {
-            sections.add(new SectionSetup(key, false, defaultView(key)));
+            sections.add(new SectionSetup(key, false, defaultView(key), null));
         }
         return new ReportSetup(List.copyOf(sections), null, null, null, null);
     }
@@ -111,7 +116,17 @@ public final class ReportSetups {
             if (section.view() == null || !viewsFor(section.key()).contains(section.view())) {
                 throw refuse("That view isn't available for this section.");
             }
-            sections.add(section);
+            Map<String, String> cardViews = section.cardViews();
+            if (cardViews != null && !cardViews.isEmpty()) {
+                if (!knownCardViews(section.key(), cardViews).equals(cardViews)) {
+                    throw refuse("That view isn't available for this section.");
+                }
+                cardViews = Map.copyOf(cardViews);
+            } else {
+                cardViews = null;
+            }
+            sections.add(
+                    new SectionSetup(section.key(), section.hidden(), section.view(), cardViews));
         }
         String scope = validScope(setup.scope());
         return new ReportSetup(
@@ -218,11 +233,21 @@ public final class ReportSetups {
                         section.view() != null && viewsFor(section.key()).contains(section.view())
                                 ? section.view()
                                 : defaultView(section.key());
-                byKey.put(section.key(), new SectionSetup(section.key(), section.hidden(), view));
+                Map<String, String> cards =
+                        section.cardViews() == null
+                                ? Map.of()
+                                : knownCardViews(section.key(), section.cardViews());
+                byKey.put(
+                        section.key(),
+                        new SectionSetup(
+                                section.key(),
+                                section.hidden(),
+                                view,
+                                cards.isEmpty() ? null : cards));
             }
         }
         for (String key : SECTION_KEYS) {
-            byKey.computeIfAbsent(key, k -> new SectionSetup(k, false, defaultView(k)));
+            byKey.computeIfAbsent(key, k -> new SectionSetup(k, false, defaultView(k), null));
         }
 
         FilterSetup filters = null;
@@ -245,6 +270,20 @@ public final class ReportSetups {
                         : null;
         return new Reconciled(
                 new ReportSetup(List.copyOf(byKey.values()), period, filters, scope, tab), dropped);
+    }
+
+    /** The entries of {@code cardViews} this section allows, with a known view; the rest go. */
+    private static Map<String, String> knownCardViews(String key, Map<String, String> cardViews) {
+        Map<String, List<String>> allowed = CARD_VIEWS.getOrDefault(key, Map.of());
+        Map<String, String> kept = new LinkedHashMap<>();
+        cardViews.forEach(
+                (card, view) -> {
+                    List<String> views = card == null ? null : allowed.get(card);
+                    if (views != null && view != null && views.contains(view)) {
+                        kept.put(card, view);
+                    }
+                });
+        return Map.copyOf(kept);
     }
 
     private static <T> List<T> orEmpty(List<T> list) {
