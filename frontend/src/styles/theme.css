@@ -307,7 +307,7 @@ select:not([multiple]) {
  * Rank insignia (components/RankMedal.tsx): the emblem filled with a soft top-lit gradient of the
  * rank's color, a hairline edge, and its mark (star, facets, chevrons) in white. Dark mode tones the
  * gradient down toward the card so saturated emblems don't glare on the near-black page, and lifts
- * the mark. Legend is the ink color, so its mark is the card color. A locked rank (faint) is its
+ * the mark. Legend is a holographic sweep of its own, with a white mark. A locked rank (faint) is its
  * shape as a grey outline; an unranked person's empty coin is an outline in Iron's color.
  */
 .rank-medal-top {
@@ -323,7 +323,11 @@ select:not([multiple]) {
   color: #fff;
 }
 .rank-medal-legend .rank-medal-mark {
-  color: var(--color-card);
+  color: #fff;
+}
+/* Legend's holographic medallion keeps a soft dark edge in both themes. */
+.rank-medal-legend .rank-medal-edge {
+  stroke: rgb(0 0 0 / 0.35);
 }
 :root[data-theme="dark"] .rank-medal-top {
   stop-color: color-mix(in oklab, var(--medal) 62%, var(--color-card));
@@ -337,14 +341,9 @@ select:not([multiple]) {
 :root[data-theme="dark"] .rank-medal-mark {
   color: color-mix(in oklab, var(--medal) 40%, white);
 }
-:root[data-theme="dark"] .rank-medal-legend .rank-medal-top {
-  stop-color: var(--color-ink);
-}
-:root[data-theme="dark"] .rank-medal-legend .rank-medal-bottom {
-  stop-color: color-mix(in oklab, var(--color-ink) 78%, var(--color-card));
-}
+/* Legend's mark stays white on its holographic medallion in dark mode too. */
 :root[data-theme="dark"] .rank-medal-legend .rank-medal-mark {
-  color: var(--color-card);
+  color: #fff;
 }
 .rank-medal-empty .rank-medal-edge,
 .rank-medal-empty .rank-medal-mark {

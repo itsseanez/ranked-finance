@@ -31,7 +31,24 @@ const hexagon = hexagonAt(15);
 const innerHexagon = hexagonAt(10.5);
 
 const smallStar = star(5, 6.2, 2.6);
-const burst = star(8, 15, 11.5);
+/** Legend's wings: three swept feathers a side, mirrored about the middle. */
+const leftFeathers = [
+  "10.2,12.4 1.6,8.6 2.9,12.2 9.6,14.8",
+  "9.4,15.4 1.2,13.8 2.6,17.2 9.3,17.9",
+  "9.6,18.4 2.8,19.1 4.9,21.9 10.5,20.5",
+];
+const mirror = (points: string) =>
+  points
+    .split(" ")
+    .map((pt) => {
+      const [x, y] = pt.split(",").map(Number);
+      return `${(32 - x).toFixed(2)},${y}`;
+    })
+    .join(" ");
+const feathers = [...leftFeathers, ...leftFeathers.map(mirror)];
+/** An infinity loop on the medallion: money that keeps going. */
+const infinity =
+  "M16 16 C14.4 13.9 11.4 13.9 11.4 16 C11.4 18.1 14.4 18.1 16 16 C17.6 13.9 20.6 13.9 20.6 16 C20.6 18.1 17.6 18.1 16 16 Z";
 const shieldPath =
   "M16 2 L28 6 V15 C28 22 22.6 27.4 16 30 C9.4 27.4 4 22 4 15 V6 Z";
 
@@ -69,7 +86,14 @@ function body(family: Family, paint: { fill: string; className: string }) {
     case "shield2":
       return <path d={shieldPath} {...props} />;
     case "seal":
-      return <polygon points={burst} {...props} />;
+      return (
+        <>
+          {feathers.map((points) => (
+            <polygon key={points} points={points} {...props} />
+          ))}
+          <circle cx={16} cy={16} r={7.6} {...props} />
+        </>
+      );
   }
 }
 
@@ -100,21 +124,13 @@ const chevronBands: Partial<Record<Family, number[]>> = {
   shield2: [8.4, 15.4],
 };
 
-/** The seal's eight rays: each tip with the two inner corners beside it. */
-const burstPoints = burst.split(" ");
-const rays = Array.from({ length: 8 }, (_, i) => [
-  burstPoints[i * 2],
-  burstPoints[(i * 2 + 15) % 16],
-  burstPoints[i * 2 + 1],
-]);
 /** Gold's crown, the top of the coins. */
 const crown = "9.6,20.6 9,12.4 12.9,15.6 16,10.2 19.1,15.6 23,12.4 22.4,20.6";
-/** Legend's summit, the top of the climb: two peaks, the higher one left of center. */
-const summit = "8.8,20.4 14.2,11.4 16.9,15.6 18.7,13.1 23.2,20.4";
 
 /** Shapes cut clean through a lit emblem, so the card shows through them. */
 function cutouts(family: Family): ReactNode {
-  if (family === "seal") return <polygon points={summit} />;
+  if (family === "seal")
+    return <path d={infinity} fill="none" stroke="#000" strokeWidth={1.7} />;
   const bands = chevronBands[family];
   return bands?.map((y) => <polygon key={y} points={chevron(y)} />) ?? null;
 }
@@ -248,51 +264,34 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
       );
     }
     case "seal":
-      // A radiant seal: each ray split into a lit side and a shaded side, like a compass rose, a
-      // fine ring, and (lit) the summit cut through the middle (see cutouts).
+      // The medallion's ring, light on the upper feathers, and (lit) the infinity cut through.
       return faint ? (
         <>
           <circle
             cx={16}
             cy={16}
-            r={8}
+            r={5.6}
             {...line}
             strokeWidth={1}
             opacity={0.6}
           />
-          <polygon
-            points={summit}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.25}
-            strokeLinejoin="round"
-          />
+          <path d={infinity} {...line} strokeWidth={1.25} />
         </>
       ) : (
         <>
-          <g stroke="none">
-            {rays.map(([tip, left, right], i) => (
-              <g key={i}>
-                <polygon
-                  points={`16,16 ${tip} ${left}`}
-                  fill="#fff"
-                  opacity={0.28}
-                />
-                <polygon
-                  points={`16,16 ${tip} ${right}`}
-                  fill="#000"
-                  opacity={0.22}
-                />
-              </g>
-            ))}
+          <g fill="#fff" stroke="none">
+            <polygon points={leftFeathers[0]} opacity={0.32} />
+            <polygon points={mirror(leftFeathers[0])} opacity={0.32} />
+            <polygon points={leftFeathers[1]} opacity={0.14} />
+            <polygon points={mirror(leftFeathers[1])} opacity={0.14} />
           </g>
           <circle
             cx={16}
             cy={16}
-            r={8.6}
+            r={5.9}
             {...line}
             strokeWidth={0.9}
-            opacity={0.55}
+            opacity={0.7}
           />
         </>
       );
@@ -302,8 +301,8 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
 /**
  * A rank's insignia: a struck coin for Iron to Gold (one, two, three pips, then Gold's crown), a
  * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, a bevelled shield with one
- * or two chevrons cut through it for Master and Grandmaster, and a faceted starburst seal with a
- * summit cut through it for Legend (the top of the climb). Lit from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark
+ * or two chevrons cut through it for Master and Grandmaster, and for Legend a winged medallion in
+ * a holographic sweep with an infinity loop cut through it (freedom, money that keeps going). Lit from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark
  * mode). Decorative: the rank's name is always written next to it.
  */
 export function RankMedal({
@@ -330,10 +329,20 @@ export function RankMedal({
     >
       {!outline && (
         <defs>
-          <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" className="rank-medal-top" />
-            <stop offset="1" className="rank-medal-bottom" />
-          </linearGradient>
+          {family === "seal" ? (
+            // Legend alone isn't one metal: a holographic sweep marks the legendary tier.
+            <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#F59E0B" />
+              <stop offset="0.38" stopColor="#EC4899" />
+              <stop offset="0.68" stopColor="#8B5CF6" />
+              <stop offset="1" stopColor="#06B6D4" />
+            </linearGradient>
+          ) : (
+            <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" className="rank-medal-top" />
+              <stop offset="1" className="rank-medal-bottom" />
+            </linearGradient>
+          )}
           {holes && (
             <mask
               id={mask}
