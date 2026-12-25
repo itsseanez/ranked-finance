@@ -305,7 +305,7 @@ select:not([multiple]) {
 
 /*
  * Rank insignia (components/RankMedal.tsx): the emblem filled with a soft top-lit gradient of the
- * rank's color, a hairline edge, and its mark in white, in both themes (dark mode lifts the top a
+ * rank's color, a hairline edge, and its mark in black (white in dark mode; dark mode lifts the top a
  * little more and lightens the edge). Legend is cream of its own, with an antique-gold edge.
  * A locked rank (faint) is its shape as a grey outline; an unranked person's empty coin is an
  * outline in Iron's color.
@@ -319,11 +319,13 @@ select:not([multiple]) {
 .rank-medal-edge {
   stroke: color-mix(in oklab, var(--medal) 80%, black);
 }
+/* The marks (bamboo, shuriken, sakura, kiku, fan) are black in light mode, white in dark mode,
+   like the top ranks' inlays. */
 .rank-medal-mark {
-  color: #fff;
+  color: #0b0b0e;
 }
 .rank-medal-legend .rank-medal-mark {
-  color: #fff;
+  color: #0b0b0e;
 }
 /* Legend's cream shield keeps a fine antique-gold edge in both themes. */
 .rank-medal-legend .rank-medal-edge,
