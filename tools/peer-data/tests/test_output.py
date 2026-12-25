@@ -37,6 +37,7 @@ def share(rank: str, value: float, **kw) -> ShareRow:
         "rank": rank,
         "share": value,
         "sample_size": 400,
+        "households": 120,
     } | kw
     return ShareRow(**fields)
 

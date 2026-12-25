@@ -20,6 +20,11 @@ from peerdata.rules import SCALED_TO_SPENDING, RankThresholds
 
 SURVEY_YEAR = 2025
 RANKS = ["bronze", "silver", "gold", "platinum", *SCALED_TO_SPENDING]
+IMPLICATES = 5
+
+# Depth steps: Gold counts months saved, the rest years. Each starts at its rule's value.
+MAX_GOLD_MONTHS = 36
+MAX_YEARS = 100
 
 # The macro's assumed monthly card payment, as a share of the balance (CCPAY = .025 * CCBAL).
 CARD_PAYMENT_SHARE = 0.025
@@ -250,6 +255,23 @@ def _platinum_debt(loans: list[Loan], cover_below_apr: float) -> float:
     return total
 
 
+def _counted(df: pd.DataFrame, rules: RankThresholds) -> pd.Series:
+    """The assets Diamond to Legend count: investable, less the pre-tax discount on retirement."""
+    return _cents(df["investable"] - float(rules.pre_tax_discount) * df["retirement"])
+
+
+def months_saved(df: pd.DataFrame) -> pd.Series:
+    """Liquid savings in months of Gold spending (0 where that spending is 0)."""
+    monthly = df["gold_spending"] / 12
+    return (_cents(df["liq"]) / monthly.where(monthly > 0)).fillna(0.0)
+
+
+def years_saved(df: pd.DataFrame, rules: RankThresholds) -> pd.Series:
+    """Counted assets in years of FI spending (0 where that spending is 0)."""
+    spending = df["fi_spending"]
+    return (_counted(df, rules) / spending.where(spending > 0)).fillna(0.0)
+
+
 def rank_flags(df: pd.DataFrame, rules: RankThresholds) -> pd.DataFrame:
     """One bool column per rank in `RANKS`, stacked: true only if every lower rank is true too."""
     max_apr = float(rules.max_apr)
@@ -262,7 +284,7 @@ def rank_flags(df: pd.DataFrame, rules: RankThresholds) -> pd.DataFrame:
     platinum_debt = df["loans"].map(lambda loans: _platinum_debt(loans, cover))
     cover_pool = _cents((liq - gold_target).clip(lower=0))
 
-    counted = _cents(df["investable"] - float(rules.pre_tax_discount) * df["retirement"])
+    counted = _counted(df, rules)
     raw = {
         "bronze": liq >= float(rules.emergency_fund),
         "silver": card_ok & silver_loans_ok,
@@ -287,6 +309,14 @@ class ShareRow:
     rank: str
     share: float  # rounded to 5 decimals, for numeric(6,5)
     sample_size: int  # distinct households
+    households: int  # distinct households that hold the rank in all five implicates
+
+
+def _in_all_implicates(sub: pd.DataFrame, held: pd.DataFrame) -> pd.Series:
+    """Per column of `held` (bool, aligned with `sub`): households true in all five implicates."""
+    per_household = held.groupby(sub["household"]).sum()
+    complete = sub.groupby("household")["implicate"].nunique() == IMPLICATES
+    return ((per_household == IMPLICATES) & complete.to_numpy()[:, None]).sum()
 
 
 def share_rows(
@@ -307,6 +337,7 @@ def share_rows(
         sample_size = int(sub["household"].nunique())
         if sample_size < min_sample:
             continue
+        holders = _in_all_implicates(sub, sub[RANKS])
         for rank in RANKS:
             share = stats.across_implicates(
                 sub, "implicate", lambda d, r=rank: stats.weighted_share(d[r], d["weight"])
@@ -319,9 +350,95 @@ def share_rows(
                     rank=rank,
                     share=round(share, 5),
                     sample_size=sample_size,
+                    households=int(holders[rank]),
                 )
             )
     return rows
+
+
+@dataclass(frozen=True, kw_only=True)
+class DepthRow:
+    """The share of a group holding a rank with at least `value` saved (months or years)."""
+
+    source: str = "SCF"
+    survey_year: int
+    unit: str = "household"
+    age_band: str
+    household_type: str
+    rank: str
+    value: int
+    share: float  # rounded to 5 decimals
+    households: int  # distinct households that reach it in all five implicates
+    sample_size: int  # distinct households
+
+
+def _depth_steps(rules: RankThresholds) -> dict[str, range]:
+    steps = {"gold": range(rules.spending_months, MAX_GOLD_MONTHS + 1)}
+    for rank in SCALED_TO_SPENDING:
+        steps[rank] = range(rules.spending_multiples[rank], MAX_YEARS + 1)
+    return steps
+
+
+def _at_least(sorted_values: np.ndarray, cum_weights: np.ndarray, steps: range) -> np.ndarray:
+    """Weight on values >= each step, from values sorted ascending and their weights' suffix sums."""
+    return cum_weights[np.searchsorted(sorted_values, list(steps), side="left")]
+
+
+def depth_rows(
+    df: pd.DataFrame,
+    rules: RankThresholds,
+    survey_year: int,
+    *,
+    min_sample: int = groups.MIN_SHARE_SAMPLE,
+) -> list[DepthRow]:
+    """For each group and savings rank, the share holding it with at least each step saved.
+
+    Gold steps are months of spending, Diamond to Legend years. A household holds a rank by its
+    stacked flag, and `share` is the implicate-averaged weighted share holding it with at least
+    the step saved. `households` counts those reaching the step in all five implicates, zero
+    included. Groups below `min_sample` produce no rows.
+    """
+    flags = rank_flags(df, rules)
+    years = years_saved(df, rules)
+    measures = {"gold": months_saved(df), **{rank: years for rank in SCALED_TO_SPENDING}}
+    steps = _depth_steps(rules)
+    # A measure of -1 is below every step: not holding the rank.
+    held = pd.DataFrame(
+        {rank: measures[rank].where(flags[rank], -1.0) for rank in steps}, index=df.index
+    )
+    data = df[["household", "implicate", "weight", "age", "household_type"]].join(held)
+    out: list[DepthRow] = []
+    for band, kind, sub in groups.expand(data, "age", "household_type"):
+        sample_size = int(sub["household"].nunique())
+        if sample_size < min_sample:
+            continue
+        complete = sub.groupby("household")["implicate"].nunique() == IMPLICATES
+        weighted = sub[sub["weight"] > 0]
+        for rank, rank_steps in steps.items():
+            shares = np.zeros(len(rank_steps))
+            implicates = list(weighted.groupby("implicate"))
+            for _, imp in implicates:
+                order = np.argsort(imp[rank].to_numpy(), kind="stable")
+                values = imp[rank].to_numpy()[order]
+                suffix = np.append(np.cumsum(imp["weight"].to_numpy()[order][::-1])[::-1], 0.0)
+                shares += _at_least(values, suffix, rank_steps) / imp["weight"].sum()
+            shares /= len(implicates)
+            reach = np.sort(sub.groupby("household")[rank].min().where(complete, -1.0))
+            counts = len(reach) - np.searchsorted(reach, list(rank_steps), side="left")
+            for step, share, count in zip(rank_steps, shares, counts, strict=True):
+                out.append(
+                    DepthRow(
+                        survey_year=survey_year,
+                        age_band=band,
+                        household_type=kind,
+                        rank=rank,
+                        value=step,
+                        share=round(float(share), 5),
+                        households=int(count),
+                        sample_size=sample_size,
+                    )
+                )
+    return out
 
 
 def _percent(ratio: float) -> Decimal:

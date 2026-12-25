@@ -517,3 +517,125 @@ def test_load_maps_debts_assets_and_ratios():
     assert one["asset_investments"] == 3000  # funds + stocks
     assert (bool(one["owner"]), bool(two["owner"])) == (False, True)
     assert two["home_equity"] == 300000 - 105000
+
+
+def test_share_rows_count_households_in_all_five_implicates():
+    # Household 0 holds Bronze in all five implicates, household 1 in four, the rest in none.
+    four = {5: {"liq": 0.0}}
+    df = frame(
+        household(0, liq=1000.0),
+        household(1, liq=1000.0, per_implicate=four),
+        *(household(h) for h in range(2, 6)),
+    )
+    rows = {r.rank: r for r in scf.share_rows(df, RULES, 2025, min_sample=1)}
+    assert rows["bronze"].households == 1
+    assert rows["bronze"].sample_size == 6
+    assert rows["diamond"].households == 0
+
+
+def test_a_household_with_fewer_than_five_implicates_does_not_count():
+    df = frame(household(0, liq=1000.0))
+    df = df[df["implicate"] != 5]
+    rows = {r.rank: r for r in scf.share_rows(df, RULES, 2025, min_sample=1)}
+    assert rows["bronze"].households == 0
+
+
+def test_months_and_years_saved_use_the_flags_inputs():
+    df = frame(
+        household(
+            0,
+            liq=6000.0,
+            gold_spending=12000.0,
+            fi_spending=40000.0,
+            investable=100_000.0,
+            retirement=40_000.0,
+        ),
+        household(1, liq=6000.0),
+    )
+    first = df["household"] == 0
+    assert scf.months_saved(df)[first].tolist() == [6.0] * 5
+    # (100,000 - 0.15 * 40,000) / 40,000 = 2.35
+    assert scf.years_saved(df, RULES)[first].tolist() == pytest.approx([2.35] * 5)
+    # No spending: zero, not infinity.
+    assert scf.months_saved(df)[~first].tolist() == [0.0] * 5
+    assert scf.years_saved(df, RULES)[~first].tolist() == [0.0] * 5
+
+
+def depth(df, min_sample=1):
+    return scf.depth_rows(df, RULES, 2025, min_sample=min_sample)
+
+
+def steps(found, rank, band="all", kind="all"):
+    return {
+        r.value: r for r in found if (r.rank, r.age_band, r.household_type) == (rank, band, kind)
+    }
+
+
+def test_depth_rows_steps():
+    found = depth(frame(household(0)))
+    assert sorted(steps(found, "gold")) == list(range(3, 37))
+    assert sorted(steps(found, "diamond")) == list(range(1, 101))
+    assert sorted(steps(found, "master")) == list(range(3, 101))
+    assert sorted(steps(found, "grandmaster")) == list(range(10, 101))
+    assert sorted(steps(found, "legend")) == list(range(25, 101))
+    assert {r.rank for r in found} == {"gold", *scf.SCALED_TO_SPENDING}
+    row = steps(found, "gold")[3]
+    assert (row.survey_year, row.age_band, row.household_type) == (2025, "all", "all")
+    assert (row.share, row.households, row.sample_size) == (0, 0, 1)
+
+
+def test_depth_counts_months_and_years_saved():
+    saved = {"liq": 12000.0, "gold_spending": 12000.0}  # 12 months
+    rich = {"fi_spending": 40000.0, "investable": 1_200_000.0}  # 30 years
+    df = frame(household(0, **saved, **rich), household(1, **saved), household(2), household(3))
+    found = depth(df)
+    gold = steps(found, "gold")
+    assert (gold[12].share, gold[12].households) == (0.5, 2)
+    assert (gold[13].share, gold[13].households) == (0, 0)
+    legend = steps(found, "legend")
+    assert (legend[30].share, legend[30].households) == (0.25, 1)
+    assert (legend[31].share, legend[31].households) == (0, 0)
+
+
+def test_depth_counts_a_household_only_if_it_reaches_the_step_in_all_five_implicates():
+    shallow = {5: {"liq": 3000.0}}  # 3 months in one implicate, 12 in the rest
+    df = frame(household(0, liq=12000.0, gold_spending=12000.0, per_implicate=shallow))
+    gold = steps(depth(df), "gold")
+    assert (gold[3].share, gold[3].households) == (1, 1)
+    assert gold[4].share == pytest.approx(0.8)
+    assert gold[4].households == 0
+
+
+def test_depth_is_stacked():
+    # 200 years saved, but a card over the max APR keeps this household at Bronze.
+    df = frame(
+        household(
+            0,
+            liq=1000.0,
+            card_balance=500.0,
+            card_rate=20.0,
+            fi_spending=40000.0,
+            investable=8_000_000.0,
+        )
+    )
+    legend = steps(depth(df), "legend")
+    assert all(r.share == 0 and r.households == 0 for r in legend.values())
+
+
+def test_depth_shares_fall_as_steps_rise():
+    df = frame(
+        *(
+            household(h, liq=1000.0 * (h + 1), gold_spending=12000.0, fi_spending=1000.0)
+            for h in range(10)
+        )
+    )
+    gold = steps(depth(df), "gold")
+    shares = [gold[m].share for m in range(3, 37)]
+    assert shares == sorted(shares, reverse=True)
+    assert shares[0] > shares[-1]
+
+
+def test_depth_skips_small_groups():
+    households = [household(h) for h in range(4)] + [household(99, age=60)]
+    found = depth(frame(*households), min_sample=5)
+    assert {(r.age_band, r.household_type) for r in found} == {("all", "all")}
