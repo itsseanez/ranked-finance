@@ -541,6 +541,8 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
 }
 .rank-coin-drawing .rank-coin-raised {
   fill: none;
+  stroke: var(--own-accent);
+  opacity: 0.4;
 }
 .rank-coin-engraving {
   opacity: 0.6;
@@ -564,6 +566,14 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
 }
 .rank-coin-struck .rank-medal-edge {
   stroke: var(--coin-lit);
+}
+/* Legend keeps its antique-gold outline, and its rays are gold on the black enamel. */
+.rank-coin-struck .rank-medal-legend .rank-medal-edge {
+  stroke: #a07a35;
+}
+.rank-coin-struck:has(.rank-medal-legend) .rank-coin-engraving {
+  stroke: color-mix(in oklab, var(--coin-metal) 85%, white);
+  opacity: 0.9;
 }
 
 progress.rank-bar.rank-bar-own,

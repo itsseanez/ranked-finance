@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type CSSProperties } from "react";
 import { RankMedal } from "@/components/RankMedal";
 import { coinArt, dialClip, dialPath } from "@/features/ranks/coin-art";
 
@@ -35,6 +35,11 @@ export function RankCoin({
   return (
     <span
       className={`rank-coin relative grid size-[72px] shrink-0 place-items-center rounded-full @min-[30rem]:size-24 ${earned ? "rank-coin-struck" : "rank-coin-drawing"}`}
+      style={
+        art.enamel
+          ? ({ "--coin-dial": art.enamel } as CSSProperties)
+          : undefined
+      }
     >
       {earned && (
         <span
@@ -52,7 +57,9 @@ export function RankCoin({
           <path d={art.path} />
         </clipPath>
         <path d={art.cuts} strokeWidth="0.9" className="rank-coin-cuts" />
-        {art.raised && <path d={art.raised} className="rank-coin-raised" />}
+        {art.raised && (
+          <path d={art.raised} strokeWidth="0.5" className="rank-coin-raised" />
+        )}
         <g clipPath={`url(#${clipId})`}>
           <path
             d={art.lines}

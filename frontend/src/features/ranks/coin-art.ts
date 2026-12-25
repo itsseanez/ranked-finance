@@ -5,6 +5,8 @@
 export type CoinArt = {
   /** The dial's outline, as [x, y] points. */
   dial: [number, number][];
+  /** The dial's enamel, when it's deeper than the rank's banner. */
+  enamel?: string;
   /** The engraving on the dial. */
   engraving: string[];
   /** The edge's dark cuts into the metal, and its raised, bright parts. */
@@ -32,29 +34,10 @@ const around = (radius: (a: number) => number, n = 240) =>
   steps(n).map((i) => at(radius((turn * i) / n), (turn * i) / n));
 const polygon = (sides: number, r: number, offset = 0) =>
   steps(sides).map((i) => at(r, turn * ((i + offset) / sides)));
-/** `strands` copies of a wave, each turned a little, so they weave: classic guilloché. */
-const weave = (r: number, swing: number, waves: number, strands: number) =>
-  steps(strands).map((s) =>
-    closed(
-      around(
-        (a) => r + swing * Math.cos(waves * a + (turn * s) / strands),
-        waves * 10,
-      ),
-    ),
-  );
-
 /** `n` cuts across the rim; `lean` slants them, like rope. */
 const milled = (n: number, lean = 0, from = 45.2, to = 49) =>
   steps(n)
     .map((i) => line([at(from, (turn * i) / n), at(to, (turn * i) / n + lean)]))
-    .join("");
-/** `n` small Vs around the rim, pointing clockwise. */
-const chevrons = (n: number) =>
-  steps(n)
-    .map((i) => {
-      const a = (turn * i) / n;
-      return line([at(44.6, a), at(46.6, a + 0.045), at(48.6, a)]);
-    })
     .join("");
 const beads = (n: number, size: number, r = 46.2) =>
   steps(n)
@@ -150,16 +133,63 @@ const cord = steps(27).flatMap((i) => {
 });
 /** Master's guard: the four-lobed outline of a tsuba. */
 const guard = around((a) => 31 + 11 * Math.abs(Math.cos(2 * a)) ** 0.75, 160);
-/** Grandmaster's armor: rows of small laced plates, each row covering the seams of the last. */
-const armor = steps(5).flatMap((row) => {
-  const r = 20 + row * 4.4;
-  const n = 40;
-  return steps(n).map((i) => {
-    const a = (turn * (i + (row % 2) / 2)) / n;
-    const w = turn / n / 2.5;
-    return `${line([at(r, a - w), at(r + 3, a - w)])}Q${pt(at(r + 4.6, a))} ${pt(at(r + 3, a + w))}L${pt(at(r, a + w))}Z`;
-  });
+/** Grandmaster's star: two crossed squares, a commander's eight points. */
+const commander = steps(16).map((i) => at(i % 2 ? 33 : 43.4, (turn * i) / 16));
+/** Grandmaster's cloth: asanoha, the star lattice worn under a samurai's armor. */
+const asanoha = (() => {
+  const side = 13;
+  const high = (side * Math.sqrt(3)) / 2;
+  return steps(11).flatMap((row) =>
+    steps(11).flatMap((col) => {
+      // Lattice corners, with one right behind the helmet's middle.
+      const x = 50 + (col - 5) * side + (row % 2 ? 0 : side / 2) - side / 2;
+      const y = 50 + (row - 5) * high;
+      const [a, b, up, down]: [number, number][] = [
+        [x, y],
+        [x + side, y],
+        [x + side / 2, y - high],
+        [x + side / 2, y + high],
+      ];
+      // Each triangle's edges, then its middle joined to its three corners.
+      return [up, down].map((tip) => {
+        const mid: [number, number] = [x + side / 2, y + (tip[1] - y) / 3];
+        return closed([a, b, tip]) + line([a, mid, b]) + line([mid, tip]);
+      });
+    }),
+  );
+})();
+
+/** Grandmaster's rivets, one in the metal between each pair of points. */
+const rivets = (size: number) =>
+  steps(8)
+    .map((i) => dot(40.2, (turn * (i + 0.5)) / 8, size))
+    .join("");
+
+/** Legend's light: rays from behind the shield, their tips making a twelve-point star. */
+const rays = steps(144).map((i) => {
+  const a = (turn * i) / 144;
+  const toPoint = Math.abs(((i + 6) % 12) - 6) / 6;
+  return line([at(15, a), at(40.6 - 10.5 * toPoint, a)]);
 });
+/** Legend's stones: one set between each pair of points, like a watch's hour markers. */
+const stones = steps(12)
+  .map((i) => {
+    const a = (turn * (i + 0.5)) / 12;
+    return closed([
+      at(39.6, a),
+      at(36.6, a + 0.05),
+      at(33, a),
+      at(36.6, a - 0.05),
+    ]);
+  })
+  .join("");
+/** Legend's bezel: polished flutes, every other face catching the light. */
+const flutes = steps(60)
+  .map((i) => {
+    const [a, b] = [(turn * i) / 60, (turn * (i + 0.5)) / 60];
+    return closed([at(43, a), at(49.4, a), at(49.4, b), at(43, b)]);
+  })
+  .join("");
 
 export const coinArt: Record<string, CoinArt> = {
   iron: { dial: round, engraving: grove, cuts: milled(36) },
@@ -191,16 +221,18 @@ export const coinArt: Record<string, CoinArt> = {
     cuts: milled(80, 0.08) + milled(80, -0.08),
   },
   grandmaster: {
-    dial: round,
-    engraving: armor,
-    cuts: milled(144) + beads(12, 2.6),
-    raised: beads(12, 1.9),
+    dial: commander,
+    enamel: "#0b1436",
+    engraving: asanoha,
+    cuts: milled(144, 0, 46.4) + rivets(2.5),
+    raised: rivets(1.8),
   },
-  // Legend's is the finest weave of them all, inside a ring of its shield's chevrons.
   legend: {
     dial: round,
-    engraving: [...weave(34.2, 3.4, 36, 4), ...weave(20, 10.4, 12, 8)],
-    cuts: chevrons(60),
+    enamel: "#0d0a06",
+    engraving: rays,
+    cuts: milled(120, 0, 43, 49.4),
+    raised: flutes + stones,
   },
 };
 
