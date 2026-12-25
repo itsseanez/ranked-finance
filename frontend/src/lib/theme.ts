@@ -9,8 +9,8 @@ const STORAGE_KEY = "theme";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 /**
- * The app's accent color. Gold (Legend's) is the default, Mono is black and white, "custom" is any
- * color from the wheel, and the rest are ranks' colors.
+ * The app's color themes. Gold (Legend's) is the default; mono, purple, blue, and rose are whole
+ * palettes in theme.css; "custom" is any accent color from the wheel.
  */
 export const ACCENTS = [
   "gold",

@@ -18,18 +18,17 @@ const text = {
 /** Each accent's button color (--color-accent-fill in theme.css). */
 const swatches: Record<Accent, string> = {
   gold: "#b8913f",
-  mono: "linear-gradient(135deg, #0a0a0a 50%, #fafafa 50%)",
+  mono: "linear-gradient(135deg, #171717 50%, #ffffff 50%)",
   purple: "#5b3fd6",
-  blue: "#4f6bb5",
-  rose: "#be185d",
+  blue: "#0969da",
+  rose: "#d02670",
   custom: "conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)",
 };
 
 /**
- * The app's accent color, on native radio buttons (arrow keys move between them). The chosen one
+ * The app's color theme, on native radio buttons (arrow keys move between them). The chosen one
  * has a check and its name is written out, so color is never the only signal. Custom opens a color
- * wheel. It sits under the
- * Light / Dark / System control in the profile menu.
+ * wheel. It sits under the Light / Dark / System control in the profile menu.
  */
 export function AccentPicker() {
   const { accent, custom, choose, chooseCustom } = useAccent();
