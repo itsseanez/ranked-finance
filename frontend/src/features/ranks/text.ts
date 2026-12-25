@@ -146,8 +146,6 @@ export const text = {
   loadFailed: "Your ranks couldn't be loaded.",
   banner: {
     yourRank: "Your rank",
-    /** "hold Master or higher with 6 years": the figure counts everyone above it too. */
-    orHigher: (rank: string) => `${rank} or higher`,
     howRare: "How rare you are",
     unranked: "Unranked",
     next: (rank: string) => `Next: ${rank}`,

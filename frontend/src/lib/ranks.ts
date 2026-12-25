@@ -28,32 +28,15 @@ export const rankOrder = [
   "legend",
 ] as const;
 
-/** Whether today's numbers meet a rank's own rule; null when its progress doesn't say. */
-function meetsOwnRule({ progress }: RankView): boolean | null {
-  if (progress?.kind === "target")
-    return Number(progress.current) >= Number(progress.target);
-  if (progress?.kind === "remaining") return progress.count === 0;
-  return null;
-}
-
 /**
- * The rank whose rarity is true of the household today. Usually the held one. A rank can be held
- * for a while below its own bar (at risk, or on its 30-day average), and then it's the highest rank
- * under it whose own rule is met: Legend with 6 years saved reads Master's. A lower rank slipping
- * doesn't change it. Undefined when nothing measured is met.
+ * Whether today's numbers fall short of a rank's own rule. A held rank can be: at risk, or held on
+ * its 30-day average. False when its progress doesn't say. Its rarity then counts who holds the
+ * rank, without what they saved or owe, which isn't true of this household.
  */
-export function rarityRank(view: RanksView): RankView | undefined {
-  const byKey = new Map((view.ladder ?? []).map((r) => [r.key, r]));
-  const held = byKey.get(view.rank);
-  if (!held || meetsOwnRule(held) !== false) return held;
-  return rankOrder
-    .slice(
-      0,
-      rankOrder.findIndex((key) => key === view.rank),
-    )
-    .reverse()
-    .map((key) => byKey.get(key))
-    .find((r) => r && meetsOwnRule(r));
+export function belowOwnBar({ progress }: RankView): boolean {
+  if (progress?.kind === "target")
+    return Number(progress.current) < Number(progress.target);
+  return progress?.kind === "remaining" && (progress.count ?? 0) > 0;
 }
 
 /**

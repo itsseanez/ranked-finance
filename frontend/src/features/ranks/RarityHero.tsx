@@ -15,7 +15,7 @@ import {
   nextRank,
   percentTo,
   rankBanners,
-  rarityRank,
+  belowOwnBar,
   type RanksView,
 } from "@/lib/ranks";
 
@@ -36,42 +36,40 @@ export function RarityHero({
   const next = nextRank(view);
   const percent = percentTo(view);
   const currency = view.currency ?? "USD";
-  // The rank the figures are about: the held one, or the highest one today's numbers still meet
-  // while the held one is below its bar, so the banner never compares you with people past you.
-  const measured = rarityRank(view);
   const usable = peers?.usOnly ? undefined : peers;
-  const share = rankShareFor(usable, measured?.key);
+  const share = rankShareFor(usable, view.rank);
   // Your own number first where the rank is savings ("You've saved $X, 25 years of your
   // expenses."), then how many did the same; otherwise what holding the rank means.
-  const saved =
-    (measured && savedLine(measured, currency)) ??
-    (current ? savedLine(current, currency) : null);
+  const saved = current ? savedLine(current, currency) : null;
   // Where the rank is savings, how rare your own amount is comes first, then the floored share.
-  const amount = measured ? savedAmount(measured) : null;
-  const depth = amount ? depthFor(usable, measured?.key, amount) : undefined;
-  const peersLine =
-    depth && measured
-      ? peersText.rarityDepth(
-          rarityAmount(depth.share, depth.fewer),
-          groupLabel(depth.group),
-          measured === current
-            ? name
-            : text.banner.orHigher(measured.name ?? ""),
-          depth.step,
-          depth.unit,
-        )
-      : share && measured
-        ? amount
-          ? peersText.rarityDone(
-              rarityAmount(share.share),
-              groupLabel(share.group),
-            )
-          : peersText.rarity(
-              rarityAmount(share.share),
-              groupLabel(share.group),
-              achieved(measured, currency),
-            )
-        : null;
+  const amount = current ? savedAmount(current) : null;
+  const depth = amount ? depthFor(usable, view.rank, amount) : undefined;
+  const rarityOf = () => {
+    if (!current) return null;
+    if (share && belowOwnBar(current))
+      return peersText.rarityHolds(
+        rarityAmount(share.share),
+        groupLabel(share.group),
+        name,
+      );
+    if (depth)
+      return peersText.rarityDepth(
+        rarityAmount(depth.share, depth.fewer),
+        groupLabel(depth.group),
+        name,
+        depth.step,
+        depth.unit,
+      );
+    if (!share) return null;
+    return saved
+      ? peersText.rarityDone(rarityAmount(share.share), groupLabel(share.group))
+      : peersText.rarity(
+          rarityAmount(share.share),
+          groupLabel(share.group),
+          achieved(current, currency),
+        );
+  };
+  const peersLine = rarityOf();
   const capitalize = (line: string) =>
     line.replace(/^./, (c) => c.toUpperCase());
   const rare = peersLine

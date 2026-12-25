@@ -27,6 +27,14 @@ export const personTypes: Record<string, string> = {
   all: "adults",
 };
 
+/** "about 1 in 21 U.S. households hold Legend"; a percent keeps "of all U.S. households". */
+function holds(amount: string, group: string, rank: string) {
+  const who = /^(?:about|fewer than) 1 in/.test(amount)
+    ? group.replace(/^all /, "")
+    : group;
+  return `${amount} ${who} hold ${rank}`;
+}
+
 export const peersText = {
   /** 5C's one line for a Canadian household, wherever a comparison would show. */
   usOnly:
@@ -50,6 +58,8 @@ export const peersText = {
     `${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have done the same`,
   rarity: (amount: string, group: string, achieved: string) =>
     `${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have ${achieved}`,
+  /** Below the held rank's own bar: "about 1 in 21 U.S. households hold Legend". */
+  rarityHolds: holds,
   /**
    * The banner's depth: "about 1 in 2,500 U.S. households hold Legend with 76 years or more".
    * `amount` is rarityAmount's ("fewer than 1 in …" included), `step` and `unit` depthFor's.
@@ -61,11 +71,8 @@ export const peersText = {
     step: number,
     unit: "months" | "years",
   ) => {
-    const who = /^(?:about|fewer than) 1 in/.test(amount)
-      ? group.replace(/^all /, "")
-      : group;
     const saved = step === 1 && unit === "years" ? "a year" : `${step} ${unit}`;
-    return `${amount} ${who} hold ${rank} with ${saved} or more`;
+    return `${holds(amount, group, rank)} with ${saved} or more`;
   },
   /** How you compare's hero, under "You hold Gold": "About 1 in 5 couples 35–44 have reached Gold." */
   rarityLine: (sentence: string) =>

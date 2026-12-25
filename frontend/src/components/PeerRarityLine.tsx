@@ -2,7 +2,7 @@ import { Figures } from "@/components/Figures";
 import { peersText } from "@/lib/peers-text";
 import { groupLabel, rarityAmount, rankShareFor, usePeers } from "@/lib/peers";
 import { achieved } from "@/lib/rank-text";
-import type { RankView } from "@/lib/ranks";
+import { belowOwnBar, type RankView } from "@/lib/ranks";
 
 type PeerRarityLineProps = {
   /** The household's held rank from the ladder (its key and params), or undefined with none. */
@@ -12,7 +12,7 @@ type PeerRarityLineProps = {
 
 /**
  * "About 1 in 5 couples 35–44 have saved 3 months of their expenses.": how rare the held rank is among
- * households like this one (SCF). Renders nothing while loading, for Canada, with no held rank, or
+ * households like this one (SCF). Below the rank's own bar, how many hold it. Renders nothing while loading, for Canada, with no held rank, or
  * for Iron (everyone starts there, so it has no share).
  */
 export function PeerRarityLine({ rank, className }: PeerRarityLineProps) {
@@ -22,16 +22,16 @@ export function PeerRarityLine({ rank, className }: PeerRarityLineProps) {
   if (!data || data.usOnly || !rank || !heldRank) return null;
   const share = rankShareFor(data, heldRank);
   if (!share) return null;
+  const amount = rarityAmount(share.share);
+  const group = groupLabel(share.group);
   return (
     <p className={className}>
       <Figures
         text={peersText.rarityLine(
-          // Peer comparisons are U.S. only, so the household's money is in dollars.
-          peersText.rarity(
-            rarityAmount(share.share),
-            groupLabel(share.group),
-            achieved(rank, "USD"),
-          ),
+          belowOwnBar(rank)
+            ? peersText.rarityHolds(amount, group, rank.name ?? "")
+            : // Peer comparisons are U.S. only, so the household's money is in dollars.
+              peersText.rarity(amount, group, achieved(rank, "USD")),
         )}
       />
     </p>

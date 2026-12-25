@@ -337,6 +337,7 @@ describe("RarityHero depth", () => {
         shares: [
           { rank: "silver", share: "0.5" },
           { rank: "platinum", share: "0.25" },
+          { rank: "legend", share: "0.048" },
         ],
         depth: [
           { rank: "gold", group: allUs, steps: [{ value: 6, share: "0.2" }] },
@@ -352,13 +353,17 @@ describe("RarityHero depth", () => {
     const rendered = (view: RanksView) =>
       render(<RarityHero view={view} peers={survey} />).container;
 
-    it("readsTheRankYourAmountStillMeets", () => {
-      const banner = rendered(legendWith(6));
+    it.each([
+      [6, "$600,000, 6 years"],
+      [0.5, "$50,000, 6 months"],
+    ])("saysHowManyHoldTheHeldRank", (saved, amount) => {
+      const banner = rendered(legendWith(saved));
       expect(banner).toHaveTextContent("How rare you are");
       expect(banner).toHaveTextContent(
-        "You've saved $600,000, 6 years of your expenses. About 1 in 10 U.S. households hold Master or higher with 6 years or more.",
+        `You've saved ${amount} of your expenses. About 1 in 21 U.S. households hold Legend.`,
       );
       expect(banner).not.toHaveTextContent("25 years");
+      expect(banner).not.toHaveTextContent("Master");
     });
 
     it("keepsTheHeldRankWhenOnlyALowerRankSlipped", () => {
@@ -367,32 +372,13 @@ describe("RarityHero depth", () => {
       );
     });
 
-    it("underAYearReadsWhatYouStillMeet", () => {
-      const banner = rendered(legendWith(0.5));
+    it("aDebtUnderSilverNeverReadsAsHavingNone", () => {
+      const view = { ...legendWith(6, { silver: debts(1) }), rank: "silver" };
+      const banner = rendered(view);
       expect(banner).toHaveTextContent(
-        "You've saved $50,000, 6 months of your expenses. About 1 in 4 of all U.S. households have no debt except a mortgage",
+        "About 50% of all U.S. households hold Silver",
       );
-    });
-
-    it("readsGoldsOwnMonthsWhenGoldIsWhatYouMeet", () => {
-      expect(
-        rendered(legendWith(0.5, { platinum: debts(2) })),
-      ).toHaveTextContent(
-        "You've saved $30,000, 6 months of your expenses. About 1 in 5 U.S. households hold Gold or higher with 6 months or more.",
-      );
-    });
-
-    it("showsTheSavedLineAloneWhenNothingMeasuredIsMet", () => {
-      const banner = rendered(
-        legendWith(0.5, {
-          bronze: { kind: "target", current: "100", target: "1000" },
-          silver: debts(1),
-          gold: { kind: "target", current: "100", target: "15000" },
-          platinum: debts(2),
-        }),
-      );
-      expect(banner).toHaveTextContent("6 months of your expenses.");
-      expect(banner).not.toHaveTextContent("1 in");
+      expect(banner).not.toHaveTextContent("have no debt");
     });
   });
 

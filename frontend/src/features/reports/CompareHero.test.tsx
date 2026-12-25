@@ -69,7 +69,7 @@ describe("CompareHero", () => {
     expect(hero).not.toHaveTextContent(text.rank.noChanges);
   });
 
-  it("heroRarityReadsTheRankYouStillMeetBelowTheHeldRanksBar", () => {
+  it("heroRarityCountsWhoHoldsTheRankWhenYoureBelowItsBar", () => {
     const years = (bar: number) => ({
       kind: "target",
       current: "600000",
@@ -106,7 +106,7 @@ describe("CompareHero", () => {
       },
     );
     expect(hero).toHaveTextContent("You hold Legend");
-    expect(hero).toHaveTextContent(/About 1 in 5 .* have saved 3 years/);
+    expect(hero).toHaveTextContent(/About 1 in 21 .* hold Legend\./);
     expect(hero).not.toHaveTextContent("25 years");
   });
 
