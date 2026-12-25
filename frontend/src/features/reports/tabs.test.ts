@@ -1,0 +1,66 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SECTION_KEYS } from "@/features/reports/layout";
+import {
+  parseTab,
+  rememberTab,
+  rememberedTab,
+  sectionsOf,
+  tabForHash,
+  tabOf,
+} from "@/features/reports/tabs";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+describe("report tabs", () => {
+  it("sectionsOfFollowsTheSpec", () => {
+    expect(sectionsOf("cash_flow")).toEqual(["income_spending"]);
+    expect(sectionsOf("sankey")).toEqual(["cash_flow"]);
+    expect(sectionsOf("compare")).toEqual(["compare", "debt", "assets"]);
+  });
+
+  it("everySectionHasExactlyOneTab", () => {
+    for (const key of SECTION_KEYS) {
+      expect(sectionsOf(tabOf(key))).toContain(key);
+    }
+  });
+
+  it("parseTabIgnoresUnknownValues", () => {
+    expect(parseTab("sankey")).toBe("sankey");
+    expect(parseTab("nope")).toBeNull();
+    expect(parseTab(null)).toBeNull();
+    // Income arrives in stage 3.
+    expect(parseTab("income")).toBeNull();
+  });
+
+  it("tabForHashMapsEverySection", () => {
+    expect(tabForHash("#report-section-cash_flow")).toEqual({
+      tab: "sankey",
+      section: "cash_flow",
+    });
+    expect(tabForHash("#report-section-debt")).toEqual({
+      tab: "compare",
+      section: "debt",
+    });
+    expect(tabForHash("#elsewhere")).toBeNull();
+    expect(tabForHash("")).toBeNull();
+  });
+
+  it("rememberedTabFallsBackWithoutStorage", () => {
+    rememberTab("spending");
+    expect(rememberedTab()).toBe("spending");
+    localStorage.setItem("reports-tab", "nope");
+    expect(rememberedTab()).toBeNull();
+
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    expect(() => rememberTab("spending")).not.toThrow();
+    expect(rememberedTab()).toBeNull();
+  });
+});

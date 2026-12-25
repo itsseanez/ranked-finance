@@ -1,0 +1,74 @@
+import { isSectionKey, type SectionKey } from "@/features/reports/layout";
+import { reportSectionId } from "@/lib/peers";
+
+/**
+ * The Reports tabs, as the URL (`?tab=`) and saved reports name them. Tab keys, not section
+ * keys: the `cash_flow` tab shows the `income_spending` section, and `sankey` shows `cash_flow`.
+ */
+export type TabKey =
+  "cash_flow" | "spending" | "sankey" | "net_worth" | "compare";
+
+/** Screen order. */
+export const TAB_KEYS: TabKey[] = [
+  "cash_flow",
+  "spending",
+  "sankey",
+  "net_worth",
+  "compare",
+];
+
+export const DEFAULT_TAB: TabKey = "cash_flow";
+
+const SECTIONS: Record<TabKey, SectionKey[]> = {
+  cash_flow: ["income_spending"],
+  spending: ["spending"],
+  sankey: ["cash_flow"],
+  net_worth: ["net_worth"],
+  compare: ["compare", "debt", "assets"],
+};
+
+/** The sections a tab shows, top to bottom. */
+export const sectionsOf = (tab: TabKey): SectionKey[] => SECTIONS[tab];
+
+/** The tab that holds a section. */
+export function tabOf(section: SectionKey): TabKey {
+  return TAB_KEYS.find((tab) => SECTIONS[tab].includes(section)) ?? DEFAULT_TAB;
+}
+
+/** A tab key from the URL or a saved setup; anything unknown is null. */
+export function parseTab(value: string | null | undefined): TabKey | null {
+  return TAB_KEYS.find((tab) => tab === value) ?? null;
+}
+
+/**
+ * The tab and section an old-style link points at (`#report-section-debt`, from Home or a
+ * bookmark), or null when the hash isn't a section.
+ */
+export function tabForHash(
+  hash: string,
+): { tab: TabKey; section: SectionKey } | null {
+  const prefix = `#${reportSectionId("")}`;
+  if (!hash.startsWith(prefix)) return null;
+  const section = hash.slice(prefix.length);
+  return isSectionKey(section) ? { tab: tabOf(section), section } : null;
+}
+
+const STORAGE_KEY = "reports-tab";
+
+/** The tab this browser last showed; null when none, unknown, or storage is refused. */
+export function rememberedTab(): TabKey | null {
+  try {
+    return parseTab(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** Remembers the tab in this browser only; a refused storage is ignored. */
+export function rememberTab(tab: TabKey): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, tab);
+  } catch {
+    // Private mode or blocked storage: the page still works, it just won't remember.
+  }
+}
