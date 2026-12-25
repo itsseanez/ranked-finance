@@ -77,7 +77,7 @@ describe("tone", () => {
     const all = [
       text.subtitle,
       text.banner.yourRank,
-      text.banner.topRank,
+      text.banner.legendAffords,
       text.ladder.youAreHere,
       ...Object.values(text.ladder.states),
       text.atRisk.headline("Diamond"),

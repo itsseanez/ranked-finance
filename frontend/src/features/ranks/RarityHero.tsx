@@ -81,12 +81,23 @@ export function RarityHero({
           )}
           {/* At the top there's no next goal, so the line sits with the rank, not in a column of
               its own that would wrap under the insignia. */}
+          {/* Legend: every rank earned as a row of small insignia, then what it buys you. */}
           {!next && (
-            <p
-              className={`mt-2 text-[15px] font-semibold ${banner ? "rank-banner-strong" : ""}`}
-            >
-              {text.banner.topRank}
-            </p>
+            <>
+              <div data-earned className="mt-3 flex items-center gap-1.5">
+                <span className="sr-only">{text.banner.everyRank}</span>
+                {(view.ladder ?? [])
+                  .filter((r) => r.key !== view.rank)
+                  .map((r) => (
+                    <RankMedal key={r.key} rank={r.key ?? null} size="sm" />
+                  ))}
+              </div>
+              <p
+                className={`mt-2 text-[15px] font-semibold ${banner ? "rank-banner-strong" : ""}`}
+              >
+                {text.banner.legendAffords}
+              </p>
+            </>
           )}
         </div>
       </div>
