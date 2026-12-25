@@ -119,8 +119,9 @@ export function PeriodPicker({
             </button>
           </div>
         ) : (
-          // Custom: the two dates sit in the row themselves, so no chip repeats them.
-          <div className="flex flex-wrap items-center gap-2">
+          // Custom: the two dates sit in the row themselves, so no chip repeats them, at the right
+          // end where Custom… was.
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             {period.kind === "custom" && (
               <CustomDates
                 period={period}
