@@ -32,7 +32,7 @@ describe("percentTo", () => {
 });
 
 describe("rank banners", () => {
-  it("everyRankHasASolidBannerWhiteTextCanBeReadOn", async () => {
+  it("everyRankHasALightAndADarkBannerItsTextCanBeReadOn", async () => {
     const { rankBanners } = await import("@/lib/ranks");
     const { contrastRatio } = await import("@/components/category-icons");
     const keys = [
@@ -47,10 +47,17 @@ describe("rank banners", () => {
       "legend",
     ];
     for (const key of keys) {
-      const banner = rankBanners[key];
-      expect(banner, key).toMatch(/^#[0-9a-f]{6}$/i);
-      // The banner's text is white; WCAG AA needs 4.5:1. Deep enough that the insignia stands out.
-      expect(contrastRatio(banner, "#FFFFFF"), key).toBeGreaterThanOrEqual(10);
+      const { light, dark } = rankBanners[key];
+      // Light mode: dark text on a pale tint. Dark mode: white text on a deep tone. Both well past
+      // WCAG AA (4.5:1), so the insignia stands out too.
+      expect(
+        contrastRatio(light, "#0A0A0A"),
+        `${key} light`,
+      ).toBeGreaterThanOrEqual(10);
+      expect(
+        contrastRatio(dark, "#FFFFFF"),
+        `${key} dark`,
+      ).toBeGreaterThanOrEqual(10);
     }
   });
 });

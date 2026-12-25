@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Figures } from "@/components/Figures";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
@@ -11,7 +12,7 @@ import { peersText } from "@/lib/peers-text";
 import { nextRank, percentTo, rankBanners, type RanksView } from "@/lib/ranks";
 
 /**
- * The rank band, in the held rank's own color (purple with none): the held rank, how rare it is
+ * The rank band, in the held rank's own colors (purple with none): the held rank, how rare it is
  * among households like this one (SCF), and how far along the next rank is. Without a share
  * (Canada, Iron, no rank, or still loading) it shows the rank and progress alone.
  */
@@ -38,22 +39,38 @@ export function RarityHero({
   return (
     <section
       aria-label={rare ? text.banner.howRare : text.banner.yourRank}
-      className="flex flex-wrap items-center gap-x-8 gap-y-5 rounded-2xl bg-accent-fill p-6 text-white"
-      // The held rank's own solid banner color; with no rank it stays the accent.
-      style={banner ? { backgroundColor: banner } : undefined}
+      // The held rank's own banner (rank-banner in theme.css: a pale tint with dark text in light
+      // mode, a deep tone with white text in dark mode); with no rank it stays the purple accent.
+      className={`flex flex-wrap items-center gap-x-8 gap-y-5 rounded-2xl p-6 ${banner ? "rank-banner" : "bg-accent-fill text-white"}`}
+      style={
+        banner
+          ? ({
+              "--banner-light": banner.light,
+              "--banner-dark": banner.dark,
+            } as CSSProperties)
+          : undefined
+      }
     >
       <div className="flex items-center gap-4">
         <RankMedal rank={view.rank ?? null} size="lg" />
         <div className="min-w-0">
-          <p className="text-xs font-semibold tracking-wider text-white/80 uppercase">
+          <p
+            className={`text-xs font-semibold tracking-wider uppercase ${banner ? "rank-banner-soft" : "text-white/80"}`}
+          >
             {rare ? text.banner.howRare : text.banner.yourRank}
           </p>
           <p className="text-3xl font-bold">{name}</p>
           {rare && (
-            <p className="mt-1 text-[17px] text-white/90">
+            <p
+              className={`mt-1 text-[17px] ${banner ? "rank-banner-text" : "text-white/90"}`}
+            >
               <Figures
                 text={rare.replace(/^./, (c) => c.toUpperCase())}
-                strongClassName="font-semibold text-white"
+                strongClassName={
+                  banner
+                    ? "font-semibold rank-banner-strong"
+                    : "font-semibold text-white"
+                }
               />
             </p>
           )}
@@ -73,14 +90,18 @@ export function RarityHero({
             </div>
             {percent != null && (
               <progress
-                className="rank-bar rank-bar-on-accent mt-2 h-2 w-full"
+                className={`rank-bar mt-2 h-2 w-full ${banner ? "rank-bar-on-banner" : "rank-bar-on-accent"}`}
                 max={100}
                 value={percent}
                 aria-label={text.banner.progress(next.name ?? "")}
               />
             )}
             {detail && (
-              <p className="mt-2 text-sm text-on-accent-detail">{detail}</p>
+              <p
+                className={`mt-2 text-sm ${banner ? "rank-banner-detail" : "text-on-accent-detail"}`}
+              >
+                {detail}
+              </p>
             )}
           </>
         ) : (

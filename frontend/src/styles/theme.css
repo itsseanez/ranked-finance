@@ -384,6 +384,67 @@ progress.rank-bar::-moz-progress-bar {
   border-radius: 9999px;
 }
 
+/*
+ * The Ranks banner in the held rank's colors (RarityHero sets --banner-light and --banner-dark):
+ * light mode, a pale tint with dark text and the bar in the rank's deep tone; dark mode, the deep
+ * tone with white text, amber detail, and a white bar.
+ */
+.rank-banner {
+  background-color: var(--banner-light);
+  color: #0a0a0a;
+}
+.rank-banner .rank-banner-soft {
+  color: rgb(10 10 10 / 0.65);
+}
+.rank-banner .rank-banner-text {
+  color: rgb(10 10 10 / 0.85);
+}
+.rank-banner .rank-banner-strong {
+  color: #0a0a0a;
+}
+.rank-banner .rank-banner-detail {
+  color: rgb(10 10 10 / 0.7);
+}
+progress.rank-bar.rank-bar-on-banner,
+progress.rank-bar.rank-bar-on-banner::-webkit-progress-bar {
+  background: rgb(10 10 10 / 0.12);
+}
+progress.rank-bar.rank-bar-on-banner::-webkit-progress-value {
+  background: var(--banner-dark);
+}
+progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
+  background: var(--banner-dark);
+}
+:root[data-theme="dark"] .rank-banner {
+  background-color: var(--banner-dark);
+  color: #fff;
+}
+:root[data-theme="dark"] .rank-banner .rank-banner-soft {
+  color: rgb(255 255 255 / 0.8);
+}
+:root[data-theme="dark"] .rank-banner .rank-banner-text {
+  color: rgb(255 255 255 / 0.9);
+}
+:root[data-theme="dark"] .rank-banner .rank-banner-strong {
+  color: #fff;
+}
+:root[data-theme="dark"] .rank-banner .rank-banner-detail {
+  color: var(--color-on-accent-detail);
+}
+:root[data-theme="dark"] progress.rank-bar.rank-bar-on-banner,
+:root[data-theme="dark"]
+  progress.rank-bar.rank-bar-on-banner::-webkit-progress-bar {
+  background: rgb(255 255 255 / 0.3);
+}
+:root[data-theme="dark"]
+  progress.rank-bar.rank-bar-on-banner::-webkit-progress-value {
+  background: #fff;
+}
+:root[data-theme="dark"]
+  progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
+  background: #fff;
+}
+
 /* The same bar on the purple Ranks banner: a white fill on a translucent white track. */
 progress.rank-bar.rank-bar-on-accent,
 progress.rank-bar.rank-bar-on-accent::-webkit-progress-bar {
