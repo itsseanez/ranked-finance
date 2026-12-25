@@ -25,6 +25,9 @@ IMPLICATES = 5
 # Depth steps: Gold counts months saved, the rest years. Each starts at its rule's value.
 MAX_GOLD_MONTHS = 36
 MAX_YEARS = 100
+# The flags compare in cents but the measures divide floats: rounding keeps a household exactly
+# on a step (2.9999999999999996 months) from missing it.
+MEASURE_PLACES = 9
 
 # The macro's assumed monthly card payment, as a share of the balance (CCPAY = .025 * CCBAL).
 CARD_PAYMENT_SHARE = 0.025
@@ -263,13 +266,13 @@ def _counted(df: pd.DataFrame, rules: RankThresholds) -> pd.Series:
 def months_saved(df: pd.DataFrame) -> pd.Series:
     """Liquid savings in months of Gold spending (0 where that spending is 0)."""
     monthly = df["gold_spending"] / 12
-    return (_cents(df["liq"]) / monthly.where(monthly > 0)).fillna(0.0)
+    return (_cents(df["liq"]) / monthly.where(monthly > 0)).fillna(0.0).round(MEASURE_PLACES)
 
 
 def years_saved(df: pd.DataFrame, rules: RankThresholds) -> pd.Series:
     """Counted assets in years of FI spending (0 where that spending is 0)."""
     spending = df["fi_spending"]
-    return (_counted(df, rules) / spending.where(spending > 0)).fillna(0.0)
+    return (_counted(df, rules) / spending.where(spending > 0)).fillna(0.0).round(MEASURE_PLACES)
 
 
 def rank_flags(df: pd.DataFrame, rules: RankThresholds) -> pd.DataFrame:
@@ -312,10 +315,15 @@ class ShareRow:
     households: int  # distinct households that hold the rank in all five implicates
 
 
+def _complete_households(sub: pd.DataFrame) -> pd.Series:
+    """Per household (bool): present in all five implicates."""
+    return sub.groupby("household")["implicate"].nunique() == IMPLICATES
+
+
 def _in_all_implicates(sub: pd.DataFrame, held: pd.DataFrame) -> pd.Series:
     """Per column of `held` (bool, aligned with `sub`): households true in all five implicates."""
     per_household = held.groupby(sub["household"]).sum()
-    complete = sub.groupby("household")["implicate"].nunique() == IMPLICATES
+    complete = _complete_households(sub)
     return ((per_household == IMPLICATES) & complete.to_numpy()[:, None]).sum()
 
 
@@ -412,7 +420,9 @@ def depth_rows(
         sample_size = int(sub["household"].nunique())
         if sample_size < min_sample:
             continue
-        complete = sub.groupby("household")["implicate"].nunique() == IMPLICATES
+        if (sub.groupby("implicate")["weight"].sum() <= 0).any():
+            raise ValueError("no usable rows")
+        complete = _complete_households(sub)
         weighted = sub[sub["weight"] > 0]
         for rank, rank_steps in steps.items():
             shares = np.zeros(len(rank_steps))

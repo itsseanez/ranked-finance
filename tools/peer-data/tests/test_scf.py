@@ -639,3 +639,24 @@ def test_depth_skips_small_groups():
     households = [household(h) for h in range(4)] + [household(99, age=60)]
     found = depth(frame(*households), min_sample=5)
     assert {(r.age_band, r.household_type) for r in found} == {("all", "all")}
+
+
+def test_a_household_exactly_on_a_step_reaches_it():
+    # 2000 / (1600 / 12) is 14.999999999999998 in floats but exactly 15 months.
+    df = frame(household(0, liq=2000.0, gold_spending=1600.0))
+    gold = steps(depth(df), "gold")
+    assert (gold[15].share, gold[15].households) == (1, 1)
+
+
+def test_depth_with_all_zero_weights_raises():
+    df = frame(household(0, weight=0.0))
+    with pytest.raises(ValueError):
+        depth(df)
+
+
+def test_depth_is_weighted():
+    saved = {"liq": 12000.0, "gold_spending": 12000.0}
+    df = frame(household(0, weight=3.0, **saved), household(1, weight=1.0))
+    gold = steps(depth(df), "gold")
+    assert gold[12].share == 0.75
+    assert gold[12].households == 1
