@@ -40,6 +40,22 @@ export function belowOwnBar({ progress }: RankView): boolean {
 }
 
 /**
+ * The rank an at-risk household would fall to: ranks stack, so it's the one just below the lowest
+ * rank that slipped (Legend with Gold's fund short falls to Silver). Its rarity is the one to show
+ * while at risk. Undefined when nothing is at risk.
+ */
+export function fallsTo(view: RanksView): RankView | undefined {
+  const risk = view.atRisk;
+  if (!risk) return undefined;
+  const byKey = new Map((view.ladder ?? []).map((r) => [r.key, r]));
+  const slipped = rankOrder.findIndex((key) => {
+    const rank = byKey.get(key);
+    return key === risk.causeRank || (rank != null && belowOwnBar(rank));
+  });
+  return slipped > 0 ? byKey.get(rankOrder[slipped - 1]) : undefined;
+}
+
+/**
  * One medal color per rank. Each is at least 3:1 against the white card (WCAG non-text contrast),
  * so the ring and the white star both stay visible. The name is always shown beside the medal.
  * Silver and Gold are a shade darker than the usual grey and yellow for that reason. Iron and

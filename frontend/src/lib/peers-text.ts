@@ -60,6 +60,8 @@ export const peersText = {
     `${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have ${achieved}`,
   /** Below the held rank's own bar: "about 1 in 21 U.S. households hold Legend". */
   rarityHolds: holds,
+  /** "hold Silver or higher": a rank's figure counts everyone above it too. */
+  orHigher: (rank: string) => `${rank} or higher`,
   /**
    * The banner's depth: "about 1 in 2,500 U.S. households hold Legend with 76 years or more".
    * `amount` is rarityAmount's ("fewer than 1 in …" included), `step` and `unit` depthFor's.

@@ -69,7 +69,7 @@ describe("CompareHero", () => {
     expect(hero).not.toHaveTextContent(text.rank.noChanges);
   });
 
-  it("heroRarityCountsWhoHoldsTheRankWhenYoureBelowItsBar", () => {
+  it("heroRarityComparesWithTheRankYouWouldFallTo", () => {
     const years = (bar: number) => ({
       kind: "target",
       current: "600000",
@@ -89,6 +89,7 @@ describe("CompareHero", () => {
       },
       {
         rank: "legend",
+        atRisk: { rank: "legend", causeRank: "grandmaster", daysLeft: 20 },
         ladder: [
           {
             key: "master",
@@ -106,8 +107,17 @@ describe("CompareHero", () => {
       },
     );
     expect(hero).toHaveTextContent("You hold Legend");
-    expect(hero).toHaveTextContent(/About 1 in 21 .* hold Legend\./);
+    expect(hero).toHaveTextContent(/About 1 in 5 .* hold Master or higher\./);
     expect(hero).not.toHaveTextContent("25 years");
+  });
+
+  it("heroHasNoRarityWhenYouWouldFallToIron", () => {
+    const hero = renderHero({ held: "gold", changes: [] }, fullPeers(), {
+      ...ranks,
+      atRisk: { rank: "gold", causeRank: "bronze", daysLeft: 20 },
+    });
+    expect(hero).toHaveTextContent("You hold Gold");
+    expect(hero).not.toHaveTextContent("About");
   });
 
   it("heroRarityNeedsAShare", () => {

@@ -8,7 +8,7 @@ import type { RankLine as RankLineView } from "@/features/reports/api";
 import { text } from "@/features/reports/text";
 import { formatDate } from "@/lib/money";
 import { rankName } from "@/lib/plan-text";
-import { rankBanners, useRanks } from "@/lib/ranks";
+import { fallsTo, rankBanners, useRanks } from "@/lib/ranks";
 
 /**
  * The top of How you compare: the rank held today, how rare it is among households like this one
@@ -17,7 +17,8 @@ import { rankBanners, useRanks } from "@/lib/ranks";
  */
 export function CompareHero({ line }: { line: RankLineView }) {
   // Rank names are data; the ladder has them (and shares its cache with Home and Ranks).
-  const ladder = useRanks().data?.ladder ?? [];
+  const ranks = useRanks().data;
+  const ladder = ranks?.ladder ?? [];
   const name = (key: string | undefined) => rankName(key, ladder);
   const held = line.held ?? null;
   const changes = line.changes ?? [];
@@ -50,9 +51,13 @@ export function CompareHero({ line }: { line: RankLineView }) {
               className="size-4 text-ink/50 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
             />
           </Link>
-          {/* The household's rank in both views, so the rarity is too. */}
+          {/* The household's rank in both views, so the rarity is too. At risk, it's the rank it
+              would fall to (none for Iron). */}
           <PeerRarityLine
-            rank={ladder.find((r) => r.key === held)}
+            rank={
+              ranks?.atRisk ? undefined : ladder.find((r) => r.key === held)
+            }
+            falling={ranks && fallsTo(ranks)}
             className="text-sm text-ink/70"
           />
         </div>

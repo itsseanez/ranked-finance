@@ -353,32 +353,62 @@ describe("RarityHero depth", () => {
     const rendered = (view: RanksView) =>
       render(<RarityHero view={view} peers={survey} />).container;
 
-    it.each([
-      [6, "$600,000, 6 years"],
-      [0.5, "$50,000, 6 months"],
-    ])("saysHowManyHoldTheHeldRank", (saved, amount) => {
-      const banner = rendered(legendWith(saved));
+    const slippedGold: Progress = {
+      kind: "target",
+      current: "100",
+      target: "15000",
+    };
+    const atRiskFrom = (view: RanksView, causeRank: string): RanksView => ({
+      ...view,
+      atRisk: { rank: view.rank, causeRank, daysLeft: 20 },
+    });
+
+    it("comparesWithTheRankYouWouldFallTo", () => {
+      const banner = rendered(
+        atRiskFrom(legendWith(6, { gold: slippedGold }), "gold"),
+      );
       expect(banner).toHaveTextContent("How rare you are");
       expect(banner).toHaveTextContent(
-        `You've saved ${amount} of your expenses. About 1 in 21 U.S. households hold Legend.`,
+        "You've saved $600,000, 6 years of your expenses. About 50% of all U.S. households hold Silver or higher.",
       );
-      expect(banner).not.toHaveTextContent("25 years");
-      expect(banner).not.toHaveTextContent("Master");
+      expect(banner).not.toHaveTextContent(/hold (Legend|Master)/);
     });
 
-    it("keepsTheHeldRankWhenOnlyALowerRankSlipped", () => {
-      expect(rendered(legendWith(30, { silver: debts(1) }))).toHaveTextContent(
-        "30 years of your expenses. About 1 in 25 U.S. households hold Legend with 30 years or more.",
+    it("fallsBelowTheLowestRankThatSlippedNotOnlyTheSoonest", () => {
+      expect(
+        rendered(atRiskFrom(legendWith(6, { gold: slippedGold }), "legend")),
+      ).toHaveTextContent("hold Silver or higher.");
+    });
+
+    it("readsYourAmountWhenYouWouldFallToASavingsRank", () => {
+      expect(
+        rendered(atRiskFrom(legendWith(6), "grandmaster")),
+      ).toHaveTextContent(
+        "6 years of your expenses. About 1 in 10 U.S. households hold Master or higher with 6 years or more.",
       );
     });
 
-    it("aDebtUnderSilverNeverReadsAsHavingNone", () => {
-      const view = { ...legendWith(6, { silver: debts(1) }), rank: "silver" };
-      const banner = rendered(view);
-      expect(banner).toHaveTextContent(
-        "About 50% of all U.S. households hold Silver",
+    it("readsGoldsOwnMonthsWhenYouWouldFallToGold", () => {
+      expect(
+        rendered(
+          atRiskFrom(legendWith(30, { platinum: debts(2) }), "platinum"),
+        ),
+      ).toHaveTextContent(
+        "You've saved $30,000, 6 months of your expenses. About 1 in 5 U.S. households hold Gold or higher with 6 months or more.",
       );
-      expect(banner).not.toHaveTextContent("have no debt");
+    });
+
+    it("showsNoRarityWhenYouWouldFallToIron", () => {
+      const banner = rendered(atRiskFrom(legendWith(30), "bronze"));
+      expect(banner).toHaveTextContent("30 years of your expenses.");
+      expect(banner).not.toHaveTextContent("hold");
+    });
+
+    it("saysHowManyHoldItWhenHeldOnTheAverageAndNotAtRisk", () => {
+      const view = { ...legendWith(24), atRisk: undefined };
+      expect(rendered(view)).toHaveTextContent(
+        "24 years of your expenses. About 1 in 21 U.S. households hold Legend.",
+      );
     });
   });
 
