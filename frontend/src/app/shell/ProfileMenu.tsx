@@ -1,4 +1,4 @@
-import { ChevronDown, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { shellText as t } from "@/app/shell/text";
 import { Avatar } from "@/components/Avatar";
@@ -75,17 +75,12 @@ export function ProfileMenu() {
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
         onClick={() => setOpen((o) => !o)}
-        className="relative flex h-14 w-full items-center justify-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className={`grid size-12 place-items-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${open ? "bg-accent-tint" : ""}`}
       >
         <Avatar
           name={me?.displayName ?? ""}
           photoUrl={me ? personPhotoUrl(me) : null}
           ringColor={rankRing}
-        />
-        {/* Like the household badge's chevron: says the avatar opens a menu. */}
-        <ChevronDown
-          className={`ml-0.5 size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-          aria-hidden
         />
       </button>
       {open && (
