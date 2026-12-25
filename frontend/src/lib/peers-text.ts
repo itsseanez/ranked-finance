@@ -40,8 +40,13 @@ export const peersText = {
   oneIn: (n: number) => `about 1 in ${n}`,
   percentOf: (percent: number) => `about ${percent}% of`,
   /** "about 1 in 5 couples 35–44 have reached Gold"; "about 1 in 5 of all U.S. households…". */
-  rarity: (amount: string, group: string, rank: string) =>
-    `${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have reached ${rank}`,
+  rarity: (amount: string, group: string, rank: string, ownExpenses = false) =>
+    `${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have reached ${rank}${ownExpenses ? peersText.ownExpenses : ""}`,
+  /**
+   * After a share of an expense-based rank (Gold, Diamond to Legend): each household was measured
+   * against its own expenses, so it never reads as reaching your number.
+   */
+  ownExpenses: ", measured against their own expenses",
   /** How you compare's hero, under "You hold Gold": "About 1 in 5 couples 35–44 have reached Gold." */
   rarityLine: (sentence: string) =>
     `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`,

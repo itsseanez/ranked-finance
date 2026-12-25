@@ -333,7 +333,7 @@ describe("Ladder peer shares", () => {
         .find((li) => li.textContent?.startsWith(name))!;
     // Gold scales with spending: each household was measured against its own expenses.
     expect(row("Gold")).toHaveTextContent(
-      "21% of couples 35–44 have reached this, each against their own expenses",
+      "21% of couples 35–44 have reached this, measured against their own expenses",
     );
     // Silver is the same bar for everyone.
     expect(row("Silver")).toHaveTextContent(

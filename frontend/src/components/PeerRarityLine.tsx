@@ -1,6 +1,7 @@
 import { Figures } from "@/components/Figures";
 import { peersText } from "@/lib/peers-text";
 import { groupLabel, rarityAmount, shareFor, usePeers } from "@/lib/peers";
+import { scaledToExpenses } from "@/lib/ranks";
 
 type PeerRarityLineProps = {
   /** The household's held rank key ("gold"), or null when it holds none. */
@@ -31,7 +32,12 @@ export function PeerRarityLine({
     <p className={className}>
       <Figures
         text={peersText.rarityLine(
-          peersText.rarity(rarityAmount(share), groupLabel(group), name),
+          peersText.rarity(
+            rarityAmount(share),
+            groupLabel(group),
+            name,
+            scaledToExpenses(heldRank),
+          ),
         )}
       />
     </p>

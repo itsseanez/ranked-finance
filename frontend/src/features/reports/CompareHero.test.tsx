@@ -69,8 +69,9 @@ describe("CompareHero", () => {
     const withShare = renderHero({ held: "gold", changes: [] });
     expect(withShare).toHaveTextContent(/have reached Gold/);
     // One sentence: the title already names the rank, so no "Gold · " prefix repeats it.
+    // Gold scales with spending, so the sentence says each household was measured on its own.
     expect(withShare).toHaveTextContent(
-      /About 1 in \d+ .* have reached Gold\./,
+      /About 1 in \d+ .* have reached Gold, measured against their own expenses\./,
     );
     expect(withShare).not.toHaveTextContent(/Gold · /);
   });

@@ -201,7 +201,7 @@ export const text = {
      * against its own expenses, so the share isn't read as one dollar figure.
      */
     share: (percent: number, group: string, ownExpenses: boolean) =>
-      `${percent < 1 ? "Fewer than 1%" : `${percent}%`} of ${group} have reached this${ownExpenses ? ", each against their own expenses" : ""}`,
+      `${percent < 1 ? "Fewer than 1%" : `${percent}%`} of ${group} have reached this${ownExpenses ? peersText.ownExpenses : ""}`,
     youAreHere: "You are here",
     states: rankText.states,
     inProgress: rankText.states.in_progress,
