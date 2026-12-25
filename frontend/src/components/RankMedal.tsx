@@ -484,6 +484,7 @@ export function RankMedal({
   const gradient = `${base}-fill`;
   const holes = outline ? null : cutouts(family);
   const mask = `${base}-cut`;
+  const sheen = `${base}-sheen`;
   return (
     <svg
       aria-hidden
@@ -506,6 +507,11 @@ export function RankMedal({
               <stop offset="1" className="rank-medal-bottom" />
             </linearGradient>
           )}
+          {/* A soft sheen from the top, fading out by the middle: lit from above. */}
+          <linearGradient id={sheen} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#fff" stopOpacity={0.42} />
+            <stop offset="0.5" stopColor="#fff" stopOpacity={0} />
+          </linearGradient>
           {holes && (
             <mask
               id={mask}
@@ -526,6 +532,7 @@ export function RankMedal({
           fill: outline ? "none" : `url(#${gradient})`,
           className: "rank-medal-edge",
         })}
+        {!outline && body(family, { fill: `url(#${sheen})`, className: "" })}
         {!outline && inlays(family)}
         <g className="rank-medal-mark">{mark(family, rank, outline)}</g>
       </g>
