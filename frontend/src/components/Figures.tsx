@@ -1,10 +1,10 @@
 import { Fragment } from "react";
 
 /**
- * The figures that carry a stat: "1 in 5" (not the "about" before it), a share ("94%"), an amount
- * ("$275,616", "$5,052/mo"), an ordinal ("68th"), a duration ("3 months", "A year of"), "No debt", and
- * a projected date ("May, 2027", "Dec 8"; not the "around" before it). Group ages ("under 35",
- * "35–44") aren't matched: they say who the group is, not how you compare.
+ * The figures that carry a stat: "1 in 5" (not the "about" before it), a share ("94%") or rate
+ * ("8% APR"), an amount ("$275,616", "$5,052/mo"), an ordinal ("68th"), a duration ("3 months",
+ * "A year of"), "No debt", and a projected date ("May, 2027", "Dec 8"; not the "around" before it).
+ * Group ages ("under 35", "35–44") aren't matched: they name the group, not how you compare.
  */
 const MONTH =
   "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
@@ -12,7 +12,8 @@ const FIGURE = new RegExp(
   [
     "1 in [\\d,]+",
     "-?\\$[\\d,]+(?:\\.\\d+)?(?:\\/(?:mo|qtr|yr))?",
-    "\\d+(?:\\.\\d+)?%",
+    // A share, or a rate with its "APR" ("8% APR").
+    "\\d+(?:\\.\\d+)?%(?: APR\\b)?",
     "\\d+(?:st|nd|rd|th)\\b",
     "\\d+ (?:months?|years?)\\b",
     // Silver's and Platinum's ask starts "No debt".
