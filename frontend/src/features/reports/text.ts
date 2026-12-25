@@ -29,7 +29,6 @@ export const text = {
     label: "Your rank",
     held: (name: string) => `You hold ${name}`,
     unranked: "No rank yet",
-    noChanges: "No rank changes in this range.",
     changesLabel: "Rank changes in this range",
     earned: (name: string, date: string) => `Earned ${name} on ${date}`,
     dropped: (name: string | null, date: string) =>

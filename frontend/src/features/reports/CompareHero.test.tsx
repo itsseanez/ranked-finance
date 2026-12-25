@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import type { RankLine } from "@/features/reports/api";
 import { CompareHero } from "@/features/reports/CompareHero";
 import { couples, fullPeers } from "@/features/reports/peers-fixture";
-import { text } from "@/features/reports/text";
 import type { PeersView } from "@/lib/peers";
 import { peersQueryKey, ranksQueryKey } from "@/lib/query-keys";
 import type { RanksView } from "@/lib/ranks";
@@ -45,7 +44,7 @@ describe("CompareHero", () => {
     expect(
       within(hero).getByRole("link", { name: "You hold Gold" }),
     ).toHaveAttribute("href", "/ranks");
-    expect(hero).toHaveTextContent("No rank changes in this range.");
+    expect(within(hero).queryByRole("list")).toBeNull();
   });
 
   it("heroWithoutARank", () => {
@@ -66,7 +65,6 @@ describe("CompareHero", () => {
     const items = within(hero).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent(/^Earned Gold on /);
     expect(items[1]).toHaveTextContent(/^Dropped to Silver on /);
-    expect(hero).not.toHaveTextContent(text.rank.noChanges);
   });
 
   it("heroRarityComparesWithTheRankYouWouldFallTo", () => {

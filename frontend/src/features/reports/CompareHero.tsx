@@ -62,11 +62,7 @@ export function CompareHero({ line }: { line: RankLineView }) {
           />
         </div>
       </div>
-      {changes.length === 0 ? (
-        <p className="text-sm text-ink/60 sm:ml-auto sm:text-right">
-          {text.rank.noChanges}
-        </p>
-      ) : (
+      {changes.length > 0 && (
         <ul
           aria-label={text.rank.changesLabel}
           className="flex flex-col gap-2 sm:ml-auto"
