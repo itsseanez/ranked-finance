@@ -292,6 +292,58 @@ class PeerRepositoryTest {
                 .containsExactly(3);
     }
 
+    private void insertSavings(String rank, String unit, int value) {
+        ownerJdbc
+                .sql(
+                        """
+                        insert into peer_benchmarks (source, survey_year, unit, age_band,
+                          household_type, metric, item, rank, value, share, sample_size, households)
+                        values ('SCF', 2025, 'household', '55_64', 'couple', 'savings_depth',
+                          :unit, :rank, :value, 0.10000, 640, 40)
+                        """)
+                .param("unit", unit)
+                .param("rank", rank)
+                .param("value", new BigDecimal(value))
+                .update();
+    }
+
+    @Test
+    void savingsCurvesAreKeptApartByRankAndUnit() {
+        PeerGroup g = new PeerGroup("55_64", "couple", "household");
+        deleteGroup("savings_depth", g);
+        insertSavings("silver", "years", 6);
+        insertSavings("silver", "years", 5);
+        insertSavings("silver", "months", 6);
+        insertSavings("iron", "years", 6);
+
+        Map<PeerRepository.SavingsCurve, List<PeerRepository.DepthStep>> curves =
+                repository.savings(g);
+
+        assertThat(curves)
+                .containsOnlyKeys(
+                        new PeerRepository.SavingsCurve(Rank.IRON, "years"),
+                        new PeerRepository.SavingsCurve(Rank.SILVER, "months"),
+                        new PeerRepository.SavingsCurve(Rank.SILVER, "years"));
+        assertThat(curves.get(new PeerRepository.SavingsCurve(Rank.SILVER, "years")))
+                .extracting(PeerRepository.DepthStep::value)
+                .containsExactly(5, 6);
+        // One row per step.
+        assertThatThrownBy(() -> insertSavings("iron", "years", 6))
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void onlySavingsRowsMayNameIronAndTheyAlwaysNameARank() {
+        PeerGroup g = new PeerGroup("55_64", "couple", "household");
+        deleteGroup("rank_depth", g);
+        deleteGroup("savings_depth", g);
+
+        assertThatThrownBy(() -> insertDepth("iron", 1, "0.20000", 10))
+                .isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> insertSavings(null, "years", 6))
+                .isInstanceOf(DataAccessException.class);
+    }
+
     @Test
     void aDuplicateDepthStepIsRefused() {
         PeerGroup g = new PeerGroup("55_64", "couple", "household");

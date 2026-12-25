@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from peerdata import output
 from peerdata.rows import ItemRow, PercentileRow
-from peerdata.scf import DepthRow, ShareRow
+from peerdata.scf import DepthRow, SavingsRow, ShareRow
 
 BASIS = {"iron": {}, "bronze": {"emergencyFund": "1000.00"}, "gold": {"spendingMonths": 3}}
 EDITIONS = [
@@ -257,3 +257,21 @@ def test_depth_rows_and_household_counts_are_written(tmp_path):
     depth_values = [t.split(", ")[9:11] for t in tuples if "'rank_depth'" in t]
     assert depth_values == [["'gold'", "3"], ["'gold'", "4"], ["'legend'", "26"]]
     assert all(t.endswith(", null") for t in tuples if "'net_worth'" in t)
+
+
+def test_savings_rows_are_written_with_their_unit(tmp_path):
+    path = tmp_path / "R__peer_benchmarks.sql"
+    kind = {"survey_year": 2025, "age_band": "35_44", "household_type": "couple"}
+    counts = {"share": 0.0123, "households": 9, "sample_size": 400}
+    rows = [
+        SavingsRow(rank="silver", unit_saved="years", value=6, **kind, **counts),
+        SavingsRow(rank="iron", unit_saved="years", value=6, **kind, **counts),
+    ]
+    output.write_sql([], [], [], BASIS, EDITIONS, path, depth_rows=[], savings_rows=rows)
+
+    iron, silver = benchmark_tuples(path.read_text())
+    assert silver == (
+        "'SCF', 2025, null, 'household', '35_44', 'couple', 'savings_depth', "
+        "'years', null, 'silver', 6, 0.01230, 400, 9"
+    )
+    assert iron == silver.replace("'silver'", "'iron'")

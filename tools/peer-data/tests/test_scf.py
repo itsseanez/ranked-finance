@@ -660,3 +660,73 @@ def test_depth_is_weighted():
     gold = steps(depth(df), "gold")
     assert gold[12].share == 0.75
     assert gold[12].households == 1
+
+
+def savings(df, **kw):
+    kw.setdefault("min_sample", 1)
+    return scf.savings_rows(df, RULES, 2025, **kw)
+
+
+def savings_steps(rows, rank, unit):
+    return {
+        r.value: r
+        for r in rows
+        if (r.rank, r.unit_saved, r.age_band, r.household_type) == (rank, unit, "all", "all")
+    }
+
+
+def test_savings_rows_steps():
+    found = savings(frame(household(0)))  # Silver: no debt, nothing saved
+    # Only ranks at or above the household's have anyone at them or lower.
+    assert {(r.rank, r.unit_saved) for r in found} == {
+        *((rank, "months") for rank in ("iron", "bronze", "silver", "gold")),
+        *(
+            (rank, "years")
+            for rank in (
+                "iron",
+                "bronze",
+                "silver",
+                "gold",
+                "platinum",
+                "diamond",
+                "master",
+                "grandmaster",
+            )
+        ),
+    }
+    assert sorted(savings_steps(found, "silver", "years")) == list(range(1, 101))
+    assert sorted(savings_steps(found, "silver", "months")) == list(range(1, 37))
+
+
+def test_savings_count_only_households_at_the_rank_or_lower():
+    rich = {"fi_spending": 40000.0, "investable": 240_000.0}  # 6 years
+    short = {"liq": 1000.0, "gold_spending": 12000.0}  # Silver, short of Gold
+    card = {"card_balance": 500.0, "card_rate": 20.0}  # Bronze only
+    df = frame(
+        household(0, **rich, **short),
+        household(1, **rich, **short, **card),
+        household(2, fi_spending=40000.0, **short),  # Silver, nothing saved
+        household(3, fi_spending=40000.0, **short),
+        household(4, **rich, liq=12000.0, gold_spending=12000.0),  # above Silver: never counted
+    )
+    found = savings(df)
+
+    def at(rank, value):
+        row = savings_steps(found, rank, "years")[value]
+        return row.share, row.households, row.sample_size
+
+    assert at("silver", 6) == (0.5, 2, 4)
+    assert at("silver", 7) == (0, 0, 4)
+    assert at("bronze", 6) == (1, 1, 1)
+    assert at("grandmaster", 6) == (0.6, 3, 5)
+
+
+def test_savings_skip_small_groups():
+    # Four households, but only one at Bronze or lower.
+    card = {"liq": 1000.0, "card_balance": 500.0, "card_rate": 20.0}
+    df = frame(
+        household(0, **card), *(household(h, liq=1000.0, gold_spending=12000.0) for h in (1, 2, 3))
+    )
+    ranks = {r.rank for r in savings(df, min_sample=2)}
+    assert "silver" in ranks
+    assert "bronze" not in ranks

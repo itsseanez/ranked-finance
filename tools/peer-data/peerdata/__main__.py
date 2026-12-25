@@ -86,6 +86,7 @@ def build(fixtures: bool) -> None:
     scf_df = scf.load(scf_summary, scf_full)
     shares = scf.share_rows(scf_df, thresholds, scf.SURVEY_YEAR, **share_min)
     depths = scf.depth_rows(scf_df, thresholds, scf.SURVEY_YEAR, **share_min)
+    savings = scf.savings_rows(scf_df, thresholds, scf.SURVEY_YEAR, **share_min)
     percentiles = sipp.percentile_rows(sipp_path, sipp_factor, **percentile_min)
     percentiles += cps.percentile_rows(cps_path, cps_factor, **percentile_min)
     items = scf.item_rows(scf_df, cpi_factor=scf_factor, **item_min)
@@ -108,6 +109,7 @@ def build(fixtures: bool) -> None:
         editions,
         MIGRATION,
         depth_rows=depths,
+        savings_rows=savings,
         note=note,
     )
     sources = (
@@ -119,7 +121,7 @@ def build(fixtures: bool) -> None:
     if note:
         header.insert(0, f"**{note}**")
     output.write_summary([*shares, *percentiles, *items], SUMMARY, header="\n\n".join(header))
-    count = len(shares) + len(depths) + len(percentiles) + len(items)
+    count = len(shares) + len(depths) + len(savings) + len(percentiles) + len(items)
     print(f"Wrote {count} rows to {MIGRATION.relative_to(REPO)}")
     print(f"Wrote {SUMMARY.relative_to(REPO)}")
 

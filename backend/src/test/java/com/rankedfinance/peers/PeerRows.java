@@ -80,6 +80,22 @@ final class PeerRows {
         return this;
     }
 
+    /**
+     * One step of a savings curve: of the households at {@code rank} or lower, the share with at
+     * least {@code value} {@code unit} saved.
+     */
+    PeerRows savingsDepth(
+            PeerGroup g, String rank, String unit, int value, String share, int households) {
+        clear("savings_depth", g);
+        insert(
+                row("savings_depth", g, unit)
+                        .with("rank", rank)
+                        .with("value", new BigDecimal(value))
+                        .with("share", new BigDecimal(share))
+                        .with("households", households));
+        return this;
+    }
+
     /** Leaves the group with no rows for the metric. */
     PeerRows none(String metric, PeerGroup g) {
         clear(metric, g);

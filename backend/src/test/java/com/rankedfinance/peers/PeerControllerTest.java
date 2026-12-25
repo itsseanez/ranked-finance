@@ -412,6 +412,35 @@ class PeerControllerTest {
                 .andExpect(jsonPath(diamond + ".steps[1].group").value((Object) null));
     }
 
+    // Households at a rank or lower with an amount saved. Each step has the same floor as a rank's
+    // depth, and each rank and unit is its own curve.
+    @Test
+    void savingsStepsComeFromTheFirstGroupThatSupportsThem() throws Exception {
+        users.setAboutYou(owner, new AboutYou(1988, "female", "partner", null));
+        rows.savingsDepth(COUPLES, "silver", "years", 5, "0.05000", 40)
+                .savingsDepth(COUPLES, "silver", "years", 6, "0.01000", 4)
+                .savingsDepth(ALL_35_44, "silver", "years", 5, "0.04000", 90)
+                .savingsDepth(ALL_35_44, "silver", "years", 6, "0.03000", 70)
+                .savingsDepth(COUPLES, "silver", "months", 2, "0.40000", 200)
+                .savingsDepth(COUPLES, "iron", "years", 5, "0.08000", 60)
+                .none("savings_depth", EVERYONE);
+
+        String years = "$.rankShares.savings[?(@.rank=='silver' && @.unit=='years')]";
+        String months = "$.rankShares.savings[?(@.rank=='silver' && @.unit=='months')]";
+        mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rankShares.savings.length()").value(3))
+                .andExpect(jsonPath(years + ".group.householdType").value("couple"))
+                .andExpect(jsonPath(years + ".steps[*].value").value(contains(5, 6)))
+                .andExpect(
+                        jsonPath(years + ".steps[*].share").value(contains("0.05000", "0.03000")))
+                .andExpect(jsonPath(years + ".steps[1].group.householdType").value("all"))
+                .andExpect(jsonPath(months + ".steps[*].value").value(contains(2)))
+                .andExpect(
+                        jsonPath("$.rankShares.savings[?(@.rank=='iron')].steps[0].share")
+                                .value("0.08000"));
+    }
+
     @Test
     void depthIsNullWhenNoGroupHasDepthRows() throws Exception {
         users.setAboutYou(owner, new AboutYou(1988, "female", "partner", null));

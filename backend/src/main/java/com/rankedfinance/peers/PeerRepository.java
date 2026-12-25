@@ -189,6 +189,47 @@ class PeerRepository {
     }
 
     /**
+     * A savings curve's key.
+     *
+     * @param rank the highest rank its households hold
+     * @param unit {@code months} or {@code years}
+     */
+    record SavingsCurve(Rank rank, String unit) {}
+
+    /**
+     * The group's savings curves: per rank and unit, the share of its households at the rank or
+     * lower that has saved at least each step, in order of step; empty when it has none.
+     */
+    Map<SavingsCurve, List<DepthStep>> savings(PeerGroup g) {
+        Map<SavingsCurve, List<DepthStep>> curves = new LinkedHashMap<>();
+        jdbcClient
+                .sql(
+                        """
+                        select item, rank, value, share, households
+                        from peer_benchmarks
+                        where metric = 'savings_depth' and unit = :unit and age_band = :ageBand
+                          and household_type = :householdType
+                        order by rank, item, value
+                        """)
+                .param("unit", g.unit())
+                .param("ageBand", g.ageBand())
+                .param("householdType", g.householdType())
+                .query(
+                        rs -> {
+                            SavingsCurve curve =
+                                    new SavingsCurve(
+                                            Rank.of(rs.getString("rank")), rs.getString("item"));
+                            curves.computeIfAbsent(curve, c -> new ArrayList<>())
+                                    .add(
+                                            new DepthStep(
+                                                    rs.getBigDecimal("value").intValueExact(),
+                                                    rs.getBigDecimal("share"),
+                                                    rs.getInt("households")));
+                        });
+        return curves;
+    }
+
+    /**
      * The group's value per item for a value metric ({@code spending_mean}, {@code
      * debt_holder_median}); empty when the group has none.
      */

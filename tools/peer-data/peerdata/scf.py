@@ -6,6 +6,7 @@ debts, assets, and ratios").
 """
 
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
@@ -392,6 +393,49 @@ def _at_least(sorted_values: np.ndarray, cum_weights: np.ndarray, steps: range) 
     return cum_weights[np.searchsorted(sorted_values, list(steps), side="left")]
 
 
+class _CurveStep(NamedTuple):
+    age_band: str
+    household_type: str
+    key: str
+    value: int
+    share: float
+    households: int
+    sample_size: int
+
+
+def _curves(
+    df: pd.DataFrame, held: pd.DataFrame, steps: dict[str, range], min_sample: int
+) -> Iterator[_CurveStep]:
+    """Per group and column of `held`, the share and households at or above each of its steps.
+
+    A measure of -1 never counts. `share` is averaged over the implicates; `households` counts
+    those at the step in all five.
+    """
+    data = df[["household", "implicate", "weight", "age", "household_type"]].join(held)
+    for band, kind, sub in groups.expand(data, "age", "household_type"):
+        sample_size = int(sub["household"].nunique())
+        if sample_size < min_sample:
+            continue
+        if (sub.groupby("implicate")["weight"].sum() <= 0).any():
+            raise ValueError("no usable rows")
+        complete = _complete_households(sub)
+        implicates = list(sub[sub["weight"] > 0].groupby("implicate"))
+        for key, key_steps in steps.items():
+            shares = np.zeros(len(key_steps))
+            for _, imp in implicates:
+                order = np.argsort(imp[key].to_numpy(), kind="stable")
+                values = imp[key].to_numpy()[order]
+                suffix = np.append(np.cumsum(imp["weight"].to_numpy()[order][::-1])[::-1], 0.0)
+                shares += _at_least(values, suffix, key_steps) / imp["weight"].sum()
+            shares /= len(implicates)
+            reach = np.sort(sub.groupby("household")[key].min().where(complete, -1.0))
+            counts = len(reach) - np.searchsorted(reach, list(key_steps), side="left")
+            for step, share, count in zip(key_steps, shares, counts, strict=True):
+                yield _CurveStep(
+                    band, kind, key, step, round(float(share), 5), int(count), sample_size
+                )
+
+
 def depth_rows(
     df: pd.DataFrame,
     rules: RankThresholds,
@@ -414,40 +458,81 @@ def depth_rows(
     held = pd.DataFrame(
         {rank: measures[rank].where(flags[rank], -1.0) for rank in steps}, index=df.index
     )
-    data = df[["household", "implicate", "weight", "age", "household_type"]].join(held)
-    out: list[DepthRow] = []
-    for band, kind, sub in groups.expand(data, "age", "household_type"):
-        sample_size = int(sub["household"].nunique())
-        if sample_size < min_sample:
-            continue
-        if (sub.groupby("implicate")["weight"].sum() <= 0).any():
-            raise ValueError("no usable rows")
-        complete = _complete_households(sub)
-        weighted = sub[sub["weight"] > 0]
-        for rank, rank_steps in steps.items():
-            shares = np.zeros(len(rank_steps))
-            implicates = list(weighted.groupby("implicate"))
-            for _, imp in implicates:
-                order = np.argsort(imp[rank].to_numpy(), kind="stable")
-                values = imp[rank].to_numpy()[order]
-                suffix = np.append(np.cumsum(imp["weight"].to_numpy()[order][::-1])[::-1], 0.0)
-                shares += _at_least(values, suffix, rank_steps) / imp["weight"].sum()
-            shares /= len(implicates)
-            reach = np.sort(sub.groupby("household")[rank].min().where(complete, -1.0))
-            counts = len(reach) - np.searchsorted(reach, list(rank_steps), side="left")
-            for step, share, count in zip(rank_steps, shares, counts, strict=True):
-                out.append(
-                    DepthRow(
-                        survey_year=survey_year,
-                        age_band=band,
-                        household_type=kind,
-                        rank=rank,
-                        value=step,
-                        share=round(float(share), 5),
-                        households=int(count),
-                        sample_size=sample_size,
-                    )
+    return [
+        DepthRow(
+            survey_year=survey_year,
+            age_band=c.age_band,
+            household_type=c.household_type,
+            rank=c.key,
+            value=c.value,
+            share=c.share,
+            households=c.households,
+            sample_size=c.sample_size,
+        )
+        for c in _curves(df, held, steps, min_sample)
+    ]
+
+
+@dataclass(frozen=True, kw_only=True)
+class SavingsRow:
+    """Of a group's households at `rank` or lower, the share with at least `value` saved."""
+
+    source: str = "SCF"
+    survey_year: int
+    unit: str = "household"
+    age_band: str
+    household_type: str
+    rank: str
+    unit_saved: str  # "months" (Gold's measure) or "years" (Diamond to Legend's)
+    value: int
+    share: float  # rounded to 5 decimals
+    households: int  # distinct households at the rank or lower and the step in all five implicates
+    sample_size: int  # distinct households at the rank or lower in any implicate
+
+
+LADDER = ["iron", *RANKS]
+# The ranks a household measured in each unit can fall to. Nobody falls to Legend.
+SAVINGS_RANKS = {"months": LADDER[: LADDER.index("gold") + 1], "years": LADDER[:-1]}
+
+
+def savings_rows(
+    df: pd.DataFrame,
+    rules: RankThresholds,
+    survey_year: int,
+    *,
+    min_sample: int = groups.MIN_SHARE_SAMPLE,
+) -> list[SavingsRow]:
+    """Among each group's households at each rank or lower, the share with each step saved.
+
+    A household is at a rank or lower when it doesn't meet the next one (stacked). Steps start at 1
+    and stop at the same caps as `depth_rows`, and are counted the same way. `min_sample` applies
+    to the households at the rank or lower, not the whole group.
+    """
+    flags = rank_flags(df, rules)
+    measures = pd.DataFrame(
+        {"months": months_saved(df), "years": years_saved(df, rules)}, index=df.index
+    )
+    caps = {"months": MAX_GOLD_MONTHS, "years": MAX_YEARS}
+    out: list[SavingsRow] = []
+    for rank, above in zip(LADDER, RANKS, strict=False):
+        steps = {
+            unit: range(1, caps[unit] + 1) for unit, ranks in SAVINGS_RANKS.items() if rank in ranks
+        }
+        at_or_lower = ~flags[above]
+        for c in _curves(df[at_or_lower], measures[at_or_lower], steps, min_sample):
+            out.append(
+                SavingsRow(
+                    survey_year=survey_year,
+                    age_band=c.age_band,
+                    household_type=c.household_type,
+                    rank=rank,
+                    unit_saved=c.key,
+                    value=c.value,
+                    share=c.share,
+                    households=c.households,
+                    sample_size=c.sample_size,
                 )
+            )
     return out
 
 

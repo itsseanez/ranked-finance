@@ -69,9 +69,14 @@ public record PeersResponse(
      * @param depth the share holding the rank with at least each step saved, for the ranks that
      *     have a depth curve (Gold, Diamond, Master, Grandmaster, Legend); null when none has a
      *     supported step
+     * @param savings among households at each rank or lower, the share with at least each step
+     *     saved; null when none has a supported step
      */
     public record RankSharesView(
-            GroupView group, List<RankShareView> shares, List<RankDepthView> depth) {}
+            GroupView group,
+            List<RankShareView> shares,
+            List<RankDepthView> depth,
+            List<SavingsDepthView> savings) {}
 
     /**
      * One rank's share, such as {@code "0.21867"}: the fraction of the group meeting every rank up
@@ -94,10 +99,24 @@ public record PeersResponse(
     public record RankDepthView(String rank, GroupView group, List<DepthStepView> steps) {}
 
     /**
+     * How many of the households at a rank or lower have saved a given amount, for a household
+     * about to fall to that rank (six years saved, but an emergency fund short of Gold). Each
+     * step's share is of those households, not of the whole group.
+     *
+     * @param rank the highest rank the counted households hold, {@code iron} to {@code grandmaster}
+     * @param unit what a step counts: {@code months} (Gold's measure, cash) or {@code years} (the
+     *     one Diamond to Legend use) of the household's own expenses
+     * @param group the group the lowest step comes from; a step from another group names it
+     * @param steps the supported steps, lowest first, chosen like {@link RankDepthView}'s
+     */
+    public record SavingsDepthView(
+            String rank, String unit, GroupView group, List<DepthStepView> steps) {}
+
+    /**
      * One step of a depth curve.
      *
      * @param value whole months of the household's own expenses saved (Gold), or whole years
-     *     (Diamond, Master, Grandmaster, Legend)
+     *     (Diamond, Master, Grandmaster, Legend); a savings curve names its unit
      * @param share the fraction of the group that holds the rank and has saved at least {@code
      *     value}, such as {@code "0.08400"}
      * @param group the group the step comes from when it isn't the rank's group (with {@code

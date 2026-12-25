@@ -26,6 +26,7 @@ import com.rankedfinance.peers.PeersResponse.RankShareView;
 import com.rankedfinance.peers.PeersResponse.RankSharesView;
 import com.rankedfinance.peers.PeersResponse.RatiosView;
 import com.rankedfinance.peers.PeersResponse.SavedView;
+import com.rankedfinance.peers.PeersResponse.SavingsDepthView;
 import com.rankedfinance.peers.PeersResponse.SourceView;
 import com.rankedfinance.peers.PeersResponse.SpendingRowView;
 import com.rankedfinance.peers.PeersResponse.SpendingView;
@@ -44,9 +45,12 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.stereotype.Service;
@@ -589,13 +593,47 @@ class PeerService {
                             steps.stream().map(s -> depthStep(s, lowest, requested)).toList()));
         }
 
+        List<SavingsDepthView> savingsViews = savings(chain, requested);
+
         if (shareViews.isEmpty() && depthViews.isEmpty()) {
             return null;
         }
         if (viewGroup == null) {
             viewGroup = depthViews.get(0).group();
         }
-        return new RankSharesView(viewGroup, shareViews, depthViews.isEmpty() ? null : depthViews);
+        return new RankSharesView(
+                viewGroup,
+                shareViews,
+                depthViews.isEmpty() ? null : depthViews,
+                savingsViews.isEmpty() ? null : savingsViews);
+    }
+
+    /** Every savings curve some group in the chain supports, each step chosen like a rank's. */
+    private List<SavingsDepthView> savings(List<PeerGroup> chain, PeerGroup requested) {
+        // Each group's curves come in one query.
+        Map<PeerGroup, Map<PeerRepository.SavingsCurve, List<PeerRepository.DepthStep>>> byGroup =
+                new LinkedHashMap<>();
+        chain.forEach(g -> byGroup.put(g, peers.savings(g)));
+        Set<PeerRepository.SavingsCurve> curves = new LinkedHashSet<>();
+        byGroup.values().forEach(found -> curves.addAll(found.keySet()));
+
+        List<SavingsDepthView> views = new ArrayList<>();
+        for (PeerRepository.SavingsCurve curve : curves) {
+            List<PeerFloor.Picked<PeerRepository.DepthStep>> steps =
+                    PeerFloor.supportedSteps(
+                            chain, g -> byGroup.get(g).getOrDefault(curve, List.of()));
+            if (steps.isEmpty()) {
+                continue;
+            }
+            PeerGroup lowest = steps.getFirst().group();
+            views.add(
+                    new SavingsDepthView(
+                            curve.rank().key(),
+                            curve.unit(),
+                            view(lowest, !lowest.equals(requested)),
+                            steps.stream().map(s -> depthStep(s, lowest, requested)).toList()));
+        }
+        return views;
     }
 
     /** A depth step, naming its group only when it isn't the rank's (its lowest step's). */
