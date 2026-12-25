@@ -22,7 +22,7 @@ export function PeerSectionCard({
   return (
     <section
       aria-labelledby={headingId}
-      className={`${card} flex min-w-0 flex-col gap-5 p-5 sm:p-6 print:border-0 print:p-0`}
+      className={`${card} @container flex min-w-0 flex-col gap-5 p-5 sm:p-6 print:border-0 print:p-0`}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 print:break-after-avoid">
         <div className="flex min-w-0 items-center gap-1">

@@ -74,7 +74,7 @@ export function SectionCard({
     <section
       aria-labelledby={headingId}
       data-section={csvSection}
-      className={`${card} flex min-w-0 flex-col gap-5 p-5 sm:p-6 print:border-0 print:p-0`}
+      className={`${card} @container flex min-w-0 flex-col gap-5 p-5 sm:p-6 print:border-0 print:p-0`}
     >
       {/* Print: a section taller than the page splits across pages, but its heading stays with
           what follows, and charts and table rows are never cut (see styles/theme.css). */}
