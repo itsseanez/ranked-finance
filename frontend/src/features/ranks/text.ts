@@ -237,6 +237,8 @@ export const text = {
       `${percent < 1 ? "Fewer than 1%" : `${percent}%`} of ${group} have achieved this`,
     youAreHere: "You are here",
     states: rankText.states,
+    /** A held rank you would lose if the one that slipped isn't fixed in time. */
+    atRisk: "At risk",
     inProgress: rankText.states.in_progress,
     percent: (n: number) => `${n}%`,
     progressLabel: (rank: string) => `Progress toward ${rank}`,

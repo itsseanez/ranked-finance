@@ -16,6 +16,7 @@ import {
   type PeersView,
 } from "@/lib/peers";
 import {
+  ranksAtRisk,
   type RankView,
   type RanksView,
   useAnswerNoHome,
@@ -114,7 +115,21 @@ function Hint({ rank }: { rank: RankView }) {
 }
 
 /** What stands on the right of a row: a state word, or a percent and a bar. */
-function State({ rank, ladder }: { rank: RankView; ladder: RankView[] }) {
+function State({
+  rank,
+  ladder,
+  atRisk,
+}: {
+  rank: RankView;
+  ladder: RankView[];
+  atRisk: boolean;
+}) {
+  if (atRisk)
+    return (
+      <span className="text-sm font-medium whitespace-nowrap text-warn">
+        {text.ladder.atRisk}
+      </span>
+    );
   const state = rank.state ?? "";
   // Met on its own but waiting on a lower rank: an open lock and what unlocks it, not "Locked".
   const unlocks = text.ladder.unlocks(rank, ladder);
@@ -199,6 +214,7 @@ export function Ladder({
   const currency = view.currency ?? "USD";
   const ladder = view.ladder ?? [];
   const rows = [...ladder].reverse();
+  const atRisk = ranksAtRisk(view);
   const sharePeers = peers?.usOnly ? undefined : peers;
   const sharesFrom = rankShareSurvey(peers);
   return (
@@ -214,10 +230,9 @@ export function Ladder({
       <ol>
         {rows.map((rank) => {
           const inProgress = rank.state === "in_progress";
-          // The at-risk rank, or the slipped one below it: what it frees you to do isn't true now.
-          const slipping =
-            rank.key === view.atRisk?.rank ||
-            rank.key === view.atRisk?.causeRank;
+          // Held for now, but lost with the rank that slipped, so it isn't "Reached" and what it
+          // frees you to do isn't true now.
+          const slipping = atRisk.has(rank.key ?? "");
           const share =
             rank.key !== "iron"
               ? rankShareFor(sharePeers, rank.key)
@@ -273,7 +288,7 @@ export function Ladder({
                 )}
                 <Hint rank={rank} />
               </div>
-              <State rank={rank} ladder={ladder} />
+              <State rank={rank} ladder={ladder} atRisk={slipping} />
             </li>
           );
         })}

@@ -253,7 +253,9 @@ public class RankService {
                             rules.graceDays(rank),
                             projection.outcome().name().toLowerCase(Locale.ROOT),
                             projection.projectedOn(),
-                            projection.unlocksWith() == null
+                            // Worked out from today's numbers, so a held rank above one that
+                            // slipped has it too. It is held, so there is nothing to unlock.
+                            projection.unlocksWith() == null || rank.ordinal() <= heldAt
                                     ? null
                                     : projection.unlocksWith().key()));
         }

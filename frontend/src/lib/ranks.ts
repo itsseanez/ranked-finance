@@ -39,20 +39,34 @@ export function belowOwnBar({ progress }: RankView): boolean {
   return progress?.kind === "remaining" && (progress.count ?? 0) > 0;
 }
 
+/** Where the lowest slipped rank sits on the ladder, or -1 when nothing is at risk. */
+function lowestSlipped(view: RanksView): number {
+  const risk = view.atRisk;
+  if (!risk) return -1;
+  const byKey = new Map((view.ladder ?? []).map((r) => [r.key, r]));
+  return rankOrder.findIndex((key) => {
+    const rank = byKey.get(key);
+    return key === risk.causeRank || (rank != null && belowOwnBar(rank));
+  });
+}
+
 /**
  * The rank an at-risk household would fall to: ranks stack, so it's the one just below the lowest
  * rank that slipped (Legend with Gold's fund short falls to Silver). Its rarity is the one to show
  * while at risk. Undefined when nothing is at risk.
  */
 export function fallsTo(view: RanksView): RankView | undefined {
-  const risk = view.atRisk;
-  if (!risk) return undefined;
-  const byKey = new Map((view.ladder ?? []).map((r) => [r.key, r]));
-  const slipped = rankOrder.findIndex((key) => {
-    const rank = byKey.get(key);
-    return key === risk.causeRank || (rank != null && belowOwnBar(rank));
-  });
-  return slipped > 0 ? byKey.get(rankOrder[slipped - 1]) : undefined;
+  const slipped = lowestSlipped(view);
+  return slipped > 0
+    ? view.ladder?.find((r) => r.key === rankOrder[slipped - 1])
+    : undefined;
+}
+
+/** The held ranks an at-risk household would lose: the lowest that slipped, up to the held one. */
+export function ranksAtRisk(view: RanksView): ReadonlySet<string> {
+  const slipped = lowestSlipped(view);
+  const held = rankOrder.findIndex((key) => key === view.rank);
+  return new Set(slipped < 0 ? [] : rankOrder.slice(slipped, held + 1));
 }
 
 /**

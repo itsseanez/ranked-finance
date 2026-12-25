@@ -14,7 +14,8 @@ import java.util.UUID;
  * a held rank is lost, from the rank data, so the page can state it. projection is "reached",
  * "projected", "no_pace", or "unknown"; projectedOn is the estimated date, set only when it is
  * "projected". unlocksWith is the key of the lower rank this one comes with, for a rank whose own
- * rule is already met but which you'll hold only once that rank is earned; null otherwise.
+ * rule is already met but which you'll hold only once that rank is earned; null otherwise, and
+ * always for a held rank.
  */
 public record RankView(
         String key,

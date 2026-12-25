@@ -263,6 +263,38 @@ describe("Ladder", () => {
     expect(screen.getByText(silverText)).toBeInTheDocument();
   });
 
+  // Ranks stack: with Gold's fund short, everything from Gold up goes and Silver stays.
+  it("everyRankYouWouldLoseReadsAtRiskNotReached", () => {
+    renderLadder({
+      ...heldSilver,
+      rank: "legend",
+      atRisk: { rank: "legend", daysLeft: 13, causeRank: "gold" },
+      ladder: (heldSilver.ladder ?? []).map((rank) => ({
+        ...rank,
+        state: "reached",
+      })),
+    });
+    const row = (name: string) =>
+      screen.getByRole("heading", { name, level: 3 }).closest("li")!;
+    for (const name of [
+      "Gold",
+      "Platinum",
+      "Diamond",
+      "Master",
+      "Grandmaster",
+      "Legend",
+    ]) {
+      expect(row(name)).toHaveTextContent("At risk");
+      expect(row(name)).not.toHaveTextContent("Reached");
+      // What it frees you to do isn't safe to promise either.
+      expect(row(name)).not.toHaveTextContent(/saved\. Work|runway|of freedom/);
+    }
+    for (const name of ["Silver", "Bronze", "Iron"]) {
+      expect(row(name)).toHaveTextContent("Reached");
+      expect(row(name)).not.toHaveTextContent("At risk");
+    }
+  });
+
   it("atRiskShowsTheReconnectFixWithALink", () => {
     const view: RanksView = {
       ...heldSilver,

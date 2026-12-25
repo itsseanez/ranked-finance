@@ -93,6 +93,32 @@ class RankServiceTest {
         assertThat(view(response, Rank.GOLD).unlocksWith()).isNull();
     }
 
+    /**
+     * A Legend whose emergency fund slipped still holds Diamond, though today's numbers would only
+     * give it back with Platinum. A held rank has nothing to unlock.
+     */
+    @Test
+    void aHeldRankNeverUnlocksWithALowerOne() {
+        Map<Rank, Projection> projections = unknownProjections();
+        projections.put(
+                Rank.DIAMOND, new Projection(ProjectionOutcome.UNKNOWN, null, Rank.PLATINUM));
+        RanksResponse response =
+                RankService.response(
+                        Optional.of(new State(Optional.of(Rank.LEGEND), SINCE)),
+                        List.of(),
+                        Map.of(),
+                        List.of(),
+                        RankEvaluator.evaluate(
+                                RankFactsBuilder.aPersonWithNothing().build(), RULES),
+                        projections,
+                        RULES,
+                        "USD",
+                        Map.of());
+
+        assertThat(view(response, Rank.DIAMOND).state()).isEqualTo("reached");
+        assertThat(view(response, Rank.DIAMOND).unlocksWith()).isNull();
+    }
+
     private static RankView view(RanksResponse response, Rank rank) {
         return response.ladder().get(rank.ordinal());
     }
