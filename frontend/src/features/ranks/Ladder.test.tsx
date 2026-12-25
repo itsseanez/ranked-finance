@@ -243,6 +243,26 @@ describe("Ladder", () => {
     ).toBeInTheDocument();
   });
 
+  // Neither promise is true right now: Legend is slipping because Gold's rule isn't met.
+  it("atRiskDropsWhatTheRankAndItsCauseFreeYouToDo", () => {
+    const legendText = /You don't have to work anymore/;
+    const goldText = /Lose your job and you have 3 months/;
+    const silverText = /No more high interest/;
+    const { unmount } = renderLadder(heldSilver);
+    for (const line of [legendText, goldText, silverText])
+      expect(screen.getByText(line)).toBeInTheDocument();
+    unmount();
+
+    renderLadder({
+      ...heldSilver,
+      rank: "legend",
+      atRisk: { rank: "legend", daysLeft: 20, causeRank: "gold" },
+    });
+    expect(screen.queryByText(legendText)).toBeNull();
+    expect(screen.queryByText(goldText)).toBeNull();
+    expect(screen.getByText(silverText)).toBeInTheDocument();
+  });
+
   it("atRiskShowsTheReconnectFixWithALink", () => {
     const view: RanksView = {
       ...heldSilver,

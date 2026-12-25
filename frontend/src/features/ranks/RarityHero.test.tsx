@@ -66,6 +66,33 @@ describe("RarityHero", () => {
   });
 });
 
+describe("RarityHero at risk", () => {
+  const legend: RanksView = {
+    rank: "legend",
+    currency: "USD",
+    ladder: [
+      { key: "legend", name: "Legend", params: { spendingMultiple: "25" } },
+    ],
+  };
+  const freed = "You don't have to work anymore.";
+
+  it("dropsWhatTheRankFreesYouToDoWhileItIsAtRisk", () => {
+    const { container, rerender } = render(
+      <RarityHero view={legend} peers={undefined} />,
+    );
+    expect(container).toHaveTextContent(freed);
+
+    rerender(
+      <RarityHero
+        view={{ ...legend, atRisk: { rank: "legend", daysLeft: 20 } }}
+        peers={undefined}
+      />,
+    );
+    expect(container).toHaveTextContent("Legend");
+    expect(container).not.toHaveTextContent(freed);
+  });
+});
+
 describe("RarityHero depth", () => {
   const allUs = { ageBand: "all", householdType: "all", unit: "household" };
   const legend = (current: string): RanksView => ({

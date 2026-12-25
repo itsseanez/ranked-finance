@@ -214,6 +214,10 @@ export function Ladder({
       <ol>
         {rows.map((rank) => {
           const inProgress = rank.state === "in_progress";
+          // The at-risk rank, or the slipped one below it: what it frees you to do isn't true now.
+          const slipping =
+            rank.key === view.atRisk?.rank ||
+            rank.key === view.atRisk?.causeRank;
           const share =
             rank.key !== "iron"
               ? rankShareFor(sharePeers, rank.key)
@@ -242,7 +246,9 @@ export function Ladder({
                   <Figures text={text.ladder.describe(rank, currency)} />
                 </p>
                 {/* What the rank frees you to do, in peace of mind or freedom. */}
-                <p className="text-sm text-ink">{rankText.freedom(rank)}</p>
+                {!slipping && (
+                  <p className="text-sm text-ink">{rankText.freedom(rank)}</p>
+                )}
                 {share && (
                   <p className="text-sm text-ink/70">
                     <Figures

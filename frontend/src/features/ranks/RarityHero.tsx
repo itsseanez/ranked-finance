@@ -65,7 +65,8 @@ export function RarityHero({
       ? `${saved} ${capitalize(peersLine)}.`
       : peersLine
     : saved;
-  const freed = current ? freedom(current) : "";
+  // Not while the rank is at risk: the promise isn't safe, and the at-risk card has the fix.
+  const freed = current && !view.atRisk ? freedom(current) : "";
   const currency = view.currency ?? "USD";
   const banner = view.rank ? rankBanners[view.rank] : undefined;
   const detail = next ? text.requirement(next, currency) : "";
