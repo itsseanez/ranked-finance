@@ -8,7 +8,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { messageFor } from "@/lib/errors";
 import { useMe } from "@/lib/me";
 import { personPhotoUrl } from "@/lib/person-photo";
-import { rankColors, useRanks } from "@/lib/ranks";
+import { rankAccent, useRanks } from "@/lib/ranks";
 import { useSignOut } from "@/lib/sign-out";
 
 const focusRing =
@@ -20,10 +20,9 @@ const focusRing =
  * Notifications, Settings, the theme, and Sign out. Focus moves in on open; Escape closes it and
  * returns focus to the button; a click outside, or tabbing out, closes it.
  */
-/** The household's rank color, as the household badge uses it: Iron's grey until it has a rank. */
+/** The household's rank color for the avatar's ring, the same as the household badge's. */
 function useRankRing(): string {
-  const rank = useRanks().data?.rank;
-  return (rank && rankColors[rank]) || "var(--color-medal-iron)";
+  return rankAccent(useRanks().data?.rank);
 }
 
 export function ProfileMenu({ unreadCount }: { unreadCount: number }) {

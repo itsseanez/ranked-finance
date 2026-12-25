@@ -7,7 +7,7 @@ import { householdInitials } from "@/lib/initials";
 import { NewHouseholdDialog } from "@/features/households/NewHouseholdDialog";
 import { text } from "@/features/households/text";
 import { useMe } from "@/lib/me";
-import { rankColors, useRanks } from "@/lib/ranks";
+import { rankAccent, useRanks } from "@/lib/ranks";
 
 const NEW = "new-household";
 
@@ -31,7 +31,7 @@ function Badge({
   rank: string | null;
   className: string;
 }) {
-  const color = (rank && rankColors[rank]) || "var(--color-medal-iron)";
+  const color = rankAccent(rank);
   return (
     <span
       aria-hidden

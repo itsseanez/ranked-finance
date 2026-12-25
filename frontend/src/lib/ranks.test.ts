@@ -61,3 +61,14 @@ describe("rank banners", () => {
     }
   });
 });
+
+describe("rank accent", () => {
+  it("isEachRanksColorWithGoldForLegendAndIronsGreyWithNone", async () => {
+    const { rankAccent, rankColors } = await import("@/lib/ranks");
+    expect(rankAccent("gold")).toBe(rankColors.gold);
+    // Legend's insignia is cream and antique gold, so its ring is gold, not its ink color.
+    expect(rankAccent("legend")).toBe("#B8913F");
+    expect(rankAccent(null)).toBe("var(--color-medal-iron)");
+    expect(rankAccent(undefined)).toBe("var(--color-medal-iron)");
+  });
+});

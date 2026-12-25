@@ -50,6 +50,16 @@ export const rankColors: Record<string, string> = {
 };
 
 /**
+ * A rank's accent for rings and lines (the profile avatar's ring, the household badge, Road to
+ * Legend's track): its color, with Legend's antique gold (its insignia is cream and gold, not its
+ * ink color), and Iron's grey with no rank yet.
+ */
+export function rankAccent(rank: string | null | undefined): string {
+  if (rank === "legend") return "#B8913F";
+  return (rank && rankColors[rank]) || "var(--color-medal-iron)";
+}
+
+/**
  * Each rank's banner on the Ranks page, one solid color per theme: a pale tint of the rank's color
  * with dark text in light mode, a very deep tone with white text in dark mode. Either way far from
  * the insignia's own tone, so it stands out. Legend's are cream and espresso.

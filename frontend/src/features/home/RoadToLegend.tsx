@@ -9,8 +9,8 @@ import { usePlan } from "@/lib/plan";
 import {
   nextRank,
   percentTo,
+  rankAccent,
   rankBanners,
-  rankColors,
   type ProgressView,
   type RankView,
   type RanksView,
@@ -105,10 +105,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
 
   // Dressed in the ranks' own colors, like the Ranks page: the track in the held rank's color
   // (Legend's antique gold), the "You" pill and the goal box in the rank banners' colors.
-  const trackColor = (key: string | undefined) =>
-    key === "legend"
-      ? "#B8913F"
-      : (rankColors[key ?? ""] ?? "var(--color-accent)");
+  const trackColor = (key: string | undefined) => rankAccent(key);
   const bannerStyle = (key: string | undefined) => {
     const banner = rankBanners[key ?? ""];
     return banner
