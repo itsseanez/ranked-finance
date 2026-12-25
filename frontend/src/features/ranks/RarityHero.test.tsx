@@ -380,22 +380,80 @@ describe("RarityHero depth", () => {
       ).toHaveTextContent("hold Silver or higher.");
     });
 
-    it("readsYourAmountWhenYouWouldFallToASavingsRank", () => {
-      expect(
-        rendered(atRiskFrom(legendWith(6), "grandmaster")),
-      ).toHaveTextContent(
-        "6 years of your expenses. About 1 in 10 U.S. households hold Master or higher with 6 years or more.",
-      );
-    });
+    describe("amongHouseholdsAtThatRankOrLower", () => {
+      const curve = (
+        rank: string,
+        unit: string,
+        steps: [number, string][],
+        group = allUs,
+      ) => ({
+        rank,
+        unit,
+        group,
+        steps: steps.map(([value, share]) => ({ value, share })),
+      });
+      const withSavings: PeersView = {
+        ...survey,
+        rankShares: {
+          ...survey.rankShares,
+          savings: [
+            curve("iron", "years", [[6, "0.25"]]),
+            curve("silver", "months", [[2, "0.4"]]),
+            curve("silver", "years", [
+              [5, "0.03"],
+              [6, "0.02053"],
+              [100, "0.001"],
+            ]),
+            curve("gold", "months", [[6, "0.6"]]),
+            curve("master", "years", [[6, "0.05"]]),
+          ],
+        },
+      };
+      const shown = (view: RanksView) =>
+        render(<RarityHero view={view} peers={withSavings} />).container;
+      const goldSlipped = (years: number) =>
+        atRiskFrom(legendWith(years, { gold: slippedGold }), "gold");
 
-    it("readsGoldsOwnMonthsWhenYouWouldFallToGold", () => {
-      expect(
-        rendered(
-          atRiskFrom(legendWith(30, { platinum: debts(2) }), "platinum"),
-        ),
-      ).toHaveTextContent(
-        "You've saved $30,000, 6 months of your expenses. About 1 in 5 U.S. households hold Gold or higher with 6 months or more.",
-      );
+      it("saysHowManyOfThemSavedAsMuchAsYou", () => {
+        expect(shown(goldSlipped(6))).toHaveTextContent(
+          "You've saved $600,000, 6 years of your expenses. About 1 in 49 U.S. households who hold Silver or lower have achieved this.",
+        );
+      });
+
+      it("readsFewerThanPastTheHighestStepOrTheCap", () => {
+        expect(shown(goldSlipped(9))).toHaveTextContent(
+          "Fewer than 1 in 48 U.S. households who hold Silver or lower have achieved this.",
+        );
+        expect(shown(goldSlipped(120))).toHaveTextContent(
+          "Fewer than 1 in 1,000 U.S. households who hold Silver or lower have achieved this.",
+        );
+      });
+
+      it("readsTheSameForASavingsRank", () => {
+        expect(
+          shown(atRiskFrom(legendWith(6), "grandmaster")),
+        ).toHaveTextContent(
+          "About 1 in 20 U.S. households who hold Master or lower have achieved this.",
+        );
+        expect(
+          shown(atRiskFrom(legendWith(30, { platinum: debts(2) }), "platinum")),
+        ).toHaveTextContent(
+          "6 months of your expenses. About 60% of all U.S. households who hold Gold or lower have achieved this.",
+        );
+      });
+
+      it("saysOnlyIronWhenYouWouldFallToTheBottom", () => {
+        expect(shown(atRiskFrom(legendWith(6), "bronze"))).toHaveTextContent(
+          "About 1 in 4 U.S. households who hold Iron have achieved this.",
+        );
+      });
+
+      // Under a year, a years rank reads in months of that measure, which isn't Gold's cash.
+      it("neverReadsMonthsOfInvestmentsAsMonthsOfCash", () => {
+        const banner = shown(goldSlipped(0.2));
+        expect(banner).toHaveTextContent("hold Silver or higher.");
+        expect(banner).not.toHaveTextContent("achieved");
+      });
     });
 
     it("showsNoRarityWhenYouWouldFallToIron", () => {

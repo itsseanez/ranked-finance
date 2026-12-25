@@ -1,7 +1,8 @@
 import { Fragment } from "react";
 
 /**
- * The figures that carry a stat: "1 in 5" (not the "about" before it), a share ("94%") or rate
+ * The figures that carry a stat: "1 in 5" (not the "about" before it, but
+ * "fewer than" is part of it), "all" households, a share ("94%") or rate
  * ("8% APR"), an amount ("$275,616", "$5,052/mo"), an ordinal ("68th"), a duration ("3 months",
  * "A year of"), the words a rank's ask turns on ("No debt", "today", "connected"), and a projected
  * date ("May, 2027", "Dec 8"; not the "around" before it). Group ages ("under 35", "35–44")
@@ -11,7 +12,10 @@ const MONTH =
   "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
 const FIGURE = new RegExp(
   [
-    "1 in [\\d,]+",
+    // "Fewer than 1 in 1,980": without the "fewer" the figure would claim more than it says.
+    "(?:\\b[Ff]ewer than )?1 in [\\d,]+",
+    // "all U.S. households": the group is everyone, not just households like yours.
+    "\\b[Aa]ll(?= (?:U\\.S\\. )?households\\b)",
     "-?\\$[\\d,]+(?:\\.\\d+)?(?:\\/(?:mo|qtr|yr))?",
     // A share, or a rate with its "APR" ("8% APR").
     "\\d+(?:\\.\\d+)?%(?: APR\\b)?",

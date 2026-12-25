@@ -35,6 +35,22 @@ describe("Figures", () => {
     ]);
   });
 
+  it("highlightsFewerAndAll", () => {
+    expect(strong("Fewer than 1 in 1,980 households hold Legend")).toEqual([
+      "Fewer than 1 in 1,980",
+    ]);
+    expect(strong("About 60% of all U.S. households hold Bronze")).toEqual([
+      "60%",
+      "all",
+    ]);
+    expect(strong("1 in 5 of all households under 35")).toEqual([
+      "1 in 5",
+      "all",
+    ]);
+    // Only a group's "all", not the word anywhere.
+    expect(strong("Pay off all of it")).toEqual([]);
+  });
+
   it("leavesGroupAgesAlone", () => {
     // Ages describe the group; they aren't the stat.
     expect(strong("42% of couples 35–44 carry this")).toEqual(["42%"]);

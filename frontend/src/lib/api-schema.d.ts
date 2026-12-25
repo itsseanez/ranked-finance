@@ -1913,6 +1913,7 @@ export interface components {
             group?: components["schemas"]["GroupView"];
             shares?: components["schemas"]["RankShareView"][];
             depth?: components["schemas"]["RankDepthView"][];
+            savings?: components["schemas"]["SavingsDepthView"][];
         };
         RatiosView: {
             debtToIncomePercent?: string;
@@ -1932,6 +1933,12 @@ export interface components {
             share?: string;
             /** Format: int32 */
             monthsUsed?: number;
+        };
+        SavingsDepthView: {
+            rank?: string;
+            unit?: string;
+            group?: components["schemas"]["GroupView"];
+            steps?: components["schemas"]["DepthStepView"][];
         };
         SourceView: {
             source?: string;

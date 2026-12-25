@@ -175,12 +175,20 @@ export function rankShareFor(
 }
 
 /**
- * The top step of each rank's depth, which the server's list can't show (it sends only the steps
- * the survey supports): Gold 36 months, the others 100 years. Matches the pipeline's
+ * The top step of each unit's curve, which the server's list can't show (it sends only the steps
+ * the survey supports): 36 months (Gold), 100 years (the others). Matches the pipeline's
  * (tools/peer-data/peerdata/scf.py).
  */
-const DEPTH_CAP: Record<string, number> = { gold: 36 };
-const DEFAULT_DEPTH_CAP = 100;
+const DEPTH_CAP = { months: 36, years: 100 };
+
+/** A step of a depth or savings curve, chosen for the household's amount. */
+type SavedStep = {
+  share: string;
+  group: GroupView;
+  step: number;
+  unit: "months" | "years";
+  fewer: boolean;
+};
 
 /**
  * How rare the household's own amount is: the share holding `rank` with at least that many months
@@ -194,25 +202,49 @@ export function depthFor(
   peers: PeersView | undefined,
   rank: string | undefined,
   saved: { value: number; unit: "months" | "years" },
-):
-  | {
-      share: string;
-      group: GroupView;
-      step: number;
-      unit: "months" | "years";
-      fewer: boolean;
-    }
-  | undefined {
+): SavedStep | undefined {
+  const unit = rank === "gold" ? "months" : "years";
+  // A years rank held with under a year saved is measured in months, so it's below every step.
+  if (saved.unit !== unit) return undefined;
   const depth = peers?.rankShares?.depth?.find((d) => d.rank === rank);
+  return stepFor(depth, saved.value, unit);
+}
+
+/**
+ * Of the households at `rank` or lower, how many have saved the household's amount, for one about to
+ * fall to that rank: a Legend whose emergency fund slipped falls to Silver with 6 years saved.
+ * `source` is the rank the amount was measured by. Steps are chosen like `depthFor`'s, and an amount
+ * past the top step reads `fewer`, because the sentence is about your amount and not the step's.
+ */
+export function savingsFor(
+  peers: PeersView | undefined,
+  rank: string | undefined,
+  saved: { value: number; unit: "months" | "years" },
+  source: string | undefined,
+): SavedStep | undefined {
+  // The survey's months are of cash, Gold's measure. A years rank under one year reads in months
+  // of investments, which is a different thing.
+  if (saved.unit === "months" && source !== "gold") return undefined;
+  const curve = peers?.rankShares?.savings?.find(
+    (c) => c.rank === rank && c.unit === saved.unit,
+  );
+  const step = stepFor(curve, saved.value, saved.unit);
+  return step && { ...step, fewer: step.fewer || saved.value > step.step };
+}
+
+/** The curve's step for an amount: its own, or the highest supported one below it (`fewer`). */
+function stepFor(
+  depth:
+    | { group?: GroupView; steps?: components["schemas"]["DepthStepView"][] }
+    | undefined,
+  value: number,
+  unit: "months" | "years",
+): SavedStep | undefined {
   const steps = (depth?.steps ?? [])
     .filter((s) => s.value != null && usableShare(s.share))
     .sort((a, b) => a.value! - b.value!);
   if (!depth?.group || steps.length === 0) return undefined;
-  const cap = DEPTH_CAP[rank ?? ""] ?? DEFAULT_DEPTH_CAP;
-  const unit = rank === "gold" ? "months" : "years";
-  // A years rank held with under a year saved is measured in months, so it's below every step.
-  if (saved.unit !== unit) return undefined;
-  const step = Math.min(saved.value, cap);
+  const step = Math.min(value, DEPTH_CAP[unit]);
   const exact = steps.find((s) => s.value === step);
   const chosen = exact ?? [...steps].reverse().find((s) => s.value! <= step);
   if (!chosen) return undefined;

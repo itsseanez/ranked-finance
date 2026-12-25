@@ -27,13 +27,15 @@ export const personTypes: Record<string, string> = {
   all: "adults",
 };
 
-/** "about 1 in 21 U.S. households hold Legend"; a percent keeps "of all U.S. households". */
-function holds(amount: string, group: string, rank: string) {
-  const who = /^(?:about|fewer than) 1 in/.test(amount)
+/** "about 1 in 21 U.S. households"; a percent keeps "of all U.S. households". */
+const whoOf = (amount: string, group: string) =>
+  /^(?:about|fewer than) 1 in/.test(amount)
     ? group.replace(/^all /, "")
     : group;
-  return `${amount} ${who} hold ${rank}`;
-}
+
+/** "about 1 in 21 U.S. households hold Legend". */
+const holds = (amount: string, group: string, rank: string) =>
+  `${amount} ${whoOf(amount, group)} hold ${rank}`;
 
 export const peersText = {
   /** 5C's one line for a Canadian household, wherever a comparison would show. */
@@ -76,6 +78,17 @@ export const peersText = {
     const saved = step === 1 && unit === "years" ? "a year" : `${step} ${unit}`;
     return `${holds(amount, group, rank)} with ${saved} or more`;
   },
+  /**
+   * After "You've saved …", while at risk: "about 1 in 49 singles under 35 who hold Silver or lower
+   * have achieved this". Nothing is below Iron, so it reads "who hold Iron".
+   */
+  rarityAchieved: (
+    amount: string,
+    group: string,
+    rank: string,
+    lowest: boolean,
+  ) =>
+    `${amount} ${whoOf(amount, group)} who hold ${rank}${lowest ? "" : " or lower"} have achieved this`,
   /** How you compare's hero, under "You hold Gold": "About 1 in 5 couples 35–44 have reached Gold." */
   rarityLine: (sentence: string) =>
     `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`,
