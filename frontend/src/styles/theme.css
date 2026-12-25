@@ -56,6 +56,28 @@
   --color-slice-9: #9333ea;
   --color-slice-10: #c2410c;
   --color-slice-rest: #8c8c8c;
+  /* One color per category group in charts (components/category-icons.ts). The donut sorts by size,
+     so any two can touch: the usual largest eight are far apart, also with color blindness, and
+     each is at least 3:1 on every theme's card (theme.test.ts). Change them as a set. */
+  --color-cat-income: #16a34a;
+  --color-cat-transfer: #00a0b8;
+  --color-cat-housing: #00766d;
+  --color-cat-utilities: #7e5600;
+  --color-cat-food: #e97125;
+  --color-cat-transport: #0963fb;
+  --color-cat-insurance: #4c28a9;
+  --color-cat-health: #d9004f;
+  --color-cat-debt: #730f4d;
+  --color-cat-shopping: #af45bf;
+  --color-cat-entertainment: #ac74fb;
+  --color-cat-travel: #005278;
+  --color-cat-personal: #ee5cb9;
+  --color-cat-family: #2e4b11;
+  --color-cat-giving: #8f0d23;
+  --color-cat-gov: #2d6ec6;
+  --color-cat-services: #398e65;
+  --color-cat-cash: #407f1c;
+  --color-cat-other: #6b7280;
 
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
   /* The wordmark only (components/Wordmark.tsx); Sora 800 is self-hosted via @fontsource. */
@@ -166,6 +188,25 @@ body {
   --color-slice-9: #c084fc;
   --color-slice-10: #fb923c;
   --color-slice-rest: #6b6b73;
+  --color-cat-income: #16a34a;
+  --color-cat-transfer: #67e8f9;
+  --color-cat-housing: #26af9d;
+  --color-cat-utilities: #a58801;
+  --color-cat-food: #f0ae73;
+  --color-cat-transport: #3ca0ff;
+  --color-cat-insurance: #884eea;
+  --color-cat-health: #ff6467;
+  --color-cat-debt: #de027b;
+  --color-cat-shopping: #f25be1;
+  --color-cat-entertainment: #c0adf2;
+  --color-cat-travel: #078ab1;
+  --color-cat-personal: #ff8cc7;
+  --color-cat-family: #577f3a;
+  --color-cat-giving: #ea384b;
+  --color-cat-gov: #6575cb;
+  --color-cat-services: #0c9a5b;
+  --color-cat-cash: #75a457;
+  --color-cat-other: #6b7280;
   --color-accent-deep: #2a2a2a;
 }
 
@@ -619,6 +660,25 @@ body {
     --color-slice-9: #9333ea;
     --color-slice-10: #c2410c;
     --color-slice-rest: #8c8c8c;
+    --color-cat-income: #16a34a;
+    --color-cat-transfer: #00a0b8;
+    --color-cat-housing: #00766d;
+    --color-cat-utilities: #7e5600;
+    --color-cat-food: #e97125;
+    --color-cat-transport: #0963fb;
+    --color-cat-insurance: #4c28a9;
+    --color-cat-health: #d9004f;
+    --color-cat-debt: #730f4d;
+    --color-cat-shopping: #af45bf;
+    --color-cat-entertainment: #ac74fb;
+    --color-cat-travel: #005278;
+    --color-cat-personal: #ee5cb9;
+    --color-cat-family: #2e4b11;
+    --color-cat-giving: #8f0d23;
+    --color-cat-gov: #2d6ec6;
+    --color-cat-services: #398e65;
+    --color-cat-cash: #407f1c;
+    --color-cat-other: #6b7280;
   }
   /* Browsers drop background colors when printing; the legend swatches are background colors,
      so keep every color as shown (the print tokens above make the page and cards white). */

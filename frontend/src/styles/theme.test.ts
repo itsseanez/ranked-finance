@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rankOrder } from "@/lib/ranks";
 import css from "@/styles/theme.css?raw";
+import { colorDistance } from "@/test/contrast";
 
 /** WCAG relative luminance. */
 function luminance(hex: string): number {
@@ -100,5 +101,73 @@ describe("every provided theme meets WCAG AA", () => {
       contrast(t["accent-line"], t.card),
       "accent-line on card",
     ).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// The donut sorts by size, so any two groups can touch. These are usually among its slices.
+const largest = [
+  "housing",
+  "food",
+  "transport",
+  "shopping",
+  "utilities",
+  "insurance",
+  "health",
+  "debt",
+];
+const categoryGroups = [
+  ...largest,
+  "entertainment",
+  "travel",
+  "family",
+  "personal",
+  "giving",
+  "gov",
+  "services",
+  "cash",
+  "other",
+];
+const pairs = (names: string[]) =>
+  names.flatMap((a, i) => names.slice(i + 1).map((b) => [a, b]));
+/** The worse of the two common kinds of color blindness. */
+const colorBlindDistance = (a: string, b: string) =>
+  Math.min(colorDistance(a, b, "protan"), colorDistance(a, b, "deutan"));
+
+describe("category chart colors", () => {
+  it.each(themes)("stand out on the card: %s", (_, t) => {
+    for (const name of [...categoryGroups, "income", "transfer"])
+      expect(
+        contrast(t[`cat-${name}`], t.card),
+        `${name} on card`,
+      ).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each([
+    ["light", root],
+    ["dark", { ...root, ...rootDark }],
+  ] as [string, Record<string, string>][])("differ: %s", (_, t) => {
+    const color = (name: string) => t[`cat-${name}`];
+    for (const [a, b] of pairs(largest)) {
+      const pair = `${a} and ${b}`;
+      expect(colorDistance(color(a), color(b)), pair).toBeGreaterThan(15);
+      expect(colorBlindDistance(color(a), color(b)), pair).toBeGreaterThan(8);
+    }
+    // Every group can't be that far from every other, so rare ones only have to look different.
+    for (const [a, b] of pairs(categoryGroups)) {
+      const pair = `${a} and ${b}`;
+      expect(colorDistance(color(a), color(b)), pair).toBeGreaterThan(7.5);
+    }
+    // Invested flows out beside the spending groups.
+    for (const name of largest)
+      expect(
+        colorDistance(color("transfer"), color(name)),
+        `invested and ${name}`,
+      ).toBeGreaterThan(14);
+  });
+
+  it("print in the light colors", () => {
+    const print = css.slice(css.indexOf("@media print"));
+    for (const name of [...categoryGroups, "income", "transfer"])
+      expect(print).toContain(`--color-cat-${name}: ${root[`cat-${name}`]};`);
   });
 });

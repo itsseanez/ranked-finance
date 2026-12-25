@@ -7,27 +7,63 @@ export type CategoryLook = {
   color: string;
 };
 
-/** One color and picture per group; neighbors in the list get clearly different colors. */
+/**
+ * One color and picture per group. The colors are theme tokens with a light and a dark version
+ * (styles/theme.css), spelled out because Tailwind keeps only the names it finds in the source.
+ */
 const groups: Record<string, CategoryLook> = {
-  income: { color: "#16A34A", picture: picture("dollar-banknote") },
-  transfer: { color: "#0E7490", picture: picture("bank") },
-  housing: { color: "#B45309", picture: picture("house") },
-  utilities: { color: "#CA8A04", picture: picture("light-bulb") },
-  food: { color: "#EA580C", picture: picture("fork-and-knife-with-plate") },
-  transport: { color: "#2563EB", picture: picture("automobile") },
-  insurance: { color: "#475569", picture: picture("shield") },
-  health: { color: "#DC2626", picture: picture("red-heart") },
-  debt: { color: "#9F1239", picture: picture("credit-card") },
-  shopping: { color: "#C026D3", picture: picture("shopping-bags") },
-  entertainment: { color: "#7C3AED", picture: picture("clapper-board") },
-  travel: { color: "#0284C7", picture: picture("luggage") },
-  personal: { color: "#DB2777", picture: picture("lotion-bottle") },
-  family: { color: "#65A30D", picture: picture("teddy-bear") },
-  giving: { color: "#E11D48", picture: picture("wrapped-gift") },
-  gov: { color: "#1E3A8A", picture: picture("classical-building") },
-  services: { color: "#0D9488", picture: picture("toolbox") },
-  cash: { color: "#15803D", picture: picture("money-with-wings") },
-  other: { color: "#6B7280", picture: picture("label") },
+  income: {
+    color: "var(--color-cat-income)",
+    picture: picture("dollar-banknote"),
+  },
+  transfer: { color: "var(--color-cat-transfer)", picture: picture("bank") },
+  housing: { color: "var(--color-cat-housing)", picture: picture("house") },
+  utilities: {
+    color: "var(--color-cat-utilities)",
+    picture: picture("light-bulb"),
+  },
+  food: {
+    color: "var(--color-cat-food)",
+    picture: picture("fork-and-knife-with-plate"),
+  },
+  transport: {
+    color: "var(--color-cat-transport)",
+    picture: picture("automobile"),
+  },
+  insurance: {
+    color: "var(--color-cat-insurance)",
+    picture: picture("shield"),
+  },
+  health: { color: "var(--color-cat-health)", picture: picture("red-heart") },
+  debt: { color: "var(--color-cat-debt)", picture: picture("credit-card") },
+  shopping: {
+    color: "var(--color-cat-shopping)",
+    picture: picture("shopping-bags"),
+  },
+  entertainment: {
+    color: "var(--color-cat-entertainment)",
+    picture: picture("clapper-board"),
+  },
+  travel: { color: "var(--color-cat-travel)", picture: picture("luggage") },
+  personal: {
+    color: "var(--color-cat-personal)",
+    picture: picture("lotion-bottle"),
+  },
+  family: { color: "var(--color-cat-family)", picture: picture("teddy-bear") },
+  giving: {
+    color: "var(--color-cat-giving)",
+    picture: picture("wrapped-gift"),
+  },
+  gov: {
+    color: "var(--color-cat-gov)",
+    picture: picture("classical-building"),
+  },
+  services: { color: "var(--color-cat-services)", picture: picture("toolbox") },
+  cash: {
+    color: "var(--color-cat-cash)",
+    picture: picture("money-with-wings"),
+  },
+  other: { color: "var(--color-cat-other)", picture: picture("label") },
 };
 
 /** Pictures for categories that have a clearer one than their group's. */
@@ -78,7 +114,7 @@ const categoryPictures: Record<string, string> = {
   "cash.atm": picture("dollar-banknote"),
 };
 
-const NEUTRAL = "#6B7280";
+const NEUTRAL = "var(--color-cat-other)";
 const generic: CategoryLook = { picture: picture("label"), color: NEUTRAL };
 const uncategorized: CategoryLook = {
   picture: picture("red-question-mark"),
