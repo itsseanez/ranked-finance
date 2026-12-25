@@ -167,7 +167,6 @@ export const text = {
     title: "How you compare",
     /** Under the title: "Couples, 35–44 · household, shared accounts". */
     subtitle: (group: string) => `${group} · household, shared accounts`,
-    rowsLabel: "Each comparison",
     loading: "Loading the comparison…",
     loadFailed: "The comparison with other households couldn't be loaded.",
     empty: "Nothing to compare yet.",
@@ -175,7 +174,6 @@ export const text = {
     fewMonths:
       "Income, spending, and saving compare once the household has 3 complete months of history.",
     rows: {
-      rank: "Rank",
       netWorth: "Net worth",
       income: "Income after tax",
       spending: "Compared spending",
@@ -186,11 +184,8 @@ export const text = {
     },
     /** A tile's big number for a percentile: "77th", then "percentile" beside it. */
     percentileUnit: "percentile",
-    perMonth: "/mo",
     ofIncome: "of income",
-    /** "Average $3,900/mo" under the household's spending. */
-    average: (amount: string) => `Average ${amount}/mo`,
-    /** The chip beside the average: "13% less" or "13% more" (in words, never color alone). */
+    /** The spending verdict: "13% less" or "13% more" (in words, never color alone). */
     difference: (percent: number, less: boolean) =>
       `${percent}% ${less ? "less" : "more"}`,
     yes: "Yes",
@@ -207,14 +202,10 @@ export const text = {
     /** "Higher than about 68% of couples 35–44" (net worth, income). */
     percentile: (kind: "higher" | "lower", percent: number, group: string) =>
       `${kind === "higher" ? "Higher" : "Lower"} than about ${percent}% of ${group}`,
-    /** A row goes to its section: "Total debt, less debt than…; go to Debt". */
-    goTo: (section: string) => `go to ${section}`,
-    ranksPage: "Ranks",
-    /** The footer: a key for the bars, the time frame, and the surveys behind a toggle. */
+    /** The footer: a key for the strips, the time frame, and the surveys. */
     keyYou: "You",
     keyMedian: "Median",
     when: "Last 12 months · balances today",
-    sourcesToggle: "Sources",
     sources: (surveys: string) => surveys,
     dollars: (month: string) => `${month} dollars`,
     /** The panels, in order (spec, Decided). */
@@ -236,6 +227,8 @@ export const text = {
       share: (percent: number) => `${percent}% of them did`,
     },
     bars: { you: "You", average: "Average", median: "Median" },
+    /** An open row's link to the section behind it. */
+    seeSection: (title: string) => `See ${title} →`,
     /** An open spending row: "You spend $3,410/mo on the compared categories; the average is $3,900/mo." */
     spendingDetail: (mine: string, average: string) =>
       `You spend ${mine}/mo on the categories the survey compares; the average is ${average}/mo.`,

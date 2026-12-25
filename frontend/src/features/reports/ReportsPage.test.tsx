@@ -484,7 +484,7 @@ describe("ReportsPage tabs", () => {
     expect(search().get("tab")).toBe("spending");
   });
 
-  it("scorecardTileOpensItsSectionsTab", async () => {
+  it("compareRowOpensItsSectionsTab", async () => {
     const group = { ageBand: "all", householdType: "all", unit: "household" };
     Element.prototype.scrollIntoView = vi.fn();
     renderAt("/reports?tab=compare", {
@@ -501,10 +501,12 @@ describe("ReportsPage tabs", () => {
         },
       },
     });
-    const list = await screen.findByRole("list", { name: /./ });
-
+    // A row opens to its sentence and a link to the tab behind it.
     await userEvent.click(
-      within(list).getByRole("link", { name: /Net worth/ }),
+      await screen.findByRole("button", { name: /^Net worth, 68th/ }),
+    );
+    await userEvent.click(
+      screen.getByRole("link", { name: "See Net worth →" }),
     );
 
     expect(tab("Net worth")).toHaveAttribute("aria-selected", "true");

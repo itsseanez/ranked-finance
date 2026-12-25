@@ -1,14 +1,19 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RankLine } from "@/features/reports/api";
 import { CompareSection } from "@/features/reports/CompareSection";
+import type { SectionKey } from "@/features/reports/layout";
 import {
   couples,
   everyone,
   fullPeers as peers,
 } from "@/features/reports/peers-fixture";
+import { text } from "@/features/reports/text";
 import type { PeersView } from "@/lib/peers";
+import { peersText } from "@/lib/peers-text";
 import { peersQueryKey, ranksQueryKey } from "@/lib/query-keys";
 import type { RanksView } from "@/lib/ranks";
 
@@ -17,27 +22,43 @@ const ranks: RanksView = {
   ladder: [{ key: "gold", name: "Gold" }],
 };
 
-function renderScorecard(view: PeersView) {
+afterEach(() => vi.unstubAllGlobals());
+
+function renderScorecard(
+  view: PeersView | null,
+  {
+    rankLine,
+    onGoTo,
+  }: { rankLine?: RankLine; onGoTo?: (s: SectionKey) => void } = {},
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  client.setQueryData(peersQueryKey, view);
+  // With no view, the peers request fails.
+  if (view) client.setQueryData(peersQueryKey, view);
+  else
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ status: 500 }, { status: 500 }),
+    );
   client.setQueryData(ranksQueryKey, ranks);
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <CompareSection />
+        <CompareSection rankLine={rankLine} onGoTo={onGoTo} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
   return screen.getByRole("region", { name: "How you compare" });
 }
 
-/** The scorecard's row labels, in order. */
-const rowLabels = (card: HTMLElement) =>
+/** The rows' names, in order: each row is a disclosure button. */
+const rowNames = (card: HTMLElement) =>
   within(card)
-    .queryAllByRole("listitem")
-    .map((li) => li.querySelector("[data-row-label]")?.textContent);
+    .queryAllByRole("button", { expanded: false })
+    .map((b) => b.getAttribute("aria-label") ?? b.textContent ?? "");
+
+const rowLabels = (card: HTMLElement) =>
+  rowNames(card).map((name) => name.split(",")[0]);
 
 describe("CompareSection", () => {
   it("rowsOnlyForPresentData", () => {
@@ -48,59 +69,117 @@ describe("CompareSection", () => {
     const card = renderScorecard(view);
 
     expect(rowLabels(card)).toEqual([
-      "Rank",
       "Net worth",
+      "Cash",
       "Income after tax",
       "Compared spending",
-      "Total debt",
       "Saved last year",
-      "Cash",
+      "Total debt",
     ]);
     expect(card).not.toHaveTextContent(/debt-to-income/i);
     expect(card).not.toHaveTextContent(/income before tax/i);
   });
 
-  it("showsEveryRowInOrderWhenPresent", () => {
+  it("rowNamesReadTheVerdict", () => {
     const card = renderScorecard(peers());
 
-    expect(rowLabels(card)).toEqual([
-      "Rank",
-      "Net worth",
-      "Income after tax",
-      "Compared spending",
-      "Total debt",
-      "Debt-to-income",
-      "Debt payments",
-      "Saved last year",
-      "Cash",
-    ]);
-    // Rows read in words, and the rank row goes to the Ranks page.
-    expect(card).toHaveTextContent("Less debt than about 61% of couples 35–44");
-    expect(within(card).getByRole("link", { name: /^Rank\b/ })).toHaveAttribute(
-      "href",
-      "/ranks",
-    );
     expect(
-      within(card).getByRole("link", { name: /^Total debt\b.*go to Debt$/ }),
-    ).toHaveAttribute("href", "#report-section-debt");
-    expect(card).toHaveTextContent(/Consumer Expenditure Survey/);
+      within(card).getByRole("button", { name: "Net worth, 68th percentile" }),
+    ).toBeInTheDocument();
+    expect(
+      within(card).getByRole("button", {
+        name: "Total debt, Less than 61% of the group",
+      }),
+    ).toBeInTheDocument();
   });
 
-  it("canadaShowsOneLine", () => {
-    const card = renderScorecard({
-      usOnly: true,
-      debts: { rows: [{ item: "card", mine: "500.00" }], total: "500.00" },
-      assets: { rows: [{ item: "cash", mine: "1000.00", ownersOnly: false }] },
+  it("groupsAreLabelledPanels", () => {
+    const card = renderScorecard(peers());
+
+    const panels = ["Wealth", "Income & spending", "Debt"].map((name) =>
+      within(card).getByRole("region", { name }),
+    );
+    expect(panels).toHaveLength(3);
+    // In document order.
+    expect(
+      panels[0].compareDocumentPosition(panels[1]) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      panels[1].compareDocumentPosition(panels[2]) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("canadaShowsTheHeroAndOneLine", () => {
+    const card = renderScorecard(
+      {
+        usOnly: true,
+        debts: { rows: [{ item: "card", mine: "500.00" }], total: "500.00" },
+        assets: {
+          rows: [{ item: "cash", mine: "1000.00", ownersOnly: false }],
+        },
+      },
+      { rankLine: { held: "gold", changes: [] } },
+    );
+
+    expect(card).toHaveTextContent("You hold Gold");
+    expect(card).toHaveTextContent(peersText.usOnly);
+    expect(
+      within(card).queryByRole("region", { name: "Wealth" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("heroShowsWhilePeersFail", async () => {
+    const card = renderScorecard(null, {
+      rankLine: { held: "gold", changes: [] },
     });
 
-    expect(card).toHaveTextContent(/cover the U\.S\. only for now/);
-    expect(within(card).queryAllByRole("listitem")).toHaveLength(0);
+    expect(card).toHaveTextContent("You hold Gold");
+    expect(
+      await within(card).findByText(text.compare.loadFailed),
+    ).toBeInTheDocument();
   });
 
-  it("allHouseholdsNamedWithoutAboutYou", () => {
+  it("rowOpensByKeyboardAndLinksToItsTab", async () => {
+    const went: SectionKey[] = [];
+    const card = renderScorecard(peers(), { onGoTo: (s) => went.push(s) });
+    const row = within(card).getByRole("button", {
+      name: "Net worth, 68th percentile",
+    });
+
+    row.focus();
+    await userEvent.keyboard("{Enter}");
+
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(row).toHaveFocus();
+    expect(card).toHaveTextContent("Higher than about 68% of couples 35–44");
+
+    await userEvent.tab();
+    const link = within(card).getByRole("link", { name: "See Net worth →" });
+    expect(link).toHaveFocus();
+
+    await userEvent.keyboard("{Enter}");
+    expect(went).toEqual(["net_worth"]);
+  });
+
+  it("sourcesShowWithoutAClick", () => {
+    const card = renderScorecard(peers());
+
+    // Visible, not behind a closed toggle (spec, Anti-goals).
+    const sources = within(card).getByText(
+      /Survey of Consumer Finances.*Consumer Expenditure Survey/,
+    );
+    expect(sources).toBeVisible();
+  });
+
+  it("allHouseholdsNamedWithoutAboutYou", async () => {
     const card = renderScorecard(peers({}, everyone));
 
     expect(card).toHaveTextContent("All U.S. households");
+    await userEvent.click(
+      within(card).getByRole("button", { name: /^Net worth,/ }),
+    );
     expect(card).toHaveTextContent(
       "Higher than about 68% of all U.S. households",
     );
@@ -118,7 +197,7 @@ describe("CompareSection", () => {
       sources: [],
     });
 
-    expect(within(card).queryAllByRole("listitem")).toHaveLength(0);
+    expect(rowNames(card)).toHaveLength(0);
     expect(card).toHaveTextContent(/3 complete months/);
     expect(card).not.toHaveTextContent(/nothing to compare/i);
   });
@@ -144,11 +223,10 @@ describe("CompareSection", () => {
     const card = renderScorecard(view);
 
     expect(rowLabels(card)).toEqual([
-      "Rank",
       "Net worth",
+      "Cash",
       "Total debt",
       "Debt-to-income",
-      "Cash",
     ]);
     expect(card).toHaveTextContent(/3 complete months/);
   });
