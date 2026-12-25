@@ -95,8 +95,7 @@ class RankServiceTest {
 
     /**
      * A held rank waits on nothing, unless it is at risk: Diamond's own number is still met, but it
-     * goes with the rank that slipped. That is Gold, the lowest, even when Platinum is short too
-     * (its cover for a low-rate loan is what the fund holds beyond Gold's target).
+     * stays only with the lower rank its projection names.
      */
     @Test
     void aHeldRankNamesTheLowerOneItWaitsForOnlyWhileAtRisk() {
@@ -105,7 +104,7 @@ class RankServiceTest {
         RanksResponse slipped = legendWaitingOnPlatinum(days(2, Rank.SILVER, 20, Rank.LEGEND));
         assertThat(slipped.atRisk().rank()).isEqualTo("legend");
         assertThat(view(slipped, Rank.DIAMOND).state()).isEqualTo("reached");
-        assertThat(view(slipped, Rank.DIAMOND).unlocksWith()).isEqualTo("gold");
+        assertThat(view(slipped, Rank.DIAMOND).unlocksWith()).isEqualTo("platinum");
     }
 
     private static RanksResponse legendWaitingOnPlatinum(List<Day> days) {

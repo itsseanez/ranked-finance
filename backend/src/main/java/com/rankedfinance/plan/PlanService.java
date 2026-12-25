@@ -195,7 +195,8 @@ public class PlanService {
         if (free.isEmpty()) {
             return Optional.empty(); // no need to read the goals and choices
         }
-        return Optional.of(compute(householdId, today, free).dates().ranks());
+        Computed plan = compute(householdId, today, free);
+        return Optional.of(PlanUnlocks.name(plan.dates().ranks(), today, plan.layout()));
     }
 
     /** The plan for {@code today}, laid out and dated. */
