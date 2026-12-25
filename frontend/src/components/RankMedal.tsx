@@ -31,8 +31,6 @@ const hexagon = hexagonAt(15);
 const innerHexagon = hexagonAt(10.5);
 
 const smallStar = star(5, 6.2, 2.6);
-/** The winged shield shrunk toward its middle: its inner bevel. */
-const innerWingedShield = "translate(16 15.6) scale(0.74) translate(-16 -15.4)";
 /** The winged shield (Grandmaster, Legend): a little narrower to make room for the wings. */
 const legendShield =
   "M16 3 L25.4 6.6 V14.8 C25.4 20.8 21.2 25.6 16 27.8 C10.8 25.6 6.6 20.8 6.6 14.8 V6.6 Z";
@@ -142,9 +140,6 @@ const pips: Record<string, [number, number][]> = {
   ],
 };
 
-/** A shield shrunk toward its middle: the inner bevel, like a coin's rim. */
-const innerShield = "translate(16 16) scale(0.74) translate(-16 -15.6)";
-
 /** A filled chevron band, its point at (16, y + 5). */
 const chevron = (y: number) =>
   `8.5,${y} 16,${y + 5} 23.5,${y} 23.5,${y + 3.6} 16,${y + 8.6} 8.5,${y + 3.6}`;
@@ -166,20 +161,6 @@ function cutouts(family: Family): ReactNode {
       <circle cx={16} cy={16} r={11} {...rimLine} />
     ) : family === "plate" ? (
       <polygon points={innerHexagon} {...rimLine} strokeLinejoin="round" />
-    ) : family === "shield1" ? (
-      <path
-        d={shieldPath}
-        transform={innerShield}
-        {...rimLine}
-        strokeWidth={1.1 / 0.74}
-      />
-    ) : winged[family] ? (
-      <path
-        d={legendShield}
-        transform={innerWingedShield}
-        {...rimLine}
-        strokeWidth={1.1 / 0.74}
-      />
     ) : null;
   const w = winged[family];
   const bands = w
@@ -301,16 +282,6 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
               stroke="none"
             />
           )}
-          {faint && (
-            <path
-              d={shieldPath}
-              transform={innerShield}
-              {...line}
-              strokeWidth={1}
-              vectorEffect="non-scaling-stroke"
-              opacity={0.45}
-            />
-          )}
           {/* Lit, the chevrons are cut through the shield (see cutouts); locked, they're drawn. */}
           {faint &&
             bands.map((y) => (
@@ -328,7 +299,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
     }
     case "shield2":
     case "shield3": {
-      // Winged: the lit left half and top feathers, the inner bevel, Legend's jewel catching the
+      // Winged: the lit left half and top feathers, Legend's jewel catching the
       // light, and (lit) the chevrons cut through (see cutouts); locked, the chevrons are drawn.
       const w = winged[family]!;
       return (
@@ -354,22 +325,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
               {w.chevrons.map((points) => (
                 <polygon key={points} points={points} />
               ))}
-              <path
-                d={legendShield}
-                transform={innerWingedShield}
-                strokeWidth={0.7 / 0.74}
-              />
             </g>
-          )}
-          {faint && (
-            <path
-              d={legendShield}
-              transform={innerWingedShield}
-              {...line}
-              strokeWidth={1}
-              vectorEffect="non-scaling-stroke"
-              opacity={0.45}
-            />
           )}
           {faint &&
             w.chevrons.map((points) => (
@@ -390,7 +346,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
 
 /**
  * A rank's insignia: a struck coin for Iron to Gold (one, two, three pips, then Gold's crown), a
- * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, a bevelled shield with a
+ * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, a shield with a
  * chevron cut through for Master, the same shield winged with two chevrons for Grandmaster, and for
  * Legend that evolved: bigger wings, three chevrons, a crown jewel, and a cream finish. Lit
  * from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark mode).
