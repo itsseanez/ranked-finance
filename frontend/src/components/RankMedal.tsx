@@ -31,15 +31,10 @@ const hexagon = hexagonAt(15);
 const innerHexagon = hexagonAt(10.5);
 
 const smallStar = star(5, 6.2, 2.6);
-/** The winged shield (Grandmaster, Legend): a little narrower to make room for the wings. */
+/** Legend's shield: a little narrow to make room for its wings. */
 const legendShield =
   "M16 3 L25.4 6.6 V14.8 C25.4 20.8 21.2 25.6 16 27.8 C10.8 25.6 6.6 20.8 6.6 14.8 V6.6 Z";
 const legendLeftHalf = "M16 3 L6.6 6.6 V14.8 C6.6 20.8 10.8 25.6 16 27.8 Z";
-/** Grandmaster's wings: two swept feathers a side. */
-const wing2 = [
-  "6.9,7.2 0.6,4.4 1.5,7.7 6.9,9.9",
-  "6.9,10.7 0.4,9.5 1.4,12.6 6.9,13.4",
-];
 /** Legend's wings, grown: three feathers a side. */
 const wing3 = [
   "6.9,6.6 0.4,3.6 1.3,6.8 6.9,9.2",
@@ -60,25 +55,18 @@ const chevronAt = (y: number, half: number) =>
 /** Legend's crown jewel, set at the top of the shield. */
 const jewel = "16,0.4 18.6,3.3 16,6.4 13.4,3.3";
 
-/** The winged shields: Grandmaster (two feathers, two chevrons), Legend (three, three, a jewel). */
+/** Legend's winged shield: three feathers a side, three chevrons, a crown jewel. */
 const winged: Partial<
   Record<Family, { wing: string[]; chevrons: string[]; jewel: boolean }>
 > = {
-  shield2: {
-    wing: wing2,
-    chevrons: [chevronAt(8.6, 6.1), chevronAt(14.6, 5.4)],
-    jewel: false,
-  },
   shield3: {
     wing: wing3,
     chevrons: [chevronAt(7.2, 6.2), chevronAt(12.2, 5.8), chevronAt(17.2, 4.8)],
     jewel: true,
   },
 };
-const shieldPath =
-  "M16 2 L28 6 V15 C28 22 22.6 27.4 16 30 C9.4 27.4 4 22 4 15 V6 Z";
 
-type Family = "coin" | "plate" | "gem" | "shield1" | "shield2" | "shield3";
+type Family = "coin" | "plate" | "gem" | "tome" | "wreath" | "shield3";
 
 /** The emblem climbs with the ladder, so a tier reads from its shape as well as its color. */
 const families: Record<string, Family> = {
@@ -88,8 +76,8 @@ const families: Record<string, Family> = {
   gold: "coin",
   platinum: "plate",
   diamond: "gem",
-  master: "shield1",
-  grandmaster: "shield2",
+  master: "tome",
+  grandmaster: "wreath",
   legend: "shield3",
 };
 
@@ -108,9 +96,48 @@ function body(family: Family, paint: { fill: string; className: string }) {
       return <polygon points={hexagon} {...props} />;
     case "gem":
       return <polygon points="8,5 24,5 30,12 16,29 2,12" {...props} />;
-    case "shield1":
-      return <path d={shieldPath} {...props} />;
-    case "shield2":
+    case "tome":
+      return (
+        <>
+          <path d={tomeCover} {...props} />
+          <path d={leftPage} {...props} />
+          <path d={rightPage} {...props} />
+        </>
+      );
+    case "wreath":
+      return (
+        <>
+          {leaves.map(([cx, cy, r]) => (
+            <ellipse
+              key={`${cx}-${cy}`}
+              cx={cx}
+              cy={cy}
+              rx={1.4}
+              ry={2.8}
+              transform={`rotate(${r} ${cx} ${cy})`}
+              {...props}
+            />
+          ))}
+          <path d={flame} {...props} />
+          <g transform={tomeInWreath}>
+            <path
+              d={tomeCover}
+              {...props}
+              strokeWidth={1 / TOME_IN_WREATH_SCALE}
+            />
+            <path
+              d={leftPage}
+              {...props}
+              strokeWidth={1 / TOME_IN_WREATH_SCALE}
+            />
+            <path
+              d={rightPage}
+              {...props}
+              strokeWidth={1 / TOME_IN_WREATH_SCALE}
+            />
+          </g>
+        </>
+      );
     case "shield3": {
       const w = winged[family]!;
       return (
@@ -140,14 +167,35 @@ const pips: Record<string, [number, number][]> = {
   ],
 };
 
-/** A filled chevron band, its point at (16, y + 5). */
-const chevron = (y: number) =>
-  `8.5,${y} 16,${y + 5} 23.5,${y} 23.5,${y + 3.6} 16,${y + 8.6} 8.5,${y + 3.6}`;
-
-/** Where Master's one and Grandmaster's two chevrons sit. */
-const chevronBands: Partial<Record<Family, number[]>> = {
-  shield1: [11.2],
-};
+/** Master's open tome: the cover behind, two pages, and three lines of text a page. */
+const tomeCover =
+  "M3 9.6 L4 8.4 V23.4 C8.5 22.4 13 22.6 16 24.5 C19 22.6 23.5 22.4 28 23.4 V8.4 L29 9.6 V25.4 C24 24.4 19 24.6 16 26.6 C13 24.6 8 24.4 3 25.4 Z";
+const leftPage =
+  "M16 9.5 C13 7.6 8.5 7.4 4 8.4 V23.4 C8.5 22.4 13 22.6 16 24.5 Z";
+const rightPage =
+  "M16 9.5 C19 7.6 23.5 7.4 28 8.4 V23.4 C23.5 22.4 19 22.6 16 24.5 Z";
+const textLines = [12.2, 15.4, 18.6].flatMap((y) => [
+  `M6.6 ${y} C9 ${y - 0.6} 11.6 ${y - 0.4} 13.6 ${y + 0.6}`,
+  `M25.4 ${y} C23 ${y - 0.6} 20.4 ${y - 0.4} 18.4 ${y + 0.6}`,
+]);
+/** Grandmaster: the same tome, smaller, inside a laurel wreath, a flame of knowledge above. */
+const tomeInWreath = "translate(16 18.2) scale(0.68) translate(-16 -17)";
+const TOME_IN_WREATH_SCALE = 0.68;
+const leftLeaves: [number, number, number][] = [
+  [8.6, 27, -62],
+  [5.8, 24.2, -40],
+  [4.2, 20.6, -18],
+  [3.9, 16.6, 2],
+  [4.9, 12.7, 22],
+  [6.8, 9.4, 42],
+];
+const leaves = [
+  ...leftLeaves,
+  ...leftLeaves.map(
+    ([cx, cy, r]) => [32 - cx, cy, -r] as [number, number, number],
+  ),
+];
+const flame = "M16 1.4 C18.7 4.3 19.1 6.6 16 9.2 C12.9 6.6 13.3 4.3 16 1.4 Z";
 
 /** Gold's crown, the top of the coins. */
 const crown = "9.6,20.6 9,12.4 12.9,15.6 16,10.2 19.1,15.6 23,12.4 22.4,20.6";
@@ -163,13 +211,35 @@ function cutouts(family: Family): ReactNode {
       <polygon points={innerHexagon} {...rimLine} strokeLinejoin="round" />
     ) : null;
   const w = winged[family];
-  const bands = w
-    ? w.chevrons.map((points) => <polygon key={points} points={points} />)
-    : chevronBands[family]?.map((y) => <polygon key={y} points={chevron(y)} />);
+  const bands = w?.chevrons.map((points) => (
+    <polygon key={points} points={points} />
+  ));
+  // The tome's lines of text, cut through the pages.
+  const text =
+    family === "tome" ? (
+      <g fill="none" stroke="#000" strokeWidth={1.1} strokeLinecap="round">
+        {textLines.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+    ) : family === "wreath" ? (
+      <g
+        transform={tomeInWreath}
+        fill="none"
+        stroke="#000"
+        strokeWidth={1.1 / TOME_IN_WREATH_SCALE}
+        strokeLinecap="round"
+      >
+        {textLines.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+    ) : null;
   return (
     <>
       {rim}
       {bands}
+      {text}
     </>
   );
 }
@@ -269,35 +339,29 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
           />
         </g>
       );
-    case "shield1": {
-      const bands = chevronBands[family] ?? [];
+    case "tome":
+    case "wreath": {
+      // Light on the pages (the left more than the right); lit, the text is cut through (see
+      // cutouts); locked, it's drawn.
+      const inWreath = family === "wreath";
       return (
-        <>
-          {/* Light falls on the left half; the right stays in the shield's own color. */}
+        <g transform={inWreath ? tomeInWreath : undefined}>
           {!faint && (
-            <path
-              d="M16 2 L4 6 V15 C4 22 9.4 27.4 16 30 Z"
-              fill="#fff"
-              opacity={0.12}
-              stroke="none"
-            />
+            <g fill="#fff" stroke="none">
+              <path d={leftPage} opacity={0.3} />
+              <path d={rightPage} opacity={0.16} />
+            </g>
           )}
-          {/* Lit, the chevrons are cut through the shield (see cutouts); locked, they're drawn. */}
-          {faint &&
-            bands.map((y) => (
-              <polygon
-                key={y}
-                points={chevron(y)}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.25}
-                strokeLinejoin="round"
-              />
-            ))}
-        </>
+          {faint && (
+            <g {...line} strokeWidth={inWreath ? 1 / TOME_IN_WREATH_SCALE : 1}>
+              {textLines.map((d) => (
+                <path key={d} d={d} />
+              ))}
+            </g>
+          )}
+        </g>
       );
     }
-    case "shield2":
     case "shield3": {
       // Winged: the lit left half and top feathers, Legend's jewel catching the
       // light, and (lit) the chevrons cut through (see cutouts); locked, the chevrons are drawn.
@@ -346,9 +410,9 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
 
 /**
  * A rank's insignia: a struck coin for Iron to Gold (one, two, three pips, then Gold's crown), a
- * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, a shield with a
- * chevron cut through for Master, the same shield winged with two chevrons for Grandmaster, and for
- * Legend that evolved: bigger wings, three chevrons, a crown jewel, and a cream finish. Lit
+ * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, an open tome for Master,
+ * the tome in a laurel wreath under a flame of knowledge for Grandmaster (scholarly, as in lore),
+ * and a winged cream shield with three chevrons and a crown jewel for Legend. Lit
  * from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark mode).
  * Decorative: the rank's name is always written next to it.
  */
