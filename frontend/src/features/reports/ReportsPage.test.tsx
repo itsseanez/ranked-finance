@@ -458,6 +458,20 @@ describe("ReportsPage tabs", () => {
     expect(tab("Compare")).toHaveAttribute("aria-selected", "true");
   });
 
+  it("anOldSectionLinksTabSurvivesTheFirstChange", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const { search } = renderAt("/reports#report-section-spending");
+    await screen.findByRole("heading", { name: "Spending" });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous month" }),
+    );
+
+    await vi.waitFor(() => expect(search().get("period")).toBe("month"));
+    expect(tab("Spending")).toHaveAttribute("aria-selected", "true");
+    expect(search().get("tab")).toBe("spending");
+  });
+
   it("scorecardTileOpensItsSectionsTab", async () => {
     const group = { ageBand: "all", householdType: "all", unit: "household" };
     Element.prototype.scrollIntoView = vi.fn();

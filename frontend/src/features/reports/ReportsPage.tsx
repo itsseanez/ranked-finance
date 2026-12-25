@@ -70,12 +70,13 @@ import {
   scopeFor,
   useReportId,
   useReportTab,
+  withTab,
   useReportParams,
   useSpendingView,
   type ReportParams,
   type ReportScope,
 } from "@/features/reports/url-state";
-import { useLocation, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useCanEdit } from "@/lib/can-edit";
 import { useIsOnePerson } from "@/lib/household-size";
 import { useMe } from "@/lib/me";
@@ -110,20 +111,37 @@ export function ReportsPage() {
   const isPending = layout.isPending || (reportOpen && opened.detail.isPending);
   const { saveFailed, retry } = layout;
   const [search] = useSearchParams();
-  const { hash } = useLocation();
+  const { hash, search: locationSearch } = useLocation();
+  const navigate = useNavigate();
   // The open tab: an old-style section link's, else the URL's, else the open saved report's (one
   // saved before tabs opens on the default, never on the remembered tab), else this browser's last.
   const savedDetail =
     reportOpen && opened.detail.data?.id === reportId
       ? opened.detail.data
       : undefined;
+  const hashTab = tabForHash(hash)?.tab ?? null;
   const tab: TabKey =
-    tabForHash(hash)?.tab ??
+    hashTab ??
     urlTab ??
     (reportOpen
       ? (savedDetail && savedStateOf(savedDetail.setup).tab) || DEFAULT_TAB
       : (rememberedTab() ?? DEFAULT_TAB));
   const tabIds = tabIdsOf(useId());
+  // An old section link names its tab only in the hash, which the page's next URL write drops: put
+  // the tab in the URL too (keeping the hash, so the scroll still happens) so it outlives that write.
+  useEffect(() => {
+    if (!hashTab || urlTab === hashTab) return;
+    navigate(
+      {
+        search: withTab(
+          new URLSearchParams(locationSearch),
+          hashTab,
+        ).toString(),
+        hash,
+      },
+      { replace: true, preventScrollReset: true },
+    );
+  }, [hashTab, urlTab, locationSearch, hash, navigate]);
   const [, setUrlSpendingView] = useSpendingView();
   const [drill, setDrill] = useState<Drill | null>(null);
   const categories = useCategories();
