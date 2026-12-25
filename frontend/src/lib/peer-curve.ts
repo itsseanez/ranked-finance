@@ -112,12 +112,12 @@ export function peerCurve(
     return near.reduce((a, b) => a + b, 0) / near.length;
   });
 
-  // Scale to the 95th percentile of the samples, so one spike can't flatten the rest.
-  const sorted = [...smooth].sort((a, b) => a - b);
-  const top = sorted[Math.floor(0.95 * (sorted.length - 1))] || sorted.at(-1)!;
+  // Scale to the highest sample, so the hill's real peak touches the top. A one-cent gap can't
+  // spike it: the harmonic slopes keep a tiny gap from spilling into its neighbours.
+  const top = Math.max(...smooth);
   if (!(top > 0)) return { axis, curve: { points: [], zero } };
   const points = positions.map(
-    (x, i) => [x, Math.min(smooth[i] / top, 1)] as [number, number],
+    (x, i) => [x, smooth[i] / top] as [number, number],
   );
   return { axis, curve: { points, zero } };
 }

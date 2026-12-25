@@ -134,4 +134,13 @@ describe("peerCurve", () => {
     expect(curve.points.length).toBeGreaterThan(0);
     for (const [, y] of curve.points) expect(y).toBeGreaterThan(0.9);
   });
+
+  it("theHillHasATruePeak", () => {
+    // A lopsided group: its highest point is one point at the top, not a capped plateau.
+    const { curve } = peerCurve(
+      cutsOf((p) => 1000 * p ** 2),
+      2_000_000,
+    );
+    expect(curve.points.filter(([, y]) => y >= 0.999)).toHaveLength(1);
+  });
 });
