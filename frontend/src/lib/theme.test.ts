@@ -8,6 +8,8 @@ import {
   saveChoice,
   watchSystemTheme,
 } from "@/lib/theme";
+// oxlint-disable-next-line no-restricted-imports -- a static file outside src, which @/ can't reach
+import themeScript from "../../public/theme.js?raw";
 
 function systemPrefersDark(dark: boolean) {
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -107,8 +109,8 @@ describe("accent", () => {
   });
 
   it("aSavedAccentIsReadBackAndAnUnknownOneMeansGold", () => {
-    saveAccent("teal");
-    expect(readAccent()).toBe("teal");
+    saveAccent("blue");
+    expect(readAccent()).toBe("blue");
     saveAccent("gold");
     expect(localStorage.getItem("accent")).toBeNull();
     localStorage.setItem("accent", "plaid");
@@ -124,5 +126,30 @@ describe("accent", () => {
     });
     expect(readAccent()).toBe("gold");
     expect(() => saveAccent("blue")).not.toThrow();
+  });
+
+  it("aCustomColorIsSavedWithItsShadesForTheFirstPaint", () => {
+    saveAccent("custom", "#ffff66");
+    expect(readAccent()).toBe("custom");
+    applyAccent("gold");
+    document.documentElement.removeAttribute("style");
+    systemPrefersDark(false);
+
+    // The script index.html runs before anything paints.
+    // oxlint-disable-next-line no-implied-eval, no-new-func -- runs our own static file
+    new Function(themeScript)();
+
+    const root = document.documentElement;
+    expect(root.dataset.accent).toBe("custom");
+    expect(root.style.getPropertyValue("--custom-fill")).toBe("#ffff66");
+    expect(root.style.getPropertyValue("--custom-light")).toMatch(/^#/);
+  });
+
+  it("aBrokenCustomColorMeansGold", () => {
+    localStorage.setItem("accent", "custom");
+    localStorage.setItem("accent-custom", '{"fill":"url(x)"}');
+    expect(readAccent()).toBe("gold");
+    localStorage.setItem("accent-custom", "{nope");
+    expect(readAccent()).toBe("gold");
   });
 });

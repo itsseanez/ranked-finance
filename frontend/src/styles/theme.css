@@ -164,11 +164,36 @@ body {
 }
 
 /*
- * The other accents (AccentPicker sets data-accent; gold is the default above, with none). Each is
- * a rank's color: itself in light mode, where it reads as text on white, and lightened for text and
- * lines in dark mode. White text sits on all of them. Screen only, so print keeps its black links.
+ * The other accents (AccentPicker sets data-accent; gold is the default above, with none). Mono is
+ * black on white and white on charcoal. Custom is any color: lib/accent-color.ts works out shades
+ * that stay readable and sets them as --custom-*. The rest are each a rank's color: itself in light mode, where it reads as text on white, and lightened for text and
+ * lines in dark mode. White text sits on those. Screen only, so print keeps its black links.
  */
 @media screen {
+  :root[data-accent="mono"] {
+    --color-accent-line: #0a0a0a;
+    --color-accent-fill: #0a0a0a;
+    --color-on-accent: #ffffff;
+  }
+  :root[data-theme="dark"][data-accent="mono"] {
+    --color-accent: #fafafa;
+    --color-accent-dark: #bdbdbd;
+    --color-accent-line: #fafafa;
+    --color-accent-fill: #fafafa;
+    --color-on-accent: #0a0a0a;
+  }
+  :root[data-accent="custom"] {
+    --color-accent: var(--custom-light);
+    --color-accent-dark: color-mix(in oklab, var(--custom-light) 75%, black);
+    --color-accent-line: var(--custom-light-line);
+    --color-accent-fill: var(--custom-fill);
+    --color-on-accent: var(--custom-on);
+  }
+  :root[data-theme="dark"][data-accent="custom"] {
+    --color-accent: var(--custom-dark);
+    --color-accent-dark: color-mix(in oklab, var(--custom-dark) 65%, white);
+    --color-accent-line: var(--custom-dark-line);
+  }
   :root[data-accent="purple"] {
     --color-accent: #5b3fd6;
     --color-accent-dark: #3f2aa3;
@@ -193,18 +218,6 @@ body {
     --color-accent-dark: #c3d0f4;
     --color-accent-line: #9db2ea;
   }
-  :root[data-accent="teal"] {
-    --color-accent: #0e7490;
-    --color-accent-dark: #0b5568;
-    --color-accent-line: #0e7490;
-    --color-accent-fill: #0e7490;
-    --color-on-accent: #ffffff;
-  }
-  :root[data-theme="dark"][data-accent="teal"] {
-    --color-accent: #5cc8de;
-    --color-accent-dark: #a0e1ee;
-    --color-accent-line: #5cc8de;
-  }
   :root[data-accent="rose"] {
     --color-accent: #be185d;
     --color-accent-dark: #8f1246;
@@ -217,6 +230,13 @@ body {
     --color-accent-dark: #fabbd6;
     --color-accent-line: #f58ab8;
   }
+}
+
+/* The color wheel (ColorWheel): hue around, fading to white at the middle. */
+.color-wheel {
+  background:
+    radial-gradient(closest-side, #fff, rgb(255 255 255 / 0)),
+    conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
 }
 
 /*

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { accentTokens, parseHex, type AccentTokens } from "@/lib/accent-color";
 
 /** What the user picked. "system" follows the OS setting, and keeps following it. */
 export type ThemeChoice = "light" | "dark" | "system";
@@ -7,24 +8,68 @@ export type ThemeChoice = "light" | "dark" | "system";
 const STORAGE_KEY = "theme";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
-/** The app's accent color. Gold (Legend's) is the default; the others are ranks' colors too. */
-export const ACCENTS = ["gold", "purple", "blue", "teal", "rose"] as const;
+/**
+ * The app's accent color. Gold (Legend's) is the default, Mono is black and white, "custom" is any
+ * color from the wheel, and the rest are ranks' colors.
+ */
+export const ACCENTS = [
+  "gold",
+  "mono",
+  "purple",
+  "blue",
+  "rose",
+  "custom",
+] as const;
 export type Accent = (typeof ACCENTS)[number];
 const ACCENT_KEY = "accent";
+/** The custom color's tokens as JSON, already worked out, so public/theme.js only copies them. */
+const CUSTOM_KEY = "accent-custom";
+/** Where the wheel starts before anyone has picked a color. */
+const FIRST_CUSTOM = "#b8913f";
+
+/** The CSS variables theme.css reads for the custom accent. */
+const customVariables: Record<keyof AccentTokens, string> = {
+  fill: "--custom-fill",
+  on: "--custom-on",
+  light: "--custom-light",
+  dark: "--custom-dark",
+  lightLine: "--custom-light-line",
+  darkLine: "--custom-dark-line",
+};
+
+/** The saved custom color, or null when there's none (or it isn't a color). */
+function readCustom(): string | null {
+  try {
+    const saved: unknown = JSON.parse(
+      window.localStorage.getItem(CUSTOM_KEY) ?? "null",
+    );
+    return saved && typeof saved === "object" && "fill" in saved
+      ? parseHex(String(saved.fill))
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The saved accent; nothing saved, an unknown value, or blocked storage means gold. */
 export function readAccent(): Accent {
   try {
     const saved = window.localStorage.getItem(ACCENT_KEY);
+    if (saved === "custom" && !readCustom()) return "gold";
     return ACCENTS.find((accent) => accent === saved) ?? "gold";
   } catch {
     return "gold";
   }
 }
 
-/** Remembers the accent in this browser, like the theme. */
-export function saveAccent(accent: Accent) {
+/** Remembers the accent in this browser, like the theme. A custom one needs its color. */
+export function saveAccent(accent: Accent, custom?: string) {
   try {
+    if (custom)
+      window.localStorage.setItem(
+        CUSTOM_KEY,
+        JSON.stringify(accentTokens(custom)),
+      );
     if (accent === "gold") window.localStorage.removeItem(ACCENT_KEY);
     else window.localStorage.setItem(ACCENT_KEY, accent);
   } catch {
@@ -33,9 +78,14 @@ export function saveAccent(accent: Accent) {
 }
 
 /** Sets data-accent on <html>, which swaps the accent tokens in theme.css. Gold has none. */
-export function applyAccent(accent: Accent) {
-  if (accent === "gold") delete document.documentElement.dataset.accent;
-  else document.documentElement.dataset.accent = accent;
+export function applyAccent(accent: Accent, custom?: string) {
+  const root = document.documentElement;
+  if (accent === "gold") delete root.dataset.accent;
+  else root.dataset.accent = accent;
+  if (!custom) return;
+  const tokens = accentTokens(custom);
+  for (const key of Object.keys(customVariables) as (keyof AccentTokens)[])
+    root.style.setProperty(customVariables[key], tokens[key]);
 }
 
 /** The saved choice; nothing saved, an unknown value, or blocked storage means "system". */
@@ -94,13 +144,21 @@ export function useThemeChoice(): [ThemeChoice, (choice: ThemeChoice) => void] {
   return [choice, choose];
 }
 
-/** The current accent and a setter that applies and saves it. */
-export function useAccent(): [Accent, (accent: Accent) => void] {
+/** The current accent, the custom color, and setters that apply and save them. */
+export function useAccent() {
   const [accent, setAccent] = useState<Accent>(readAccent);
-  const choose = (next: Accent) => {
-    saveAccent(next);
-    applyAccent(next);
+  const [custom, setCustom] = useState(() => readCustom() ?? FIRST_CUSTOM);
+  const choose = (next: Accent, color = custom) => {
+    const picked = next === "custom" ? color : undefined;
+    saveAccent(next, picked);
+    applyAccent(next, picked);
     setAccent(next);
+    setCustom(color);
   };
-  return [accent, choose];
+  return {
+    accent,
+    custom,
+    choose: (next: Accent) => choose(next),
+    chooseCustom: (color: string) => choose("custom", color),
+  };
 }

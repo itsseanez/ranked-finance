@@ -106,7 +106,7 @@ export function ProfileMenu({ unreadCount }: { unreadCount: number }) {
           open
           id={popoverId}
           aria-label={t.accountMenu}
-          className="absolute top-auto right-auto bottom-6 left-full z-30 m-0 ml-2 w-72 origin-bottom-left animate-menu-up rounded-xl border border-line bg-card p-0 py-1 text-ink shadow-lg motion-reduce:animate-none"
+          className="absolute top-auto right-auto bottom-6 left-full z-30 m-0 ml-2 max-h-[calc(100dvh-3rem)] w-72 overflow-y-auto origin-bottom-left animate-menu-up rounded-xl border border-line bg-card p-0 py-1 text-ink shadow-lg motion-reduce:animate-none"
         >
           <ProfileItems
             unreadCount={unreadCount}
