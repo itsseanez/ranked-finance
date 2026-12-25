@@ -40,8 +40,9 @@ export const peersText = {
   /** "about 1 in 5 couples 35–44 have reached Gold"; "about 1 in 5 of all U.S. households…". */
   rarity: (amount: string, group: string, rank: string) =>
     `${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have reached ${rank}`,
-  /** The Reports header: "Gold · about 1 in 5 couples 35–44 have reached Gold". */
-  rarityLine: (rank: string, sentence: string) => `${rank} · ${sentence}`,
+  /** How you compare's hero, under "You hold Gold": "About 1 in 5 couples 35–44 have reached Gold." */
+  rarityLine: (sentence: string) =>
+    `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`,
   /** The caption under a peer piece: "Household · last 12 months · shared accounts · Couples, 35–44". */
   caption: {
     flows: "last 12 months",

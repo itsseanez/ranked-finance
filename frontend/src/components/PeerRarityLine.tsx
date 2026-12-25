@@ -10,7 +10,7 @@ type PeerRarityLineProps = {
 };
 
 /**
- * "Gold · about 1 in 5 couples 35–44 have reached Gold": the held rank and how rare it is among
+ * "About 1 in 5 couples 35–44 have reached Gold.": how rare the held rank is among
  * households like this one (SCF). Renders nothing while loading, for Canada, with no held rank, or
  * for Iron (everyone starts there, so it has no share).
  */
@@ -29,7 +29,6 @@ export function PeerRarityLine({
   return (
     <p className={className}>
       {peersText.rarityLine(
-        name,
         peersText.rarity(rarityAmount(share), groupLabel(group), name),
       )}
     </p>

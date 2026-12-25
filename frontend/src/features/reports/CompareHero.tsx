@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 import { PeerRarityLine } from "@/components/PeerRarityLine";
 import { RankMedal } from "@/components/RankMedal";
@@ -6,7 +7,7 @@ import type { RankLine as RankLineView } from "@/features/reports/api";
 import { text } from "@/features/reports/text";
 import { formatDate } from "@/lib/money";
 import { rankName } from "@/lib/plan-text";
-import { useRanks } from "@/lib/ranks";
+import { rankColors, useRanks } from "@/lib/ranks";
 
 /**
  * The top of How you compare: the rank held today, how rare it is among households like this one
@@ -22,31 +23,45 @@ export function CompareHero({ line }: { line: RankLineView }) {
   return (
     <section
       aria-label={text.rank.label}
-      className={`${card} flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-4`}
+      className={`${card} relative flex flex-wrap items-center gap-x-10 gap-y-4 overflow-hidden px-5 py-5 sm:px-6`}
+      // A faint wash of the held rank's color behind its insignia, fading out across the card.
+      style={
+        held
+          ? {
+              backgroundImage: `linear-gradient(90deg, color-mix(in oklab, ${rankColors[held]} 14%, transparent), transparent 55%)`,
+            }
+          : undefined
+      }
     >
-      <div className="flex flex-col gap-0.5">
-        <Link
-          to="/ranks"
-          className="flex items-center gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-        >
-          <RankMedal rank={held} size="md" />
-          <span className="text-[15px] font-semibold">
+      <div className="flex min-w-0 flex-1 items-center gap-4">
+        <RankMedal rank={held} size="lg" />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <Link
+            to="/ranks"
+            className="group flex w-fit items-center gap-1 rounded-md text-lg leading-snug font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
             {held ? text.rank.held(name(held)) : text.rank.unranked}
-          </span>
-        </Link>
-        {/* The household's rank in both views, so the rarity is too. */}
-        <PeerRarityLine
-          heldRank={held}
-          rankName={held ? name(held) : undefined}
-          className="pl-12 text-sm text-ink/70"
-        />
+            <ChevronRight
+              aria-hidden
+              className="size-4 text-ink/50 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+            />
+          </Link>
+          {/* The household's rank in both views, so the rarity is too. */}
+          <PeerRarityLine
+            heldRank={held}
+            rankName={held ? name(held) : undefined}
+            className="text-sm text-ink/70"
+          />
+        </div>
       </div>
       {changes.length === 0 ? (
-        <p className="text-sm text-ink/70">{text.rank.noChanges}</p>
+        <p className="text-sm text-ink/60 sm:ml-auto sm:text-right">
+          {text.rank.noChanges}
+        </p>
       ) : (
         <ul
           aria-label={text.rank.changesLabel}
-          className="flex flex-wrap gap-x-6 gap-y-2"
+          className="flex flex-col gap-2 sm:ml-auto"
         >
           {changes.map((change, i) => {
             const date = change.date ? formatDate(change.date) : "";

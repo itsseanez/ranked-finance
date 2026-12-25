@@ -68,6 +68,11 @@ describe("CompareHero", () => {
   it("heroRarityNeedsAShare", () => {
     const withShare = renderHero({ held: "gold", changes: [] });
     expect(withShare).toHaveTextContent(/have reached Gold/);
+    // One sentence: the title already names the rank, so no "Gold · " prefix repeats it.
+    expect(withShare).toHaveTextContent(
+      /About 1 in \d+ .* have reached Gold\./,
+    );
+    expect(withShare).not.toHaveTextContent(/Gold · /);
   });
 
   it("heroWithoutAShareStillShows", () => {
