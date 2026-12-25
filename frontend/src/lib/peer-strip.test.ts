@@ -129,4 +129,17 @@ describe("markTick", () => {
     expect(markTick(base, 150, "40%", "Stretched").ticks.at(-1)?.at).toBe(99);
     expect(markTick(base, -5, "40%", "Stretched").ticks.at(-1)?.at).toBe(1);
   });
+
+  it("over40NearATickKeepsOnlyItsAmount", () => {
+    // 61 is 11 from the median: "40%" fits, "Stretched" under it would run into "Median".
+    expect(markTick(base, 61, "40%", "Stretched").ticks.at(-1)).toEqual({
+      at: 61,
+      amount: "40%",
+      caption: "",
+      strong: false,
+    });
+    expect(markTick(base, 70, "40%", "Stretched").ticks.at(-1)?.caption).toBe(
+      "Stretched",
+    );
+  });
 });

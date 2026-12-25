@@ -723,8 +723,15 @@ function MerchantDonut({
     spending.topMerchants ?? [],
     spending.groups ?? [],
   );
+  // Merchants that are all net refunds have no slice; say why rather than "nothing here".
   if (slices.length === 0)
-    return <p className="text-sm text-ink/70">{text.section.empty}</p>;
+    return (
+      <p className="text-sm text-ink/70">
+        {leftOut > 0
+          ? text.spending.merchantsLeftOut(leftOut)
+          : text.section.empty}
+      </p>
+    );
   const totalCents = slices.reduce((sum, s) => sum + s.cents, 0);
   const data = slices.map((s, i) => {
     const name = s.key == null ? text.spending.everythingElse : s.name;

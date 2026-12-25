@@ -115,12 +115,14 @@ export function figureStrip(
   };
 }
 
-/** How close (in strip points) another tick may sit before a marked tick drops its label. */
+/** Closer than this (in strip points) to another tick, a marked tick draws its line only. */
 const CROWDED = 10;
+/** Closer than this, it keeps its amount but drops its caption ("Stretched" is wider than "40%"). */
+const SNUG = 20;
 
 /**
  * Adds a light tick at `at` (kept between 1 and 99, like the dot), such as the payments strip's
- * 40% mark. Within 10 of an existing tick it keeps only its line: amount and caption become "", so
+ * 40% mark. Within 10 of an existing tick it keeps only its line, within 20 only its amount, so
  * labels never overlap. The figures stay as they are; the caller says the mark in words.
  */
 export function markTick(
@@ -130,14 +132,20 @@ export function markTick(
   caption: string,
 ): Strip {
   const where = Math.min(Math.max(Math.round(at), 1), 99);
-  const crowded = strip.ticks.some((t) => Math.abs(t.at - where) < CROWDED);
+  const nearest = Math.min(
+    Infinity,
+    ...strip.ticks.map((t) => Math.abs(t.at - where)),
+  );
   return {
     ...strip,
     ticks: [
       ...strip.ticks,
-      crowded
-        ? { at: where, amount: "", caption: "", strong: false }
-        : { at: where, amount, caption, strong: false },
+      {
+        at: where,
+        amount: nearest < CROWDED ? "" : amount,
+        caption: nearest < SNUG ? "" : caption,
+        strong: false,
+      },
     ],
   };
 }

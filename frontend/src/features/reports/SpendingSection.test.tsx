@@ -239,6 +239,44 @@ describe("SpendingSection cards", () => {
   });
 });
 
+describe("SpendingSection merchants donut", () => {
+  it("allRefundMerchantsSayWhyThereIsNoDonut", async () => {
+    const user = userEvent.setup();
+    const refunds = {
+      ...report,
+      spending: {
+        ...report.spending,
+        topMerchants: [
+          {
+            merchant: "Returns",
+            merchantKey: "R",
+            spending: "-20.00",
+            count: 1,
+          },
+        ],
+      },
+    } as Report;
+    render(
+      <MemoryRouter>
+        <SpendingSection
+          report={refunds}
+          params={household}
+          nameOf={(key) => key ?? ""}
+          onDrill={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    const merchants = within(card("Top merchants"));
+    await user.click(merchants.getByRole("radio", { name: "Donut" }));
+    expect(card("Top merchants")).toHaveTextContent(
+      "One merchant had more refunds than purchases",
+    );
+    expect(card("Top merchants")).not.toHaveTextContent(
+      "Nothing in this range",
+    );
+  });
+});
+
 describe("SpendingSection scroll", () => {
   it("keeps the page where it is when the view changes", async () => {
     const user = userEvent.setup();
