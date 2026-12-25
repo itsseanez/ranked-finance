@@ -43,7 +43,7 @@ export const text = {
     stepOne: "Step 1 of your plan",
     you: "You",
     atRisk: "At risk",
-    topRank: "You have reached the top rank.",
+    topRank: "You hold the top rank.",
     track: "The nine ranks, from Iron to Legend",
     states: rankText.states,
     unlocks: rankText.unlocksText,

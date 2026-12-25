@@ -74,10 +74,19 @@ export function RarityHero({
               />
             </p>
           )}
+          {/* At the top there's no next goal, so the line sits with the rank, not in a column of
+              its own that would wrap under the insignia. */}
+          {!next && (
+            <p
+              className={`mt-2 text-[15px] font-semibold ${banner ? "rank-banner-strong" : ""}`}
+            >
+              {text.banner.topRank}
+            </p>
+          )}
         </div>
       </div>
-      <div className="min-w-64 flex-1">
-        {next ? (
+      {next && (
+        <div className="min-w-64 flex-1">
           <>
             <div className="flex justify-between gap-4">
               <p className="text-[15px] font-semibold">
@@ -111,10 +120,8 @@ export function RarityHero({
               </p>
             )}
           </>
-        ) : (
-          <p className="font-semibold">{text.banner.topRank}</p>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }
