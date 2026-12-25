@@ -153,13 +153,11 @@ export const text = {
       group: string,
     ) => `Your ${what} is ${kind} than about ${percent}% of ${group}.`,
     standingWhat: { netWorth: "net worth", income: "income after tax" },
-    medianMark: "Median",
     incomeNote:
       "Deposits into shared accounts, after tax and payroll deductions like 401(k).",
     months: (n: number) => `Based on ${n} months.`,
     /** Under the standing sentence (which names the group): "Median $1,064.75 · 2025 SIPP". */
     detail: (money: string, survey: string) => `Median ${money} · ${survey}`,
-    you: "You",
     tableCaption: (what: string) => `${what} compared with other households`,
     columns: {
       percentile: "Percentile",

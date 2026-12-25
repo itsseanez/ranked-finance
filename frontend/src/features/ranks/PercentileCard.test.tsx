@@ -27,3 +27,30 @@ describe("PercentileCard hidden data table", () => {
     expect(table.parentElement).toHaveClass("sr-only");
   });
 });
+
+describe("PercentileCard strip", () => {
+  it("whereYouStandHasTheStrip", () => {
+    render(
+      <PercentileCard
+        id="net-worth"
+        title="Net worth"
+        what="net worth"
+        view={{
+          percentile: 68,
+          mine: "292605.00",
+          low: "4800.00",
+          median: "135000.00",
+          high: "1200000.00",
+          currency: "USD",
+          source: "SCF",
+          surveyYear: 2022,
+        }}
+      />,
+    );
+    expect(document.body).toHaveTextContent(
+      "You $292,605; median $135,000; 10th $4,800, 90th $1,200,000",
+    );
+    // The sentence stays.
+    expect(document.body).toHaveTextContent(/net worth/i);
+  });
+});

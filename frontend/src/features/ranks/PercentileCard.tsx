@@ -2,6 +2,8 @@ import { PeerTrack } from "@/components/PeerTrack";
 import { card } from "@/components/styles";
 import { text } from "@/features/ranks/text";
 import { formatMoney } from "@/lib/money";
+import { percentileStrip } from "@/lib/peer-strip";
+import { peersText } from "@/lib/peers-text";
 import {
   groupLabel,
   standing,
@@ -10,9 +12,9 @@ import {
 } from "@/lib/peers";
 
 /**
- * One "where you stand" card: the household's percentile on a track, with the group's median
- * marked. Both markers are named in text under the track, and a visually hidden table holds the
- * same figures for screen readers.
+ * One "where you stand" card: the household's percentile on the shared peer strip ("You $X" over
+ * the dot, the group's 10th, median, and 90th under it), as on Reports and Home. The strip's
+ * figures are in words for screen readers, and a visually hidden table holds the same figures.
  */
 export function PercentileCard({
   id,
@@ -34,6 +36,11 @@ export function PercentileCard({
   const group = groupLabel(view.group ?? {});
   const median = formatMoney(view.median ?? "0", view.currency ?? "USD");
   const survey = surveyLabel(view.source, view.surveyYear);
+  const currency = view.currency ?? "USD";
+  // Whole dollars on the strip; Ranks can't reach Reports' formatter.
+  const strip = percentileStrip(p, view, (raw) =>
+    formatMoney(String(Math.round(Number(raw))), currency),
+  );
   return (
     <section aria-labelledby={id} className={`${card} p-6`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -42,11 +49,14 @@ export function PercentileCard({
         </h2>
         <p className="text-base font-semibold">{text.cards.percentile(p)}</p>
       </div>
-      <PeerTrack
-        position={p}
-        labels={{ you: text.cards.you, median: text.cards.medianMark }}
-        className="mt-4 mb-3"
-      />
+      <div className="mt-4 mb-3">
+        <PeerTrack
+          position={strip.position}
+          labels={{ you: peersText.strip.you(strip.youAmount), median: "" }}
+          ticks={strip.ticks}
+        />
+        <span className="sr-only">{strip.figures}</span>
+      </div>
       <p className="max-w-prose text-[15px]">
         {text.cards.standing(what, s.kind, s.percent, group)}
       </p>
