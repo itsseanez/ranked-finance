@@ -239,7 +239,7 @@ public final class RankBuffer {
     }
 
     /** Whether every rule up to and including this rank is met on the day. */
-    private static boolean allMetUpTo(Day day, Rank top) {
+    static boolean allMetUpTo(Day day, Rank top) {
         for (Rank rank : Rank.values()) {
             if (rank.compareTo(top) > 0) {
                 break;

@@ -125,8 +125,23 @@ public class RankDaily {
                     // latest balance.
                     RankFactsService.Context context =
                             facts.context(householdId, today, today, today);
-                    advance(householdId, context.rules(), Map.of(today, day(context, today)));
+                    Day numbers = day(context, today);
+                    takeBackIfUnmet(householdId, today, numbers);
+                    advance(householdId, context.rules(), Map.of(today, numbers));
                 });
+    }
+
+    /**
+     * A rank earned today follows today's numbers until the day ends, so a balance typed by mistake
+     * and corrected the same day leaves nothing behind. When today no longer meets the held rank,
+     * what was earned today is taken back, and the caller then works out what today does meet. A
+     * drop from earlier today stays, and from tomorrow the rank has its full grace.
+     */
+    private void takeBackIfUnmet(UUID householdId, LocalDate today, Day numbers) {
+        Optional<Rank> held = ranks.state(householdId).flatMap(State::rank);
+        if (held.isPresent() && !RankBuffer.allMetUpTo(numbers, held.get())) {
+            ranks.takeBackEarnedOn(householdId, today);
+        }
     }
 
     /**

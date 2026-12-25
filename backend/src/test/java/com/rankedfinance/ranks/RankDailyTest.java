@@ -412,6 +412,104 @@ class RankDailyTest {
                         new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
     }
 
+    // A balance typed by mistake and corrected the same day leaves no rank and no warning behind.
+    @Test
+    void aRankEarnedTodayIsTakenBackWhenTodaysNumbersNoLongerMeetIt() {
+        UUID fund = savings(true);
+        balance(fund, 0, "500.00");
+        evaluateOn(0);
+        balance(fund, 1, "25000.00");
+        evaluateOn(1);
+        assertThat(held()).contains(Rank.SILVER);
+
+        balance(fund, 1, "500.00");
+        evaluateOn(1);
+
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.IRON), day(0)));
+        assertThat(atRisk()).isEmpty();
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
+    }
+
+    @Test
+    void aRankEarnedTodaySettlesAtWhatTodaysNumbersStillMeet() {
+        UUID fund = savings(true);
+        balance(fund, 0, "500.00");
+        evaluateOn(0);
+        balance(fund, 1, "25000.00");
+        evaluateOn(1);
+
+        balance(card(), 1, "800.00"); // Silver goes, Bronze is still met
+        evaluateOn(1);
+
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(1), Optional.of(Rank.BRONZE), Change.EARNED, false),
+                        new HistoryEntry(day(0), Optional.of(Rank.IRON), Change.STARTED, false));
+        assertThat(atRisk()).isEmpty();
+    }
+
+    @Test
+    void aRankEarnedYesterdayGetsItsGrace() {
+        UUID fund = savings(true);
+        balance(fund, 0, "500.00");
+        evaluateOn(0);
+        balance(fund, 1, "25000.00");
+        evaluateOn(1);
+
+        balance(fund, 2, "500.00");
+        evaluateOn(2);
+
+        assertThat(held()).contains(Rank.SILVER);
+        assertThat(atRisk()).contains(new AtRisk(Rank.SILVER, Rank.BRONZE, 13));
+    }
+
+    // Only what was earned today is taken back: a drop earlier the same day stays.
+    @Test
+    void takingBackARankEarnedTodayKeepsTodaysDrop() {
+        balance(savings(true), 0, "1500.00");
+        evaluateOn(0);
+        UUID card = card();
+        balances(card, 1, 14, "800.00");
+        for (int d = 1; d <= 14; d++) {
+            evaluateOn(d);
+        }
+        balance(card, 14, "0.00");
+        evaluateOn(14);
+        assertThat(held()).contains(Rank.SILVER);
+
+        balance(card, 14, "800.00");
+        evaluateOn(14);
+
+        assertThat(ranks.state(household)).contains(new State(Optional.of(Rank.BRONZE), day(14)));
+        assertThat(history())
+                .containsExactly(
+                        new HistoryEntry(day(14), Optional.of(Rank.BRONZE), Change.DROPPED, false),
+                        new HistoryEntry(day(0), Optional.of(Rank.SILVER), Change.STARTED, false));
+    }
+
+    @Test
+    void anotherRunOnTheDayARankIsEarnedLeavesItsRowAlone() {
+        UUID fund = savings(true);
+        balance(fund, 0, "500.00");
+        evaluateOn(0);
+        balance(fund, 1, "25000.00");
+        evaluateOn(1);
+        List<UUID> before = historyIds();
+
+        evaluateOn(1);
+
+        assertThat(historyIds()).isEqualTo(before);
+    }
+
+    private List<UUID> historyIds() {
+        return jdbc.sql("select id from rank_history where household_id = :h order by seq")
+                .param("h", household)
+                .query(UUID.class)
+                .list();
+    }
+
     // The first day ends at the owner's midnight; from then a rule that isn't met counts down.
     @Test
     void secondDayDropStartsTheGrace() {
