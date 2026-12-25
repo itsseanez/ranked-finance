@@ -6,7 +6,7 @@ import { ACCENTS, useAccent, type Accent, type RankTheme } from "@/lib/theme";
 
 const text = {
   legend: "Color",
-  unlocked: "Ranks you've unlocked",
+  unlocked: "Colors you've unlocked",
   names: {
     rank: "Your rank",
     mono: "Mono",

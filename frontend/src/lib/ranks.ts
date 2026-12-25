@@ -32,18 +32,20 @@ export const rankOrder = [
 export type RankLook = "filled" | "outline" | "hidden";
 
 /**
- * A rank keeps its color to itself until it's close: filled in once held (or when it comes with the
- * rank in progress), an outline in its color while it's one of the next two or was held before, and
- * grey otherwise.
+ * A rank keeps its color to itself until it's close: filled in once held, an outline in its color
+ * while it's one of the next two, comes with the rank in progress, or was held before, and grey
+ * otherwise.
  */
 export function rankLook(
   rank: RankView | undefined,
   ladder: RankView[],
 ): RankLook {
   if (!rank) return "hidden";
-  if (rank.state === "reached" || comesWithInProgress(rank, ladder))
-    return "filled";
-  const close = rank.state === "in_progress" || rank.state === "next";
+  if (rank.state === "reached") return "filled";
+  const close =
+    rank.state === "in_progress" ||
+    rank.state === "next" ||
+    comesWithInProgress(rank, ladder);
   return close || rank.unlocked ? "outline" : "hidden";
 }
 

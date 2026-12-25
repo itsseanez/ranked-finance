@@ -34,14 +34,14 @@ describe("rankLook", () => {
     expect(rankLook(undefined, [])).toBe("hidden");
   });
 
-  it("ranksThatAllComeWithTheOneInProgressAreFilledIn", () => {
+  it("ranksThatAllComeWithTheOneInProgressShowTheirOutline", () => {
     const withGold = { unlocksWith: "gold" };
     expect(
       looks({ platinum: withGold, diamond: withGold, master: withGold }),
     ).toMatchObject({
-      platinum: "filled",
-      diamond: "filled",
-      master: "filled",
+      platinum: "outline",
+      diamond: "outline",
+      master: "outline",
       grandmaster: "hidden",
     });
   });
@@ -59,6 +59,24 @@ describe("rankLook", () => {
       });
     },
   );
+
+  it("earningGoldShowsTheRanksThatUnlockWithPlatinum", () => {
+    const withPlatinum = { unlocksWith: "platinum" };
+    expect(
+      looks({
+        gold: { state: "reached" },
+        platinum: { state: "in_progress" },
+        diamond: { state: "next", ...withPlatinum },
+        master: withPlatinum,
+      }),
+    ).toMatchObject({
+      gold: "filled",
+      platinum: "outline",
+      diamond: "outline",
+      master: "outline",
+      grandmaster: "hidden",
+    });
+  });
 
   it("aRankHeldBeforeKeepsItsColor", () => {
     expect(looks({ diamond: { unlocked: true } }).diamond).toBe("outline");
