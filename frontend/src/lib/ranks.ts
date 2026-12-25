@@ -49,6 +49,24 @@ export const rankColors: Record<string, string> = {
   legend: "var(--color-ink)",
 };
 
+/**
+ * Each rank's banner on the Ranks page: a deep tone of its color, darker than its insignia so the
+ * insignia stands out on it, and dark enough for white text (AA). The same in light and dark mode,
+ * since the banner carries its own background. Legend's is a deep espresso so its cream and gold
+ * insignia glows.
+ */
+export const rankBanners: Record<string, string> = {
+  iron: "#292524",
+  bronze: "#7C2D12",
+  silver: "#374151",
+  gold: "#713F12",
+  platinum: "#3B2A99",
+  diamond: "#134E5E",
+  master: "#831843",
+  grandmaster: "#2C3B6B",
+  legend: "#2B2116",
+};
+
 export function useRanks() {
   return useQuery({
     queryKey: ranksQueryKey,

@@ -30,3 +30,27 @@ describe("percentTo", () => {
     expect(percentTo(view)).toBeNull();
   });
 });
+
+describe("rank banners", () => {
+  it("everyRankHasABannerWhiteTextCanBeReadOn", async () => {
+    const { rankBanners } = await import("@/lib/ranks");
+    const { contrastRatio } = await import("@/components/category-icons");
+    const keys = [
+      "iron",
+      "bronze",
+      "silver",
+      "gold",
+      "platinum",
+      "diamond",
+      "master",
+      "grandmaster",
+      "legend",
+    ];
+    for (const key of keys) {
+      const banner = rankBanners[key];
+      expect(banner, key).toMatch(/^#[0-9a-f]{6}$/i);
+      // The banner's text is white; WCAG AA needs 4.5:1.
+      expect(contrastRatio(banner, "#FFFFFF"), key).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

@@ -8,7 +8,13 @@ import {
   type PeersView,
 } from "@/lib/peers";
 import { peersText } from "@/lib/peers-text";
-import { nextRank, percentTo, type RanksView } from "@/lib/ranks";
+import {
+  nextRank,
+  percentTo,
+  rankBanners,
+  rankColors,
+  type RanksView,
+} from "@/lib/ranks";
 
 /**
  * The purple band: the held rank, how rare it is among households like this one (SCF), and how far
@@ -33,14 +39,33 @@ export function RarityHero({
       ? peersText.rarity(rarityAmount(share), groupLabel(group), name)
       : null;
   const currency = view.currency ?? "USD";
+  const banner = view.rank ? rankBanners[view.rank] : undefined;
+  // Legend's ink color turns grey in dark mode, so its banner lifts toward its antique gold.
+  const lift =
+    view.rank === "legend"
+      ? "#a07a35"
+      : (rankColors[view.rank ?? ""] ?? banner);
   const detail = next ? text.requirement(next, currency) : "";
   return (
     <section
       aria-label={rare ? text.banner.howRare : text.banner.yourRank}
       className="flex flex-wrap items-center gap-x-8 gap-y-5 rounded-2xl bg-accent-fill p-6 text-white"
+      // The banner takes the held rank's color (a deep tone, lifting toward the rank's own color
+      // at the far end); with no rank it stays the accent.
+      style={
+        banner
+          ? {
+              backgroundColor: banner,
+              backgroundImage: `linear-gradient(120deg, ${banner} 35%, color-mix(in oklab, ${banner} 72%, ${lift}))`,
+            }
+          : undefined
+      }
     >
       <div className="flex items-center gap-4">
-        <RankMedal rank={view.rank ?? null} size="lg" />
+        {/* A soft light disc seats the insignia, so it never sinks into a banner of its own color. */}
+        <span className="grid size-16 shrink-0 place-items-center rounded-full bg-white/15 ring-1 ring-white/25">
+          <RankMedal rank={view.rank ?? null} size="lg" />
+        </span>
         <div className="min-w-0">
           <p className="text-xs font-semibold tracking-wider text-white/80 uppercase">
             {rare ? text.banner.howRare : text.banner.yourRank}
