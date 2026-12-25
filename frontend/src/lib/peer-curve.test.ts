@@ -143,4 +143,29 @@ describe("peerCurve", () => {
     );
     expect(curve.points.filter(([, y]) => y >= 0.999)).toHaveLength(1);
   });
+
+  it("aLongTailStaysVisible", () => {
+    // Debt for a young group: 29% at $0, median ~$5,500, a tail to ~$435,000. Heights are the
+    // square root of the density, so the thin tail still reads as part of the hill.
+    const anchors: [number, number][] = [
+      [29, 0],
+      [30, 17],
+      [50, 5532],
+      [75, 48223],
+      [90, 207722],
+      [95, 283597],
+      [99, 435625],
+    ];
+    const cuts = cutsOf((p) => {
+      if (p <= 29) return 0;
+      const k = anchors.findIndex(([q]) => q >= p);
+      const [p1, v1] = anchors[k - 1];
+      const [p2, v2] = anchors[k];
+      return v1 + ((v2 - v1) * (p - p1)) / (p2 - p1);
+    });
+    const { curve } = peerCurve(cuts, 275616);
+    const tail = curve.points.filter(([x]) => x >= 50);
+    expect(tail.length).toBeGreaterThan(0);
+    for (const [, y] of tail) expect(y).toBeGreaterThan(0.15);
+  });
 });

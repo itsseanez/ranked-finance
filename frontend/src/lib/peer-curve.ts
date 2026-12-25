@@ -113,11 +113,14 @@ export function peerCurve(
   });
 
   // Scale to the highest sample, so the hill's real peak touches the top. A one-cent gap can't
-  // spike it: the harmonic slopes keep a tiny gap from spilling into its neighbours.
+  // spike it: the harmonic slopes keep a tiny gap from spilling into its neighbours. Heights are
+  // the square root of the density (the maintainer, Dec 25, 2026): on a dollar axis a lopsided
+  // group's tail would otherwise be ~2px, so it reads thicker than it is, but the peak and the
+  // order of heights stay true.
   const top = Math.max(...smooth);
   if (!(top > 0)) return { axis, curve: { points: [], zero } };
   const points = positions.map(
-    (x, i) => [x, smooth[i] / top] as [number, number],
+    (x, i) => [x, Math.sqrt(smooth[i] / top)] as [number, number],
   );
   return { axis, curve: { points, zero } };
 }
