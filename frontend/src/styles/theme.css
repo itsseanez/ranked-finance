@@ -525,20 +525,28 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
     var(--coin-dial) 82%,
     var(--coin-dial-lit)
   );
-  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.55);
 }
-.rank-coin-mill {
+.rank-coin-cuts {
   stroke: color-mix(in oklab, var(--coin-metal) 45%, black);
 }
 .rank-coin-lip,
 .rank-coin-engraving {
   stroke: var(--coin-lit);
 }
+.rank-coin-raised {
+  fill: var(--coin-lit);
+}
+.rank-coin-shade {
+  stroke: rgb(0 0 0 / 0.3);
+}
+.rank-coin-drawing .rank-coin-raised {
+  fill: none;
+}
 .rank-coin-engraving {
   opacity: 0.6;
 }
 /* Not earned yet: only the engraver's line drawing, in the rank's color on the bare card. */
-.rank-coin-drawing .rank-coin-mill,
+.rank-coin-drawing .rank-coin-cuts,
 .rank-coin-drawing .rank-coin-lip,
 .rank-coin-drawing .rank-coin-engraving {
   stroke: var(--own-accent);
