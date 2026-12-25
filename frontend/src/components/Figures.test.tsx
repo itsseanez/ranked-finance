@@ -52,4 +52,17 @@ describe("Figures", () => {
     expect(container.querySelector("strong")).toHaveClass("text-white");
     expect(container.querySelector("strong")).not.toHaveClass("text-ink");
   });
+
+  it("highlightsDurationsAndDates", () => {
+    expect(
+      strong("3 months of expenses in your emergency fund ($10,000)"),
+    ).toEqual(["3 months", "$10,000"]);
+    expect(strong("10 years of expenses saved")).toEqual(["10 years"]);
+    expect(strong("No debt over 8% APR")).toEqual(["8%"]);
+    // The date, not the "Around" before it.
+    expect(strong("Around May, 2027 on current pace")).toEqual(["May, 2027"]);
+    expect(strong("Around Dec 8 on current pace")).toEqual(["Dec 8"]);
+    // A lowercase "may" is a word, not a month.
+    expect(strong("Your numbers may shift")).toEqual([]);
+  });
 });

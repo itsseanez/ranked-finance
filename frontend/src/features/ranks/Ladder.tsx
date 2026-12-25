@@ -177,7 +177,11 @@ function Projection({
 }) {
   const { today, timeZone } = useProjectionClock();
   const line = text.ladder.projection(rank, today, timeZone, ladder, growth);
-  return line ? <p className="text-sm text-ink/70">{line}</p> : null;
+  return line ? (
+    <p className="text-sm text-ink/70">
+      <Figures text={line} />
+    </p>
+  ) : null;
 }
 
 /**
@@ -234,7 +238,7 @@ export function Ladder({
                   )}
                 </div>
                 <p className="text-sm text-ink/70">
-                  {text.ladder.describe(rank, currency)}
+                  <Figures text={text.ladder.describe(rank, currency)} />
                 </p>
                 {share && group && (
                   <p className="text-sm text-ink/70">
@@ -255,7 +259,7 @@ export function Ladder({
                 )}
                 {inProgress && text.requirement(rank, currency) && (
                   <p className="mt-1 text-sm">
-                    {text.requirement(rank, currency)}
+                    <Figures text={text.requirement(rank, currency)} />
                   </p>
                 )}
                 <Hint rank={rank} />

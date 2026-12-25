@@ -100,7 +100,14 @@ export function RarityHero({
               <p
                 className={`mt-2 text-sm ${banner ? "rank-banner-detail" : "text-on-accent-detail"}`}
               >
-                {detail}
+                <Figures
+                  text={detail}
+                  strongClassName={
+                    banner
+                      ? "font-semibold rank-banner-strong"
+                      : "font-semibold text-white"
+                  }
+                />
               </p>
             )}
           </>
