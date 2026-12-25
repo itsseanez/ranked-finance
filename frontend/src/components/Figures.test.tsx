@@ -11,7 +11,7 @@ describe("Figures", () => {
   it("highlightsTheNumbersInASentence", () => {
     expect(
       strong("About 1 in 2 single men under 35 have reached Silver."),
-    ).toEqual(["About 1 in 2"]);
+    ).toEqual(["1 in 2"]);
     expect(
       strong("Higher than about 99% of single men under 35 (SIPP)"),
     ).toEqual(["99%"]);

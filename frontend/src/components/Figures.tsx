@@ -1,12 +1,12 @@
 import { Fragment } from "react";
 
 /**
- * The figures that carry a comparison: "about 1 in 5", a share ("94%"), an amount ("$275,616",
+ * The figures that carry a comparison: "1 in 5" (not the "about" before it), a share ("94%"), an amount ("$275,616",
  * "$5,052/mo"), an ordinal ("68th"). Group ages ("under 35", "35–44") aren't matched: they say who
  * the group is, not how you compare.
  */
 const FIGURE =
-  /(?:[Aa]bout )?1 in [\d,]+|-?\$[\d,]+(?:\.\d+)?(?:\/(?:mo|qtr|yr))?|\d+(?:\.\d+)?%|\d+(?:st|nd|rd|th)\b/g;
+  /1 in [\d,]+|-?\$[\d,]+(?:\.\d+)?(?:\/(?:mo|qtr|yr))?|\d+(?:\.\d+)?%|\d+(?:st|nd|rd|th)\b/g;
 
 /**
  * A stat sentence with its figures drawn stronger than the words around them, so the eye lands on

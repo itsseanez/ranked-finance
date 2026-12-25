@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   dollarMonthLabel,
   groupChip,
+  groupChips,
   groupLabel,
   rarity,
   standing,
@@ -148,5 +149,27 @@ describe("standingText", () => {
     expect(standingText(s("none", 30), "ratio", couples)).toBe(
       "None, like 30% of couples 35–44",
     );
+  });
+});
+
+describe("groupChips", () => {
+  it("splitsTheGroupIntoItsParts", () => {
+    expect(
+      groupChips({
+        ageBand: "under_35",
+        householdType: "single_male",
+        unit: "person",
+      }),
+    ).toEqual(["Single men", "Under 35", "Living with parents"]);
+    expect(
+      groupChips({
+        ageBand: "35_44",
+        householdType: "couple",
+        unit: "household",
+      }),
+    ).toEqual(["Couples", "35–44"]);
+    expect(
+      groupChips({ ageBand: "all", householdType: "all", unit: "household" }),
+    ).toEqual(["All U.S. households"]);
   });
 });

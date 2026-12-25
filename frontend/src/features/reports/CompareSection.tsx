@@ -10,7 +10,7 @@ import type { SectionFrame } from "@/features/reports/SectionCard";
 import { text } from "@/features/reports/text";
 import {
   dollarMonthLabel,
-  groupChip,
+  groupChips,
   surveyLabel,
   usePeers,
   type PeersView,
@@ -54,18 +54,38 @@ export function CompareSection({
   const headingId = useId();
   const data = peers.data;
   const group = data?.requested;
-  const subtitle =
-    data && !data.usOnly && group ? t.subtitle(groupChip(group)) : undefined;
+  const chips = data && !data.usOnly && group ? groupChips(group) : [];
   return (
     <section
       aria-labelledby={headingId}
       className="flex min-w-0 flex-col gap-4"
     >
-      <div>
+      <div className="flex flex-col gap-2.5">
         <h2 id={headingId} className="text-lg font-semibold">
           {t.title}
         </h2>
-        {subtitle && <p className="text-sm text-ink/70">{subtitle}</p>}
+        {/* The group as chips (like the How you compare mockup), then what's compared. */}
+        {chips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-ink/70">{t.comparedWith}</span>
+              <ul
+                aria-label={t.comparedWith}
+                className="flex flex-wrap gap-1.5"
+              >
+                {chips.map((chip) => (
+                  <li
+                    key={chip}
+                    className="inline-flex h-8 items-center rounded-full border border-line bg-card px-3 text-sm font-medium"
+                  >
+                    {chip}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <span className="text-sm text-ink/60 sm:ml-auto">{t.scope}</span>
+          </div>
+        )}
       </div>
       {rankLine && <CompareHero line={rankLine} />}
       {peers.isPending ? (

@@ -102,6 +102,18 @@ export function groupChip(g: GroupView): string {
   );
 }
 
+/**
+ * A group as separate chips, for How you compare's heading: ["Single men", "Under 35", "Living with
+ * parents"], ["Couples", "35–44"], or one chip for a group with no parts ("All U.S. households").
+ */
+export function groupChips(g: GroupView): string[] {
+  const { band, person, type, who } = parts(g);
+  if (!band && type === "all") return [capital(groupLabel(g))];
+  return [who, band, person ? peersText.withParents : null]
+    .filter((part): part is string => Boolean(part))
+    .map(capital);
+}
+
 /** This year in the given IANA zone (the household's), or the browser's when there's none. */
 export function yearIn(timeZone: string | null | undefined, now = new Date()) {
   return Number(
