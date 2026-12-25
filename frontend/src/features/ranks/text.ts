@@ -1,18 +1,30 @@
-import { formatMoney } from "@/lib/money";
+import { formatMoney, wholeMoney } from "@/lib/money";
 import { peersText } from "@/lib/peers-text";
-import { days, plain, plural, rankText } from "@/lib/rank-text";
+import {
+  capital,
+  days,
+  percentOf,
+  plain,
+  plural,
+  projectionPhrase,
+  rankText,
+} from "@/lib/rank-text";
 import type { RankHistoryEntry, RankView } from "@/lib/ranks";
 
 /** What a rank asks for, as a sentence about the rank itself, from the numbers the server sent. */
-function describe(rank: RankView, currency: string): string {
+function describe(
+  rank: RankView,
+  currency: string,
+  tracked = rank.state === "in_progress",
+): string {
   const p = rank.params ?? {};
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
-  // Short and parallel: what the rank is. The rank in progress shows its live "$x of $y" line, so
-  // only the other rows add their dollar target here.
+  // Short and parallel: what the rank is. A tracked rank shows its live "$x of $y" under its
+  // bar, so only the other rows add their dollar target here.
   const years = (n: string | undefined) =>
     n === "1" ? "A year" : `${n} years`;
   const amount =
-    rank.state !== "in_progress" && p.target ? ` (${money(p.target)})` : "";
+    !tracked && p.target ? ` (${wholeMoney(p.target, currency)})` : "";
   switch (rank.key) {
     case "iron":
       return "Accounts connected";
@@ -229,23 +241,38 @@ export const text = {
     heading: "The nine ranks, Legend first",
     /** Under the ladder: where its shares come from. */
     sharesFrom: (survey: string) => `Shares of households from the ${survey}.`,
-    /**
-     * "83% of couples 35–44 have achieved this", short because the rank's requirement is printed
-     * just above it; a tiny share reads "Fewer than 1%".
-     */
+    /** The labels over a row's facts. */
+    shareLabel: "Reached by",
+    dateLabel: "Estimated date",
+    freesLabel: "What it gives you",
+    /** "83% of couples 35–44", under "Reached by"; a tiny share reads "Fewer than 1%". */
     share: (percent: number, group: string) =>
-      `${percent < 1 ? "Fewer than 1%" : `${percent}%`} of ${group} have achieved this`,
+      `${percent < 1 ? "Fewer than 1%" : `${percent}%`} of ${group}`,
+    /** "Around June, 2043", or "Not at your current pace"; null when the server can't say. */
+    date: (rank: RankView, today: Date, timeZone: string) =>
+      rank.projection === "no_pace"
+        ? "Not at your current pace"
+        : capital(projectionPhrase(rank, today, timeZone) ?? "") || null,
+    /** Under the ladder, for the ranks whose dates count on investments growing. */
+    growth: (rate: string) =>
+      `Dates for Diamond to Legend assume a ${percentOf(rate)}% a year investment return, after inflation.`,
+    /** Where you stand on a rank's own rule, to the dollar, or why there's no number yet. */
+    standing: (rank: RankView, currency: string) => {
+      const p = rank.progress;
+      return !rank.lockedReason && p?.kind === "target"
+        ? rankText.status(rank, p, currency, wholeMoney)
+        : rankText.requirement(rank, currency);
+    },
+    toGo: (rank: RankView, currency: string) =>
+      rank.lockedReason ? "" : rankText.toGo(rank, currency, wholeMoney),
     youAreHere: "You are here",
     states: rankText.states,
     /** A held rank you would lose if the one that slipped isn't fixed in time. */
     atRisk: "At risk",
-    /** One short of its own bar, with how far back it is. */
-    atRiskPercent: (n: number) => `At risk · ${n}%`,
     inProgress: rankText.states.in_progress,
     percent: (n: number) => `${n}%`,
     progressLabel: (rank: string) => `Progress toward ${rank}`,
     describe,
-    projection: rankText.projectionText,
     unlocks: rankText.unlocksText,
   },
   atRisk: {

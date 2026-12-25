@@ -338,16 +338,14 @@ describe("Ladder", () => {
     });
     const row = (name: string) =>
       screen.getByRole("heading", { name, level: 3 }).closest("li")!;
-    expect(row("Gold")).toHaveTextContent("At risk · 3%");
+    expect(row("Gold")).toHaveTextContent(/At risk.*3%/);
     expect(
       screen.getByRole("progressbar", { name: "Progress toward Gold" }),
     ).toHaveAttribute("value", "3");
     expect(row("Gold")).toHaveTextContent(
-      "$1,000 of $26,703.24 in your emergency fund · $25,703.24 to go",
+      /\$1,000 of \$26,703 in your emergency fund.*\$25,703 to go/,
     );
-    expect(row("Gold")).toHaveTextContent(
-      "Around January, 2099 on current pace",
-    );
+    expect(row("Gold")).toHaveTextContent("Around January, 2099");
     expect(row("Platinum")).toHaveTextContent("At risk");
     expect(row("Platinum")).not.toHaveTextContent("to go");
   });
@@ -374,7 +372,7 @@ describe("Ladder", () => {
       expect(row(name)).toHaveTextContent("Unlocks with Gold");
       expect(row(name)).not.toHaveTextContent("At risk");
     }
-    expect(row("Gold")).toHaveTextContent("At risk · 82%");
+    expect(row("Gold")).toHaveTextContent(/At risk.*82%/);
   });
 
   it("atRiskShowsTheReconnectFixWithALink", () => {
@@ -467,12 +465,8 @@ describe("Ladder peer shares", () => {
         .find((li) => li.textContent?.startsWith(name))!;
     // Gold scales with spending: each household was measured against its own expenses.
     // Short: the requirement is printed just above, so "this" points at it.
-    expect(row("Gold")).toHaveTextContent(
-      "21% of couples 35–44 have achieved this",
-    );
-    expect(row("Silver")).toHaveTextContent(
-      "40% of couples 35–44 have achieved this",
-    );
+    expect(row("Gold")).toHaveTextContent("21% of couples 35–44");
+    expect(row("Silver")).toHaveTextContent("40% of couples 35–44");
     // Each rung also says what that rank frees you to do.
     expect(row("Gold")).toHaveTextContent(
       "Lose your job and you have 3 months to land on your feet.",
@@ -518,11 +512,7 @@ describe("Ladder peer shares", () => {
       screen
         .getAllByRole("listitem")
         .find((li) => li.textContent?.startsWith(name))!;
-    expect(row("Gold")).toHaveTextContent(
-      "21% of all households under 35 have achieved this",
-    );
-    expect(row("Silver")).toHaveTextContent(
-      "40% of single men under 35 have achieved this",
-    );
+    expect(row("Gold")).toHaveTextContent("21% of all households under 35");
+    expect(row("Silver")).toHaveTextContent("40% of single men under 35");
   });
 });

@@ -93,8 +93,9 @@ export function status(
   rank: RankView,
   progress: ProgressView,
   currency: string,
+  format: (amount: string, currency: string) => string = formatMoney,
 ): string {
-  const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
+  const money = (v: string | undefined) => format(v ?? "0", currency);
   const p = rank.params ?? {};
   if (progress.kind === "target") {
     return `${money(progress.current)} of ${money(progress.target)} ${where(rank)}`;
@@ -116,7 +117,7 @@ export function requirement(rank: RankView, currency: string): string {
   return rank.progress ? status(rank, rank.progress, currency) : "";
 }
 
-const capital = (sentence: string) =>
+export const capital = (sentence: string) =>
   sentence.replace(/^./, (c) => c.toUpperCase());
 
 /**
@@ -190,7 +191,7 @@ function alsoNeeded(
     .filter(([, rank]) => rank.key !== cause)
     .map(([measure, { key, progress }]) => {
       if (measure === "debts")
-        return `${formatMoney(progress?.amount ?? "0", currency)} of debt paid off`;
+        return `${formatMoney(progress?.amount ?? "0", currency)} of debt paid off${key === "platinum" ? " or covered" : ""}`;
       const more = minus(progress?.target ?? "0", progress?.current ?? "0");
       // The fix already asks for part of the same money.
       const inAll = measure === measureOf(cause) ? " in all" : "";
@@ -200,10 +201,14 @@ function alsoNeeded(
 }
 
 /** "$25,703.24 to go" for a rank short of a money target; "" otherwise. */
-export function toGo(rank: RankView, currency: string): string {
+export function toGo(
+  rank: RankView,
+  currency: string,
+  format: (amount: string, currency: string) => string = formatMoney,
+): string {
   const p = rank.progress;
   return p?.kind === "target" && p.current && p.target && belowOwnBar(rank)
-    ? `${formatMoney(minus(p.target, p.current), currency)} to go`
+    ? `${format(minus(p.target, p.current), currency)} to go`
     : "";
 }
 
@@ -505,6 +510,7 @@ export function savedAmount(
 /** The wording the Home and Ranks pages share, so the two never disagree. */
 export const rankText = {
   states,
+  status,
   atRiskHeadline,
   daysToRecover,
   goal,

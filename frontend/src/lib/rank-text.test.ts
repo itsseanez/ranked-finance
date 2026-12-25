@@ -645,7 +645,7 @@ describe("atRiskFix with more than one rank short", () => {
       progress: { kind: "remaining", count: 2, amount: "5000.00" },
     };
     expect(atRiskFix(risk, [gold, platinum, legend("600000.00")]).text).toBe(
-      "$25,703.24 more in your emergency fund within 13 days. Legend also needs $5,000 of debt paid off and $1,900,000 more invested.",
+      "$25,703.24 more in your emergency fund within 13 days. Legend also needs $5,000 of debt paid off or covered and $1,900,000 more invested.",
     );
   });
 
