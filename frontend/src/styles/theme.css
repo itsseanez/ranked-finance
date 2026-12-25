@@ -469,26 +469,38 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
 }
 
 /*
- * A ladder row's bar in its rank's own color (--rank-accent) on the rank's banner tone, like the
- * circle behind its insignia. Dark mode lightens the fill so the deeper colors stay visible.
+ * A ladder row in its rank's own colors (Ladder sets the three variables): the badge behind its
+ * insignia and its bar. Dark mode lightens the accent so the deeper colors stay visible. A rank
+ * this build doesn't know falls back to the app's accent.
  */
-progress.rank-bar.rank-bar-own {
-  --bar-track: var(--banner-light);
-  --bar-fill: var(--rank-accent);
+.rank-own {
+  --own-tone: var(--banner-light, var(--color-accent-track));
+  --own-accent: var(--rank-accent, var(--color-accent));
 }
-:root[data-theme="dark"] progress.rank-bar.rank-bar-own {
-  --bar-track: var(--banner-dark);
-  --bar-fill: color-mix(in srgb, var(--rank-accent) 70%, white);
+:root[data-theme="dark"] .rank-own {
+  --own-tone: var(--banner-dark, var(--color-accent-track));
+  --own-accent: color-mix(
+    in srgb,
+    var(--rank-accent, var(--color-accent)) 70%,
+    white
+  );
+}
+.rank-badge-edge {
+  fill: var(--own-tone);
+  stroke: var(--own-accent);
+}
+.rank-badge-ring {
+  stroke: var(--own-accent);
 }
 progress.rank-bar.rank-bar-own,
 progress.rank-bar.rank-bar-own::-webkit-progress-bar {
-  background: var(--bar-track);
+  background: var(--own-tone);
 }
 progress.rank-bar.rank-bar-own::-webkit-progress-value {
-  background: var(--bar-fill);
+  background: var(--own-accent);
 }
 progress.rank-bar.rank-bar-own::-moz-progress-bar {
-  background: var(--bar-fill);
+  background: var(--own-accent);
 }
 
 /* The same bar on the purple Ranks banner: a white fill on a translucent white track. */

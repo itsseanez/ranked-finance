@@ -425,29 +425,30 @@ export function achieved(rank: RankView, currency: string): string {
 
 /**
  * What each rank frees you to do, in peace of mind or freedom: one short line per rank. The years a
- * rank asks for are never repeated here, because they are printed right beside it.
+ * rank asks for are never repeated here, because they are printed right beside it. The themes are
+ * Dave Ramsey's (the maintainer, Dec 25, 2026), paraphrased except Legend's, which
+ * adapts his "live like no one else" catchphrase. They are never shown as quotes from him.
  */
 export function freedom(rank: RankView): string {
-  const p = rank.params ?? {};
   switch (rank.key) {
     case "iron":
-      return "Your whole financial picture, in one place.";
+      return "You know where your money goes instead of wondering where it went.";
     case "bronze":
-      return "A surprise bill won't land on a credit card.";
+      return "When life happens, you won't need a credit card.";
     case "silver":
-      return "No more high interest eating your paycheck.";
+      return "You stop paying for yesterday and start keeping what you earn.";
     case "gold":
-      return `Lose your job and you have ${p.spendingMonths} months to land on your feet.`;
+      return "A job loss or a big repair is an inconvenience, not a crisis.";
     case "platinum":
-      return "Your paycheck is yours again, not your lenders'.";
+      return "Your paycheck is yours again, not the bank's.";
     case "diamond":
-      return "Time to switch careers, rest, or take a risk.";
+      return "You control your money. It doesn't control you.";
     case "master":
-      return "Money no longer decides your choices.";
+      return "Your money works for you, even while you sleep.";
     case "grandmaster":
-      return "Work is something you choose, not something you need.";
+      return "You work because you want to, not because you have to.";
     case "legend":
-      return "You don't have to work anymore. Your savings pay for the life you live.";
+      return "You don't have to work anymore. You lived like no one else, so now you can live and give like no one else.";
     default:
       return "";
   }

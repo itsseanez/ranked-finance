@@ -207,7 +207,7 @@ function Status({
   }
 }
 
-/** A rank's colors for its seal and its bar: the banner's two tones and the rank's own accent. */
+/** A rank's colors for its badge and its bar: the banner's two tones and the rank's own accent. */
 function rankStyle(rank: RankView): CSSProperties | undefined {
   const banner = rankBanners[rank.key ?? ""];
   return (
@@ -220,20 +220,50 @@ function rankStyle(rank: RankView): CSSProperties | undefined {
   );
 }
 
-/** The insignia on a circle in its own rank's banner color, the same color the page's banner uses. */
-function RankSeal({ rank }: { rank: RankView }) {
-  const style = rankStyle(rank);
+/** A badge's scalloped edge, 24 shallow bumps around 36,36. */
+const badgeEdge = (() => {
+  const bumps = 24;
+  const at = (i: number, r: number) => {
+    const a = (2 * Math.PI * i) / bumps - Math.PI / 2;
+    return `${(36 + r * Math.cos(a)).toFixed(2)} ${(36 + r * Math.sin(a)).toFixed(2)}`;
+  };
+  const arcs = Array.from(
+    { length: bumps },
+    (_, i) => `Q${at(i + 0.5, 37)} ${at(i + 1, 33)}`,
+  );
+  return `M${at(0, 33)} ${arcs.join(" ")} Z`;
+})();
+
+/**
+ * The insignia set in a badge: a scalloped rim and an inner ring in the rank's own color, on its
+ * banner's tone. A locked rank's rim is faint, like its insignia.
+ */
+function RankBadge({ rank }: { rank: RankView }) {
+  // A waiting rank's own number is met, so its badge shows in full.
+  const faint = rank.state === "locked" && !rank.unlocksWith;
   return (
-    <span
-      className={`grid size-16 shrink-0 place-items-center rounded-full ${style ? "rank-banner" : "bg-accent-tint"}`}
-      style={style}
-    >
-      <RankMedal
-        rank={rank.key ?? null}
-        size="lg"
-        // A waiting rank's own number is met, so its insignia shows in full.
-        faint={rank.state === "locked" && !rank.unlocksWith}
-      />
+    <span className="relative grid size-[72px] shrink-0 place-items-center">
+      <svg viewBox="0 0 72 72" className="absolute inset-0" aria-hidden>
+        <path
+          d={badgeEdge}
+          className="rank-badge-edge"
+          strokeWidth="1.75"
+          strokeLinejoin="round"
+          strokeOpacity={faint ? 0.35 : 1}
+        />
+        <circle
+          cx="36"
+          cy="36"
+          r="29.5"
+          fill="none"
+          className="rank-badge-ring"
+          strokeWidth="1"
+          strokeOpacity={faint ? 0.2 : 0.5}
+        />
+      </svg>
+      <span className="relative">
+        <RankMedal rank={rank.key ?? null} size="lg" faint={faint} />
+      </span>
     </span>
   );
 }
@@ -246,7 +276,6 @@ function ProgressSection({
   rank: RankView;
   currency: string;
 }) {
-  const style = rankStyle(rank);
   const percent = percentOf(rank);
   const standing = text.ladder.standing(rank, currency);
   const toGo = text.ladder.toGo(rank, currency);
@@ -256,8 +285,7 @@ function ProgressSection({
       {percent != null && (
         <div className="flex items-center gap-3">
           <progress
-            className={`rank-bar h-2 min-w-0 flex-1 ${style ? "rank-bar-own" : ""}`}
-            style={style}
+            className="rank-bar rank-bar-own h-2 min-w-0 flex-1"
             max={100}
             value={percent}
             aria-label={text.ladder.progressLabel(rank.name ?? "")}
@@ -330,9 +358,10 @@ function RankRow({
   const frees = rankText.freedom(rank);
   return (
     <li
-      className={`flex gap-4 border-b border-line p-5 last:border-b-0 ${inProgress ? "bg-accent-tint" : ""}`}
+      className={`rank-own flex gap-4 border-b border-line p-5 last:border-b-0 ${inProgress ? "bg-accent-tint" : ""}`}
+      style={rankStyle(rank)}
     >
-      <RankSeal rank={rank} />
+      <RankBadge rank={rank} />
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">

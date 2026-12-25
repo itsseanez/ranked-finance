@@ -5,7 +5,7 @@ import {
   projectionText,
   rankText,
 } from "@/lib/rank-text";
-import type { RankView } from "@/lib/ranks";
+import { rankOrder, type RankView } from "@/lib/ranks";
 
 const diamond: RankView = { key: "diamond", name: "Diamond", state: "reached" };
 const silver: RankView = {
@@ -455,26 +455,18 @@ describe("what holding a rank means", () => {
 });
 
 describe("what a rank frees you to do", () => {
-  it("eachRankSaysWhatItUnlocksInPeaceOfMindOrFreedom", async () => {
-    const { freedom } = await import("@/lib/rank-text");
-    const rank = (
-      key: string,
-      params: Record<string, string> = {},
-    ): RankView => ({ key, params });
-    expect(freedom(rank("bronze"))).toBe(
-      "A surprise bill won't land on a credit card.",
-    );
-    expect(freedom(rank("gold", { spendingMonths: "3" }))).toBe(
-      "Lose your job and you have 3 months to land on your feet.",
-    );
-    expect(freedom(rank("diamond", { spendingMultiple: "1" }))).toBe(
-      "Time to switch careers, rest, or take a risk.",
-    );
-    expect(freedom(rank("master", { spendingMultiple: "3" }))).toBe(
-      "Money no longer decides your choices.",
-    );
-    expect(freedom(rank("legend", { spendingMultiple: "25" }))).toBe(
-      "You don't have to work anymore. Your savings pay for the life you live.",
+  it("everyRankHasALineThatNeverRepeatsWhatItAsksFor", () => {
+    const line = (key: string) =>
+      rankText.freedom({
+        key,
+        params: { spendingMultiple: "25", spendingMonths: "3" },
+      });
+    for (const key of rankOrder) {
+      expect(line(key)).not.toBe("");
+      expect(line(key)).not.toMatch(/\d|\byears?\b|\bmonths?\b/);
+    }
+    expect(line("platinum")).toBe(
+      "Your paycheck is yours again, not the bank's.",
     );
   });
 });

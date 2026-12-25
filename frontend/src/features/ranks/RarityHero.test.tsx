@@ -59,7 +59,7 @@ describe("RarityHero", () => {
       "You've saved $1,412,000, 29 years of your expenses. About 1 in 323 single men under 35 have done the same.",
     );
     expect(container).toHaveTextContent(
-      "You don't have to work anymore. Your savings pay for the life you live.",
+      "You don't have to work anymore. You lived like no one else, so now you can live and give like no one else.",
     );
     // No row of insignia.
     expect(container.querySelector("[data-earned]")).toBeNull();

@@ -464,10 +464,10 @@ describe("Ladder peer shares", () => {
     expect(row("Silver")).toHaveTextContent("40% of couples 35–44");
     // Each rung also says what that rank frees you to do.
     expect(row("Gold")).toHaveTextContent(
-      "Lose your job and you have 3 months to land on your feet.",
+      "A job loss or a big repair is an inconvenience, not a crisis.",
     );
     expect(row("Silver")).toHaveTextContent(
-      "No more high interest eating your paycheck.",
+      "You stop paying for yesterday and start keeping what you earn.",
     );
   });
 
