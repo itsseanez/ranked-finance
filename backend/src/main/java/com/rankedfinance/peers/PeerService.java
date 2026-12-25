@@ -16,10 +16,12 @@ import com.rankedfinance.peers.PeersResponse.AssetRowView;
 import com.rankedfinance.peers.PeersResponse.AssetsView;
 import com.rankedfinance.peers.PeersResponse.DebtRowView;
 import com.rankedfinance.peers.PeersResponse.DebtsView;
+import com.rankedfinance.peers.PeersResponse.DepthStepView;
 import com.rankedfinance.peers.PeersResponse.GroupView;
 import com.rankedfinance.peers.PeersResponse.NoticeView;
 import com.rankedfinance.peers.PeersResponse.PeerStandingView;
 import com.rankedfinance.peers.PeersResponse.PercentileCardView;
+import com.rankedfinance.peers.PeersResponse.RankDepthView;
 import com.rankedfinance.peers.PeersResponse.RankShareView;
 import com.rankedfinance.peers.PeersResponse.RankSharesView;
 import com.rankedfinance.peers.PeersResponse.RatiosView;
@@ -527,23 +529,86 @@ class PeerService {
         return anyCounted || total.signum() != 0 ? Optional.of(total) : Optional.empty();
     }
 
-    /** The shares from the first group in the chain that has them. */
+    /**
+     * Ranks that have a depth curve. They are the ranks the shares pipeline writes depth rows for.
+     */
+    private static final List<Rank> DEPTH_RANKS =
+            List.of(Rank.GOLD, Rank.DIAMOND, Rank.MASTER, Rank.GRANDMASTER, Rank.LEGEND);
+
+    /**
+     * Each rank's share from the first group in the chain with at least {@link
+     * PeerFloor#MIN_HOUSEHOLDS} survey households behind it, and each depth rank's supported steps
+     * from the first group with any. The view's group is the first group with any shares at all.
+     */
     private RankSharesView rankShares(PeerGroup requested) {
-        for (PeerGroup g : PeerGroups.chain(requested, PeerGroups.RANK_SHARE)) {
-            Map<Rank, PeerRepository.RankShare> shares = peers.shares(g);
-            if (!shares.isEmpty()) {
-                List<RankShareView> views =
-                        shares.entrySet().stream()
-                                .map(
-                                        e ->
-                                                new RankShareView(
-                                                        e.getKey().key(),
-                                                        e.getValue().share().toPlainString()))
-                                .toList();
-                return new RankSharesView(view(g, !g.equals(requested)), views);
-            }
+        List<PeerGroup> chain = PeerGroups.chain(requested, PeerGroups.RANK_SHARE);
+        // Each group's shares are read at most once.
+        Map<PeerGroup, Map<Rank, PeerRepository.RankShare>> sharesByGroup = new HashMap<>();
+        Function<PeerGroup, Map<Rank, PeerRepository.RankShare>> sharesOf =
+                g -> sharesByGroup.computeIfAbsent(g, peers::shares);
+
+        Optional<PeerGroup> first =
+                chain.stream().filter(g -> !sharesOf.apply(g).isEmpty()).findFirst();
+        GroupView viewGroup = first.map(g -> view(g, !g.equals(requested))).orElse(null);
+
+        List<RankShareView> shareViews = new ArrayList<>();
+        for (Rank rank : Rank.values()) {
+            PeerFloor.firstSupported(
+                            chain,
+                            g ->
+                                    Optional.ofNullable(sharesOf.apply(g).get(rank))
+                                            .filter(s -> PeerFloor.supported(s.households())))
+                    .ifPresent(
+                            picked ->
+                                    shareViews.add(
+                                            new RankShareView(
+                                                    rank.key(),
+                                                    picked.value().share().toPlainString(),
+                                                    first.get().equals(picked.group())
+                                                            ? null
+                                                            : view(
+                                                                    picked.group(),
+                                                                    !picked.group()
+                                                                            .equals(requested)),
+                                                    picked.value().households())));
         }
-        return null;
+
+        List<RankDepthView> depthViews = new ArrayList<>();
+        for (Rank rank : DEPTH_RANKS) {
+            PeerFloor.firstSupported(
+                            chain,
+                            g -> {
+                                List<DepthStepView> steps =
+                                        peers.depth(g, rank).stream()
+                                                .filter(s -> PeerFloor.supported(s.households()))
+                                                .map(
+                                                        s ->
+                                                                new DepthStepView(
+                                                                        s.value(),
+                                                                        s.share().toPlainString()))
+                                                .toList();
+                                return steps.isEmpty()
+                                        ? Optional.<List<DepthStepView>>empty()
+                                        : Optional.of(steps);
+                            })
+                    .ifPresent(
+                            picked ->
+                                    depthViews.add(
+                                            new RankDepthView(
+                                                    rank.key(),
+                                                    view(
+                                                            picked.group(),
+                                                            !picked.group().equals(requested)),
+                                                    picked.value())));
+        }
+
+        if (shareViews.isEmpty() && depthViews.isEmpty()) {
+            return null;
+        }
+        if (viewGroup == null) {
+            viewGroup = depthViews.get(0).group();
+        }
+        return new RankSharesView(viewGroup, shareViews, depthViews.isEmpty() ? null : depthViews);
     }
 
     /** A card from the first group in the metric's chain that has cut points. */

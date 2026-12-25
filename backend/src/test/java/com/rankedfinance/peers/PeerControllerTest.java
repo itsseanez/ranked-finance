@@ -3,6 +3,7 @@ package com.rankedfinance.peers;
 import static com.rankedfinance.TestOwner.asAdmin;
 import static com.rankedfinance.TestOwner.asMember;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -323,6 +324,78 @@ class PeerControllerTest {
                 .andExpect(jsonPath("$.requested.ageBand").value("all"))
                 .andExpect(jsonPath("$.rankShares.group.ageBand").value("all"))
                 .andExpect(jsonPath("$.rankShares.group.fellBack").value(false));
+    }
+
+    private static final PeerGroup ALL_35_44 = new PeerGroup("35_44", "all", "household");
+    private static final PeerGroup EVERYONE = PeerGroup.ALL_HOUSEHOLDS;
+
+    // A share resting on one survey household isn't shown: that rank takes the next wider group's
+    // share, named, with its household count. Ranks the couples support stay on the couples.
+    @Test
+    void aThinRankShareFallsBackToAWiderGroup() throws Exception {
+        users.setAboutYou(owner, new AboutYou(1988, "female", "partner", null));
+        rows.rankShare(COUPLES, "bronze", "0.70000", 400)
+                .rankShare(COUPLES, "gold", "0.99000", 1)
+                .rankShare(ALL_35_44, "gold", "0.40000", 300);
+
+        String path = "$.rankShares.shares[?(@.rank=='%s')]";
+        mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rankShares.group.householdType").value("couple"))
+                .andExpect(jsonPath("$.rankShares.group.fellBack").value(false))
+                .andExpect(jsonPath(path.formatted("bronze") + ".share").value("0.70000"))
+                .andExpect(jsonPath(path.formatted("bronze") + ".households").value(400))
+                .andExpect(jsonPath(path.formatted("bronze") + ".group").value((Object) null))
+                .andExpect(jsonPath(path.formatted("gold") + ".share").value("0.40000"))
+                .andExpect(jsonPath(path.formatted("gold") + ".households").value(300))
+                .andExpect(jsonPath(path.formatted("gold") + ".group.ageBand").value("35_44"))
+                .andExpect(jsonPath(path.formatted("gold") + ".group.householdType").value("all"))
+                .andExpect(jsonPath(path.formatted("gold") + ".group.fellBack").value(true));
+    }
+
+    // A rank no group in the chain supports is left out, never shown from under five households.
+    @Test
+    void aRankSupportedNowhereIsLeftOut() throws Exception {
+        users.setAboutYou(owner, new AboutYou(1988, "female", "partner", null));
+        rows.rankShare(COUPLES, "bronze", "0.70000", 400)
+                .rankShare(COUPLES, "legend", "0.01000", 2)
+                .rankShare(ALL_35_44, "legend", "0.01000", 3)
+                .rankShare(EVERYONE, "legend", "0.01000", 4);
+
+        mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(jsonPath("$.rankShares.shares.length()").value(1))
+                .andExpect(jsonPath("$.rankShares.shares[0].rank").value("bronze"));
+    }
+
+    // Depth steps come from the first group with any supported step, with that group named. Only
+    // its supported steps are sent, and steps from two groups are never mixed.
+    @Test
+    void depthStepsComeFromOneGroupAndSkipThinSteps() throws Exception {
+        users.setAboutYou(owner, new AboutYou(1988, "female", "partner", null));
+        rows.rankShare(COUPLES, "gold", "0.30000", 400)
+                .rankDepth(COUPLES, "gold", 0, "0.30000", 400)
+                .rankDepth(COUPLES, "gold", 6, "0.20000", 4)
+                .rankDepth(COUPLES, "gold", 12, "0.10000", 5)
+                // Couples have only a thin step for Diamond, so Diamond takes the wider group.
+                .rankDepth(COUPLES, "diamond", 1, "0.05000", 2)
+                .rankDepth(ALL_35_44, "diamond", 1, "0.04000", 90)
+                .rankDepth(ALL_35_44, "diamond", 2, "0.02000", 60);
+
+        String gold = "$.rankShares.depth[?(@.rank=='gold')]";
+        String diamond = "$.rankShares.depth[?(@.rank=='diamond')]";
+        mvc.perform(get("/api/v1/peers").with(asAdmin(owner, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(gold + ".group.householdType").value("couple"))
+                .andExpect(jsonPath(gold + ".group.fellBack").value(false))
+                .andExpect(jsonPath(gold + ".steps[*].value").value(contains(0, 12)))
+                .andExpect(jsonPath(gold + ".steps[*].share").value(contains("0.30000", "0.10000")))
+                .andExpect(jsonPath(diamond + ".group.ageBand").value("35_44"))
+                .andExpect(jsonPath(diamond + ".group.householdType").value("all"))
+                .andExpect(jsonPath(diamond + ".group.fellBack").value(true))
+                .andExpect(jsonPath(diamond + ".steps[*].value").value(contains(1, 2)))
+                .andExpect(
+                        jsonPath(diamond + ".steps[*].share")
+                                .value(contains("0.04000", "0.02000")));
     }
 
     // The reference person is picked automatically: the oldest admin or member with a birth year,

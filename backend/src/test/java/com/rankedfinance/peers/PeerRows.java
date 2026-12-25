@@ -21,10 +21,10 @@ final class PeerRows {
 
     private static final String COLUMNS =
             "source, survey_year, dollar_month, unit, age_band, household_type, metric, item,"
-                    + " percentile, rank, share, value, sample_size";
+                    + " percentile, rank, share, value, sample_size, households";
     private static final String VALUES =
             ":source, :survey_year, :dollar_month, :unit, :age_band, :household_type, :metric,"
-                    + " :item, :percentile, :rank, :share, :value, :sample_size";
+                    + " :item, :percentile, :rank, :share, :value, :sample_size, :households";
 
     private record Key(String metric, PeerGroup group) {}
 
@@ -54,6 +54,29 @@ final class PeerRows {
     PeerRows share(String metric, PeerGroup g, String item, String share) {
         clear(metric, g);
         insert(row(metric, g, item).with("share", new BigDecimal(share)));
+        return this;
+    }
+
+    /** One rank share and the survey households behind it (null for a legacy row). */
+    PeerRows rankShare(PeerGroup g, String rank, String share, Integer households) {
+        clear("rank_share", g);
+        insert(
+                row("rank_share", g, null)
+                        .with("rank", rank)
+                        .with("share", new BigDecimal(share))
+                        .with("households", households));
+        return this;
+    }
+
+    /** One step of a rank's depth curve, with the survey households behind it. */
+    PeerRows rankDepth(PeerGroup g, String rank, int value, String share, int households) {
+        clear("rank_depth", g);
+        insert(
+                row("rank_depth", g, null)
+                        .with("rank", rank)
+                        .with("value", new BigDecimal(value))
+                        .with("share", new BigDecimal(share))
+                        .with("households", households));
         return this;
     }
 

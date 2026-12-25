@@ -60,14 +60,47 @@ public record PeersResponse(
      */
     public record GroupView(String ageBand, String householdType, String unit, boolean fellBack) {}
 
-    /** The rank shares and the group they come from. */
-    public record RankSharesView(GroupView group, List<RankShareView> shares) {}
+    /**
+     * The rank shares and the group they come from.
+     *
+     * @param group the first group in the fallback chain that has any rank shares, before the
+     *     survey-size floor; a share from another group names it
+     * @param shares one share per rank some group in the chain supports, lowest rank first
+     * @param depth how long each rank stays within reach, for the ranks that have a depth curve
+     *     (Gold, Diamond, Master, Grandmaster, Legend); null when none has a supported step
+     */
+    public record RankSharesView(
+            GroupView group, List<RankShareView> shares, List<RankDepthView> depth) {}
 
     /**
      * One rank's share, such as {@code "0.21867"}: the fraction of the group meeting every rank up
      * to and including it.
+     *
+     * @param group the group the share comes from when it isn't the view's group, because that one
+     *     has too few survey households for this rank (with {@code fellBack} set against the
+     *     requested group); null when it is the view's group
+     * @param households the unweighted survey households behind the share; null when unknown
      */
-    public record RankShareView(String rank, String share) {}
+    public record RankShareView(String rank, String share, GroupView group, Integer households) {}
+
+    /**
+     * One rank's depth curve: how the share meeting the rank shrinks as the savings it needs grow.
+     *
+     * @param group the group the steps come from: the first in the fallback chain with a supported
+     *     step for this rank; all the steps come from it
+     * @param steps the supported steps, lowest first
+     */
+    public record RankDepthView(String rank, GroupView group, List<DepthStepView> steps) {}
+
+    /**
+     * One step of a depth curve.
+     *
+     * @param value whole months of the household's own expenses saved (Gold), or whole years
+     *     (Diamond, Master, Grandmaster, Legend)
+     * @param share the fraction of the group that holds the rank and has saved at least {@code
+     *     value}, such as {@code "0.08400"}
+     */
+    public record DepthStepView(int value, String share) {}
 
     /**
      * A "where you stand" card.

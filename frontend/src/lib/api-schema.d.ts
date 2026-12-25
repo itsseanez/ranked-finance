@@ -1825,6 +1825,11 @@ export interface components {
             totalStanding?: components["schemas"]["PeerStandingView"];
             ratios?: components["schemas"]["RatiosView"];
         };
+        DepthStepView: {
+            /** Format: int32 */
+            value?: number;
+            share?: string;
+        };
         GroupView: {
             ageBand?: string;
             householdType?: string;
@@ -1891,13 +1896,22 @@ export interface components {
             monthsUsed?: number;
             cuts?: string[];
         };
+        RankDepthView: {
+            rank?: string;
+            group?: components["schemas"]["GroupView"];
+            steps?: components["schemas"]["DepthStepView"][];
+        };
         RankShareView: {
             rank?: string;
             share?: string;
+            group?: components["schemas"]["GroupView"];
+            /** Format: int32 */
+            households?: number;
         };
         RankSharesView: {
             group?: components["schemas"]["GroupView"];
             shares?: components["schemas"]["RankShareView"][];
+            depth?: components["schemas"]["RankDepthView"][];
         };
         RatiosView: {
             debtToIncomePercent?: string;
