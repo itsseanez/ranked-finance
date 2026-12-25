@@ -31,6 +31,8 @@ const hexagon = hexagonAt(15);
 const innerHexagon = hexagonAt(10.5);
 
 const smallStar = star(5, 6.2, 2.6);
+/** The winged shield shrunk toward its middle: its inner bevel. */
+const innerWingedShield = "translate(16 15.6) scale(0.74) translate(-16 -15.4)";
 /** The winged shield (Grandmaster, Legend): a little narrower to make room for the wings. */
 const legendShield =
   "M16 3 L25.4 6.6 V14.8 C25.4 20.8 21.2 25.6 16 27.8 C10.8 25.6 6.6 20.8 6.6 14.8 V6.6 Z";
@@ -157,11 +159,38 @@ const crown = "9.6,20.6 9,12.4 12.9,15.6 16,10.2 19.1,15.6 23,12.4 22.4,20.6";
 
 /** Shapes cut clean through a lit emblem, so the card shows through them. */
 function cutouts(family: Family): ReactNode {
+  // The inner rim, a thin line cut through like the chevrons.
+  const rimLine = { fill: "none", stroke: "#000", strokeWidth: 1.1 };
+  const rim =
+    family === "coin" ? (
+      <circle cx={16} cy={16} r={11} {...rimLine} />
+    ) : family === "plate" ? (
+      <polygon points={innerHexagon} {...rimLine} strokeLinejoin="round" />
+    ) : family === "shield1" ? (
+      <path
+        d={shieldPath}
+        transform={innerShield}
+        {...rimLine}
+        strokeWidth={1.1 / 0.74}
+      />
+    ) : winged[family] ? (
+      <path
+        d={legendShield}
+        transform={innerWingedShield}
+        {...rimLine}
+        strokeWidth={1.1 / 0.74}
+      />
+    ) : null;
   const w = winged[family];
-  if (w)
-    return w.chevrons.map((points) => <polygon key={points} points={points} />);
-  const bands = chevronBands[family];
-  return bands?.map((y) => <polygon key={y} points={chevron(y)} />) ?? null;
+  const bands = w
+    ? w.chevrons.map((points) => <polygon key={points} points={points} />)
+    : chevronBands[family]?.map((y) => <polygon key={y} points={chevron(y)} />);
+  return (
+    <>
+      {rim}
+      {bands}
+    </>
+  );
 }
 
 /** What sits on the emblem: pips, a star, facets, chevrons. Drawn in the glyph color. */
@@ -177,15 +206,17 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
       const dots = rank ? pips[rank] : undefined;
       return (
         <>
-          {/* The raised rim of a struck coin. */}
-          <circle
-            cx={16}
-            cy={16}
-            r={11}
-            {...line}
-            strokeWidth={1}
-            opacity={0.45}
-          />
+          {/* The raised rim of a struck coin: cut through when lit (see cutouts), drawn when locked. */}
+          {faint && (
+            <circle
+              cx={16}
+              cy={16}
+              r={11}
+              {...line}
+              strokeWidth={1}
+              opacity={0.45}
+            />
+          )}
           {dots ? (
             dots.map(([cx, cy]) => (
               <circle
@@ -214,12 +245,14 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
     case "plate":
       return (
         <>
-          <polygon
-            points={innerHexagon}
-            {...line}
-            strokeWidth={1}
-            opacity={0.45}
-          />
+          {faint && (
+            <polygon
+              points={innerHexagon}
+              {...line}
+              strokeWidth={1}
+              opacity={0.45}
+            />
+          )}
           <polygon
             points={smallStar}
             fill={faint ? "none" : "currentColor"}
@@ -268,14 +301,16 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
               stroke="none"
             />
           )}
-          <path
-            d={shieldPath}
-            transform={innerShield}
-            {...line}
-            strokeWidth={1}
-            vectorEffect="non-scaling-stroke"
-            opacity={0.45}
-          />
+          {faint && (
+            <path
+              d={shieldPath}
+              transform={innerShield}
+              {...line}
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+              opacity={0.45}
+            />
+          )}
           {/* Lit, the chevrons are cut through the shield (see cutouts); locked, they're drawn. */}
           {faint &&
             bands.map((y) => (
@@ -308,14 +343,16 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
               )}
             </g>
           )}
-          <path
-            d={legendShield}
-            transform="translate(16 15.6) scale(0.74) translate(-16 -15.4)"
-            {...line}
-            strokeWidth={1}
-            vectorEffect="non-scaling-stroke"
-            opacity={0.45}
-          />
+          {faint && (
+            <path
+              d={legendShield}
+              transform={innerWingedShield}
+              {...line}
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+              opacity={0.45}
+            />
+          )}
           {faint &&
             w.chevrons.map((points) => (
               <polygon
