@@ -6,7 +6,10 @@ import {
   DataTable,
   type Cell as TableCell,
 } from "@/features/reports/DataTable";
+import { PeerTrack } from "@/components/PeerTrack";
 import { text } from "@/features/reports/text";
+import type { Strip } from "@/lib/peer-strip";
+import { peersText } from "@/lib/peers-text";
 
 /**
  * The section's figures as a table, behind a button so the card reads as a picture first. It
@@ -342,5 +345,87 @@ export function BarRow({
         )}
       </div>
     </li>
+  );
+}
+
+/**
+ * One row on the shared peer strip: an icon tile and the name, then the strip ("You $X" over the
+ * dot, the group's figures under it). The strip is hidden from screen readers, so its figures are
+ * read from a visually hidden line. With no strip (no group figure), the amount shows alone.
+ */
+export function StripRow({
+  look,
+  name,
+  note,
+  words,
+  strip,
+  amount,
+}: {
+  look: ItemLook;
+  name: string;
+  /** Beside the name, lighter: "(owners)". */
+  note?: string;
+  /** A line under the name: a caveat, or a share in words. */
+  words?: string | null;
+  strip: Strip | null;
+  /** Shown at the right when the row has no strip. */
+  amount?: string;
+}) {
+  const { Icon } = look;
+  return (
+    <li className="flex items-start gap-3 border-b border-line py-3">
+      <span
+        aria-hidden
+        className="grid size-8 shrink-0 place-content-center rounded-lg"
+        style={{ background: look.background, color: look.foreground }}
+      >
+        <Icon className="size-4" strokeWidth={2.25} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 @lg:flex-row @lg:items-center @lg:gap-6">
+        <div className="flex min-w-0 flex-col @lg:w-44 @lg:shrink-0">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="text-[15px] font-medium">
+              {name}
+              {note && <span className="font-normal text-ink/70"> {note}</span>}
+            </span>
+            {!strip && amount && (
+              <span className="text-[15px] tabular-nums">{amount}</span>
+            )}
+          </span>
+          {words && <span className="text-xs text-ink/70">{words}</span>}
+        </div>
+        {strip && (
+          <div className="min-w-0 flex-1 px-1">
+            <PeerTrack
+              position={strip.position}
+              labels={{ you: peersText.strip.you(strip.youAmount), median: "" }}
+              ticks={strip.ticks}
+              className="w-full"
+            />
+            <span className="sr-only">{strip.figures}</span>
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** A big-number tile's strip: "You $X" over the dot, the group's figures under it, and in words. */
+export function TileStrip({
+  strip,
+  className = "w-full",
+}: {
+  strip: Strip;
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      <PeerTrack
+        position={strip.position}
+        labels={{ you: peersText.strip.you(strip.youAmount), median: "" }}
+        ticks={strip.ticks}
+      />
+      <span className="sr-only">{strip.figures}</span>
+    </div>
   );
 }

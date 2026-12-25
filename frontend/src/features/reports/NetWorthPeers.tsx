@@ -1,15 +1,20 @@
 import { PeerCaption } from "@/components/PeerCaption";
-import { PeerTrack } from "@/components/PeerTrack";
-import { ordinal, showsMedian } from "@/features/reports/peer-figures";
-import { StatTile, TileGrid } from "@/features/reports/PeerVisuals";
+import {
+  ordinal,
+  showsMedian,
+  wholeMoney,
+} from "@/features/reports/peer-figures";
+import { StatTile, TileGrid, TileStrip } from "@/features/reports/PeerVisuals";
 import { PeerPart, type PeerContext } from "@/features/reports/PeerPart";
 import { text } from "@/features/reports/text";
 import type { ReportParams } from "@/features/reports/url-state";
 import { formatMoney } from "@/lib/money";
+import { percentileStrip } from "@/lib/peer-strip";
 import { groupLabel, standing, type PeersView } from "@/lib/peers";
 
 /**
- * Net worth today against households like this one: 5C's percentile (SIPP) with its median marker.
+ * Net worth today against households like this one: 5C's percentile (SIPP) on the shared
+ * strip, with the group's 10th, median, and 90th.
  * No card or another home currency leaves the part out.
  */
 export function NetWorthPeers({
@@ -38,10 +43,10 @@ export function NetWorthPeers({
                 headline={ordinal(Math.min(Math.max(percentile, 1), 99))}
                 unit={text.compare.percentileUnit}
               >
-                <PeerTrack
-                  position={percentile}
-                  median={showsMedian(card.median)}
-                  labels={{ you: text.peers.you, median: text.peers.median }}
+                <TileStrip
+                  strip={percentileStrip(percentile, card, (raw) =>
+                    wholeMoney(raw, currency),
+                  )}
                   className="w-full max-w-xl"
                 />
                 <p className="text-sm text-ink/80">

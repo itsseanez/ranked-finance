@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
+import { fullPeers } from "@/features/reports/peers-fixture";
+import { formatMoney } from "@/lib/money";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { IncomePeers } from "@/features/reports/IncomePeers";
@@ -79,7 +81,29 @@ describe("IncomePeers", () => {
   });
 });
 
+describe("IncomePeers strip", () => {
+  it("incomeStripReadsItsNumbers", () => {
+    renderWith(
+      fullPeers(),
+      <IncomePeers params={params} context={context} currency="USD" />,
+    );
+    expect(document.body).toHaveTextContent(
+      "You $84,000; median $80,000; 10th $22,000, 90th $190,000",
+    );
+  });
+});
+
 describe("NetWorthPeers", () => {
+  it("netWorthStripReadsItsNumbers", () => {
+    renderWith(
+      fullPeers(),
+      <NetWorthPeers params={params} context={context} currency="USD" />,
+    );
+    expect(document.body).toHaveTextContent(
+      "You $292,605; median $135,000; 10th $4,800, 90th $1,200,000",
+    );
+  });
+
   it("missingPercentileMakesNoClaim", () => {
     renderWith(
       {
@@ -93,6 +117,22 @@ describe("NetWorthPeers", () => {
 });
 
 describe("SpendingPeers", () => {
+  it("eachGroupIsAStrip", () => {
+    renderWith(
+      fullPeers(),
+      <SpendingPeers
+        params={params}
+        context={context}
+        currency="USD"
+        nameOf={(k) => k ?? ""}
+      />,
+    );
+    const groceries = screen.getByRole("listitem");
+    expect(groceries).toHaveTextContent(
+      `You ${formatMoney("900", "USD")}; average ${formatMoney("800", "USD")}`,
+    );
+  });
+
   // The difference is the gap between the two whole-dollar amounts shown, not the cents' gap.
   it("differenceMatchesTheShownAmounts", () => {
     renderWith(

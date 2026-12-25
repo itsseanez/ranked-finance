@@ -1,11 +1,15 @@
 import { PeerCaption } from "@/components/PeerCaption";
-import { PeerTrack } from "@/components/PeerTrack";
-import { ordinal, showsMedian } from "@/features/reports/peer-figures";
-import { StatTile, TileGrid } from "@/features/reports/PeerVisuals";
+import {
+  ordinal,
+  showsMedian,
+  wholeMoney,
+} from "@/features/reports/peer-figures";
+import { StatTile, TileGrid, TileStrip } from "@/features/reports/PeerVisuals";
 import { PeerPart, type PeerContext } from "@/features/reports/PeerPart";
 import { text } from "@/features/reports/text";
 import type { ReportParams } from "@/features/reports/url-state";
 import { formatMoney } from "@/lib/money";
+import { percentileStrip } from "@/lib/peer-strip";
 import {
   groupLabel,
   sameGroup,
@@ -72,10 +76,10 @@ export function IncomePeers({
                   headline={ordinal(Math.min(Math.max(percentile, 1), 99))}
                   unit={text.compare.percentileUnit}
                 >
-                  <PeerTrack
-                    position={percentile}
-                    median={showsMedian(income.median)}
-                    className="w-full"
+                  <TileStrip
+                    strip={percentileStrip(percentile, income, (raw) =>
+                      wholeMoney(raw, currency),
+                    )}
                   />
                   <p className="text-sm text-ink/80">
                     {incomeWords(income, percentile)}

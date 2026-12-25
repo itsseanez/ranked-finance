@@ -4,14 +4,14 @@ import { PeerPart, type PeerContext } from "@/features/reports/PeerPart";
 import { spendingLook } from "@/features/reports/peer-looks";
 import {
   BarList,
-  BarRow,
-  SeriesKey,
+  StripRow,
   TableToggle,
   Verdict,
 } from "@/features/reports/PeerVisuals";
 import { text } from "@/features/reports/text";
 import type { ReportParams } from "@/features/reports/url-state";
 import { formatMoney } from "@/lib/money";
+import { figureStrip } from "@/lib/peer-strip";
 import {
   groupLabel,
   surveyLabel,
@@ -45,8 +45,8 @@ function notComparedNames(
 }
 
 /**
- * Spending against average households like this one (CE): a bar per comparison group for yours
- * with the average as a tick, largest of yours first, each with its difference as a pill; the same
+ * Spending against average households like this one (CE): the shared strip per comparison group,
+ * $0 to a little past the larger of yours and the average, largest of yours first; the same
  * figures in a table; the compared total; and what isn't compared, with its amount. It doesn't
  * follow the section's view, period, or filters (they collapse it).
  */
@@ -122,11 +122,6 @@ function Comparison({
             100,
         )
       : null;
-  // One scale for every group, so the rows read against each other.
-  const scale = Math.max(
-    1,
-    ...rows.flatMap((r) => [Number(r.mine ?? 0), Number(r.average ?? 0)]),
-  );
   return (
     <div className="flex flex-col gap-5">
       {comparedMine && comparedAverage && totalPercent != null && (
@@ -139,25 +134,22 @@ function Comparison({
           detail={t.verdictDetail(whole(comparedMine), whole(comparedAverage))}
         />
       )}
-      <div className="flex flex-col gap-2">
-        <SeriesKey group={text.peers.averageSeries} />
-        <BarList label={t.label} columns={2}>
-          {rows.map((row) => (
-            <BarRow
-              key={row.item}
-              look={spendingLook(row.item)}
-              name={itemName(row.item)}
-              words={t.caveats[row.item ?? ""]}
-              scale={scale}
-              mine={{ value: Number(row.mine ?? 0), label: monthly(row.mine) }}
-              typical={{
-                value: Number(row.average ?? 0),
-                label: monthly(row.average),
-              }}
-            />
-          ))}
-        </BarList>
-      </div>
+      <BarList label={t.label} columns={2}>
+        {rows.map((row) => (
+          <StripRow
+            key={row.item}
+            look={spendingLook(row.item)}
+            name={itemName(row.item)}
+            words={t.caveats[row.item ?? ""]}
+            strip={
+              row.average != null
+                ? figureStrip(row.mine ?? "0", row.average, "average", whole)
+                : null
+            }
+            amount={monthly(row.mine)}
+          />
+        ))}
+      </BarList>
       {cents(spending.notComparedMine) > 0 && notCompared.length > 0 && (
         <p className="text-sm text-ink/70">
           {t.notCompared(
