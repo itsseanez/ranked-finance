@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 import { PeerRarityLine } from "@/components/PeerRarityLine";
@@ -7,7 +8,7 @@ import type { RankLine as RankLineView } from "@/features/reports/api";
 import { text } from "@/features/reports/text";
 import { formatDate } from "@/lib/money";
 import { rankName } from "@/lib/plan-text";
-import { rankColors, useRanks } from "@/lib/ranks";
+import { rankBanners, useRanks } from "@/lib/ranks";
 
 /**
  * The top of How you compare: the rank held today, how rare it is among households like this one
@@ -20,16 +21,19 @@ export function CompareHero({ line }: { line: RankLineView }) {
   const name = (key: string | undefined) => rankName(key, ladder);
   const held = line.held ?? null;
   const changes = line.changes ?? [];
+  const banner = held ? rankBanners[held] : undefined;
   return (
     <section
       aria-label={text.rank.label}
-      className={`${card} relative flex flex-wrap items-center gap-x-10 gap-y-4 overflow-hidden px-5 py-5 sm:px-6`}
-      // A faint wash of the held rank's color behind its insignia, fading out across the card.
+      // The held rank's banner colors, like the Ranks page (rank-banner in theme.css: a pale tint
+      // in light mode, a deep tone in dark mode); the plain card with no rank.
+      className={`${card} relative flex flex-wrap items-center gap-x-10 gap-y-4 overflow-hidden px-5 py-5 sm:px-6 ${banner ? "rank-banner border-transparent" : ""}`}
       style={
-        held
-          ? {
-              backgroundImage: `linear-gradient(90deg, color-mix(in oklab, ${rankColors[held]} 14%, transparent), transparent 55%)`,
-            }
+        banner
+          ? ({
+              "--banner-light": banner.light,
+              "--banner-dark": banner.dark,
+            } as CSSProperties)
           : undefined
       }
     >
