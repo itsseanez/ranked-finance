@@ -43,7 +43,7 @@ export function NetWorthPeers({
                   strip={percentileStrip(percentile, card, (raw) =>
                     wholeMoney(raw, currency),
                   )}
-                  className="w-full max-w-xl"
+                  className="w-full"
                 />
                 <p className="text-sm text-ink/80">
                   {text.netWorthPeers.line(
