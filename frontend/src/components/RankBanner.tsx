@@ -1,8 +1,10 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
+import { Link } from "react-router";
 import { Figures } from "@/components/Figures";
 import { RankBannerArt } from "@/components/RankBannerArt";
 import { RankCrest } from "@/components/RankCrest";
-import { text } from "@/features/ranks/text";
+import { rankBannerText as text } from "@/components/rank-banner-text";
 import { atRiskRarity } from "@/lib/at-risk-rarity";
 import {
   depthFor,
@@ -12,7 +14,14 @@ import {
   type PeersView,
 } from "@/lib/peers";
 import { peersText } from "@/lib/peers-text";
-import { achieved, freedom, savedAmount, savedLine } from "@/lib/rank-text";
+import { rankName } from "@/lib/plan-text";
+import {
+  achieved,
+  freedom,
+  rankText,
+  savedAmount,
+  savedLine,
+} from "@/lib/rank-text";
 import {
   nextRank,
   percentTo,
@@ -25,17 +34,25 @@ import {
 /**
  * The rank band, in the held rank's own colors (black with none): the held rank, how rare it is
  * among households like this one (SCF), and how far along the next rank is. Without a share
- * (Canada, Iron, no rank, or still loading) it shows the rank and progress alone.
+ * (Canada, Iron, no rank, or still loading) it shows the rank and progress alone. Ranks and How
+ * you compare show the same one.
  */
-export function RarityHero({
+export function RankBanner({
   view,
   peers,
+  to,
+  children,
 }: {
   view: RanksView;
   peers: PeersView | undefined;
+  /** Links the rank's name to a page, where the banner isn't on that page itself. */
+  to?: string;
+  /** A row under everything else. */
+  children?: ReactNode;
 }) {
   const current = (view.ladder ?? []).find((r) => r.key === view.rank);
-  const name = current?.name ?? text.banner.unranked;
+  const name =
+    current?.name ?? (view.rank ? rankName(view.rank, []) : text.unranked);
   const next = nextRank(view);
   const percent = percentTo(view);
   const currency = view.currency ?? "USD";
@@ -88,10 +105,10 @@ export function RarityHero({
   // Not while the rank is at risk: the promise isn't safe, and the at-risk card has the fix.
   const freed = current && !view.atRisk ? freedom(current) : "";
   const banner = view.rank ? rankBanners[view.rank] : undefined;
-  const detail = next ? text.requirement(next, currency) : "";
+  const detail = next ? rankText.requirement(next, currency) : "";
   return (
     <section
-      aria-label={peersLine ? text.banner.howRare : text.banner.yourRank}
+      aria-label={peersLine ? text.howRare : text.yourRank}
       // The held rank's own banner (rank-banner in theme.css: a pale tint with dark text in light
       // mode, a deep tone with white text in dark mode); with no rank it is black in both.
       className={`flex flex-wrap items-center gap-x-8 gap-y-5 rounded-2xl p-6 ${banner ? "rank-banner relative isolate overflow-hidden" : "bg-accent-deep text-white"}`}
@@ -111,9 +128,24 @@ export function RarityHero({
           <p
             className={`text-xs font-semibold tracking-wider uppercase ${banner ? "rank-banner-soft" : "text-white/80"}`}
           >
-            {peersLine ? text.banner.howRare : text.banner.yourRank}
+            {peersLine ? text.howRare : text.yourRank}
           </p>
-          <p className="text-3xl font-bold">{name}</p>
+          <p className="text-3xl font-bold">
+            {to ? (
+              <Link
+                to={to}
+                className="group inline-flex items-center gap-1 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+              >
+                {name}
+                <ChevronRight
+                  aria-hidden
+                  className="size-5 opacity-60 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+                />
+              </Link>
+            ) : (
+              name
+            )}
+          </p>
           {rare && (
             <p
               className={`mt-1 text-[17px] ${banner ? "rank-banner-text" : "text-white/90"}`}
@@ -143,10 +175,7 @@ export function RarityHero({
           <>
             <div className="flex justify-between gap-4">
               <p className="text-[15px] font-semibold">
-                {text.banner.nextGoal(
-                  next.name ?? "",
-                  text.goal(next, currency),
-                )}
+                {text.nextGoal(next.name ?? "", rankText.goal(next, currency))}
               </p>
               {percent != null && <p className="font-semibold">{percent}%</p>}
             </div>
@@ -155,7 +184,7 @@ export function RarityHero({
                 className={`rank-bar mt-2 h-2 w-full ${banner ? "rank-bar-on-banner" : "rank-bar-on-accent"}`}
                 max={100}
                 value={percent}
-                aria-label={text.banner.progress(next.name ?? "")}
+                aria-label={text.progress(next.name ?? "")}
               />
             )}
             {detail && (
@@ -175,6 +204,7 @@ export function RarityHero({
           </>
         </div>
       )}
+      {children}
     </section>
   );
 }

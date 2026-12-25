@@ -8,7 +8,7 @@ import { NextRankCard } from "@/features/ranks/NextRankCard";
 import { PeerNotices } from "@/features/ranks/PeerNotices";
 import { PercentileCard } from "@/features/ranks/PercentileCard";
 import { RankHistory } from "@/features/ranks/RankHistory";
-import { RarityHero } from "@/features/ranks/RarityHero";
+import { RankBanner } from "@/components/RankBanner";
 import { SourcesCard } from "@/features/ranks/SourcesCard";
 import { text } from "@/features/ranks/text";
 import { aboutYouHref } from "@/lib/card-links";
@@ -100,7 +100,7 @@ export function RanksPage() {
               {text.group.loadFailed}
             </p>
           )}
-          <RarityHero view={view} peers={peers} />
+          <RankBanner view={view} peers={peers} />
           {/* Wide: the ladder on the left; beside it, in reading order, the next rank, where you
               stand, and the sources, so the column is about as tall as the ladder. Rank history
               and how ranks work share the row below. Narrow: one column in the same order. */}

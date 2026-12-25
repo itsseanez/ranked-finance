@@ -34,23 +34,55 @@ function renderHero(
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return screen.getByRole("region", { name: "Your rank" });
+  return screen.getByRole("region", {
+    name: /^(Your rank|How rare you are)$/,
+  });
 }
 
 describe("CompareHero", () => {
   it("heroNamesTheRankAndLinksToRanks", () => {
     const hero = renderHero({ held: "gold", changes: [] });
 
-    expect(
-      within(hero).getByRole("link", { name: "You hold Gold" }),
-    ).toHaveAttribute("href", "/ranks");
+    expect(within(hero).getByRole("link", { name: "Gold" })).toHaveAttribute(
+      "href",
+      "/ranks",
+    );
     expect(within(hero).queryByRole("list")).toBeNull();
   });
 
-  it("heroWithoutARank", () => {
-    const hero = renderHero({ held: undefined, changes: [] });
+  it("heroShowsProgressToTheNextRankLikeTheRanksPage", () => {
+    const hero = renderHero({ held: "silver", changes: [] }, fullPeers(), {
+      rank: "silver",
+      currency: "USD",
+      ladder: [
+        { key: "silver", name: "Silver", state: "reached" },
+        {
+          key: "gold",
+          name: "Gold",
+          state: "in_progress",
+          params: { spendingMonths: "3" },
+          progress: {
+            kind: "target",
+            current: "4000",
+            target: "10000",
+            percent: 40,
+          },
+        },
+      ],
+    });
+    expect(
+      within(hero).getByRole("progressbar", { name: "Progress toward Gold" }),
+    ).toHaveValue(40);
+    expect(hero).toHaveTextContent("$4,000 of $10,000");
+  });
 
-    expect(hero).toHaveTextContent("No rank yet");
+  it("heroWithoutARank", () => {
+    const hero = renderHero({ held: undefined, changes: [] }, fullPeers(), {
+      ...ranks,
+      rank: undefined,
+    });
+
+    expect(hero).toHaveTextContent("Unranked");
   });
 
   it("heroListsRankChanges", () => {
@@ -104,7 +136,7 @@ describe("CompareHero", () => {
         ],
       },
     );
-    expect(hero).toHaveTextContent("You hold Legend");
+    expect(hero).toHaveTextContent("Legend");
     expect(hero).toHaveTextContent(/About 1 in 5 .* hold Master or higher\./);
     expect(hero).not.toHaveTextContent("25 years");
   });
@@ -157,7 +189,7 @@ describe("CompareHero", () => {
       ...ranks,
       atRisk: { rank: "gold", causeRank: "bronze", daysLeft: 20 },
     });
-    expect(hero).toHaveTextContent("You hold Gold");
+    expect(hero).toHaveTextContent("Gold");
     expect(hero).not.toHaveTextContent("About");
   });
 
@@ -166,7 +198,7 @@ describe("CompareHero", () => {
     // One sentence saying what holding Gold means (each household's own 3 months), so it never
     // reads as reaching your number; the title already names the rank.
     expect(withShare).toHaveTextContent(
-      /About 1 in \d+ .* have saved 3 months of their expenses\./,
+      /About 1 in \d+ .* have saved 3 months of their expenses/,
     );
     expect(withShare).not.toHaveTextContent(/Gold · /);
   });
@@ -188,7 +220,7 @@ describe("CompareHero", () => {
       }),
     );
     expect(hero).toHaveTextContent(
-      "About 1 in 5 of all households 35–44 have saved 3 months of their expenses.",
+      "About 1 in 5 of all households 35–44 have saved 3 months of their expenses",
     );
     expect(hero).not.toHaveTextContent("couples");
   });
@@ -198,7 +230,7 @@ describe("CompareHero", () => {
       { held: "gold", changes: [] },
       fullPeers({ rankShares: undefined }),
     );
-    expect(hero).toHaveTextContent("You hold Gold");
+    expect(hero).toHaveTextContent("Gold");
     expect(hero).not.toHaveTextContent(/About 1 in/);
   });
 });

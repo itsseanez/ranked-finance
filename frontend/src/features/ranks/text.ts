@@ -156,15 +156,6 @@ export const text = {
   subtitle: "Road to Legend: climb by reaching standard money milestones.",
   loading: "Loading…",
   loadFailed: "Your ranks couldn't be loaded.",
-  banner: {
-    yourRank: "Your rank",
-    howRare: "How rare you are",
-    unranked: "Unranked",
-    next: (rank: string) => `Next: ${rank}`,
-    nextGoal: (rank: string, goal: string) => `Next: ${rank}, ${goal}`,
-    percentTo: (percent: number, rank: string) => `${percent}% to ${rank}`,
-    progress: (rank: string) => `Progress toward ${rank}`,
-  },
   group: {
     edit: "Edit about you",
     /** After the group's chips: "Based on Alex". */

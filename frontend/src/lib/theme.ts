@@ -7,6 +7,37 @@ export type ThemeChoice = "light" | "dark" | "system";
 const STORAGE_KEY = "theme";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
+/** The app's accent color. Gold (Legend's) is the default; the others are ranks' colors too. */
+export const ACCENTS = ["gold", "purple", "blue", "teal", "rose"] as const;
+export type Accent = (typeof ACCENTS)[number];
+const ACCENT_KEY = "accent";
+
+/** The saved accent; nothing saved, an unknown value, or blocked storage means gold. */
+export function readAccent(): Accent {
+  try {
+    const saved = window.localStorage.getItem(ACCENT_KEY);
+    return ACCENTS.find((accent) => accent === saved) ?? "gold";
+  } catch {
+    return "gold";
+  }
+}
+
+/** Remembers the accent in this browser, like the theme. */
+export function saveAccent(accent: Accent) {
+  try {
+    if (accent === "gold") window.localStorage.removeItem(ACCENT_KEY);
+    else window.localStorage.setItem(ACCENT_KEY, accent);
+  } catch {
+    // Blocked storage: it still applies for this visit.
+  }
+}
+
+/** Sets data-accent on <html>, which swaps the accent tokens in theme.css. Gold has none. */
+export function applyAccent(accent: Accent) {
+  if (accent === "gold") delete document.documentElement.dataset.accent;
+  else document.documentElement.dataset.accent = accent;
+}
+
 /** The saved choice; nothing saved, an unknown value, or blocked storage means "system". */
 export function readChoice(): ThemeChoice {
   try {
@@ -61,4 +92,15 @@ export function useThemeChoice(): [ThemeChoice, (choice: ThemeChoice) => void] {
     setChoice(next);
   };
   return [choice, choose];
+}
+
+/** The current accent and a setter that applies and saves it. */
+export function useAccent(): [Accent, (accent: Accent) => void] {
+  const [accent, setAccent] = useState<Accent>(readAccent);
+  const choose = (next: Accent) => {
+    saveAccent(next);
+    applyAccent(next);
+    setAccent(next);
+  };
+  return [accent, choose];
 }

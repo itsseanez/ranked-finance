@@ -164,6 +164,62 @@ body {
 }
 
 /*
+ * The other accents (AccentPicker sets data-accent; gold is the default above, with none). Each is
+ * a rank's color: itself in light mode, where it reads as text on white, and lightened for text and
+ * lines in dark mode. White text sits on all of them. Screen only, so print keeps its black links.
+ */
+@media screen {
+  :root[data-accent="purple"] {
+    --color-accent: #5b3fd6;
+    --color-accent-dark: #3f2aa3;
+    --color-accent-line: #5b3fd6;
+    --color-accent-fill: #5b3fd6;
+    --color-on-accent: #ffffff;
+  }
+  :root[data-theme="dark"][data-accent="purple"] {
+    --color-accent: #a797ff;
+    --color-accent-dark: #c9bfff;
+    --color-accent-line: #a797ff;
+  }
+  :root[data-accent="blue"] {
+    --color-accent: #4f6bb5;
+    --color-accent-dark: #374f90;
+    --color-accent-line: #4f6bb5;
+    --color-accent-fill: #4f6bb5;
+    --color-on-accent: #ffffff;
+  }
+  :root[data-theme="dark"][data-accent="blue"] {
+    --color-accent: #9db2ea;
+    --color-accent-dark: #c3d0f4;
+    --color-accent-line: #9db2ea;
+  }
+  :root[data-accent="teal"] {
+    --color-accent: #0e7490;
+    --color-accent-dark: #0b5568;
+    --color-accent-line: #0e7490;
+    --color-accent-fill: #0e7490;
+    --color-on-accent: #ffffff;
+  }
+  :root[data-theme="dark"][data-accent="teal"] {
+    --color-accent: #5cc8de;
+    --color-accent-dark: #a0e1ee;
+    --color-accent-line: #5cc8de;
+  }
+  :root[data-accent="rose"] {
+    --color-accent: #be185d;
+    --color-accent-dark: #8f1246;
+    --color-accent-line: #be185d;
+    --color-accent-fill: #be185d;
+    --color-on-accent: #ffffff;
+  }
+  :root[data-theme="dark"][data-accent="rose"] {
+    --color-accent: #f58ab8;
+    --color-accent-dark: #fabbd6;
+    --color-accent-line: #f58ab8;
+  }
+}
+
+/*
  * The navigation (the rail, the phone bar and its menu) is the card's white in light mode, and the
  * page's charcoal in dark mode, a step below the cards beside it.
  */
@@ -343,7 +399,7 @@ progress.rank-bar::-moz-progress-bar {
 }
 
 /*
- * The Ranks banner in the held rank's colors (RarityHero sets --banner-light and --banner-dark):
+ * The Ranks banner in the held rank's colors (RankBanner sets --banner-light and --banner-dark):
  * light mode, a pale tint with dark text and the bar in the rank's deep tone; dark mode, the deep
  * tone with white text, amber detail, and a white bar.
  */

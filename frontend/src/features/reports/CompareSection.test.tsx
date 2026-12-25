@@ -126,7 +126,7 @@ describe("CompareSection", () => {
       { rankLine: { held: "gold", changes: [] } },
     );
 
-    expect(card).toHaveTextContent("You hold Gold");
+    expect(card).toHaveTextContent("Your rankGold");
     expect(card).toHaveTextContent(peersText.usOnly);
     expect(
       within(card).queryByRole("region", { name: "Wealth" }),
@@ -138,7 +138,7 @@ describe("CompareSection", () => {
       rankLine: { held: "gold", changes: [] },
     });
 
-    expect(card).toHaveTextContent("You hold Gold");
+    expect(card).toHaveTextContent("Your rankGold");
     expect(
       await within(card).findByText(text.compare.loadFailed),
     ).toBeInTheDocument();

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { shellText as t } from "@/app/shell/text";
 import { Avatar } from "@/components/Avatar";
 import { FormError } from "@/components/Field";
+import { AccentPicker } from "@/components/AccentPicker";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { messageFor } from "@/lib/errors";
 import { useMe } from "@/lib/me";
@@ -202,6 +203,9 @@ function ProfileItems({
             {t.theme}
           </p>
           <ThemeToggle />
+          <div className="mt-3">
+            <AccentPicker />
+          </div>
         </div>
       </div>
       <div className="mt-1 border-t border-line pt-1">

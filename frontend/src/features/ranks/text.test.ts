@@ -115,7 +115,6 @@ describe("tone", () => {
   it("neverBlamesTheUser", () => {
     const all = [
       text.subtitle,
-      text.banner.yourRank,
       rankText.freedom({ key: "legend" }),
       text.ladder.youAreHere,
       ...Object.values(text.ladder.states),

@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  applyAccent,
   applyChoice,
+  readAccent,
   readChoice,
+  saveAccent,
   saveChoice,
   watchSystemTheme,
 } from "@/lib/theme";
@@ -17,6 +20,7 @@ function systemPrefersDark(dark: boolean) {
 beforeEach(() => {
   localStorage.clear();
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.accent;
 });
 
 afterEach(() => {
@@ -90,5 +94,35 @@ describe("theme", () => {
     onChange();
     expect(document.documentElement.dataset.theme).toBe("light");
     stop();
+  });
+});
+
+describe("accent", () => {
+  it("goldIsTheDefaultAndNeedsNoAttribute", () => {
+    expect(readAccent()).toBe("gold");
+    applyAccent("purple");
+    expect(document.documentElement.dataset.accent).toBe("purple");
+    applyAccent("gold");
+    expect(document.documentElement.dataset.accent).toBeUndefined();
+  });
+
+  it("aSavedAccentIsReadBackAndAnUnknownOneMeansGold", () => {
+    saveAccent("teal");
+    expect(readAccent()).toBe("teal");
+    saveAccent("gold");
+    expect(localStorage.getItem("accent")).toBeNull();
+    localStorage.setItem("accent", "plaid");
+    expect(readAccent()).toBe("gold");
+  });
+
+  it("blockedStorageMeansGold", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(readAccent()).toBe("gold");
+    expect(() => saveAccent("blue")).not.toThrow();
   });
 });

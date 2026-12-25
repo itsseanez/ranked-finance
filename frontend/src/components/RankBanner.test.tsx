@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { RarityHero } from "@/features/ranks/RarityHero";
+import { RankBanner } from "@/components/RankBanner";
 import type { PeersView } from "@/lib/peers";
 import type { RanksView } from "@/lib/ranks";
 
@@ -22,7 +22,7 @@ const couples = {
   unit: "household",
 };
 
-describe("RarityHero", () => {
+describe("RankBanner", () => {
   it("legendLeadsWithWhatTheySavedAndThatTheyNeedNotWork", () => {
     const view: RanksView = {
       rank: "legend",
@@ -43,7 +43,7 @@ describe("RarityHero", () => {
       })),
     };
     const { container } = render(
-      <RarityHero
+      <RankBanner
         view={view}
         peers={{
           usOnly: false,
@@ -66,7 +66,7 @@ describe("RarityHero", () => {
   });
 });
 
-describe("RarityHero at risk", () => {
+describe("RankBanner at risk", () => {
   const legend: RanksView = {
     rank: "legend",
     currency: "USD",
@@ -78,12 +78,12 @@ describe("RarityHero at risk", () => {
 
   it("dropsWhatTheRankFreesYouToDoWhileItIsAtRisk", () => {
     const { container, rerender } = render(
-      <RarityHero view={legend} peers={undefined} />,
+      <RankBanner view={legend} peers={undefined} />,
     );
     expect(container).toHaveTextContent(freed);
 
     rerender(
-      <RarityHero
+      <RankBanner
         view={{ ...legend, atRisk: { rank: "legend", daysLeft: 20 } }}
         peers={undefined}
       />,
@@ -93,7 +93,7 @@ describe("RarityHero at risk", () => {
   });
 });
 
-describe("RarityHero depth", () => {
+describe("RankBanner depth", () => {
   const allUs = { ageBand: "all", householdType: "all", unit: "household" };
   const legend = (current: string): RanksView => ({
     rank: "legend",
@@ -132,7 +132,7 @@ describe("RarityHero depth", () => {
 
   it("namesTheStepAndTheDepthGroup", () => {
     const { container } = render(
-      <RarityHero view={legend(saved76)} peers={peers([25, 60, 76, 100])} />,
+      <RankBanner view={legend(saved76)} peers={peers([25, 60, 76, 100])} />,
     );
     expect(container).toHaveTextContent(
       "You've saved $3,656,798, 76 years of your expenses. About 1 in 2,508 U.S. households hold Legend with 76 years or more.",
@@ -142,7 +142,7 @@ describe("RarityHero depth", () => {
 
   it("saysFewerThanPastTheFloor", () => {
     const { container } = render(
-      <RarityHero view={legend(saved76)} peers={peers([25, 60])} />,
+      <RankBanner view={legend(saved76)} peers={peers([25, 60])} />,
     );
     expect(container).toHaveTextContent(
       "Fewer than 1 in 1,980 U.S. households hold Legend with 76 years or more.",
@@ -151,7 +151,7 @@ describe("RarityHero depth", () => {
 
   it("fallsBackToTheFlooredShareWithItsOwnGroup", () => {
     const { container } = render(
-      <RarityHero
+      <RankBanner
         view={legend(saved76)}
         peers={{
           usOnly: false,
@@ -179,7 +179,7 @@ describe("RarityHero depth", () => {
 
   it("showsTheSavedLineAloneWithNoShareAtAll", () => {
     const { container } = render(
-      <RarityHero
+      <RankBanner
         view={legend(saved76)}
         peers={{ usOnly: false, rankShares: { group: couples, shares: [] } }}
       />,
@@ -192,7 +192,7 @@ describe("RarityHero depth", () => {
 
   it("showsNoPeerLineForCanada", () => {
     const { container } = render(
-      <RarityHero
+      <RankBanner
         view={legend(saved76)}
         peers={{ ...peers([25, 60, 76, 100]), usOnly: true }}
       />,
@@ -221,7 +221,7 @@ describe("RarityHero depth", () => {
       })),
     };
     const { container } = render(
-      <RarityHero
+      <RankBanner
         view={diamond}
         peers={
           {
@@ -351,7 +351,7 @@ describe("RarityHero depth", () => {
       },
     };
     const rendered = (view: RanksView) =>
-      render(<RarityHero view={view} peers={survey} />).container;
+      render(<RankBanner view={view} peers={survey} />).container;
 
     const slippedGold: Progress = {
       kind: "target",
@@ -410,7 +410,7 @@ describe("RarityHero depth", () => {
         },
       };
       const shown = (view: RanksView) =>
-        render(<RarityHero view={view} peers={withSavings} />).container;
+        render(<RankBanner view={view} peers={withSavings} />).container;
       const goldSlipped = (years: number) =>
         atRiskFrom(legendWith(years, { gold: slippedGold }), "gold");
 
@@ -472,7 +472,7 @@ describe("RarityHero depth", () => {
 
   it("aGrandmasterPastTheirGroupsStepsNamesTheWiderGroupExactly", () => {
     const { container } = render(
-      <RarityHero
+      <RankBanner
         view={holding("grandmaster", "10", "960000.00", "480000.00")}
         peers={depthOf(
           "grandmaster",
