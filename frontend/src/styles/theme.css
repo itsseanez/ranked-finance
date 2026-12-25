@@ -416,7 +416,7 @@ progress.rank-bar::-moz-progress-bar {
   background-color: var(--banner-light);
   color: #0a0a0a;
 }
-/* The coin engraving behind a banner's text (RankBannerArt), fading out toward the words. */
+/* The crest's engraving behind a banner's text (RankBannerArt), fading out toward the words. */
 .rank-banner-art {
   stroke: var(--own-accent);
   opacity: 0.28;
@@ -492,94 +492,82 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
   );
 }
 /*
- * RankCoin: a coin struck in the rank's metal around a dark enamel dial. Both are lit by conic
- * gradients, the way brushed metal and a sunray watch dial catch light, and look the same in both
- * themes, like a real object would.
+ * RankCrest: faceted metal in the rank's color around dark enamel, the same in both themes, like a
+ * real object would be. `--lit` runs from -1 (turned away from the light) to 1 (facing it).
  */
-.rank-coin {
-  --coin-metal: var(--rank-accent, var(--color-accent));
-  --coin-lit: color-mix(in oklab, var(--coin-metal) 38%, white);
-  --coin-deep: color-mix(in oklab, var(--coin-metal) 62%, black);
-  --coin-dial: var(--banner-dark, #1e1b4b);
-  --coin-dial-lit: color-mix(in oklab, var(--coin-dial) 62%, var(--coin-metal));
-}
-.rank-coin-struck {
-  background: conic-gradient(
-    from 315deg,
-    var(--coin-lit),
-    var(--coin-metal) 14%,
-    var(--coin-deep) 27%,
-    var(--coin-metal) 38%,
-    var(--coin-lit) 50%,
-    var(--coin-metal) 63%,
-    var(--coin-deep) 77%,
-    var(--coin-metal) 88%,
-    var(--coin-lit)
-  );
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.35),
-    0 4px 10px rgb(0 0 0 / 0.22);
-}
-.rank-coin-dial {
-  background: conic-gradient(
-    from 315deg,
-    var(--coin-dial-lit),
-    var(--coin-dial) 18%,
-    var(--coin-dial) 34%,
-    var(--coin-dial-lit) 50%,
-    var(--coin-dial) 66%,
-    var(--coin-dial) 82%,
-    var(--coin-dial-lit)
+.rank-crest {
+  --crest-metal: var(--rank-accent, var(--color-accent));
+  --crest-light: white;
+  --crest-line: color-mix(in oklab, var(--crest-metal) 30%, black);
+  --crest-enamel: color-mix(
+    in oklab,
+    var(--banner-dark, #1e1b4b) 88%,
+    var(--crest-metal)
   );
 }
-.rank-coin-cuts {
-  stroke: color-mix(in oklab, var(--coin-metal) 45%, black);
+/* Warm metals catch warm light, or their highlights go chalky. */
+.rank-crest-bronze {
+  --crest-metal: #c2590c;
+  --crest-light: #ffe0b8;
 }
-.rank-coin-lip,
-.rank-coin-engraving {
-  stroke: var(--coin-lit);
+.rank-crest-gold {
+  --crest-metal: #e0940f;
+  --crest-light: #fff0a8;
 }
-.rank-coin-raised {
-  fill: var(--coin-lit);
+.rank-crest-legend {
+  --crest-metal: #cfa138;
+  --crest-light: #fffbe6;
+  --crest-enamel: #0d0a06;
 }
-.rank-coin-shade {
-  stroke: rgb(0 0 0 / 0.3);
+.rank-crest-struck {
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
 }
-.rank-coin-drawing .rank-coin-raised {
-  fill: none;
+.rank-crest-facet {
+  fill: color-mix(
+    in oklab,
+    color-mix(
+      in oklab,
+      var(--crest-metal),
+      var(--crest-light) calc(max(0, var(--lit)) * 78%)
+    ),
+    black calc(max(0, -1 * var(--lit)) * 55%)
+  );
+}
+.rank-crest-top {
+  stop-color: color-mix(in oklab, var(--crest-metal) 48%, var(--crest-light));
+}
+.rank-crest-mid {
+  stop-color: color-mix(in oklab, var(--crest-metal) 88%, var(--crest-light));
+}
+.rank-crest-low {
+  stop-color: color-mix(in oklab, var(--crest-metal) 82%, black);
+}
+.rank-crest-outline {
+  stroke: var(--crest-line);
+}
+.rank-crest-enamel {
+  fill: var(--crest-enamel);
+}
+.rank-crest-engraving {
+  stroke: color-mix(in oklab, var(--crest-metal) 60%, var(--crest-light));
+  opacity: 0.3;
+}
+.rank-crest-emblem-side {
+  fill: var(--crest-line);
+}
+.rank-crest-emblem-top {
+  stop-color: white;
+}
+.rank-crest-emblem-low {
+  stop-color: color-mix(in oklab, var(--crest-metal) 50%, var(--crest-light));
+}
+.rank-crest-inlay {
+  stroke: var(--crest-line);
+}
+/* Not earned yet: the crest's line drawing, in the rank's color on the bare card. */
+.rank-crest-drawing {
   stroke: var(--own-accent);
-  opacity: 0.4;
-}
-.rank-coin-engraving {
-  opacity: 0.6;
-}
-/* Not earned yet: only the engraver's line drawing, in the rank's color on the bare card. */
-.rank-coin-drawing .rank-coin-cuts,
-.rank-coin-drawing .rank-coin-lip,
-.rank-coin-drawing .rank-coin-engraving {
-  stroke: var(--own-accent);
-  opacity: 0.4;
-}
-.rank-coin .rank-medal {
-  position: relative;
-  width: 50%;
-  height: 50%;
-}
-/* The dial is dark in both themes, so the marks on it are white in both. */
-.rank-coin-struck .rank-medal-inlay,
-.rank-coin-struck .rank-medal-mark {
-  color: #fff;
-}
-.rank-coin-struck .rank-medal-edge {
-  stroke: var(--coin-lit);
-}
-/* Legend keeps its antique-gold outline, and its rays are gold on the black enamel. */
-.rank-coin-struck .rank-medal-legend .rank-medal-edge {
-  stroke: #a07a35;
-}
-.rank-coin-struck:has(.rank-medal-legend) .rank-coin-engraving {
-  stroke: color-mix(in oklab, var(--coin-metal) 85%, white);
-  opacity: 0.9;
+  opacity: 0.55;
 }
 
 progress.rank-bar.rank-bar-own,

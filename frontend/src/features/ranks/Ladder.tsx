@@ -12,7 +12,7 @@ import { Figures } from "@/components/Figures";
 import { accentButton, badge, card } from "@/components/styles";
 import { Link } from "react-router";
 import { FixLinks } from "@/components/FixLinks";
-import { RankCoin } from "@/features/ranks/RankCoin";
+import { RankCrest } from "@/features/ranks/RankCrest";
 import { text } from "@/features/ranks/text";
 import { rankText } from "@/lib/rank-text";
 import { messageFor } from "@/lib/errors";
@@ -313,7 +313,7 @@ function RankRow({
       className={`rank-own flex gap-4 border-b border-line p-5 last:border-b-0 ${inProgress ? "bg-accent-tint" : ""}`}
       style={rankStyle(rank)}
     >
-      <RankCoin
+      <RankCrest
         rank={rank.key ?? null}
         // Struck once earned. A waiting rank's own number is met, so its badge is struck too.
         earned={rank.state === "reached" || Boolean(rank.unlocksWith)}

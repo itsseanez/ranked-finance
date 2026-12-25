@@ -470,6 +470,83 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
   }
 }
 
+/** How much each emblem grows to fill a crest: the marks are small inside their own plates. */
+const emblemScale: Record<string, number> = {
+  iron: 2.15,
+  bronze: 2.2,
+  silver: 2.15,
+  gold: 2.15,
+  platinum: 2.3,
+  diamond: 1.35,
+  master: 1.45,
+  grandmaster: 1.25,
+  legend: 2,
+};
+
+/**
+ * A rank's emblem alone, without its plate, centered on 0,0 for a crest to mount. It takes the
+ * parent's `fill`; `flat` leaves out the inner shading, for its shadow and its line drawing.
+ */
+export function RankEmblem({
+  rank,
+  flat = false,
+}: {
+  rank: string | null;
+  flat?: boolean;
+}) {
+  return (
+    <g
+      transform={`scale(${emblemScale[rank ?? ""] ?? 1.75}) translate(-16 -16)`}
+    >
+      {emblem(rank, flat)}
+    </g>
+  );
+}
+
+function emblem(rank: string | null, flat: boolean): ReactNode {
+  switch (rank) {
+    case "diamond":
+      return (
+        <>
+          <polygon points="8,5 24,5 30,12 16,29 2,12" />
+          {!flat && mark("gem", rank, false)}
+        </>
+      );
+    case "master":
+      return swords.map((transform) => (
+        <g key={transform} transform={transform}>
+          <path d={blade} />
+          <ellipse cx={10.4} cy={16} rx={1} ry={2.9} />
+          <rect x={3} y={14.7} width={7} height={2.6} rx={1} />
+        </g>
+      ));
+    case "grandmaster":
+      return (
+        <>
+          {[kuwagata, dome, peak, ...neckGuard].map((d) => (
+            <path key={d} d={d} />
+          ))}
+          {!flat &&
+            ribs.map((d) => (
+              <path
+                key={d}
+                d={d}
+                fill="none"
+                className="rank-crest-inlay"
+                strokeWidth={1.2}
+              />
+            ))}
+        </>
+      );
+    case "legend":
+      return winged.shield3?.chevrons.map((points) => (
+        <polygon key={points} points={points} />
+      ));
+    default:
+      return monMark(rank);
+  }
+}
+
 /**
  * A rank's insignia: a crest for Iron to Silver (square, octagon, hishi), Gold's round coin (the only circle), and a
  * hexagonal plate for Platinum, each with a
