@@ -13,7 +13,7 @@ import { categoryLook } from "@/components/category-icons";
 import type { ItemLook } from "@/features/reports/PeerVisuals";
 
 /**
- * Colors and icons for the Debt and Savings & assets rows, shared with their donut slices so the
+ * Colors and icons for the Debt and Assets rows, shared with their donut slices so the
  * legend and the rows match. Four hues checked together for color-blind and dark-mode separation
  * (amber, blue, rose, green, in this order around the donut, so the two warm ones never touch),
  * with gray for "other".

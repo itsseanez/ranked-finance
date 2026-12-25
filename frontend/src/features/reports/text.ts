@@ -319,7 +319,7 @@ export const text = {
     ) =>
       `${kind === "higher" ? "Higher" : "Lower"} than about ${percent}% of ${group} (${survey})`,
   },
-  /** Labels shared by the Debt and Savings & assets sections. */
+  /** Labels shared by the Debt and Assets sections. */
   peers: {
     yours: "Yours",
     you: "You",
@@ -393,7 +393,7 @@ export const text = {
     },
   },
   assets: {
-    title: "Savings & assets",
+    title: "Assets",
     items: {
       cash: "Cash",
       retirement: "Retirement",

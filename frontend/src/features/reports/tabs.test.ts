@@ -18,7 +18,8 @@ describe("report tabs", () => {
   it("sectionsOfFollowsTheSpec", () => {
     expect(sectionsOf("cash_flow")).toEqual(["income_spending"]);
     expect(sectionsOf("sankey")).toEqual(["cash_flow"]);
-    expect(sectionsOf("compare")).toEqual(["compare", "debt", "assets"]);
+    expect(sectionsOf("compare")).toEqual(["compare"]);
+    expect(sectionsOf("net_worth")).toEqual(["net_worth", "debt", "assets"]);
   });
 
   it("everySectionHasExactlyOneTab", () => {
@@ -41,7 +42,7 @@ describe("report tabs", () => {
       section: "cash_flow",
     });
     expect(tabForHash("#report-section-debt")).toEqual({
-      tab: "compare",
+      tab: "net_worth",
       section: "debt",
     });
     expect(tabForHash("#elsewhere")).toBeNull();

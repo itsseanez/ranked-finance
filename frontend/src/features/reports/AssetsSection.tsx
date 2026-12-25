@@ -35,7 +35,7 @@ import { peersText } from "@/lib/peers-text";
 const t = text.assets;
 
 /**
- * The Savings & assets section: cash, retirement, investments, and home equity today, each placed
+ * The Assets section: cash, retirement, investments, and home equity today, each placed
  * on 5C's track against households like this one (home equity among owners, and said so), then
  * whether the household owns its home and the kinds of accounts not compared. A table holds the
  * same figures. In Canada it shows the household's own amounts and 5C's one line.

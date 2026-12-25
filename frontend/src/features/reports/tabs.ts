@@ -23,8 +23,9 @@ const SECTIONS: Record<TabKey, SectionKey[]> = {
   cash_flow: ["income_spending"],
   spending: ["spending"],
   sankey: ["cash_flow"],
-  net_worth: ["net_worth"],
-  compare: ["compare", "debt", "assets"],
+  // Debt and Assets compare balances, so they sit under the net worth chart (Dec 24, 2026).
+  net_worth: ["net_worth", "debt", "assets"],
+  compare: ["compare"],
 };
 
 /** The sections a tab shows, top to bottom. */

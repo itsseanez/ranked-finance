@@ -3,7 +3,7 @@ import { card } from "@/components/styles";
 import type { SectionFrame } from "@/features/reports/SectionCard";
 
 /**
- * The card for a peer section (How you compare, Debt, Savings & assets): a heading, an optional
+ * The card for a peer section (How you compare, Debt, Assets): a heading, an optional
  * line under it, and the content. It has one view, so no view switch, and no CSV export: these
  * figures don't follow the report's period or filters. Its tables print with it like any other.
  */

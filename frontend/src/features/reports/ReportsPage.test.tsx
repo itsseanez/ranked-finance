@@ -450,12 +450,13 @@ describe("ReportsPage tabs", () => {
 
   it("oldSectionLinkOpensItsTab", async () => {
     Element.prototype.scrollIntoView = vi.fn();
-    renderAt("/reports#report-section-debt");
+    renderAt("/reports#report-section-assets");
 
     expect(
-      await screen.findByRole("heading", { name: "Debt" }),
+      await screen.findByRole("heading", { name: "Assets" }),
     ).toBeInTheDocument();
-    expect(tab("Compare")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("heading", { name: "Debt" })).toBeInTheDocument();
+    expect(tab("Net worth")).toHaveAttribute("aria-selected", "true");
   });
 
   it("anOldSectionLinksTabSurvivesTheFirstChange", async () => {

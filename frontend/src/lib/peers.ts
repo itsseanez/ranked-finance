@@ -200,8 +200,8 @@ const TAB_OF_SECTION: Record<string, string> = {
   cash_flow: "sankey",
   net_worth: "net_worth",
   compare: "compare",
-  debt: "compare",
-  assets: "compare",
+  debt: "net_worth",
+  assets: "net_worth",
 };
 
 /** The link to a Reports section: its tab, then the section, which scrolls there once loaded. */
