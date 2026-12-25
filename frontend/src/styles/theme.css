@@ -469,8 +469,8 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
 }
 
 /*
- * A ladder row in its rank's own colors (Ladder sets the three variables): the medal its
- * insignia is set on and its bar. Dark mode lightens the accent so the deeper colors stay visible. A rank
+ * A ladder row in its rank's own colors (Ladder sets the three variables): its badge and its
+ * bar. Dark mode lightens the accent so the deeper colors stay visible. A rank
  * this build doesn't know falls back to the app's accent.
  */
 .rank-own {
@@ -485,33 +485,79 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
     white
   );
 }
-.medal-shine {
-  stop-color: color-mix(in srgb, var(--own-accent) 35%, white);
+/*
+ * RankCoin: a coin struck in the rank's metal around a dark enamel dial. Both are lit by conic
+ * gradients, the way brushed metal and a sunray watch dial catch light, and look the same in both
+ * themes, like a real object would.
+ */
+.rank-coin {
+  --coin-metal: var(--rank-accent, var(--color-accent));
+  --coin-lit: color-mix(in oklab, var(--coin-metal) 38%, white);
+  --coin-deep: color-mix(in oklab, var(--coin-metal) 62%, black);
+  --coin-dial: var(--banner-dark, #1e1b4b);
+  --coin-dial-lit: color-mix(in oklab, var(--coin-dial) 62%, var(--coin-metal));
 }
-.medal-metal {
-  stop-color: var(--own-accent);
+.rank-coin-struck {
+  background: conic-gradient(
+    from 315deg,
+    var(--coin-lit),
+    var(--coin-metal) 14%,
+    var(--coin-deep) 27%,
+    var(--coin-metal) 38%,
+    var(--coin-lit) 50%,
+    var(--coin-metal) 63%,
+    var(--coin-deep) 77%,
+    var(--coin-metal) 88%,
+    var(--coin-lit)
+  );
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.35),
+    0 4px 10px rgb(0 0 0 / 0.22);
 }
-.medal-shade {
-  stop-color: color-mix(in srgb, var(--own-accent) 55%, black);
+.rank-coin-dial {
+  background: conic-gradient(
+    from 315deg,
+    var(--coin-dial-lit),
+    var(--coin-dial) 18%,
+    var(--coin-dial) 34%,
+    var(--coin-dial-lit) 50%,
+    var(--coin-dial) 66%,
+    var(--coin-dial) 82%,
+    var(--coin-dial-lit)
+  );
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.55);
 }
-.medal-face {
-  stop-color: var(--own-tone);
+.rank-coin-mill {
+  stroke: color-mix(in oklab, var(--coin-metal) 45%, black);
 }
-.medal-face-lit {
-  stop-color: color-mix(in srgb, var(--own-tone) 80%, white);
+.rank-coin-lip,
+.rank-coin-engraving {
+  stroke: var(--coin-lit);
 }
-.medal-ribbon {
-  fill: var(--own-accent);
+.rank-coin-engraving {
+  opacity: 0.6;
 }
-.medal-ribbon-back {
-  fill: color-mix(in srgb, var(--own-accent) 60%, black);
+/* Not earned yet: only the engraver's line drawing, in the rank's color on the bare card. */
+.rank-coin-drawing .rank-coin-mill,
+.rank-coin-drawing .rank-coin-lip,
+.rank-coin-drawing .rank-coin-engraving {
+  stroke: var(--own-accent);
+  opacity: 0.4;
 }
-.medal-stripe {
-  fill: color-mix(in srgb, var(--own-accent) 25%, white);
+.rank-coin .rank-medal {
+  position: relative;
+  width: 50%;
+  height: 50%;
 }
-.medal-shadow {
-  fill: rgb(0 0 0 / 0.25);
+/* The dial is dark in both themes, so the marks on it are white in both. */
+.rank-coin-struck .rank-medal-inlay,
+.rank-coin-struck .rank-medal-mark {
+  color: #fff;
 }
+.rank-coin-struck .rank-medal-edge {
+  stroke: var(--coin-lit);
+}
+
 progress.rank-bar.rank-bar-own,
 progress.rank-bar.rank-bar-own::-webkit-progress-bar {
   background: var(--own-tone);

@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   ArrowUp,
   Check,
@@ -12,7 +12,7 @@ import { Figures } from "@/components/Figures";
 import { accentButton, badge, card } from "@/components/styles";
 import { Link } from "react-router";
 import { FixLinks } from "@/components/FixLinks";
-import { RankMedal } from "@/components/RankMedal";
+import { RankCoin } from "@/features/ranks/RankCoin";
 import { text } from "@/features/ranks/text";
 import { rankText } from "@/lib/rank-text";
 import { messageFor } from "@/lib/errors";
@@ -207,7 +207,7 @@ function Status({
   }
 }
 
-/** A rank's colors for its medal and its bar: the banner's two tones and the rank's own accent. */
+/** A rank's colors for its badge and its bar: the banner's two tones and the rank's own accent. */
 function rankStyle(rank: RankView): CSSProperties | undefined {
   const banner = rankBanners[rank.key ?? ""];
   return (
@@ -217,60 +217,6 @@ function rankStyle(rank: RankView): CSSProperties | undefined {
       "--banner-dark": banner.dark,
       "--rank-accent": rankAccent(rank.key),
     } as CSSProperties)
-  );
-}
-
-/**
- * The insignia struck on a medal: a ribbon over a round metal disc with a beveled rim and a
- * recessed face, all shaded from the rank's own color. A locked rank's medal is faint.
- */
-function MountedMedal({ rank }: { rank: RankView }) {
-  const id = useId();
-  // A waiting rank's own number is met, so its medal shows in full.
-  const faint = rank.state === "locked" && !rank.unlocksWith;
-  return (
-    <span className="relative h-24 w-[72px] shrink-0">
-      <svg
-        viewBox="0 0 72 96"
-        className={`absolute inset-0 ${faint ? "opacity-45" : ""}`}
-        aria-hidden
-      >
-        <defs>
-          <linearGradient id={`${id}rim`} x1="0.15" y1="0" x2="0.85" y2="1">
-            <stop offset="0" className="medal-shine" />
-            <stop offset="0.3" className="medal-metal" />
-            <stop offset="0.55" className="medal-shade" />
-            <stop offset="0.8" className="medal-metal" />
-            <stop offset="1" className="medal-shine" />
-          </linearGradient>
-          {/* The rim's light reversed, so the inner edge reads as cut into the metal. */}
-          <linearGradient id={`${id}bevel`} x1="0.15" y1="0" x2="0.85" y2="1">
-            <stop offset="0" className="medal-shade" />
-            <stop offset="1" className="medal-shine" />
-          </linearGradient>
-          <radialGradient id={`${id}face`} cx="0.38" cy="0.28" r="0.85">
-            <stop offset="0" className="medal-face-lit" />
-            <stop offset="1" className="medal-face" />
-          </radialGradient>
-        </defs>
-        {/* Two ribbon tails crossing behind the disc, each with a pale center stripe. */}
-        <path d="M14 0H32L46 34H28Z" className="medal-ribbon-back" />
-        <path
-          d="M20.5 0H25.5L39.5 34H34.5Z"
-          className="medal-stripe"
-          opacity="0.55"
-        />
-        <path d="M58 0H40L26 34H44Z" className="medal-ribbon" />
-        <path d="M51.5 0H46.5L32.5 34H37.5Z" className="medal-stripe" />
-        <circle cx="36" cy="61" r="34" className="medal-shadow" />
-        <circle cx="36" cy="60" r="34" fill={`url(#${id}rim)`} />
-        <circle cx="36" cy="60" r="28.5" fill={`url(#${id}bevel)`} />
-        <circle cx="36" cy="60" r="27" fill={`url(#${id}face)`} />
-      </svg>
-      <span className="absolute inset-x-0 top-6 grid h-[72px] place-items-center">
-        <RankMedal rank={rank.key ?? null} size="lg" faint={faint} />
-      </span>
-    </span>
   );
 }
 
@@ -367,7 +313,11 @@ function RankRow({
       className={`rank-own flex gap-4 border-b border-line p-5 last:border-b-0 ${inProgress ? "bg-accent-tint" : ""}`}
       style={rankStyle(rank)}
     >
-      <MountedMedal rank={rank} />
+      <RankCoin
+        rank={rank.key ?? null}
+        // Struck once earned. A waiting rank's own number is met, so its badge is struck too.
+        earned={rank.state === "reached" || Boolean(rank.unlocksWith)}
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
