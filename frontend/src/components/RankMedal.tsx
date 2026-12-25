@@ -94,6 +94,28 @@ const innerShield = "translate(16 16) scale(0.74) translate(-16 -15.6)";
 const chevron = (y: number) =>
   `8.5,${y} 16,${y + 5} 23.5,${y} 23.5,${y + 3.6} 16,${y + 8.6} 8.5,${y + 3.6}`;
 
+/** Where Master's one and Grandmaster's two chevrons sit. */
+const chevronBands: Partial<Record<Family, number[]>> = {
+  shield1: [11.2],
+  shield2: [8.4, 15.4],
+};
+
+/** The seal's eight rays: each tip with the two inner corners beside it. */
+const burstPoints = burst.split(" ");
+const rays = Array.from({ length: 8 }, (_, i) => [
+  burstPoints[i * 2],
+  burstPoints[(i * 2 + 15) % 16],
+  burstPoints[i * 2 + 1],
+]);
+const sealStar = star(5, 6.4, 2.7);
+
+/** Shapes cut clean through a lit emblem, so the card shows through them. */
+function cutouts(family: Family): ReactNode {
+  if (family === "seal") return <polygon points={sealStar} />;
+  const bands = chevronBands[family];
+  return bands?.map((y) => <polygon key={y} points={chevron(y)} />) ?? null;
+}
+
 /** What sits on the emblem: pips, a star, facets, chevrons. Drawn in the glyph color. */
 function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
   const line = {
@@ -186,7 +208,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
       );
     case "shield1":
     case "shield2": {
-      const bands = family === "shield1" ? [11.2] : [8.4, 15.4];
+      const bands = chevronBands[family] ?? [];
       return (
         <>
           {/* Light falls on the left half; the right stays in the shield's own color. */}
@@ -206,36 +228,67 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
             vectorEffect="non-scaling-stroke"
             opacity={0.45}
           />
-          {bands.map((y) => (
-            <polygon
-              key={y}
-              points={chevron(y)}
-              fill={faint ? "none" : "currentColor"}
-              stroke="currentColor"
-              strokeWidth={faint ? 1.25 : 0.5}
-              strokeLinejoin="round"
-            />
-          ))}
+          {/* Lit, the chevrons are cut through the shield (see cutouts); locked, they're drawn. */}
+          {faint &&
+            bands.map((y) => (
+              <polygon
+                key={y}
+                points={chevron(y)}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.25}
+                strokeLinejoin="round"
+              />
+            ))}
         </>
       );
     }
     case "seal":
-      return (
+      // A radiant seal: each ray split into a lit side and a shaded side, like a compass rose, a
+      // fine ring, and (lit) the star cut through the middle (see cutouts).
+      return faint ? (
         <>
           <circle
             cx={16}
             cy={16}
-            r={8.5}
+            r={8}
             {...line}
             strokeWidth={1}
-            opacity={0.5}
+            opacity={0.6}
           />
           <polygon
             points={smallStar}
-            fill={faint ? "none" : "currentColor"}
+            fill="none"
             stroke="currentColor"
-            strokeWidth={faint ? 1.25 : 0.75}
+            strokeWidth={1.25}
             strokeLinejoin="round"
+          />
+        </>
+      ) : (
+        <>
+          <g stroke="none">
+            {rays.map(([tip, left, right], i) => (
+              <g key={i}>
+                <polygon
+                  points={`16,16 ${tip} ${left}`}
+                  fill="#fff"
+                  opacity={0.28}
+                />
+                <polygon
+                  points={`16,16 ${tip} ${right}`}
+                  fill="#000"
+                  opacity={0.22}
+                />
+              </g>
+            ))}
+          </g>
+          <circle
+            cx={16}
+            cy={16}
+            r={8.6}
+            {...line}
+            strokeWidth={0.9}
+            opacity={0.55}
           />
         </>
       );
@@ -245,7 +298,8 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
 /**
  * A rank's insignia: a struck coin for Iron to Gold (one, two, three pips, then Gold's star), a
  * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, a bevelled shield with one
- * or two solid chevrons for Master and Grandmaster, and a starburst seal for Legend. Lit from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark
+ * or two chevrons cut through it for Master and Grandmaster, and a faceted starburst seal with its
+ * star cut through for Legend. Lit from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark
  * mode). Decorative: the rank's name is always written next to it.
  */
 export function RankMedal({
@@ -259,7 +313,10 @@ export function RankMedal({
   // Unranked: Iron's coin as an outline in Iron's color. Locked: the rank's shape as a grey outline.
   const outline = rank == null || faint;
   // useId's ":r0:"-style ids aren't valid inside url(#…), so keep only safe characters.
-  const gradient = `medal-${id.replace(/[^a-zA-Z0-9_-]/g, "")}-fill`;
+  const base = `medal-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const gradient = `${base}-fill`;
+  const holes = outline ? null : cutouts(family);
+  const mask = `${base}-cut`;
   return (
     <svg
       aria-hidden
@@ -273,13 +330,28 @@ export function RankMedal({
             <stop offset="0" className="rank-medal-top" />
             <stop offset="1" className="rank-medal-bottom" />
           </linearGradient>
+          {holes && (
+            <mask
+              id={mask}
+              maskUnits="userSpaceOnUse"
+              x={0}
+              y={0}
+              width={32}
+              height={32}
+            >
+              <rect width={32} height={32} fill="#fff" />
+              <g fill="#000">{holes}</g>
+            </mask>
+          )}
         </defs>
       )}
-      {body(family, {
-        fill: outline ? "none" : `url(#${gradient})`,
-        className: "rank-medal-edge",
-      })}
-      <g className="rank-medal-mark">{mark(family, rank, outline)}</g>
+      <g mask={holes ? `url(#${mask})` : undefined}>
+        {body(family, {
+          fill: outline ? "none" : `url(#${gradient})`,
+          className: "rank-medal-edge",
+        })}
+        <g className="rank-medal-mark">{mark(family, rank, outline)}</g>
+      </g>
     </svg>
   );
 }
