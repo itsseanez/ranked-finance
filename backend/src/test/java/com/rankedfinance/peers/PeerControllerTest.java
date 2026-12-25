@@ -526,6 +526,7 @@ class PeerControllerTest {
                 .andExpect(jsonPath("$.debts.ratios.paymentToIncome").value((Object) null))
                 .andExpect(jsonPath("$.debts.ratios.over40").value((Object) null))
                 .andExpect(jsonPath("$.debts.ratios.over40Share").value((Object) null))
+                .andExpect(jsonPath("$.debts.ratios.over40Position").value((Object) null))
                 .andExpect(jsonPath("$.debts.ratios.includedNames[0]").value("Owner"))
                 .andExpect(jsonPath("$.debts.ratios.missingNames").isEmpty());
     }
@@ -554,6 +555,8 @@ class PeerControllerTest {
                 .andExpect(jsonPath("$.debts.ratios.paymentToIncome.median").value("50.00"))
                 .andExpect(jsonPath("$.debts.ratios.over40").value(false))
                 .andExpect(jsonPath("$.debts.ratios.over40Share").value("0.07000"))
+                // PTI cut points are p -> p%, so 40% sits at the 40th percentile.
+                .andExpect(jsonPath("$.debts.ratios.over40Position").value(40))
                 .andExpect(jsonPath("$.debts.ratios.includedNames.length()").value(1))
                 .andExpect(jsonPath("$.debts.ratios.includedNames[0]").value("Owner"))
                 .andExpect(jsonPath("$.debts.ratios.missingNames.length()").value(1))

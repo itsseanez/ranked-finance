@@ -72,6 +72,9 @@ class PeerService {
     /** The item key {@link PeerRepository#itemShares} gives a whole-household share. */
     private static final String WHOLE_GROUP = "";
 
+    /** The payment ratio lenders treat as stretched, in percent. */
+    private static final BigDecimal OVER_40 = new BigDecimal("40");
+
     private final PeerRepository peers;
     private final HouseholdComparison comparison;
     private final AboutYouService aboutYou;
@@ -384,11 +387,12 @@ class PeerService {
                                 .orElse(null);
         PeerStandingView pti = null;
         String over40Share = null;
+        Integer over40Position = null;
         if (r.paymentToIncomePercent() != null && group != null) {
-            pti =
-                    peers.cuts(PeerGroups.PAYMENT_TO_INCOME, group)
-                            .map(c -> lowerIsBetter(c, r.paymentToIncomePercent()))
-                            .orElse(null);
+            Optional<Cuts> ptiCuts = peers.cuts(PeerGroups.PAYMENT_TO_INCOME, group);
+            pti = ptiCuts.map(c -> lowerIsBetter(c, r.paymentToIncomePercent())).orElse(null);
+            over40Position =
+                    ptiCuts.map(c -> PeerPercentiles.standing(c.p1to99(), OVER_40)).orElse(null);
             BigDecimal share =
                     peers.itemShares(PeerGroups.PAYMENT_OVER_40_SHARE, group).get(WHOLE_GROUP);
             over40Share = share == null ? null : share.toPlainString();
@@ -402,6 +406,7 @@ class PeerService {
                 pti,
                 r.over40(),
                 over40Share,
+                over40Position,
                 income.includedNames(),
                 income.missingNames());
     }

@@ -187,6 +187,8 @@ public record PeersResponse(
      * @param over40 whether payments are over 40% of income; null under 3 complete months
      * @param over40Share the share of the group whose payments are; null under 3 complete months or
      *     without the figure
+     * @param over40Position where 40% of income falls among the group's payment ratios: the
+     *     percentile (0 to 99) whose cut point is at or below 40%; null with no payments standing
      * @param includedNames whose income is included ("Based on Alex's income")
      * @param missingNames admins and members who haven't entered theirs
      */
@@ -197,6 +199,7 @@ public record PeersResponse(
             PeerStandingView paymentToIncome,
             Boolean over40,
             String over40Share,
+            Integer over40Position,
             List<String> includedNames,
             List<String> missingNames) {}
 
