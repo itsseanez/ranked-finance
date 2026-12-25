@@ -126,19 +126,73 @@ function body(family: Family, paint: { fill: string; className: string }) {
   }
 }
 
-/** Iron, Bronze, Silver: one, two, three raised pips, like rank insignia; Gold wears a crown. */
-const pips: Record<string, [number, number][]> = {
-  iron: [[16, 16]],
-  bronze: [
-    [12, 16],
-    [20, 16],
-  ],
-  silver: [
-    [16, 12.4],
-    [12.6, 18.2],
-    [19.4, 18.2],
-  ],
-};
+/**
+ * The marks on Iron to Platinum: Japanese mon (family crest) motifs that climb in prestige,
+ * matching the samurai ranks above them. Iron's bamboo (humble, steady growth), Bronze's shuriken
+ * (the student's first weapon), Silver's sakura, Gold's kiku (the imperial chrysanthemum), and
+ * Platinum's torii gate (the threshold to mastery).
+ */
+function monMark(rank: string | null): ReactNode {
+  switch (rank) {
+    case "iron":
+      return (
+        <>
+          <rect x={14.6} y={8.4} width={2.8} height={4.2} rx={0.9} />
+          <rect x={14.6} y={13.3} width={2.8} height={4.4} rx={0.9} />
+          <rect x={14.6} y={18.4} width={2.8} height={5.2} rx={0.9} />
+          <path d="M17.6 13.1 C20.2 11.3 22.3 10.6 23.9 10.9 C22.7 12.6 20.4 13.7 17.6 13.1 Z" />
+          <path d="M14.4 18.2 C11.9 16.6 9.9 16 8.3 16.3 C9.5 17.9 11.7 18.9 14.4 18.2 Z" />
+        </>
+      );
+    case "bronze":
+      return <path d={shuriken} fillRule="evenodd" />;
+    case "silver":
+      return (
+        <>
+          {[0, 72, 144, 216, 288].map((r) => (
+            <path key={r} d={sakuraPetal} transform={`rotate(${r} 16 16)`} />
+          ))}
+        </>
+      );
+    case "gold":
+      return (
+        <>
+          {Array.from({ length: 16 }, (_, i) => (
+            <ellipse
+              key={i}
+              cx={16}
+              cy={10.6}
+              rx={1.15}
+              ry={3.1}
+              transform={`rotate(${i * 22.5} 16 16)`}
+            />
+          ))}
+          <circle cx={16} cy={16} r={2.4} />
+        </>
+      );
+    case "platinum":
+      return (
+        <>
+          <path d="M8.4 10.6 C12 11.5 20 11.5 23.6 10.6 L23.1 12.6 C19.8 13.3 12.2 13.3 8.9 12.6 Z" />
+          <rect x={10.2} y={15} width={11.6} height={1.5} rx={0.3} />
+          <rect x={11.3} y={12.4} width={1.9} height={10} rx={0.3} />
+          <rect x={18.8} y={12.4} width={1.9} height={10} rx={0.3} />
+          <rect x={15.25} y={12.6} width={1.5} height={2.6} />
+        </>
+      );
+    default:
+      // The unranked empty coin keeps a plain star.
+      return <polygon points={smallStar} />;
+  }
+}
+
+/** Bronze's shuriken: a four-point throwing star with a hole through its middle. */
+const shuriken = `M${star(4, 8.4, 2.6)
+  .split(" ")
+  .join(" L")} Z M16 14.4 A1.6 1.6 0 1 0 16.01 14.4 Z`;
+/** One sakura petal pointing up from the middle, with the notch at its tip. */
+const sakuraPetal =
+  "M16 15.4 C14.1 13.6 13.4 11 14.4 9.4 C15 8.7 15.6 9.1 16 9.9 C16.4 9.1 17 8.7 17.6 9.4 C18.6 11 17.9 13.6 16 15.4 Z";
 
 /** One katana lying along the middle, its tip to the right; the two cross at ±36°. */
 const blade = "M11 15 C17 14.6 23 13.6 29.4 11.4 C24 14.6 18 16.3 11 17 Z";
@@ -170,9 +224,6 @@ const ribs = [
   "M12.3 19 C12.3 15.6 13.4 12.8 15.2 11.5",
   "M19.7 19 C19.7 15.6 18.6 12.8 16.8 11.5",
 ];
-
-/** Gold's crown, the top of the coins. */
-const crown = "9.6,20.6 9,12.4 12.9,15.6 16,10.2 19.1,15.6 23,12.4 22.4,20.6";
 
 /** The rims cut clean through a lit coin or plate, so the card shows through them. */
 function cutouts(family: Family): ReactNode {
@@ -223,7 +274,7 @@ function inlays(family: Family): ReactNode {
   );
 }
 
-/** What sits on the emblem: pips, a star, facets, chevrons. Drawn in the glyph color. */
+/** What sits on the emblem: a mon motif, facets, or highlights. Drawn in the glyph color. */
 function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
   const line = {
     fill: "none",
@@ -232,8 +283,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
     strokeLinejoin: "round" as const,
   };
   switch (family) {
-    case "coin": {
-      const dots = rank ? pips[rank] : undefined;
+    case "coin":
       return (
         <>
           {/* The raised rim of a struck coin: cut through when lit (see cutouts), drawn when locked. */}
@@ -247,31 +297,16 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
               opacity={0.45}
             />
           )}
-          {dots ? (
-            dots.map(([cx, cy]) => (
-              <circle
-                key={`${cx}-${cy}`}
-                cx={cx}
-                cy={cy}
-                r={dots.length === 1 ? 3.8 : dots.length === 2 ? 3.1 : 2.7}
-                fill={faint ? "none" : "currentColor"}
-                stroke="currentColor"
-                strokeWidth={faint ? 1.25 : 0}
-              />
-            ))
-          ) : (
-            <polygon
-              // Gold wears the crown; the unranked empty coin keeps a plain star outline.
-              points={rank === "gold" ? crown : smallStar}
-              fill={faint ? "none" : "currentColor"}
-              stroke="currentColor"
-              strokeWidth={faint ? 1.25 : 0.6}
-              strokeLinejoin="round"
-            />
-          )}
+          <g
+            fill={faint ? "none" : "currentColor"}
+            stroke="currentColor"
+            strokeWidth={faint ? 1.1 : 0.3}
+            strokeLinejoin="round"
+          >
+            {monMark(rank)}
+          </g>
         </>
       );
-    }
     case "plate":
       return (
         <>
@@ -283,13 +318,14 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
               opacity={0.45}
             />
           )}
-          <polygon
-            points={smallStar}
+          <g
             fill={faint ? "none" : "currentColor"}
             stroke="currentColor"
-            strokeWidth={faint ? 1.25 : 0.75}
+            strokeWidth={faint ? 1.1 : 0.3}
             strokeLinejoin="round"
-          />
+          >
+            {monMark("platinum")}
+          </g>
         </>
       );
     case "gem":
@@ -405,8 +441,8 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
 }
 
 /**
- * A rank's insignia: a struck coin for Iron to Gold (one, two, three pips, then Gold's crown), a
- * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, crossed katanas inlaid
+ * A rank's insignia: a struck coin for Iron to Gold and a hexagonal plate for Platinum, each with a
+ * mon motif (bamboo, shuriken, sakura, kiku, torii), a cut gem with shaded facets for Diamond, crossed katanas inlaid
  * in black on a four-lobed tsuba for Master and a kabuto (the samurai war helmet) for Grandmaster, the samurai master of lore, and a
  * winged cream shield with three black chevrons and a crown jewel for Legend. Lit
  * from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark mode).
