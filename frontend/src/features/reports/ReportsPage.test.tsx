@@ -71,6 +71,7 @@ const report = {
     ],
     noIncome: false,
   },
+  rank: { held: "silver", changes: [] },
   netWorth: {
     points: [
       { date: "2026-11-30", byGroup: { cash: "5000.00" }, total: "5000.00" },
@@ -583,6 +584,36 @@ describe("ReportsPage tabs", () => {
 });
 
 describe("ReportsPage header line", () => {
+  it("thePeriodSitsAboveTheTabs", async () => {
+    renderAt("/reports");
+    await loaded();
+
+    // The period changes every tab, so it comes before them in reading order.
+    const period = screen.getByRole("button", { name: "Previous month" });
+    const tablist = screen.getByRole("tablist");
+    expect(
+      period.compareDocumentPosition(tablist) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(tablist).not.toContainElement(period);
+  });
+
+  it("theRankLineShowsOnlyOnCompare", async () => {
+    renderAt("/reports");
+    await loaded();
+    expect(
+      screen.queryByRole("region", { name: "Your rank" }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("tab", { name: "Compare" }));
+
+    expect(
+      within(screen.getByRole("tabpanel")).getByRole("region", {
+        name: "Your rank",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("filtersLiveBehindOneButton", async () => {
     renderAt("/reports");
     await loaded();

@@ -37,15 +37,13 @@ const reportOf = (search: string) => parseReportId(new URLSearchParams(search));
 type Dialog = "save" | "rename" | "delete" | null;
 
 /**
- * The page header, one line: the title with Saved reports ▾ beside it, the tabs, then at the right
- * the page's controls (Filters ▾, the period), Save, and Print. Under it, the open saved report's
- * name and "Unsaved changes" (with Update and Save as new). At narrow widths the tabs take their
- * own line under the title and the controls wrap under them. It also asks "Leave without saving?" before
+ * The page header, one line: the title with Saved reports ▾ beside it, then at the right the
+ * page's controls (Filters ▾), Save, and Print; they wrap under the title at narrow widths. Under
+ * it, the open saved report's name and "Unsaved changes" (with Update and Save as new). It also asks "Leave without saving?" before
  * switching reports or leaving the page with changes, and lets the browser ask before closing.
  */
 export function SavedReportsHeader({
   title,
-  tabs,
   controls,
   openId,
   detail,
@@ -56,9 +54,7 @@ export function SavedReportsHeader({
   onSaved,
 }: {
   title: ReactNode;
-  /** The tablist, on the header line. */
-  tabs?: ReactNode;
-  /** Controls before Save at the right of the line (Filters ▾, the period). */
+  /** Controls before Save at the right of the line (Filters ▾). */
   controls?: ReactNode;
   openId: string | null;
   /** The open report as stored (reconciled), once loaded. */
@@ -196,9 +192,6 @@ export function SavedReportsHeader({
             onChoose={choose}
           />
         </div>
-        {tabs && (
-          <div className="w-full min-w-0 xl:w-auto xl:flex-1">{tabs}</div>
-        )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {controls}
           {canEdit && (

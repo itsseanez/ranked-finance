@@ -65,7 +65,7 @@ The maintainer chose 1 on Dec 24, 2026.
 Reports  Saved ▾   Cash flow  Spending  Income  Sankey  Net worth  Compare     [Filters ▾] [Period ▾] [Save]
 ```
 
-- The period control is today's PeriodPicker, made compact enough for the header line. Under the line, the rank line stays as it is.
+- The period control is today's PeriodPicker. **Changed Dec 24, 2026 (maintainer):** it sits on its own line above the tabs, not on the header line, because it changes every tab; the header line keeps the title, Saved reports ▾, Filters ▾, Save, and Print, and the tabs sit under the period and the filter chips. The rank line shows only on the Compare tab, at its top.
 - Tab keys (in the URL and saved setups): `cash_flow`, `spending`, `income`, `sankey`, `net_worth`, `compare`. These are tab keys, not section keys: the `cash_flow` tab shows the `income_spending` section, and the `sankey` tab shows the `cash_flow` section. The section keys, the layout API's section list, and the CSV section names don't change.
 - The open tab is in the URL as `?tab=`. With no `tab`, the page opens on the saved report's tab, else the tab this browser last showed, else Cash flow.
 

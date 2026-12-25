@@ -361,41 +361,28 @@ export function ReportsPage() {
             )}
           </>
         }
-        tabs={<ReportTablist tab={tab} onChange={setTab} ids={tabIds} />}
         controls={
-          <>
-            <FiltersButton count={filterCount(params)}>
-              {showScopeSwitch && (
-                <SegmentedControl<ReportScope>
-                  legend={text.scope.legend}
-                  options={[
-                    { value: "household", label: text.scope.household },
-                    { value: "me", label: text.scope.me },
-                  ]}
-                  value={params.scope}
-                  onChange={setScope}
-                  className="self-start"
-                />
-              )}
-              <FilterPickers
-                params={params}
-                onChange={setParams}
-                onMerchantPicked={(key, name) =>
-                  setPicked((now) => ({ ...now, [key]: name }))
-                }
+          <FiltersButton count={filterCount(params)}>
+            {showScopeSwitch && (
+              <SegmentedControl<ReportScope>
+                legend={text.scope.legend}
+                options={[
+                  { value: "household", label: text.scope.household },
+                  { value: "me", label: text.scope.me },
+                ]}
+                value={params.scope}
+                onChange={setScope}
+                className="self-start"
               />
-            </FiltersButton>
-            {/* The period sets what every tab shows. */}
-            <PeriodPicker
-              compact
-              period={shownPeriod}
-              from={data?.from}
-              to={data?.to}
-              today={data?.today}
-              error={rangeError}
-              onChange={setPeriod}
+            )}
+            <FilterPickers
+              params={params}
+              onChange={setParams}
+              onMerchantPicked={(key, name) =>
+                setPicked((now) => ({ ...now, [key]: name }))
+              }
             />
-          </>
+          </FiltersButton>
         }
         openId={reportOpen ? reportId : null}
         detail={opened.detail.data}
@@ -412,13 +399,25 @@ export function ReportsPage() {
         </p>
       )}
 
+      {/* The period sets what every tab shows, so it sits above the tabs. */}
+      <div className="print:hidden">
+        <PeriodPicker
+          period={shownPeriod}
+          from={data?.from}
+          to={data?.to}
+          today={data?.today}
+          error={rangeError}
+          onChange={setPeriod}
+        />
+      </div>
+
       <FilterChips
         params={params}
         onChange={setParams}
         merchantNames={merchantNames}
       />
 
-      {data?.rank && <RankLine line={data.rank} />}
+      <ReportTablist tab={tab} onChange={setTab} ids={tabIds} />
 
       {saveFailed && (
         <p role="alert" className="text-sm text-ink/70 print:hidden">
@@ -450,6 +449,8 @@ export function ReportsPage() {
           aria-busy={report.isFetching}
         >
           <ReportTabPanel tab={tab} ids={tabIds}>
+            {/* The rank is a comparison with yourself over time; it leads the Compare tab. */}
+            {tab === "compare" && data?.rank && <RankLine line={data.rank} />}
             {sectionsOf(tab).map((key) => {
               const state = sections.find((s) => s.key === key);
               const sectionFrame: SectionFrame = {

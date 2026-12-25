@@ -35,7 +35,6 @@ export function PeriodPicker({
   today,
   error,
   onChange,
-  compact = false,
 }: {
   period: ShownPeriod;
   from?: string;
@@ -44,8 +43,6 @@ export function PeriodPicker({
   /** The server's message when it refused the period. */
   error?: string;
   onChange: (period: ShownPeriod) => void;
-  /** Sized for the header line: the parts sit together instead of spreading across the row. */
-  compact?: boolean;
 }) {
   const id = useId();
   const errorId = `${id}-error`;
@@ -76,14 +73,12 @@ export function PeriodPicker({
   };
 
   return (
-    <div className={`flex flex-col ${compact ? "gap-2" : "gap-3"}`}>
+    <div className="flex flex-col gap-3">
       {/* One live region for every change, whichever label is on screen (each is aria-hidden). */}
       <span data-testid="period-live" aria-live="polite" className="sr-only">
         {words}
       </span>
-      <div
-        className={`flex flex-wrap items-center ${compact ? "gap-2" : "justify-between gap-3"}`}
-      >
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
           legend={text.period.units}
           value={unit ?? ""}
@@ -106,7 +101,7 @@ export function PeriodPicker({
             <span
               data-testid="period-label"
               aria-hidden
-              className={`${compact ? "min-w-28" : "min-w-36"} text-center text-[15px] font-semibold tabular-nums`}
+              className="min-w-36 text-center text-[15px] font-semibold tabular-nums"
             >
               {words}
             </span>
