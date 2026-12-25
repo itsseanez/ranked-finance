@@ -7,7 +7,6 @@ import {
   joinList,
   showsMedian,
   trackPosition,
-  wholeMoney,
 } from "@/features/reports/peer-figures";
 import {
   debtLooks,
@@ -24,7 +23,7 @@ import {
 } from "@/features/reports/PeerVisuals";
 import type { SectionFrame } from "@/features/reports/SectionCard";
 import { text } from "@/features/reports/text";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, wholeMoney } from "@/lib/money";
 import { figureStrip, percentileStrip } from "@/lib/peer-strip";
 import {
   groupLabel,

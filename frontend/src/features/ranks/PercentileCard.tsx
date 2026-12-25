@@ -1,7 +1,7 @@
 import { PeerTrack } from "@/components/PeerTrack";
 import { card } from "@/components/styles";
 import { text } from "@/features/ranks/text";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, wholeMoney } from "@/lib/money";
 import { percentileStrip } from "@/lib/peer-strip";
 import { peersText } from "@/lib/peers-text";
 import {
@@ -37,10 +37,8 @@ export function PercentileCard({
   const median = formatMoney(view.median ?? "0", view.currency ?? "USD");
   const survey = surveyLabel(view.source, view.surveyYear);
   const currency = view.currency ?? "USD";
-  // Whole dollars on the strip; Ranks can't reach Reports' formatter.
-  const strip = percentileStrip(p, view, (raw) =>
-    formatMoney(String(Math.round(Number(raw))), currency),
-  );
+  // Whole dollars on the strip, as on Reports and Home.
+  const strip = percentileStrip(p, view, (raw) => wholeMoney(raw, currency));
   return (
     <section aria-labelledby={id} className={`${card} p-6`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -52,7 +50,7 @@ export function PercentileCard({
       <div className="mt-4 mb-3">
         <PeerTrack
           position={strip.position}
-          labels={{ you: peersText.strip.you(strip.youAmount), median: "" }}
+          labels={{ you: peersText.strip.you(strip.youAmount) }}
           ticks={strip.ticks}
         />
         <span className="sr-only">{strip.figures}</span>

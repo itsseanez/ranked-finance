@@ -1,14 +1,10 @@
 import { PeerCaption } from "@/components/PeerCaption";
-import {
-  ordinal,
-  showsMedian,
-  wholeMoney,
-} from "@/features/reports/peer-figures";
+import { ordinal, showsMedian } from "@/features/reports/peer-figures";
 import { StatTile, TileGrid, TileStrip } from "@/features/reports/PeerVisuals";
 import { PeerPart, type PeerContext } from "@/features/reports/PeerPart";
 import { text } from "@/features/reports/text";
 import type { ReportParams } from "@/features/reports/url-state";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, wholeMoney } from "@/lib/money";
 import { percentileStrip } from "@/lib/peer-strip";
 import {
   groupLabel,

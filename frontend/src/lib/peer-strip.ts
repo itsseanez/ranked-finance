@@ -152,11 +152,12 @@ export function markTick(
 
 /**
  * Where a standing puts the household's dot (low values on the left). "More than about X%" sits
- * at X; "less than about X%" at 100 − X; zero ("none") at the left end, where the group's zeros
- * are. The track keeps it between 1 and 99.
+ * at X; "less than about X%" at 100 − X; zero ("none") where the group's zeros are: on the 10th
+ * tick when that is $0, else at the left end. The track keeps it between 1 and 99.
  */
 export function trackPosition(s: PeerStandingView): number {
   const percent = s.percent ?? 0;
-  if (s.kind === "none") return 1;
+  // With the group's 10th at $0, the "$0" tick is where the zeros are: sit on it, not left of it.
+  if (s.kind === "none") return s.low != null && Number(s.low) === 0 ? 10 : 1;
   return s.kind === "less" ? 100 - percent : percent;
 }

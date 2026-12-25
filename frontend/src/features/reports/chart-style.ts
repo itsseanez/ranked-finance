@@ -10,23 +10,24 @@ export const WARN = "var(--color-warn)";
 export const MUTED = "var(--color-chart-neutral)";
 
 /**
- * Slices that aren't category groups (the top merchants donut), in order, each readable on the card
- * in both themes. The list beside the donut names every slice, so color is never the only signal.
+ * Slices that aren't category groups (the top merchants donut), in order: theme tokens, so each
+ * keeps 3:1 on the card in both themes (styles/theme.css). The list beside the donut names every slice, so color is never the only signal.
  */
+// Spelled out: Tailwind keeps a theme variable only when it finds its name in the source.
 export const SLICE_COLORS = [
-  "#5B3FD6",
-  "#0E7490",
-  "#B45309",
-  "#15803D",
-  "#BE185D",
-  "#4338CA",
-  "#A16207",
-  "#0F766E",
-  "#9333EA",
-  "#C2410C",
+  "var(--color-slice-1)",
+  "var(--color-slice-2)",
+  "var(--color-slice-3)",
+  "var(--color-slice-4)",
+  "var(--color-slice-5)",
+  "var(--color-slice-6)",
+  "var(--color-slice-7)",
+  "var(--color-slice-8)",
+  "var(--color-slice-9)",
+  "var(--color-slice-10)",
 ];
 /** The "Everything else" slice: grey, so it reads as the rest rather than one more merchant. */
-export const REST_SLICE = "#D4D4D4";
+export const REST_SLICE = "var(--color-slice-rest)";
 
 /** Axis ticks: small, and the same muted ink as the page's secondary text. */
 export const tick = { fill: INK, fillOpacity: 0.7, fontSize: 12 };

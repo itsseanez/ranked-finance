@@ -289,7 +289,7 @@ export function StripRow({
           <div className="min-w-0 flex-1 px-1">
             <PeerTrack
               position={strip.position}
-              labels={{ you: peersText.strip.you(strip.youAmount), median: "" }}
+              labels={{ you: peersText.strip.you(strip.youAmount) }}
               ticks={strip.ticks}
               className="w-full"
             />
@@ -313,7 +313,7 @@ export function TileStrip({
     <div className={className}>
       <PeerTrack
         position={strip.position}
-        labels={{ you: peersText.strip.you(strip.youAmount), median: "" }}
+        labels={{ you: peersText.strip.you(strip.youAmount) }}
         ticks={strip.ticks}
       />
       <span className="sr-only">{strip.figures}</span>

@@ -3,7 +3,7 @@ import { PeerCaption } from "@/components/PeerCaption";
 import { PeerTrack } from "@/components/PeerTrack";
 import { card, textLink } from "@/components/styles";
 import { text } from "@/features/home/text";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, wholeMoney } from "@/lib/money";
 import {
   figureStrip,
   percentileStrip,
@@ -46,7 +46,7 @@ function Line({
         <dd className="my-2 px-1">
           <PeerTrack
             position={strip.position}
-            labels={{ you: peersText.strip.you(strip.youAmount), median: "" }}
+            labels={{ you: peersText.strip.you(strip.youAmount) }}
             ticks={strip.ticks}
             className="w-full"
           />
@@ -83,9 +83,8 @@ export function CompareCard() {
   const sharedGroup = lines.every((l) => sameGroup(l.group, group));
   const small = "text-xs text-ink/70";
   const currency = "USD";
-  // Whole dollars on the strips; `lib` can't reach Reports' formatter.
-  const whole = (raw: string) =>
-    formatMoney(String(Math.round(Number(raw))), currency);
+  // Whole dollars on the strips.
+  const whole = (raw: string) => wholeMoney(raw, currency);
 
   return (
     <section
@@ -157,7 +156,7 @@ export function CompareCard() {
                 words={standingText(debts.totalStanding, "debt", debtGroup)}
                 strip={percentileStrip(
                   trackPosition(debts.totalStanding),
-                  { ...debts.totalStanding, mine: debts.total },
+                  { ...debts.totalStanding, mine: debts.total ?? "0" },
                   whole,
                 )}
                 caption={

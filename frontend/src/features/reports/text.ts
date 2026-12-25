@@ -253,8 +253,6 @@ export const text = {
     /** The comparison follows the period: a month's, a quarter's, or a year's worth. */
     label: (per: PeerPer) =>
       `Your ${perWords[per].ly} spending and the average, by comparison group`,
-    you: "You",
-    average: "Average",
     /** "$900/mo", "$2,700/qtr", "$10,800/yr". */
     per: (amount: string, per: PeerPer) => `${amount}/${perWords[per].short}`,
     more: (amount: string) => `${amount} more`,

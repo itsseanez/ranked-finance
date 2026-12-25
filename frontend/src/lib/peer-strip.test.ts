@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { figureStrip, markTick, percentileStrip } from "@/lib/peer-strip";
+import {
+  figureStrip,
+  markTick,
+  percentileStrip,
+  trackPosition,
+} from "@/lib/peer-strip";
 
 const fmt = (raw: string) => `$${Math.round(Number(raw))}`;
 
@@ -141,5 +146,22 @@ describe("markTick", () => {
     expect(markTick(base, 70, "40%", "Stretched").ticks.at(-1)?.caption).toBe(
       "Stretched",
     );
+  });
+});
+
+describe("trackPosition", () => {
+  it("noneSitsOnTheZeroTick", () => {
+    // With the group's 10th at $0, "none" sits on that "$0" tick, not left of it.
+    expect(
+      trackPosition({
+        kind: "none",
+        percent: 40,
+        low: "0.00",
+        high: "9000.00",
+      }),
+    ).toBe(10);
+    // With no $0 tick, at the left end where the group's zeros are.
+    expect(trackPosition({ kind: "none", percent: 5 })).toBe(1);
+    expect(trackPosition({ kind: "none", percent: 5, low: "120.00" })).toBe(1);
   });
 });

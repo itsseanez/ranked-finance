@@ -87,6 +87,19 @@ describe("CompareCard", () => {
     );
   });
 
+  it("debtWithNoTotalReadsAsZero", async () => {
+    const { total: _total, ...debts } = full.debts;
+    renderCard({ ...full, debts });
+    const card = await screen.findByRole("region", {
+      name: "How you compare",
+    });
+    await waitFor(() =>
+      expect(card).toHaveTextContent(
+        "You $0; median $40,000; 10th $0, 90th $180,000",
+      ),
+    );
+  });
+
   it("missingLineOmitted", async () => {
     renderCard({ ...full, spending: undefined, debts: undefined });
     await screen.findByText(/higher than about 72%/i);

@@ -11,7 +11,7 @@ import {
 import type { Period } from "@/features/reports/period";
 import { text, type PeerPer } from "@/features/reports/text";
 import type { ReportParams } from "@/features/reports/url-state";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, wholeMoney } from "@/lib/money";
 import { figureStrip } from "@/lib/peer-strip";
 import {
   groupLabel,
@@ -176,8 +176,7 @@ function Comparison({
                     over(row.mine) ?? "0",
                     over(row.average) ?? "0",
                     "average",
-                    (raw) =>
-                      formatMoney(String(Math.round(Number(raw))), currency),
+                    (raw) => wholeMoney(raw, currency),
                   )
                 : null
             }

@@ -29,6 +29,19 @@
   --color-page: #fafafa;
   --color-card: #ffffff;
   --color-line: #e3e3e3;
+  /* Chart slices that aren't category groups (the top merchants donut), each at least 3:1 on the
+     card; "rest" is the grey Everything else slice. */
+  --color-slice-1: #5b3fd6;
+  --color-slice-2: #0e7490;
+  --color-slice-3: #b45309;
+  --color-slice-4: #15803d;
+  --color-slice-5: #be185d;
+  --color-slice-6: #4338ca;
+  --color-slice-7: #a16207;
+  --color-slice-8: #0f766e;
+  --color-slice-9: #9333ea;
+  --color-slice-10: #c2410c;
+  --color-slice-rest: #8c8c8c;
 
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
   /* The wordmark only (components/Wordmark.tsx); Sora 800 is self-hosted via @fontsource. */
@@ -127,6 +140,17 @@ body {
   --color-gain-strong: #4ade80;
   --color-debt: #f87171;
   --color-warn: #facc15;
+  --color-slice-1: #a797ff;
+  --color-slice-2: #22d3ee;
+  --color-slice-3: #f59e0b;
+  --color-slice-4: #4ade80;
+  --color-slice-5: #f472b6;
+  --color-slice-6: #818cf8;
+  --color-slice-7: #facc15;
+  --color-slice-8: #2dd4bf;
+  --color-slice-9: #c084fc;
+  --color-slice-10: #fb923c;
+  --color-slice-rest: #6b6b73;
 }
 
 /*
@@ -150,6 +174,17 @@ body {
     --color-gain-strong: #166534;
     --color-debt: #b91c1c;
     --color-warn: #a16207;
+    --color-slice-1: #5b3fd6;
+    --color-slice-2: #0e7490;
+    --color-slice-3: #b45309;
+    --color-slice-4: #15803d;
+    --color-slice-5: #be185d;
+    --color-slice-6: #4338ca;
+    --color-slice-7: #a16207;
+    --color-slice-8: #0f766e;
+    --color-slice-9: #9333ea;
+    --color-slice-10: #c2410c;
+    --color-slice-rest: #8c8c8c;
   }
   /* Browsers drop background colors when printing; the legend swatches are background colors,
      so keep every color as shown (the print tokens above make the page and cards white). */

@@ -4,9 +4,8 @@ import {
   type CompareRow,
 } from "@/features/reports/compare-rows";
 import { fullPeers } from "@/features/reports/peers-fixture";
-import { wholeMoney } from "@/features/reports/peer-figures";
 import { text } from "@/features/reports/text";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, wholeMoney } from "@/lib/money";
 import type { PeersView } from "@/lib/peers";
 
 const row = (view: PeersView, key: string): CompareRow => {

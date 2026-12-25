@@ -19,6 +19,7 @@ function align(at: number): string {
  * typical balance. `labels` adds "You" over the dot and "Median" under the tick, as on the Ranks
  * page's cards; the compact form (a scorecard row) goes without.
  *
+ * `labels.median` is only for the single median tick; with `ticks` leave it out.
  * `ticks` (the shared peer strip, `lib/peer-strip`) replaces the single median tick: each tick's
  * amount and caption sit under the strip ("$135,000 / Median"), the strong one with a tick line.
  */
@@ -31,7 +32,7 @@ export function PeerTrack({
 }: {
   position: number;
   median?: boolean;
-  labels?: { you: string; median: string };
+  labels?: { you: string; median?: string };
   ticks?: Tick[];
   className?: string;
 }) {
@@ -100,7 +101,7 @@ export function PeerTrack({
             ))}
         </div>
       )}
-      {labels && showMedian && (
+      {labels?.median && showMedian && (
         <div className="relative h-4 text-xs text-ink/70">
           <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">
             {labels.median}

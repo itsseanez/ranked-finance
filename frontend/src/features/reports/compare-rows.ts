@@ -3,10 +3,9 @@ import {
   formatRatio,
   ordinal,
   trackPosition,
-  wholeMoney,
 } from "@/features/reports/peer-figures";
 import { text } from "@/features/reports/text";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, wholeMoney } from "@/lib/money";
 import {
   figureStrip,
   markTick,
@@ -115,10 +114,6 @@ function percentileRow(
   };
 }
 
-/**
- * A debt ratio row: your ratio on the group's strip when there's a standing; with no standing,
- * just the ratio "of income".
- */
 /** The payments strip with its 40% mark, when the server says where 40% falls. */
 export function paymentsStrip(strip: Strip, over40Position?: number): Strip {
   const mark = peersText.strip.over40;
@@ -127,6 +122,10 @@ export function paymentsStrip(strip: Strip, over40Position?: number): Strip {
     : markTick(strip, over40Position, mark.amount, mark.caption);
 }
 
+/**
+ * A debt ratio row: your ratio on the group's strip when there's a standing; with no standing,
+ * just the ratio "of income".
+ */
 function ratioRow(
   key: string,
   label: string,

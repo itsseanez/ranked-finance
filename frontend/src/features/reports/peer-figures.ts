@@ -1,4 +1,3 @@
-import { formatMoney } from "@/lib/money";
 import { reportSectionId } from "@/lib/peers";
 
 /** Where a standing puts the dot on the track; shared with Home, so it lives in `lib`. */
@@ -59,7 +58,3 @@ const ordinalSuffix: Record<string, string> = {
 /** A percentile as an ordinal: 1 → "1st", 22 → "22nd", 77 → "77th". */
 export const ordinal = (n: number): string =>
   `${n}${ordinalSuffix[ordinalRules.select(n)] ?? "th"}`;
-
-/** A balance to the dollar for a big number or a row ("$292,605"); the tables keep the cents. */
-export const wholeMoney = (amount: string | undefined, currency: string) =>
-  formatMoney(String(Math.round(Number(amount ?? 0))), currency);

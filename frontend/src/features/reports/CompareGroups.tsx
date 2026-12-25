@@ -38,7 +38,7 @@ function RowVisual({ visual }: { visual: Visual }) {
   return (
     <PeerTrack
       position={visual.position}
-      labels={{ you: peersText.strip.you(visual.youAmount), median: "" }}
+      labels={{ you: peersText.strip.you(visual.youAmount) }}
       ticks={visual.ticks}
       className="w-full"
     />
