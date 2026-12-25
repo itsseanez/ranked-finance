@@ -1,5 +1,5 @@
 import { connectionHref } from "@/lib/connection-link";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, wholeMoney } from "@/lib/money";
 import type { AtRiskView, ProgressView, RankView } from "@/lib/ranks";
 
 /** "8.000" -> "8", "0.15" -> "15" (as a share), so the numbers read like words. */
@@ -380,19 +380,31 @@ export function freedom(rank: RankView): string {
  */
 export function savedLine(rank: RankView, currency: string): string | null {
   const p = rank.params ?? {};
-  const current =
-    rank.progress?.kind === "target" ? rank.progress.current : undefined;
-  if (!current) return null;
-  const years = (n: string | undefined) =>
-    n === "1" ? "a year" : `${n} years`;
-  const what =
-    rank.key === "gold"
-      ? `${p.spendingMonths} months`
-      : ["diamond", "master", "grandmaster", "legend"].includes(rank.key ?? "")
-        ? years(p.spendingMultiple)
-        : null;
+  const progress = rank.progress;
+  if (progress?.kind !== "target" || !progress.current || !progress.target)
+    return null;
+  const share = Number(progress.current) / Number(progress.target);
+  if (!(share > 0) || !Number.isFinite(share)) return null;
+  let what: string | null = null;
+  if (rank.key === "gold") {
+    // Gold's target is its months of expenses, so the months you're at scale with it.
+    const months = Math.floor(Number(p.spendingMonths) * share);
+    what = `${months} ${months === 1 ? "month" : "months"}`;
+  } else if (
+    ["diamond", "master", "grandmaster", "legend"].includes(rank.key ?? "")
+  ) {
+    // Diamond and up: the target is its years of expenses, so the years you're at scale with it.
+    const years = Number(p.spendingMultiple) * share;
+    const months = Math.floor(years * 12);
+    what =
+      years >= 2
+        ? `${Math.floor(years)} years`
+        : years >= 1
+          ? "a year"
+          : `${months} ${months === 1 ? "month" : "months"}`;
+  }
   return what
-    ? `You've saved ${formatMoney(current, currency)}, ${what} of your expenses.`
+    ? `You've saved ${wholeMoney(progress.current, currency)}, ${what} of your expenses.`
     : null;
 }
 

@@ -474,3 +474,50 @@ describe("what a rank frees you to do", () => {
     );
   });
 });
+
+describe("what you've saved, in your own expenses", () => {
+  it("doesTheMathForWhereYouAre", async () => {
+    const { savedLine } = await import("@/lib/rank-text");
+    const target = (
+      key: string,
+      params: Record<string, string>,
+      current: string,
+      goal: string,
+    ) =>
+      ({
+        key,
+        params,
+        progress: { kind: "target", current, target: goal },
+      }) as RankView;
+    // $3,656,798 against a 25-year target of $1,200,000 is 76 years of expenses.
+    expect(
+      savedLine(
+        target(
+          "legend",
+          { spendingMultiple: "25" },
+          "3656798.04",
+          "1200000.00",
+        ),
+        "USD",
+      ),
+    ).toBe("You've saved $3,656,798, 76 years of your expenses.");
+    expect(
+      savedLine(
+        target("diamond", { spendingMultiple: "1" }, "60000.00", "48000.00"),
+        "USD",
+      ),
+    ).toBe("You've saved $60,000, a year of your expenses.");
+    expect(
+      savedLine(
+        target("gold", { spendingMonths: "3" }, "13000.00", "10000.00"),
+        "USD",
+      ),
+    ).toBe("You've saved $13,000, 3 months of your expenses.");
+    expect(
+      savedLine(
+        target("gold", { spendingMonths: "3" }, "20000.00", "10000.00"),
+        "USD",
+      ),
+    ).toBe("You've saved $20,000, 6 months of your expenses.");
+  });
+});

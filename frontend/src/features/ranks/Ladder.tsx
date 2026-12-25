@@ -242,9 +242,7 @@ export function Ladder({
                   <Figures text={text.ladder.describe(rank, currency)} />
                 </p>
                 {/* What the rank frees you to do, in peace of mind or freedom. */}
-                <p className="text-sm text-ink">
-                  <Figures text={rankText.freedom(rank)} />
-                </p>
+                <p className="text-sm text-ink">{rankText.freedom(rank)}</p>
                 {share && group && (
                   <p className="text-sm text-ink/70">
                     <Figures

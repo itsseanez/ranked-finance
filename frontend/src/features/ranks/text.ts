@@ -41,16 +41,51 @@ function describe(rank: RankView, currency: string): string {
 const nameOf = (key: string | undefined, ladder: RankView[]) =>
   key ? (ladder.find((r) => r.key === key)?.name ?? key) : null;
 
-/** "Silver earned", "Silver earned back", "Dropped to Bronze", "Started at Iron". */
-function historyLine(entry: RankHistoryEntry, ladder: RankView[]): string {
+/**
+ * The ranks earned at the same moment as this one, on the way up from `before` (the rank held
+ * just before; null from unranked, undefined when unknown): ", with Gold through Grandmaster",
+ * ", with Gold and Platinum", ", with Silver", or nothing. Ranks stack, so a jump earns them all.
+ */
+function alongTheWay(
+  entry: RankHistoryEntry,
+  ladder: RankView[],
+  before: string | null | undefined,
+): string {
+  if (
+    entry.kind !== "started" &&
+    (entry.kind !== "earned" || before === undefined)
+  )
+    return "";
+  const to = ladder.findIndex((r) => r.key === entry.rank);
+  const from =
+    entry.kind === "started" || before == null
+      ? -1
+      : ladder.findIndex((r) => r.key === before);
+  const between = ladder.slice(from + 1, to).map((r) => r.name ?? r.key ?? "");
+  if (to < 0 || between.length === 0) return "";
+  if (between.length === 1) return `, with ${between[0]}`;
+  if (between.length === 2) return `, with ${between[0]} and ${between[1]}`;
+  return `, with ${between[0]} through ${between.at(-1)}`;
+}
+
+/**
+ * "Silver earned", "Silver earned back", "Dropped to Bronze", "Started at Iron", and on a jump the
+ * ranks earned with it: "Legend earned, with Diamond through Grandmaster".
+ */
+function historyLine(
+  entry: RankHistoryEntry,
+  ladder: RankView[],
+  before?: string | null,
+): string {
   const name = nameOf(entry.rank, ladder);
+  const along = alongTheWay(entry, ladder, before);
   switch (entry.kind) {
     case "dropped":
       return name ? `Dropped to ${name}` : "Dropped to unranked";
     case "started":
-      return `Started at ${name ?? "Iron"}`;
+      return `Started at ${name ?? "Iron"}${along}`;
     case "earned":
-      return `${name} ${entry.comeback ? "earned back" : "earned"}`;
+      return `${name} ${entry.comeback ? "earned back" : "earned"}${along}`;
     default:
       // A kind this page doesn't know yet: show the rank, never "null earned".
       return name ?? "";

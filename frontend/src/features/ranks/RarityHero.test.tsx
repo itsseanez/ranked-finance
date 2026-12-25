@@ -55,7 +55,7 @@ describe("RarityHero", () => {
     );
     // Your own number first, then what it amounts to, then how many did the same.
     expect(container).toHaveTextContent(
-      "You've saved $1,412,000, 25 years of your expenses. About 1 in 323 single men under 35 have done the same.",
+      "You've saved $1,412,000, 29 years of your expenses. About 1 in 323 single men under 35 have done the same.",
     );
     expect(container).toHaveTextContent(
       "You don't have to work anymore. Your savings pay for the life you live.",

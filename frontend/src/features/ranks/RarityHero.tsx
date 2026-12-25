@@ -97,12 +97,7 @@ export function RarityHero({
             <p
               className={`mt-2 text-[15px] font-semibold ${banner ? "rank-banner-strong" : ""}`}
             >
-              <Figures
-                text={freed}
-                strongClassName={
-                  banner ? "font-semibold rank-banner-strong" : "font-semibold"
-                }
-              />
+              {freed}
             </p>
           )}
         </div>

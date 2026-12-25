@@ -25,7 +25,14 @@ export function RankHistory({ view }: { view: RanksView }) {
               <li key={i} className="flex items-center gap-3">
                 <RankMedal rank={entry.rank ?? null} size="sm" />
                 <span className="flex-1 text-sm font-semibold">
-                  {text.history.line(entry, ladder)}
+                  {/* Newest first, so the entry after this one is the rank held before it. */}
+                  {text.history.line(
+                    entry,
+                    ladder,
+                    i + 1 < entries.length
+                      ? (entries[i + 1].rank ?? null)
+                      : undefined,
+                  )}
                 </span>
                 <span className="text-sm text-ink/70">
                   {entry.date ? formatDate(entry.date) : ""}
