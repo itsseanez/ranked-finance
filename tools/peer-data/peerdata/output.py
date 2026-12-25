@@ -1,10 +1,9 @@
 """Writes the pipeline's results: the repeatable Flyway migration and a readable summary.
 
-`R__peer_benchmarks.sql` empties and refills `peer_benchmarks` (rank shares, rank depth rows, percentile rows,
-and item rows) and `peer_rank_basis`, and
-upserts `peer_editions` (ADR 0032). Flyway reruns it whenever its text changes, so the output is
-deterministic: the same rows always produce the same file, and a new edition's diff shows only
-the numbers that moved.
+`R__peer_benchmarks.sql` empties and refills `peer_benchmarks` (rank shares, rank depth rows,
+percentile rows, and item rows) and `peer_rank_basis`, and upserts `peer_editions` (ADR 0032).
+Flyway reruns it whenever its text changes, so the output is deterministic: the same rows always
+produce the same file, and a new edition's diff shows only the numbers that moved.
 """
 
 import json
@@ -162,7 +161,7 @@ def write_sql(
     editions: Iterable[Edition],
     path: Path | str,
     *,
-    depth_rows: Iterable[DepthRow] = (),
+    depth_rows: Iterable[DepthRow],
     note: str | None = None,
 ) -> None:
     """Write `R__peer_benchmarks.sql`.
@@ -171,8 +170,8 @@ def write_sql(
     the order to write. Percentile rows and dollar item rows (`DOLLAR_METRICS`) take their
     `dollar_month` from the edition of their source; rank shares and the other item rows (shares
     and percents) have none. Depth rows follow the rank shares. `households` is written for rank
-    shares and depth rows, null for the rest. Every insert names `item`, null for rows without one. `note` adds a
-    line to the header (fixture builds say so).
+    shares and depth rows, null for the rest. Every insert names `item`, null for rows without
+    one. `note` adds a line to the header (fixture builds say so).
     """
     editions = sorted(editions, key=lambda e: e.source)
     months = {e.source: e.dollar_month for e in editions}

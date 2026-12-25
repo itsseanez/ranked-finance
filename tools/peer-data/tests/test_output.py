@@ -82,7 +82,7 @@ def benchmark_tuples(sql: str) -> list[str]:
 def test_write_sql_round_trip(tmp_path):
     path = tmp_path / "R__peer_benchmarks.sql"
     rows = [percentile(1, "-12000.5E0"), percentile(2, "1E+7")]
-    output.write_sql([share("bronze", 0.123456)], rows, [], BASIS, EDITIONS, path)
+    output.write_sql([share("bronze", 0.123456)], rows, [], BASIS, EDITIONS, path, depth_rows=[])
     sql = path.read_text()
 
     assert "delete from peer_benchmarks;" in sql
@@ -97,7 +97,7 @@ def test_write_sql_round_trip(tmp_path):
 
 def test_editions_loaded_at_only_on_new_year(tmp_path):
     path = tmp_path / "R__peer_benchmarks.sql"
-    output.write_sql([], [percentile(1, "5")], [], BASIS, EDITIONS, path)
+    output.write_sql([], [percentile(1, "5")], [], BASIS, EDITIONS, path, depth_rows=[])
     sql = " ".join(path.read_text().split())
 
     assert "on conflict (source) do update set" in sql
@@ -115,8 +115,10 @@ def test_rows_are_written_in_a_fixed_order(tmp_path):
     a, b = tmp_path / "a.sql", tmp_path / "b.sql"
     rows = [percentile(2, "20"), percentile(1, "10", age_band="under_35"), percentile(1, "10")]
     shares = [share("silver", 0.5), share("bronze", 0.6)]
-    output.write_sql(shares, rows, [], BASIS, EDITIONS, a)
-    output.write_sql(list(reversed(shares)), list(reversed(rows)), [], BASIS, EDITIONS, b)
+    output.write_sql(shares, rows, [], BASIS, EDITIONS, a, depth_rows=[])
+    output.write_sql(
+        list(reversed(shares)), list(reversed(rows)), [], BASIS, EDITIONS, b, depth_rows=[]
+    )
 
     assert a.read_text() == b.read_text()
     tuples = benchmark_tuples(a.read_text())
@@ -127,7 +129,7 @@ def test_rows_are_written_in_a_fixed_order(tmp_path):
 
 def test_basis_and_strings_are_quoted(tmp_path):
     path = tmp_path / "R__peer_benchmarks.sql"
-    output.write_sql([], [], [], {"bronze": {"note": "it's"}}, EDITIONS, path)
+    output.write_sql([], [], [], {"bronze": {"note": "it's"}}, EDITIONS, path, depth_rows=[])
     sql = path.read_text()
 
     assert """('bronze', '{"note": "it''s"}')""" in sql
@@ -136,7 +138,14 @@ def test_basis_and_strings_are_quoted(tmp_path):
 def test_header_says_generated(tmp_path):
     path = tmp_path / "R__peer_benchmarks.sql"
     output.write_sql(
-        [], [], [], BASIS, EDITIONS, path, note="fixture data, not real survey numbers"
+        [],
+        [],
+        [],
+        BASIS,
+        EDITIONS,
+        path,
+        depth_rows=[],
+        note="fixture data, not real survey numbers",
     )
     head = path.read_text().splitlines()[:6]
 
@@ -164,7 +173,9 @@ def test_write_sql_item_rows(tmp_path):
         item("spending_mean", "groceries", value=Decimal("1E+3")),
         item("debt_holder_share", "card", source="SCF", share=0.456789),
     ]
-    output.write_sql([share("bronze", 0.5)], [percentile(1, "5")], items, BASIS, EDITIONS, path)
+    output.write_sql(
+        [share("bronze", 0.5)], [percentile(1, "5")], items, BASIS, EDITIONS, path, depth_rows=[]
+    )
     sql = path.read_text()
 
     assert "metric, item, percentile" in sql  # item is in every insert's column list
@@ -196,7 +207,7 @@ def test_dollar_metrics_get_a_dollar_month_and_ratios_do_not(tmp_path):
         item("debt_to_income", None, source="SCF", percentile=50, value=Decimal(35)),
         item("saved_share", None, source="SCF", share=0.5),
     ]
-    output.write_sql([share("bronze", 0.5)], [], items, BASIS, editions, path)
+    output.write_sql([share("bronze", 0.5)], [], items, BASIS, editions, path, depth_rows=[])
     by_metric = {t.split(", ")[6]: t for t in benchmark_tuples(path.read_text())}
 
     for metric in ("'debt_total'", "'asset'", "'debt_holder_median'"):

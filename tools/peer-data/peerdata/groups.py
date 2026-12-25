@@ -8,7 +8,8 @@ AGE_BANDS = ["under_35", "35_44", "45_54", "55_64", "65_74", "75_plus"]
 HOUSEHOLD_TYPES = ["couple", "single_male", "single_female", "single", "all"]
 MIN_SHARE_SAMPLE = 100
 MIN_PERCENTILE_SAMPLE = 200
-# Households a depth step needs before the server shows it. The pipeline only records counts.
+# Households a rank share or a depth step needs before it is shown. The pipeline only records
+# counts; the server's PeerFloor applies the floor.
 MIN_HOUSEHOLDS = 5
 
 _SINGLES = ("single_male", "single_female")
