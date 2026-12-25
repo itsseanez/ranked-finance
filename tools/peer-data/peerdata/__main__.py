@@ -85,6 +85,7 @@ def build(fixtures: bool) -> None:
     thresholds = rules.load(RANKS_JSON)
     scf_df = scf.load(scf_summary, scf_full)
     shares = scf.share_rows(scf_df, thresholds, scf.SURVEY_YEAR, **share_min)
+    depths = scf.depth_rows(scf_df, thresholds, scf.SURVEY_YEAR, **share_min)
     percentiles = sipp.percentile_rows(sipp_path, sipp_factor, **percentile_min)
     percentiles += cps.percentile_rows(cps_path, cps_factor, **percentile_min)
     items = scf.item_rows(scf_df, cpi_factor=scf_factor, **item_min)
@@ -100,7 +101,14 @@ def build(fixtures: bool) -> None:
 
     note = FIXTURE_NOTE if fixtures else None
     output.write_sql(
-        shares, percentiles, items, full_basis(RANKS_JSON), editions, MIGRATION, note=note
+        shares,
+        percentiles,
+        items,
+        full_basis(RANKS_JSON),
+        editions,
+        MIGRATION,
+        depth_rows=depths,
+        note=note,
     )
     sources = (
         f"SCF {scf.SURVEY_YEAR} rank shares, debts, and assets; SIPP {sipp.SURVEY_YEAR} net "
@@ -111,7 +119,7 @@ def build(fixtures: bool) -> None:
     if note:
         header.insert(0, f"**{note}**")
     output.write_summary([*shares, *percentiles, *items], SUMMARY, header="\n\n".join(header))
-    count = len(shares) + len(percentiles) + len(items)
+    count = len(shares) + len(depths) + len(percentiles) + len(items)
     print(f"Wrote {count} rows to {MIGRATION.relative_to(REPO)}")
     print(f"Wrote {SUMMARY.relative_to(REPO)}")
 

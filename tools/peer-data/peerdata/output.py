@@ -1,6 +1,6 @@
 """Writes the pipeline's results: the repeatable Flyway migration and a readable summary.
 
-`R__peer_benchmarks.sql` empties and refills `peer_benchmarks` (rank shares, percentile rows,
+`R__peer_benchmarks.sql` empties and refills `peer_benchmarks` (rank shares, rank depth rows, percentile rows,
 and item rows) and `peer_rank_basis`, and
 upserts `peer_editions` (ADR 0032). Flyway reruns it whenever its text changes, so the output is
 deterministic: the same rows always produce the same file, and a new edition's diff shows only
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from peerdata.groups import AGE_BANDS, HOUSEHOLD_TYPES
 from peerdata.rows import ItemRow, PercentileRow
-from peerdata.scf import RANKS, ShareRow
+from peerdata.scf import RANKS, DepthRow, ShareRow
 
 CENT = Decimal("0.01")
 SHARE_PLACES = Decimal("0.00001")
@@ -46,7 +46,7 @@ DOLLAR_METRICS = frozenset({"spending_mean", "debt_holder_median", "debt_total",
 
 _COLUMNS = (
     "source, survey_year, dollar_month, unit, age_band, household_type, metric, item, "
-    "percentile, rank, value, share, sample_size"
+    "percentile, rank, value, share, sample_size, households"
 )
 
 
@@ -83,6 +83,10 @@ def _sorted_shares(rows: Iterable[ShareRow]) -> list[ShareRow]:
     return sorted(rows, key=lambda r: (r.source, *_group_key(r), _RANK_ORDER[r.rank]))
 
 
+def _sorted_depths(rows: Iterable[DepthRow]) -> list[DepthRow]:
+    return sorted(rows, key=lambda r: (r.source, *_group_key(r), _RANK_ORDER[r.rank], r.value))
+
+
 def _sorted_percentiles(rows: Iterable[PercentileRow]) -> list[PercentileRow]:
     return sorted(
         rows, key=lambda r: (_METRIC_ORDER[r.metric], r.source, *_group_key(r), r.percentile)
@@ -106,7 +110,16 @@ def _share_tuple(row: ShareRow) -> str:
     return (
         f"({_text(row.source)}, {row.survey_year}, null, {_text(row.unit)}, "
         f"{_text(row.age_band)}, {_text(row.household_type)}, 'rank_share', null, null, "
-        f"{_text(row.rank)}, null, {share_text(row.share)}, {row.sample_size})"
+        f"{_text(row.rank)}, null, {share_text(row.share)}, {row.sample_size}, {row.households})"
+    )
+
+
+def _depth_tuple(row: DepthRow) -> str:
+    return (
+        f"({_text(row.source)}, {row.survey_year}, null, {_text(row.unit)}, "
+        f"{_text(row.age_band)}, {_text(row.household_type)}, 'rank_depth', null, null, "
+        f"{_text(row.rank)}, {row.value}, {share_text(row.share)}, {row.sample_size}, "
+        f"{row.households})"
     )
 
 
@@ -114,7 +127,7 @@ def _percentile_tuple(row: PercentileRow, dollar_month: date | None) -> str:
     return (
         f"({_text(row.source)}, {row.survey_year}, {_month(dollar_month)}, {_text(row.unit)}, "
         f"{_text(row.age_band)}, {_text(row.household_type)}, {_text(row.metric)}, null, "
-        f"{row.percentile}, null, {money(row.value)}, null, {row.sample_size})"
+        f"{row.percentile}, null, {money(row.value)}, null, {row.sample_size}, null)"
     )
 
 
@@ -128,7 +141,7 @@ def _item_tuple(row: ItemRow, dollar_month: date | None) -> str:
         f"({_text(row.source)}, {row.survey_year}, {_month(month)}, {_text(row.unit)}, "
         f"{_text(row.age_band)}, {_text(row.household_type)}, {_text(row.metric)}, "
         f"{_or_null(row.item, _text)}, {_or_null(row.percentile, str)}, null, "
-        f"{_or_null(row.value, money)}, {_or_null(row.share, share_text)}, {row.sample_size})"
+        f"{_or_null(row.value, money)}, {_or_null(row.share, share_text)}, {row.sample_size}, null)"
     )
 
 
@@ -149,6 +162,7 @@ def write_sql(
     editions: Iterable[Edition],
     path: Path | str,
     *,
+    depth_rows: Iterable[DepthRow] = (),
     note: str | None = None,
 ) -> None:
     """Write `R__peer_benchmarks.sql`.
@@ -156,7 +170,8 @@ def write_sql(
     `basis` is rank key -> the params the shares were computed with (iron included, `{}`), in
     the order to write. Percentile rows and dollar item rows (`DOLLAR_METRICS`) take their
     `dollar_month` from the edition of their source; rank shares and the other item rows (shares
-    and percents) have none. Every insert names `item`, null for rows without one. `note` adds a
+    and percents) have none. Depth rows follow the rank shares. `households` is written for rank
+    shares and depth rows, null for the rest. Every insert names `item`, null for rows without one. `note` adds a
     line to the header (fixture builds say so).
     """
     editions = sorted(editions, key=lambda e: e.source)
@@ -164,6 +179,7 @@ def write_sql(
 
     benchmark_tuples = (
         [_share_tuple(r) for r in _sorted_shares(share_rows)]
+        + [_depth_tuple(r) for r in _sorted_depths(depth_rows)]
         + [_percentile_tuple(r, months.get(r.source)) for r in _sorted_percentiles(percentile_rows)]
         + [_item_tuple(r, months.get(r.source)) for r in _sorted_items(item_rows)]
     )

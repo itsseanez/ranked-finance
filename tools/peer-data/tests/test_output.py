@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from peerdata import output
 from peerdata.rows import ItemRow, PercentileRow
-from peerdata.scf import ShareRow
+from peerdata.scf import DepthRow, ShareRow
 
 BASIS = {"iron": {}, "bronze": {"emergencyFund": "1000.00"}, "gold": {"spendingMonths": 3}}
 EDITIONS = [
@@ -40,6 +40,20 @@ def share(rank: str, value: float, **kw) -> ShareRow:
         "households": 120,
     } | kw
     return ShareRow(**fields)
+
+
+def depth(rank: str, value: int, share_: float, **kw) -> DepthRow:
+    fields = {
+        "survey_year": 2025,
+        "age_band": "35_44",
+        "household_type": "couple",
+        "rank": rank,
+        "value": value,
+        "share": share_,
+        "households": 37,
+        "sample_size": 400,
+    } | kw
+    return DepthRow(**fields)
 
 
 def item(metric: str, item_key: str | None, **kw) -> ItemRow:
@@ -161,11 +175,11 @@ def test_write_sql_item_rows(tmp_path):
     # Dollar rows carry their source's dollar month; shares have none.
     assert spending == (
         "'CE', 2025, '2026-10-01', 'household', '35_44', 'couple', 'spending_mean', "
-        "'groceries', null, null, 1000.00, null, 300"
+        "'groceries', null, null, 1000.00, null, 300, null"
     )
     assert holders == (
         "'SCF', 2025, null, 'household', '35_44', 'couple', 'debt_holder_share', "
-        "'card', null, null, null, 0.45679, 300"
+        "'card', null, null, null, 0.45679, 300, null"
     )
     # The old rows name no item.
     assert "'rank_share', null, null, 'bronze'" in sql
@@ -207,3 +221,28 @@ def test_summary_lists_item_rows(tmp_path):
     assert "spending_mean" in text and "groceries" in text and "812.34" in text
     assert "debt_holder_share" in text and "25.0%" in text
     assert "asset" in text and "cash" in text and "500.00" in text  # p50
+
+
+def test_depth_rows_and_household_counts_are_written(tmp_path):
+    path = tmp_path / "R__peer_benchmarks.sql"
+    depths = [depth("legend", 26, 0.01234), depth("gold", 4, 0.5), depth("gold", 3, 0.6)]
+    output.write_sql(
+        [share("bronze", 0.5)], [percentile(1, "5")], [], BASIS, EDITIONS, path, depth_rows=depths
+    )
+    sql = path.read_text()
+    assert "percentile, rank, value, share, sample_size, households)" in sql
+    tuples = benchmark_tuples(sql)
+    assert (
+        "'SCF', 2025, null, 'household', '35_44', 'couple', 'rank_share', null, null, "
+        "'bronze', null, 0.50000, 400, 120"
+    ) in tuples
+    assert (
+        "'SCF', 2025, null, 'household', '35_44', 'couple', 'rank_depth', null, null, "
+        "'gold', 3, 0.60000, 400, 37"
+    ) in tuples
+    # Depth follows the shares, sorted by group, rank, then value; others write null.
+    kinds = [t.split(", ")[6] for t in tuples]
+    assert kinds == ["'rank_share'"] + ["'rank_depth'"] * 3 + ["'net_worth'"]
+    depth_values = [t.split(", ")[9:11] for t in tuples if "'rank_depth'" in t]
+    assert depth_values == [["'gold'", "3"], ["'gold'", "4"], ["'legend'", "26"]]
+    assert all(t.endswith(", null") for t in tuples if "'net_worth'" in t)
