@@ -28,6 +28,34 @@ export const rankOrder = [
   "legend",
 ] as const;
 
+/** Whether today's numbers meet a rank's own rule; null when its progress doesn't say. */
+function meetsOwnRule({ progress }: RankView): boolean | null {
+  if (progress?.kind === "target")
+    return Number(progress.current) >= Number(progress.target);
+  if (progress?.kind === "remaining") return progress.count === 0;
+  return null;
+}
+
+/**
+ * The rank whose rarity is true of the household today. Usually the held one. A rank can be held
+ * for a while below its own bar (at risk, or on its 30-day average), and then it's the highest rank
+ * under it whose own rule is met: Legend with 6 years saved reads Master's. A lower rank slipping
+ * doesn't change it. Undefined when nothing measured is met.
+ */
+export function rarityRank(view: RanksView): RankView | undefined {
+  const byKey = new Map((view.ladder ?? []).map((r) => [r.key, r]));
+  const held = byKey.get(view.rank);
+  if (!held || meetsOwnRule(held) !== false) return held;
+  return rankOrder
+    .slice(
+      0,
+      rankOrder.findIndex((key) => key === view.rank),
+    )
+    .reverse()
+    .map((key) => byKey.get(key))
+    .find((r) => r && meetsOwnRule(r));
+}
+
 /**
  * One medal color per rank. Each is at least 3:1 against the white card (WCAG non-text contrast),
  * so the ring and the white star both stay visible. The name is always shown beside the medal.

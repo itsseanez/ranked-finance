@@ -78,7 +78,7 @@ A figure (a rank share, or a depth step) is shown only when at least **5 survey 
 
 For the held rank (Gold, Diamond to Legend) with a saved line:
 
-- Its whole number (the same floor the saved line shows: 76 years, 6 months) picks the step; a number above the top step uses the top step. Below the rank's own bar (a rank held while at risk) there is no rarity at all, only the saved line (the maintainer, Dec 25, 2026: "6 years … hold Legend with 25 years or more" made no sense).
+- Its whole number (the same floor the saved line shows: 76 years, 6 months) picks the step; a number above the top step uses the top step. Below the rank's own bar (a rank held while at risk) the rarity comes from the highest rank under it that today's numbers still meet, "hold Master or higher with 6 years or more" (the maintainer, Dec 25, 2026). A lower rank slipping doesn't change the held rank's rarity.
 - The step comes with its own group, named in the sentence: "You've saved $3,656,798, 76 years of your expenses. About 1 in 2,500 U.S. households hold Legend with 76 years or more."
 - When no group supports the household's own step but lower steps are supported: "Fewer than 1 in N … hold Legend with 76 years or more", N from the highest supported step.
 - Without depth at all: the per-rank share (itself floored and widened), "About 1 in N … have done the same"; with no share either, the saved line alone.

@@ -280,38 +280,121 @@ describe("RarityHero depth", () => {
     },
   });
 
-  // Holding the rank while below its bar: the figure is about people who still meet it, so it
-  // isn't yours to claim.
-  it.each([
-    ["legend", "25", "656798.00", "2500000.00", 25, "6 years"],
-    ["diamond", "1", "44000.00", "48000.00", 1, "11 months"],
-  ])(
-    "a%sBelowTheirBarSeesOnlyWhatTheySaved",
-    (rank, multiple, current, target, step, amount) => {
-      const { container } = render(
-        <RarityHero
-          view={holding(rank, multiple, current, target)}
-          peers={{
-            usOnly: false,
-            rankShares: {
-              group: couples,
-              shares: [{ rank, share: "0.048" }],
-              depth: [
-                {
-                  rank,
-                  group: allUs,
-                  steps: [{ value: step, share: "0.048" }],
-                },
-              ],
-            },
-          }}
-        />,
+  describe("whileTheHeldRankIsBelowItsBar", () => {
+    type Progress = NonNullable<
+      NonNullable<RanksView["ladder"]>[number]["progress"]
+    >;
+    const params: Record<string, Record<string, string>> = {
+      silver: { maxApr: "8" },
+      gold: { spendingMonths: "3" },
+      platinum: { coverBelowApr: "8" },
+      diamond: { spendingMultiple: "1" },
+      master: { spendingMultiple: "3" },
+      grandmaster: { spendingMultiple: "10" },
+      legend: { spendingMultiple: "25" },
+    };
+    const years = (saved: number, bar: number): Progress => ({
+      kind: "target",
+      current: String(saved * 100000),
+      target: String(bar * 100000),
+    });
+    const debts = (count: number): Progress => ({
+      kind: "remaining",
+      count,
+      amount: "900.00",
+    });
+    /** Legend held with this many years saved, everything else met unless said otherwise. */
+    const legendWith = (
+      saved: number,
+      extra: Record<string, Progress> = {},
+    ): RanksView => {
+      const progress: Record<string, Progress> = {
+        silver: debts(0),
+        gold: { kind: "target", current: "30000", target: "15000" },
+        platinum: debts(0),
+        diamond: years(saved, 1),
+        master: years(saved, 3),
+        grandmaster: years(saved, 10),
+        legend: years(saved, 25),
+        ...extra,
+      };
+      return {
+        rank: "legend",
+        currency: "USD",
+        atRisk: { rank: "legend", daysLeft: 20 },
+        ladder: keys.map((key) => ({
+          key,
+          name: key.replace(/^./, (c) => c.toUpperCase()),
+          params: params[key],
+          progress: progress[key],
+        })),
+      };
+    };
+    const survey: PeersView = {
+      usOnly: false,
+      rankShares: {
+        group: allUs,
+        shares: [
+          { rank: "silver", share: "0.5" },
+          { rank: "platinum", share: "0.25" },
+        ],
+        depth: [
+          { rank: "gold", group: allUs, steps: [{ value: 6, share: "0.2" }] },
+          { rank: "master", group: allUs, steps: [{ value: 6, share: "0.1" }] },
+          {
+            rank: "legend",
+            group: allUs,
+            steps: [{ value: 30, share: "0.04" }],
+          },
+        ],
+      },
+    };
+    const rendered = (view: RanksView) =>
+      render(<RarityHero view={view} peers={survey} />).container;
+
+    it("readsTheRankYourAmountStillMeets", () => {
+      const banner = rendered(legendWith(6));
+      expect(banner).toHaveTextContent("How rare you are");
+      expect(banner).toHaveTextContent(
+        "You've saved $600,000, 6 years of your expenses. About 1 in 10 U.S. households hold Master or higher with 6 years or more.",
       );
-      expect(container).toHaveTextContent(`${amount} of your expenses.`);
-      expect(container).not.toHaveTextContent("1 in");
-      expect(container).not.toHaveTextContent("How rare you are");
-    },
-  );
+      expect(banner).not.toHaveTextContent("25 years");
+    });
+
+    it("keepsTheHeldRankWhenOnlyALowerRankSlipped", () => {
+      expect(rendered(legendWith(30, { silver: debts(1) }))).toHaveTextContent(
+        "30 years of your expenses. About 1 in 25 U.S. households hold Legend with 30 years or more.",
+      );
+    });
+
+    it("underAYearReadsWhatYouStillMeet", () => {
+      const banner = rendered(legendWith(0.5));
+      expect(banner).toHaveTextContent(
+        "You've saved $50,000, 6 months of your expenses. About 1 in 4 of all U.S. households have no debt except a mortgage",
+      );
+    });
+
+    it("readsGoldsOwnMonthsWhenGoldIsWhatYouMeet", () => {
+      expect(
+        rendered(legendWith(0.5, { platinum: debts(2) })),
+      ).toHaveTextContent(
+        "You've saved $30,000, 6 months of your expenses. About 1 in 5 U.S. households hold Gold or higher with 6 months or more.",
+      );
+    });
+
+    it("showsTheSavedLineAloneWhenNothingMeasuredIsMet", () => {
+      const banner = rendered(
+        legendWith(0.5, {
+          bronze: { kind: "target", current: "100", target: "1000" },
+          silver: debts(1),
+          gold: { kind: "target", current: "100", target: "15000" },
+          platinum: debts(2),
+        }),
+      );
+      expect(banner).toHaveTextContent("6 months of your expenses.");
+      expect(banner).not.toHaveTextContent("1 in");
+    });
+  });
 
   it("aGrandmasterPastTheirGroupsStepsNamesTheWiderGroupExactly", () => {
     const { container } = render(

@@ -11,7 +11,13 @@ import {
 } from "@/lib/peers";
 import { peersText } from "@/lib/peers-text";
 import { achieved, freedom, savedAmount, savedLine } from "@/lib/rank-text";
-import { nextRank, percentTo, rankBanners, type RanksView } from "@/lib/ranks";
+import {
+  nextRank,
+  percentTo,
+  rankBanners,
+  rarityRank,
+  type RanksView,
+} from "@/lib/ranks";
 
 /**
  * The rank band, in the held rank's own colors (purple with none): the held rank, how rare it is
@@ -29,31 +35,33 @@ export function RarityHero({
   const name = current?.name ?? text.banner.unranked;
   const next = nextRank(view);
   const percent = percentTo(view);
-  // Below the rank's own bar (at risk, or held on its 30-day average) the figures count people who
-  // still meet it, so there's nothing rare to claim: only what you've saved shows.
-  const progress = current?.progress;
-  const belowBar =
-    progress?.kind === "target" &&
-    Number(progress.current) < Number(progress.target);
-  const usable = peers?.usOnly || belowBar ? undefined : peers;
-  const share = rankShareFor(usable, view.rank);
+  const currency = view.currency ?? "USD";
+  // The rank the figures are about: the held one, or the highest one today's numbers still meet
+  // while the held one is below its bar, so the banner never compares you with people past you.
+  const measured = rarityRank(view);
+  const usable = peers?.usOnly ? undefined : peers;
+  const share = rankShareFor(usable, measured?.key);
   // Your own number first where the rank is savings ("You've saved $X, 25 years of your
   // expenses."), then how many did the same; otherwise what holding the rank means.
-  const saved = current ? savedLine(current, view.currency ?? "USD") : null;
+  const saved =
+    (measured && savedLine(measured, currency)) ??
+    (current ? savedLine(current, currency) : null);
   // Where the rank is savings, how rare your own amount is comes first, then the floored share.
-  const amount = current ? savedAmount(current) : null;
-  const depth = amount ? depthFor(usable, view.rank, amount) : undefined;
+  const amount = measured ? savedAmount(measured) : null;
+  const depth = amount ? depthFor(usable, measured?.key, amount) : undefined;
   const peersLine =
-    depth && current
+    depth && measured
       ? peersText.rarityDepth(
           rarityAmount(depth.share, depth.fewer),
           groupLabel(depth.group),
-          name,
+          measured === current
+            ? name
+            : text.banner.orHigher(measured.name ?? ""),
           depth.step,
           depth.unit,
         )
-      : share && current
-        ? saved
+      : share && measured
+        ? amount
           ? peersText.rarityDone(
               rarityAmount(share.share),
               groupLabel(share.group),
@@ -61,7 +69,7 @@ export function RarityHero({
           : peersText.rarity(
               rarityAmount(share.share),
               groupLabel(share.group),
-              achieved(current, view.currency ?? "USD"),
+              achieved(measured, currency),
             )
         : null;
   const capitalize = (line: string) =>
@@ -73,7 +81,6 @@ export function RarityHero({
     : saved;
   // Not while the rank is at risk: the promise isn't safe, and the at-risk card has the fix.
   const freed = current && !view.atRisk ? freedom(current) : "";
-  const currency = view.currency ?? "USD";
   const banner = view.rank ? rankBanners[view.rank] : undefined;
   const detail = next ? text.requirement(next, currency) : "";
   return (

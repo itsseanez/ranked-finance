@@ -8,7 +8,7 @@ import type { RankLine as RankLineView } from "@/features/reports/api";
 import { text } from "@/features/reports/text";
 import { formatDate } from "@/lib/money";
 import { rankName } from "@/lib/plan-text";
-import { rankBanners, useRanks } from "@/lib/ranks";
+import { rankBanners, rarityRank, useRanks } from "@/lib/ranks";
 
 /**
  * The top of How you compare: the rank held today, how rare it is among households like this one
@@ -50,9 +50,10 @@ export function CompareHero({ line }: { line: RankLineView }) {
               className="size-4 text-ink/50 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
             />
           </Link>
-          {/* The household's rank in both views, so the rarity is too. */}
+          {/* The household's rank in both views, so the rarity is too. While the held rank is below its
+              bar it's the highest one still met. */}
           <PeerRarityLine
-            rank={ladder.find((r) => r.key === held)}
+            rank={rarityRank({ rank: held ?? undefined, ladder })}
             className="text-sm text-ink/70"
           />
         </div>

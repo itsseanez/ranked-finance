@@ -18,12 +18,16 @@ const ranks: RanksView = {
   ],
 };
 
-function renderHero(line: RankLine, peers: PeersView = fullPeers()) {
+function renderHero(
+  line: RankLine,
+  peers: PeersView = fullPeers(),
+  view: RanksView = ranks,
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   client.setQueryData(peersQueryKey, peers);
-  client.setQueryData(ranksQueryKey, ranks);
+  client.setQueryData(ranksQueryKey, view);
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
@@ -63,6 +67,47 @@ describe("CompareHero", () => {
     expect(items[0]).toHaveTextContent(/^Earned Gold on /);
     expect(items[1]).toHaveTextContent(/^Dropped to Silver on /);
     expect(hero).not.toHaveTextContent(text.rank.noChanges);
+  });
+
+  it("heroRarityReadsTheRankYouStillMeetBelowTheHeldRanksBar", () => {
+    const years = (bar: number) => ({
+      kind: "target",
+      current: "600000",
+      target: String(bar * 100000),
+    });
+    const hero = renderHero(
+      { held: "legend", changes: [] },
+      {
+        ...fullPeers(),
+        rankShares: {
+          group: couples,
+          shares: [
+            { rank: "master", share: "0.2" },
+            { rank: "legend", share: "0.048" },
+          ],
+        },
+      },
+      {
+        rank: "legend",
+        ladder: [
+          {
+            key: "master",
+            name: "Master",
+            params: { spendingMultiple: "3" },
+            progress: years(3),
+          },
+          {
+            key: "legend",
+            name: "Legend",
+            params: { spendingMultiple: "25" },
+            progress: years(25),
+          },
+        ],
+      },
+    );
+    expect(hero).toHaveTextContent("You hold Legend");
+    expect(hero).toHaveTextContent(/About 1 in 5 .* have saved 3 years/);
+    expect(hero).not.toHaveTextContent("25 years");
   });
 
   it("heroRarityNeedsAShare", () => {
