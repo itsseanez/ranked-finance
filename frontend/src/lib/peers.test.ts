@@ -279,9 +279,10 @@ describe("depthFor", () => {
     const r = depthFor(peersWith(legendSteps), "legend", years(120));
     expect(r).toMatchObject({ share: "0.0001", step: 100, fewer: false });
   });
-  it("belowTheLowestStepUsesTheLowest", () => {
-    const r = depthFor(peersWith(legendSteps), "legend", years(10));
-    expect(r).toMatchObject({ share: "0.0100", step: 25, fewer: false });
+  it("belowTheLowestStepIsUndefined", () => {
+    expect(
+      depthFor(peersWith(legendSteps), "legend", years(10)),
+    ).toBeUndefined();
   });
   it("pastTheFloorSaysFewerThan", () => {
     const r = depthFor(peersWith(legendSteps.slice(0, 2)), "legend", years(76));
@@ -300,16 +301,12 @@ describe("depthFor", () => {
       { value: 1, share: "0.3" },
       { value: 3, share: "0.1" },
     ];
-    const r = depthFor(peersWith(steps, "diamond"), "diamond", {
-      value: 11,
-      unit: "months",
-    });
-    expect(r).toMatchObject({
-      step: 1,
-      unit: "years",
-      share: "0.3",
-      fewer: false,
-    });
+    expect(
+      depthFor(peersWith(steps, "diamond"), "diamond", {
+        value: 11,
+        unit: "months",
+      }),
+    ).toBeUndefined();
   });
   it("noDepthIsUndefined", () => {
     expect(

@@ -184,11 +184,11 @@ const DEFAULT_DEPTH_CAP = 100;
 
 /**
  * How rare the household's own amount is: the share holding `rank` with at least that many months
- * (Gold) or years (Diamond to Legend) saved. `step` is the household's whole number clamped to
- * the lowest step sent and the cap, in the rank's own `unit`, which can differ from the saved
- * line's: a years rank measured in months (under a year) uses the lowest step, in years. `group`
- * is the one that step was measured in. When no group supports the step the highest supported one
- * below it stands in, with its group and `fewer` set ("fewer than 1 in N").
+ * (Gold) or years (Diamond to Legend) saved. `step` is the household's whole number, at most the
+ * cap, in the rank's own `unit`. `group` is the one that step was measured in. When no group
+ * supports the step the highest supported one below it stands in, with its group and `fewer` set
+ * ("fewer than 1 in N"). Undefined below the rank's lowest step: those shares count people with
+ * more saved than you.
  */
 export function depthFor(
   peers: PeersView | undefined,
@@ -208,15 +208,14 @@ export function depthFor(
     .filter((s) => s.value != null && usableShare(s.share))
     .sort((a, b) => a.value! - b.value!);
   if (!depth?.group || steps.length === 0) return undefined;
-  const lowest = steps[0].value!;
   const cap = DEPTH_CAP[rank ?? ""] ?? DEFAULT_DEPTH_CAP;
   const unit = rank === "gold" ? "months" : "years";
-  const value = saved.unit === unit ? saved.value : 0;
-  const step = Math.min(Math.max(value, lowest), cap);
+  // A years rank held with under a year saved is measured in months, so it's below every step.
+  if (saved.unit !== unit) return undefined;
+  const step = Math.min(saved.value, cap);
   const exact = steps.find((s) => s.value === step);
-  // Never missing: `step` is at least the lowest step sent, so that one always matches.
-  const lower = [...steps].reverse().find((s) => s.value! <= step)!;
-  const chosen = exact ?? lower;
+  const chosen = exact ?? [...steps].reverse().find((s) => s.value! <= step);
+  if (!chosen) return undefined;
   return {
     share: chosen.share!,
     group: chosen.group ?? depth.group,

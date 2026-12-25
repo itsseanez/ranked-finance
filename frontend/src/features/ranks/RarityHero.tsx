@@ -29,7 +29,13 @@ export function RarityHero({
   const name = current?.name ?? text.banner.unranked;
   const next = nextRank(view);
   const percent = percentTo(view);
-  const usable = peers?.usOnly ? undefined : peers;
+  // Below the rank's own bar (at risk, or held on its 30-day average) the figures count people who
+  // still meet it, so there's nothing rare to claim: only what you've saved shows.
+  const progress = current?.progress;
+  const belowBar =
+    progress?.kind === "target" &&
+    Number(progress.current) < Number(progress.target);
+  const usable = peers?.usOnly || belowBar ? undefined : peers;
   const share = rankShareFor(usable, view.rank);
   // Your own number first where the rank is savings ("You've saved $X, 25 years of your
   // expenses."), then how many did the same; otherwise what holding the rank means.
@@ -72,7 +78,7 @@ export function RarityHero({
   const detail = next ? text.requirement(next, currency) : "";
   return (
     <section
-      aria-label={rare ? text.banner.howRare : text.banner.yourRank}
+      aria-label={peersLine ? text.banner.howRare : text.banner.yourRank}
       // The held rank's own banner (rank-banner in theme.css: a pale tint with dark text in light
       // mode, a deep tone with white text in dark mode); with no rank it stays the purple accent.
       className={`flex flex-wrap items-center gap-x-8 gap-y-5 rounded-2xl p-6 ${banner ? "rank-banner" : "bg-accent-fill text-white"}`}

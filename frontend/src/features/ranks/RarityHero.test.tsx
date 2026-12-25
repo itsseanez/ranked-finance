@@ -280,37 +280,38 @@ describe("RarityHero depth", () => {
     },
   });
 
-  // A grace period: still holding the rank with under a year saved. The figure is for the rank's
-  // lowest step, in years, never the saved line's months.
-  it("aDiamondAtElevenMonthsReadsAYearOrMore", () => {
-    const { container } = render(
-      <RarityHero
-        view={holding("diamond", "1", "44000.00", "48000.00")}
-        peers={depthOf("diamond", allUs, [
-          { value: 1, share: "0.19" },
-          { value: 2, share: "0.17" },
-        ])}
-      />,
-    );
-    expect(container).toHaveTextContent(
-      "You've saved $44,000, 11 months of your expenses. About 1 in 5 U.S. households hold Diamond with a year or more.",
-    );
-  });
-
-  it("aMasterAtElevenMonthsReadsThreeYearsOrMore", () => {
-    const { container } = render(
-      <RarityHero
-        view={holding("master", "3", "44000.00", "144000.00")}
-        peers={depthOf("master", allUs, [
-          { value: 3, share: "0.1" },
-          { value: 4, share: "0.09" },
-        ])}
-      />,
-    );
-    expect(container).toHaveTextContent(
-      "You've saved $44,000, 11 months of your expenses. About 1 in 10 U.S. households hold Master with 3 years or more.",
-    );
-  });
+  // Holding the rank while below its bar: the figure is about people who still meet it, so it
+  // isn't yours to claim.
+  it.each([
+    ["legend", "25", "656798.00", "2500000.00", 25, "6 years"],
+    ["diamond", "1", "44000.00", "48000.00", 1, "11 months"],
+  ])(
+    "a%sBelowTheirBarSeesOnlyWhatTheySaved",
+    (rank, multiple, current, target, step, amount) => {
+      const { container } = render(
+        <RarityHero
+          view={holding(rank, multiple, current, target)}
+          peers={{
+            usOnly: false,
+            rankShares: {
+              group: couples,
+              shares: [{ rank, share: "0.048" }],
+              depth: [
+                {
+                  rank,
+                  group: allUs,
+                  steps: [{ value: step, share: "0.048" }],
+                },
+              ],
+            },
+          }}
+        />,
+      );
+      expect(container).toHaveTextContent(`${amount} of your expenses.`);
+      expect(container).not.toHaveTextContent("1 in");
+      expect(container).not.toHaveTextContent("How rare you are");
+    },
+  );
 
   it("aGrandmasterPastTheirGroupsStepsNamesTheWiderGroupExactly", () => {
     const { container } = render(
