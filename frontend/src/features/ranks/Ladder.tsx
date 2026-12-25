@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import {
   ArrowUp,
   Check,
@@ -207,7 +207,7 @@ function Status({
   }
 }
 
-/** A rank's colors for its badge and its bar: the banner's two tones and the rank's own accent. */
+/** A rank's colors for its medal and its bar: the banner's two tones and the rank's own accent. */
 function rankStyle(rank: RankView): CSSProperties | undefined {
   const banner = rankBanners[rank.key ?? ""];
   return (
@@ -220,48 +220,54 @@ function rankStyle(rank: RankView): CSSProperties | undefined {
   );
 }
 
-/** A badge's scalloped edge, 24 shallow bumps around 36,36. */
-const badgeEdge = (() => {
-  const bumps = 24;
-  const at = (i: number, r: number) => {
-    const a = (2 * Math.PI * i) / bumps - Math.PI / 2;
-    return `${(36 + r * Math.cos(a)).toFixed(2)} ${(36 + r * Math.sin(a)).toFixed(2)}`;
-  };
-  const arcs = Array.from(
-    { length: bumps },
-    (_, i) => `Q${at(i + 0.5, 37)} ${at(i + 1, 33)}`,
-  );
-  return `M${at(0, 33)} ${arcs.join(" ")} Z`;
-})();
-
 /**
- * The insignia set in a badge: a scalloped rim and an inner ring in the rank's own color, on its
- * banner's tone. A locked rank's rim is faint, like its insignia.
+ * The insignia struck on a medal: a ribbon over a round metal disc with a beveled rim and a
+ * recessed face, all shaded from the rank's own color. A locked rank's medal is faint.
  */
-function RankBadge({ rank }: { rank: RankView }) {
-  // A waiting rank's own number is met, so its badge shows in full.
+function MountedMedal({ rank }: { rank: RankView }) {
+  const id = useId();
+  // A waiting rank's own number is met, so its medal shows in full.
   const faint = rank.state === "locked" && !rank.unlocksWith;
   return (
-    <span className="relative grid size-[72px] shrink-0 place-items-center">
-      <svg viewBox="0 0 72 72" className="absolute inset-0" aria-hidden>
+    <span className="relative h-24 w-[72px] shrink-0">
+      <svg
+        viewBox="0 0 72 96"
+        className={`absolute inset-0 ${faint ? "opacity-45" : ""}`}
+        aria-hidden
+      >
+        <defs>
+          <linearGradient id={`${id}rim`} x1="0.15" y1="0" x2="0.85" y2="1">
+            <stop offset="0" className="medal-shine" />
+            <stop offset="0.3" className="medal-metal" />
+            <stop offset="0.55" className="medal-shade" />
+            <stop offset="0.8" className="medal-metal" />
+            <stop offset="1" className="medal-shine" />
+          </linearGradient>
+          {/* The rim's light reversed, so the inner edge reads as cut into the metal. */}
+          <linearGradient id={`${id}bevel`} x1="0.15" y1="0" x2="0.85" y2="1">
+            <stop offset="0" className="medal-shade" />
+            <stop offset="1" className="medal-shine" />
+          </linearGradient>
+          <radialGradient id={`${id}face`} cx="0.38" cy="0.28" r="0.85">
+            <stop offset="0" className="medal-face-lit" />
+            <stop offset="1" className="medal-face" />
+          </radialGradient>
+        </defs>
+        {/* Two ribbon tails crossing behind the disc, each with a pale center stripe. */}
+        <path d="M14 0H32L46 34H28Z" className="medal-ribbon-back" />
         <path
-          d={badgeEdge}
-          className="rank-badge-edge"
-          strokeWidth="1.75"
-          strokeLinejoin="round"
-          strokeOpacity={faint ? 0.35 : 1}
+          d="M20.5 0H25.5L39.5 34H34.5Z"
+          className="medal-stripe"
+          opacity="0.55"
         />
-        <circle
-          cx="36"
-          cy="36"
-          r="29.5"
-          fill="none"
-          className="rank-badge-ring"
-          strokeWidth="1"
-          strokeOpacity={faint ? 0.2 : 0.5}
-        />
+        <path d="M58 0H40L26 34H44Z" className="medal-ribbon" />
+        <path d="M51.5 0H46.5L32.5 34H37.5Z" className="medal-stripe" />
+        <circle cx="36" cy="61" r="34" className="medal-shadow" />
+        <circle cx="36" cy="60" r="34" fill={`url(#${id}rim)`} />
+        <circle cx="36" cy="60" r="28.5" fill={`url(#${id}bevel)`} />
+        <circle cx="36" cy="60" r="27" fill={`url(#${id}face)`} />
       </svg>
-      <span className="relative">
+      <span className="absolute inset-x-0 top-6 grid h-[72px] place-items-center">
         <RankMedal rank={rank.key ?? null} size="lg" faint={faint} />
       </span>
     </span>
@@ -361,7 +367,7 @@ function RankRow({
       className={`rank-own flex gap-4 border-b border-line p-5 last:border-b-0 ${inProgress ? "bg-accent-tint" : ""}`}
       style={rankStyle(rank)}
     >
-      <RankBadge rank={rank} />
+      <MountedMedal rank={rank} />
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">

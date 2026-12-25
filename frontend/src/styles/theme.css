@@ -469,8 +469,8 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
 }
 
 /*
- * A ladder row in its rank's own colors (Ladder sets the three variables): the badge behind its
- * insignia and its bar. Dark mode lightens the accent so the deeper colors stay visible. A rank
+ * A ladder row in its rank's own colors (Ladder sets the three variables): the medal its
+ * insignia is set on and its bar. Dark mode lightens the accent so the deeper colors stay visible. A rank
  * this build doesn't know falls back to the app's accent.
  */
 .rank-own {
@@ -485,12 +485,32 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
     white
   );
 }
-.rank-badge-edge {
-  fill: var(--own-tone);
-  stroke: var(--own-accent);
+.medal-shine {
+  stop-color: color-mix(in srgb, var(--own-accent) 35%, white);
 }
-.rank-badge-ring {
-  stroke: var(--own-accent);
+.medal-metal {
+  stop-color: var(--own-accent);
+}
+.medal-shade {
+  stop-color: color-mix(in srgb, var(--own-accent) 55%, black);
+}
+.medal-face {
+  stop-color: var(--own-tone);
+}
+.medal-face-lit {
+  stop-color: color-mix(in srgb, var(--own-tone) 80%, white);
+}
+.medal-ribbon {
+  fill: var(--own-accent);
+}
+.medal-ribbon-back {
+  fill: color-mix(in srgb, var(--own-accent) 60%, black);
+}
+.medal-stripe {
+  fill: color-mix(in srgb, var(--own-accent) 25%, white);
+}
+.medal-shadow {
+  fill: rgb(0 0 0 / 0.25);
 }
 progress.rank-bar.rank-bar-own,
 progress.rank-bar.rank-bar-own::-webkit-progress-bar {
