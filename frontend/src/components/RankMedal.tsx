@@ -28,7 +28,6 @@ function hexagonAt(r: number): string {
   }).join(" ");
 }
 const hexagon = hexagonAt(15);
-const innerHexagon = hexagonAt(10.5);
 
 const smallStar = star(5, 6.2, 2.6);
 /** Legend's shield: a little narrow to make room for its wings. */
@@ -88,13 +87,13 @@ const octagon = (r: number) =>
 const hishi = (half: number) =>
   `M16 ${16 - half} L${16 + half} 16 L16 ${16 + half} L${16 - half} 16 Z`;
 
-/** Each crest's outline and the inner rim inside it. */
-const crests: Record<Crest, { outer: string; inner: string }> = {
+/** Each crest's outline and the inner rim inside it (Platinum's plate has none). */
+const crests: Record<Crest, { outer: string; inner: string | null }> = {
   coin: { outer: circlePath(14.5), inner: circlePath(11) },
   square: { outer: roundedSquare(13.6, 4.6), inner: roundedSquare(10.2, 2.8) },
   octagon: { outer: octagon(14.9), inner: octagon(11.2) },
   hishi: { outer: hishi(15.2), inner: hishi(11.4) },
-  plate: { outer: polyPath(hexagon), inner: polyPath(innerHexagon) },
+  plate: { outer: polyPath(hexagon), inner: null },
 };
 const isCrest = (family: Family): family is Crest => family in crests;
 
@@ -267,9 +266,8 @@ const ribs = [
 function cutouts(family: Family): ReactNode {
   // The inner rim, a thin line cut through so the card shows.
   const rimLine = { fill: "none", stroke: "#000", strokeWidth: 1.1 };
-  return isCrest(family) ? (
-    <path d={crests[family].inner} {...rimLine} strokeLinejoin="round" />
-  ) : null;
+  const inner = isCrest(family) ? crests[family].inner : null;
+  return inner ? <path d={inner} {...rimLine} strokeLinejoin="round" /> : null;
 }
 
 /**
@@ -331,9 +329,9 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
     return (
       <>
         {/* The inner rim: cut through when lit (see cutouts), drawn when locked. */}
-        {faint && (
+        {faint && crests[family].inner && (
           <path
-            d={crests[family].inner}
+            d={crests[family].inner ?? undefined}
             {...line}
             strokeWidth={1}
             opacity={0.45}
