@@ -89,10 +89,10 @@ function stubFetch(initial: MeState) {
   return calls;
 }
 
-function renderPage() {
+function renderPage(entry = "/") {
   const router = createMemoryRouter(
     [{ path: "/", element: <ProfileSettingsPage /> }],
-    { initialEntries: ["/"] },
+    { initialEntries: [entry] },
   );
   return render(
     <QueryClientProvider
@@ -375,5 +375,18 @@ describe("ProfileSettingsPage", () => {
     expect(
       screen.queryByRole("button", { name: uploadPhoto }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("ProfileSettingsPage links", () => {
+  it("aboutYouLinkJumpsToTheCard", async () => {
+    stubFetch({ displayName: "Sam", hasPhoto: false });
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderPage("/#about-you");
+    const card = await screen.findByRole("region", { name: "About you" });
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect(card).toHaveAttribute("id", "about-you");
+    expect(card).toHaveFocus();
   });
 });

@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
+import { planStepHref } from "@/lib/card-links";
 import { FixLinks } from "@/components/FixLinks";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/home/text";
@@ -218,7 +219,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
               {detail && <p className="mt-2 text-sm text-ink/70">{detail}</p>}
               {stepOne && (
                 <Link
-                  to="/plan"
+                  to={planStepHref(1)}
                   className={`mt-2 inline-flex items-center text-sm font-semibold text-accent hover:text-accent-dark ${focus}`}
                 >
                   {text.ranks.stepOne}

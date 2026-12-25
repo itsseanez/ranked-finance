@@ -10,6 +10,8 @@ import {
 } from "react";
 import { Field, FormError } from "@/components/Field";
 import { PageTitle } from "@/components/PageTitle";
+import { ABOUT_YOU_ID } from "@/lib/card-links";
+import { useScrollToHash } from "@/lib/use-scroll-to-hash";
 import { card, inputClass, primaryButton } from "@/components/styles";
 import {
   useAboutYou,
@@ -71,17 +73,22 @@ function photoMessage(error: unknown): string {
 function Section({
   heading,
   subtitle,
+  id,
   children,
 }: {
   heading: string;
   subtitle?: string;
+  /** A link target (`#about-you`): the card can then take focus when a link jumps to it. */
+  id?: string;
   children: ReactNode;
 }) {
   const headingId = useId();
   return (
     <section
+      id={id}
+      tabIndex={id ? -1 : undefined}
       aria-labelledby={headingId}
-      className={`${card} flex flex-col gap-4 p-4`}
+      className={`${card} flex scroll-mt-4 flex-col gap-4 p-4 focus:outline-none`}
     >
       <div>
         <h2 id={headingId} className="text-lg font-medium">
@@ -466,6 +473,8 @@ export function ProfileSettingsPage() {
   const addPasskey = useMutation({ mutationFn: () => registerPasskey() });
   const signOutMutation = useSignOut();
   const about = useAboutYou();
+  // Ranks' "Edit about you" links here with #about-you: jump to it once it's drawn.
+  useScrollToHash(about.data != null);
 
   return (
     <div>
@@ -476,7 +485,11 @@ export function ProfileSettingsPage() {
           {/* Keyed by the person, so the field starts from their saved name once it loads. */}
           {me.data && <NameForm key={me.data.id} me={me.data} />}
         </Section>
-        <Section heading={t.aboutHeading} subtitle={t.aboutSubtitle}>
+        <Section
+          id={ABOUT_YOU_ID}
+          heading={t.aboutHeading}
+          subtitle={t.aboutSubtitle}
+        >
           {about.isError && <FormError message={messageFor(about.error)} />}
           {about.data && (
             <AboutYouForm about={about.data} timeZone={me.data?.timeZone} />

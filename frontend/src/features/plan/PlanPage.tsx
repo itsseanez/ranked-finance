@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useScrollToHash } from "@/lib/use-scroll-to-hash";
 import { primaryButton, card } from "@/components/styles";
 import { GoalDialog, type EditedGoal } from "@/features/plan/GoalDialog";
 import { PlanRoute } from "@/features/plan/PlanRoute";
@@ -53,6 +54,8 @@ function FreeForYourPlan({ plan }: { plan: PlanView }) {
 
 export function PlanPage() {
   const plan = usePlan();
+  // Home's "Step 1 of your plan" links here with #step-1: jump to it once the route is drawn.
+  useScrollToHash(plan.data != null);
   // Adding (no goal) or editing one; null when the dialog is closed.
   const [dialog, setDialog] = useState<{ goal?: EditedGoal } | null>(null);
   const ranks = useRanks();

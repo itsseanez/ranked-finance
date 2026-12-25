@@ -1,6 +1,7 @@
 import { Check, LockKeyhole, TriangleAlert } from "lucide-react";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { Link } from "react-router";
+import { planStepId } from "@/lib/card-links";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { accentButton, badge, card } from "@/components/styles";
 import { text, type StepContext } from "@/features/plan/text";
@@ -102,8 +103,11 @@ export function CardFrame({
   return (
     <li
       ref={frameRef}
+      // A link target ("Step 1 of your plan" on Home goes to /plan#step-1).
+      id={step.number != null ? planStepId(step.number) : undefined}
+      tabIndex={step.number != null ? -1 : undefined}
       style={style}
-      className={`${card} flex gap-4 p-4 sm:p-5 ${border}`}
+      className={`${card} flex scroll-mt-4 gap-4 p-4 focus:outline-none sm:p-5 ${border}`}
       aria-current={step.status === "now" ? "step" : undefined}
     >
       <StepNumber step={step} />

@@ -11,6 +11,7 @@ import { RankHistory } from "@/features/ranks/RankHistory";
 import { RarityHero } from "@/features/ranks/RarityHero";
 import { SourcesCard } from "@/features/ranks/SourcesCard";
 import { text } from "@/features/ranks/text";
+import { aboutYouHref } from "@/lib/card-links";
 import { usePeers, type PeersView } from "@/lib/peers";
 import { useRanks, type RanksView } from "@/lib/ranks";
 
@@ -21,7 +22,7 @@ import { useRanks, type RanksView } from "@/lib/ranks";
 function GroupRow({ peers }: { peers: PeersView }) {
   const group = peers.rankShares?.group ?? peers.requested;
   const edit = (
-    <Link to="/settings/profile" className={textLink}>
+    <Link to={aboutYouHref} className={textLink}>
       {text.group.edit}
     </Link>
   );
