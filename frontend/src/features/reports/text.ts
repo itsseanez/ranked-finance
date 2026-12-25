@@ -227,6 +227,9 @@ export const text = {
       share: (percent: number) => `${percent}% of them did`,
     },
     bars: { you: "You", average: "Average", median: "Median" },
+    /** A row's figures in words, for screen readers and the open row: "You $12,000, median $40,000". */
+    figures: (mine: string, label?: string, theirs?: string) =>
+      label && theirs ? `You ${mine}, ${label} ${theirs}` : `You ${mine}`,
     /** An open row's link to the section behind it. */
     seeSection: (title: string) => `See ${title} →`,
     /** An open spending row: "You spend $3,410/mo on the compared categories; the average is $3,900/mo." */

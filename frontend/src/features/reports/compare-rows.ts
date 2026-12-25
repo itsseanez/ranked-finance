@@ -43,6 +43,11 @@ export type CompareRow = {
   /** Under it: "percentile", "than the average", "of the group", "like 40% of them". */
   words: string;
   tone: Tone;
+  /**
+   * The figures behind the visual, in words, since the visual is hidden from screen readers:
+   * "You $12,000, median $40,000", or "You $12,000" with no median. Empty when the verdict says it.
+   */
+  figures: string;
   /** The full sentence, shown when the row opens. */
   detail: string;
   survey: string;
@@ -79,6 +84,31 @@ function bars(
   };
 }
 
+/**
+ * Your figure against the group's (`theirs`, when there is one): the bars, and the same figures
+ * in words.
+ */
+function compared(
+  mine: number,
+  theirs: string | undefined,
+  format: (n: number) => string,
+  theirsLabel: "average" | "median",
+): { visual: Visual | null; figures: string } {
+  const visual =
+    theirs != null ? bars(mine, Number(theirs), format, theirsLabel) : null;
+  return {
+    visual,
+    figures:
+      visual?.kind === "bars"
+        ? t.figures(
+            visual.mine,
+            text.compare.bars[theirsLabel].toLowerCase(),
+            visual.theirs,
+          )
+        : t.figures(format(mine)),
+  };
+}
+
 /** A standing's verdict for a less/more comparison: "Less than 61%", "of the group". */
 function standingVerdict(s: PeerStandingView): {
   value: string;
@@ -104,6 +134,7 @@ function percentileRow(
     key,
     label,
     visual: { kind: "strip", position: p, median: showsMedian(view.median) },
+    figures: "",
     value: ordinal(Math.min(Math.max(p, 1), 99)),
     words: v.percentile,
     tone: higherTone(p),
@@ -129,6 +160,7 @@ function ratioRow(
     return {
       ...base,
       visual: null,
+      figures: "",
       value: formatRatio(percent),
       words: t.ofIncome,
       tone: "neutral",
@@ -136,15 +168,12 @@ function ratioRow(
   return {
     ...base,
     ...standingVerdict(s),
-    visual:
-      s.median != null
-        ? bars(
-            Number(percent),
-            Number(s.median),
-            (n) => formatRatio(String(n)),
-            "median",
-          )
-        : null,
+    ...compared(
+      Number(percent),
+      s.median,
+      (n) => formatRatio(String(n)),
+      "median",
+    ),
     tone: lowerTone(trackPosition(s)),
   };
 }
@@ -165,6 +194,7 @@ function wealthRows(peers: PeersView): CompareRow[] {
       key: `asset-${item.item}`,
       label: text.assets.items[item.item ?? ""] ?? item.item ?? "",
       visual: { kind: "strip", position, median: showsMedian(s.median) },
+      figures: "",
       ...(s.kind === "none"
         ? { value: v.none, words: v.like(s.percent ?? 0) }
         : { value: ordinal(position), words: v.percentile }),
@@ -194,9 +224,9 @@ function flowRows(peers: PeersView, currency: string): CompareRow[] {
     rows.push({
       key: "spending",
       label: t.rows.spending,
-      visual: bars(
+      ...compared(
         Number(spending.comparedMine),
-        Number(spending.comparedAverage),
+        spending.comparedAverage,
         (n) => formatMoney(n.toFixed(2), currency),
         "average",
       ),
@@ -214,6 +244,7 @@ function flowRows(peers: PeersView, currency: string): CompareRow[] {
       key: "saved",
       label: t.rows.saved,
       visual: null,
+      figures: "",
       value: saved.spentLess ? t.yes : t.no,
       words: usableShare(saved.share) ? v.share(sharePercent(saved.share)) : "",
       tone: saved.spentLess ? "good" : "bad",
@@ -240,15 +271,12 @@ function debtRows(peers: PeersView, currency: string): CompareRow[] {
     rows.push({
       key: "totalDebt",
       label: t.rows.totalDebt,
-      visual:
-        total.median != null
-          ? bars(
-              Number(debts.total ?? 0),
-              Number(total.median),
-              (n) => wholeMoney(String(n), currency),
-              "median",
-            )
-          : null,
+      ...compared(
+        Number(debts.total ?? 0),
+        total.median,
+        (n) => wholeMoney(String(n), currency),
+        "median",
+      ),
       ...standingVerdict(total),
       tone: lowerTone(trackPosition(total)),
       detail: standingText(total, "debt", group),

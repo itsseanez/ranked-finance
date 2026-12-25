@@ -88,7 +88,7 @@ describe("CompareSection", () => {
     ).toBeInTheDocument();
     expect(
       within(card).getByRole("button", {
-        name: "Total debt, Less than 61% of the group",
+        name: /^Total debt, Less than 61% of the group; You \$12,000/,
       }),
     ).toBeInTheDocument();
   });

@@ -183,4 +183,25 @@ describe("compareGroups", () => {
       tone: "neutral",
     });
   });
+
+  it("barsHaveATextEquivalent", () => {
+    const view = fullPeers();
+    expect(row(view, "totalDebt").figures).toBe(
+      `You ${formatMoney("12000", "USD")}, median ${formatMoney("40000", "USD")}`,
+    );
+    expect(row(view, "payments").figures).toBe("You 18%, median 12%");
+    expect(row(view, "netWorth").figures).toBe("");
+  });
+
+  it("debtWithoutAMedianKeepsItsAmount", () => {
+    const view = fullPeers();
+    view.debts = {
+      ...view.debts,
+      totalStanding: { kind: "less", percent: 61 },
+    };
+    expect(row(view, "totalDebt")).toMatchObject({
+      visual: null,
+      figures: `You ${formatMoney("12000", "USD")}`,
+    });
+  });
 });

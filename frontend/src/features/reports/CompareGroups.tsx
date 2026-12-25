@@ -95,7 +95,8 @@ function Row({
 }) {
   const [open, setOpen] = useState(false);
   const detailId = useId();
-  const name = `${row.label}, ${row.value} ${row.words}`.trim();
+  const verdict = `${row.label}, ${row.value} ${row.words}`.trim();
+  const name = row.figures ? `${verdict}; ${row.figures}` : verdict;
   return (
     <li className="border-t border-line first:border-t-0">
       <button
@@ -132,6 +133,7 @@ function Row({
         hidden={!open}
         className="flex flex-col gap-1 px-3 pb-3 text-sm text-ink/80"
       >
+        {row.figures && <p>{row.figures}</p>}
         {row.detail && <p>{row.detail}</p>}
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink/70">
           <span>{peersText.sources[row.survey] ?? row.survey}</span>
