@@ -46,6 +46,7 @@ export const text = {
     topRank: "You have reached the top rank.",
     track: "The nine ranks, from Iron to Legend",
     states: rankText.states,
+    unlocks: rankText.unlocksText,
     percentTo: (percent: number, next: string) => `${percent}% to ${next}`,
     nextIs: (next: string) => `next: ${next}`,
     headline: (rank: string, tail: string) => `${rank} · ${tail}`,

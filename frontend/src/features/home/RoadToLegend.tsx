@@ -147,7 +147,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 <RankMedal
                   rank={rank.key ?? null}
                   size={isYou ? "lg" : "md"}
-                  faint={rank.state === "locked"}
+                  faint={rank.state === "locked" && !rank.unlocksWith}
                 />
               </span>
               <span
@@ -156,7 +156,8 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 {rank.name}
               </span>
               <span className="sr-only">
-                {text.ranks.states[rank.state ?? ""]}
+                {text.ranks.unlocks(rank, ladder) ??
+                  text.ranks.states[rank.state ?? ""]}
               </span>
               {isYou && (
                 <span className="sr-only text-xs font-semibold text-accent md:not-sr-only">

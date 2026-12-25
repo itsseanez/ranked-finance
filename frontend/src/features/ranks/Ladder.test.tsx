@@ -271,3 +271,32 @@ describe("Ladder", () => {
     expect(container.textContent).not.toMatch(/Day \d+ of \d+/);
   });
 });
+
+describe("Ladder waiting ranks", () => {
+  it("aMetRankWaitingOnALowerOneSaysWhatUnlocksIt", () => {
+    // Platinum's and Diamond's own numbers are met, but Gold isn't yet, so neither is held.
+    const view: RanksView = {
+      ...heldSilver,
+      ladder: (heldSilver.ladder ?? []).map((rank) =>
+        rank.key === "platinum" || rank.key === "diamond"
+          ? { ...rank, state: "locked", unlocksWith: "gold" }
+          : rank,
+      ),
+    };
+    renderLadder(view);
+    const row = (name: string) =>
+      screen
+        .getAllByRole("listitem")
+        .find((li) => li.textContent?.startsWith(name))!;
+    for (const name of ["Platinum", "Diamond"]) {
+      expect(row(name)).toHaveTextContent("Unlocks with Gold");
+      expect(row(name)).not.toHaveTextContent("Locked");
+      // Said once, as the row's state, not again as a grey line under it.
+      expect(row(name).textContent?.match(/Unlocks with Gold/g)).toHaveLength(
+        1,
+      );
+    }
+    // A rank that isn't met yet keeps its lock.
+    expect(row("Master")).toHaveTextContent("Locked");
+  });
+});

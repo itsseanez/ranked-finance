@@ -205,6 +205,7 @@ export const text = {
     progressLabel: (rank: string) => `Progress toward ${rank}`,
     describe,
     projection: rankText.projectionText,
+    unlocks: rankText.unlocksText,
   },
   atRisk: {
     headline: (rank: string) => `${rank} at risk`,

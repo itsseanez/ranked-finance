@@ -209,10 +209,8 @@ export function projectionText(
   growth?: string,
 ): string | null {
   // A rank whose own rule is already met comes with a lower rank: name that rank, not a date.
-  if (rank.unlocksWith) {
-    const lower = ladder.find((r) => r.key === rank.unlocksWith);
-    return `Unlocks with ${lower?.name ?? capital(rank.unlocksWith)}`;
-  }
+  const unlocks = unlocksText(rank, ladder);
+  if (unlocks) return unlocks;
   if (rank.projection === "no_pace") return "Not at your current pace";
   const phrase = projectionPhrase(rank, today, timeZone);
   if (!phrase) return null;
@@ -303,6 +301,19 @@ export const atRiskHeadline = (rank: string, days: number) =>
 export const daysToRecover = (days: number) =>
   `${days} ${plural(days, "day", "days")} to recover`;
 
+/**
+ * "Unlocks with Gold" for a rank whose own number is met but that waits on a lower rank (ranks
+ * stack), or null. The server names the highest unmet rank below it.
+ */
+export function unlocksText(
+  rank: RankView,
+  ladder: RankView[] = [],
+): string | null {
+  if (!rank.unlocksWith) return null;
+  const lower = ladder.find((r) => r.key === rank.unlocksWith);
+  return `Unlocks with ${lower?.name ?? capital(rank.unlocksWith)}`;
+}
+
 /** The wording the Home and Ranks pages share, so the two never disagree. */
 export const rankText = {
   states,
@@ -315,6 +326,7 @@ export const rankText = {
   fix,
   atRiskFix,
   projectionText,
+  unlocksText,
   projectionPhrase,
   growthNote,
 };

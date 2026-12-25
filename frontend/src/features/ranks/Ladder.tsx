@@ -1,4 +1,4 @@
-import { LockKeyhole } from "lucide-react";
+import { LockKeyhole, LockKeyholeOpen } from "lucide-react";
 import { Figures } from "@/components/Figures";
 import { accentButton, card } from "@/components/styles";
 import { Link } from "react-router";
@@ -113,8 +113,18 @@ function Hint({ rank }: { rank: RankView }) {
 }
 
 /** What stands on the right of a row: a state word, or a percent and a bar. */
-function State({ rank }: { rank: RankView }) {
+function State({ rank, ladder }: { rank: RankView; ladder: RankView[] }) {
   const state = rank.state ?? "";
+  // Met on its own but waiting on a lower rank: an open lock and what unlocks it, not "Locked".
+  const unlocks = text.ladder.unlocks(rank, ladder);
+  if (unlocks) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap text-ink/80">
+        <LockKeyholeOpen className="size-4 text-ink/60" aria-hidden />
+        {unlocks}
+      </span>
+    );
+  }
   if (state === "locked") {
     // A lock icon, with the word kept for screen readers.
     return (
@@ -211,7 +221,8 @@ export function Ladder({
               <RankMedal
                 rank={rank.key ?? null}
                 size="lg"
-                faint={rank.state === "locked"}
+                // A waiting rank's own number is met, so its insignia shows in full.
+                faint={rank.state === "locked" && !rank.unlocksWith}
               />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -235,7 +246,7 @@ export function Ladder({
                     />
                   </p>
                 )}
-                {rank.state !== "reached" && (
+                {rank.state !== "reached" && !rank.unlocksWith && (
                   <Projection
                     rank={rank}
                     ladder={ladder}
@@ -249,7 +260,7 @@ export function Ladder({
                 )}
                 <Hint rank={rank} />
               </div>
-              <State rank={rank} />
+              <State rank={rank} ladder={ladder} />
             </li>
           );
         })}
