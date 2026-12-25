@@ -19,7 +19,7 @@ describe("report tabs", () => {
     expect(sectionsOf("cash_flow")).toEqual(["income_spending"]);
     expect(sectionsOf("sankey")).toEqual(["cash_flow"]);
     expect(sectionsOf("compare")).toEqual(["compare"]);
-    expect(sectionsOf("net_worth")).toEqual(["net_worth", "debt", "assets"]);
+    expect(sectionsOf("net_worth")).toEqual(["net_worth", "assets", "debt"]);
   });
 
   it("everySectionHasExactlyOneTab", () => {
