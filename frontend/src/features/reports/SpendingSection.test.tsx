@@ -432,6 +432,43 @@ describe("SpendingSection peer comparison", () => {
     }
   });
 
+  it("comparisonFollowsThePeriod", () => {
+    const table = () =>
+      screen.getByRole("table", { name: /spending and the average/ });
+
+    renderWithPeers({
+      ...household,
+      period: { kind: "period", unit: "quarter", at: null },
+    });
+    // Groceries: $900 and $780 a month are $2,700 and $2,340 a quarter.
+    expect(document.body).toHaveTextContent("You $2,700; average $2,340");
+    expect(table()).toHaveTextContent("$2,700/qtr");
+    expect(table()).toHaveTextContent("$360 more");
+    expect(table()).toHaveTextContent("Yours per quarter");
+    expect(
+      screen.getByText(/^\$5,520\/qtr isn't compared/),
+    ).toBeInTheDocument();
+    document.body.innerHTML = "";
+
+    renderWithPeers({
+      ...household,
+      period: { kind: "period", unit: "year", at: null },
+    });
+    expect(document.body).toHaveTextContent("You $10,800; average $9,360");
+    expect(table()).toHaveTextContent("$10,800/yr");
+    expect(table()).toHaveTextContent("Average per year");
+    // The percent doesn't change with the period.
+    expect(document.body).toHaveTextContent(/7% more than average/);
+    document.body.innerHTML = "";
+
+    // A custom range stays monthly.
+    renderWithPeers({
+      ...household,
+      period: { kind: "custom", from: "2026-11-03", to: "2026-12-10" },
+    });
+    expect(table()).toHaveTextContent("$900/mo");
+  });
+
   it("notComparedLineNamesAmount", () => {
     renderWithPeers(household);
 

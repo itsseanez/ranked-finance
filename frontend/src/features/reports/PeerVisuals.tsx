@@ -264,7 +264,7 @@ export function StripRow({
 }) {
   const { Icon } = look;
   return (
-    <li className="flex items-start gap-3 border-b border-line py-3">
+    <li className="flex items-start gap-3 border-b border-line py-3 @lg:items-center">
       <span
         aria-hidden
         className="grid size-8 shrink-0 place-content-center rounded-lg"

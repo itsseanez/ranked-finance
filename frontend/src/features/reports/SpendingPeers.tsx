@@ -8,7 +8,8 @@ import {
   TableToggle,
   Verdict,
 } from "@/features/reports/PeerVisuals";
-import { text } from "@/features/reports/text";
+import type { Period } from "@/features/reports/period";
+import { text, type PeerPer } from "@/features/reports/text";
 import type { ReportParams } from "@/features/reports/url-state";
 import { formatMoney } from "@/lib/money";
 import { figureStrip } from "@/lib/peer-strip";
@@ -33,6 +34,18 @@ const inSentence = (name: string) =>
 const cents = (v: string | undefined) => Math.round(Number(v ?? 0) * 100);
 
 /**
+ * How much time the comparison covers, from the report's period: the survey's monthly figures
+ * times 3 for a quarter, 12 for a year. A custom range (any length) stays monthly.
+ */
+function perOf(period: Period): { per: PeerPer; months: number } {
+  if (period.kind === "period" && period.unit === "quarter")
+    return { per: "quarter", months: 3 };
+  if (period.kind === "period" && period.unit === "year")
+    return { per: "year", months: 12 };
+  return { per: "month", months: 1 };
+}
+
+/**
  * The not-compared categories for the sentence: up to three names, largest first (the server's
  * order), then "others" when there are more.
  */
@@ -48,7 +61,8 @@ function notComparedNames(
  * Spending against average households like this one (CE): the shared strip per comparison group,
  * $0 to a little past the larger of yours and the average, largest of yours first; the same
  * figures in a table; the compared total; and what isn't compared, with its amount. It doesn't
- * follow the section's view, period, or filters (they collapse it).
+ * follow the section's view, and filters collapse it; its amounts follow the period (per month,
+ * quarter, or year).
  */
 export function SpendingPeers({
   params,
@@ -82,6 +96,7 @@ export function SpendingPeers({
             spending={peers.spending}
             currency={currency}
             nameOf={nameOf}
+            period={params.period}
           />
         );
       }}
@@ -93,16 +108,22 @@ function Comparison({
   spending,
   currency,
   nameOf,
+  period,
 }: {
   spending: SpendingView;
   currency: string;
   nameOf: (key: string | undefined) => string;
+  period: Period;
 }) {
+  const { per, months } = perOf(period);
+  // The survey's monthly amount over the period, in whole cents so nothing drifts.
+  const over = (v: string | undefined) =>
+    v == null ? v : ((cents(v) * months) / 100).toFixed(2);
   // Whole dollars: the averages carry cents no one reads.
-  const dollars = (v: string | undefined) => Math.round(Number(v ?? 0));
+  const dollars = (v: string | undefined) => Math.round(Number(over(v) ?? 0));
   const whole = (v: string | undefined) =>
     formatMoney(String(dollars(v)), currency);
-  const monthly = (v: string | undefined) => t.perMonth(whole(v));
+  const perPeriod = (v: string | undefined) => t.per(whole(v), per);
   // The gap between the two amounts as shown, so "$X more" always matches what's on screen.
   const difference = (
     mine: string | undefined,
@@ -136,10 +157,13 @@ function Comparison({
             totalPercent < 0,
             groupLabel(group),
           )}
-          detail={t.verdictDetail(whole(comparedMine), whole(comparedAverage))}
+          detail={t.verdictDetail(
+            perPeriod(comparedMine),
+            perPeriod(comparedAverage),
+          )}
         />
       )}
-      <BarList label={t.label} columns={2}>
+      <BarList label={t.label(per)} columns={2}>
         {rows.map((row) => (
           <StripRow
             key={row.item}
@@ -148,17 +172,23 @@ function Comparison({
             words={t.caveats[row.item ?? ""]}
             strip={
               row.average != null
-                ? figureStrip(row.mine ?? "0", row.average, "average", whole)
+                ? figureStrip(
+                    over(row.mine) ?? "0",
+                    over(row.average) ?? "0",
+                    "average",
+                    (raw) =>
+                      formatMoney(String(Math.round(Number(raw))), currency),
+                  )
                 : null
             }
-            amount={monthly(row.mine)}
+            amount={perPeriod(row.mine)}
           />
         ))}
       </BarList>
       {cents(spending.notComparedMine) > 0 && notCompared.length > 0 && (
         <p className="text-sm text-ink/70">
           {t.notCompared(
-            whole(spending.notComparedMine),
+            perPeriod(spending.notComparedMine),
             notComparedNames(notCompared, nameOf),
           )}
         </p>
@@ -177,17 +207,17 @@ function Comparison({
         </p>
       </div>
       <TableToggle
-        caption={t.label}
+        caption={t.label(per)}
         head={[
           { value: t.columns.group },
-          { value: t.columns.yours, numeric: true },
-          { value: t.columns.average, numeric: true },
+          { value: t.columns.yours(per), numeric: true },
+          { value: t.columns.average(per), numeric: true },
           { value: t.columns.difference, numeric: true },
         ]}
         rows={rows.map((row) => [
           { value: itemName(row.item) },
-          { value: monthly(row.mine), numeric: true },
-          { value: monthly(row.average), numeric: true },
+          { value: perPeriod(row.mine), numeric: true },
+          { value: perPeriod(row.average), numeric: true },
           { value: difference(row.mine, row.average), numeric: true },
         ])}
       />

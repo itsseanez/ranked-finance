@@ -4,6 +4,14 @@ import type { TabKey } from "@/features/reports/tabs";
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
+/** How much time a peer comparison's amounts cover. */
+export type PeerPer = "month" | "quarter" | "year";
+const perWords: Record<PeerPer, { ly: string; short: string }> = {
+  month: { ly: "monthly", short: "mo" },
+  quarter: { ly: "quarterly", short: "qtr" },
+  year: { ly: "yearly", short: "yr" },
+};
+
 export const text = {
   page: {
     title: "Reports",
@@ -242,31 +250,34 @@ export const text = {
   },
   spendingPeers: {
     heading: "Compared with average households like yours",
-    label: "Your monthly spending and the average, by comparison group",
+    /** The comparison follows the period: a month's, a quarter's, or a year's worth. */
+    label: (per: PeerPer) =>
+      `Your ${perWords[per].ly} spending and the average, by comparison group`,
     you: "You",
     average: "Average",
-    perMonth: (amount: string) => `${amount}/mo`,
+    /** "$900/mo", "$2,700/qtr", "$10,800/yr". */
+    per: (amount: string, per: PeerPer) => `${amount}/${perWords[per].short}`,
     more: (amount: string) => `${amount} more`,
     less: (amount: string) => `${amount} less`,
     same: "About the same",
     columns: {
       group: "Comparison group",
-      yours: "Yours per month",
-      average: "Average per month",
+      yours: (per: PeerPer) => `Yours per ${per}`,
+      average: (per: PeerPer) => `Average per ${per}`,
       difference: "Difference",
     },
     /** "$1,840/mo isn't compared (mortgage, car payment, general merchandise, and others) because…". */
     notCompared: (amount: string, names: string) =>
-      `${amount}/mo isn't compared (${names}) because the survey counts it differently.`,
+      `${amount} isn't compared (${names}) because the survey counts it differently.`,
     others: "others",
     /** The verdict: "You spend 13% less than average for couples 35–44". */
     verdict: (percent: number, less: boolean, group: string) =>
       percent === 0
         ? `You spend about the same as average for ${group}`
         : `You spend ${percent}% ${less ? "less" : "more"} than average for ${group}`,
-    /** "$3,410/mo on compared spending · average $3,900/mo". */
+    /** "$3,410/mo on compared spending · average $3,900/mo" (amounts come with their "/mo"). */
     verdictDetail: (mine: string, average: string) =>
-      `${mine}/mo on compared spending · average ${average}/mo`,
+      `${mine} on compared spending · average ${average}`,
     /**
      * The comparison groups' names, keyed by the server's keys: each is named after the app
      * categories it covers, so it reads like the Spending list above it.
