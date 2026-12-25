@@ -75,7 +75,8 @@ describe("Figures", () => {
       strong(
         "No debt except a mortgage, or loans under 5% APR you could pay off today",
       ),
-    ).toEqual(["No debt", "5% APR"]);
+    ).toEqual(["No debt", "5% APR", "today"]);
+    expect(strong("Accounts connected")).toEqual(["connected"]);
     // A rate isn't a duration.
     expect(strong("assumes 7% a year investment return")).toEqual(["7%"]);
   });

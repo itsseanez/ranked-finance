@@ -3,8 +3,9 @@ import { Fragment } from "react";
 /**
  * The figures that carry a stat: "1 in 5" (not the "about" before it), a share ("94%") or rate
  * ("8% APR"), an amount ("$275,616", "$5,052/mo"), an ordinal ("68th"), a duration ("3 months",
- * "A year of"), "No debt", and a projected date ("May, 2027", "Dec 8"; not the "around" before it).
- * Group ages ("under 35", "35–44") aren't matched: they name the group, not how you compare.
+ * "A year of"), the words a rank's ask turns on ("No debt", "today", "connected"), and a projected
+ * date ("May, 2027", "Dec 8"; not the "around" before it). Group ages ("under 35", "35–44")
+ * aren't matched: they name the group, not how you compare.
  */
 const MONTH =
   "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
@@ -18,6 +19,10 @@ const FIGURE = new RegExp(
     "\\d+ (?:months?|years?)\\b",
     // Silver's and Platinum's ask starts "No debt".
     "\\bNo debt\\b",
+    // Platinum's "pay off today": the loan has to be payable now, not someday.
+    "\\btoday\\b",
+    // Iron's ask: "Accounts connected".
+    "\\bconnected\\b",
     // "A year of expenses" (Diamond's ask), not a rate like "7% a year".
     "\\b[Aa] year(?= of\\b)",
     // A projected date: "May, 2027" or "Dec 8" (capitalized, so "may" the word never matches).
