@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  figureStrip,
-  markTick,
-  markValue,
-  percentileStrip,
-  trackPosition,
-} from "@/lib/peer-strip";
+import { figureStrip, percentileStrip, trackPosition } from "@/lib/peer-strip";
 
 const fmt = (raw: string) => `$${Math.round(Number(raw))}`;
 
@@ -104,52 +98,6 @@ describe("figureStrip", () => {
   });
 });
 
-describe("markTick", () => {
-  const base = percentileStrip(50, { median: "12.0" }, fmt);
-
-  it("markTickAddsALabelledTick", () => {
-    const marked = markTick(base, 70, "40%", "Stretched");
-    expect(marked.ticks.at(-1)).toEqual({
-      at: 70,
-      amount: "40%",
-      caption: "Stretched",
-      strong: false,
-    });
-    expect(marked.figures).toBe(base.figures);
-    expect(marked.ticks).toHaveLength(base.ticks.length + 1);
-  });
-
-  it("over40AtTheEnd", () => {
-    const withHigh = percentileStrip(
-      50,
-      { low: "0", median: "12", high: "35" },
-      fmt,
-    );
-    // Within 10 of the 90th tick: the line only, no label to collide.
-    expect(markTick(withHigh, 99, "40%", "Stretched").ticks.at(-1)).toEqual({
-      at: 99,
-      amount: "",
-      caption: "",
-      strong: false,
-    });
-    expect(markTick(base, 150, "40%", "Stretched").ticks.at(-1)?.at).toBe(99);
-    expect(markTick(base, -5, "40%", "Stretched").ticks.at(-1)?.at).toBe(1);
-  });
-
-  it("over40NearATickKeepsOnlyItsAmount", () => {
-    // 61 is 11 from the median: "40%" fits, "Stretched" under it would run into "Median".
-    expect(markTick(base, 61, "40%", "Stretched").ticks.at(-1)).toEqual({
-      at: 61,
-      amount: "40%",
-      caption: "",
-      strong: false,
-    });
-    expect(markTick(base, 70, "40%", "Stretched").ticks.at(-1)?.caption).toBe(
-      "Stretched",
-    );
-  });
-});
-
 describe("trackPosition", () => {
   it("noneSitsOnTheZeroTick", () => {
     // With the group's 10th at $0, "none" sits on that "$0" tick, not left of it.
@@ -204,33 +152,6 @@ describe("curve rows", () => {
       expect(strip.position).toBe(68);
       expect(strip.ticks.map((t) => t.at)).toEqual([10, 50, 90]);
     }
-  });
-
-  it("markValuePastTheAxisIsLeftOff", () => {
-    const pct = (raw: string) => `${Number(raw)}%`;
-    const ratio = (p95: number) =>
-      percentileStrip(
-        50,
-        {
-          mine: "12",
-          low: "2",
-          median: "10",
-          high: String(p95 * 0.8),
-          cuts: cutsOf((p) => (p95 * p) / 95),
-        },
-        pct,
-      );
-    const short = ratio(30);
-    expect(markValue(short, 40, "40%", "Stretched").ticks).toHaveLength(
-      short.ticks.length,
-    );
-    const long = ratio(60);
-    expect(markValue(long, 40, "40%", "Stretched").ticks.at(-1)?.at).toBe(
-      Math.round(long.axis!.at(40)),
-    );
-    // A line strip has no axis to place a value on.
-    const line = percentileStrip(50, { mine: "12" }, pct);
-    expect(markValue(line, 40, "40%", "Stretched")).toBe(line);
   });
 });
 

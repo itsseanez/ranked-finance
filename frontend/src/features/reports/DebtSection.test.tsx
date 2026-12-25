@@ -84,13 +84,13 @@ describe("DebtSection", () => {
     expect(document.body).toHaveTextContent(/9% of couples 35–44/);
   });
 
-  it("paymentsTileMarks40", () => {
+  it("paymentsTileHasNo40Mark", () => {
     const view = fullPeers();
     view.debts = {
       ...view.debts,
       ratios: {
         ...view.debts?.ratios,
-        // Without cut points the tile is a line, marked where the server puts 40%.
+        // As a line (no cut points) the mark used to sit, labelled, at 70.
         paymentToIncome: {
           ...view.debts?.ratios?.paymentToIncome,
           cuts: undefined,
@@ -99,7 +99,9 @@ describe("DebtSection", () => {
       },
     };
     renderDebtWith(view);
-    expect(document.body).toHaveTextContent("Stretched");
+    expect(document.body).not.toHaveTextContent("Stretched");
+    // The sentence still says it.
+    expect(document.body).toHaveTextContent(/40% of their income/);
   });
 });
 

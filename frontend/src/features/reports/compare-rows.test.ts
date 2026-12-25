@@ -212,41 +212,26 @@ describe("compareGroups", () => {
     });
   });
 
-  it("paymentsStripMarks40", () => {
+  it("paymentsStripHasNo40Mark", () => {
+    // The maintainer, Dec 25, 2026: no 40% mark on the payments strip; the sentence says it.
     const ticksOf = (view: PeersView) => {
       const visual = row(view, "payments").visual;
       return visual?.kind === "strip" ? visual.ticks : [];
     };
-    // Without cut points the payments row is a line, marked where the server puts 40%.
-    const lineRatios = (over40Position?: number) =>
-      withRatios({
-        paymentToIncome: {
-          ...fullPeers().debts?.ratios?.paymentToIncome,
-          cuts: undefined,
-        },
-        over40Position,
-      });
-    // 93 is within 10 of the 90th tick, so only its line draws.
-    expect(ticksOf(lineRatios(93))).toContainEqual(
-      expect.objectContaining({ at: 93, caption: "" }),
-    );
-    expect(ticksOf(lineRatios(70))).toContainEqual(
-      expect.objectContaining({ at: 70, amount: "40%", caption: "Stretched" }),
-    );
-    expect(ticksOf(lineRatios(undefined))).toHaveLength(3);
-    // Debt-to-income never gets the mark.
-    const dti = row(withRatios({ over40Position: 70 }), "debtToIncome").visual;
-    expect(dti?.kind === "strip" ? dti.ticks : []).toHaveLength(3);
-  });
-
-  it("paymentsCurveMarks40", () => {
-    const view = fullPeers();
-    const visual = row(view, "payments").visual;
-    if (visual?.kind !== "strip") throw new Error("no strip");
-    expect(visual.curve).toBeDefined();
-    expect(visual.ticks).toContainEqual(
-      expect.objectContaining({ at: Math.round(visual.axis!.at(40)) }),
-    );
+    const line = withRatios({
+      paymentToIncome: {
+        ...fullPeers().debts?.ratios?.paymentToIncome,
+        cuts: undefined,
+      },
+      over40Position: 70,
+    });
+    for (const view of [fullPeers(), line]) {
+      expect(ticksOf(view).map((t) => t.caption)).toEqual([
+        expect.any(String),
+        "Median",
+        expect.any(String),
+      ]);
+    }
   });
 
   it("paymentsWithoutAStandingShowTheRatio", () => {

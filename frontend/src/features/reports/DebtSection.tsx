@@ -1,5 +1,4 @@
 import { PeerCaption } from "@/components/PeerCaption";
-import { paymentsStrip } from "@/features/reports/compare-rows";
 import { DataTable, type Cell } from "@/features/reports/DataTable";
 import { PeerSectionCard } from "@/features/reports/PeerSectionCard";
 import {
@@ -390,16 +389,13 @@ function Ratios({ ratios, group }: { ratios: RatiosView; group: GroupView }) {
             </span>
             {ratios.paymentToIncome && (
               <TileStrip
-                strip={paymentsStrip(
-                  percentileStrip(
-                    trackPosition(ratios.paymentToIncome),
-                    {
-                      ...ratios.paymentToIncome,
-                      mine: ratios.paymentToIncomePercent,
-                    },
-                    formatRatio,
-                  ),
-                  ratios.over40Position,
+                strip={percentileStrip(
+                  trackPosition(ratios.paymentToIncome),
+                  {
+                    ...ratios.paymentToIncome,
+                    mine: ratios.paymentToIncomePercent,
+                  },
+                  formatRatio,
                 )}
               />
             )}

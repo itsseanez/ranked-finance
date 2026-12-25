@@ -75,8 +75,6 @@ export const peersText = {
     high: "90th",
     average: "Average",
     medianHolders: "Median (holders)",
-    /** The payments strip's mark at 40% of income, the share lenders treat as stretched. */
-    over40: { amount: "40%", caption: "Stretched" },
   },
   /** Survey names in the sources line and the update notice. */
   sources: {

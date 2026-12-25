@@ -110,8 +110,8 @@ export function percentileStrip(
 
 /**
  * On a curve row the ticks sit where their amounts fall, so two can land close together. The
- * median (the group's own figure) keeps its label; a 10th or 90th near a labelled tick follows
- * `markTick`'s rule: within 10 only its line, within 20 its amount without the caption.
+ * median (the group's own figure) keeps its label; a 10th or 90th near a labelled tick keeps
+ * only its line within 10, and its amount without the caption within 20.
  */
 function uncrowded(low: Tick[], median: Tick[], high: Tick[]): Tick[] {
   const placed = [...median];
@@ -169,40 +169,10 @@ export function figureStrip(
   };
 }
 
-/** Closer than this (in strip points) to another tick, a marked tick draws its line only. */
+/** Closer than this (in strip points) to a labelled tick, a 10th or 90th draws its line only. */
 const CROWDED = 10;
-/** Closer than this, it keeps its amount but drops its caption ("Stretched" is wider than "40%"). */
+/** Closer than this, it keeps its amount but drops its caption. */
 const SNUG = 20;
-
-/**
- * Adds a light tick at `at` (kept between 1 and 99, like the dot), such as the payments strip's
- * 40% mark. Within 10 of an existing tick it keeps only its line, within 20 only its amount, so
- * labels never overlap. The figures stay as they are; the caller says the mark in words.
- */
-export function markTick(
-  strip: Strip,
-  at: number,
-  amount: string,
-  caption: string,
-): Strip {
-  const where = Math.min(Math.max(Math.round(at), 1), 99);
-  const nearest = Math.min(
-    Infinity,
-    ...strip.ticks.map((t) => Math.abs(t.at - where)),
-  );
-  return {
-    ...strip,
-    ticks: [
-      ...strip.ticks,
-      {
-        at: where,
-        amount: nearest < CROWDED ? "" : amount,
-        caption: nearest < SNUG ? "" : caption,
-        strong: false,
-      },
-    ],
-  };
-}
 
 /**
  * Where a standing puts the household's dot (low values on the left). "More than about X%" sits
@@ -214,19 +184,4 @@ export function trackPosition(s: PeerStandingView): number {
   // With the group's 10th at $0, the "$0" tick is where the zeros are: sit on it, not left of it.
   if (s.kind === "none") return s.low != null && Number(s.low) === 0 ? 10 : 1;
   return s.kind === "less" ? 100 - percent : percent;
-}
-
-/**
- * Marks an amount (such as 40% of income) where it falls on a curve row's axis. Past the axis's
- * right end the mark is left off: pinned to the end it would read as the group's maximum. A line
- * row has no axis of amounts, so it comes back unchanged.
- */
-export function markValue(
-  strip: Strip,
-  value: number,
-  amount: string,
-  caption: string,
-): Strip {
-  if (!strip.axis || value > strip.axis.to) return strip;
-  return markTick(strip, strip.axis.at(value), amount, caption);
 }
