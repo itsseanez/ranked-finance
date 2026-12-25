@@ -4,6 +4,7 @@ import { shellText as t } from "@/app/shell/text";
 import { Avatar } from "@/components/Avatar";
 import { FormError } from "@/components/Field";
 import { AccentPicker } from "@/components/AccentPicker";
+import { MenuCorner } from "@/components/MenuCorner";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { messageFor } from "@/lib/errors";
 import { useMe } from "@/lib/me";
@@ -75,13 +76,16 @@ export function ProfileMenu() {
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
         onClick={() => setOpen((o) => !o)}
-        className={`grid size-12 place-items-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${open ? "bg-accent-tint" : ""}`}
+        className={`group grid size-12 place-items-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${open ? "bg-accent-tint" : ""}`}
       >
-        <Avatar
-          name={me?.displayName ?? ""}
-          photoUrl={me ? personPhotoUrl(me) : null}
-          ringColor={rankRing}
-        />
+        <MenuCorner>
+          {" "}
+          <Avatar
+            name={me?.displayName ?? ""}
+            photoUrl={me ? personPhotoUrl(me) : null}
+            ringColor={rankRing}
+          />
+        </MenuCorner>
       </button>
       {open && (
         // A non-modal <dialog open>: no backdrop and the page stays usable. The UA's centering

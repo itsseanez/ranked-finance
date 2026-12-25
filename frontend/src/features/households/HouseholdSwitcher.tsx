@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { FormError } from "@/components/Field";
 import { Menu, type MenuItem } from "@/components/Menu";
+import { MenuCorner } from "@/components/MenuCorner";
 import { useSwitchHousehold } from "@/features/households/api";
 import { householdInitials } from "@/lib/initials";
 import { NewHouseholdDialog } from "@/features/households/NewHouseholdDialog";
@@ -98,12 +99,14 @@ export function HouseholdSwitcher({ variant }: { variant: "rail" | "menu" }) {
         </span>
         {variant === "rail" ? (
           <span aria-hidden title={currentName} className="flex items-center">
-            <Badge
-              name={currentName}
-              rank={rank}
-              className="size-9 text-[13px]"
-            />
-            <ChevronDown className="ml-0.5 size-3 shrink-0 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+            <MenuCorner>
+              {" "}
+              <Badge
+                name={currentName}
+                rank={rank}
+                className="size-9 text-[13px]"
+              />
+            </MenuCorner>{" "}
           </span>
         ) : (
           <>
