@@ -40,4 +40,16 @@ describe("Figures", () => {
     const text = "So did 61% of single men under 35";
     expect(render(<Figures text={text} />).container).toHaveTextContent(text);
   });
+
+  it("takesTheColorOfItsBackground", () => {
+    // On the purple Ranks banner the figures stay white, not ink.
+    const { container } = render(
+      <Figures
+        text="About 1 in 5 couples have reached Gold."
+        strongClassName="font-semibold text-white"
+      />,
+    );
+    expect(container.querySelector("strong")).toHaveClass("text-white");
+    expect(container.querySelector("strong")).not.toHaveClass("text-ink");
+  });
 });

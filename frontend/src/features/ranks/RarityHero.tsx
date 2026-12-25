@@ -1,3 +1,4 @@
+import { Figures } from "@/components/Figures";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
 import {
@@ -47,7 +48,10 @@ export function RarityHero({
           <p className="text-3xl font-bold">{name}</p>
           {rare && (
             <p className="mt-1 text-[17px] text-white/90">
-              {rare.replace(/^./, (c) => c.toUpperCase())}
+              <Figures
+                text={rare.replace(/^./, (c) => c.toUpperCase())}
+                strongClassName="font-semibold text-white"
+              />
             </p>
           )}
         </div>

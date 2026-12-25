@@ -12,14 +12,21 @@ const FIGURE =
  * A stat sentence with its figures drawn stronger than the words around them, so the eye lands on
  * the numbers first. The sentence reads the same to screen readers.
  */
-export function Figures({ text }: { text: string }) {
+export function Figures({
+  text,
+  strongClassName = "font-semibold text-ink",
+}: {
+  text: string;
+  /** The figures' style; on a colored background (the Ranks banner) pass its text color. */
+  strongClassName?: string;
+}) {
   const parts: React.ReactNode[] = [];
   let last = 0;
   for (const match of text.matchAll(FIGURE)) {
     const at = match.index ?? 0;
     if (at > last) parts.push(text.slice(last, at));
     parts.push(
-      <strong key={at} className="font-semibold text-ink">
+      <strong key={at} className={strongClassName}>
         {match[0]}
       </strong>,
     );

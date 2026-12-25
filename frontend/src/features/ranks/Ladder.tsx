@@ -1,4 +1,5 @@
 import { LockKeyhole } from "lucide-react";
+import { Figures } from "@/components/Figures";
 import { accentButton, card } from "@/components/styles";
 import { Link } from "react-router";
 import { FixLinks } from "@/components/FixLinks";
@@ -226,7 +227,12 @@ export function Ladder({
                 </p>
                 {share && group && (
                   <p className="text-sm text-ink/70">
-                    {text.ladder.share(sharePercent(share), groupLabel(group))}
+                    <Figures
+                      text={text.ladder.share(
+                        sharePercent(share),
+                        groupLabel(group),
+                      )}
+                    />
                   </p>
                 )}
                 {rank.state !== "reached" && (

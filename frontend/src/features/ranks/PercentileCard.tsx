@@ -61,7 +61,7 @@ export function PercentileCard({
         <Figures text={text.cards.standing(what, s.kind, s.percent, group)} />
       </p>
       <p className="mt-1 text-sm text-ink/70">
-        {text.cards.detail(median, survey)}
+        <Figures text={text.cards.detail(median, survey)} />
       </p>
       {notes.length > 0 && (
         <div className="mt-4 space-y-1 border-t border-line pt-3 text-xs text-ink/70">

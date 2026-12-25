@@ -1,3 +1,4 @@
+import { Figures } from "@/components/Figures";
 import { text } from "@/features/ranks/text";
 import {
   groupLabel,
@@ -28,11 +29,13 @@ export function NextRankCard({
         {text.next.heading}
       </h2>
       <p className="mt-2 text-[17px]">
-        {text.next.line(
-          next.name ?? "",
-          sharePercent(share),
-          groupLabel(group),
-        )}
+        <Figures
+          text={text.next.line(
+            next.name ?? "",
+            sharePercent(share),
+            groupLabel(group),
+          )}
+        />
       </p>
     </section>
   );
