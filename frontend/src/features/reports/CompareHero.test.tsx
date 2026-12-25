@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import type { RankLine } from "@/features/reports/api";
 import { CompareHero } from "@/features/reports/CompareHero";
-import { fullPeers } from "@/features/reports/peers-fixture";
+import { couples, fullPeers } from "@/features/reports/peers-fixture";
 import { text } from "@/features/reports/text";
 import type { PeersView } from "@/lib/peers";
 import { peersQueryKey, ranksQueryKey } from "@/lib/query-keys";
@@ -73,6 +73,28 @@ describe("CompareHero", () => {
       /About 1 in \d+ .* have saved 3 months of their expenses\./,
     );
     expect(withShare).not.toHaveTextContent(/Gold · /);
+  });
+
+  it("heroRarityNamesTheSharesOwnGroupAfterAFallback", () => {
+    const hero = renderHero(
+      { held: "gold", changes: [] },
+      fullPeers({
+        rankShares: {
+          group: couples,
+          shares: [
+            {
+              rank: "gold",
+              share: "0.21000",
+              group: { ...couples, householdType: "all", fellBack: true },
+            },
+          ],
+        },
+      }),
+    );
+    expect(hero).toHaveTextContent(
+      "About 1 in 5 of all households 35–44 have saved 3 months of their expenses.",
+    );
+    expect(hero).not.toHaveTextContent("couples");
   });
 
   it("heroWithoutAShareStillShows", () => {

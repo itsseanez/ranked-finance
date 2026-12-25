@@ -552,4 +552,42 @@ describe("savedAmount", () => {
     ).toEqual({ value: 11, unit: "months" });
     expect(savedAmount({ key: "silver" } as RankView)).toBeNull();
   });
+
+  // The division leaves float dust: exactly 28 years came out as 27.999999999999996.
+  it("anExactWholeNumberNeverFloorsToTheOneBelow", async () => {
+    const { savedAmount } = await import("@/lib/rank-text");
+    const saved = (
+      key: string,
+      params: Record<string, string>,
+      current: number,
+      goal: number,
+    ) =>
+      savedAmount({
+        key,
+        params,
+        progress: {
+          kind: "target",
+          current: current.toFixed(2),
+          target: goal.toFixed(2),
+        },
+      } as RankView);
+    const year = 41234.56;
+    for (let n = 25; n <= 100; n++) {
+      expect(
+        saved("legend", { spendingMultiple: "25" }, n * year, 25 * year),
+      ).toEqual({ value: n, unit: "years" });
+    }
+    const month = 1234.57;
+    for (let n = 1; n <= 36; n++) {
+      expect(
+        saved("gold", { spendingMonths: "3" }, n * month, 3 * month),
+      ).toEqual({ value: n, unit: "months" });
+    }
+    // A grace period under a year, in months of a 3-year target.
+    for (let n = 1; n <= 11; n++) {
+      expect(
+        saved("master", { spendingMultiple: "3" }, n * month, 36 * month),
+      ).toEqual({ value: n, unit: "months" });
+    }
+  });
 });

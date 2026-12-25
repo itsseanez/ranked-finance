@@ -6,6 +6,7 @@ import {
   depthFor,
   groupLabel,
   rarity,
+  rarityAmount,
   rankShareFor,
   standing,
   standingText,
@@ -20,6 +21,20 @@ describe("rarity", () => {
   it("rarityPercentAtHalfAndAbove", () => {
     expect(rarity("0.50000")).toEqual({ kind: "percent", percent: 50 });
     expect(rarity("0.83371")).toEqual({ kind: "percent", percent: 83 });
+  });
+});
+
+describe("rarityAmount", () => {
+  it("fewerNeverOverclaimsThroughRounding", () => {
+    // 1 / 0.152 is 6.58: "fewer than 1 in 7" would be false, since 0.152 is more than 1 in 7.
+    expect(rarityAmount("0.15200", true)).toBe("fewer than 1 in 6");
+    expect(rarityAmount("0.20000", true)).toBe("fewer than 1 in 5");
+    expect(rarityAmount("0.15200")).toBe("about 1 in 7");
+  });
+
+  it("fewerSurvivesFloatDust", () => {
+    // 1 / 0.00032 is 3124.9999999999995 in floats.
+    expect(rarityAmount("0.00032", true)).toBe("fewer than 1 in 3,125");
   });
 });
 
@@ -191,7 +206,7 @@ const legendSteps = [
   { value: 100, share: "0.0001" },
 ];
 const peersWith = (
-  steps: { value: number; share: string }[],
+  steps: { value: number; share: string; group?: typeof allUs }[],
   rank = "legend",
 ) =>
   ({
@@ -233,7 +248,31 @@ describe("depthFor", () => {
       share: "0.0002",
       group: allUs,
       step: 76,
+      unit: "years",
       fewer: false,
+    });
+  });
+  it("aStepNamesItsOwnGroup", () => {
+    const steps = [
+      { value: 10, share: "0.0030" },
+      { value: 20, share: "0.0615", group: wider },
+    ];
+    const peers = peersWith(steps, "grandmaster");
+    expect(depthFor(peers, "grandmaster", years(10))).toMatchObject({
+      group: allUs,
+      fewer: false,
+    });
+    expect(depthFor(peers, "grandmaster", years(20))).toMatchObject({
+      share: "0.0615",
+      group: wider,
+      fewer: false,
+    });
+    // Past every supported step, the highest one stands in with the group it was measured in.
+    expect(depthFor(peers, "grandmaster", years(24))).toMatchObject({
+      share: "0.0615",
+      group: wider,
+      step: 24,
+      fewer: true,
     });
   });
   it("aboveTheTopStepUsesTheTop", () => {
@@ -254,7 +293,7 @@ describe("depthFor", () => {
       value: 50,
       unit: "months",
     });
-    expect(r).toMatchObject({ step: 36, fewer: false });
+    expect(r).toMatchObject({ step: 36, unit: "months", fewer: false });
   });
   it("neverReadsMonthsAsYears", () => {
     const steps = [
@@ -265,7 +304,12 @@ describe("depthFor", () => {
       value: 11,
       unit: "months",
     });
-    expect(r).toMatchObject({ step: 1, share: "0.3", fewer: false });
+    expect(r).toMatchObject({
+      step: 1,
+      unit: "years",
+      share: "0.3",
+      fewer: false,
+    });
   });
   it("noDepthIsUndefined", () => {
     expect(

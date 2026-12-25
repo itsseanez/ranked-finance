@@ -392,6 +392,12 @@ export function savedLine(rank: RankView, currency: string): string | null {
 }
 
 /**
+ * A measure's whole number. Division leaves float dust (exactly 28 years came out as
+ * 27.999999999999996), so it rounds to 9 places first, like the survey pipeline's MEASURE_PLACES.
+ */
+const whole = (measure: number) => Math.floor(Number(measure.toFixed(9)));
+
+/**
  * The whole number the saved line shows, with its unit: months of expenses for Gold, whole years
  * for Diamond to Legend, or months for a years rank under one year (a grace period). Null for the
  * other ranks, or with no amount yet.
@@ -408,16 +414,16 @@ export function savedAmount(
   if (rank.key === "gold") {
     // Gold's target is its months of expenses, so the months you're at scale with it.
     return {
-      value: Math.floor(Number(p.spendingMonths) * share),
+      value: whole(Number(p.spendingMonths) * share),
       unit: "months",
     };
   }
   if (["diamond", "master", "grandmaster", "legend"].includes(rank.key ?? "")) {
     // Diamond and up: the target is its years of expenses, so the years you're at scale with it.
     const years = Number(p.spendingMultiple) * share;
-    return years >= 1
-      ? { value: Math.floor(years), unit: "years" }
-      : { value: Math.floor(years * 12), unit: "months" };
+    return whole(years) >= 1
+      ? { value: whole(years), unit: "years" }
+      : { value: whole(years * 12), unit: "months" };
   }
   return null;
 }

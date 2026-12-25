@@ -38,14 +38,13 @@ export function RarityHero({
   const amount = current ? savedAmount(current) : null;
   const depth = amount ? depthFor(usable, view.rank, amount) : undefined;
   const peersLine =
-    depth && amount && current
+    depth && current
       ? peersText.rarityDepth(
-          rarityAmount(depth.share),
+          rarityAmount(depth.share, depth.fewer),
           groupLabel(depth.group),
           name,
           depth.step,
-          amount.unit,
-          depth.fewer,
+          depth.unit,
         )
       : share && current
         ? saved

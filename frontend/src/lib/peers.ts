@@ -32,10 +32,15 @@ export type Rarity =
 /**
  * How rare a share is, in words people read easily: under half reads "about 1 in N" (N = round(1 /
  * share)), half and over reads "about X%". The share is the server's decimal string ("0.21500").
+ * With `fewer` ("fewer than 1 in N") N rounds down, so it never claims rarer than the share. The
+ * small addition keeps a whole 1 / share whole (1 / 0.00032 is 3124.9999999999995).
  */
-export function rarity(share: string): Rarity {
+export function rarity(share: string, fewer = false): Rarity {
   const value = Number(share);
-  if (value < 0.5) return { kind: "oneIn", n: Math.round(1 / value) };
+  if (value < 0.5) {
+    const n = 1 / value;
+    return { kind: "oneIn", n: fewer ? Math.floor(n + 1e-9) : Math.round(n) };
+  }
   return { kind: "percent", percent: Math.round(value * 100) };
 }
 
@@ -47,12 +52,13 @@ export const sharePercent = (share: string): number =>
 export const usableShare = (share: string | undefined): share is string =>
   share != null && Number(share) > 0;
 
-/** "about 1 in 5" or "about 83% of", to lead a sentence's group. */
-export function rarityAmount(share: string): string {
-  const r = rarity(share);
-  return r.kind === "oneIn"
-    ? peersText.oneIn(r.n)
-    : peersText.percentOf(r.percent);
+/**
+ * "about 1 in 5" or "about 83% of", to lead a sentence's group; "fewer than 1 in 5" with `fewer`.
+ */
+export function rarityAmount(share: string, fewer = false): string {
+  const r = rarity(share, fewer);
+  if (r.kind === "percent") return peersText.percentOf(r.percent);
+  return fewer ? peersText.fewerThanOneIn(r.n) : peersText.oneIn(r.n);
 }
 
 /**
@@ -179,16 +185,23 @@ const DEFAULT_DEPTH_CAP = 100;
 /**
  * How rare the household's own amount is: the share holding `rank` with at least that many months
  * (Gold) or years (Diamond to Legend) saved. `step` is the household's whole number clamped to
- * the lowest step sent and the cap. When the survey doesn't support that step the highest
- * supported one below it stands in with `fewer` set ("fewer than 1 in N"). A years rank measured
- * in months (under a year) uses the lowest step.
+ * the lowest step sent and the cap, in the rank's own `unit`, which can differ from the saved
+ * line's: a years rank measured in months (under a year) uses the lowest step, in years. `group`
+ * is the one that step was measured in. When no group supports the step the highest supported one
+ * below it stands in, with its group and `fewer` set ("fewer than 1 in N").
  */
 export function depthFor(
   peers: PeersView | undefined,
   rank: string | undefined,
   saved: { value: number; unit: "months" | "years" },
 ):
-  | { share: string; group: GroupView; step: number; fewer: boolean }
+  | {
+      share: string;
+      group: GroupView;
+      step: number;
+      unit: "months" | "years";
+      fewer: boolean;
+    }
   | undefined {
   const depth = peers?.rankShares?.depth?.find((d) => d.rank === rank);
   const steps = (depth?.steps ?? [])
@@ -201,11 +214,14 @@ export function depthFor(
   const value = saved.unit === unit ? saved.value : 0;
   const step = Math.min(Math.max(value, lowest), cap);
   const exact = steps.find((s) => s.value === step);
+  // Never missing: `step` is at least the lowest step sent, so that one always matches.
   const lower = [...steps].reverse().find((s) => s.value! <= step)!;
+  const chosen = exact ?? lower;
   return {
-    share: (exact ?? lower).share!,
-    group: depth.group,
+    share: chosen.share!,
+    group: chosen.group ?? depth.group,
     step,
+    unit,
     fewer: !exact,
   };
 }

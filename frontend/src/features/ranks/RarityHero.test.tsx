@@ -221,4 +221,86 @@ describe("RarityHero depth", () => {
       "About 62% of all U.S. households hold Diamond with a year or more.",
     );
   });
+
+  const holding = (
+    rank: string,
+    spendingMultiple: string,
+    current: string,
+    target: string,
+  ): RanksView => ({
+    rank,
+    currency: "USD",
+    ladder: keys.map((key) => ({
+      key,
+      name: key.replace(/^./, (c) => c.toUpperCase()),
+      state: "reached",
+      ...(key === rank && {
+        params: { spendingMultiple },
+        progress: { kind: "target", current, target, percent: 91 },
+      }),
+    })),
+  });
+  const depthOf = (
+    rank: string,
+    group: typeof allUs,
+    steps: { value: number; share: string; group?: typeof allUs }[],
+  ): PeersView => ({
+    usOnly: false,
+    rankShares: {
+      group: couples,
+      shares: [],
+      depth: [{ rank, group, steps }],
+    },
+  });
+
+  // A grace period: still holding the rank with under a year saved. The figure is for the rank's
+  // lowest step, in years, never the saved line's months.
+  it("aDiamondAtElevenMonthsReadsAYearOrMore", () => {
+    const { container } = render(
+      <RarityHero
+        view={holding("diamond", "1", "44000.00", "48000.00")}
+        peers={depthOf("diamond", allUs, [
+          { value: 1, share: "0.19" },
+          { value: 2, share: "0.17" },
+        ])}
+      />,
+    );
+    expect(container).toHaveTextContent(
+      "You've saved $44,000, 11 months of your expenses. About 1 in 5 U.S. households hold Diamond with a year or more.",
+    );
+  });
+
+  it("aMasterAtElevenMonthsReadsThreeYearsOrMore", () => {
+    const { container } = render(
+      <RarityHero
+        view={holding("master", "3", "44000.00", "144000.00")}
+        peers={depthOf("master", allUs, [
+          { value: 3, share: "0.1" },
+          { value: 4, share: "0.09" },
+        ])}
+      />,
+    );
+    expect(container).toHaveTextContent(
+      "You've saved $44,000, 11 months of your expenses. About 1 in 10 U.S. households hold Master with 3 years or more.",
+    );
+  });
+
+  it("aGrandmasterPastTheirGroupsStepsNamesTheWiderGroupExactly", () => {
+    const { container } = render(
+      <RarityHero
+        view={holding("grandmaster", "10", "960000.00", "480000.00")}
+        peers={depthOf(
+          "grandmaster",
+          { ageBand: "under_35", householdType: "all", unit: "household" },
+          [
+            { value: 10, share: "0.00297" },
+            { value: 20, share: "0.06145", group: allUs },
+          ],
+        )}
+      />,
+    );
+    expect(container).toHaveTextContent(
+      "You've saved $960,000, 20 years of your expenses. About 1 in 16 U.S. households hold Grandmaster with 20 years or more.",
+    );
+  });
 });
