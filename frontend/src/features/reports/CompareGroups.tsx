@@ -25,9 +25,9 @@ const sectionTitles: Record<SectionKey, string> = {
   net_worth: text.netWorth.title,
 };
 
-/** Verdict colors: always with words beside them (gain-strong keeps 4.5:1 on the panel wash). */
+/** Verdict colors: always with words beside them. */
 const toneClass: Record<Tone, string> = {
-  good: "text-gain-strong",
+  good: "text-gain",
   bad: "text-debt",
   neutral: "text-ink/70",
 };
@@ -152,7 +152,7 @@ function Row({
 }
 
 /**
- * How you compare's groups: each a soft panel labelled by its heading, holding one-line rows.
+ * How you compare's groups: each a bordered panel labelled by its heading, holding one-line rows.
  * A row is a disclosure: open, it shows its sentence, its survey, and a link to its tab.
  */
 export function CompareGroups({
@@ -182,7 +182,7 @@ function Group({
   return (
     <section
       aria-labelledby={headingId}
-      className="rounded-xl border border-line bg-accent-tint/40 px-2 pt-3 pb-1"
+      className="rounded-xl border border-line px-2 pt-3 pb-1"
     >
       <h3
         id={headingId}

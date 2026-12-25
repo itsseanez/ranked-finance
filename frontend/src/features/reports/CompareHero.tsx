@@ -21,7 +21,7 @@ export function CompareHero({ line }: { line: RankLineView }) {
   return (
     <section
       aria-label={text.rank.label}
-      className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-xl bg-accent-tint px-5 py-4"
+      className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-xl border border-line px-5 py-4"
     >
       <div className="flex flex-col gap-0.5">
         <Link
