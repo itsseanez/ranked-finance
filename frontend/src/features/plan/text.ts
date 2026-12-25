@@ -7,7 +7,7 @@ import {
   stepTitle as title,
   type StepContext,
 } from "@/lib/plan-text";
-import type { RankView } from "@/lib/ranks";
+import { shortUpTo, type RankView } from "@/lib/ranks";
 
 export type { StepContext };
 
@@ -118,13 +118,20 @@ function date(step: PlanStep, today: Date, timeZone: string): string | null {
 
 /**
  * "Keeps Gold · 9 days left" while a rank's grace period runs, "Earns back Gold" after a drop. It
- * names `recoveryRank`, the rank kept or earned back, which can sit above the step's own rank.
+ * names `recoveryRank`, the rank kept or earned back, which can sit above the step's own rank. When
+ * that rank needs more than this step, finishing it isn't enough: "Needed for Gold · 9 days left".
  */
 function recoveryTag(step: PlanStep, ladder: RankView[]): string | null {
   const rank = rankName(step.recoveryRank ?? step.rank, ladder);
+  const enough =
+    (step.partCount ?? 1) <= 1 &&
+    shortUpTo(ladder, step.recoveryRank ?? step.rank).every(
+      (r) => r.key === step.rank,
+    );
   if (step.recovery === "keeps")
-    return `Keeps ${rank} · ${days(step.daysLeft ?? 0)} left`;
-  if (step.recovery === "earns_back") return `Earns back ${rank}`;
+    return `${enough ? "Keeps" : "Needed for"} ${rank} · ${days(step.daysLeft ?? 0)} left`;
+  if (step.recovery === "earns_back")
+    return `${enough ? "Earns back" : "Needed to earn back"} ${rank}`;
   return null;
 }
 

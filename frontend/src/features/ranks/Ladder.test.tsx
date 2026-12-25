@@ -352,6 +352,31 @@ describe("Ladder", () => {
     expect(row("Platinum")).not.toHaveTextContent("to go");
   });
 
+  // Its own number is still met, so it reads like any rank waiting on a lower one.
+  it("aHeldRankMetOnItsOwnShowsTheOpenLockWhileAtRisk", () => {
+    renderLadder({
+      ...heldSilver,
+      rank: "diamond",
+      atRisk: { rank: "diamond", daysLeft: 13, causeRank: "gold" },
+      ladder: (heldSilver.ladder ?? []).map((rank) =>
+        ["gold", "platinum", "diamond"].includes(rank.key ?? "")
+          ? {
+              ...rank,
+              state: "reached",
+              ...(rank.key !== "gold" && { unlocksWith: "gold" }),
+            }
+          : rank,
+      ),
+    });
+    const row = (name: string) =>
+      screen.getByRole("heading", { name, level: 3 }).closest("li")!;
+    for (const name of ["Platinum", "Diamond"]) {
+      expect(row(name)).toHaveTextContent("Unlocks with Gold");
+      expect(row(name)).not.toHaveTextContent("At risk");
+    }
+    expect(row("Gold")).toHaveTextContent("At risk · 82%");
+  });
+
   it("atRiskShowsTheReconnectFixWithALink", () => {
     const view: RanksView = {
       ...heldSilver,

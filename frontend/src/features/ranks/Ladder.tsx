@@ -125,8 +125,19 @@ function State({
   ladder: RankView[];
   atRisk: boolean;
 }) {
+  // Met on its own but waiting on a lower rank: an open lock and what unlocks it, not "Locked". A
+  // held rank at risk reads the same when only a lower rank slipped.
+  const unlocks = text.ladder.unlocks(rank, ladder);
+  if (unlocks) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap text-ink/80">
+        <LockKeyholeOpen className="size-4 text-ink/60" aria-hidden />
+        {unlocks}
+      </span>
+    );
+  }
   if (atRisk) {
-    // Short of its own bar, it shows how far back it is. Lost only with a lower rank, just words.
+    // Short of its own bar, it shows how far back it is.
     const back = belowOwnBar(rank) ? percentOf(rank) : null;
     if (back != null)
       return (
@@ -144,16 +155,6 @@ function State({
     );
   }
   const state = rank.state ?? "";
-  // Met on its own but waiting on a lower rank: an open lock and what unlocks it, not "Locked".
-  const unlocks = text.ladder.unlocks(rank, ladder);
-  if (unlocks) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap text-ink/80">
-        <LockKeyholeOpen className="size-4 text-ink/60" aria-hidden />
-        {unlocks}
-      </span>
-    );
-  }
   if (state === "locked") {
     // A lock icon, with the word kept for screen readers.
     return (

@@ -39,6 +39,18 @@ export function belowOwnBar({ progress }: RankView): boolean {
   return progress?.kind === "remaining" && (progress.count ?? 0) > 0;
 }
 
+/** The ranks up to and including `top` whose own rule today's numbers fall short of, lowest first. */
+export function shortUpTo(
+  ladder: RankView[],
+  top: string | undefined,
+): RankView[] {
+  const last = rankOrder.findIndex((key) => key === top);
+  return rankOrder
+    .slice(0, last + 1)
+    .map((key) => ladder.find((r) => r.key === key))
+    .filter((rank): rank is RankView => rank != null && belowOwnBar(rank));
+}
+
 /** Where the lowest slipped rank sits on the ladder, or -1 when nothing is at risk. */
 function lowestSlipped(view: RanksView): number {
   const risk = view.atRisk;

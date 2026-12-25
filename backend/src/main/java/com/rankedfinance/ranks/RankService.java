@@ -16,6 +16,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -236,6 +237,20 @@ public class RankService {
         // -1 while unranked, so Iron is the rank in progress.
         int heldAt = held.map(Rank::ordinal).orElse(-1);
 
+        AtRiskView atRisk =
+                RankBuffer.atRisk(held, days, rules, countable)
+                        .map(risk -> atRisk(risk, today, accounts))
+                        .orElse(null);
+
+        // While at risk, the lowest rank today's numbers don't meet: the one the others go with.
+        Rank slipped =
+                atRisk == null
+                        ? null
+                        : Arrays.stream(Rank.values())
+                                .filter(rank -> !today.statuses().get(rank).met())
+                                .findFirst()
+                                .orElse(null);
+
         List<RankView> ladder = new ArrayList<>();
         for (Rank rank : Rank.values()) {
             Status status = today.statuses().get(rank);
@@ -253,17 +268,9 @@ public class RankService {
                             rules.graceDays(rank),
                             projection.outcome().name().toLowerCase(Locale.ROOT),
                             projection.projectedOn(),
-                            // Worked out from today's numbers, so a held rank above one that
-                            // slipped has it too. It is held, so there is nothing to unlock.
-                            projection.unlocksWith() == null || rank.ordinal() <= heldAt
-                                    ? null
-                                    : projection.unlocksWith().key()));
+                            unlocksWith(rank, heldAt, projection, slipped)));
         }
 
-        AtRiskView atRisk =
-                RankBuffer.atRisk(held, days, rules, countable)
-                        .map(risk -> atRisk(risk, today, accounts))
-                        .orElse(null);
         // Never alongside atRisk: paused() is empty whenever something is at risk.
         PausedView paused =
                 RankBuffer.paused(held, days, rules, countable)
@@ -286,6 +293,21 @@ public class RankService {
                 paused,
                 ladder,
                 history.stream().map(RankService::historyEntry).toList());
+    }
+
+    /**
+     * The key of the lower rank a met one waits for, or null. A held rank waits on nothing unless
+     * it is at risk; then it goes with the lowest rank that {@code slipped}, so that is the one
+     * named.
+     */
+    private static String unlocksWith(Rank rank, int heldAt, Projection projection, Rank slipped) {
+        if (projection.unlocksWith() == null) {
+            return null;
+        }
+        if (rank.ordinal() > heldAt) {
+            return projection.unlocksWith().key();
+        }
+        return slipped == null ? null : slipped.key();
     }
 
     /** {@code stepsAbove} is how far a rank sits above the held one; zero or less is held. */

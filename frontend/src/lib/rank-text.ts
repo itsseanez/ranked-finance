@@ -2,7 +2,7 @@ import { connectionHref } from "@/lib/connection-link";
 import { formatMoney, wholeMoney } from "@/lib/money";
 import {
   belowOwnBar,
-  rankOrder,
+  shortUpTo,
   type AtRiskView,
   type ProgressView,
   type RankView,
@@ -183,12 +183,9 @@ function alsoNeeded(
   currency: string,
 ): string {
   const cause = risk.causeRank ?? risk.rank;
-  const top = rankOrder.findIndex((key) => key === risk.rank);
-  const highest = new Map<string, RankView>();
-  for (const key of rankOrder.slice(0, top + 1)) {
-    const rank = ladder.find((r) => r.key === key);
-    if (rank && belowOwnBar(rank)) highest.set(measureOf(key), rank);
-  }
+  const highest = new Map(
+    shortUpTo(ladder, risk.rank).map((rank) => [measureOf(rank.key), rank]),
+  );
   const phrases = [...highest]
     .filter(([, rank]) => rank.key !== cause)
     .map(([measure, { key, progress }]) => {

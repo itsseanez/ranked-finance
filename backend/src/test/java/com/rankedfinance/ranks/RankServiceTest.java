@@ -94,29 +94,34 @@ class RankServiceTest {
     }
 
     /**
-     * A Legend whose emergency fund slipped still holds Diamond, though today's numbers would only
-     * give it back with Platinum. A held rank has nothing to unlock.
+     * A held rank waits on nothing, unless it is at risk: Diamond's own number is still met, but it
+     * goes with the rank that slipped. That is Gold, the lowest, even when Platinum is short too
+     * (its cover for a low-rate loan is what the fund holds beyond Gold's target).
      */
     @Test
-    void aHeldRankNeverUnlocksWithALowerOne() {
+    void aHeldRankNamesTheLowerOneItWaitsForOnlyWhileAtRisk() {
+        assertThat(view(legendWaitingOnPlatinum(List.of()), Rank.DIAMOND).unlocksWith()).isNull();
+
+        RanksResponse slipped = legendWaitingOnPlatinum(days(2, Rank.SILVER, 20, Rank.LEGEND));
+        assertThat(slipped.atRisk().rank()).isEqualTo("legend");
+        assertThat(view(slipped, Rank.DIAMOND).state()).isEqualTo("reached");
+        assertThat(view(slipped, Rank.DIAMOND).unlocksWith()).isEqualTo("gold");
+    }
+
+    private static RanksResponse legendWaitingOnPlatinum(List<Day> days) {
         Map<Rank, Projection> projections = unknownProjections();
         projections.put(
                 Rank.DIAMOND, new Projection(ProjectionOutcome.UNKNOWN, null, Rank.PLATINUM));
-        RanksResponse response =
-                RankService.response(
-                        Optional.of(new State(Optional.of(Rank.LEGEND), SINCE)),
-                        List.of(),
-                        Map.of(),
-                        List.of(),
-                        RankEvaluator.evaluate(
-                                RankFactsBuilder.aPersonWithNothing().build(), RULES),
-                        projections,
-                        RULES,
-                        "USD",
-                        Map.of());
-
-        assertThat(view(response, Rank.DIAMOND).state()).isEqualTo("reached");
-        assertThat(view(response, Rank.DIAMOND).unlocksWith()).isNull();
+        return RankService.response(
+                Optional.of(new State(Optional.of(Rank.LEGEND), SINCE)),
+                days,
+                TestDays.allDays(days),
+                List.of(),
+                RankEvaluator.evaluate(aDiamondPerson().emergencyFund("8600.00").build(), RULES),
+                projections,
+                RULES,
+                "USD",
+                Map.of());
     }
 
     private static RankView view(RanksResponse response, Rank rank) {
