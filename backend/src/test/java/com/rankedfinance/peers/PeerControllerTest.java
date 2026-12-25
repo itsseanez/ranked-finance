@@ -269,6 +269,12 @@ class PeerControllerTest {
                                         PeerPercentiles.standing(
                                                 netWorthCuts, new BigDecimal("25000.00"))))
                 .andExpect(jsonPath("$.netWorth.monthsUsed").value((Object) null))
+                .andExpect(jsonPath("$.netWorth.low").value(netWorthCuts.get(9).toPlainString()))
+                .andExpect(jsonPath("$.netWorth.high").value(netWorthCuts.get(89).toPlainString()))
+                .andExpect(jsonPath("$.netWorth.mine").value("25000.00"))
+                .andExpect(jsonPath("$.income.low").value(incomeCuts.get(9).toPlainString()))
+                .andExpect(jsonPath("$.income.high").value(incomeCuts.get(89).toPlainString()))
+                .andExpect(jsonPath("$.income.mine").value("60000.00"))
                 .andExpect(jsonPath("$.income.source").value("CPS"))
                 .andExpect(jsonPath("$.income.surveyYear").value(2026))
                 .andExpect(jsonPath("$.income.monthsUsed").value(5))
@@ -490,6 +496,11 @@ class PeerControllerTest {
                                                 .percent()))
                 .andExpect(
                         jsonPath("$.debts.totalStanding.median").value(PeerRows.median(DEBT_CUTS)))
+                .andExpect(jsonPath("$.debts.totalStanding.low").value(PeerRows.cut(DEBT_CUTS, 10)))
+                .andExpect(
+                        jsonPath("$.debts.totalStanding.high").value(PeerRows.cut(DEBT_CUTS, 90)))
+                .andExpect(jsonPath("$.assets.rows[0].standing.low").isString())
+                .andExpect(jsonPath("$.assets.rows[0].standing.high").isString())
                 .andExpect(jsonPath("$.debts.ratios").value((Object) null))
                 .andExpect(jsonPath("$.assets.group.householdType").value("couple"))
                 .andExpect(jsonPath("$.assets.rows[0].item").value("cash"))
@@ -508,6 +519,8 @@ class PeerControllerTest {
                 .andExpect(jsonPath("$.debts.ratios.debtToIncome.kind").value("less"))
                 .andExpect(jsonPath("$.debts.ratios.debtToIncome.percent").value(90))
                 .andExpect(jsonPath("$.debts.ratios.debtToIncome.median").value("100.00"))
+                .andExpect(jsonPath("$.debts.ratios.debtToIncome.low").isString())
+                .andExpect(jsonPath("$.debts.ratios.debtToIncome.high").isString())
                 // No transaction history, so no payments to compare.
                 .andExpect(jsonPath("$.debts.ratios.paymentToIncomePercent").value((Object) null))
                 .andExpect(jsonPath("$.debts.ratios.paymentToIncome").value((Object) null))

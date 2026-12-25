@@ -298,6 +298,8 @@ class PeerRepositoryTest {
 
         assertThat(cash.p1to99()).hasSize(99);
         assertThat(cash.median()).isEqualByComparingTo("500");
+        assertThat(cash.low()).isEqualByComparingTo("100");
+        assertThat(cash.high()).isEqualByComparingTo("900");
         assertThat(equity.p1to99()).hasSize(99);
         assertThat(equity.median()).isEqualByComparingTo("100500");
         assertThat(equity.source()).isEqualTo("SCF");

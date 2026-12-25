@@ -193,6 +193,11 @@ final class PeerRows {
         return cut.apply(50).setScale(2).toPlainString();
     }
 
+    /** The p-th cut point a {@link #cuts} call wrote, as the API sends it. */
+    static String cut(IntFunction<BigDecimal> cut, int p) {
+        return cut.apply(p).setScale(2).toPlainString();
+    }
+
     /** All cut points a {@link #cuts} call wrote, for computing an expected standing. */
     static List<BigDecimal> all(IntFunction<BigDecimal> cut) {
         List<BigDecimal> cuts = new ArrayList<>();

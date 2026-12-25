@@ -480,12 +480,14 @@ class PeerService {
 
     private static PeerStandingView lowerIsBetter(Cuts cuts, BigDecimal value) {
         PeerStanding s = PeerStanding.lowerIsBetter(cuts.p1to99(), value);
-        return new PeerStandingView(s.kind(), s.percent(), money(cuts.median()));
+        return new PeerStandingView(
+                s.kind(), s.percent(), money(cuts.median()), money(cuts.low()), money(cuts.high()));
     }
 
     private static PeerStandingView higherIsBetter(Cuts cuts, BigDecimal value) {
         PeerStanding s = PeerStanding.higherIsBetter(cuts.p1to99(), value);
-        return new PeerStandingView(s.kind(), s.percent(), money(cuts.median()));
+        return new PeerStandingView(
+                s.kind(), s.percent(), money(cuts.median()), money(cuts.low()), money(cuts.high()));
     }
 
     /** Money (or a percent) as a decimal string with cents, such as {@code "1840.00"}. */
@@ -536,6 +538,9 @@ class PeerService {
                                 view(g, !g.equals(requested)),
                                 PeerPercentiles.standing(cuts.p1to99(), value),
                                 cuts.median().setScale(2).toPlainString(),
+                                money(cuts.low()),
+                                money(cuts.high()),
+                                money(value),
                                 DOLLARS,
                                 cuts.source(),
                                 cuts.surveyYear(),

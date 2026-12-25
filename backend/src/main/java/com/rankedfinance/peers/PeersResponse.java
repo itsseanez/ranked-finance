@@ -75,6 +75,9 @@ public record PeersResponse(
      * @param percentile 0 to 99: the highest percentile whose cut point is at or below the
      *     household's value; 0 when below the first
      * @param median the group's median (the p50 cut point), for the track's marker
+     * @param low the group's p10 cut point
+     * @param high the group's p90 cut point
+     * @param mine the household's value the percentile was computed from
      * @param currency the household's home currency, always {@code USD} when a card is shown
      * @param monthsUsed the complete months the income was read from (3 to 12); null for net worth
      */
@@ -82,6 +85,9 @@ public record PeersResponse(
             GroupView group,
             int percentile,
             String median,
+            String low,
+            String high,
+            String mine,
             String currency,
             String source,
             int surveyYear,
@@ -166,8 +172,11 @@ public record PeersResponse(
      * @param kind {@code none} (zero, "like X% of …"), {@code less}, or {@code more}
      * @param percent 1 to 99
      * @param median the group's p50 cut point: dollars, or a percent for the ratios
+     * @param low the group's p10 cut point, in the same unit as {@code median}
+     * @param high the group's p90 cut point, in the same unit as {@code median}
      */
-    public record PeerStandingView(String kind, int percent, String median) {}
+    public record PeerStandingView(
+            String kind, int percent, String median, String low, String high) {}
 
     /**
      * Ratios against the household's income before tax, in percent.

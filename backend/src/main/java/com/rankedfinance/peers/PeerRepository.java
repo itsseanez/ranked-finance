@@ -45,6 +45,16 @@ class PeerRepository {
         BigDecimal median() {
             return p1to99.get(p1to99.size() / 2);
         }
+
+        /** The p10 cut point, the low end of a peer strip. */
+        BigDecimal low() {
+            return p1to99.get(9);
+        }
+
+        /** The p90 cut point, the high end of a peer strip. */
+        BigDecimal high() {
+            return p1to99.get(89);
+        }
     }
 
     /** One survey edition; {@code loadedAt} moves only when a new survey year is loaded. */
