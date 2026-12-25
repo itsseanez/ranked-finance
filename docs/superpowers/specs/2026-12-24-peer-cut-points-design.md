@@ -17,6 +17,8 @@ They can. The survey pipeline already stores every cut point, p1 to p99, for net
 - **"You $X" on every strip** over the dot, including net worth and income.
 - **A $0 median shows** as "Median $0" with its tick, on How you compare. It's the true median, and the 90th label beside it gives the context. (This reverses, for How you compare only, the 5C rule that hid a $0 median; other peer parts keep it.)
 - **One strip for every row** (the maintainer, Dec 24, 2026: "there's no consistency between charts and graphs"). Net worth, income, each asset, total debt, debt-to-income, and debt payments all use the same strip: your dot with "You $X" over it, and the 10th · median · 90th amounts under it (percents for the ratios). Compared spending uses the same strip on a $0-to-max scale (the larger of you and the average, plus a quarter, so neither sits at the end) with "$0" at the left and an "Average" tick, because the CE survey publishes averages only. Saved last year keeps its Yes/No words with no visual. The you-vs-group bars are gone. This replaces the redesign spec's "percentiles get a range strip; amounts and ratios get you-vs-group bars".
+- **The same strip everywhere you're compared** (the maintainer, Dec 25, 2026): the peer parts inside Net worth, Income, and Spending, the Debt and Assets sections, and Home's How you compare card, not only the Compare tab. Rows with one group figure and no spread (CE spending groups, debt holder medians) use the $0-to-max strip with that figure's tick ("Average", "Median (holders)"). The paired bars and the payments meter go.
+- **Shares are words, no chart** ("45% of couples 35–44 carry card debt", "62% own their home"). The Debt and Assets donuts show the household's own split by type, not a comparison, so they stay.
 - **Its own branch** (`feature/peer-cut-points`), stacked on `feature/compare-redesign`.
 
 ## API (additive; v1 stays compatible)
@@ -32,7 +34,7 @@ They can. The survey pipeline already stores every cut point, p1 to p99, for net
 
 ## Non-goals
 
-- Changing Debt, Assets, or the peer parts inside other sections, or Home's card.
+- The Spending section's own category bars and the donuts (not comparisons with other households).
 - New survey rows or pipeline changes.
 
 ## Tests (TDD)
