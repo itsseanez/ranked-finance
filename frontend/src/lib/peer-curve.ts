@@ -66,7 +66,7 @@ function slopeAt(x: number, xs: number[], ys: number[], d: number[]): number {
   const dy = ys[k + 1] - ys[k];
   // Derivative of the cubic Hermite segment, per unit of x.
   const slope =
-    ((6 * t * t - 6 * t) * dy) / h +
+    ((6 * t - 6 * t * t) * dy) / h +
     (3 * t * t - 4 * t + 1) * d[k] +
     (3 * t * t - 2 * t) * d[k + 1];
   return Math.max(slope, 0);

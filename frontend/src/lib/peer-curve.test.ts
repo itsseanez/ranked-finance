@@ -124,4 +124,14 @@ describe("peerCurve", () => {
       expect(y).toBeLessThanOrEqual(1);
     }
   });
+
+  it("evenlySpacedCutPointsDrawAFlatHill", () => {
+    // Every 1% of the group spans the same $1,000, so the density is the same everywhere.
+    const { curve } = peerCurve(
+      cutsOf((p) => p * 1000),
+      50000,
+    );
+    expect(curve.points.length).toBeGreaterThan(0);
+    for (const [, y] of curve.points) expect(y).toBeGreaterThan(0.9);
+  });
 });
