@@ -343,6 +343,24 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
               )}
             </g>
           )}
+          {/* Cream is close to white paper, so Legend's cut-outs get a fine gold edge to read. */}
+          {!faint && w.jewel && (
+            <g
+              fill="none"
+              stroke="#a07a35"
+              strokeWidth={0.7}
+              strokeLinejoin="round"
+            >
+              {w.chevrons.map((points) => (
+                <polygon key={points} points={points} />
+              ))}
+              <path
+                d={legendShield}
+                transform={innerWingedShield}
+                strokeWidth={0.7 / 0.74}
+              />
+            </g>
+          )}
           {faint && (
             <path
               d={legendShield}
@@ -374,7 +392,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
  * A rank's insignia: a struck coin for Iron to Gold (one, two, three pips, then Gold's crown), a
  * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, a bevelled shield with a
  * chevron cut through for Master, the same shield winged with two chevrons for Grandmaster, and for
- * Legend that evolved: bigger wings, three chevrons, a crown jewel, and a holographic finish. Lit
+ * Legend that evolved: bigger wings, three chevrons, a crown jewel, and a cream finish. Lit
  * from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark mode).
  * Decorative: the rank's name is always written next to it.
  */
@@ -403,12 +421,11 @@ export function RankMedal({
       {!outline && (
         <defs>
           {family === "shield3" ? (
-            // Legend alone isn't one metal: a holographic sweep marks the legendary tier.
-            <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#F59E0B" />
-              <stop offset="0.38" stopColor="#EC4899" />
-              <stop offset="0.68" stopColor="#8B5CF6" />
-              <stop offset="1" stopColor="#06B6D4" />
+            // Legend alone isn't one metal: warm cream, ivory at the top to champagne below.
+            <linearGradient id={gradient} x1="0" y1="0" x2="0.35" y2="1">
+              <stop offset="0" stopColor="#FFF9EA" />
+              <stop offset="0.55" stopColor="#F1E2BF" />
+              <stop offset="1" stopColor="#DCC28C" />
             </linearGradient>
           ) : (
             <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">

@@ -306,7 +306,7 @@ select:not([multiple]) {
 /*
  * Rank insignia (components/RankMedal.tsx): the emblem filled with a soft top-lit gradient of the
  * rank's color, a hairline edge, and its mark in white, in both themes (dark mode lifts the top a
- * little more and lightens the edge). Legend is a holographic sweep of its own, with a white mark.
+ * little more and lightens the edge). Legend is cream of its own, with an antique-gold edge.
  * A locked rank (faint) is its shape as a grey outline; an unranked person's empty coin is an
  * outline in Iron's color.
  */
@@ -325,9 +325,10 @@ select:not([multiple]) {
 .rank-medal-legend .rank-medal-mark {
   color: #fff;
 }
-/* Legend's holographic medallion keeps a soft dark edge in both themes. */
-.rank-medal-legend .rank-medal-edge {
-  stroke: rgb(0 0 0 / 0.35);
+/* Legend's cream shield keeps a fine antique-gold edge in both themes. */
+.rank-medal-legend .rank-medal-edge,
+:root[data-theme="dark"] .rank-medal-legend .rank-medal-edge {
+  stroke: #a07a35;
 }
 /* Dark mode keeps each rank's true color, lifted slightly at the top, so every insignia stands
    about 3:1 or better against the dark card (darkening toward the card sank them to ~1.3:1). */
@@ -343,7 +344,7 @@ select:not([multiple]) {
 :root[data-theme="dark"] .rank-medal-mark {
   color: #fff;
 }
-/* Legend's mark stays white on its holographic medallion in dark mode too. */
+/* Legend's mark stays white on its cream shield in dark mode too. */
 :root[data-theme="dark"] .rank-medal-legend .rank-medal-mark {
   color: #fff;
 }
