@@ -32,9 +32,11 @@ describe("percentTo", () => {
 });
 
 describe("rank banners", () => {
-  it("everyRankHasABannerWhiteTextCanBeReadOn", async () => {
-    const { rankBanners } = await import("@/lib/ranks");
+  it("theBannerKeepsWhiteTextReadableAndEveryRankHasAGlow", async () => {
+    const { RANK_BANNER, rankGlows } = await import("@/lib/ranks");
     const { contrastRatio } = await import("@/components/category-icons");
+    // The banner's text is white; WCAG AA needs 4.5:1. The glow sits behind the insignia only.
+    expect(contrastRatio(RANK_BANNER, "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
     const keys = [
       "iron",
       "bronze",
@@ -46,11 +48,7 @@ describe("rank banners", () => {
       "grandmaster",
       "legend",
     ];
-    for (const key of keys) {
-      const banner = rankBanners[key];
-      expect(banner, key).toMatch(/^#[0-9a-f]{6}$/i);
-      // The banner's text is white; WCAG AA needs 4.5:1.
-      expect(contrastRatio(banner, "#FFFFFF"), key).toBeGreaterThanOrEqual(4.5);
-    }
+    for (const key of keys)
+      expect(rankGlows[key], key).toMatch(/^#[0-9a-f]{6}$/i);
   });
 });

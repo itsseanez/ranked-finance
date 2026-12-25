@@ -97,7 +97,7 @@ function body(family: Family, paint: { fill: string; className: string }) {
     case "gem":
       return <polygon points="8,5 24,5 30,12 16,29 2,12" {...props} />;
     case "katana":
-      // A mokko, the four-lobed shape of a classic katana guard; the swords are cut through it.
+      // A mokko, the four-lobed shape of a classic katana guard; the swords are inlaid in black.
       return <path d={mokko} {...props} />;
     case "kabuto":
       // The samurai war helmet: crescent horns, ribbed dome, peak, and the flared neck guard.
@@ -164,7 +164,7 @@ const neckGuard = [
   "M4 25.4 H28 L29.8 28 H2.2 Z",
   "M2 28.6 H30 L30.8 30.4 H1.2 Z",
 ];
-/** The dome's ribs (suji), cut through. */
+/** The dome's ribs (suji), inlaid in black. */
 const ribs = [
   "M16 11.2 V19",
   "M12.3 19 C12.3 15.6 13.4 12.8 15.2 11.5",
@@ -174,9 +174,9 @@ const ribs = [
 /** Gold's crown, the top of the coins. */
 const crown = "9.6,20.6 9,12.4 12.9,15.6 16,10.2 19.1,15.6 23,12.4 22.4,20.6";
 
-/** Shapes cut clean through a lit emblem, so the card shows through them. */
+/** The rims cut clean through a lit coin or plate, so the card shows through them. */
 function cutouts(family: Family): ReactNode {
-  // The inner rim, a thin line cut through like the chevrons.
+  // The inner rim, a thin line cut through so the card shows.
   const rimLine = { fill: "none", stroke: "#000", strokeWidth: 1.1 };
   const rim =
     family === "coin" ? (
@@ -184,11 +184,18 @@ function cutouts(family: Family): ReactNode {
     ) : family === "plate" ? (
       <polygon points={innerHexagon} {...rimLine} strokeLinejoin="round" />
     ) : null;
+  return rim;
+}
+
+/**
+ * The black inlays on the top ranks (like black lacquer): Master's crossed swords, Grandmaster's
+ * helmet ribs, Legend's chevrons. Drawn solid in black on a lit emblem.
+ */
+function inlays(family: Family): ReactNode {
   const w = winged[family];
   const bands = w?.chevrons.map((points) => (
     <polygon key={points} points={points} />
   ));
-  // Katana: the handle wrap's diamonds; kabuto: the dome's ribs. Cut through.
   const text =
     family === "katana" ? (
       <>
@@ -201,18 +208,18 @@ function cutouts(family: Family): ReactNode {
         ))}
       </>
     ) : family === "kabuto" ? (
-      <g fill="none" stroke="#000" strokeWidth={1} strokeLinecap="round">
+      <g fill="none" stroke="#0b0b0e" strokeWidth={1.1} strokeLinecap="round">
         {ribs.map((d) => (
           <path key={d} d={d} />
         ))}
       </g>
     ) : null;
+  if (!bands && !text) return null;
   return (
-    <>
-      {rim}
+    <g fill="#0b0b0e" stroke="#0b0b0e" strokeWidth={0}>
       {bands}
       {text}
-    </>
+    </g>
   );
 }
 
@@ -312,7 +319,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
         </g>
       );
     case "katana":
-      // Lit, the swords are cut through the plate (see cutouts); locked, they're drawn.
+      // Lit, the swords are inlaid in black (see inlays); locked, they are drawn.
       return faint ? (
         <>
           {swords.map((transform) => (
@@ -353,7 +360,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
       );
     case "shield3": {
       // Winged: the lit left half and top feathers, Legend's jewel catching the
-      // light, and (lit) the chevrons cut through (see cutouts); locked, the chevrons are drawn.
+      // light, and (lit) the chevrons inlaid in black (see inlays); locked, they are drawn.
       const w = winged[family]!;
       return (
         <>
@@ -367,7 +374,7 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
               )}
             </g>
           )}
-          {/* Cream is close to white paper, so Legend's cut-outs get a fine gold edge to read. */}
+          {/* Legend's black chevrons get a fine gold edge. */}
           {!faint && w.jewel && (
             <g
               fill="none"
@@ -399,9 +406,9 @@ function mark(family: Family, rank: string | null, faint: boolean): ReactNode {
 
 /**
  * A rank's insignia: a struck coin for Iron to Gold (one, two, three pips, then Gold's crown), a
- * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, crossed katanas cut
- * through a four-lobed tsuba for Master and a kabuto (the samurai war helmet) for Grandmaster, the samurai master of lore, and a
- * winged cream shield with three chevrons and a crown jewel for Legend. Lit
+ * hexagonal plate for Platinum, a cut gem with shaded facets for Diamond, crossed katanas inlaid
+ * in black on a four-lobed tsuba for Master and a kabuto (the samurai war helmet) for Grandmaster, the samurai master of lore, and a
+ * winged cream shield with three black chevrons and a crown jewel for Legend. Lit
  * from above with a soft gradient (`.rank-medal` in theme.css; toned down in dark mode).
  * Decorative: the rank's name is always written next to it.
  */
@@ -462,6 +469,7 @@ export function RankMedal({
           fill: outline ? "none" : `url(#${gradient})`,
           className: "rank-medal-edge",
         })}
+        {!outline && inlays(family)}
         <g className="rank-medal-mark">{mark(family, rank, outline)}</g>
       </g>
     </svg>
