@@ -11,6 +11,19 @@ export const everyone = {
   unit: "household",
 };
 
+/** 99 cut points (p1 first) straight between the given [percentile, value] anchors. */
+function cutsThrough(anchors: [number, number][]): string[] {
+  return Array.from({ length: 99 }, (_, i) => {
+    const p = i + 1;
+    const k = anchors.findIndex(([q]) => q >= p);
+    const [p1, v1] = anchors[Math.max(k - 1, 0)];
+    const [p2, v2] = anchors[k];
+    return (p2 === p1 ? v2 : v1 + ((v2 - v1) * (p - p1)) / (p2 - p1)).toFixed(
+      2,
+    );
+  });
+}
+
 /** A U.S. household with 12 months of history and every comparison present. */
 export function fullPeers(
   over: Partial<PeersView> = {},
@@ -27,6 +40,14 @@ export function fullPeers(
       low: "4800.00",
       high: "1200000.00",
       mine: "292605.00",
+      cuts: cutsThrough([
+        [1, -20000],
+        [10, 4800],
+        [50, 135000],
+        [90, 1200000],
+        [95, 2000000],
+        [99, 6000000],
+      ]),
       currency: "USD",
       source: "SIPP",
       surveyYear: 2025,
@@ -38,6 +59,14 @@ export function fullPeers(
       low: "22000.00",
       high: "190000.00",
       mine: "84000.00",
+      cuts: cutsThrough([
+        [1, 3000],
+        [10, 22000],
+        [50, 80000],
+        [90, 190000],
+        [95, 250000],
+        [99, 450000],
+      ]),
       currency: "USD",
       source: "CPS",
       surveyYear: 2026,
@@ -71,6 +100,14 @@ export function fullPeers(
         median: "40000.00",
         low: "0.00",
         high: "180000.00",
+        cuts: cutsThrough([
+          [1, 0],
+          [10, 0],
+          [50, 40000],
+          [90, 180000],
+          [95, 260000],
+          [99, 500000],
+        ]),
       },
       ratios: {
         debtToIncomePercent: "15.0",
@@ -80,6 +117,14 @@ export function fullPeers(
           median: "40.0",
           low: "0.0",
           high: "300.0",
+          cuts: cutsThrough([
+            [1, 0],
+            [10, 0],
+            [50, 40],
+            [90, 300],
+            [95, 420],
+            [99, 800],
+          ]),
         },
         paymentToIncomePercent: "18.0",
         paymentToIncome: {
@@ -88,6 +133,14 @@ export function fullPeers(
           median: "12.0",
           low: "0.0",
           high: "35.0",
+          cuts: cutsThrough([
+            [1, 0],
+            [10, 0],
+            [50, 12],
+            [90, 35],
+            [95, 50],
+            [99, 90],
+          ]),
         },
         over40: false,
         over40Share: "0.09",
@@ -108,6 +161,14 @@ export function fullPeers(
             median: "8000.00",
             low: "0.00",
             high: "95000.00",
+            cuts: cutsThrough([
+              [1, 0],
+              [10, 0],
+              [50, 8000],
+              [90, 95000],
+              [95, 150000],
+              [99, 400000],
+            ]),
           },
           ownersOnly: false,
         },

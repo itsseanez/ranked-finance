@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   figureStrip,
   markTick,
+  markValue,
   percentileStrip,
   trackPosition,
 } from "@/lib/peer-strip";
@@ -163,5 +164,72 @@ describe("trackPosition", () => {
     // With no $0 tick, at the left end where the group's zeros are.
     expect(trackPosition({ kind: "none", percent: 5 })).toBe(1);
     expect(trackPosition({ kind: "none", percent: 5, low: "120.00" })).toBe(1);
+  });
+});
+
+/** 99 cut points (p1 first) as strings, from a function of the percentile. */
+const cutsOf = (f: (p: number) => number) =>
+  Array.from({ length: 99 }, (_, i) => f(i + 1).toFixed(2));
+
+describe("curve rows", () => {
+  // Skewed: a median near the left and a long right tail.
+  const skewed = cutsOf((p) => 150 * p ** 2);
+  const points = {
+    mine: "292605.00",
+    low: skewed[9],
+    median: skewed[49],
+    high: skewed[89],
+  };
+
+  it("cutsMakeACurveRow", () => {
+    const curved = percentileStrip(68, { ...points, cuts: skewed }, fmt);
+    const line = percentileStrip(68, points, fmt);
+    expect(curved.curve).toBeDefined();
+    expect(curved.axis).toBeDefined();
+    expect(curved.position).toBe(curved.axis!.at(292605));
+    const median = curved.ticks.find((t) => t.strong)!;
+    expect(median.at).toBeLessThan(50);
+    expect(curved.ticks.map((t) => [t.amount, t.caption, t.strong])).toEqual(
+      line.ticks.map((t) => [t.amount, t.caption, t.strong]),
+    );
+    expect(curved.figures).toBe(line.figures);
+  });
+
+  it("noCutsKeepsTheLine", () => {
+    for (const strip of [
+      percentileStrip(68, points, fmt),
+      percentileStrip(68, { ...points, cuts: null }, fmt),
+    ]) {
+      expect(strip.curve).toBeUndefined();
+      expect(strip.position).toBe(68);
+      expect(strip.ticks.map((t) => t.at)).toEqual([10, 50, 90]);
+    }
+  });
+
+  it("markValuePastTheAxisIsLeftOff", () => {
+    const pct = (raw: string) => `${Number(raw)}%`;
+    const ratio = (p95: number) =>
+      percentileStrip(
+        50,
+        {
+          mine: "12",
+          low: "2",
+          median: "10",
+          high: String(p95 * 0.8),
+          cuts: cutsOf((p) => (p95 * p) / 95),
+        },
+        pct,
+      );
+    const short = ratio(30);
+    expect(markValue(short, 40, "40%", "Stretched").ticks).toHaveLength(
+      short.ticks.length,
+    );
+    const long = ratio(60);
+    expect(markValue(long, 40, "40%", "Stretched").ticks.at(-1)?.at).toBe(
+      Math.round(long.axis!.at(40)),
+    );
+    // A line strip has no axis to place a value on.
+    const line = percentileStrip(50, { mine: "12" }, pct);
+    expect(markValue(line, 40, "40%", "Stretched")).toBe(line);
   });
 });

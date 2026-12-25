@@ -9,7 +9,9 @@ import { formatMoney, wholeMoney } from "@/lib/money";
 import {
   figureStrip,
   markTick,
+  markValue,
   percentileStrip,
+  type PercentilePoints,
   type Strip,
 } from "@/lib/peer-strip";
 import { peersText } from "@/lib/peers-text";
@@ -86,7 +88,7 @@ function standingVerdict(s: PeerStandingView): {
 /** A percentile row's strip: your amount and the group's 10th, median, and 90th. */
 function strip(
   position: number,
-  points: { mine?: string; low?: string; median?: string; high?: string },
+  points: PercentilePoints,
   format: (raw: string) => string,
 ) {
   return asRow(percentileStrip(position, points, format));
@@ -114,11 +116,16 @@ function percentileRow(
   };
 }
 
-/** The payments strip with its 40% mark, when the server says where 40% falls. */
+/**
+ * The payments strip with its 40% mark, when the server has the figure (`over40Position`; debt-to-
+ * income passes none and is never marked): on a curve row where 40% falls on its axis; on a line
+ * row where the server says 40% falls among the group.
+ */
 export function paymentsStrip(strip: Strip, over40Position?: number): Strip {
   const mark = peersText.strip.over40;
-  return over40Position == null
-    ? strip
+  if (over40Position == null) return strip;
+  return strip.curve
+    ? markValue(strip, 40, mark.amount, mark.caption)
     : markTick(strip, over40Position, mark.amount, mark.caption);
 }
 

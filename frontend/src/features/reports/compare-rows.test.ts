@@ -53,7 +53,8 @@ describe("compareGroups", () => {
   it("percentileRow", () => {
     expect(row(fullPeers(), "netWorth")).toMatchObject({
       label: "Net worth",
-      visual: { kind: "strip", position: 68 },
+      // The fixture carries cut points, so the dot sits where $292,605 falls on the curve's axis.
+      visual: { kind: "strip" },
       value: "68th",
       words: "percentile",
       tone: "good",
@@ -76,9 +77,9 @@ describe("compareGroups", () => {
       visual: {
         youAmount: money("292605.00"),
         ticks: [
-          { at: 10, amount: money("4800.00"), strong: false },
-          { at: 50, amount: money("135000.00"), strong: true },
-          { at: 90, amount: money("1200000.00"), strong: false },
+          { amount: money("4800.00"), strong: false },
+          { amount: money("135000.00"), strong: true },
+          { amount: money("1200000.00"), strong: false },
         ],
       },
       figures: `You ${money("292605.00")}; median ${money("135000.00")}; 10th ${money("4800.00")}, 90th ${money("1200000.00")}`,
@@ -119,7 +120,6 @@ describe("compareGroups", () => {
     const view = fullPeers();
     expect(row(view, "totalDebt").visual).toMatchObject({
       kind: "strip",
-      position: 39,
       youAmount: wholeMoney("12000.00", "USD"),
     });
     const ratio = row(view, "debtToIncome").visual;
@@ -215,17 +215,36 @@ describe("compareGroups", () => {
       const visual = row(view, "payments").visual;
       return visual?.kind === "strip" ? visual.ticks : [];
     };
+    // Without cut points the payments row is a line, marked where the server puts 40%.
+    const lineRatios = (over40Position?: number) =>
+      withRatios({
+        paymentToIncome: {
+          ...fullPeers().debts?.ratios?.paymentToIncome,
+          cuts: undefined,
+        },
+        over40Position,
+      });
     // 93 is within 10 of the 90th tick, so only its line draws.
-    expect(ticksOf(fullPeers())).toContainEqual(
+    expect(ticksOf(lineRatios(93))).toContainEqual(
       expect.objectContaining({ at: 93, caption: "" }),
     );
-    expect(ticksOf(withRatios({ over40Position: 70 }))).toContainEqual(
+    expect(ticksOf(lineRatios(70))).toContainEqual(
       expect.objectContaining({ at: 70, amount: "40%", caption: "Stretched" }),
     );
-    expect(ticksOf(withRatios({ over40Position: undefined }))).toHaveLength(3);
+    expect(ticksOf(lineRatios(undefined))).toHaveLength(3);
     // Debt-to-income never gets the mark.
     const dti = row(withRatios({ over40Position: 70 }), "debtToIncome").visual;
     expect(dti?.kind === "strip" ? dti.ticks : []).toHaveLength(3);
+  });
+
+  it("paymentsCurveMarks40", () => {
+    const view = fullPeers();
+    const visual = row(view, "payments").visual;
+    if (visual?.kind !== "strip") throw new Error("no strip");
+    expect(visual.curve).toBeDefined();
+    expect(visual.ticks).toContainEqual(
+      expect.objectContaining({ at: Math.round(visual.axis!.at(40)) }),
+    );
   });
 
   it("paymentsWithoutAStandingShowTheRatio", () => {

@@ -88,7 +88,15 @@ describe("DebtSection", () => {
     const view = fullPeers();
     view.debts = {
       ...view.debts,
-      ratios: { ...view.debts?.ratios, over40Position: 70 },
+      ratios: {
+        ...view.debts?.ratios,
+        // Without cut points the tile is a line, marked where the server puts 40%.
+        paymentToIncome: {
+          ...view.debts?.ratios?.paymentToIncome,
+          cuts: undefined,
+        },
+        over40Position: 70,
+      },
     };
     renderDebtWith(view);
     expect(document.body).toHaveTextContent("Stretched");

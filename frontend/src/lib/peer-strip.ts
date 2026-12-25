@@ -1,3 +1,4 @@
+import { peerCurve, type Curve, type CurveAxis } from "@/lib/peer-curve";
 import type { PeerStandingView } from "@/lib/peers";
 import { peersText } from "@/lib/peers-text";
 
@@ -22,6 +23,10 @@ export type Strip = {
   ticks: Tick[];
   /** The same figures in words, since the strip is hidden from screen readers. */
   figures: string;
+  /** The group's distribution, on rows built on percentiles that carry cut points. */
+  curve?: Curve;
+  /** The dollar (or percent) axis a curve row's dot and ticks are placed on. */
+  axis?: CurveAxis;
 };
 
 const s = peersText.strip;
@@ -43,23 +48,47 @@ function words(
   return capitalize(parts.join("; "));
 }
 
+/** A percentile row's points; `cuts` are the group's p1–p99 cut points, p1 first. */
+export type PercentilePoints = {
+  mine?: string;
+  low?: string;
+  median?: string;
+  high?: string;
+  cuts?: string[] | null;
+};
+
 /**
- * A percentile row: your dot at `position` and ticks at 10, 50, 90 for whichever of the group's
- * 10th, median, and 90th are present. A $0 median is still a median and shows.
+ * A percentile row. With the group's 99 cut points and your amount, a curve row (peer curves
+ * spec): the group's distribution on an axis of amounts, your dot and the ticks where their amounts
+ * fall. Without them, today's line: your dot at `position` and ticks at 10, 50, 90. Either way the
+ * ticks are whichever of the 10th, median, and 90th are present; a $0 median still shows.
  */
 export function percentileStrip(
   position: number,
-  points: { mine?: string; low?: string; median?: string; high?: string },
+  points: PercentilePoints,
   format: (raw: string) => string,
 ): Strip {
   const youAmount = points.mine != null ? format(points.mine) : undefined;
+  const shaped =
+    points.cuts?.length === 99 && points.mine != null
+      ? peerCurve(points.cuts.map(Number), Number(points.mine))
+      : null;
   const at = (
     raw: string | undefined,
     where: number,
     caption: string,
     strong: boolean,
   ): Tick[] =>
-    raw != null ? [{ at: where, amount: format(raw), caption, strong }] : [];
+    raw != null
+      ? [
+          {
+            at: shaped ? shaped.axis.at(Number(raw)) : where,
+            amount: format(raw),
+            caption,
+            strong,
+          },
+        ]
+      : [];
   const low = at(points.low, 10, s.low, false);
   const median = at(points.median, 50, s.median, true);
   const high = at(points.high, 90, s.high, false);
@@ -67,7 +96,7 @@ export function percentileStrip(
     (t) => `${t.caption.toLowerCase()} ${t.amount}`,
   );
   return {
-    position,
+    position: shaped ? shaped.axis.at(Number(points.mine)) : position,
     youAmount,
     ticks: [...low, ...median, ...high],
     figures: words(
@@ -75,6 +104,7 @@ export function percentileStrip(
       median[0] && `${s.median.toLowerCase()} ${median[0].amount}`,
       spread,
     ),
+    ...(shaped && { curve: shaped.curve, axis: shaped.axis }),
   };
 }
 
@@ -160,4 +190,19 @@ export function trackPosition(s: PeerStandingView): number {
   // With the group's 10th at $0, the "$0" tick is where the zeros are: sit on it, not left of it.
   if (s.kind === "none") return s.low != null && Number(s.low) === 0 ? 10 : 1;
   return s.kind === "less" ? 100 - percent : percent;
+}
+
+/**
+ * Marks an amount (such as 40% of income) where it falls on a curve row's axis. Past the axis's
+ * right end the mark is left off: pinned to the end it would read as the group's maximum. A line
+ * row has no axis of amounts, so it comes back unchanged.
+ */
+export function markValue(
+  strip: Strip,
+  value: number,
+  amount: string,
+  caption: string,
+): Strip {
+  if (!strip.axis || value > strip.axis.to) return strip;
+  return markTick(strip, strip.axis.at(value), amount, caption);
 }
