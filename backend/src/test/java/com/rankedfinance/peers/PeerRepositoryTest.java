@@ -228,13 +228,68 @@ class PeerRepositoryTest {
     }
 
     @Test
-    void aDepthRowNeedsHouseholdsAndEachStepIsUnique() {
+    void aDepthRowNeedsHouseholds() {
         PeerGroup g = new PeerGroup("55_64", "couple", "household");
         deleteGroup("rank_depth", g);
-        insertDepth("gold", 6, "0.25000", 160);
 
         assertThatThrownBy(() -> insertDepth("gold", 12, "0.20000", null))
                 .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void aNegativeHouseholdCountIsRefused() {
+        PeerGroup g = new PeerGroup("55_64", "couple", "household");
+        deleteGroup("rank_depth", g);
+
+        assertThatThrownBy(() -> insertDepth("gold", 12, "0.20000", -1))
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void aPercentileRowCannotCarryHouseholds() {
+        PeerGroup g = new PeerGroup("55_64", "couple", "household");
+        deleteGroup("net_worth", g);
+
+        assertThatThrownBy(
+                        () ->
+                                ownerJdbc
+                                        .sql(
+                                                """
+                                                insert into peer_benchmarks (source, survey_year,
+                                                  dollar_month, unit, age_band, household_type,
+                                                  metric, percentile, value, sample_size,
+                                                  households)
+                                                values ('SIPP', 2025, '2026-11-01', 'household',
+                                                  '55_64', 'couple', 'net_worth', 50, 1000.00,
+                                                  640, 10)
+                                                """)
+                                        .update())
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void depthIgnoresAnotherGroupsRows() {
+        PeerGroup g = new PeerGroup("55_64", "couple", "household");
+        PeerGroup other = new PeerGroup("55_64", "single", "household");
+        deleteGroup("rank_depth", g);
+        deleteGroup("rank_depth", other);
+        insertDepth("gold", 6, "0.25000", 160);
+        ownerJdbc
+                .sql(
+                        """
+                        insert into peer_benchmarks (source, survey_year, unit, age_band,
+                          household_type, metric, rank, value, share, sample_size, households)
+                        values ('SCF', 2025, 'household', '55_64', 'single', 'rank_depth',
+                          'gold', 3, 0.10000, 640, 40)
+                        """)
+                .update();
+
+        assertThat(repository.depth(g, Rank.GOLD))
+                .extracting(PeerRepository.DepthStep::value)
+                .containsExactly(6);
+        assertThat(repository.depth(other, Rank.GOLD))
+                .extracting(PeerRepository.DepthStep::value)
+                .containsExactly(3);
     }
 
     @Test

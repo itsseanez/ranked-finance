@@ -125,7 +125,13 @@ class PeerRepository {
      */
     record RankShare(BigDecimal share, Integer households) {}
 
-    /** One step of a rank's depth curve: the share meeting the rank at that depth. */
+    /**
+     * One step of a rank's depth curve: the share of the group that holds the rank (stacked) and
+     * has saved at least {@code value} whole months (Gold) or years (Diamond, Master, Grandmaster,
+     * Legend) of its own expenses.
+     *
+     * @param households the unweighted households behind it
+     */
     record DepthStep(int value, BigDecimal share, int households) {}
 
     /** The group's SCF rank shares, lowest rank first (Iron never has one); empty when none. */
@@ -154,7 +160,11 @@ class PeerRepository {
         return shares;
     }
 
-    /** The group's depth curve for a rank, in order of step; empty when it has none. */
+    /**
+     * The group's depth curve for a rank, in order of step; empty when it has none. Each step is
+     * the share of the group holding the rank that has saved at least that many whole months (Gold)
+     * or years (the higher ranks) of its own expenses.
+     */
     List<DepthStep> depth(PeerGroup g, Rank rank) {
         return jdbcClient
                 .sql(
