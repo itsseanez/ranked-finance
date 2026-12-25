@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
+import { Figures } from "@/components/Figures";
 import { IconTile } from "@/components/IconTile";
 import { PeerTrack, PeerTrackSpace } from "@/components/PeerTrack";
 import { card } from "@/components/styles";
@@ -91,7 +92,9 @@ function Row({
             {row.value}
           </span>
           {row.words && (
-            <span className="text-xs text-ink/70">{row.words}</span>
+            <span className="text-xs text-ink/70">
+              <Figures text={row.words} />
+            </span>
           )}
         </span>
         <ChevronDown
@@ -104,7 +107,11 @@ function Row({
         hidden={!open}
         className="flex flex-col gap-1 px-3 pb-3 text-sm text-ink/80"
       >
-        {row.detail && <p>{row.detail}</p>}
+        {row.detail && (
+          <p>
+            <Figures text={row.detail} />
+          </p>
+        )}
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink/70">
           <span>{peersText.sources[row.survey] ?? row.survey}</span>
           <a

@@ -1,3 +1,4 @@
+import { Figures } from "@/components/Figures";
 import { peersText } from "@/lib/peers-text";
 import { groupLabel, rarityAmount, shareFor, usePeers } from "@/lib/peers";
 
@@ -28,9 +29,11 @@ export function PeerRarityLine({
   const name = rankName ?? heldRank.replace(/^./, (c) => c.toUpperCase());
   return (
     <p className={className}>
-      {peersText.rarityLine(
-        peersText.rarity(rarityAmount(share), groupLabel(group), name),
-      )}
+      <Figures
+        text={peersText.rarityLine(
+          peersText.rarity(rarityAmount(share), groupLabel(group), name),
+        )}
+      />
     </p>
   );
 }

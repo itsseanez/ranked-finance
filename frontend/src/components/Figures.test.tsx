@@ -1,0 +1,43 @@
+import { render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { Figures } from "@/components/Figures";
+
+const strong = (text: string) =>
+  Array.from(
+    render(<Figures text={text} />).container.querySelectorAll("strong"),
+  ).map((s) => s.textContent);
+
+describe("Figures", () => {
+  it("highlightsTheNumbersInASentence", () => {
+    expect(
+      strong("About 1 in 2 single men under 35 have reached Silver."),
+    ).toEqual(["About 1 in 2"]);
+    expect(
+      strong("Higher than about 99% of single men under 35 (SIPP)"),
+    ).toEqual(["99%"]);
+    expect(
+      strong("$275,616 total · more debt than about 94% of singles under 35"),
+    ).toEqual(["$275,616", "94%"]);
+    expect(
+      strong(
+        "You spend $5,052/mo on the categories. The average is $2,296/mo.",
+      ),
+    ).toEqual(["$5,052/mo", "$2,296/mo"]);
+    expect(strong("Your net worth is in the 68th percentile")).toEqual([
+      "68th",
+    ]);
+  });
+
+  it("leavesGroupAgesAlone", () => {
+    // Ages describe the group; they aren't the stat.
+    expect(strong("42% of couples 35–44 carry this")).toEqual(["42%"]);
+    expect(strong("Higher than about 99% of singles under 35")).toEqual([
+      "99%",
+    ]);
+  });
+
+  it("keepsTheWholeSentence", () => {
+    const text = "So did 61% of single men under 35";
+    expect(render(<Figures text={text} />).container).toHaveTextContent(text);
+  });
+});

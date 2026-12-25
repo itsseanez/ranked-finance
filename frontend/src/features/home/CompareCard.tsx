@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { Figures } from "@/components/Figures";
 import { PeerCaption } from "@/components/PeerCaption";
 import { PeerTrack } from "@/components/PeerTrack";
 import { card, textLink } from "@/components/styles";
@@ -41,7 +42,9 @@ function Line({
   return (
     <div>
       <dt className="text-sm text-ink/70">{label}</dt>
-      <dd className="text-[15px] font-medium">{words}</dd>
+      <dd className="text-[15px] font-medium">
+        <Figures text={words} />
+      </dd>
       {strip && (
         <dd className="my-2 px-1">
           <PeerTrack

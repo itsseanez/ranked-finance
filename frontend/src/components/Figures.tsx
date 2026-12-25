@@ -1,0 +1,30 @@
+import { Fragment } from "react";
+
+/**
+ * The figures that carry a comparison: "about 1 in 5", a share ("94%"), an amount ("$275,616",
+ * "$5,052/mo"), an ordinal ("68th"). Group ages ("under 35", "35–44") aren't matched: they say who
+ * the group is, not how you compare.
+ */
+const FIGURE =
+  /(?:[Aa]bout )?1 in [\d,]+|-?\$[\d,]+(?:\.\d+)?(?:\/(?:mo|qtr|yr))?|\d+(?:\.\d+)?%|\d+(?:st|nd|rd|th)\b/g;
+
+/**
+ * A stat sentence with its figures drawn stronger than the words around them, so the eye lands on
+ * the numbers first. The sentence reads the same to screen readers.
+ */
+export function Figures({ text }: { text: string }) {
+  const parts: React.ReactNode[] = [];
+  let last = 0;
+  for (const match of text.matchAll(FIGURE)) {
+    const at = match.index ?? 0;
+    if (at > last) parts.push(text.slice(last, at));
+    parts.push(
+      <strong key={at} className="font-semibold text-ink">
+        {match[0]}
+      </strong>,
+    );
+    last = at + match[0].length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return <Fragment>{parts}</Fragment>;
+}

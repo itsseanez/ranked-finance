@@ -1,3 +1,4 @@
+import { Figures } from "@/components/Figures";
 import { PeerCaption } from "@/components/PeerCaption";
 import { ordinal } from "@/features/reports/peer-figures";
 import {
@@ -80,7 +81,7 @@ export function IncomePeers({
                   )}
                 >
                   <p className="text-sm text-ink/80">
-                    {incomeWords(income, percentile)}
+                    <Figures text={incomeWords(income, percentile)} />
                   </p>
                   {/* Each tile names its own group when the two differ (CPS has person-level
                       groups, the SCF only households). */}
@@ -102,13 +103,17 @@ export function IncomePeers({
                   }
                 >
                   <p className="text-sm text-ink/80">
-                    {usableShare(saved.share)
-                      ? t.saved(
-                          saved.spentLess,
-                          sharePercent(saved.share),
-                          groupLabel(saved.group ?? {}),
-                        )
-                      : t.savedNoShare(saved.spentLess)}
+                    <Figures
+                      text={
+                        usableShare(saved.share)
+                          ? t.saved(
+                              saved.spentLess,
+                              sharePercent(saved.share),
+                              groupLabel(saved.group ?? {}),
+                            )
+                          : t.savedNoShare(saved.spentLess)
+                      }
+                    />
                   </p>
                   {!oneCaption && (
                     <PeerCaption

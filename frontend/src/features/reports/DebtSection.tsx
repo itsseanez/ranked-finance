@@ -1,3 +1,4 @@
+import { Figures } from "@/components/Figures";
 import { PeerCaption } from "@/components/PeerCaption";
 import { DataTable, type Cell } from "@/features/reports/DataTable";
 import { PeerSectionCard } from "@/features/reports/PeerSectionCard";
@@ -372,7 +373,9 @@ function Ratios({ ratios, group }: { ratios: RatiosView; group: GroupView }) {
             )}
             {ratios.debtToIncome && (
               <span className="text-sm text-ink/80">
-                {standingText(ratios.debtToIncome, "ratio", group)}
+                <Figures
+                  text={standingText(ratios.debtToIncome, "ratio", group)}
+                />
               </span>
             )}
           </div>
@@ -399,10 +402,16 @@ function Ratios({ ratios, group }: { ratios: RatiosView; group: GroupView }) {
             )}
             {ratios.paymentToIncome && (
               <span className="text-sm text-ink/80">
-                {standingText(ratios.paymentToIncome, "ratio", group)}
+                <Figures
+                  text={standingText(ratios.paymentToIncome, "ratio", group)}
+                />
               </span>
             )}
-            {over40 && <span className="text-sm text-ink/70">{over40}</span>}
+            {over40 && (
+              <span className="text-sm text-ink/70">
+                <Figures text={over40} />
+              </span>
+            )}
           </div>
         )}
       </div>

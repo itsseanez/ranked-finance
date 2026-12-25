@@ -11,6 +11,7 @@ import { SpendingPeers } from "@/features/reports/SpendingPeers";
 import type { ReportParams } from "@/features/reports/url-state";
 import type { PeersView } from "@/lib/peers";
 import { peersQueryKey } from "@/lib/query-keys";
+import { wholeText } from "@/test/whole-text";
 
 const couples = {
   ageBand: "35_44",
@@ -49,7 +50,9 @@ describe("IncomePeers", () => {
     );
     expect(
       screen.getByText(
-        "You spent less than you brought in. So did 58% of couples 35–44.",
+        wholeText(
+          "You spent less than you brought in. So did 58% of couples 35–44.",
+        ),
       ),
     ).toBeTruthy();
   });
@@ -61,7 +64,9 @@ describe("IncomePeers", () => {
     );
     expect(
       screen.getByText(
-        "You spent more than you brought in. 58% of couples 35–44 spent less than they brought in.",
+        wholeText(
+          "You spent more than you brought in. 58% of couples 35–44 spent less than they brought in.",
+        ),
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/42%/)).toBeNull();

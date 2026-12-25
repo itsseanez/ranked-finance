@@ -9,6 +9,7 @@ import { CURRENT_MONTH } from "@/features/reports/period";
 import type { ReportScope } from "@/features/reports/url-state";
 import type { PeersView } from "@/lib/peers";
 import { peersQueryKey } from "@/lib/query-keys";
+import { wholeText } from "@/test/whole-text";
 
 beforeAll(() => {
   // Recharts' ResponsiveContainer measures its box; jsdom has no layout.
@@ -193,7 +194,9 @@ describe("NetWorthSection peer comparison", () => {
     renderWithPeers("household");
 
     expect(
-      screen.getByText("Higher than about 68% of couples 35–44 (SIPP)"),
+      screen.getByText(
+        wholeText("Higher than about 68% of couples 35–44 (SIPP)"),
+      ),
     ).toBeInTheDocument();
     // The typical household is the strip's median (no separate "Typical" line).
     expect(document.body).toHaveTextContent(/median is \$135,000/i);

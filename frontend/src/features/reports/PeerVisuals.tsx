@@ -6,6 +6,7 @@ import {
   DataTable,
   type Cell as TableCell,
 } from "@/features/reports/DataTable";
+import { Figures } from "@/components/Figures";
 import { IconTile } from "@/components/IconTile";
 import { PeerTrack, PeerTrackSpace } from "@/components/PeerTrack";
 import { text } from "@/features/reports/text";
@@ -150,7 +151,11 @@ export function Verdict({
   return (
     <div className="flex flex-col gap-0.5">
       <p className="text-lg leading-snug font-semibold">{headline}</p>
-      {detail && <p className="text-sm text-ink/70">{detail}</p>}
+      {detail && (
+        <p className="text-sm text-ink/70">
+          <Figures text={detail} />
+        </p>
+      )}
     </div>
   );
 }
@@ -317,7 +322,11 @@ export function StripRow({
             {name}
             {note && <span className="font-normal text-ink/70"> {note}</span>}
           </span>
-          {words && <span className="text-xs text-ink/70">{words}</span>}
+          {words && (
+            <span className="text-xs text-ink/70">
+              <Figures text={words} />
+            </span>
+          )}
         </div>
         {strip && (
           <div className="min-w-0 flex-1 px-1">

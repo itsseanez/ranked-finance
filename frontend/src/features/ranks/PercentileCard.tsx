@@ -1,3 +1,4 @@
+import { Figures } from "@/components/Figures";
 import { PeerTrack } from "@/components/PeerTrack";
 import { card } from "@/components/styles";
 import { text } from "@/features/ranks/text";
@@ -57,7 +58,7 @@ export function PercentileCard({
         <span className="sr-only">{strip.figures}</span>
       </div>
       <p className="max-w-prose text-[15px]">
-        {text.cards.standing(what, s.kind, s.percent, group)}
+        <Figures text={text.cards.standing(what, s.kind, s.percent, group)} />
       </p>
       <p className="mt-1 text-sm text-ink/70">
         {text.cards.detail(median, survey)}

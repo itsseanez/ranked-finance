@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompareCard } from "@/features/home/CompareCard";
 import { peersQueryKey } from "@/lib/query-keys";
+import { wholeText } from "@/test/whole-text";
 
 const couples = {
   ageBand: "35_44",
@@ -63,11 +64,15 @@ describe("CompareCard", () => {
   it("threeLinesWhenPresent", async () => {
     renderCard(full);
     expect(
-      await screen.findByText(/higher than about 72% of couples 35–44/i),
+      await screen.findByText(
+        wholeText(/higher than about 72% of couples 35–44/i),
+      ),
     ).toBeTruthy();
-    expect(screen.getByText("$3,410/mo · average $3,900/mo")).toBeTruthy();
     expect(
-      screen.getByText("Less debt than about 80% of couples 35–44"),
+      screen.getByText(wholeText("$3,410/mo · average $3,900/mo")),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(wholeText("Less debt than about 80% of couples 35–44")),
     ).toBeTruthy();
   });
 
@@ -102,7 +107,7 @@ describe("CompareCard", () => {
 
   it("missingLineOmitted", async () => {
     renderCard({ ...full, spending: undefined, debts: undefined });
-    await screen.findByText(/higher than about 72%/i);
+    await screen.findByText(wholeText(/higher than about 72%/i));
     expect(screen.queryByText(/average/i)).toBeNull();
     expect(screen.queryByText(/debt/i)).toBeNull();
   });
@@ -159,14 +164,14 @@ describe("CompareCard", () => {
 
   it("missingPercentileOmitsTheNetWorthLine", async () => {
     renderCard({ ...full, netWorth: { group: couples, currency: "USD" } });
-    await screen.findByText("$3,410/mo · average $3,900/mo");
+    await screen.findByText(wholeText("$3,410/mo · average $3,900/mo"));
     expect(screen.queryByText(/higher than|lower than/i)).toBeNull();
   });
 
   it("groupLineOnlyWhenAllLinesShareTheGroup", async () => {
     const all = { ageBand: "all", householdType: "all", unit: "household" };
     renderCard({ ...full, debts: { ...full.debts, group: all } });
-    await screen.findByText("$3,410/mo · average $3,900/mo");
+    await screen.findByText(wholeText("$3,410/mo · average $3,900/mo"));
     expect(screen.queryByText(/^Compared with /)).toBeNull();
   });
 });

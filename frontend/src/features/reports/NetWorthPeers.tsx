@@ -1,3 +1,4 @@
+import { Figures } from "@/components/Figures";
 import { PeerCaption } from "@/components/PeerCaption";
 import { ordinal } from "@/features/reports/peer-figures";
 import { PercentileTile, TileGrid } from "@/features/reports/PeerVisuals";
@@ -43,12 +44,14 @@ export function NetWorthPeers({
                 )}
               >
                 <p className="text-sm text-ink/80">
-                  {text.netWorthPeers.line(
-                    s.kind,
-                    s.percent,
-                    groupLabel(group),
-                    card.source ?? "SIPP",
-                  )}
+                  <Figures
+                    text={text.netWorthPeers.line(
+                      s.kind,
+                      s.percent,
+                      groupLabel(group),
+                      card.source ?? "SIPP",
+                    )}
+                  />
                 </p>
               </PercentileTile>
             </TileGrid>
