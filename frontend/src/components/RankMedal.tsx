@@ -489,7 +489,7 @@ export function RankMedal({
     <svg
       aria-hidden
       viewBox="0 0 32 32"
-      className={`rank-medal shrink-0 ${sizes[size]} ${rank === "legend" ? "rank-medal-legend" : ""} ${faint ? "rank-medal-faint" : rank == null ? "rank-medal-empty" : ""}`}
+      className={`rank-medal shrink-0 ${sizes[size]} ${rank ? `rank-medal-${rank}` : ""} ${faint ? "rank-medal-faint" : rank == null ? "rank-medal-empty" : ""}`}
       style={{ "--medal": color } as CSSProperties}
     >
       {!outline && (

@@ -327,6 +327,11 @@ select:not([multiple]) {
 .rank-medal-legend .rank-medal-mark {
   color: #0b0b0e;
 }
+/* Gold's kiku and Platinum's fan stay white in both themes: they read best that way. */
+.rank-medal-gold .rank-medal-mark,
+.rank-medal-platinum .rank-medal-mark {
+  color: #fff;
+}
 /* Legend's cream shield keeps a fine antique-gold edge in both themes. */
 .rank-medal-legend .rank-medal-edge,
 :root[data-theme="dark"] .rank-medal-legend .rank-medal-edge {
