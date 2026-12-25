@@ -1,15 +1,18 @@
 import { Link } from "react-router";
 import { PeerRarityLine } from "@/components/PeerRarityLine";
 import { RankMedal } from "@/components/RankMedal";
-import { card } from "@/components/styles";
 import type { RankLine as RankLineView } from "@/features/reports/api";
 import { text } from "@/features/reports/text";
 import { formatDate } from "@/lib/money";
 import { rankName } from "@/lib/plan-text";
 import { useRanks } from "@/lib/ranks";
 
-/** The rank held today, then every rank earned or dropped inside the report's range. */
-export function RankLine({ line }: { line: RankLineView }) {
+/**
+ * The top of How you compare: the rank held today, how rare it is among households like this one
+ * (U.S. only, when the peers data has a share), then every rank earned or dropped inside the
+ * report's range. It took over the rank card (spec, Decided: Hero).
+ */
+export function CompareHero({ line }: { line: RankLineView }) {
   // Rank names are data; the ladder has them (and shares its cache with Home and Ranks).
   const ladder = useRanks().data?.ladder ?? [];
   const name = (key: string | undefined) => rankName(key, ladder);
@@ -18,7 +21,7 @@ export function RankLine({ line }: { line: RankLineView }) {
   return (
     <section
       aria-label={text.rank.label}
-      className={`${card} flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-4`}
+      className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-xl bg-accent-tint px-5 py-4"
     >
       <div className="flex flex-col gap-0.5">
         <Link

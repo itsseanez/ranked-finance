@@ -617,11 +617,16 @@ describe("ReportsPage header line", () => {
 
     await userEvent.click(screen.getByRole("tab", { name: "Compare" }));
 
+    // The rank card lives inside How you compare, said once.
+    const compare = within(screen.getByRole("tabpanel")).getByRole("region", {
+      name: "How you compare",
+    });
     expect(
-      within(screen.getByRole("tabpanel")).getByRole("region", {
-        name: "Your rank",
-      }),
+      within(compare).getByRole("region", { name: "Your rank" }),
     ).toBeInTheDocument();
+    expect(screen.getAllByRole("region", { name: "Your rank" })).toHaveLength(
+      1,
+    );
   });
 
   it("filtersLiveBehindOneButton", async () => {

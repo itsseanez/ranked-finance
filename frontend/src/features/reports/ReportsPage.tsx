@@ -21,7 +21,6 @@ import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection"
 import { NetWorthSection } from "@/features/reports/NetWorthSection";
 import { goToSection, sectionId } from "@/features/reports/peer-figures";
 import { PeriodPicker } from "@/features/reports/PeriodPicker";
-import { RankLine } from "@/features/reports/RankLine";
 import { ReportTabPanel, ReportTablist } from "@/features/reports/ReportTabs";
 import { SavedReportsHeader } from "@/features/reports/SavedReportsHeader";
 import type { SectionFrame } from "@/features/reports/SectionCard";
@@ -266,7 +265,12 @@ export function ReportsPage() {
   const currency = data?.currency ?? "USD";
   const peerSection = (key: SectionKey, frame: SectionFrame) =>
     key === "compare" ? (
-      <CompareSection frame={frame} onGoTo={goTo} currency={currency} />
+      <CompareSection
+        frame={frame}
+        onGoTo={goTo}
+        currency={currency}
+        rankLine={data?.rank}
+      />
     ) : key === "debt" ? (
       <DebtSection frame={frame} currency={currency} />
     ) : key === "assets" ? (
@@ -449,8 +453,6 @@ export function ReportsPage() {
           aria-busy={report.isFetching}
         >
           <ReportTabPanel tab={tab} ids={tabIds}>
-            {/* The rank is a comparison with yourself over time; it leads the Compare tab. */}
-            {tab === "compare" && data?.rank && <RankLine line={data.rank} />}
             {sectionsOf(tab).map((key) => {
               const state = sections.find((s) => s.key === key);
               const sectionFrame: SectionFrame = {

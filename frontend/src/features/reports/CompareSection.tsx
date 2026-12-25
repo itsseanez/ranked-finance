@@ -2,6 +2,8 @@ import { Link } from "react-router";
 import { PeerTrack } from "@/components/PeerTrack";
 import { badge } from "@/components/styles";
 import type { SectionKey } from "@/features/reports/layout";
+import type { RankLine as RankLineView } from "@/features/reports/api";
+import { CompareHero } from "@/features/reports/CompareHero";
 import { PeerSectionCard } from "@/features/reports/PeerSectionCard";
 import {
   formatRatio,
@@ -297,8 +299,11 @@ export function CompareSection({
   frame,
   onGoTo = (key) => goToSection(sectionId(key)),
   currency = "USD",
+  rankLine,
 }: {
   frame?: SectionFrame;
+  /** The report's rank line; the hero leads the card with it, whatever the peers load does. */
+  rankLine?: RankLineView;
   /** Goes to a tile's section; the page switches to its tab first. Scrolls on this page alone. */
   onGoTo?: (section: SectionKey) => void;
   currency?: string;
@@ -311,6 +316,7 @@ export function CompareSection({
     data && !data.usOnly && group ? t.subtitle(groupChip(group)) : undefined;
   return (
     <PeerSectionCard title={t.title} subtitle={subtitle} frame={frame}>
+      {rankLine && <CompareHero line={rankLine} />}
       {peers.isPending ? (
         <p className="text-sm text-ink/70">{t.loading}</p>
       ) : !data ? (
