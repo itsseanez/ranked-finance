@@ -61,6 +61,8 @@ export const text = {
     goal: rankText.goal,
     requirement: rankText.requirement,
     fix: rankText.atRiskFix,
+    needs: rankText.riskNeeds,
+    needsLead: rankText.riskNeedsLead,
     projection: rankText.projectionText,
     projectionPhrase: rankText.projectionPhrase,
     growthNote: rankText.growthNote,

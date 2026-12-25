@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   atRiskFix,
+  riskNeeds,
   projectionPhrase,
   projectionText,
   rankText,
@@ -641,25 +642,54 @@ describe("atRiskFix with more than one rank short", () => {
     );
   });
 
-  it("countsALargerShortfallOfTheSameKindInFull", () => {
-    const grandmaster = {
-      key: "grandmaster",
-      name: "Grandmaster",
-      progress: target("600000.00", "1000000.00"),
+  // The server sends the highest short rank's amount on the cause's measure, whatever the cause.
+  it("neverRepeatsTheAmountCountingDown", () => {
+    const bronze = {
+      key: "bronze",
+      name: "Bronze",
+      progress: target("10.00", "1000.00"),
     };
-    expect(
-      atRiskFix(
-        {
-          rank: "legend",
-          causeRank: "grandmaster",
-          daysLeft: 1,
-          shortfall: grandmaster.progress,
-        },
-        [grandmaster, legend("600000.00")],
-      ).text,
-    ).toBe(
-      "$400,000 more invested within 1 day. Legend also needs $1,900,000 more invested in all.",
+    const fund = { ...gold, progress: target("10.00", "26703.24") };
+    const slipped = {
+      ...risk,
+      causeRank: "bronze",
+      shortfall: fund.progress,
+    };
+    expect(atRiskFix(slipped, [bronze, fund, legend("600000.00")]).text).toBe(
+      "$26,693.24 more in your emergency fund within 13 days. Legend also needs $1,900,000 more invested.",
     );
+    expect(atRiskFix(slipped, [bronze, fund, legend("2500000.00")]).text).toBe(
+      "$26,693.24 more in your emergency fund keeps Legend",
+    );
+  });
+
+  it("listsEachNeedOnceWithTheOneCountingDownFirst", () => {
+    const platinum = {
+      key: "platinum",
+      name: "Platinum",
+      progress: { kind: "remaining", count: 2, amount: "5000.00" },
+    };
+    const investedFirst = {
+      rank: "legend",
+      causeRank: "grandmaster",
+      daysLeft: 3,
+      shortfall: legend("600000.00").progress,
+    };
+    const all = [gold, platinum, legend("600000.00")];
+    expect(riskNeeds(risk, all, "USD")).toMatchObject([
+      { measure: "fund", amount: "$25,703.24 to go" },
+      {
+        measure: "debts",
+        amount: "$5,000 to go",
+        detail: "2 debts to pay off or cover",
+      },
+      { measure: "invested", amount: "$1,900,000 to go" },
+    ]);
+    expect(
+      riskNeeds(investedFirst, all, "USD").map((need) => need.measure),
+    ).toEqual(["invested", "fund", "debts"]);
+    // Something to do, not an amount: the sentence and its links say it.
+    expect(riskNeeds({ ...risk, reason: "enter_apr" }, all, "USD")).toEqual([]);
   });
 
   // A rank you don't hold isn't part of keeping the one you do.

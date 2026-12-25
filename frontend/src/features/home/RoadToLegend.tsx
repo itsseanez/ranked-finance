@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { planStepHref } from "@/lib/card-links";
 import { FixLinks } from "@/components/FixLinks";
+import { picture } from "@/components/pictures";
 import { RankBannerArt } from "@/components/RankBannerArt";
 import { RankCrest } from "@/components/RankCrest";
 import { text } from "@/features/home/text";
@@ -17,6 +18,7 @@ import {
   type RanksView,
   useProjectionClock,
 } from "@/lib/ranks";
+import type { RiskNeed } from "@/lib/rank-text";
 import { card } from "@/components/styles";
 
 const focus =
@@ -61,6 +63,49 @@ function paceLine(
   return [text.ranks.atYourPace(phrase), note].filter(Boolean).join(" · ");
 }
 
+const needPictures = {
+  fund: picture("money-bag"),
+  debts: picture("credit-card"),
+  invested: picture("chart-increasing"),
+};
+
+/** What an at-risk rank needs, side by side, each with its amount to go and how far along it is. */
+function Needs({ needs, rank }: { needs: RiskNeed[]; rank: string }) {
+  return (
+    <>
+      <p className="text-[15px] font-semibold">
+        {text.ranks.needsLead(needs, rank)}
+      </p>
+      <ul className="mt-4 grid gap-x-8 gap-y-5 @min-[44rem]:auto-cols-fr @min-[44rem]:grid-flow-col">
+        {needs.map((need) => (
+          <li key={need.measure} className="flex min-w-0 gap-3">
+            <img
+              src={needPictures[need.measure]}
+              alt=""
+              className="size-9 shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="rank-banner-soft text-sm">{need.label}</p>
+              <p className="font-semibold tabular-nums">{need.amount}</p>
+              {need.percent != null && (
+                <progress
+                  className="rank-bar rank-bar-on-banner mt-2 h-1.5 w-full"
+                  max={100}
+                  value={need.percent}
+                  aria-label={need.label}
+                />
+              )}
+              <p className="rank-banner-soft mt-1 text-sm tabular-nums">
+                {need.detail}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** The full-width band: where you are on the nine ranks and what the next one asks for. */
 export function RoadToLegend({ view }: { view: RanksView }) {
   const ladder = view.ladder ?? [];
@@ -100,6 +145,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
     risk && riskRank
       ? text.ranks.fix(risk, ladder, currency)
       : { text: "", links: [], hasDays: true };
+  const needs = risk ? text.ranks.needs(risk, ladder, currency) : [];
   const afterLine = after
     ? text.ranks.projection(after, today, timeZone, ladder, view.growth)
     : null;
@@ -179,7 +225,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 {text.ranks.unlocks(rank, ladder) ??
                   text.ranks.states[rank.state ?? ""]}
               </span>
-              {isYou && (
+              {isYou && !atRisk && (
                 <span
                   className="rank-banner sr-only rounded-full px-2 py-0.5 text-xs font-semibold md:not-sr-only"
                   style={bannerStyle(rank.key)}
@@ -188,9 +234,12 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 </span>
               )}
               {atRisk && (
-                <span className="sr-only text-xs font-semibold text-warn md:not-sr-only">
-                  {text.ranks.atRisk}
-                </span>
+                <>
+                  <span className="sr-only">{text.ranks.you}</span>
+                  <span className="sr-only text-xs font-semibold text-warn md:not-sr-only">
+                    {text.ranks.atRisk}
+                  </span>
+                </>
               )}
               {isTarget && !atRisk && percent != null && (
                 <span className="sr-only text-xs font-semibold text-ink/70 md:not-sr-only">
@@ -207,13 +256,17 @@ export function RoadToLegend({ view }: { view: RanksView }) {
         {text.ranks.youLine(view)}
       </p>
 
-      <div className="mt-6 grid gap-4 @min-[44rem]:grid-cols-[3fr_2fr]">
+      <div
+        className={`mt-6 grid gap-4 ${after ? "@min-[44rem]:grid-cols-[3fr_2fr]" : ""}`}
+      >
         <div
           className={`relative isolate overflow-hidden rounded-xl p-4 ${goalKey && rankBanners[goalKey] ? "rank-banner" : "bg-accent-tint"}`}
           style={bannerStyle(goalKey)}
         >
           <RankBannerArt rank={goalKey} />
-          {target ? (
+          {riskRank && needs.length > 0 ? (
+            <Needs needs={needs} rank={riskRank.name ?? ""} />
+          ) : target ? (
             <>
               <p className="text-[15px]">
                 {risk && riskRank ? (

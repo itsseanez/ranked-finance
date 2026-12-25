@@ -166,7 +166,7 @@ function fixAlone(
 }
 
 /** What a rank measures: cash set aside, debts, or savings invested. */
-const measureOf = (key: string | undefined) =>
+const measureOf = (key: string | undefined): RiskNeed["measure"] =>
   key === "bronze" || key === "gold"
     ? "fund"
     : key === "silver" || key === "platinum"
@@ -174,30 +174,108 @@ const measureOf = (key: string | undefined) =>
       : "invested";
 
 /**
- * What the at-risk rank needs besides the slip that is counting down, one phrase per measure from
- * its highest short rank (Legend's shortfall covers Grandmaster's): "$5,000 of debt paid off and
- * $1,900,000 more invested". Empty when the one fix is enough.
+ * The highest short rank on each measure up to the at-risk one (Legend's shortfall covers
+ * Grandmaster's), the measure counting down first. The server's `shortfall` is already the highest
+ * on that measure, so nothing else on it is left to name.
+ */
+function shortMeasures(risk: AtRiskView, ladder: RankView[]) {
+  const highest = new Map(
+    shortUpTo(ladder, risk.rank).map((rank) => [measureOf(rank.key), rank]),
+  );
+  const first = measureOf(risk.causeRank ?? risk.rank);
+  const rest = [...highest].filter(([measure]) => measure !== first);
+  return { first: [first, highest.get(first)] as const, rest };
+}
+
+/**
+ * What the at-risk rank needs besides the slip that is counting down, one phrase per measure:
+ * "$5,000 of debt paid off and $1,900,000 more invested". Empty when the one fix is enough.
  */
 function alsoNeeded(
   risk: AtRiskView,
   ladder: RankView[],
   currency: string,
 ): string {
-  const cause = risk.causeRank ?? risk.rank;
-  const highest = new Map(
-    shortUpTo(ladder, risk.rank).map((rank) => [measureOf(rank.key), rank]),
-  );
-  const phrases = [...highest]
-    .filter(([, rank]) => rank.key !== cause)
-    .map(([measure, { key, progress }]) => {
+  const phrases = shortMeasures(risk, ladder).rest.map(
+    ([measure, { key, progress }]) => {
       if (measure === "debts")
         return `${formatMoney(progress?.amount ?? "0", currency)} of debt paid off${key === "platinum" ? " or covered" : ""}`;
       const more = minus(progress?.target ?? "0", progress?.current ?? "0");
-      // The fix already asks for part of the same money.
-      const inAll = measure === measureOf(cause) ? " in all" : "";
-      return `${formatMoney(more, currency)} more ${where({ key })}${inAll}`;
-    });
+      return `${formatMoney(more, currency)} more ${where({ key })}`;
+    },
+  );
   return new Intl.ListFormat("en-US", { type: "conjunction" }).format(phrases);
+}
+
+/** One thing an at-risk rank needs, for a list of them. */
+export type RiskNeed = {
+  measure: "fund" | "debts" | "invested";
+  /** "Emergency fund" */
+  label: string;
+  /** "$25,703.24 to go" */
+  amount: string;
+  /** "$1,000 of $26,703.24", or how many debts. */
+  detail: string;
+  /** How far along a money target is; none for debts. */
+  percent?: number;
+};
+
+const needLabels = {
+  fund: "Emergency fund",
+  debts: "Debt",
+  invested: "Invested",
+};
+
+/**
+ * Everything short that keeps the rank at risk, each once, the one counting down first. Empty when
+ * the fix is something to do rather than an amount; `atRiskFix` words that.
+ */
+export function riskNeeds(
+  risk: AtRiskView,
+  ladder: RankView[],
+  currency: string,
+): RiskNeed[] {
+  if (risk.reason) return [];
+  const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
+  const { first, rest } = shortMeasures(risk, ladder);
+  return [first, ...rest].flatMap(([measure, rank], i): RiskNeed[] => {
+    const p = i === 0 ? (risk.shortfall ?? rank?.progress) : rank?.progress;
+    const label = needLabels[measure];
+    if (p?.kind === "target" && p.current && p.target)
+      return [
+        {
+          measure,
+          label,
+          amount: `${money(minus(p.target, p.current))} to go`,
+          detail: `${money(p.current)} of ${money(p.target)}`,
+          percent: p.percent,
+        },
+      ];
+    if (p?.kind === "remaining") {
+      const n = p.count ?? 0;
+      return [
+        {
+          measure,
+          label,
+          amount: `${money(p.amount)} to go`,
+          detail: `${n} ${plural(n, "debt", "debts")} to pay off${rank?.key === "platinum" ? " or cover" : ""}`,
+        },
+      ];
+    }
+    return [];
+  });
+}
+
+/** The line above that list: "Fix all 3 to keep Legend. Your emergency fund comes first." */
+export function riskNeedsLead(needs: RiskNeed[], rank: string): string {
+  if (needs.length < 2) return `Fix this to keep ${rank}.`;
+  const first = {
+    fund: "Your emergency fund",
+    debts: "Your debt",
+    invested: "What you have invested",
+  }[needs[0].measure];
+  const all = needs.length === 2 ? "both" : `all ${needs.length}`;
+  return `Fix ${all} to keep ${rank}. ${first} comes first.`;
 }
 
 /** "$25,703.24 to go" for a rank short of a money target; "" otherwise. */
@@ -522,6 +600,8 @@ export const rankText = {
   noHomeLabel,
   fix,
   atRiskFix,
+  riskNeeds,
+  riskNeedsLead,
   projectionText,
   unlocksText,
   achieved,
