@@ -304,34 +304,62 @@ select:not([multiple]) {
 }
 
 /*
- * Rank medals (components/RankMedal.tsx). Light mode: a solid disc with a white star. Dark mode:
- * tonal, so saturated discs don't glare on the near-black page: a dark tint of the rank's color,
- * a ring in that color, and a lightened star. A rank not reached yet is a plain grey outline in
- * dark mode, since a faded tonal medal would look too much like a reached one. Unlayered, so the
- * dark rules beat the opacity utility.
+ * Rank insignia (components/RankMedal.tsx): the emblem filled with a soft top-lit gradient of the
+ * rank's color, a hairline edge, and its mark (star, facets, chevrons) in white. Dark mode tones the
+ * gradient down toward the card so saturated emblems don't glare on the near-black page, and lifts
+ * the mark. Legend is the ink color, so its mark is the card color. A locked rank (faint) is its
+ * shape as a grey outline; an unranked person's empty coin is an outline in Iron's color.
  */
-.rank-medal {
-  background-color: var(--medal);
+.rank-medal-top {
+  stop-color: color-mix(in oklab, var(--medal) 72%, white);
 }
-.rank-medal-star {
-  color: var(--medal-star);
+.rank-medal-bottom {
+  stop-color: var(--medal);
 }
-:root[data-theme="dark"] .rank-medal {
-  background-color: color-mix(in oklab, var(--medal) 22%, var(--color-card));
-  box-shadow: inset 0 0 0 1.5px
-    color-mix(in oklab, var(--medal) 75%, var(--color-card));
+.rank-medal-edge {
+  stroke: color-mix(in oklab, var(--medal) 80%, black);
 }
-:root[data-theme="dark"] .rank-medal-star {
-  color: color-mix(in oklab, var(--medal) 55%, white);
+.rank-medal-mark {
+  color: #fff;
 }
-:root[data-theme="dark"] .rank-medal-faint {
-  opacity: 1;
-  background-color: transparent;
-  box-shadow: inset 0 0 0 1.5px
-    color-mix(in oklab, var(--color-ink) 25%, var(--color-card));
+.rank-medal-legend .rank-medal-mark {
+  color: var(--color-card);
 }
-:root[data-theme="dark"] .rank-medal-faint .rank-medal-star {
-  color: color-mix(in oklab, var(--color-ink) 40%, var(--color-card));
+:root[data-theme="dark"] .rank-medal-top {
+  stop-color: color-mix(in oklab, var(--medal) 62%, var(--color-card));
+}
+:root[data-theme="dark"] .rank-medal-bottom {
+  stop-color: color-mix(in oklab, var(--medal) 34%, var(--color-card));
+}
+:root[data-theme="dark"] .rank-medal-edge {
+  stroke: color-mix(in oklab, var(--medal) 80%, var(--color-card));
+}
+:root[data-theme="dark"] .rank-medal-mark {
+  color: color-mix(in oklab, var(--medal) 40%, white);
+}
+:root[data-theme="dark"] .rank-medal-legend .rank-medal-top {
+  stop-color: var(--color-ink);
+}
+:root[data-theme="dark"] .rank-medal-legend .rank-medal-bottom {
+  stop-color: color-mix(in oklab, var(--color-ink) 78%, var(--color-card));
+}
+:root[data-theme="dark"] .rank-medal-legend .rank-medal-mark {
+  color: var(--color-card);
+}
+.rank-medal-empty .rank-medal-edge,
+.rank-medal-empty .rank-medal-mark {
+  stroke: var(--medal);
+  color: var(--medal);
+}
+.rank-medal-faint .rank-medal-edge {
+  stroke: color-mix(in oklab, var(--color-ink) 28%, var(--color-card));
+}
+.rank-medal-faint .rank-medal-mark {
+  color: color-mix(in oklab, var(--color-ink) 42%, var(--color-card));
+}
+.rank-medal-empty .rank-medal-edge,
+.rank-medal-faint .rank-medal-edge {
+  stroke-width: 1.5;
 }
 
 /* A native <progress> drawn as a rounded accent bar (the bar and track need separate selectors). */
