@@ -530,7 +530,7 @@ class PeerService {
     /** The shares from the first group in the chain that has them. */
     private RankSharesView rankShares(PeerGroup requested) {
         for (PeerGroup g : PeerGroups.chain(requested, PeerGroups.RANK_SHARE)) {
-            Map<Rank, BigDecimal> shares = peers.shares(g);
+            Map<Rank, PeerRepository.RankShare> shares = peers.shares(g);
             if (!shares.isEmpty()) {
                 List<RankShareView> views =
                         shares.entrySet().stream()
@@ -538,7 +538,7 @@ class PeerService {
                                         e ->
                                                 new RankShareView(
                                                         e.getKey().key(),
-                                                        e.getValue().toPlainString()))
+                                                        e.getValue().share().toPlainString()))
                                 .toList();
                 return new RankSharesView(view(g, !g.equals(requested)), views);
             }

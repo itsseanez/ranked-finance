@@ -1,6 +1,7 @@
 package com.rankedfinance.peers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.TestcontainersConfiguration;
 import com.rankedfinance.ranks.Rank;
@@ -20,6 +21,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -150,7 +153,7 @@ class PeerRepositoryTest {
                     .update();
         }
 
-        Map<Rank, BigDecimal> shares = repository.shares(singles);
+        Map<Rank, PeerRepository.RankShare> shares = repository.shares(singles);
 
         // Lowest rank first, Iron never (everyone starts there).
         assertThat(shares.keySet())
@@ -163,8 +166,85 @@ class PeerRepositoryTest {
                         Rank.MASTER,
                         Rank.GRANDMASTER,
                         Rank.LEGEND);
-        assertThat(shares.get(Rank.BRONZE)).isEqualTo(new BigDecimal("0.80000"));
-        assertThat(shares.get(Rank.LEGEND)).isEqualTo(new BigDecimal("0.00100"));
+        assertThat(shares.get(Rank.BRONZE).share()).isEqualTo(new BigDecimal("0.80000"));
+        assertThat(shares.get(Rank.LEGEND).share()).isEqualTo(new BigDecimal("0.00100"));
+        // A legacy row has no household count: null, not 0.
+        assertThat(shares.get(Rank.BRONZE).households()).isNull();
+    }
+
+    private void insertDepth(String rank, int value, String share, Integer households) {
+        ownerJdbc
+                .sql(
+                        """
+                        insert into peer_benchmarks (source, survey_year, unit, age_band,
+                          household_type, metric, rank, value, share, sample_size, households)
+                        values ('SCF', 2025, 'household', '55_64', 'couple', 'rank_depth',
+                          :rank, :value, :share, 640, :households)
+                        """)
+                .param("rank", rank)
+                .param("value", new BigDecimal(value))
+                .param("share", new BigDecimal(share))
+                .param("households", households)
+                .update();
+    }
+
+    @Test
+    void sharesCarryTheirHouseholdCount() {
+        PeerGroup g = new PeerGroup("55_64", "couple", "household");
+        deleteGroup("rank_share", g);
+        ownerJdbc
+                .sql(
+                        """
+                        insert into peer_benchmarks (source, survey_year, unit, age_band,
+                          household_type, metric, rank, share, sample_size, households)
+                        values ('SCF', 2025, 'household', '55_64', 'couple', 'rank_share',
+                          'bronze', 0.70000, 640, 450), ('SCF', 2025, 'household', '55_64',
+                          'couple', 'rank_share', 'silver', 0.40000, 640, null)
+                        """)
+                .update();
+
+        Map<Rank, PeerRepository.RankShare> shares = repository.shares(g);
+
+        assertThat(shares.get(Rank.BRONZE).households()).isEqualTo(450);
+        assertThat(shares.get(Rank.SILVER).households()).isNull();
+        assertThat(shares.get(Rank.SILVER).share()).isEqualByComparingTo("0.40000");
+    }
+
+    @Test
+    void depthStepsComeBackInOrder() {
+        PeerGroup g = new PeerGroup("55_64", "couple", "household");
+        deleteGroup("rank_depth", g);
+        insertDepth("gold", 12, "0.20000", 130);
+        insertDepth("gold", 0, "0.30000", 190);
+        insertDepth("gold", 6, "0.25000", 160);
+        insertDepth("silver", 0, "0.50000", 320);
+
+        List<PeerRepository.DepthStep> steps = repository.depth(g, Rank.GOLD);
+
+        assertThat(steps).extracting(PeerRepository.DepthStep::value).containsExactly(0, 6, 12);
+        assertThat(steps.get(1).share()).isEqualByComparingTo("0.25000");
+        assertThat(steps.get(1).households()).isEqualTo(160);
+        assertThat(repository.depth(g, Rank.LEGEND)).isEmpty();
+    }
+
+    @Test
+    void aDepthRowNeedsHouseholdsAndEachStepIsUnique() {
+        PeerGroup g = new PeerGroup("55_64", "couple", "household");
+        deleteGroup("rank_depth", g);
+        insertDepth("gold", 6, "0.25000", 160);
+
+        assertThatThrownBy(() -> insertDepth("gold", 12, "0.20000", null))
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void aDuplicateDepthStepIsRefused() {
+        PeerGroup g = new PeerGroup("55_64", "couple", "household");
+        deleteGroup("rank_depth", g);
+        insertDepth("gold", 6, "0.25000", 160);
+
+        assertThatThrownBy(() -> insertDepth("gold", 6, "0.10000", 50))
+                .isInstanceOf(DuplicateKeyException.class);
     }
 
     @Test

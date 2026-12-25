@@ -118,13 +118,23 @@ class PeerRepository {
                 new Cuts(values, c.sampleSize(), c.source(), c.surveyYear(), c.dollarMonth()));
     }
 
+    /**
+     * One rank share.
+     *
+     * @param households the unweighted households behind it; null on a legacy row
+     */
+    record RankShare(BigDecimal share, Integer households) {}
+
+    /** One step of a rank's depth curve: the share meeting the rank at that depth. */
+    record DepthStep(int value, BigDecimal share, int households) {}
+
     /** The group's SCF rank shares, lowest rank first (Iron never has one); empty when none. */
-    Map<Rank, BigDecimal> shares(PeerGroup g) {
-        Map<Rank, BigDecimal> shares = new EnumMap<>(Rank.class);
+    Map<Rank, RankShare> shares(PeerGroup g) {
+        Map<Rank, RankShare> shares = new EnumMap<>(Rank.class);
         jdbcClient
                 .sql(
                         """
-                        select rank, share
+                        select rank, share, households
                         from peer_benchmarks
                         where metric = 'rank_share' and unit = :unit and age_band = :ageBand
                           and household_type = :householdType and rank is not null
@@ -134,9 +144,38 @@ class PeerRepository {
                 .param("householdType", g.householdType())
                 .query(
                         rs -> {
-                            shares.put(Rank.of(rs.getString("rank")), rs.getBigDecimal("share"));
+                            int households = rs.getInt("households");
+                            boolean legacy = rs.wasNull();
+                            shares.put(
+                                    Rank.of(rs.getString("rank")),
+                                    new RankShare(
+                                            rs.getBigDecimal("share"), legacy ? null : households));
                         });
         return shares;
+    }
+
+    /** The group's depth curve for a rank, in order of step; empty when it has none. */
+    List<DepthStep> depth(PeerGroup g, Rank rank) {
+        return jdbcClient
+                .sql(
+                        """
+                        select value, share, households
+                        from peer_benchmarks
+                        where metric = 'rank_depth' and unit = :unit and age_band = :ageBand
+                          and household_type = :householdType and rank = :rank
+                        order by value
+                        """)
+                .param("unit", g.unit())
+                .param("ageBand", g.ageBand())
+                .param("householdType", g.householdType())
+                .param("rank", rank.key())
+                .query(
+                        (rs, i) ->
+                                new DepthStep(
+                                        rs.getBigDecimal("value").intValueExact(),
+                                        rs.getBigDecimal("share"),
+                                        rs.getInt("households")))
+                .list();
     }
 
     /**
