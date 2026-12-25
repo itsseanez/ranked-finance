@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { planStepHref } from "@/lib/card-links";
 import { FixLinks } from "@/components/FixLinks";
 import { RankBannerArt } from "@/components/RankBannerArt";
-import { RankMedal } from "@/components/RankMedal";
+import { RankCrest } from "@/components/RankCrest";
 import { text } from "@/features/home/text";
 import { usePlan } from "@/lib/plan";
 import {
@@ -155,7 +155,7 @@ export function RoadToLegend({ view }: { view: RanksView }) {
               {i > 0 && (
                 <span
                   aria-hidden
-                  className={`absolute top-[21px] right-1/2 left-[-50%] z-0 h-0.5 ${reached || isYou ? "" : "bg-line"}`}
+                  className={`absolute top-[23px] right-1/2 left-[-50%] z-0 h-0.5 ${reached || isYou ? "" : "bg-line"}`}
                   style={
                     reached || isYou
                       ? { background: trackColor(view.rank) }
@@ -164,13 +164,13 @@ export function RoadToLegend({ view }: { view: RanksView }) {
                 />
               )}
               <span
-                // Above every connecting line, including the next rank's, which starts at this medal.
-                className="relative z-10 rounded-full bg-card"
+                // Above every connecting line, including the next rank's, which starts at this crest.
+                className="relative z-10 grid h-12 place-items-center bg-card"
               >
-                <RankMedal
+                <RankCrest
                   rank={rank.key ?? null}
                   size={isYou ? "lg" : "md"}
-                  faint={rank.state === "locked" && !rank.unlocksWith}
+                  earned={reached || Boolean(rank.unlocksWith)}
                 />
               </span>
               <span

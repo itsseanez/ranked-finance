@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 import { PeerRarityLine } from "@/components/PeerRarityLine";
 import { RankBannerArt } from "@/components/RankBannerArt";
-import { RankMedal } from "@/components/RankMedal";
+import { RankCrest } from "@/components/RankCrest";
 import { card } from "@/components/styles";
 import type { RankLine as RankLineView } from "@/features/reports/api";
 import { text } from "@/features/reports/text";
@@ -41,7 +41,7 @@ export function CompareHero({ line }: { line: RankLineView }) {
     >
       <RankBannerArt rank={held} />
       <div className="flex min-w-0 flex-1 items-center gap-4">
-        <RankMedal rank={held} size="lg" />
+        <RankCrest rank={held} size="xl" />
         <div className="flex min-w-0 flex-col gap-0.5">
           <Link
             to="/ranks"
@@ -82,7 +82,7 @@ export function CompareHero({ line }: { line: RankLineView }) {
                 : text.rank.earned(name(change.rank), date);
             return (
               <li key={i} className="flex items-center gap-2 text-sm">
-                <RankMedal rank={change.rank ?? null} size="sm" />
+                <RankCrest rank={change.rank ?? null} size="sm" />
                 <span className={change.kind === "dropped" ? "text-debt" : ""}>
                   {label}
                 </span>

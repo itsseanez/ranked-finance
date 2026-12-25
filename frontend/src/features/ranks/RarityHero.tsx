@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { Figures } from "@/components/Figures";
 import { RankBannerArt } from "@/components/RankBannerArt";
-import { RankMedal } from "@/components/RankMedal";
+import { RankCrest } from "@/components/RankCrest";
 import { text } from "@/features/ranks/text";
 import { atRiskRarity } from "@/lib/at-risk-rarity";
 import {
@@ -106,7 +106,7 @@ export function RarityHero({
     >
       <RankBannerArt rank={view.rank} />
       <div className="flex items-center gap-4">
-        <RankMedal rank={view.rank ?? null} size="lg" />
+        <RankCrest rank={view.rank ?? null} size="xl" />
         <div className="min-w-0">
           <p
             className={`text-xs font-semibold tracking-wider uppercase ${banner ? "rank-banner-soft" : "text-white/80"}`}

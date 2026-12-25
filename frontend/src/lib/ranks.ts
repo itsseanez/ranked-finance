@@ -82,8 +82,8 @@ export function ranksAtRisk(view: RanksView): ReadonlySet<string> {
 }
 
 /**
- * One medal color per rank. Each is at least 3:1 against the white card (WCAG non-text contrast),
- * so the ring and the white star both stay visible. The name is always shown beside the medal.
+ * One color per rank, for its crest. Each is at least 3:1 against the white card (WCAG non-text contrast),
+ * so the crest and its white emblem both stay visible. The name is always shown beside it.
  * Silver and Gold are a shade darker than the usual grey and yellow for that reason. Iron and
  * Legend come from theme tokens (styles/theme.css): Iron lightens in dark mode, and Legend is the
  * page's ink, so it flips from black to near-white with its star flipping the other way.

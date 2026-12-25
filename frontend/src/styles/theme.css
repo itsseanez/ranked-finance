@@ -303,90 +303,6 @@ select:not([multiple]) {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f4f4f5' stroke-opacity='0.7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
-/*
- * Rank insignia (components/RankMedal.tsx): the emblem filled with a soft top-lit gradient of the
- * rank's color, a hairline edge, and its mark in black (white in dark mode; dark mode lifts the top a
- * little more and lightens the edge). Legend is cream of its own, with an antique-gold edge.
- * A locked rank (faint) is its shape as a grey outline; an unranked person's empty coin is an
- * outline in Iron's color.
- */
-.rank-medal-top {
-  stop-color: color-mix(in oklab, var(--medal) 72%, white);
-}
-.rank-medal-bottom {
-  stop-color: var(--medal);
-}
-.rank-medal-edge {
-  stroke: color-mix(in oklab, var(--medal) 80%, black);
-}
-/* The marks (bamboo, shuriken, sakura, kiku, fan) are black in light mode, white in dark mode,
-   like the top ranks' inlays. */
-.rank-medal-mark {
-  color: #0b0b0e;
-}
-.rank-medal-legend .rank-medal-mark {
-  color: #0b0b0e;
-}
-/* Gold's kiku and Platinum's fan stay white in both themes: they read best that way. */
-.rank-medal-gold .rank-medal-mark,
-.rank-medal-platinum .rank-medal-mark {
-  color: #fff;
-}
-/* Legend's cream shield keeps a fine antique-gold edge in both themes. */
-.rank-medal-legend .rank-medal-edge,
-:root[data-theme="dark"] .rank-medal-legend .rank-medal-edge {
-  stroke: #a07a35;
-}
-/* Dark mode keeps each rank's true color, lifted slightly at the top, so every insignia stands
-   about 3:1 or better against the dark card (darkening toward the card sank them to ~1.3:1). */
-:root[data-theme="dark"] .rank-medal-top {
-  stop-color: color-mix(in oklab, var(--medal) 80%, white);
-}
-:root[data-theme="dark"] .rank-medal-bottom {
-  stop-color: var(--medal);
-}
-:root[data-theme="dark"] .rank-medal-edge {
-  stroke: color-mix(in oklab, var(--medal) 70%, white);
-}
-:root[data-theme="dark"] .rank-medal-mark {
-  color: #fff;
-}
-/* Legend's mark stays white on its cream shield in dark mode too. */
-:root[data-theme="dark"] .rank-medal-legend .rank-medal-mark {
-  color: #fff;
-}
-/* Lit insignia sit slightly raised off the page; locked and empty outlines stay flat. */
-.rank-medal:not(.rank-medal-faint):not(.rank-medal-empty) {
-  filter: drop-shadow(0 1px 1.2px rgb(0 0 0 / 0.28));
-}
-:root[data-theme="dark"]
-  .rank-medal:not(.rank-medal-faint):not(.rank-medal-empty) {
-  filter: drop-shadow(0 1px 1.6px rgb(0 0 0 / 0.6));
-}
-/* The top ranks' inlays (Master's swords, Grandmaster's ribs, Legend's chevrons): black in light
-   mode, white in dark mode. */
-.rank-medal-inlay {
-  color: #0b0b0e;
-}
-:root[data-theme="dark"] .rank-medal-inlay {
-  color: #fff;
-}
-.rank-medal-empty .rank-medal-edge,
-.rank-medal-empty .rank-medal-mark {
-  stroke: var(--medal);
-  color: var(--medal);
-}
-.rank-medal-faint .rank-medal-edge {
-  stroke: color-mix(in oklab, var(--color-ink) 28%, var(--color-card));
-}
-.rank-medal-faint .rank-medal-mark {
-  color: color-mix(in oklab, var(--color-ink) 42%, var(--color-card));
-}
-.rank-medal-empty .rank-medal-edge,
-.rank-medal-faint .rank-medal-edge {
-  stroke-width: 1.5;
-}
-
 /* A native <progress> drawn as a rounded accent bar (the bar and track need separate selectors). */
 progress.rank-bar {
   appearance: none;
@@ -492,82 +408,54 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
   );
 }
 /*
- * RankCrest: faceted metal in the rank's color around dark enamel, the same in both themes, like a
- * real object would be. `--lit` runs from -1 (turned away from the light) to 1 (facing it).
+ * RankCrest: flat tones of the rank's own color around dark enamel, with no outlines or shine, so
+ * it sits with the app's cards and icons. The left side faces the light.
  */
-.rank-crest {
-  --crest-metal: var(--rank-accent, var(--color-accent));
-  --crest-light: white;
-  --crest-line: color-mix(in oklab, var(--crest-metal) 30%, black);
-  --crest-enamel: color-mix(
-    in oklab,
-    var(--banner-dark, #1e1b4b) 88%,
-    var(--crest-metal)
-  );
+.rank-crest-light {
+  fill: color-mix(in oklab, var(--rank-accent) 72%, var(--crest-lift, white));
 }
-/* Warm metals catch warm light, or their highlights go chalky. */
-.rank-crest-bronze {
-  --crest-metal: #c2590c;
-  --crest-light: #ffe0b8;
+.rank-crest-warm {
+  --crest-lift: #ffdf8a;
 }
-.rank-crest-gold {
-  --crest-metal: #e0940f;
-  --crest-light: #fff0a8;
+.rank-crest-base {
+  fill: var(--rank-accent);
 }
-.rank-crest-legend {
-  --crest-metal: #cfa138;
-  --crest-light: #fffbe6;
-  --crest-enamel: #0d0a06;
-}
-.rank-crest-struck {
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
-}
-.rank-crest-facet {
-  fill: color-mix(
-    in oklab,
-    color-mix(
-      in oklab,
-      var(--crest-metal),
-      var(--crest-light) calc(max(0, var(--lit)) * 78%)
-    ),
-    black calc(max(0, -1 * var(--lit)) * 55%)
-  );
-}
-.rank-crest-top {
-  stop-color: color-mix(in oklab, var(--crest-metal) 48%, var(--crest-light));
-}
-.rank-crest-mid {
-  stop-color: color-mix(in oklab, var(--crest-metal) 88%, var(--crest-light));
-}
-.rank-crest-low {
-  stop-color: color-mix(in oklab, var(--crest-metal) 82%, black);
-}
-.rank-crest-outline {
-  stroke: var(--crest-line);
+.rank-crest-deep {
+  fill: color-mix(in oklab, var(--rank-accent) 80%, black);
 }
 .rank-crest-enamel {
   fill: var(--crest-enamel);
 }
 .rank-crest-engraving {
-  stroke: color-mix(in oklab, var(--crest-metal) 60%, var(--crest-light));
-  opacity: 0.3;
+  fill: none;
+  stroke: white;
+  stroke-width: 0.5;
+  opacity: 0.12;
 }
-.rank-crest-emblem-side {
-  fill: var(--crest-line);
+.rank-crest-emblem {
+  fill: white;
 }
-.rank-crest-emblem-top {
-  stop-color: white;
+.rank-crest-keep {
+  fill: white;
 }
-.rank-crest-emblem-low {
-  stop-color: color-mix(in oklab, var(--crest-metal) 50%, var(--crest-light));
+.rank-crest-cut {
+  fill: black;
+  stroke: black;
+  stroke-width: 6;
 }
-.rank-crest-inlay {
-  stroke: var(--crest-line);
+/* Not earned yet, or no rank: the crest's line drawing. */
+.rank-crest-drawing :is(g, path):not(.rank-crest-cut, clipPath *) {
+  fill: none;
+  stroke: color-mix(in oklab, var(--rank-accent) 55%, var(--color-card));
+  stroke-width: 1.25px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
-/* Not earned yet: the crest's line drawing, in the rank's color on the bare card. */
-.rank-crest-drawing {
-  stroke: var(--own-accent);
-  opacity: 0.55;
+:root[data-theme="dark"]
+  .rank-crest-drawing
+  :is(g, path):not(.rank-crest-cut, clipPath *) {
+  stroke: color-mix(in oklab, var(--rank-accent) 75%, white);
+  stroke-opacity: 0.75;
 }
 
 progress.rank-bar.rank-bar-own,

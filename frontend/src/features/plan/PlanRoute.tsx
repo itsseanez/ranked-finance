@@ -19,7 +19,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { useState, type ReactNode } from "react";
-import { RankMedal } from "@/components/RankMedal";
+import { RankCrest } from "@/components/RankCrest";
 import { GoalCard, type GoalMoves } from "@/features/plan/GoalCard";
 import { PayoffOrderToggle } from "@/features/plan/PayoffOrderToggle";
 import { StepCard } from "@/features/plan/StepCard";
@@ -54,7 +54,7 @@ function RankHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
-        <RankMedal rank={section.rank ?? null} size="sm" />
+        <RankCrest rank={section.rank ?? null} size="sm" />
         <div>
           <h3 className="text-[15px] font-semibold">{name}</h3>
           {rank && (

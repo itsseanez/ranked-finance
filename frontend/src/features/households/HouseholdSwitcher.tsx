@@ -17,7 +17,7 @@ const railButton =
   "group flex h-14 w-full items-center justify-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /**
- * The household's initials in a round badge colored like its rank medal (an unranked household gets
+ * The household's initials in a round badge colored like its rank's crest (an unranked household gets
  * Iron's outline color), so it never looks like a page link. The rank color is the ring and a light
  * wash; the initials stay in ink, because the rank colors only promise 3:1 against the card, short
  * of the 4.5:1 that text this small needs.

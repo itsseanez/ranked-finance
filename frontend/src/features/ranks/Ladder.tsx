@@ -12,7 +12,7 @@ import { Figures } from "@/components/Figures";
 import { accentButton, badge, card } from "@/components/styles";
 import { Link } from "react-router";
 import { FixLinks } from "@/components/FixLinks";
-import { RankCrest } from "@/features/ranks/RankCrest";
+import { RankCrest } from "@/components/RankCrest";
 import { text } from "@/features/ranks/text";
 import { rankText } from "@/lib/rank-text";
 import { messageFor } from "@/lib/errors";
@@ -315,6 +315,7 @@ function RankRow({
     >
       <RankCrest
         rank={rank.key ?? null}
+        size="row"
         // Struck once earned. A waiting rank's own number is met, so its badge is struck too.
         earned={rank.state === "reached" || Boolean(rank.unlocksWith)}
       />
