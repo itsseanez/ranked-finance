@@ -77,9 +77,8 @@ function RailLink({ to, label, icon: Icon }: NavItem) {
 }
 
 /**
- * Notifications and Settings: an icon the size of the profile picture under them, with no written
- * name (it's the tooltip and the accessible name). The empty space beside it is as wide as the
- * profile button's chevron, so all three line up.
+ * Notifications and Settings: only an icon, a little larger than the pages' and centered under
+ * them. The name is the tooltip and the accessible name.
  */
 function FootLink({
   to,
@@ -94,18 +93,17 @@ function FootLink({
       aria-label={name}
       title={name}
       className={({ isActive }) =>
-        `mr-3.5 grid size-11 shrink-0 place-items-center self-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+        `grid size-11 shrink-0 place-items-center self-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
           isActive ? "bg-accent-tint [&_svg]:text-accent-line" : ""
         }`
       }
     >
       <span className="relative">
-        {/* A thinner line than the small icons', which would be heavy at this size. */}
-        <Icon className="size-9" strokeWidth={1.4} aria-hidden />
+        <Icon className="size-6" strokeWidth={1.75} aria-hidden />
         {unread > 0 && (
           <span
             aria-hidden
-            className="absolute -top-1 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-debt-fill px-1 text-[10px] leading-none font-semibold text-white"
+            className="absolute -top-1.5 -right-2 grid h-4 min-w-4 place-items-center rounded-full bg-debt-fill px-1 text-[10px] leading-none font-semibold text-white"
           >
             {unread}
           </span>
