@@ -243,9 +243,6 @@ export const text = {
     /** In Just me or with a filter, the part collapses to this (spec, What the comparisons measure). */
     collapsed: "Peer comparison shows for the whole household with no filters.",
     heading: "Compared with households like yours",
-    /** "Typical: $135,000": a median, so "typical" (CE's averages say "average"). */
-    typical: (amount: string) => `Typical: ${amount}`,
-    typicalYearly: (amount: string) => `Typical: ${amount} a year`,
     source: (survey: string) => `Source: ${survey}`,
   },
   spendingPeers: {

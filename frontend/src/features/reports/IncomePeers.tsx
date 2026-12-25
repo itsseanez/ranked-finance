@@ -1,10 +1,14 @@
 import { PeerCaption } from "@/components/PeerCaption";
-import { ordinal, showsMedian } from "@/features/reports/peer-figures";
-import { StatTile, TileGrid, TileStrip } from "@/features/reports/PeerVisuals";
+import { ordinal } from "@/features/reports/peer-figures";
+import {
+  PercentileTile,
+  StatTile,
+  TileGrid,
+} from "@/features/reports/PeerVisuals";
 import { PeerPart, type PeerContext } from "@/features/reports/PeerPart";
 import { text } from "@/features/reports/text";
 import type { ReportParams } from "@/features/reports/url-state";
-import { formatMoney, wholeMoney } from "@/lib/money";
+import { wholeMoney } from "@/lib/money";
 import { percentileStrip } from "@/lib/peer-strip";
 import {
   groupLabel,
@@ -67,26 +71,17 @@ export function IncomePeers({
           <div className="flex flex-col gap-3">
             <TileGrid columns={income && saved?.spentLess != null ? 2 : 1}>
               {income && percentile != null && (
-                <StatTile
+                <PercentileTile
                   label={t.incomeLabel}
                   headline={ordinal(Math.min(Math.max(percentile, 1), 99))}
                   unit={text.compare.percentileUnit}
+                  strip={percentileStrip(percentile, income, (raw) =>
+                    wholeMoney(raw, currency),
+                  )}
                 >
-                  <TileStrip
-                    strip={percentileStrip(percentile, income, (raw) =>
-                      wholeMoney(raw, currency),
-                    )}
-                  />
                   <p className="text-sm text-ink/80">
                     {incomeWords(income, percentile)}
                   </p>
-                  {showsMedian(income.median) && (
-                    <p className="text-sm text-ink/70">
-                      {text.peerPart.typicalYearly(
-                        formatMoney(income.median, currency),
-                      )}
-                    </p>
-                  )}
                   {/* Each tile names its own group when the two differ (CPS has person-level
                       groups, the SCF only households). */}
                   {!oneCaption && (
@@ -97,7 +92,7 @@ export function IncomePeers({
                       className={caption}
                     />
                   )}
-                </StatTile>
+                </PercentileTile>
               )}
               {saved && saved.spentLess != null && (
                 <StatTile
