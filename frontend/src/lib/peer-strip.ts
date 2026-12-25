@@ -1,3 +1,4 @@
+import type { PeerStandingView } from "@/lib/peers";
 import { peersText } from "@/lib/peers-text";
 
 /**
@@ -116,4 +117,15 @@ export function figureStrip(
     ],
     figures: words(youAmount, `${label.toLowerCase()} ${amount}`, []),
   };
+}
+
+/**
+ * Where a standing puts the household's dot (low values on the left). "More than about X%" sits
+ * at X; "less than about X%" at 100 − X; zero ("none") at the left end, where the group's zeros
+ * are. The track keeps it between 1 and 99.
+ */
+export function trackPosition(s: PeerStandingView): number {
+  const percent = s.percent ?? 0;
+  if (s.kind === "none") return 1;
+  return s.kind === "less" ? 100 - percent : percent;
 }

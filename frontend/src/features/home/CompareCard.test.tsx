@@ -17,6 +17,9 @@ const full = {
     group: couples,
     percentile: 72,
     median: "0.00",
+    low: "-2000.00",
+    high: "900000.00",
+    mine: "250000.00",
     currency: "USD",
     source: "SCF",
   },
@@ -29,7 +32,14 @@ const full = {
   },
   debts: {
     group: couples,
-    totalStanding: { kind: "less", percent: 80 },
+    total: "12000.00",
+    totalStanding: {
+      kind: "less",
+      percent: 80,
+      median: "40000.00",
+      low: "0.00",
+      high: "180000.00",
+    },
   },
 };
 
@@ -59,7 +69,22 @@ describe("CompareCard", () => {
     expect(
       screen.getByText("Less debt than about 80% of couples 35–44"),
     ).toBeTruthy();
-    expect(screen.queryByText(/\$0/)).toBeNull();
+  });
+
+  it("eachLineHasAStrip", async () => {
+    renderCard(full);
+    const card = await screen.findByRole("region", {
+      name: "How you compare",
+    });
+    await waitFor(() =>
+      expect(card).toHaveTextContent(
+        "You $250,000; median $0; 10th -$2,000, 90th $900,000",
+      ),
+    );
+    expect(card).toHaveTextContent("You $3,410; average $3,900");
+    expect(card).toHaveTextContent(
+      "You $12,000; median $40,000; 10th $0, 90th $180,000",
+    );
   });
 
   it("missingLineOmitted", async () => {

@@ -1,8 +1,15 @@
 import { Link } from "react-router";
 import { PeerCaption } from "@/components/PeerCaption";
+import { PeerTrack } from "@/components/PeerTrack";
 import { card, textLink } from "@/components/styles";
 import { text } from "@/features/home/text";
 import { formatMoney } from "@/lib/money";
+import {
+  figureStrip,
+  percentileStrip,
+  trackPosition,
+  type Strip,
+} from "@/lib/peer-strip";
 import {
   groupLabel,
   reportsSectionHref,
@@ -16,20 +23,36 @@ import { peersText } from "@/lib/peers-text";
 
 const t = text.compare;
 
-/** One line: what it compares, the words, and the caption that says which money and window. */
+/**
+ * One line: what it compares, the words, the shared peer strip (hidden from screen readers, so its
+ * figures follow in a visually hidden line), and the caption that says which money and window.
+ */
 function Line({
   label,
   words,
+  strip,
   caption,
 }: {
   label: string;
   words: string;
+  strip: Strip | null;
   caption: React.ReactNode;
 }) {
   return (
     <div>
       <dt className="text-sm text-ink/70">{label}</dt>
       <dd className="text-[15px] font-medium">{words}</dd>
+      {strip && (
+        <dd className="my-2 px-1">
+          <PeerTrack
+            position={strip.position}
+            labels={{ you: peersText.strip.you(strip.youAmount), median: "" }}
+            ticks={strip.ticks}
+            className="w-full"
+          />
+          <span className="sr-only">{strip.figures}</span>
+        </dd>
+      )}
       <dd>{caption}</dd>
     </div>
   );
@@ -60,6 +83,9 @@ export function CompareCard() {
   const sharedGroup = lines.every((l) => sameGroup(l.group, group));
   const small = "text-xs text-ink/70";
   const currency = "USD";
+  // Whole dollars on the strips; `lib` can't reach Reports' formatter.
+  const whole = (raw: string) =>
+    formatMoney(String(Math.round(Number(raw))), currency);
 
   return (
     <section aria-labelledby="home-compare" className={`${card} p-6`}>
@@ -87,6 +113,7 @@ export function CompareCard() {
                     groupLabel(netWorth.group),
                   );
                 })()}
+                strip={percentileStrip(netWorth.percentile, netWorth, whole)}
                 caption={
                   <PeerCaption
                     kind="today"
@@ -105,6 +132,12 @@ export function CompareCard() {
                     formatMoney(spending.comparedMine, currency),
                     formatMoney(spending.comparedAverage, currency),
                   )}
+                  strip={figureStrip(
+                    spending.comparedMine,
+                    spending.comparedAverage,
+                    "average",
+                    whole,
+                  )}
                   caption={
                     <PeerCaption
                       kind="flows"
@@ -119,6 +152,11 @@ export function CompareCard() {
               <Line
                 label={t.debt}
                 words={standingText(debts.totalStanding, "debt", debtGroup)}
+                strip={percentileStrip(
+                  trackPosition(debts.totalStanding),
+                  { ...debts.totalStanding, mine: debts.total },
+                  whole,
+                )}
                 caption={
                   <PeerCaption
                     kind="today"

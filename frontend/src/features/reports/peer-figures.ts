@@ -1,16 +1,8 @@
 import { formatMoney } from "@/lib/money";
-import { reportSectionId, type PeerStandingView } from "@/lib/peers";
+import { reportSectionId } from "@/lib/peers";
 
-/**
- * Where a standing puts the household's dot on 5C's percentile track (low values on the left).
- * "More than about X%" sits at X; "less than about X%" at 100 − X; zero ("none") sits at the left
- * end, where the group's zeros are. The track keeps it between 1 and 99.
- */
-export function trackPosition(s: PeerStandingView): number {
-  const percent = s.percent ?? 0;
-  if (s.kind === "none") return 1;
-  return s.kind === "less" ? 100 - percent : percent;
-}
+/** Where a standing puts the dot on the track; shared with Home, so it lives in `lib`. */
+export { trackPosition } from "@/lib/peer-strip";
 
 /**
  * A median worth marking: present and not zero. Many groups' medians are $0 (most households hold
