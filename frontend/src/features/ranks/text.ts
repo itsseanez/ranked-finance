@@ -23,7 +23,7 @@ function describe(rank: RankView, currency: string): string {
     case "gold":
       return `${p.spendingMonths} months of expenses in your emergency fund${amount}`;
     case "platinum":
-      return "Only a mortgage left";
+      return "Debt-free except your mortgage";
     case "diamond":
     case "master":
     case "grandmaster":

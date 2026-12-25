@@ -65,4 +65,14 @@ describe("Figures", () => {
     // A lowercase "may" is a word, not a month.
     expect(strong("Your numbers may shift")).toEqual([]);
   });
+
+  it("highlightsAYearAndDebtFree", () => {
+    expect(strong("A year of expenses saved ($48,000)")).toEqual([
+      "A year",
+      "$48,000",
+    ]);
+    expect(strong("Debt-free except your mortgage")).toEqual(["Debt-free"]);
+    // A rate isn't a duration.
+    expect(strong("assumes 7% a year investment return")).toEqual(["7%"]);
+  });
 });

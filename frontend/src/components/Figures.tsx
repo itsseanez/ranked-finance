@@ -2,9 +2,9 @@ import { Fragment } from "react";
 
 /**
  * The figures that carry a stat: "1 in 5" (not the "about" before it), a share ("94%"), an amount
- * ("$275,616", "$5,052/mo"), an ordinal ("68th"), a duration ("3 months"), and a projected date
- * ("May, 2027", "Dec 8"; not the "around" before it). Group ages ("under 35", "35–44") aren't
- * matched: they say who the group is, not how you compare.
+ * ("$275,616", "$5,052/mo"), an ordinal ("68th"), a duration ("3 months", "A year of"), Platinum's
+ * "Debt-free", and a projected date ("May, 2027", "Dec 8"; not the "around" before it). Group ages
+ * ("under 35", "35–44") aren't matched: they say who the group is, not how you compare.
  */
 const MONTH =
   "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
@@ -15,6 +15,10 @@ const FIGURE = new RegExp(
     "\\d+(?:\\.\\d+)?%",
     "\\d+(?:st|nd|rd|th)\\b",
     "\\d+ (?:months?|years?)\\b",
+    // "A year of expenses" (Diamond's ask), not a rate like "7% a year".
+    "\\b[Aa] year(?= of\\b)",
+    // Platinum's ask: "Debt-free except your mortgage".
+    "\\bDebt-free\\b",
     // A projected date: "May, 2027" or "Dec 8" (capitalized, so "may" the word never matches).
     `\\b${MONTH}(?:,? \\d{4}| \\d{1,2}\\b)`,
   ].join("|"),
