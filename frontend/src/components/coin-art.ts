@@ -9,6 +9,8 @@ export type CoinArt = {
   enamel?: string;
   /** The engraving on the dial. */
   engraving: string[];
+  /** What fills the middle where the insignia would sit, for art shown without one. */
+  middle?: string[];
   /** The edge's dark cuts into the metal, and its raised, bright parts. */
   cuts: string;
   raised?: string;
@@ -70,43 +72,63 @@ const grove = steps(21).flatMap((i) => {
       : stalk(top, bottom) + knot;
   });
 });
+/** The stretch of the grove the insignia covers. */
+const groveMiddle = steps(9).map((i) => {
+  const x = 34 + i * 4;
+  const joint = 34 + ((i * 11) % 30);
+  return `M${x - 1.2} 30V${joint - 0.8}M${x + 1.2} 30V${joint - 0.8}M${x - 1.8} ${joint}H${x + 1.8}M${x - 1.2} ${joint + 0.8}V70M${x + 1.2} ${joint + 0.8}V70`;
+});
 /** Bronze's shuriken: blades sweeping out from the middle, as if it's spinning. */
 const spin = steps(48).map((i) =>
   line(
     steps(9).map((k) => at(20.5 + k * 2.9, (turn * i) / 48 + k * k * 0.013)),
   ),
 );
+/** The blades' roots, every other one, so they don't crowd the middle. */
+const spinMiddle = steps(24).map((i) =>
+  line(steps(7).map((k) => at(5 + k * 2.6, (turn * i) / 24 - (6 - k) * 0.03))),
+);
 /** Silver's sakura: one blossom's outline, notched petals and all, opening outward. */
-const blossom = steps(8).map((i) => {
-  const r = 19 + i * 3.2;
-  return closed(
-    around((a) => {
-      const petal = Math.abs(Math.cos(2.5 * a));
-      const notch = Math.exp(-((1 - petal) ** 2) / 0.00025);
-      return r * (0.74 + 0.27 * Math.sqrt(petal) - 0.05 * notch);
-    }, 300),
-  );
-});
+const petals = (from: number, count: number) =>
+  steps(count).map((i) => {
+    const r = from + i * 3.2;
+    return closed(
+      around((a) => {
+        const petal = Math.abs(Math.cos(2.5 * a));
+        const notch = Math.exp(-((1 - petal) ** 2) / 0.00025);
+        return r * (0.74 + 0.27 * Math.sqrt(petal) - 0.05 * notch);
+      }, 300),
+    );
+  });
+const blossom = petals(19, 8);
+const blossomMiddle = petals(3, 5);
 /** Gold's kiku: rings of long petals, each ring set between the petals of the last. */
-const kiku = [
+type PetalRing = { n: number; from: number; to: number; half: number };
+const petalRings = (rings: PetalRing[]) =>
+  rings.flatMap(({ n, from, to, half }, layer) =>
+    steps(n).flatMap((i) => {
+      const mid = (turn * (i + layer / 2)) / n;
+      const petal = (width: number, tip: number) =>
+        line(
+          steps(17).map((k) => {
+            const t = (Math.PI * k) / 16;
+            return at(
+              from + (tip - from) * Math.sin(t) ** 0.6,
+              mid - width * Math.cos(t),
+            );
+          }),
+        );
+      return [petal(half, to), petal(half * 0.55, to - 2.6)];
+    }),
+  );
+const kiku = petalRings([
   { n: 16, from: 18, to: 33, half: 0.17 },
   { n: 16, from: 24, to: 40, half: 0.17 },
-].flatMap(({ n, from, to, half }, layer) =>
-  steps(n).flatMap((i) => {
-    const mid = (turn * (i + layer / 2)) / n;
-    const petal = (width: number, tip: number) =>
-      line(
-        steps(17).map((k) => {
-          const t = (Math.PI * k) / 16;
-          return at(
-            from + (tip - from) * Math.sin(t) ** 0.6,
-            mid - width * Math.cos(t),
-          );
-        }),
-      );
-    return [petal(half, to), petal(half * 0.55, to - 2.6)];
-  }),
-);
+]);
+const kikuMiddle = [
+  ...petalRings([{ n: 16, from: 5, to: 19, half: 0.17 }]),
+  closed(around(() => 4, 40)),
+];
 /** Platinum's fan: seigaiha, the overlapping fans of Japanese wave cloth. */
 const fans = steps(17).flatMap((row) =>
   steps(10).map((col) => {
@@ -118,11 +140,14 @@ const fans = steps(17).flatMap((row) =>
   }),
 );
 /** Diamond's cut: only straight lines, crossing like the facets of a brilliant. */
-const facets = [7, 9, 10].flatMap((skip) =>
-  steps(24).map((i) =>
-    line([at(40.5, (turn * i) / 24), at(40.5, (turn * (i + skip)) / 24)]),
-  ),
-);
+const crossing = (skips: number[]) =>
+  skips.flatMap((skip) =>
+    steps(24).map((i) =>
+      line([at(40.5, (turn * i) / 24), at(40.5, (turn * (i + skip)) / 24)]),
+    ),
+  );
+const facets = crossing([7, 9, 10]);
+const facetsMiddle = crossing([11]);
 /** Master's katana: the crossed cord wrapped around a sword's hilt. */
 const cord = steps(27).flatMap((i) => {
   const c = -80 + i * 8;
@@ -212,6 +237,11 @@ const rays = steps(120).map((i) => {
   const a = (turn * i) / 120;
   return line([at(15, a), at(i % 3 === 1 ? 31 : 46, a)]);
 });
+/** The rays' beginnings: fewer nearer the middle, where they'd run together. */
+const raysMiddle = steps(60).map((i) => {
+  const a = (turn * i) / 60;
+  return line([at(i % 2 ? 9 : 4, a), at(15, a)]);
+});
 /** Legend's laurels: a branch up each side of the shield, its leaves in pairs along the stem. */
 const laurels = [1, -1]
   .flatMap((side) =>
@@ -239,19 +269,26 @@ const flutes = steps(60)
   .join("");
 
 export const coinArt: Record<string, CoinArt> = {
-  iron: { dial: round, engraving: grove, cuts: milled(36) },
+  iron: {
+    dial: round,
+    engraving: grove,
+    middle: groveMiddle,
+    cuts: milled(36),
+  },
   bronze: {
     dial: polygon(8, 43, 0.5),
     engraving: spin,
+    middle: spinMiddle,
     cuts: milled(72, 0.07, 46.2),
   },
   silver: {
     dial: round,
     engraving: blossom,
+    middle: blossomMiddle,
     cuts: beads(60, 1.55),
     raised: beads(60, 1.05),
   },
-  gold: { dial: round, engraving: kiku, cuts: milled(120) },
+  gold: { dial: round, engraving: kiku, middle: kikuMiddle, cuts: milled(120) },
   platinum: {
     dial: polygon(6, 43),
     engraving: fans,
@@ -260,6 +297,7 @@ export const coinArt: Record<string, CoinArt> = {
   diamond: {
     dial: polygon(12, 42.5),
     engraving: facets,
+    middle: facetsMiddle,
     cuts: closed(steps(96).map((i) => at(i % 2 ? 45 : 49, (turn * i) / 96))),
   },
   master: {
@@ -278,6 +316,7 @@ export const coinArt: Record<string, CoinArt> = {
     dial: shield,
     enamel: "#0d0a06",
     engraving: rays,
+    middle: raysMiddle,
     cuts: milled(120, 0, 44, 49.4) + laurels,
     raised: flutes + laurels,
   },

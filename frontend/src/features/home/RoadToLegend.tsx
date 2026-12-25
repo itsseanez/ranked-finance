@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { planStepHref } from "@/lib/card-links";
 import { FixLinks } from "@/components/FixLinks";
+import { RankBannerArt } from "@/components/RankBannerArt";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/home/text";
 import { usePlan } from "@/lib/plan";
@@ -211,9 +212,10 @@ export function RoadToLegend({ view }: { view: RanksView }) {
 
       <div className="mt-6 grid gap-4 @min-[44rem]:grid-cols-[3fr_2fr]">
         <div
-          className={`rounded-xl p-4 ${goalKey && rankBanners[goalKey] ? "rank-banner" : "bg-accent-tint"}`}
+          className={`relative isolate overflow-hidden rounded-xl p-4 ${goalKey && rankBanners[goalKey] ? "rank-banner" : "bg-accent-tint"}`}
           style={bannerStyle(goalKey)}
         >
+          <RankBannerArt rank={goalKey} />
           {target ? (
             <>
               <p className="text-[15px]">

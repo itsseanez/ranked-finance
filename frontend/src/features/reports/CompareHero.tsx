@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 import { PeerRarityLine } from "@/components/PeerRarityLine";
+import { RankBannerArt } from "@/components/RankBannerArt";
 import { RankMedal } from "@/components/RankMedal";
 import { card } from "@/components/styles";
 import type { RankLine as RankLineView } from "@/features/reports/api";
@@ -28,7 +29,7 @@ export function CompareHero({ line }: { line: RankLineView }) {
       aria-label={text.rank.label}
       // The held rank's banner colors, like the Ranks page (rank-banner in theme.css: a pale tint
       // in light mode, a deep tone in dark mode); the plain card with no rank.
-      className={`${card} relative flex flex-wrap items-center gap-x-10 gap-y-4 overflow-hidden px-5 py-5 sm:px-6 ${banner ? "rank-banner border-transparent" : ""}`}
+      className={`${card} relative isolate flex flex-wrap items-center gap-x-10 gap-y-4 overflow-hidden px-5 py-5 sm:px-6 ${banner ? "rank-banner border-transparent" : ""}`}
       style={
         banner
           ? ({
@@ -38,6 +39,7 @@ export function CompareHero({ line }: { line: RankLineView }) {
           : undefined
       }
     >
+      <RankBannerArt rank={held} />
       <div className="flex min-w-0 flex-1 items-center gap-4">
         <RankMedal rank={held} size="lg" />
         <div className="flex min-w-0 flex-col gap-0.5">

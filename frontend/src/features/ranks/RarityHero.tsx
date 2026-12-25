@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { Figures } from "@/components/Figures";
+import { RankBannerArt } from "@/components/RankBannerArt";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
 import { atRiskRarity } from "@/lib/at-risk-rarity";
@@ -93,7 +94,7 @@ export function RarityHero({
       aria-label={peersLine ? text.banner.howRare : text.banner.yourRank}
       // The held rank's own banner (rank-banner in theme.css: a pale tint with dark text in light
       // mode, a deep tone with white text in dark mode); with no rank it stays the purple accent.
-      className={`flex flex-wrap items-center gap-x-8 gap-y-5 rounded-2xl p-6 ${banner ? "rank-banner" : "bg-accent-fill text-white"}`}
+      className={`flex flex-wrap items-center gap-x-8 gap-y-5 rounded-2xl p-6 ${banner ? "rank-banner relative isolate overflow-hidden" : "bg-accent-fill text-white"}`}
       style={
         banner
           ? ({
@@ -103,6 +104,7 @@ export function RarityHero({
           : undefined
       }
     >
+      <RankBannerArt rank={view.rank} />
       <div className="flex items-center gap-4">
         <RankMedal rank={view.rank ?? null} size="lg" />
         <div className="min-w-0">

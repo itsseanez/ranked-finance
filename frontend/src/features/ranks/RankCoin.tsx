@@ -1,6 +1,6 @@
 import { useId, type CSSProperties } from "react";
 import { RankMedal } from "@/components/RankMedal";
-import { coinArt, dialClip, dialPath } from "@/features/ranks/coin-art";
+import { coinArt, dialClip, dialPath } from "@/components/coin-art";
 
 /** Each coin's art as single strings, joined once rather than on every render. */
 const drawn = Object.fromEntries(

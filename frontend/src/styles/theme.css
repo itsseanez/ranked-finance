@@ -416,6 +416,12 @@ progress.rank-bar::-moz-progress-bar {
   background-color: var(--banner-light);
   color: #0a0a0a;
 }
+/* The coin engraving behind a banner's text (RankBannerArt), fading out toward the words. */
+.rank-banner-art {
+  stroke: var(--own-accent);
+  opacity: 0.28;
+  mask-image: linear-gradient(to left, #000 35%, transparent 95%);
+}
 .rank-banner .rank-banner-soft {
   color: rgb(10 10 10 / 0.65);
 }
