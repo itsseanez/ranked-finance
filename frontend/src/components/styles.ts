@@ -1,7 +1,7 @@
 /** Shared looks for buttons and form controls, used by every feature's dialogs and forms. */
 
 export const primaryButton =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-accent-fill px-5 text-[15px] font-semibold text-white hover:bg-accent-fill/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
+  "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-accent-fill px-5 text-[15px] font-semibold text-on-accent hover:bg-accent-fill/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
 export const secondaryButton =
   "inline-flex h-11 items-center justify-center rounded-xl border border-line bg-card px-5 text-[15px] font-medium hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
 export const dangerButton =
@@ -17,9 +17,9 @@ export const badge =
 export const smallButton =
   "inline-flex h-8 items-center justify-center rounded-lg border border-line bg-card px-3 text-[13px] font-medium hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
 
-/** A text link in the accent color: pointer, and the words themselves darken on hover. */
+/** A text link in the accent color, underlined in gold: it's black in light mode, so the line is what marks it. */
 export const textLink =
-  "cursor-pointer rounded text-sm font-medium text-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "cursor-pointer rounded text-sm font-medium text-accent underline decoration-accent-line underline-offset-4 hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /** A compact accent-outlined action, like the mockups' "+ Add an asset": card headers, hint actions. */
 export const accentButton =

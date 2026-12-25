@@ -28,7 +28,7 @@ export function StepNumber({ step }: { step: PlanStep }) {
     <span
       className={`flex size-8 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold ${
         step.status === "now"
-          ? "border-accent-fill bg-accent-fill text-white"
+          ? "border-accent-fill bg-accent-fill text-on-accent"
           : step.status === "next"
             ? "border-accent text-accent"
             : "border-line text-ink/70"

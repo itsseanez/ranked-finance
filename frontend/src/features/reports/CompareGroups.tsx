@@ -120,7 +120,7 @@ function Row({
               e.preventDefault();
               onGoTo(row.to);
             }}
-            className="font-medium text-accent underline-offset-2 hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-accent"
+            className="font-medium text-accent underline decoration-accent-line underline-offset-4 hover:text-accent-dark focus-visible:rounded focus-visible:outline-2 focus-visible:outline-accent"
           >
             {t.seeSection(sectionTitles[row.to])}
           </a>

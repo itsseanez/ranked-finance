@@ -93,7 +93,7 @@ export const rankColors: Record<string, string> = {
   bronze: "#B45309",
   silver: "#7B8494",
   gold: "#B7791F",
-  // Platinum is the app's own accent purple, as in the mockups; the three above it follow the
+  // Platinum's purple is the mockups'; the three above it follow the
   // mockups' teal, pink, and slate blue, darkened to keep 3:1 against a white card.
   platinum: "#5B3FD6",
   diamond: "#0E7490",
@@ -115,18 +115,19 @@ export function rankAccent(rank: string | null | undefined): string {
 /**
  * Each rank's banner on the Ranks page, one solid color per theme: a pale tint of the rank's color
  * with dark text in light mode, a very deep tone with white text in dark mode. Either way far from
- * the insignia's own tone, so it stands out. Legend's are cream and espresso.
+ * the insignia's own tone, so it stands out. Iron, Gold, and Legend are charcoal in
+ * dark mode: a dark gold or a dark warm grey is brown, which looks muddy beside the neutral cards.
  */
 export const rankBanners: Record<string, { light: string; dark: string }> = {
-  iron: { light: "#E7E5E4", dark: "#1C1917" },
+  iron: { light: "#E7E5E4", dark: "#2A2A2A" },
   bronze: { light: "#FBE3D1", dark: "#431407" },
   silver: { light: "#E2E8F0", dark: "#1E293B" },
-  gold: { light: "#FBEFC9", dark: "#3B2006" },
+  gold: { light: "#FBEFC9", dark: "#2A2A2A" },
   platinum: { light: "#E6E0FD", dark: "#1E1B4B" },
   diamond: { light: "#D2F1F6", dark: "#083344" },
   master: { light: "#FCE1EC", dark: "#500724" },
   grandmaster: { light: "#DDE5F8", dark: "#172554" },
-  legend: { light: "#F6EEDC", dark: "#2B2116" },
+  legend: { light: "#F6EEDC", dark: "#2A2A2A" },
 };
 
 export function useRanks() {

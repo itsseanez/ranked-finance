@@ -2,33 +2,41 @@
 
 /* Design tokens (see CLAUDE.md). Tailwind turns each one into utilities: bg-accent, text-debt, border-line... */
 @theme {
-  --color-accent: #5b3fd6;
-  /* Only behind white text (buttons, the active chip). The same purple in light mode; in dark mode
-     it stays saturated while --color-accent lightens for text, borders, focus rings, and bars and
-     lines, which need 3:1 against the card and carry no text. */
-  --color-accent-fill: #5b3fd6;
-  /* Soft gold for the detail line on the accent-fill hero. The fill is #5b3fd6 in both themes, so
-     one value serves both: 5.4:1 against it (white text is 6.7:1). */
+  /* Links, selected borders, and focus rings: black in light mode, a light gold in dark mode.
+     Surfaces are all neutral greys in both themes, with no tint, so gold is the only color the
+     theme itself adds; on white, gold is kept for fills and lines, where it stays bright. */
+  --color-accent: #0a0a0a;
+  /* The same gold for bars and chart lines, which carry no text: Legend's own, a hair deeper in
+     light mode to reach 3:1 on white. */
+  --color-accent-line: #b28b3a;
+  /* Legend's gold itself, in both themes: buttons, the active chip, the wordmark. White is only
+     2.9:1 on it, so its text is always --color-on-accent (6:1). */
+  --color-accent-fill: #b8913f;
+  --color-on-accent: #0a0a0a;
+  /* Black (charcoal in dark mode), behind white text: the Ranks banner with no rank yet. */
+  --color-accent-deep: #0a0a0a;
+  /* Soft gold for the detail line on that banner and on dark rank banners. */
   --color-on-accent-detail: #fde68a;
-  --color-accent-tint: #f1eefc;
-  --color-accent-track: #e4defa;
+  --color-accent-tint: #f4f4f4;
+  --color-accent-track: #e8e8e8;
   /* Iron's medal, and the ring of the empty unranked medal. */
   --color-medal-iron: #57534e;
   /* A neutral chart series beside a red one (loans beside credit cards on Reports). */
   --color-chart-neutral: #57534e;
   /* A text link in the accent color darkens to this on hover. */
-  --color-accent-dark: #3f2aa3;
+  --color-accent-dark: #525252;
   --color-gain: #15803d;
-  /* Gain text on the accent tint (the current account row): 6.2:1 where --color-gain is 4.4:1. */
+  /* Gain text on the accent tint (the current account row): 6.2:1 where --color-gain is lower. */
   --color-gain-strong: #166534;
   --color-debt: #b91c1c;
-  /* Behind white text (Delete, the unread badge); stays saturated in dark mode like accent-fill. */
+  /* Behind white text (Delete, the unread badge); stays saturated in dark mode. */
   --color-debt-fill: #b91c1c;
-  --color-warn: #a16207;
+  /* Orange rather than amber, so a warning never looks like the gold accent. */
+  --color-warn: #c2410c;
   --color-ink: #0a0a0a;
   --color-page: #fafafa;
   --color-card: #ffffff;
-  --color-line: #e3e3e3;
+  --color-line: #e5e5e5;
   /* Chart slices that aren't category groups (the top merchants donut), each at least 3:1 on the
      card; "rest" is the grey Everything else slice. */
   --color-slice-1: #5b3fd6;
@@ -126,20 +134,21 @@ body {
  */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-page: #0b0b0e;
-  --color-card: #16161b;
-  --color-line: #2a2a31;
-  --color-ink: #f4f4f5;
-  --color-accent: #a797ff;
-  --color-accent-dark: #c9bfff;
-  --color-accent-tint: #241d45;
-  --color-accent-track: #2e2754;
+  --color-page: #181818;
+  --color-card: #212121;
+  --color-line: #363636;
+  --color-ink: #fafafa;
+  --color-accent: #dcba6a;
+  --color-accent-line: #b8913f;
+  --color-accent-dark: #efd79b;
+  --color-accent-tint: #2e2e2e;
+  --color-accent-track: #404040;
   --color-medal-iron: #8a857f;
   --color-chart-neutral: #8a857f;
   --color-gain: #4ade80;
   --color-gain-strong: #4ade80;
   --color-debt: #f87171;
-  --color-warn: #facc15;
+  --color-warn: #fb923c;
   --color-slice-1: #a797ff;
   --color-slice-2: #22d3ee;
   --color-slice-3: #f59e0b;
@@ -151,6 +160,15 @@ body {
   --color-slice-9: #c084fc;
   --color-slice-10: #fb923c;
   --color-slice-rest: #6b6b73;
+  --color-accent-deep: #2a2a2a;
+}
+
+/*
+ * The navigation (the rail, the phone bar and its menu) is the card's white in light mode, and the
+ * page's charcoal in dark mode, a step below the cards beside it.
+ */
+:root[data-theme="dark"] .nav-surface {
+  --color-card: #181818;
 }
 
 /*
@@ -178,18 +196,19 @@ body {
     color-scheme: light;
     --color-page: #ffffff;
     --color-card: #ffffff;
-    --color-line: #e3e3e3;
+    --color-line: #e5e5e5;
     --color-ink: #0a0a0a;
-    --color-accent: #5b3fd6;
-    --color-accent-dark: #3f2aa3;
-    --color-accent-tint: #f1eefc;
-    --color-accent-track: #e4defa;
+    --color-accent: #0a0a0a;
+    --color-accent-line: #b28b3a;
+    --color-accent-dark: #525252;
+    --color-accent-tint: #f4f4f4;
+    --color-accent-track: #e8e8e8;
     --color-medal-iron: #57534e;
     --color-chart-neutral: #57534e;
     --color-gain: #15803d;
     --color-gain-strong: #166534;
     --color-debt: #b91c1c;
-    --color-warn: #a16207;
+    --color-warn: #c2410c;
     --color-slice-1: #5b3fd6;
     --color-slice-2: #0e7490;
     --color-slice-3: #b45309;
@@ -315,11 +334,11 @@ progress.rank-bar::-webkit-progress-bar {
   background: var(--color-accent-track);
 }
 progress.rank-bar::-webkit-progress-value {
-  background: var(--color-accent);
+  background: var(--color-accent-line);
   border-radius: 9999px;
 }
 progress.rank-bar::-moz-progress-bar {
-  background: var(--color-accent);
+  background: var(--color-accent-line);
   border-radius: 9999px;
 }
 
@@ -369,6 +388,10 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
 :root[data-theme="dark"] .rank-banner {
   background-color: var(--banner-dark);
   color: #fff;
+}
+/* A hairline, so the charcoal banners keep an edge on the page. */
+:root[data-theme="dark"] .rank-banner {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
 }
 :root[data-theme="dark"] .rank-banner .rank-banner-soft {
   color: rgb(255 255 255 / 0.8);
@@ -475,7 +498,7 @@ progress.rank-bar.rank-bar-own::-moz-progress-bar {
   background: var(--own-accent);
 }
 
-/* The same bar on the purple Ranks banner: a white fill on a translucent white track. */
+/* The same bar on the Ranks banner with no rank yet: a white fill on a translucent white track. */
 progress.rank-bar.rank-bar-on-accent,
 progress.rank-bar.rank-bar-on-accent::-webkit-progress-bar {
   background: rgb(255 255 255 / 0.3);

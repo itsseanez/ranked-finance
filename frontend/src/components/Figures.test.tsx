@@ -65,7 +65,7 @@ describe("Figures", () => {
   });
 
   it("takesTheColorOfItsBackground", () => {
-    // On the purple Ranks banner the figures stay white, not ink.
+    // On the dark Ranks banner the figures stay white, not ink.
     const { container } = render(
       <Figures
         text="About 1 in 5 couples have reached Gold."

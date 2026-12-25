@@ -14,7 +14,7 @@ import { shellHeaderRow } from "@/lib/shell-layout";
  */
 export function Sidebar({ unreadCount }: { unreadCount: number }) {
   return (
-    <aside className="w-[72px] shrink-0 border-r border-line bg-card">
+    <aside className="nav-surface w-[72px] shrink-0 border-r border-line bg-card">
       {/* Sticky lives here, not on the aside: overflow on an ancestor would make that ancestor
           the scroll container and stop this column sticking to the window. */}
       {/* No overflow clipping: the household switcher's menu opens past the rail's edge. Sticky
@@ -35,7 +35,7 @@ export function Sidebar({ unreadCount }: { unreadCount: number }) {
               className={({ isActive }) =>
                 `flex h-14 flex-col items-center justify-center gap-1 rounded-[10px] text-[11px] leading-none whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   isActive
-                    ? "bg-accent-tint font-semibold text-accent"
+                    ? "bg-accent-tint font-semibold text-accent [&>svg]:text-accent-line"
                     : "hover:bg-ink/5"
                 }`
               }

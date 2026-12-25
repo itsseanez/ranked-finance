@@ -86,11 +86,11 @@ export function spendingLook(item: string | undefined): ItemLook {
 
 export const fallbackLook = look(Banknote, GRAY);
 
-const VIOLET = "#5B3FD6";
+const GOLD = "#B8913F";
 
 /** How you compare's rows that aren't one debt or asset type: an icon that says what they measure. */
 const compareLooks: Record<string, ItemLook> = {
-  netWorth: look(Scale, VIOLET),
+  netWorth: look(Scale, GOLD),
   income: look(Wallet, GREEN),
   spending: look(ShoppingBag, AMBER),
   saved: look(PiggyBank, GREEN),

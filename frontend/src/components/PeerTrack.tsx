@@ -60,7 +60,7 @@ function align(at: number): string {
 }
 
 /**
- * 5C's percentile track: a purple track from the lowest to the highest household in the group, a
+ * 5C's percentile track: a track in the accent color from the lowest to the highest household in the group, a
  * dot where this household sits, and a tick at the median (the middle, by definition). It's drawn
  * only, so it's hidden from screen readers: whatever shows it also says the standing in words.
  *
@@ -151,7 +151,7 @@ export function PeerTrack({
           className={`absolute -translate-x-1/2 rounded-full border-2 border-accent bg-card ${curved ? "bottom-2.5 translate-y-1/2" : "top-1/2 -translate-y-1/2"} ${compact ? "size-3.5 p-px" : "size-5 p-0.5"}`}
           style={{ left: `${position}%` }}
         >
-          <div className="size-full rounded-full bg-accent" />
+          <div className="size-full rounded-full bg-accent-line" />
         </div>
       </div>
       {ticks && ticks.length > 0 && (

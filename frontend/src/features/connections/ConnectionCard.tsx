@@ -106,7 +106,7 @@ function attention(connection: Connection): {
 // Tints chosen to keep the badge text at WCAG AA (4.5:1) on its background.
 const toneClass: Record<Tone, string> = {
   good: "border-green-200 bg-green-50 text-gain",
-  warn: "border-amber-200 bg-amber-50 text-warn",
+  warn: "border-orange-200 bg-orange-50 text-warn",
   bad: "border-red-200 bg-red-50 text-debt",
   info: "border-accent/30 bg-accent-tint text-accent",
 };

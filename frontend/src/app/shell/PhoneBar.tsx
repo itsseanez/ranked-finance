@@ -54,7 +54,7 @@ export function PhoneBar({ unreadCount }: PhoneBarProps) {
 
   return (
     <>
-      <div className="sticky top-0 z-10 bg-card">
+      <div className="nav-surface sticky top-0 z-10 bg-card">
         <header className="grid h-14 grid-cols-[auto_1fr_auto] items-center border-b border-line pr-[max(0.5rem,env(safe-area-inset-right))] pl-[max(0.5rem,env(safe-area-inset-left))]">
           <div className="flex items-center">
             <button
@@ -136,7 +136,7 @@ export function PhoneBar({ unreadCount }: PhoneBarProps) {
                   end={to === "/"}
                   onClick={close}
                   className={({ isActive }) =>
-                    `${itemClass} ${isActive ? "bg-accent-tint font-semibold text-accent" : ""}`
+                    `${itemClass} ${isActive ? "bg-accent-tint font-semibold text-accent [&>svg]:text-accent-line" : ""}`
                   }
                 >
                   <Icon className="size-5" aria-hidden />

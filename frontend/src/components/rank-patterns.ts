@@ -75,10 +75,10 @@ const silver: RankPattern = {
 
 /** Gold's kiku: two rings of round-ended petals, the outer set between the inner. */
 const kikuPetal = (from: number, to: number, half: number) => (a: number) =>
-  `M${pt(at(from, a - half * 0.55))}L${pt(at(to, a - half))}Q${pt(at(to + 7, a))} ${pt(at(to, a + half))}L${pt(at(from, a + half * 0.55))}Z`;
+  `M${pt(at(from, a - half * 0.55))}L${pt(at(to, a - half))}Q${pt(at(to * 1.25, a))} ${pt(at(to, a + half))}L${pt(at(from, a + half * 0.55))}Z`;
 const gold: RankPattern = {
-  front: spin(16, kikuPetal(8, 27, 0.16)),
-  back: spin(16, kikuPetal(33, 56, 0.16), 0.5),
+  front: spin(16, kikuPetal(5, 15, 0.16)),
+  back: spin(16, kikuPetal(22, 74, 0.16), 0.5),
 };
 
 /** Platinum's fan: rows of overlapping fans, each a solid rim over a solid heart. */

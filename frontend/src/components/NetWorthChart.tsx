@@ -26,7 +26,7 @@ const RANGES: HistoryRange[] = ["30d", "ytd", "1y", "all"];
 /** The plot's margin inside the chart box, on every side; touch scrubbing measures from it. */
 const CHART_INSET = 8;
 /** Theme tokens, so the line and dot follow dark mode (the line lightens, the dot ring is the card). */
-const ACCENT = "var(--color-accent)";
+const ACCENT = "var(--color-accent-line)";
 const CARD = "var(--color-card)";
 
 /** Every point as a table row. Memoized: scrubbing re-renders the chart, not hundreds of rows. */
@@ -180,7 +180,7 @@ export function NetWorthChart({
               }}
               className={`h-10 min-w-12 rounded-full border px-3 text-sm min-[400px]:px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 r === range
-                  ? "border-accent bg-accent-fill text-white"
+                  ? "border-accent-fill bg-accent-fill text-on-accent"
                   : "border-line bg-card hover:bg-ink/5"
               }`}
             >
@@ -276,7 +276,7 @@ export function NetWorthChart({
         type="button"
         aria-pressed={showTable}
         onClick={() => setShowTable((v) => !v)}
-        className="mt-3 text-sm font-medium text-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="mt-3 text-sm font-medium text-accent underline decoration-accent-line underline-offset-4 hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         {showTable ? netWorthChartText.hideTable : netWorthChartText.showTable}
       </button>

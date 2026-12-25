@@ -2,7 +2,7 @@
 export const INK = "var(--color-ink)";
 export const LINE = "var(--color-line)";
 export const CARD = "var(--color-card)";
-export const ACCENT = "var(--color-accent)";
+export const ACCENT = "var(--color-accent-line)";
 export const GAIN = "var(--color-gain)";
 export const DEBT = "var(--color-debt)";
 export const WARN = "var(--color-warn)";

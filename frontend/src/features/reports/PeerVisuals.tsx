@@ -35,7 +35,7 @@ export function TableToggle({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
-        className="self-start rounded text-sm font-medium text-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent print:hidden"
+        className="self-start rounded text-sm font-medium text-accent underline decoration-accent-line underline-offset-4 hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent print:hidden"
       >
         {open ? text.peers.hideTable : text.peers.showTable}
       </button>

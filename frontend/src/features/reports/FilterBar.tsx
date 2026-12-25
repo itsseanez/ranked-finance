@@ -25,7 +25,7 @@ const triggerClass = (active: boolean) =>
 
 const checkRow =
   "flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 text-[15px] hover:bg-ink/5 has-[:disabled]:cursor-default has-[:disabled]:opacity-60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent";
-const checkbox = "size-4 shrink-0 accent-[var(--color-accent-fill)]";
+const checkbox = "size-4 shrink-0 accent-accent";
 
 /** A checkbox row in a filter panel. */
 function Check({
