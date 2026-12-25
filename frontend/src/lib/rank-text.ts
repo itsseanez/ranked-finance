@@ -82,11 +82,14 @@ export function goal(rank: RankView, currency: string): string {
   }
 }
 
-/** What a rank's target amount is measured in. */
+/**
+ * What a rank's target amount is measured in. Diamond to Legend count cash, retirement, and rental
+ * equity as well as investments, so theirs is "saved", never "invested".
+ */
 const where = (rank: RankView) =>
   rank.key === "bronze" || rank.key === "gold"
     ? "in your emergency fund"
-    : "invested";
+    : "saved";
 
 /** Where you stand on one measure: "$8,200 of $10,000 in your emergency fund". */
 export function status(
@@ -165,13 +168,13 @@ function fixAlone(
   return cause ? capital(goal(cause, currency)) : "";
 }
 
-/** What a rank measures: cash set aside, debts, or savings invested. */
+/** What a rank measures: the emergency fund, debts, or everything saved. */
 const measureOf = (key: string | undefined): RiskNeed["measure"] =>
   key === "bronze" || key === "gold"
     ? "fund"
     : key === "silver" || key === "platinum"
       ? "debts"
-      : "invested";
+      : "savings";
 
 /**
  * The highest short rank on each measure up to the at-risk one (Legend's shortfall covers
@@ -189,7 +192,7 @@ function shortMeasures(risk: AtRiskView, ladder: RankView[]) {
 
 /**
  * What the at-risk rank needs besides the slip that is counting down, one phrase per measure:
- * "$5,000 of debt paid off and $1,900,000 more invested". Empty when the one fix is enough.
+ * "$5,000 of debt paid off and $1,900,000 more saved". Empty when the one fix is enough.
  */
 function alsoNeeded(
   risk: AtRiskView,
@@ -209,13 +212,15 @@ function alsoNeeded(
 
 /** One thing an at-risk rank needs, for a list of them. */
 export type RiskNeed = {
-  measure: "fund" | "debts" | "invested";
+  measure: "fund" | "debts" | "savings";
   /** "Emergency fund" */
   label: string;
   /** "$25,703.24 to go" */
   amount: string;
   /** "$1,000 of $26,703.24", or how many debts. */
   detail: string;
+  /** What a target scaled to spending stands for: "3 months of expenses". */
+  basis?: string;
   /** How far along a money target is; none for debts. */
   percent?: number;
 };
@@ -223,8 +228,17 @@ export type RiskNeed = {
 const needLabels = {
   fund: "Emergency fund",
   debts: "Debt",
-  invested: "Invested",
+  savings: "Total savings",
 };
+
+/** What a target scaled to spending stands for: "25 years of expenses"; none for a fixed one. */
+function ofExpenses(rank: RankView | undefined): string | undefined {
+  const { spendingMonths, spendingMultiple } = rank?.params ?? {};
+  const [n, one, many] = spendingMultiple
+    ? [Number(spendingMultiple), "year", "years"]
+    : [Number(spendingMonths ?? 0), "month", "months"];
+  return n ? `${n} ${plural(n, one, many)} of expenses` : undefined;
+}
 
 /**
  * Everything short that keeps the rank at risk, each once, the one counting down first. Empty when
@@ -248,6 +262,7 @@ export function riskNeeds(
           label,
           amount: `${money(minus(p.target, p.current))} to go`,
           detail: `${money(p.current)} of ${money(p.target)}`,
+          basis: ofExpenses(rank),
           percent: p.percent,
         },
       ];
@@ -270,12 +285,12 @@ export function riskNeeds(
 export function riskNeedsLead(needs: RiskNeed[], rank: string): string {
   if (needs.length < 2) return `Fix this to keep ${rank}.`;
   const first = {
-    fund: "Your emergency fund",
-    debts: "Your debt",
-    invested: "What you have invested",
+    fund: "Your emergency fund comes",
+    debts: "Your debt comes",
+    savings: "Your savings come",
   }[needs[0].measure];
   const all = needs.length === 2 ? "both" : `all ${needs.length}`;
-  return `Fix ${all} to keep ${rank}. ${first} comes first.`;
+  return `Fix ${all} to keep ${rank}. ${first} first.`;
 }
 
 /** "$25,703.24 to go" for a rank short of a money target; "" otherwise. */

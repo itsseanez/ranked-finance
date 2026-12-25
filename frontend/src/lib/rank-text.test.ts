@@ -184,7 +184,7 @@ describe("diamond to legend wording", () => {
     expect(rankText.goal(rank("mythic", "Mythic", {}), "USD")).toBe("Mythic");
   });
 
-  it("diamondAtRiskIsInvested", () => {
+  it("diamondAtRiskIsSaved", () => {
     const risk = {
       rank: "master",
       daysLeft: 5,
@@ -193,7 +193,7 @@ describe("diamond to legend wording", () => {
     };
     const lad = [rank("diamond", "Diamond", {}), rank("master", "Master", {})];
     const line = rankText.fix(risk, lad, "USD");
-    expect(line).toBe("$400 more invested keeps Master");
+    expect(line).toBe("$400 more saved keeps Master");
     expect(line).not.toMatch(/net worth/);
   });
 });
@@ -609,6 +609,7 @@ describe("atRiskFix with more than one rank short", () => {
   const legend = (current: string) => ({
     key: "legend",
     name: "Legend",
+    params: { spendingMultiple: "25" },
     progress: target(current, "2500000.00"),
   });
 
@@ -629,7 +630,7 @@ describe("atRiskFix with more than one rank short", () => {
     expect(
       atRiskFix(risk, [gold, grandmaster, legend("600000.00")]),
     ).toMatchObject({
-      text: "$25,703.24 more in your emergency fund within 13 days. Legend also needs $1,900,000 more invested.",
+      text: "$25,703.24 more in your emergency fund within 13 days. Legend also needs $1,900,000 more saved.",
       hasDays: true,
     });
     const platinum = {
@@ -638,7 +639,7 @@ describe("atRiskFix with more than one rank short", () => {
       progress: { kind: "remaining", count: 2, amount: "5000.00" },
     };
     expect(atRiskFix(risk, [gold, platinum, legend("600000.00")]).text).toBe(
-      "$25,703.24 more in your emergency fund within 13 days. Legend also needs $5,000 of debt paid off or covered and $1,900,000 more invested.",
+      "$25,703.24 more in your emergency fund within 13 days. Legend also needs $5,000 of debt paid off or covered and $1,900,000 more saved.",
     );
   });
 
@@ -656,7 +657,7 @@ describe("atRiskFix with more than one rank short", () => {
       shortfall: fund.progress,
     };
     expect(atRiskFix(slipped, [bronze, fund, legend("600000.00")]).text).toBe(
-      "$26,693.24 more in your emergency fund within 13 days. Legend also needs $1,900,000 more invested.",
+      "$26,693.24 more in your emergency fund within 13 days. Legend also needs $1,900,000 more saved.",
     );
     expect(atRiskFix(slipped, [bronze, fund, legend("2500000.00")]).text).toBe(
       "$26,693.24 more in your emergency fund keeps Legend",
@@ -683,11 +684,17 @@ describe("atRiskFix with more than one rank short", () => {
         amount: "$5,000 to go",
         detail: "2 debts to pay off or cover",
       },
-      { measure: "invested", amount: "$1,900,000 to go" },
+      {
+        measure: "savings",
+        amount: "$1,900,000 to go",
+        label: "Total savings",
+        detail: "$600,000 of $2,500,000",
+        basis: "25 years of expenses",
+      },
     ]);
     expect(
       riskNeeds(investedFirst, all, "USD").map((need) => need.measure),
-    ).toEqual(["invested", "fund", "debts"]);
+    ).toEqual(["savings", "fund", "debts"]);
     // Something to do, not an amount: the sentence and its links say it.
     expect(riskNeeds({ ...risk, reason: "enter_apr" }, all, "USD")).toEqual([]);
   });

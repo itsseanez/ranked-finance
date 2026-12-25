@@ -64,9 +64,9 @@ function paceLine(
 }
 
 const needPictures = {
-  fund: picture("money-bag"),
+  fund: picture("umbrella"),
   debts: picture("credit-card"),
-  invested: picture("chart-increasing"),
+  savings: picture("money-bag"),
 };
 
 /** What an at-risk rank needs, side by side, each with its amount to go and how far along it is. */
@@ -98,6 +98,9 @@ function Needs({ needs, rank }: { needs: RiskNeed[]; rank: string }) {
               <p className="rank-banner-soft mt-1 text-sm tabular-nums">
                 {need.detail}
               </p>
+              {need.basis && (
+                <p className="rank-banner-soft text-sm">{need.basis}</p>
+              )}
             </div>
           </li>
         ))}
