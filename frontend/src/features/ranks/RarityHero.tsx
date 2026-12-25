@@ -9,7 +9,7 @@ import {
   type PeersView,
 } from "@/lib/peers";
 import { peersText } from "@/lib/peers-text";
-import { achieved } from "@/lib/rank-text";
+import { achieved, freedom, savedLine } from "@/lib/rank-text";
 import { nextRank, percentTo, rankBanners, type RanksView } from "@/lib/ranks";
 
 /**
@@ -30,14 +30,27 @@ export function RarityHero({
   const percent = percentTo(view);
   const share = peers?.usOnly ? undefined : shareFor(peers, view.rank);
   const group = peers?.rankShares?.group;
-  const rare =
+  // Your own number first where the rank is savings ("You've saved $X, 25 years of your
+  // expenses."), then how many did the same; otherwise what holding the rank means.
+  const saved = current ? savedLine(current, view.currency ?? "USD") : null;
+  const peersLine =
     share && group && current
-      ? peersText.rarity(
-          rarityAmount(share),
-          groupLabel(group),
-          achieved(current, view.currency ?? "USD"),
-        )
+      ? saved
+        ? peersText.rarityDone(rarityAmount(share), groupLabel(group))
+        : peersText.rarity(
+            rarityAmount(share),
+            groupLabel(group),
+            achieved(current, view.currency ?? "USD"),
+          )
       : null;
+  const capitalize = (line: string) =>
+    line.replace(/^./, (c) => c.toUpperCase());
+  const rare = peersLine
+    ? saved
+      ? `${saved} ${capitalize(peersLine)}.`
+      : peersLine
+    : saved;
+  const freed = current ? freedom(current) : "";
   const currency = view.currency ?? "USD";
   const banner = view.rank ? rankBanners[view.rank] : undefined;
   const detail = next ? text.requirement(next, currency) : "";
@@ -62,7 +75,7 @@ export function RarityHero({
           <p
             className={`text-xs font-semibold tracking-wider uppercase ${banner ? "rank-banner-soft" : "text-white/80"}`}
           >
-            {rare ? text.banner.howRare : text.banner.yourRank}
+            {peersLine ? text.banner.howRare : text.banner.yourRank}
           </p>
           <p className="text-3xl font-bold">{name}</p>
           {rare && (
@@ -70,7 +83,7 @@ export function RarityHero({
               className={`mt-1 text-[17px] ${banner ? "rank-banner-text" : "text-white/90"}`}
             >
               <Figures
-                text={rare.replace(/^./, (c) => c.toUpperCase())}
+                text={capitalize(rare)}
                 strongClassName={
                   banner
                     ? "font-semibold rank-banner-strong"
@@ -79,25 +92,18 @@ export function RarityHero({
               />
             </p>
           )}
-          {/* At the top there's no next goal, so the line sits with the rank, not in a column of
-              its own that would wrap under the insignia. */}
-          {/* Legend: every rank earned as a row of small insignia, then what it buys you. */}
-          {!next && (
-            <>
-              <div data-earned className="mt-3 flex items-center gap-1.5">
-                <span className="sr-only">{text.banner.everyRank}</span>
-                {(view.ladder ?? [])
-                  .filter((r) => r.key !== view.rank)
-                  .map((r) => (
-                    <RankMedal key={r.key} rank={r.key ?? null} size="sm" />
-                  ))}
-              </div>
-              <p
-                className={`mt-2 text-[15px] font-semibold ${banner ? "rank-banner-strong" : ""}`}
-              >
-                {text.banner.legendAffords}
-              </p>
-            </>
+          {/* What this rank frees you to do (Legend: that you don't have to work anymore). */}
+          {freed && (
+            <p
+              className={`mt-2 text-[15px] font-semibold ${banner ? "rank-banner-strong" : ""}`}
+            >
+              <Figures
+                text={freed}
+                strongClassName={
+                  banner ? "font-semibold rank-banner-strong" : "font-semibold"
+                }
+              />
+            </p>
           )}
         </div>
       </div>

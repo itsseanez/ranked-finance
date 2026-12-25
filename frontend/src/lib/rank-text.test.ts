@@ -449,3 +449,28 @@ describe("what holding a rank means", () => {
     );
   });
 });
+
+describe("what a rank frees you to do", () => {
+  it("eachRankSaysWhatItUnlocksInPeaceOfMindOrFreedom", async () => {
+    const { freedom } = await import("@/lib/rank-text");
+    const rank = (
+      key: string,
+      params: Record<string, string> = {},
+    ): RankView => ({ key, params });
+    expect(freedom(rank("bronze"))).toBe(
+      "A surprise bill won't land on a credit card.",
+    );
+    expect(freedom(rank("gold", { spendingMonths: "3" }))).toBe(
+      "Lose your job and you have 3 months to land on your feet.",
+    );
+    expect(freedom(rank("diamond", { spendingMultiple: "1" }))).toBe(
+      "A year of freedom: time to switch careers, rest, or take a risk.",
+    );
+    expect(freedom(rank("master", { spendingMultiple: "3" }))).toBe(
+      "3 years of runway. Money no longer decides your choices.",
+    );
+    expect(freedom(rank("legend", { spendingMultiple: "25" }))).toBe(
+      "You don't have to work anymore. Your savings pay for the life you live.",
+    );
+  });
+});

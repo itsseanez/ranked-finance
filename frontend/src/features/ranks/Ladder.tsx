@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { FixLinks } from "@/components/FixLinks";
 import { RankMedal } from "@/components/RankMedal";
 import { text } from "@/features/ranks/text";
+import { rankText } from "@/lib/rank-text";
 import { messageFor } from "@/lib/errors";
 import { useCanEdit } from "@/lib/can-edit";
 import {
@@ -239,6 +240,10 @@ export function Ladder({
                 </div>
                 <p className="text-sm text-ink/70">
                   <Figures text={text.ladder.describe(rank, currency)} />
+                </p>
+                {/* What the rank frees you to do, in peace of mind or freedom. */}
+                <p className="text-sm text-ink">
+                  <Figures text={rankText.freedom(rank)} />
                 </p>
                 {share && group && (
                   <p className="text-sm text-ink/70">

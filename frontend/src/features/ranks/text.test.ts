@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { text } from "@/features/ranks/text";
+import { rankText } from "@/lib/rank-text";
 import type { RankView } from "@/lib/ranks";
 
 const ladder = (rows: [string, string, number][]): RankView[] =>
@@ -77,7 +78,7 @@ describe("tone", () => {
     const all = [
       text.subtitle,
       text.banner.yourRank,
-      text.banner.legendAffords,
+      rankText.freedom({ key: "legend" }),
       text.ladder.youAreHere,
       ...Object.values(text.ladder.states),
       text.atRisk.headline("Diamond"),

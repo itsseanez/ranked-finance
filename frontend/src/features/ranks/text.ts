@@ -113,10 +113,6 @@ export const text = {
     yourRank: "Your rank",
     howRare: "How rare you are",
     unranked: "Unranked",
-    /** Legend's send-off: every rank earned (shown as a row of insignia), then what it buys. */
-    everyRank: "Every rank earned",
-    legendAffords:
-      "Your savings can now cover your expenses. Working is a choice.",
     next: (rank: string) => `Next: ${rank}`,
     nextGoal: (rank: string, goal: string) => `Next: ${rank}, ${goal}`,
     percentTo: (percent: number, rank: string) => `${percent}% to ${rank}`,

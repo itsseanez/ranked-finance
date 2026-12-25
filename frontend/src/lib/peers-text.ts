@@ -43,6 +43,9 @@ export const peersText = {
    * "about 1 in 5 couples 35–44 have saved 3 months of their expenses"; "about 1 in 5 of all U.S.
    * households…". `achieved` is what holding the rank means (rank-text's `achieved`).
    */
+  /** After "You've saved …": "about 1 in 323 single men under 35 have done the same". */
+  rarityDone: (amount: string, group: string) =>
+    `${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have done the same`,
   rarity: (amount: string, group: string, achieved: string) =>
     `${amount} ${/^about 1 in/.test(amount) && group.startsWith("all ") ? "of " : ""}${group} have ${achieved}`,
   /** How you compare's hero, under "You hold Gold": "About 1 in 5 couples 35–44 have reached Gold." */

@@ -344,6 +344,58 @@ export function achieved(rank: RankView, currency: string): string {
   }
 }
 
+/** What each rank frees you to do, in peace of mind or freedom: one short line per rank. */
+export function freedom(rank: RankView): string {
+  const p = rank.params ?? {};
+  const years = (n: string | undefined) =>
+    n === "1" ? "A year" : `${n} years`;
+  switch (rank.key) {
+    case "iron":
+      return "Your whole financial picture, in one place.";
+    case "bronze":
+      return "A surprise bill won't land on a credit card.";
+    case "silver":
+      return "No more high interest eating your paycheck.";
+    case "gold":
+      return `Lose your job and you have ${p.spendingMonths} months to land on your feet.`;
+    case "platinum":
+      return "Your paycheck is yours again, not your lenders'.";
+    case "diamond":
+      return `${years(p.spendingMultiple)} of freedom: time to switch careers, rest, or take a risk.`;
+    case "master":
+      return `${years(p.spendingMultiple)} of runway. Money no longer decides your choices.`;
+    case "grandmaster":
+      return `${years(p.spendingMultiple)} saved. Work is something you choose, not something you need.`;
+    case "legend":
+      return "You don't have to work anymore. Your savings pay for the life you live.";
+    default:
+      return "";
+  }
+}
+
+/**
+ * "You've saved $1,412,000, 25 years of your expenses." for a held rank measured in savings
+ * against your own expenses (Gold, Diamond to Legend), from the rank's own progress; null for the
+ * others, or with no amount yet. It leads the banner, then how many did the same.
+ */
+export function savedLine(rank: RankView, currency: string): string | null {
+  const p = rank.params ?? {};
+  const current =
+    rank.progress?.kind === "target" ? rank.progress.current : undefined;
+  if (!current) return null;
+  const years = (n: string | undefined) =>
+    n === "1" ? "a year" : `${n} years`;
+  const what =
+    rank.key === "gold"
+      ? `${p.spendingMonths} months`
+      : ["diamond", "master", "grandmaster", "legend"].includes(rank.key ?? "")
+        ? years(p.spendingMultiple)
+        : null;
+  return what
+    ? `You've saved ${formatMoney(current, currency)}, ${what} of your expenses.`
+    : null;
+}
+
 /** The wording the Home and Ranks pages share, so the two never disagree. */
 export const rankText = {
   states,
@@ -358,6 +410,8 @@ export const rankText = {
   projectionText,
   unlocksText,
   achieved,
+  freedom,
+  savedLine,
   projectionPhrase,
   growthNote,
 };
