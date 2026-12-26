@@ -135,13 +135,17 @@ function recoveryTag(step: PlanStep, ladder: RankView[]): string | null {
   return null;
 }
 
+/** "1 of 2" for a rank with several steps, or null for a rank with one. */
+function part(step: PlanStep): string | null {
+  const count = step.partCount ?? 0;
+  return count > 1 ? `${step.partIndex} of ${count}` : null;
+}
+
 /** "Unlocks Platinum · 1 of 2", or "Unlocks Gold" for a rank with one step. */
 function unlocks(step: PlanStep, ladder: RankView[]): string {
   const name = rankName(step.rank, ladder);
-  const count = step.partCount ?? 0;
-  return count > 1
-    ? `Unlocks ${name} · ${step.partIndex} of ${count}`
-    : `Unlocks ${name}`;
+  const place = part(step);
+  return place ? `Unlocks ${name} · ${place}` : `Unlocks ${name}`;
 }
 
 /** "$1,900 a month", and where it comes from; or why there is no number yet. */
@@ -229,12 +233,13 @@ export const text = {
     },
   },
   step: {
-    rankStep: "Rank step",
+    locked: "Locked in order",
     title,
     detail,
     status,
     date,
     recoveryTag,
+    part,
     unlocks,
     progress: (title: string) => `Progress on ${title}`,
     done: "Done",

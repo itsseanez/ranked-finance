@@ -112,8 +112,8 @@ export function PlanPage() {
             />
           </section>
           <div className="flex flex-col gap-6">
-            <HowStepsAreMade plan={view} />
             <FreeForYourPlan plan={view} />
+            <HowStepsAreMade plan={view} />
           </div>
         </div>
       )}

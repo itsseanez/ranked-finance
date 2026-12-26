@@ -1,9 +1,9 @@
-import { Check, LockKeyhole, TriangleAlert } from "lucide-react";
+import { Check, TriangleAlert } from "lucide-react";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { Link } from "react-router";
 import { planStepId } from "@/lib/card-links";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { accentButton, badge, card } from "@/components/styles";
+import { accentButton, badge } from "@/components/styles";
 import { text, type StepContext } from "@/features/plan/text";
 import { messageFor } from "@/lib/errors";
 import { useCanEdit } from "@/lib/can-edit";
@@ -99,6 +99,7 @@ export function CardFrame({
   style?: CSSProperties;
   children: ReactNode;
 }) {
+  // Not the shared card style: its own border color would win over these.
   const border =
     step.status === "now"
       ? "border-accent"
@@ -112,7 +113,7 @@ export function CardFrame({
       id={step.number != null ? planStepId(step.number) : undefined}
       tabIndex={step.number != null ? -1 : undefined}
       style={style}
-      className={`${card} flex scroll-mt-4 gap-4 p-4 focus:outline-none sm:p-5 ${border}`}
+      className={`flex scroll-mt-4 gap-4 rounded-2xl border bg-card p-4 focus:outline-none sm:p-5 ${border}`}
       aria-current={step.status === "now" ? "step" : undefined}
     >
       <StepNumber step={step} />
@@ -196,8 +197,8 @@ function Hint({ step }: { step: PlanStep }) {
 }
 
 /**
- * One rank step: what to do, the rank it unlocks, where it stands, and when it's done. Locked in
- * place (the lock and "Rank step" say so).
+ * One rank step: what to do, the rank it unlocks, where it stands, and when it's done. Its
+ * place is fixed, which the rank's heading says once for all of its steps.
  */
 export function StepCard({
   step,
@@ -209,6 +210,9 @@ export function StepCard({
   const title = text.step.title(step, context);
   const detail = text.step.detail(step, context);
   const tag = text.step.recoveryTag(step, context.ladder);
+  // The rank's heading says what the step unlocks. A step that keeps or earns back a rank says it
+  // itself, since that can be a different rank from its heading.
+  const part = text.step.part(step);
   const rank = context.ladder.find((r) => r.key === step.rank);
   // An out-of-reach rank keeps its color to itself here too.
   const hidden = rankLook(rank, context.ladder) === "hidden";
@@ -222,26 +226,32 @@ export function StepCard({
       )}
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-[17px] font-semibold">{title}</h3>
-        <span className="flex shrink-0 items-center gap-1 text-xs text-ink/70">
-          <LockKeyhole className="size-3.5" aria-hidden />
-          {text.step.rankStep}
+        <span className="shrink-0 pt-0.5">
+          <StatusWord step={step} />
         </span>
       </div>
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-        <span className={`${badge} border-line bg-ink/5`}>
-          <span
-            aria-hidden
-            className="size-2.5 rounded-full"
-            style={{
-              background: hidden
-                ? "var(--color-locked)"
-                : rankColors[step.rank ?? ""],
-            }}
-          />
-          {text.step.unlocks(step, context.ladder)}
-        </span>
-        <StatusWord step={step} />
-      </div>
+      {(step.recovery || part) && (
+        <div className="mt-1.5">
+          <span className={`${badge} border-line bg-ink/5`}>
+            {step.recovery ? (
+              <>
+                <span
+                  aria-hidden
+                  className="size-2.5 rounded-full"
+                  style={{
+                    background: hidden
+                      ? "var(--color-locked)"
+                      : rankColors[step.rank ?? ""],
+                  }}
+                />
+                {text.step.unlocks(step, context.ladder)}
+              </>
+            ) : (
+              part
+            )}
+          </span>
+        </div>
+      )}
       <StepProgress step={step} title={title} />
       {(detail || step.status !== "done") && (
         <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

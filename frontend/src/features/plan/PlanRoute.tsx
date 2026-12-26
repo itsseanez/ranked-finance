@@ -18,6 +18,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import { LockKeyhole } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { RankCrest } from "@/components/RankCrest";
 import { GoalCard, type GoalMoves } from "@/features/plan/GoalCard";
@@ -61,7 +62,13 @@ function RankHeader({
           look={rankLook(rank, context.ladder)}
         />
         <div>
-          <h3 className="text-[15px] font-semibold">{name}</h3>
+          <div className="flex flex-wrap items-center gap-x-2.5">
+            <h3 className="text-[15px] font-semibold">{name}</h3>
+            <span className="flex items-center gap-1 text-xs text-ink/70">
+              <LockKeyhole className="size-3.5" aria-hidden />
+              {text.step.locked}
+            </span>
+          </div>
           {rank && (
             <p className="text-sm text-ink/70">
               {text.rankGoal(rank, context.currency)}
