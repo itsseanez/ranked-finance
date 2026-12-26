@@ -4,6 +4,7 @@ import {
   ComposedChart,
   LabelList,
   Line,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -22,33 +23,30 @@ import {
 import { DataTable, drillButton } from "@/features/reports/DataTable";
 import { IncomePeers } from "@/features/reports/IncomePeers";
 import { SectionCard } from "@/features/reports/SectionCard";
-import { monthFlowDrill, type SectionProps } from "@/features/reports/drill";
+import { dateTicks } from "@/features/reports/date-ticks";
+import { bucketFlowDrill, type SectionProps } from "@/features/reports/drill";
+import {
+  incomeSpendingRows,
+  isRunning,
+  type Bucket,
+  type Row,
+} from "@/features/reports/income-spending-rows";
 import { text } from "@/features/reports/text";
 import { byPlottedValue } from "@/features/reports/tooltip-order";
+import { formatYear } from "@/features/reports/period";
 import { hasFilters } from "@/features/reports/url-state";
 import {
-  formatMoney,
   formatMoneyCompact,
-  formatMonth,
+  formatShortDate,
   formatShortMonth,
 } from "@/lib/money";
 
-/** Beyond this many months the rate labels crowd each other; the tooltip and table still have them. */
-const MAX_LABELED_MONTHS = 24;
+/** Beyond this many buckets the rate labels crowd each other; the tooltip and table still have them. */
+const MAX_LABELED = 24;
 /** Spending's bar: the ink, faded, so it reads as neutral beside income's green. */
 const SPENDING_OPACITY = 0.35;
 
-type Point = {
-  month: string;
-  income: number;
-  spending: number;
-  rate: number | null;
-  /** 0 where the month has no rate, so its "—" sits on the 0% line; null elsewhere. */
-  noRate: number | null;
-  shown: { income: string; spending: string; rate: string };
-};
-
-/** A rate label above its point, or "—" for a month without income. */
+/** A rate label above its point, or "—" for a bucket without income. */
 function rateLabel(dash: boolean) {
   return function Label(props: {
     x?: number | string;
@@ -77,7 +75,11 @@ function rateLabel(dash: boolean) {
   };
 }
 
-/** Income and spending as a bar pair per month, with the savings rate as a line on its own axis. */
+/**
+ * Income and spending as a bar pair per day, week, month, or year (the server picks which suits the
+ * period). By day and week a line adds up what's saved so far; by month and year it is each one's
+ * savings rate, on its own axis.
+ */
 export function IncomeSpendingSection({
   report,
   params,
@@ -86,39 +88,30 @@ export function IncomeSpendingSection({
   peerContext,
 }: SectionProps) {
   const currency = report.currency ?? "USD";
-  const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
   const is = report.incomeSpending ?? {};
-  const months = is.months ?? [];
-  const rate = (n: number | undefined | null) =>
-    n == null ? text.incomeSpending.noRate : text.percent(n);
-  const data: Point[] = months.map((m) => ({
-    month: m.month ?? "",
-    // For drawing only; every amount shown is the server's string.
-    income: Number(m.income ?? 0),
-    spending: Number(m.spending ?? 0),
-    rate: m.savingsRate ?? null,
-    noRate: m.savingsRate == null ? 0 : null,
-    shown: {
-      income: money(m.income),
-      spending: money(m.spending),
-      rate: rate(m.savingsRate),
-    },
-  }));
-  const labeled = data.length <= MAX_LABELED_MONTHS;
+  const unit = is.unit ?? "month";
+  const running = isRunning(unit);
+  const buckets = is.buckets ?? [];
+  const data = incomeSpendingRows(buckets, unit, currency);
+  const labeled = data.length <= MAX_LABELED;
+  const dayTicks =
+    unit === "day" ? dateTicks(data.map((row) => row.start)).ticks : undefined;
+  // Early in a month there is often no paycheck yet, so by day and week spending alone still draws.
+  const showNoIncome =
+    is.noIncome && !(running && data.some((row) => row.income || row.spending));
 
-  /** A month's income or spending, as a button that opens the transactions behind it. */
-  const flowCell = (
-    month: string | undefined,
-    flow: "income" | "spending",
-    amount: string | undefined,
-  ) => {
-    if (!month) return money(amount);
-    const title = text.drill.inMonth(
-      flow === "income"
-        ? text.incomeSpending.income
-        : text.incomeSpending.spending,
-      formatMonth(month),
-    );
+  const tickLabel = (start: string) => {
+    if (!start) return "";
+    if (running) return formatShortDate(start);
+    return unit === "year"
+      ? formatYear(start.slice(0, 4))
+      : formatShortMonth(start.slice(0, 7));
+  };
+
+  /** A bucket's income or spending, as a button that opens the transactions behind it. */
+  const flowCell = (row: Row, bucket: Bucket, flow: "income" | "spending") => {
+    const amount = row.shown[flow];
+    const title = text.drill.inPeriod(text.incomeSpending[flow], row.label);
     return (
       <button
         type="button"
@@ -126,14 +119,17 @@ export function IncomeSpendingSection({
         aria-label={text.incomeSpending.drill(title)}
         onClick={() =>
           onDrill(
-            monthFlowDrill(params, month, flow, {
-              title,
-              total: money(amount),
-            }),
+            bucketFlowDrill(
+              params,
+              { start: row.start, end: bucket.end ?? row.start },
+              report.to ?? row.start,
+              flow,
+              { title, total: amount },
+            ),
           )
         }
       >
-        {money(amount)}
+        {amount}
       </button>
     );
   };
@@ -141,6 +137,7 @@ export function IncomeSpendingSection({
   return (
     <SectionCard
       title={text.incomeSpending.title}
+      subtitle={text.incomeSpending.by[unit]}
       csvSection="income-spending"
       {...frame}
       peer={
@@ -151,7 +148,7 @@ export function IncomeSpendingSection({
         />
       }
       chart={
-        is.noIncome ? (
+        showNoIncome ? (
           <p className="text-[15px]">
             {hasFilters(params)
               ? text.incomeSpending.noIncome
@@ -169,14 +166,16 @@ export function IncomeSpendingSection({
                   color: `color-mix(in srgb, ${INK} ${SPENDING_OPACITY * 100}%, transparent)`,
                 },
                 {
-                  label: text.incomeSpending.savingsRate,
+                  label: running
+                    ? text.incomeSpending.savedSoFar
+                    : text.incomeSpending.savingsRate,
                   color: ACCENT,
                   line: true,
                 },
               ]}
             />
             <figure
-              aria-label={text.incomeSpending.chartLabel}
+              aria-label={text.incomeSpending.chartLabel[unit]}
               className="h-72"
             >
               <ResponsiveContainer width="100%" height="100%">
@@ -187,15 +186,14 @@ export function IncomeSpendingSection({
                 >
                   <CartesianGrid vertical={false} stroke={LINE} />
                   <XAxis
-                    dataKey="month"
-                    tickFormatter={(m: string) =>
-                      m ? formatShortMonth(m) : ""
-                    }
+                    dataKey="start"
+                    tickFormatter={tickLabel}
                     tick={tick}
                     stroke={LINE}
                     minTickGap={16}
-                    // Every month, or every second or third: never an uneven gap.
-                    interval="equidistantPreserveStart"
+                    ticks={dayTicks}
+                    // Every bucket, or every second or third: never an uneven gap.
+                    interval={dayTicks ? 0 : "equidistantPreserveStart"}
                   />
                   <YAxis
                     yAxisId="money"
@@ -206,18 +204,28 @@ export function IncomeSpendingSection({
                     stroke={LINE}
                     width={64}
                   />
-                  <YAxis
-                    yAxisId="rate"
-                    orientation="right"
-                    tickFormatter={(v: number) => text.percent(v)}
-                    tick={tick}
-                    stroke={LINE}
-                    width={44}
-                    domain={[
-                      (min: number) => Math.min(0, Math.floor(min / 10) * 10),
-                      (max: number) => Math.max(10, Math.ceil(max / 10) * 10),
-                    ]}
-                  />
+                  {!running && (
+                    <YAxis
+                      yAxisId="rate"
+                      orientation="right"
+                      tickFormatter={(v: number) => text.percent(v)}
+                      tick={tick}
+                      stroke={LINE}
+                      width={44}
+                      domain={[
+                        (min: number) => Math.min(0, Math.floor(min / 10) * 10),
+                        (max: number) => Math.max(10, Math.ceil(max / 10) * 10),
+                      ]}
+                    />
+                  )}
+                  {running && (
+                    <ReferenceLine
+                      yAxisId="money"
+                      y={0}
+                      stroke={INK}
+                      strokeOpacity={0.4}
+                    />
+                  )}
                   <Tooltip
                     {...tooltipStyle}
                     itemSorter={(entry) =>
@@ -226,13 +234,21 @@ export function IncomeSpendingSection({
                         ? Infinity
                         : byPlottedValue()(entry)
                     }
-                    labelFormatter={(m) => formatMonth(String(m))}
+                    labelFormatter={(start, payload) =>
+                      (payload[0]?.payload as Row | undefined)?.label ??
+                      tickLabel(String(start))
+                    }
                     formatter={(_value, name, item) => {
-                      const shown = (item.payload as Point).shown;
+                      const shown = (item.payload as Row).shown;
                       if (name === "income")
                         return [shown.income, text.incomeSpending.income];
                       if (name === "spending")
                         return [shown.spending, text.incomeSpending.spending];
+                      if (name === "savedSoFar")
+                        return [
+                          shown.savedSoFar,
+                          text.incomeSpending.savedSoFar,
+                        ];
                       if (name === "rate")
                         return [shown.rate, text.incomeSpending.savingsRate];
                       return null;
@@ -255,32 +271,48 @@ export function IncomeSpendingSection({
                     radius={[3, 3, 0, 0]}
                     isAnimationActive={false}
                   />
-                  <Line
-                    yAxisId="rate"
-                    dataKey="rate"
-                    name="rate"
-                    stroke={ACCENT}
-                    strokeWidth={2}
-                    dot={{ r: 3, fill: ACCENT, stroke: ACCENT }}
-                    connectNulls={false}
-                    isAnimationActive={false}
-                  >
-                    {labeled && <LabelList content={rateLabel(false)} />}
-                  </Line>
-                  {/* Invisible: it only places the "—" of a month without income. */}
-                  <Line
-                    yAxisId="rate"
-                    dataKey="noRate"
-                    name="noRate"
-                    stroke="none"
-                    dot={false}
-                    activeDot={false}
-                    legendType="none"
-                    tooltipType="none"
-                    isAnimationActive={false}
-                  >
-                    {labeled && <LabelList content={rateLabel(true)} />}
-                  </Line>
+                  {running && (
+                    <Line
+                      yAxisId="money"
+                      dataKey="savedSoFar"
+                      name="savedSoFar"
+                      stroke={ACCENT}
+                      strokeWidth={2}
+                      dot={false}
+                      connectNulls={false}
+                      isAnimationActive={false}
+                    />
+                  )}
+                  {!running && (
+                    <Line
+                      yAxisId="rate"
+                      dataKey="rate"
+                      name="rate"
+                      stroke={ACCENT}
+                      strokeWidth={2}
+                      dot={{ r: 3, fill: ACCENT, stroke: ACCENT }}
+                      connectNulls={false}
+                      isAnimationActive={false}
+                    >
+                      {labeled && <LabelList content={rateLabel(false)} />}
+                    </Line>
+                  )}
+                  {/* Invisible: it only places the "—" of a bucket without income. */}
+                  {!running && (
+                    <Line
+                      yAxisId="rate"
+                      dataKey="noRate"
+                      name="noRate"
+                      stroke="none"
+                      dot={false}
+                      activeDot={false}
+                      legendType="none"
+                      tooltipType="none"
+                      isAnimationActive={false}
+                    >
+                      {labeled && <LabelList content={rateLabel(true)} />}
+                    </Line>
+                  )}
                 </ComposedChart>
               </ResponsiveContainer>
             </figure>
@@ -291,22 +323,40 @@ export function IncomeSpendingSection({
         <DataTable
           caption={text.incomeSpending.title}
           head={[
-            { value: text.incomeSpending.month },
+            { value: text.incomeSpending.unit[unit] },
             { value: text.incomeSpending.income, numeric: true },
             { value: text.incomeSpending.spending, numeric: true },
             { value: text.incomeSpending.saved, numeric: true },
-            { value: text.incomeSpending.savingsRate, numeric: true },
-          ]}
-          rows={months.map((m) => [
-            { value: m.month ? formatMonth(m.month) : "" },
-            { value: flowCell(m.month, "income", m.income), numeric: true },
             {
-              value: flowCell(m.month, "spending", m.spending),
+              value: running
+                ? text.incomeSpending.savedSoFar
+                : text.incomeSpending.savingsRate,
               numeric: true,
             },
-            { value: money(m.saved), numeric: true },
-            { value: rate(m.savingsRate), numeric: true },
-          ])}
+          ]}
+          rows={data.flatMap((row, i) =>
+            // A day or week to come has nothing to list yet.
+            row.income === null
+              ? []
+              : [
+                  [
+                    { value: row.label },
+                    {
+                      value: flowCell(row, buckets[i], "income"),
+                      numeric: true,
+                    },
+                    {
+                      value: flowCell(row, buckets[i], "spending"),
+                      numeric: true,
+                    },
+                    { value: row.shown.saved, numeric: true },
+                    {
+                      value: running ? row.shown.savedSoFar : row.shown.rate,
+                      numeric: true,
+                    },
+                  ],
+                ],
+          )}
         />
       }
     />

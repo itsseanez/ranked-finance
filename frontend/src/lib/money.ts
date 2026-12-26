@@ -100,6 +100,11 @@ export function formatShortDate(isoDate: string): string {
   return shortDateFormatter.format(localDate(isoDate));
 }
 
+/** Two API dates without their year ("Oct 5 – 11", "Oct 26 – Nov 1"); one date when they match. */
+export function formatShortDateRange(from: string, to: string): string {
+  return shortDateFormatter.formatRange(localDate(from), localDate(to));
+}
+
 const monthFormatter = new Intl.DateTimeFormat(undefined, {
   month: "long",
   year: "numeric",

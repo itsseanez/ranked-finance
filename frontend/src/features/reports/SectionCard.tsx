@@ -25,6 +25,7 @@ export type SectionView = { value: string; label: string; content: ReactNode };
  */
 export function SectionCard({
   title,
+  subtitle,
   chart,
   table,
   views,
@@ -36,6 +37,8 @@ export function SectionCard({
   peer,
 }: {
   title: string;
+  /** A few words under the title, e.g. how the chart is split. */
+  subtitle?: string;
   chart?: ReactNode;
   table?: ReactNode;
   views?: SectionView[];
@@ -76,9 +79,12 @@ export function SectionCard({
       {/* Print: a section taller than the page splits across pages, but its heading stays with
           what follows, and charts and table rows are never cut (see styles/theme.css). */}
       <div className="flex flex-wrap items-center justify-between gap-3 print:break-after-avoid">
-        <h2 id={headingId} className="text-lg font-semibold">
-          {title}
-        </h2>
+        <div>
+          <h2 id={headingId} className="text-lg font-semibold">
+            {title}
+          </h2>
+          {subtitle && <p className="text-sm text-ink/70">{subtitle}</p>}
+        </div>
         <div className="flex flex-wrap items-center gap-4 print:hidden">
           <SegmentedControl
             legend={text.section.view(title)}

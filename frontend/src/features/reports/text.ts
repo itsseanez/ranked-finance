@@ -552,17 +552,36 @@ export const text = {
         : `${count} groups had more refunds than purchases, so they aren't slices. Bars and Table show them.`,
   },
   incomeSpending: {
-    title: "Income and spending by month",
-    month: "Month",
+    title: "Income and spending",
+    /** Under the title: how the period is split. */
+    by: {
+      day: "By day",
+      week: "By week",
+      month: "By month",
+      year: "By year",
+    } as Record<string, string>,
+    /** The table's first column. */
+    unit: {
+      day: "Day",
+      week: "Week",
+      month: "Month",
+      year: "Year",
+    } as Record<string, string>,
     income: "Income",
     spending: "Spending",
     saved: "Saved",
+    savedSoFar: "Saved so far",
     savingsRate: "Savings rate",
     noRate: "—",
     noIncome: "No income matches these filters.",
     noIncomeUnfiltered: "No income in this period.",
-    chartLabel:
-      "Bar chart of income and spending per month, with the savings rate as a line",
+    chartLabel: {
+      day: "Bar chart of income and spending per day, with the total saved so far as a line",
+      week: "Bar chart of income and spending per week, with the total saved so far as a line",
+      month:
+        "Bar chart of income and spending per month, with the savings rate as a line",
+      year: "Bar chart of income and spending per year, with the savings rate as a line",
+    } as Record<string, string>,
     /** "Show the transactions for Income, March 2026". */
     drill: (what: string) => `Show the transactions for ${what}`,
   },
@@ -584,7 +603,7 @@ export const text = {
     empty: "No transactions are behind this number.",
     failed: "These transactions couldn't be loaded.",
     total: "Total",
-    inMonth: (name: string, month: string) => `${name}, ${month}`,
+    inPeriod: (name: string, period: string) => `${name}, ${period}`,
   },
   /** Keys the report sends that aren't categories. */
   flowNames: {
