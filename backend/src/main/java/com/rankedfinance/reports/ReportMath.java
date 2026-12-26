@@ -263,13 +263,13 @@ public final class ReportMath {
         return windowTotal.divide(BigDecimal.valueOf(months), 2, RoundingMode.HALF_UP);
     }
 
-    private static Integer rate(BigDecimal saved, BigDecimal income) {
+    static Integer rate(BigDecimal saved, BigDecimal income) {
         return saved.multiply(BigDecimal.valueOf(100))
                 .divide(income, 0, RoundingMode.HALF_UP)
                 .intValueExact();
     }
 
-    private static BigDecimal round(BigDecimal v) {
+    static BigDecimal round(BigDecimal v) {
         return v.setScale(2, RoundingMode.HALF_UP);
     }
 }
