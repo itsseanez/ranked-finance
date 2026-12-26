@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   bucketLabel,
   incomeSpendingRows,
+  savedSoFarNeedsDot,
 } from "@/features/reports/income-spending-rows";
 
 /** Intl puts thin spaces around the dash of a range; compare with plain ones. */
@@ -44,5 +45,27 @@ describe("income and spending buckets", () => {
       spending: null,
       savedSoFar: null,
     });
+  });
+
+  it("aLinesOnlyPointNeedsADot", () => {
+    // On the 1st a line has one point, and a line through one point draws nothing.
+    const rows = (counted: number) =>
+      incomeSpendingRows(
+        ["2026-12-01", "2026-12-02", "2026-12-03"].map((d, i) => ({
+          start: d,
+          end: d,
+          ...(i < counted && {
+            income: "0.00",
+            spending: "5.00",
+            saved: "-5.00",
+            savedSoFar: "-5.00",
+          }),
+        })),
+        "day",
+        "USD",
+      );
+
+    expect(savedSoFarNeedsDot(rows(1))).toBe(true);
+    expect(savedSoFarNeedsDot(rows(2))).toBe(false);
   });
 });
