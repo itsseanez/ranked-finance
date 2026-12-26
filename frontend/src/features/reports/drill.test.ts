@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  bucketFlowDrill,
   categoryDrill,
   flowDrill,
   groupDrill,
   merchantDrill,
-  monthFlowDrill,
 } from "@/features/reports/drill";
 import type { ReportParams } from "@/features/reports/url-state";
 
@@ -33,13 +33,36 @@ describe("drill", () => {
     expect(drill.target).toEqual({ groupKey: "food", flow: "spending" });
   });
 
-  it("anIncomeOrSpendingMonthIsThatFlowInThatMonth", () => {
-    const income = monthFlowDrill(params, "2026-03", "income", shown);
-    expect(income.params).toBe(params);
-    expect(income.target).toEqual({ flow: "income", month: "2026-03" });
-    expect(monthFlowDrill(params, "2026-03", "spending", shown).target).toEqual(
-      { flow: "spending", month: "2026-03" },
+  it("anIncomeOrSpendingBucketIsThatFlowOverItsDates", () => {
+    const income = bucketFlowDrill(
+      params,
+      { start: "2026-03-01", end: "2026-03-31" },
+      "2026-12-25",
+      "income",
+      shown,
     );
+    expect(income.params).toEqual({
+      ...params,
+      period: { kind: "custom", from: "2026-03-01", to: "2026-03-31" },
+    });
+    expect(income.target).toEqual({ flow: "income" });
+  });
+
+  it("thisWeeksDrillStopsAtToday", () => {
+    // The server refuses dates after today, where the report itself ends.
+    const filtered = { ...params, merchantKeys: ["costco"] };
+    const drill = bucketFlowDrill(
+      filtered,
+      { start: "2026-12-21", end: "2026-12-27" },
+      "2026-12-25",
+      "spending",
+      shown,
+    );
+    expect(drill.params).toEqual({
+      ...filtered,
+      period: { kind: "custom", from: "2026-12-21", to: "2026-12-25" },
+    });
+    expect(drill.target).toEqual({ flow: "spending" });
   });
 
   it("aMerchantNarrowsTheMerchantFilter", () => {

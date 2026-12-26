@@ -174,7 +174,7 @@ const yearFormatter = new Intl.DateTimeFormat(undefined, {
 });
 
 /** "2026" in the user's locale. Date.UTC gives a fixed moment, not the current time. */
-function formatYear(year: string): string {
+export function formatYear(year: string): string {
   return yearFormatter.format(Date.UTC(Number(year), 0, 1));
 }
 
