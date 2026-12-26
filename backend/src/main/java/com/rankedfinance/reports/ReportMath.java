@@ -156,7 +156,11 @@ public final class ReportMath {
                 average(total(win), averageMonths));
     }
 
-    static IncomeSpending incomeSpending(List<MonthCategoryTotal> totals, List<YearMonth> months) {
+    static IncomeSpending incomeSpending(
+            List<MonthCategoryTotal> totals,
+            List<YearMonth> months,
+            IncomeSpendingBuckets.Unit unit,
+            List<IncomeSpendingBuckets.Bucket> buckets) {
         Map<YearMonth, BigDecimal> income = new TreeMap<>();
         Map<YearMonth, BigDecimal> spending = new TreeMap<>();
         for (MonthCategoryTotal t : totals) {
@@ -181,7 +185,7 @@ public final class ReportMath {
                             round(saved),
                             in.signum() <= 0 ? null : rate(saved, in)));
         }
-        return new IncomeSpending(rows, allIncome.signum() <= 0);
+        return new IncomeSpending(rows, allIncome.signum() <= 0, unit, buckets);
     }
 
     private static SpendingReport.Line line(

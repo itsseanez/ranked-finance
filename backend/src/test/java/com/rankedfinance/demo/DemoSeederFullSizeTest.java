@@ -695,13 +695,16 @@ class DemoSeederFullSizeTest {
                                         .as(t.name() + " never reads monthly_totals")
                                         .doesNotContain("monthly_totals"));
         timings.stream()
-                .filter(t -> t.name().equals("Reports last 12 months, just me"))
+                .filter(
+                        t ->
+                                t.name().equals("Reports last 12 months, just me")
+                                        || t.name().equals("Reports this quarter by week"))
                 .forEach(
                         t ->
                                 soft.assertThat(String.join("\n", t.plans()))
                                         .as(t.name() + " reads a date index of transactions")
                                         .containsPattern(
-                                                "Index (Only )?Scan (on|using) transactions_\\w*date")
+                                                "Index (Only )?Scan (Backward )?(on|using) transactions_\\w*date")
                                         .doesNotContain("Seq Scan on transactions t "));
         // The demo person's story: Iron from the first day, Bronze, then Silver on the day the
         // balance transfer clears the old card (promotion is immediate), and nothing higher, ever.
@@ -811,7 +814,7 @@ class DemoSeederFullSizeTest {
         // Unfiltered, the per-day read is still a small part of the household's rows.
         timings.add(
                 time(
-                        "Reports this quarter, unfiltered",
+                        "Reports this quarter by week",
                         300,
                         () -> reportService.report(household, quarter, none),
                         explain(

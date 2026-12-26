@@ -210,7 +210,12 @@ public class ReportService {
                 totals.topMerchants(householdId, range, filter, TOP_MERCHANTS);
         SpendingPace.Pace pace = pace(householdId, range, filter, current, previous, firstDate);
 
-        IncomeSpending incomeSpending = ReportMath.incomeSpending(current, range.months());
+        IncomeSpending incomeSpending =
+                ReportMath.incomeSpending(
+                        current,
+                        range.months(),
+                        IncomeSpendingBuckets.unitOf(range),
+                        buckets(householdId, range, filter, current));
 
         boolean monthEnds =
                 ChronoUnit.DAYS.between(range.from(), range.to()) + 1 > DAILY_NET_WORTH_DAYS;
@@ -323,6 +328,23 @@ public class ReportService {
                 SpendingPace.spendingByMonth(current),
                 previousMonths == null ? null : SpendingPace.spendingByMonth(previousMonths),
                 monthToDate);
+    }
+
+    /**
+     * Income and spending split by the range's unit. Days and weeks read the range's days (92 at
+     * most); months and years reuse the month totals already read.
+     */
+    private List<IncomeSpendingBuckets.Bucket> buckets(
+            UUID householdId,
+            ReportRange range,
+            ReportFilter filter,
+            List<MonthCategoryTotal> current) {
+        return switch (IncomeSpendingBuckets.unitOf(range)) {
+            case DAY, WEEK ->
+                    IncomeSpendingBuckets.fromDays(
+                            range, totals.flowByDay(householdId, range, filter));
+            case MONTH, YEAR -> IncomeSpendingBuckets.fromMonths(range, current);
+        };
     }
 
     /** Every category's and group's name by key, for the CSV's name columns. */

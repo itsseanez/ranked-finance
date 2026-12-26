@@ -377,4 +377,67 @@ class ReportServiceTest {
                                 .subtract(new BigDecimal(pace.previousAtSamePoint()))
                                 .toPlainString());
     }
+
+    /** Pay, groceries, a refund, and a reversed paycheck, from years ago to this month. */
+    private void yearsOfRows() {
+        Set<YearMonth> months = new HashSet<>();
+        for (String[] row :
+                new String[][] {
+                    {"2023-03-10", "-11.00", "food.groceries", "Safeway"}, // before every range
+                    {"2023-03-20", "-22.50", "food.groceries", "Safeway"},
+                    {"2024-02-29", "1000.00", "income.paycheck", "Acme"},
+                    {"2025-07-01", "-333.33", "housing.rent", "Landlord"},
+                    {"2026-01-15", "2500.00", "income.paycheck", "Acme"},
+                    {"2026-10-02", "3000.00", "income.paycheck", "Acme"},
+                    {"2026-10-05", "-60.10", "food.groceries", "Safeway"},
+                    {"2026-10-09", "-120.00", "income.paycheck", "Acme"}, // reversed pay
+                    {"2026-10-20", "95.00", "food.groceries", "Safeway"}, // refund
+                    {"2026-10-31", "-500.00", "transfer.investment", "Broker"},
+                    {"2026-11-03", "-80.25", "food.groceries", "Safeway"},
+                    {"2026-11-27", "-9.99", "food.restaurants", "Bistro"}
+                }) {
+            LocalDate date = LocalDate.parse(row[0]);
+            add(checking, date, row[1], row[2], row[3]);
+            months.add(YearMonth.from(date));
+        }
+        monthlyTotals.recompute(household, months);
+    }
+
+    private void assertBucketsAddUp(String rangeKey, ReportFilter filter, String unit) {
+        ReportResponse report =
+                service.report(household, ReportRange.parse(rangeKey, today()), filter);
+        var view = report.incomeSpending();
+        List<ReportResponse.IncomeSpendingBucket> counted =
+                view.buckets().stream().filter(b -> b.income() != null).toList();
+        BigDecimal income = new BigDecimal(report.cashFlow().income());
+        BigDecimal spending = new BigDecimal(report.cashFlow().spending());
+
+        assertThat(view.unit()).isEqualTo(unit);
+        assertThat(spending).isNotZero();
+        assertThat(sum(counted.stream().map(ReportResponse.IncomeSpendingBucket::income).toList()))
+                .isEqualByComparingTo(income);
+        assertThat(
+                        sum(
+                                counted.stream()
+                                        .map(ReportResponse.IncomeSpendingBucket::spending)
+                                        .toList()))
+                .isEqualByComparingTo(spending);
+        assertThat(new BigDecimal(counted.getLast().savedSoFar()))
+                .isEqualByComparingTo(income.subtract(spending));
+    }
+
+    private static BigDecimal sum(List<String> amounts) {
+        return amounts.stream().map(BigDecimal::new).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    @Test
+    void bucketsAddUpToCashFlowForEveryUnit() {
+        yearsOfRows();
+
+        assertBucketsAddUp("last_month", NONE, "day");
+        assertBucketsAddUp("this_quarter", NONE, "week");
+        assertBucketsAddUp("ytd", NONE, "month");
+        assertBucketsAddUp("custom:2023-03-15.." + today(), NONE, "year");
+        assertBucketsAddUp("this_quarter", new ReportFilter(null, null, Set.of("SAFEWAY")), "week");
+    }
 }

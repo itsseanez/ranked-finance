@@ -156,8 +156,8 @@ class ReportControllerTest {
                                 .string(
                                         startsWith(
                                                 "\uFEFF"
-                                                        + "month,income,spending,saved,savings_rate\r\n"
-                                                        + "2026-10,0.00,0.00,0.00,\r\n")));
+                                                        + "day,income,spending,saved,saved_so_far\r\n"
+                                                        + "2026-10-01,0.00,0.00,0.00,0.00\r\n")));
     }
 
     @Test
