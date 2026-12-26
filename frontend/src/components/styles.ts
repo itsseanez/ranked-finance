@@ -6,8 +6,11 @@ export const secondaryButton =
   "inline-flex h-11 items-center justify-center rounded-xl border border-line bg-card px-5 text-[15px] font-medium hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
 export const dangerButton =
   "inline-flex h-11 items-center justify-center rounded-xl bg-debt-fill px-5 text-[15px] font-semibold text-white hover:bg-debt-fill/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
-export const inputClass =
-  "h-11 w-full rounded-xl border border-line bg-card px-3 text-[15px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-invalid:border-debt";
+const control =
+  "rounded-xl border border-line bg-card px-3 text-[15px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-invalid:border-debt";
+export const inputClass = `h-11 w-full ${control}`;
+/** A select that sits in a row beside other things, as wide as its choices. */
+export const compactSelect = `h-9 w-auto ${control}`;
 
 /** A small pill with text (never color alone). Add a border and text color for its tone. */
 export const badge =

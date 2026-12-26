@@ -103,11 +103,11 @@ function attention(connection: Connection): {
   return { label: text.status.connected, tone: "good", actions: [] };
 }
 
-// Tints chosen to keep the badge text at WCAG AA (4.5:1) on its background.
+// Outlines on the card, not tints: the text colors change with the theme and meet AA on the card.
 const toneClass: Record<Tone, string> = {
-  good: "border-green-200 bg-green-50 text-gain",
-  warn: "border-orange-200 bg-orange-50 text-warn",
-  bad: "border-red-200 bg-red-50 text-debt",
+  good: "border-gain text-gain",
+  warn: "border-warn text-warn",
+  bad: "border-debt text-debt",
   info: "border-accent/30 bg-accent-tint text-accent",
 };
 

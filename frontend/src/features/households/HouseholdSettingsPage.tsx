@@ -17,6 +17,7 @@ import {
   badge,
   card,
   dangerButton,
+  compactSelect,
   inputClass,
   primaryButton,
   secondaryButton,
@@ -438,7 +439,7 @@ function PersonRow({
         <>
           <select
             aria-label={t.roleFor(name)}
-            className={`${inputClass} h-9 w-auto`}
+            className={compactSelect}
             value={role}
             disabled={changeRole.isPending}
             onChange={(e) => {

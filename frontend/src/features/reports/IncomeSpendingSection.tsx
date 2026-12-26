@@ -12,6 +12,7 @@ import {
 import { ChartLegend } from "@/features/reports/ChartLegend";
 import {
   ACCENT,
+  CARD,
   GAIN,
   INK,
   LINE,
@@ -64,6 +65,11 @@ function rateLabel(dash: boolean) {
         fontWeight={600}
         fill={INK}
         fillOpacity={dash ? 0.7 : 1}
+        // An outline in the card's color, so the number reads on top of a bar.
+        stroke={CARD}
+        strokeWidth={4}
+        strokeLinejoin="round"
+        paintOrder="stroke"
       >
         {dash ? text.incomeSpending.noRate : text.percent(Number(props.value))}
       </text>
@@ -188,6 +194,8 @@ export function IncomeSpendingSection({
                     tick={tick}
                     stroke={LINE}
                     minTickGap={16}
+                    // Every month, or every second or third: never an uneven gap.
+                    interval="equidistantPreserveStart"
                   />
                   <YAxis
                     yAxisId="money"
