@@ -804,7 +804,19 @@ class DemoSeederFullSizeTest {
                         explain(
                                 builtSql(
                                         REPORTS + "ReportTotals", "spendingByDaySql", checkingOnly),
+                                reportParams(owner, quarter, checkingOnly)),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "flowByDaySql", checkingOnly),
                                 reportParams(owner, quarter, checkingOnly))));
+        // Unfiltered, the per-day read is still a small part of the household's rows.
+        timings.add(
+                time(
+                        "Reports this quarter, unfiltered",
+                        300,
+                        () -> reportService.report(household, quarter, none),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "flowByDaySql", none),
+                                reportParams(owner, quarter, none))));
 
         DrillDown groceries = new DrillDown("food.groceries", null, null, null, null);
         timings.add(

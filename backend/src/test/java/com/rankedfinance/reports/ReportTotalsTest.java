@@ -380,6 +380,56 @@ class ReportTotalsTest {
     }
 
     @Test
+    void flowByDayCountsWhatTheReportCounts() {
+        LocalDate nov30 = LocalDate.of(2026, 11, 30);
+        add(checking, "3000.00", "income.paycheck");
+        add(card, "-200.00", "food.groceries");
+        add(card, "50.00", "food.groceries"); // refund
+        add(card, NOV_10, "-99.00", "food.groceries", true, null); // pending
+        add(checking, "-500.00", "transfer.investment");
+        add(card, nov30, "-10.00", "food.groceries", false, null);
+        add(card, LocalDate.of(2026, 12, 1), "-10.00", "food.groceries", false, null);
+
+        List<DayFlow> days = reports.flowByDay(household, NOV_RANGE, NONE);
+
+        assertThat(days).extracting(DayFlow::date).containsExactly(NOV_10, nov30);
+        assertThat(days.get(0).income()).isEqualByComparingTo("3000");
+        assertThat(days.get(0).spending()).isEqualByComparingTo("150");
+        assertThat(days.get(1).income()).isEqualByComparingTo("0");
+        assertThat(days.get(1).spending()).isEqualByComparingTo("10");
+        assertThat(reports.flowByDay(UUID.randomUUID(), NOV_RANGE, NONE)).isEmpty();
+    }
+
+    @Test
+    void flowByDayFollowsTheFilterAndTheView() {
+        LocalDate nov3 = LocalDate.of(2026, 11, 3);
+        LocalDate nov5 = LocalDate.of(2026, 11, 5);
+        UUID secret = account("Private", AccountKind.CASH, "USD");
+        jdbc.sql("update accounts set visibility = 'private' where id = :id")
+                .param("id", secret)
+                .update();
+        add(card, nov3, "-40.00", "food.groceries", false, "kroger");
+        add(card, NOV_10, "-70.00", "shopping.clothing", false, "target");
+        add(secret, nov5, "-25.00", "food.groceries", false, null);
+
+        assertThat(
+                        reports.flowByDay(
+                                household,
+                                NOV_RANGE,
+                                new ReportFilter(null, null, Set.of("kroger"))))
+                .extracting(DayFlow::date)
+                .containsExactly(nov3);
+        assertThat(reports.flowByDay(household, NOV_RANGE, NONE))
+                .extracting(DayFlow::date)
+                .containsExactly(nov3, NOV_10);
+        assertThat(
+                        reports.flowByDay(
+                                household, NOV_RANGE, new ReportFilter(null, null, null, owner)))
+                .extracting(DayFlow::date)
+                .contains(nov5);
+    }
+
+    @Test
     void anotherUsersRowsAreInvisible() {
         add(card, "-40.00", "food.groceries", "kroger");
         add(checking, "-30.00", "transfer.investment");
