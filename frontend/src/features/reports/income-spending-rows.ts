@@ -77,3 +77,7 @@ export function incomeSpendingRows(
     },
   }));
 }
+
+/** True while only one bucket has amounts (the 1st of a month): a line through one point is invisible. */
+export const savedSoFarNeedsDot = (rows: Row[]) =>
+  rows.filter((row) => row.savedSoFar !== null).length === 1;

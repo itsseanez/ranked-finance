@@ -28,6 +28,7 @@ import { bucketFlowDrill, type SectionProps } from "@/features/reports/drill";
 import {
   incomeSpendingRows,
   isRunning,
+  savedSoFarNeedsDot,
   type Bucket,
   type Row,
 } from "@/features/reports/income-spending-rows";
@@ -278,7 +279,13 @@ export function IncomeSpendingSection({
                       name="savedSoFar"
                       stroke={ACCENT}
                       strokeWidth={2}
-                      dot={false}
+                      dot={
+                        savedSoFarNeedsDot(data) && {
+                          r: 3,
+                          fill: ACCENT,
+                          stroke: ACCENT,
+                        }
+                      }
                       connectNulls={false}
                       isAnimationActive={false}
                     />
