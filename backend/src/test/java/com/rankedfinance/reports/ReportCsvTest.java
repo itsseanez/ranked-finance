@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.reports.ReportResponse.CashFlowItem;
 import com.rankedfinance.reports.ReportResponse.CashFlowView;
+import com.rankedfinance.reports.ReportResponse.IncomeSpendingBucket;
+import com.rankedfinance.reports.ReportResponse.IncomeSpendingView;
 import com.rankedfinance.reports.ReportResponse.MerchantSpending;
 import com.rankedfinance.reports.ReportResponse.NetWorthTypePoint;
 import com.rankedfinance.reports.ReportResponse.NetWorthView;
@@ -159,5 +161,72 @@ class ReportCsvTest {
                         "\uFEFF"
                                 + "date,cash,investments,credit_cards,loans,property,total\r\n"
                                 + "2026-11-30,1000.00,5000.00,-300.00,-2000.00,0.00,3700.00\r\n");
+    }
+
+    private static IncomeSpendingBucket bucket(
+            String start, String end, String savedSoFar, Integer rate) {
+        boolean counted = savedSoFar != null;
+        return new IncomeSpendingBucket(
+                LocalDate.parse(start),
+                LocalDate.parse(end),
+                counted ? "100.00" : null,
+                counted ? "40.00" : null,
+                counted ? "60.00" : null,
+                savedSoFar,
+                rate);
+    }
+
+    private static String incomeSpendingCsv(String unit, IncomeSpendingBucket... buckets) {
+        ReportResponse report =
+                new ReportResponse(
+                        "custom",
+                        LocalDate.of(2026, 11, 1),
+                        LocalDate.of(2026, 11, 30),
+                        LocalDate.of(2026, 12, 13),
+                        "USD",
+                        null,
+                        null,
+                        null,
+                        new IncomeSpendingView(List.of(), false, unit, List.of(buckets)),
+                        null);
+        return ReportCsv.of(ReportCsv.INCOME_SPENDING, report, NAMES);
+    }
+
+    @Test
+    void incomeSpendingFollowsTheUnit() {
+        // A bucket after today has no amounts, so it is left out.
+        assertThat(
+                        incomeSpendingCsv(
+                                "day",
+                                bucket("2026-12-13", "2026-12-13", "160.00", null),
+                                bucket("2026-12-14", "2026-12-14", null, null)))
+                .isEqualTo(
+                        "\uFEFF"
+                                + "day,income,spending,saved,saved_so_far\r\n"
+                                + "2026-12-13,100.00,40.00,60.00,160.00\r\n");
+        assertThat(
+                        incomeSpendingCsv(
+                                "week",
+                                bucket("2026-12-07", "2026-12-13", "160.00", null),
+                                bucket("2026-12-14", "2026-12-20", null, null)))
+                .isEqualTo(
+                        "\uFEFF"
+                                + "week_start,week_end,income,spending,saved,saved_so_far\r\n"
+                                + "2026-12-07,2026-12-13,100.00,40.00,60.00,160.00\r\n");
+        assertThat(
+                        incomeSpendingCsv(
+                                "month",
+                                bucket("2026-03-10", "2026-03-31", "60.00", 60),
+                                bucket("2026-04-01", "2026-04-30", "120.00", null)))
+                .isEqualTo(
+                        "\uFEFF"
+                                + "month,income,spending,saved,savings_rate\r\n"
+                                + "2026-03,100.00,40.00,60.00,60\r\n"
+                                + "2026-04,100.00,40.00,60.00,\r\n");
+        assertThat(incomeSpendingCsv("year", bucket("2022-06-15", "2022-12-31", "60.00", 60)))
+                .isEqualTo(
+                        "\uFEFF"
+                                + "year,income,spending,saved,savings_rate\r\n"
+                                + "2022,100.00,40.00,60.00,60\r\n");
     }
 }

@@ -2,7 +2,7 @@ package com.rankedfinance.reports;
 
 import com.rankedfinance.accounts.AccountGroups;
 import com.rankedfinance.reports.ReportResponse.CashFlowItem;
-import com.rankedfinance.reports.ReportResponse.IncomeSpendingMonth;
+import com.rankedfinance.reports.ReportResponse.IncomeSpendingBucket;
 import com.rankedfinance.reports.ReportResponse.MerchantSpending;
 import com.rankedfinance.reports.ReportResponse.NetWorthTypePoint;
 import com.rankedfinance.reports.ReportResponse.SpendingLine;
@@ -52,8 +52,6 @@ public final class ReportCsv {
                     ReportMath.INVESTED, "Invested",
                     ReportMath.KEPT_IN_CASH, "Kept in cash");
 
-    static final List<String> INCOME_SPENDING_HEADER =
-            List.of("month", "income", "spending", "saved", "savings_rate");
     // One column per panel group, in the panel's order (AccountGroups is the one list).
     // Stream.of(...).flatMap(List::stream) joins the lists, like [...a, ...b, ...c] in JavaScript.
     static final List<String> NET_WORTH_HEADER =
@@ -113,15 +111,13 @@ public final class ReportCsv {
                 }
             }
             case INCOME_SPENDING -> {
-                out.append(row(INCOME_SPENDING_HEADER));
-                for (IncomeSpendingMonth m : report.incomeSpending().months()) {
-                    out.append(
-                            row(
-                                    m.month(),
-                                    m.income(),
-                                    m.spending(),
-                                    m.saved(),
-                                    m.savingsRate() == null ? "" : m.savingsRate().toString()));
+                String unit = report.incomeSpending().unit();
+                out.append(row(incomeSpendingHeader(unit)));
+                for (IncomeSpendingBucket b : report.incomeSpending().buckets()) {
+                    // Buckets after today have no amounts yet.
+                    if (b.income() != null) {
+                        out.append(row(incomeSpendingRow(unit, b)));
+                    }
                 }
             }
             case NET_WORTH -> {
@@ -139,6 +135,41 @@ public final class ReportCsv {
             default -> throw new IllegalArgumentException("unknown section " + section);
         }
         return out.toString();
+    }
+
+    private static List<String> incomeSpendingHeader(String unit) {
+        return switch (unit) {
+            case "day" -> List.of("day", "income", "spending", "saved", "saved_so_far");
+            case "week" ->
+                    List.of(
+                            "week_start",
+                            "week_end",
+                            "income",
+                            "spending",
+                            "saved",
+                            "saved_so_far");
+            default -> List.of(unit, "income", "spending", "saved", "savings_rate");
+        };
+    }
+
+    private static List<String> incomeSpendingRow(String unit, IncomeSpendingBucket b) {
+        String start = b.start().toString();
+        String rate = b.savingsRate() == null ? "" : b.savingsRate().toString();
+        return switch (unit) {
+            case "day" -> List.of(start, b.income(), b.spending(), b.saved(), b.savedSoFar());
+            case "week" ->
+                    List.of(
+                            start,
+                            b.end().toString(),
+                            b.income(),
+                            b.spending(),
+                            b.saved(),
+                            b.savedSoFar());
+            // The first 7 characters of a date are its month, the first 4 its year.
+            case "month" ->
+                    List.of(start.substring(0, 7), b.income(), b.spending(), b.saved(), rate);
+            default -> List.of(start.substring(0, 4), b.income(), b.spending(), b.saved(), rate);
+        };
     }
 
     private static String name(String key, Map<String, String> categoryNames) {

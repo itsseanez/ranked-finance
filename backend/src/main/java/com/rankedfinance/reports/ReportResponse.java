@@ -197,7 +197,30 @@ public record ReportResponse(
     public record IncomeSpendingMonth(
             String month, String income, String spending, String saved, Integer savingsRate) {}
 
-    public record IncomeSpendingView(List<IncomeSpendingMonth> months, boolean noIncome) {
+    /**
+     * One day, week, month, or year, both ends included. {@code savedSoFar} is income minus
+     * spending added up from the range's start. Amounts are null when the bucket starts after
+     * today; {@code savingsRate} is null for days and weeks, and with no income.
+     */
+    public record IncomeSpendingBucket(
+            LocalDate start,
+            LocalDate end,
+            String income,
+            String spending,
+            String saved,
+            String savedSoFar,
+            Integer savingsRate) {}
+
+    /**
+     * {@code months} has a row per month whatever the range. {@code buckets} split the range by
+     * {@code unit}: {@code day}, {@code week} (from Monday), {@code month}, or {@code year}; the
+     * first and last are cut at the period's edges.
+     */
+    public record IncomeSpendingView(
+            List<IncomeSpendingMonth> months,
+            boolean noIncome,
+            String unit,
+            List<IncomeSpendingBucket> buckets) {
 
         static IncomeSpendingView of(IncomeSpending i) {
             return new IncomeSpendingView(
@@ -211,7 +234,20 @@ public record ReportResponse(
                                                     money(m.saved()),
                                                     m.savingsRate()))
                             .toList(),
-                    i.noIncome());
+                    i.noIncome(),
+                    i.unit().name().toLowerCase(java.util.Locale.ROOT),
+                    i.buckets().stream()
+                            .map(
+                                    b ->
+                                            new IncomeSpendingBucket(
+                                                    b.start(),
+                                                    b.end(),
+                                                    money(b.income()),
+                                                    money(b.spending()),
+                                                    money(b.saved()),
+                                                    money(b.savedSoFar()),
+                                                    b.savingsRate()))
+                            .toList());
         }
     }
 
