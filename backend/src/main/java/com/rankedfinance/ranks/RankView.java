@@ -14,7 +14,9 @@ import java.util.UUID;
  * a held rank is lost, from the rank data, so the page can state it. projection is "reached",
  * "projected", "no_pace", or "unknown"; projectedOn is the estimated date, set only when it is
  * "projected". unlocksWith is the key of the lower rank this one comes with, for a rank whose own
- * rule is already met but which you'll hold only once that rank is earned; null otherwise.
+ * rule is already met but which you'll hold only once that rank is earned (or, while a held rank is
+ * at risk, met again); null otherwise. unlocked is whether the household has ever held the rank,
+ * even if it was lost since: its color can then be picked as the app's theme.
  */
 public record RankView(
         String key,
@@ -28,4 +30,5 @@ public record RankView(
         int graceDays,
         String projection,
         LocalDate projectedOn,
-        String unlocksWith) {}
+        String unlocksWith,
+        boolean unlocked) {}

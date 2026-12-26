@@ -7,7 +7,7 @@ import {
   stepTitle as title,
   type StepContext,
 } from "@/lib/plan-text";
-import type { RankView } from "@/lib/ranks";
+import { shortUpTo, type RankView } from "@/lib/ranks";
 
 export type { StepContext };
 
@@ -118,23 +118,34 @@ function date(step: PlanStep, today: Date, timeZone: string): string | null {
 
 /**
  * "Keeps Gold · 9 days left" while a rank's grace period runs, "Earns back Gold" after a drop. It
- * names `recoveryRank`, the rank kept or earned back, which can sit above the step's own rank.
+ * names `recoveryRank`, the rank kept or earned back, which can sit above the step's own rank. When
+ * that rank needs more than this step, finishing it isn't enough: "Needed for Gold · 9 days left".
  */
 function recoveryTag(step: PlanStep, ladder: RankView[]): string | null {
   const rank = rankName(step.recoveryRank ?? step.rank, ladder);
+  const enough =
+    (step.partCount ?? 1) <= 1 &&
+    shortUpTo(ladder, step.recoveryRank ?? step.rank).every(
+      (r) => r.key === step.rank,
+    );
   if (step.recovery === "keeps")
-    return `Keeps ${rank} · ${days(step.daysLeft ?? 0)} left`;
-  if (step.recovery === "earns_back") return `Earns back ${rank}`;
+    return `${enough ? "Keeps" : "Needed for"} ${rank} · ${days(step.daysLeft ?? 0)} left`;
+  if (step.recovery === "earns_back")
+    return `${enough ? "Earns back" : "Needed to earn back"} ${rank}`;
   return null;
+}
+
+/** "1 of 2" for a rank with several steps, or null for a rank with one. */
+function part(step: PlanStep): string | null {
+  const count = step.partCount ?? 0;
+  return count > 1 ? `${step.partIndex} of ${count}` : null;
 }
 
 /** "Unlocks Platinum · 1 of 2", or "Unlocks Gold" for a rank with one step. */
 function unlocks(step: PlanStep, ladder: RankView[]): string {
   const name = rankName(step.rank, ladder);
-  const count = step.partCount ?? 0;
-  return count > 1
-    ? `Unlocks ${name} · ${step.partIndex} of ${count}`
-    : `Unlocks ${name}`;
+  const place = part(step);
+  return place ? `Unlocks ${name} · ${place}` : `Unlocks ${name}`;
 }
 
 /** "$1,900 a month", and where it comes from; or why there is no number yet. */
@@ -222,12 +233,13 @@ export const text = {
     },
   },
   step: {
-    rankStep: "Rank step",
+    locked: "Locked in order",
     title,
     detail,
     status,
     date,
     recoveryTag,
+    part,
     unlocks,
     progress: (title: string) => `Progress on ${title}`,
     done: "Done",

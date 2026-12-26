@@ -195,7 +195,7 @@ function FundsLines({ accountId }: { accountId: string }) {
           <Link
             key={step.id}
             to="/plan"
-            className="w-fit rounded text-sm font-medium text-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="w-fit rounded text-sm font-medium text-accent underline decoration-accent-line underline-offset-4 hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {t.funds(parts)}
           </Link>

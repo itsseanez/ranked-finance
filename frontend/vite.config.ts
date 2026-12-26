@@ -22,6 +22,8 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Vitest empties CSS files by default; theme.test.ts reads this one for its contrast checks.
+    css: { include: [/theme\.css/] },
     setupFiles: ["./src/test/setup.ts"],
   },
 });

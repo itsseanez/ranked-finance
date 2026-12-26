@@ -1095,11 +1095,15 @@ export interface components {
             period?: components["schemas"]["PeriodSetup"];
             filters?: components["schemas"]["FilterSetup"];
             scope?: string;
+            tab?: string;
         };
         SectionSetup: {
             key?: string;
             hidden?: boolean;
             view?: string;
+            cardViews?: {
+                [key: string]: string;
+            };
         };
         UpdateRequest: {
             name?: string;
@@ -1134,6 +1138,8 @@ export interface components {
             birthYear?: number;
             sex?: string;
             livingSituation?: string;
+            /** @example 85000.00 */
+            grossIncomeYearly?: string;
         };
         BalanceRequest: {
             balance: string;
@@ -1429,8 +1435,6 @@ export interface components {
             name?: string;
             timeZone?: string;
             homeCurrency?: string;
-            /** Format: uuid */
-            referenceUserId?: string;
             country?: string;
         };
         HouseholdDetailsResponse: {
@@ -1440,10 +1444,6 @@ export interface components {
             timeZone?: string;
             homeCurrency?: string;
             people?: components["schemas"]["PersonResponse"][];
-            /** Format: uuid */
-            referenceUserId?: string;
-            /** Format: uuid */
-            effectiveReferenceUserId?: string;
             country?: string;
         };
         PersonResponse: {
@@ -1455,6 +1455,7 @@ export interface components {
             you?: boolean;
             hasPhoto?: boolean;
             photoVersion?: string;
+            about?: components["schemas"]["AboutYou"];
         };
         RoleRequest: {
             role?: string;
@@ -1728,6 +1729,7 @@ export interface components {
             /** Format: date */
             projectedOn?: string;
             unlocksWith?: string;
+            unlocked?: boolean;
         };
         RanksResponse: {
             rank?: string;
@@ -1798,6 +1800,38 @@ export interface components {
             name?: string;
             goalAfterRank?: string;
         };
+        AssetRowView: {
+            item?: string;
+            mine?: string;
+            standing?: components["schemas"]["PeerStandingView"];
+            ownersOnly?: boolean;
+        };
+        AssetsView: {
+            group?: components["schemas"]["GroupView"];
+            rows?: components["schemas"]["AssetRowView"][];
+            ownsHome?: boolean;
+            homeOwnershipShare?: string;
+            notComparedKinds?: string[];
+        };
+        DebtRowView: {
+            item?: string;
+            mine?: string;
+            holderShare?: string;
+            holderMedian?: string;
+        };
+        DebtsView: {
+            group?: components["schemas"]["GroupView"];
+            rows?: components["schemas"]["DebtRowView"][];
+            total?: string;
+            totalStanding?: components["schemas"]["PeerStandingView"];
+            ratios?: components["schemas"]["RatiosView"];
+        };
+        DepthStepView: {
+            /** Format: int32 */
+            value?: number;
+            share?: string;
+            group?: components["schemas"]["GroupView"];
+        };
         GroupView: {
             ageBand?: string;
             householdType?: string;
@@ -1811,35 +1845,101 @@ export interface components {
             /** Format: date-time */
             loadedAt?: string;
         };
+        PeerSpendingView: {
+            group?: components["schemas"]["GroupView"];
+            /** Format: int32 */
+            monthsUsed?: number;
+            rows?: components["schemas"]["SpendingRowView"][];
+            comparedMine?: string;
+            comparedAverage?: string;
+            notComparedMine?: string;
+            notComparedCategories?: string[];
+            source?: string;
+            /** Format: int32 */
+            surveyYear?: number;
+        };
+        PeerStandingView: {
+            kind?: string;
+            /** Format: int32 */
+            percent?: number;
+            median?: string;
+            low?: string;
+            high?: string;
+            cuts?: string[];
+        };
         PeersResponse: {
             usOnly?: boolean;
             aboutYouMissing?: boolean;
+            referenceName?: string;
             requested?: components["schemas"]["GroupView"];
             rankShares?: components["schemas"]["RankSharesView"];
             netWorth?: components["schemas"]["PercentileCardView"];
             income?: components["schemas"]["PercentileCardView"];
             sources?: components["schemas"]["SourceView"][];
             notice?: components["schemas"]["NoticeView"];
+            spending?: components["schemas"]["PeerSpendingView"];
+            debts?: components["schemas"]["DebtsView"];
+            assets?: components["schemas"]["AssetsView"];
+            saved?: components["schemas"]["SavedView"];
         };
         PercentileCardView: {
             group?: components["schemas"]["GroupView"];
             /** Format: int32 */
             percentile?: number;
             median?: string;
+            low?: string;
+            high?: string;
+            mine?: string;
             currency?: string;
             source?: string;
             /** Format: int32 */
             surveyYear?: number;
             /** Format: int32 */
             monthsUsed?: number;
+            cuts?: string[];
+        };
+        RankDepthView: {
+            rank?: string;
+            group?: components["schemas"]["GroupView"];
+            steps?: components["schemas"]["DepthStepView"][];
         };
         RankShareView: {
             rank?: string;
             share?: string;
+            group?: components["schemas"]["GroupView"];
+            /** Format: int32 */
+            households?: number;
         };
         RankSharesView: {
             group?: components["schemas"]["GroupView"];
             shares?: components["schemas"]["RankShareView"][];
+            depth?: components["schemas"]["RankDepthView"][];
+            savings?: components["schemas"]["SavingsDepthView"][];
+        };
+        RatiosView: {
+            debtToIncomePercent?: string;
+            debtToIncome?: components["schemas"]["PeerStandingView"];
+            paymentToIncomePercent?: string;
+            paymentToIncome?: components["schemas"]["PeerStandingView"];
+            over40?: boolean;
+            over40Share?: string;
+            /** Format: int32 */
+            over40Position?: number;
+            includedNames?: string[];
+            missingNames?: string[];
+        };
+        SavedView: {
+            group?: components["schemas"]["GroupView"];
+            spentLess?: boolean;
+            share?: string;
+            /** Format: int32 */
+            monthsUsed?: number;
+        };
+        SavingsDepthView: {
+            rank?: string;
+            unit?: string;
+            group?: components["schemas"]["GroupView"];
+            steps?: components["schemas"]["DepthStepView"][];
         };
         SourceView: {
             source?: string;
@@ -1847,6 +1947,11 @@ export interface components {
             surveyYear?: number;
             /** Format: date */
             dollarMonth?: string;
+        };
+        SpendingRowView: {
+            item?: string;
+            mine?: string;
+            average?: string;
         };
         NetWorthAccount: {
             /** Format: uuid */

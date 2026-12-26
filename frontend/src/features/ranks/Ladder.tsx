@@ -1,19 +1,35 @@
-import { LockKeyhole } from "lucide-react";
-import { accentButton, card } from "@/components/styles";
+import type { CSSProperties, ReactNode } from "react";
+import {
+  ArrowUp,
+  Check,
+  LockKeyhole,
+  LockKeyholeOpen,
+  TrendingUp,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
+import { Figures } from "@/components/Figures";
+import { accentButton, badge, card } from "@/components/styles";
 import { Link } from "react-router";
 import { FixLinks } from "@/components/FixLinks";
-import { RankMedal } from "@/components/RankMedal";
+import { RankCrest } from "@/components/RankCrest";
 import { text } from "@/features/ranks/text";
+import { rankText } from "@/lib/rank-text";
 import { messageFor } from "@/lib/errors";
 import { useCanEdit } from "@/lib/can-edit";
 import {
   groupLabel,
   rankShareSurvey,
-  shareFor,
+  rankShareFor,
   sharePercent,
   type PeersView,
 } from "@/lib/peers";
 import {
+  belowOwnBar,
+  rankAccent,
+  rankBanners,
+  rankLook,
+  ranksAtRisk,
   type RankView,
   type RanksView,
   useAnswerNoHome,
@@ -97,7 +113,7 @@ function Hint({ rank }: { rank: RankView }) {
   const hint = text.hint(rank);
   if (!hint) return null;
   return (
-    <div className="mt-1 text-sm">
+    <div className="text-sm">
       <p className="text-warn">{hint.text}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {rank.hintAccountId && (
@@ -111,63 +127,253 @@ function Hint({ rank }: { rank: RankView }) {
   );
 }
 
-/** What stands on the right of a row: a state word, or a percent and a bar. */
-function State({ rank }: { rank: RankView }) {
-  const state = rank.state ?? "";
-  if (state === "locked") {
-    // A lock icon, with the word kept for screen readers.
-    return (
-      <span className="text-ink/50">
-        <LockKeyhole className="size-4" aria-hidden />
-        <span className="sr-only">{text.ladder.states.locked}</span>
-      </span>
-    );
-  }
-  if (state !== "in_progress") {
-    return (
-      <span
-        className={`text-sm ${state === "reached" ? "font-medium text-gain" : "text-ink/70"}`}
-      >
-        {text.ladder.states[state]}
-      </span>
-    );
-  }
-  const percent = percentOf(rank);
-  if (percent == null)
-    return (
-      <span className="text-sm font-semibold text-accent">
-        {text.ladder.inProgress}
-      </span>
-    );
+type Tone = "gain" | "warn" | "accent" | "quiet";
+const tones: Record<Tone, string> = {
+  gain: "border-gain/40 text-gain",
+  warn: "border-warn/50 text-warn",
+  accent: "border-accent/50 text-accent",
+  quiet: "border-line text-ink/70",
+};
+
+/** A row's status, always an icon with its words, in one pill shape. */
+function StatusPill({
+  icon: Icon,
+  tone,
+  children,
+}: {
+  icon: LucideIcon;
+  tone: Tone;
+  children: string;
+}) {
   return (
-    <div className="w-36">
-      <p className="text-right text-sm font-semibold text-accent">
-        {text.ladder.percent(percent)}
+    <span className={`${badge} shrink-0 whitespace-nowrap ${tones[tone]}`}>
+      <Icon className="size-3.5" aria-hidden />
+      {children}
+    </span>
+  );
+}
+
+function Status({
+  rank,
+  ladder,
+  atRisk,
+}: {
+  rank: RankView;
+  ladder: RankView[];
+  atRisk: boolean;
+}) {
+  const { states } = text.ladder;
+  // Met on its own but waiting on a lower rank: an open lock and what unlocks it, not "Locked". A
+  // held rank at risk reads the same when only a lower rank slipped.
+  const unlocks = text.ladder.unlocks(rank, ladder);
+  if (unlocks)
+    return (
+      <StatusPill icon={LockKeyholeOpen} tone="quiet">
+        {unlocks}
+      </StatusPill>
+    );
+  if (atRisk)
+    return (
+      <StatusPill icon={TriangleAlert} tone="warn">
+        {text.ladder.atRisk}
+      </StatusPill>
+    );
+  switch (rank.state) {
+    case "reached":
+      return (
+        <StatusPill icon={Check} tone="gain">
+          {states.reached}
+        </StatusPill>
+      );
+    case "in_progress":
+      return (
+        <StatusPill icon={TrendingUp} tone="accent">
+          {text.ladder.inProgress}
+        </StatusPill>
+      );
+    case "next":
+      return (
+        <StatusPill icon={ArrowUp} tone="quiet">
+          {states.next}
+        </StatusPill>
+      );
+    default:
+      // A lock icon, with the word kept for screen readers.
+      return (
+        <span className="text-ink/50">
+          <LockKeyhole className="size-4" aria-hidden />
+          <span className="sr-only">{states.locked}</span>
+        </span>
+      );
+  }
+}
+
+/** A rank's colors for its badge and its bar: the banner's two tones and the rank's own accent. */
+function rankStyle(rank: RankView): CSSProperties | undefined {
+  const banner = rankBanners[rank.key ?? ""];
+  return (
+    banner &&
+    ({
+      "--banner-light": banner.light,
+      "--banner-dark": banner.dark,
+      "--rank-accent": rankAccent(rank.key),
+    } as CSSProperties)
+  );
+}
+
+/** Where you stand on the rank's own rule: the bar with its percent, then the amounts under it. */
+function ProgressSection({
+  rank,
+  currency,
+}: {
+  rank: RankView;
+  currency: string;
+}) {
+  const percent = percentOf(rank);
+  const standing = text.ladder.standing(rank, currency);
+  const toGo = text.ladder.toGo(rank, currency);
+  if (percent == null && !standing) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      {percent != null && (
+        <div className="flex items-center gap-3">
+          <progress
+            className="rank-bar rank-bar-own h-2 min-w-0 flex-1"
+            max={100}
+            value={percent}
+            aria-label={text.ladder.progressLabel(rank.name ?? "")}
+          />
+          <span className="w-10 text-right text-sm font-semibold tabular-nums">
+            {text.ladder.percent(percent)}
+          </span>
+        </div>
+      )}
+      <p className="flex flex-wrap justify-between gap-x-4 text-sm text-ink/70">
+        <span>
+          <Figures text={standing} />
+        </span>
+        {toGo && (
+          <span>
+            <Figures text={toGo} />
+          </span>
+        )}
       </p>
-      <progress
-        className="rank-bar mt-1 h-2 w-full"
-        max={100}
-        value={percent}
-        aria-label={text.ladder.progressLabel(rank.name ?? "")}
-      />
     </div>
   );
 }
 
-/** When this rank would be reached at the current pace; nothing when the server can't say. */
-function Projection({
+/** One labelled fact about a rank. */
+function Fact({
+  label,
+  wide,
+  children,
+}: {
+  label: string;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={wide ? "@min-[30rem]:col-span-2" : ""}>
+      <dt className="text-xs text-ink/60">{label}</dt>
+      <dd className="mt-0.5 text-sm text-ink/80">{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * One rank, in sections: what it is and its status, where you stand on it (while you're working on
+ * it or getting it back), then its facts, each under its own label.
+ */
+function RankRow({
   rank,
-  ladder,
-  growth,
+  view,
+  slipping,
+  peers,
 }: {
   rank: RankView;
-  ladder: RankView[];
-  growth?: string;
+  view: RanksView;
+  slipping: boolean;
+  peers: PeersView | undefined;
 }) {
   const { today, timeZone } = useProjectionClock();
-  const line = text.ladder.projection(rank, today, timeZone, ladder, growth);
-  return line ? <p className="text-sm text-ink/70">{line}</p> : null;
+  const currency = view.currency ?? "USD";
+  const ladder = view.ladder ?? [];
+  const inProgress = rank.state === "in_progress";
+  // Short of its own bar: the row tracks the way back, like the rank being worked on.
+  const regaining =
+    slipping && (belowOwnBar(rank) || rank.lockedReason != null);
+  const tracked = inProgress || regaining;
+  const date = showsDate(rank, regaining)
+    ? text.ladder.date(rank, today, timeZone)
+    : null;
+  const share = rank.key !== "iron" ? rankShareFor(peers, rank.key) : undefined;
+  // What the rank frees you to do, on every row: nobody should have to earn one to find out.
+  const frees = rankText.freedom(rank);
+  return (
+    <li
+      className={`rank-own flex gap-4 border-b border-line p-5 last:border-b-0 ${inProgress ? "bg-accent-tint" : ""}`}
+      style={rankStyle(rank)}
+    >
+      <RankCrest
+        rank={rank.key ?? null}
+        // As tall as the name and the ask beside it, so it reads as part of the heading.
+        size="lg"
+        look={rankLook(rank, ladder)}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-semibold">{rank.name}</h3>
+              {rank.key === view.rank && (
+                <span className="rounded-full bg-accent-fill px-2 py-0.5 text-xs font-semibold text-on-accent">
+                  {text.ladder.youAreHere}
+                </span>
+              )}
+            </div>
+            <Status rank={rank} ladder={ladder} atRisk={slipping} />
+          </div>
+          <p className="mt-0.5 text-sm text-ink/70">
+            <Figures text={text.ladder.describe(rank, currency, tracked)} />
+          </p>
+        </div>
+        {tracked && <ProgressSection rank={rank} currency={currency} />}
+        {(share || date || frees) && (
+          <dl className="grid gap-x-6 gap-y-3 @min-[30rem]:grid-cols-2">
+            {share && (
+              <Fact label={text.ladder.shareLabel}>
+                <Figures
+                  text={text.ladder.share(
+                    sharePercent(share.share),
+                    groupLabel(share.group),
+                  )}
+                />
+              </Fact>
+            )}
+            {date && (
+              <Fact label={text.ladder.dateLabel}>
+                <Figures text={date} />
+              </Fact>
+            )}
+            {frees && (
+              <Fact
+                label={text.ladder.freesLabel}
+                wide={Boolean(share) === Boolean(date)}
+              >
+                {frees}
+              </Fact>
+            )}
+          </dl>
+        )}
+        <Hint rank={rank} />
+      </div>
+    </li>
+  );
 }
+
+/** Whether a row shows when its rank would be reached: not once reached, unless it slipped. */
+const showsDate = (rank: RankView, regaining: boolean) =>
+  (rank.state !== "reached" || regaining) && !rank.unlocksWith;
 
 /**
  * The nine ranks, Legend at the top, each with its state in words and, for U.S. households, the
@@ -180,15 +386,30 @@ export function Ladder({
   view: RanksView;
   peers?: PeersView;
 }) {
-  const currency = view.currency ?? "USD";
-  const ladder = view.ladder ?? [];
-  const rows = [...ladder].reverse();
-  const group = peers?.usOnly ? undefined : peers?.rankShares?.group;
+  const rows = [...(view.ladder ?? [])].reverse();
+  const atRisk = ranksAtRisk(view);
+  const sharePeers = peers?.usOnly ? undefined : peers;
   const sharesFrom = rankShareSurvey(peers);
+  // Said once under the ladder rather than on every row it applies to.
+  const growth = rows
+    .filter(
+      (rank) =>
+        rank.projection === "projected" &&
+        showsDate(rank, atRisk.has(rank.key ?? "") && belowOwnBar(rank)),
+    )
+    .some((rank) => rankText.growthNote(rank, view.growth))
+    ? text.ladder.growth(view.growth ?? "")
+    : null;
+  const notes = [
+    sharePeers?.rankShares?.group && sharesFrom
+      ? text.ladder.sharesFrom(sharesFrom)
+      : null,
+    growth,
+  ].filter((note): note is string => note != null);
   return (
     <section
       aria-labelledby="rank-ladder"
-      className={`${card} flex flex-col overflow-hidden`}
+      className={`${card} @container flex flex-col overflow-hidden`}
     >
       <h2 id="rank-ladder" className="sr-only">
         {text.ladder.heading}
@@ -196,62 +417,23 @@ export function Ladder({
       <AtRiskBanner view={view} />
       <PausedNote view={view} />
       <ol>
-        {rows.map((rank) => {
-          const inProgress = rank.state === "in_progress";
-          const share =
-            group && rank.key !== "iron"
-              ? shareFor(peers, rank.key)
-              : undefined;
-          return (
-            <li
-              key={rank.key}
-              className={`flex items-center gap-4 border-b border-line p-4 last:border-b-0 ${inProgress ? "bg-accent-tint" : ""}`}
-            >
-              <RankMedal
-                rank={rank.key ?? null}
-                size="lg"
-                faint={rank.state === "locked"}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-base font-semibold">{rank.name}</h3>
-                  {rank.key === view.rank && (
-                    <span className="rounded-full bg-accent-fill px-2 py-0.5 text-xs font-semibold text-white">
-                      {text.ladder.youAreHere}
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm text-ink/70">
-                  {text.ladder.describe(rank, currency)}
-                </p>
-                {share && group && (
-                  <p className="text-sm text-ink/70">
-                    {text.ladder.share(sharePercent(share), groupLabel(group))}
-                  </p>
-                )}
-                {rank.state !== "reached" && (
-                  <Projection
-                    rank={rank}
-                    ladder={ladder}
-                    growth={view.growth}
-                  />
-                )}
-                {inProgress && text.requirement(rank, currency) && (
-                  <p className="mt-1 text-sm">
-                    {text.requirement(rank, currency)}
-                  </p>
-                )}
-                <Hint rank={rank} />
-              </div>
-              <State rank={rank} />
-            </li>
-          );
-        })}
+        {rows.map((rank) => (
+          <RankRow
+            key={rank.key}
+            rank={rank}
+            view={view}
+            // Held for now, but lost with the rank that slipped, so it isn't "Reached".
+            slipping={atRisk.has(rank.key ?? "")}
+            peers={sharePeers}
+          />
+        ))}
       </ol>
-      {group && sharesFrom && (
-        <p className="mt-auto border-t border-line px-4 py-3 text-xs text-ink/70">
-          {text.ladder.sharesFrom(sharesFrom)}
-        </p>
+      {notes.length > 0 && (
+        <div className="mt-auto flex flex-col gap-1 border-t border-line px-5 py-3 text-xs text-ink/70">
+          {notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
       )}
     </section>
   );

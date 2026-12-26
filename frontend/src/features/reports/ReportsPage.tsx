@@ -1,24 +1,35 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { textLink } from "@/components/styles";
+import { AssetsSection } from "@/features/reports/AssetsSection";
 import { CashFlowSection } from "@/features/reports/CashFlowSection";
+import { CompareSection } from "@/features/reports/CompareSection";
+import { DebtSection } from "@/features/reports/DebtSection";
 import { DrillDown } from "@/features/reports/DrillDown";
-import { HiddenSections } from "@/features/reports/HiddenSections";
-import { FilterBar } from "@/features/reports/FilterBar";
+import { FilterChips, FilterPickers } from "@/features/reports/FilterBar";
+import { FiltersButton } from "@/features/reports/FiltersButton";
 import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection";
 import { NetWorthSection } from "@/features/reports/NetWorthSection";
+import { goToSection, sectionId } from "@/features/reports/peer-figures";
 import { PeriodPicker } from "@/features/reports/PeriodPicker";
-import { RankLine } from "@/features/reports/RankLine";
+import { ReportTabPanel, ReportTablist } from "@/features/reports/ReportTabs";
 import { SavedReportsHeader } from "@/features/reports/SavedReportsHeader";
+import type { SectionFrame } from "@/features/reports/SectionCard";
 import {
   filtersOf,
   fromSetup as savedStateOf,
   paramsOf,
   type ReportState,
 } from "@/features/reports/saved";
-import { SortableSections } from "@/features/reports/SortableSections";
 import { SpendingSection } from "@/features/reports/SpendingSection";
 import {
   accountsInScope,
@@ -35,27 +46,41 @@ import {
   type ShownPeriod,
 } from "@/features/reports/period";
 import {
-  move,
-  setHidden,
+  cardViewOf,
+  setCardView,
   setView,
   type SectionKey,
   type SectionState,
 } from "@/features/reports/layout";
+import {
+  DEFAULT_TAB,
+  rememberedTab,
+  sectionsOf,
+  tabForHash,
+  tabIdsOf,
+  tabOf,
+  type TabKey,
+} from "@/features/reports/tabs";
 import { text } from "@/features/reports/text";
 import { useLayoutSections } from "@/features/reports/useLayoutSections";
 import { useOpenReport } from "@/features/reports/useOpenReport";
 import {
+  hasMerchantsView,
   hasSpendingView,
+  parseMerchantsView,
   parseSpendingView,
   rememberScope,
   scopeFor,
   useReportId,
+  useReportTab,
+  withTab,
   useReportParams,
+  useMerchantsView,
   useSpendingView,
   type ReportParams,
   type ReportScope,
 } from "@/features/reports/url-state";
-import { useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useCanEdit } from "@/lib/can-edit";
 import { useIsOnePerson } from "@/lib/household-size";
 import { useMe } from "@/lib/me";
@@ -85,10 +110,44 @@ export function ReportsPage() {
   const opened = useOpenReport(reportId);
   const reportOpen = reportId !== null && !opened.detail.isError;
   const { sections, setSections } = reportOpen ? opened : layout;
+  // Only browsing with no saved report open is remembered, so a report doesn't change your default.
+  const [urlTab, setTab] = useReportTab(!reportOpen);
   const isPending = layout.isPending || (reportOpen && opened.detail.isPending);
   const { saveFailed, retry } = layout;
   const [search] = useSearchParams();
+  const { hash, search: locationSearch } = useLocation();
+  const navigate = useNavigate();
+  // The open tab: an old-style section link's, else the URL's, else the open saved report's (one
+  // saved before tabs opens on the default, never on the remembered tab), else this browser's last.
+  const savedDetail =
+    reportOpen && opened.detail.data?.id === reportId
+      ? opened.detail.data
+      : undefined;
+  const hashTab = tabForHash(hash)?.tab ?? null;
+  const tab: TabKey =
+    hashTab ??
+    urlTab ??
+    (reportOpen
+      ? (savedDetail && savedStateOf(savedDetail.setup).tab) || DEFAULT_TAB
+      : (rememberedTab() ?? DEFAULT_TAB));
+  const tabIds = tabIdsOf(useId());
+  // An old section link names its tab only in the hash, which the page's next URL write drops: put
+  // the tab in the URL too (keeping the hash, so the scroll still happens) so it outlives that write.
+  useEffect(() => {
+    if (!hashTab || urlTab === hashTab) return;
+    navigate(
+      {
+        search: withTab(
+          new URLSearchParams(locationSearch),
+          hashTab,
+        ).toString(),
+        hash,
+      },
+      { replace: true, preventScrollReset: true },
+    );
+  }, [hashTab, urlTab, locationSearch, hash, navigate]);
   const [, setUrlSpendingView] = useSpendingView();
+  const [, setUrlMerchantsView] = useMerchantsView();
   const [drill, setDrill] = useState<Drill | null>(null);
   const categories = useCategories();
   const data = report.data;
@@ -123,6 +182,36 @@ export function ReportsPage() {
     (next: Period) => setParams({ ...params, period: next }),
     [params, setParams],
   );
+
+  // A link to a section (Home's How you compare card) lands on it once the page has loaded.
+  const targetId = hash.startsWith(`#${sectionId("")}`) ? hash.slice(1) : null;
+  const targetShown =
+    targetId != null && sectionsOf(tab).some((k) => sectionId(k) === targetId);
+  const loaded = !!data;
+  // Once per link: later data (a new period or filter) must not pull the person back.
+  const scrolledTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!targetId) scrolledTo.current = null;
+    else if (targetShown && loaded && scrolledTo.current !== targetId) {
+      scrolledTo.current = targetId;
+      goToSection(targetId);
+    }
+  }, [targetId, targetShown, loaded]);
+
+  // A scorecard tile scrolls within its tab, or switches tabs and scrolls once that panel renders.
+  const goingTo = useRef<SectionKey | null>(null);
+  useEffect(() => {
+    const key = goingTo.current;
+    if (key && sectionsOf(tab).includes(key)) {
+      goingTo.current = null;
+      goToSection(sectionId(key));
+    }
+  }, [tab]);
+  const goTo = (key: SectionKey) => {
+    if (tabOf(key) === tab) return goToSection(sectionId(key));
+    goingTo.current = key;
+    setTab(tabOf(key));
+  };
 
   const names = new Map<string, string>();
   for (const g of categories.data ?? []) {
@@ -163,22 +252,36 @@ export function ReportsPage() {
     });
   };
 
+  // Peer parts inside sections compare shared accounts; a one-person household's Just me is the
+  // same money only without private accounts. Until the accounts load, assume there are some.
+  const peerContext = {
+    alone: alone === true,
+    hasPrivateAccounts:
+      accounts.data?.some((a) => a.visibility === "private") ?? true,
+  };
   const sectionProps = data && {
     report: data,
     params,
     nameOf,
     onDrill: setDrill,
+    peerContext,
   };
 
-  const titles: Record<SectionKey, string> = {
-    cash_flow: text.cashFlow.title,
-    spending: text.spending.title,
-    income_spending: text.incomeSpending.title,
-    net_worth: text.netWorth.title,
-  };
-  const titleOf = (key: SectionKey) => titles[key];
-  const shown = sections.filter((s) => !s.hidden);
-  const hiddenKeys = sections.filter((s) => s.hidden).map((s) => s.key);
+  // The peer sections read GET /api/v1/peers, not the report: they take the home currency.
+  const currency = data?.currency ?? "USD";
+  const peerSection = (key: SectionKey, frame: SectionFrame) =>
+    key === "compare" ? (
+      <CompareSection
+        frame={frame}
+        onGoTo={goTo}
+        currency={currency}
+        rankLine={data?.rank}
+      />
+    ) : key === "debt" ? (
+      <DebtSection frame={frame} currency={currency} />
+    ) : key === "assets" ? (
+      <AssetsSection frame={frame} currency={currency} />
+    ) : null;
   const components = {
     cash_flow: CashFlowSection,
     spending: SpendingSection,
@@ -192,12 +295,28 @@ export function ReportsPage() {
       : view;
   const asSpendingView = (view: string) =>
     parseSpendingView(new URLSearchParams({ spendingView: view }));
-  // What the page shows now, for "Unsaved changes" and for saving: the Spending view on screen.
+  // The merchants view the same way: the URL's, else the saved report's or your layout's.
+  const asMerchantsView = (view: string) =>
+    parseMerchantsView(new URLSearchParams({ merchantsView: view }));
+  const merchantsViewOf = (state: SectionState | undefined) =>
+    hasMerchantsView(search)
+      ? parseMerchantsView(search)
+      : asMerchantsView(cardViewOf(state, "merchants"));
+  // What the page shows now, for "Unsaved changes" and for saving: the views on screen.
   const current: ReportState = {
     period,
     scope: params.scope,
+    tab,
     filters: filtersOf(params),
-    sections: sections.map((s) => ({ ...s, view: viewOf(s.key, s.view) })),
+    sections: sections.map((s) =>
+      s.key === "spending"
+        ? {
+            ...s,
+            view: viewOf(s.key, s.view),
+            cardViews: { ...s.cardViews, merchants: merchantsViewOf(s) },
+          }
+        : { ...s, view: viewOf(s.key, s.view) },
+    ),
   };
   const spendingViewOf = (list: SectionState[]) =>
     asSpendingView(list.find((s) => s.key === "spending")?.view ?? "");
@@ -215,25 +334,42 @@ export function ReportsPage() {
           merchantKeys: [],
         },
         "bars",
+        null,
       );
     const state = savedStateOf(saved.setup);
-    showReport(saved.id, paramsOf(state), spendingViewOf(state.sections));
+    showReport(
+      saved.id,
+      paramsOf(state),
+      spendingViewOf(state.sections),
+      state.tab,
+      asMerchantsView(
+        cardViewOf(
+          state.sections.find((s) => s.key === "spending"),
+          "merchants",
+        ),
+      ),
+    );
   };
-  const openName =
-    reportOpen && opened.detail.data?.id === reportId
-      ? opened.detail.data.name
-      : undefined;
+  const openName = savedDetail?.name;
 
   const changeView = (key: SectionKey, view: string) => {
     setSections((now) => setView(now, key, view));
     if (key === "spending") setUrlSpendingView(asSpendingView(view));
+  };
+  const changeCardView = (key: SectionKey, card: string, view: string) => {
+    setSections((now) => setCardView(now, key, card, view));
+    if (key === "spending" && card === "merchants")
+      setUrlMerchantsView(asMerchantsView(view));
   };
 
   return (
     <div className="flex flex-col gap-6 print:gap-4">
       <div data-testid="print-title" className="hidden print:block">
         <h1 className="text-xl font-semibold">
-          {openName ? text.print.titleWith(openName) : text.print.title}
+          {text.print.withTab(
+            openName ? text.print.titleWith(openName) : text.print.title,
+            text.tabs.names[tab],
+          )}
         </h1>
         <p className="text-[15px]">
           {describePeriod(shownPeriod, data?.today)}
@@ -261,6 +397,29 @@ export function ReportsPage() {
             )}
           </>
         }
+        controls={
+          <FiltersButton count={filterCount(params)}>
+            {showScopeSwitch && (
+              <SegmentedControl<ReportScope>
+                legend={text.scope.legend}
+                options={[
+                  { value: "household", label: text.scope.household },
+                  { value: "me", label: text.scope.me },
+                ]}
+                value={params.scope}
+                onChange={setScope}
+                className="self-start"
+              />
+            )}
+            <FilterPickers
+              params={params}
+              onChange={setParams}
+              onMerchantPicked={(key, name) =>
+                setPicked((now) => ({ ...now, [key]: name }))
+              }
+            />
+          </FiltersButton>
+        }
         openId={reportOpen ? reportId : null}
         detail={opened.detail.data}
         current={current}
@@ -276,7 +435,7 @@ export function ReportsPage() {
         </p>
       )}
 
-      {/* The period sets what every section shows, so it comes first, right under the title. */}
+      {/* The period sets what every tab shows, so it sits above the tabs. */}
       <div className="print:hidden">
         <PeriodPicker
           period={shownPeriod}
@@ -288,37 +447,13 @@ export function ReportsPage() {
         />
       </div>
 
-      {data?.rank && <RankLine line={data.rank} />}
-
-      <div className="flex flex-col gap-3 print:hidden">
-        {showScopeSwitch && (
-          <SegmentedControl<ReportScope>
-            legend={text.scope.legend}
-            options={[
-              { value: "household", label: text.scope.household },
-              { value: "me", label: text.scope.me },
-            ]}
-            value={params.scope}
-            onChange={setScope}
-            className="self-start"
-          />
-        )}
-        <FilterBar
-          params={params}
-          onChange={setParams}
-          merchantNames={merchantNames}
-          onMerchantPicked={(key, name) =>
-            setPicked((now) => ({ ...now, [key]: name }))
-          }
-        />
-      </div>
-
-      <HiddenSections
-        hidden={hiddenKeys}
-        titleOf={titleOf}
-        onShow={(key) => setSections((now) => setHidden(now, key, false))}
-        editable={canEdit}
+      <FilterChips
+        params={params}
+        onChange={setParams}
+        merchantNames={merchantNames}
       />
+
+      <ReportTablist tab={tab} onChange={setTab} ids={tabIds} />
 
       {saveFailed && (
         <p role="alert" className="text-sm text-ink/70 print:hidden">
@@ -349,40 +484,39 @@ export function ReportsPage() {
           className={`transition-opacity motion-reduce:transition-none ${report.isPlaceholderData ? "opacity-60" : ""}`}
           aria-busy={report.isFetching}
         >
-          {shown.length === 0 ? (
-            <p className="text-[15px] text-ink/70">{text.layout.allHidden}</p>
-          ) : (
-            <SortableSections
-              editable={canEdit}
-              keys={shown.map((s) => s.key)}
-              titleOf={titleOf}
-              onMove={(key, toIndex) =>
-                setSections((now) =>
-                  move(
-                    now,
-                    key,
-                    now.findIndex((s) => s.key === shown[toIndex].key),
-                  ),
-                )
-              }
-              onHide={(key) => setSections((now) => setHidden(now, key, true))}
-            >
-              {(key, frame) => {
-                const Section = components[key];
-                const state = sections.find((s) => s.key === key);
-                return (
-                  <Section
-                    {...sectionProps}
-                    frame={{
-                      ...frame,
-                      view: viewOf(key, state?.view ?? ""),
-                      onViewChange: (view) => changeView(key, view),
-                    }}
-                  />
-                );
-              }}
-            </SortableSections>
-          )}
+          <ReportTabPanel tab={tab} ids={tabIds}>
+            {sectionsOf(tab).map((key) => {
+              const state = sections.find((s) => s.key === key);
+              const sectionFrame: SectionFrame = {
+                view: viewOf(key, state?.view ?? ""),
+                onViewChange: (view) => changeView(key, view),
+                ...(key === "spending" && {
+                  cardViews: { merchants: merchantsViewOf(state) },
+                  onCardViewChange: (card: string, view: string) =>
+                    changeCardView(key, card, view),
+                }),
+              };
+              const peer = peerSection(key, sectionFrame);
+              const Section =
+                key === "compare" || key === "debt" || key === "assets"
+                  ? null
+                  : components[key];
+              // The id is what the scorecard and Home's card scroll to; focusable from code only.
+              return (
+                <div
+                  key={key}
+                  id={sectionId(key)}
+                  tabIndex={-1}
+                  className="scroll-mt-20 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+                >
+                  {peer ??
+                    (Section && (
+                      <Section {...sectionProps} frame={sectionFrame} />
+                    ))}
+                </div>
+              );
+            })}
+          </ReportTabPanel>
         </div>
       ) : null}
 
@@ -394,6 +528,11 @@ export function ReportsPage() {
     </div>
   );
 }
+
+const filterCount = (params: ReportParams) =>
+  params.accountIds.length +
+  params.categoryKeys.length +
+  params.merchantKeys.length;
 
 /** The active filters in words for the printed title: "Accounts: Checking, Savings · Merchant: Starbucks". */
 function filterWords(

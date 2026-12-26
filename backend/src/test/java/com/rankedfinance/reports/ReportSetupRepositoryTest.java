@@ -13,6 +13,7 @@ import com.rankedfinance.reports.ReportSetup.SectionSetup;
 import com.rankedfinance.reports.ReportSetupRepository.SavedReportRow;
 import com.rankedfinance.user.UserRepository;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,11 +59,27 @@ class ReportSetupRepositoryTest {
     private static ReportSetup setup(String firstView) {
         return new ReportSetup(
                 List.of(
-                        new SectionSetup("spending", false, firstView),
-                        new SectionSetup("cash_flow", true, "chart")),
+                        new SectionSetup("spending", false, firstView, null),
+                        new SectionSetup("cash_flow", true, "chart", null)),
                 new PeriodSetup("relative", "month", null),
                 new FilterSetup(List.of(UUID.randomUUID()), List.of("groceries"), List.of()),
-                "me");
+                "me",
+                null);
+    }
+
+    @Test
+    void cardViewsRoundTrip() {
+        ReportSetup layout =
+                new ReportSetup(
+                        List.of(
+                                new SectionSetup(
+                                        "spending", false, "donut", Map.of("merchants", "table"))),
+                        null,
+                        null,
+                        null,
+                        null);
+        repo.saveLayout(owner, layout);
+        assertThat(repo.layout(owner)).contains(layout);
     }
 
     @Test
@@ -70,7 +87,11 @@ class ReportSetupRepositoryTest {
         ReportSetup first = setup("bars");
         ReportSetup second =
                 new ReportSetup(
-                        List.of(new SectionSetup("net_worth", false, "table")), null, null, null);
+                        List.of(new SectionSetup("net_worth", false, "table", null)),
+                        null,
+                        null,
+                        null,
+                        null);
 
         assertThat(repo.layout(owner)).isEmpty();
         repo.saveLayout(owner, first);

@@ -18,8 +18,9 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import { LockKeyhole } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { RankMedal } from "@/components/RankMedal";
+import { RankCrest } from "@/components/RankCrest";
 import { GoalCard, type GoalMoves } from "@/features/plan/GoalCard";
 import { PayoffOrderToggle } from "@/features/plan/PayoffOrderToggle";
 import { StepCard } from "@/features/plan/StepCard";
@@ -35,6 +36,7 @@ import {
   type PlanView,
   type RouteSlot,
 } from "@/lib/plan";
+import { rankLook } from "@/lib/ranks";
 
 type Gap = Extract<RouteSlot, { kind: "gap" }>;
 /** Goal ids by gap key, as they stand during a drag. */
@@ -54,9 +56,19 @@ function RankHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
-        <RankMedal rank={section.rank ?? null} size="sm" />
+        <RankCrest
+          rank={section.rank ?? null}
+          size="sm"
+          look={rankLook(rank, context.ladder)}
+        />
         <div>
-          <h3 className="text-[15px] font-semibold">{name}</h3>
+          <div className="flex flex-wrap items-center gap-x-2.5">
+            <h3 className="text-[15px] font-semibold">{name}</h3>
+            <span className="flex items-center gap-1 text-xs text-ink/70">
+              <LockKeyhole className="size-3.5" aria-hidden />
+              {text.step.locked}
+            </span>
+          </div>
           {rank && (
             <p className="text-sm text-ink/70">
               {text.rankGoal(rank, context.currency)}

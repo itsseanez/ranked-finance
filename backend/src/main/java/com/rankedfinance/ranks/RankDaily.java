@@ -125,8 +125,23 @@ public class RankDaily {
                     // latest balance.
                     RankFactsService.Context context =
                             facts.context(householdId, today, today, today);
-                    advance(householdId, context.rules(), Map.of(today, day(context, today)));
+                    Day numbers = day(context, today);
+                    takeBackIfUnmet(householdId, today, numbers);
+                    advance(householdId, context.rules(), Map.of(today, numbers));
                 });
+    }
+
+    /**
+     * A rank earned today follows today's numbers until the day ends, so a balance typed by mistake
+     * and corrected the same day leaves nothing behind. When today no longer meets the held rank,
+     * what was earned today is taken back, and the caller then works out what today does meet. A
+     * drop from earlier today stays, and from tomorrow the rank has its full grace.
+     */
+    private void takeBackIfUnmet(UUID householdId, LocalDate today, Day numbers) {
+        Optional<Rank> held = ranks.state(householdId).flatMap(State::rank);
+        if (held.isPresent() && !RankBuffer.allMetUpTo(numbers, held.get())) {
+            ranks.takeBackEarnedOn(householdId, today);
+        }
     }
 
     /**
@@ -156,6 +171,35 @@ public class RankDaily {
                     // datesUntil leaves out its end, so add a day to include it.
                     from.datesUntil(to.plusDays(1))
                             .forEach(date -> days.put(date, day(context, date)));
+                    advance(householdId, context.rules(), days);
+                });
+    }
+
+    /**
+     * Works out the ranks again from {@code from} on, with the accounts there are now: for an
+     * account deleted permanently, from the day it was added. The history and the held rank go back
+     * to how they stood before that day, then every stored day since is evaluated again. Days the
+     * app missed stay skipped, and earlier days are untouched. Past days are judged with today's
+     * settings (APRs, the emergency fund choice), which aren't stored per day.
+     *
+     * <p>Joins the caller's transaction when there is one, so it sees a delete not yet committed.
+     */
+    public void redoFrom(UUID householdId, LocalDate from) {
+        transaction.executeWithoutResult(
+                status -> {
+                    writeLock.lock(householdId);
+                    LocalDate today = today(householdId);
+                    LocalDate start = from.isAfter(today) ? today : from;
+                    ranks.rewindTo(householdId, start);
+                    List<LocalDate> dates = ranks.evaluatedDatesFrom(householdId, start);
+                    if (dates.isEmpty()) {
+                        // Nothing stored since; the next evaluation starts from the rewound rank.
+                        return;
+                    }
+                    RankFactsService.Context context =
+                            facts.context(householdId, today, dates.getFirst(), dates.getLast());
+                    Map<LocalDate, Day> days = new LinkedHashMap<>();
+                    dates.forEach(date -> days.put(date, day(context, date)));
                     advance(householdId, context.rules(), days);
                 });
     }

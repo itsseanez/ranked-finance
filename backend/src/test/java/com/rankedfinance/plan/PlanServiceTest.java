@@ -355,4 +355,23 @@ class PlanServiceTest {
         assertThat(response.months()).isNull();
         assertThat(step(response, "gold:save_emergency_fund").projection()).isEqualTo("unknown");
     }
+
+    // The cover is saved on top of Gold's fund, so Gold alone never brings the ranks above
+    // Platinum.
+    @Test
+    void aMetRankWaitsForPlatinumEvenWhenTheLoanIsCovered() {
+        silverPerson(3);
+        account("Brokerage", AccountKind.INVESTMENT, "50000.00");
+        UUID loan = account("Car loan", AccountKind.DEBT, "6000.00");
+        jdbc.sql("update accounts set debt_type = 'auto', apr = 4.9 where id = :id")
+                .param("id", loan)
+                .update();
+        plan.setRoute(household, loan, LoanRoute.BUILD_COVER);
+
+        var dates = service.dates(household, rankService.today(household)).orElseThrow();
+
+        assertThat(dates.get(Rank.DIAMOND).unlocksWith()).isEqualTo(Rank.PLATINUM);
+        assertThat(dates.get(Rank.PLATINUM).projectedOn())
+                .isAfter(dates.get(Rank.GOLD).projectedOn());
+    }
 }

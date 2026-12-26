@@ -1,10 +1,15 @@
 import { render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Report } from "@/features/reports/api";
 import { NetWorthSection } from "@/features/reports/NetWorthSection";
 import { CURRENT_MONTH } from "@/features/reports/period";
+import type { ReportScope } from "@/features/reports/url-state";
+import type { PeersView } from "@/lib/peers";
+import { peersQueryKey } from "@/lib/query-keys";
+import { wholeText } from "@/test/whole-text";
 
 beforeAll(() => {
   // Recharts' ResponsiveContainer measures its box; jsdom has no layout.
@@ -138,5 +143,74 @@ describe("NetWorthSection views", () => {
     ])
       expect(within(key).getByText(name)).toBeInTheDocument();
     expect(screen.getByText("Loans", { selector: "dt" })).toBeInTheDocument();
+  });
+});
+
+const couples = {
+  ageBand: "35_44",
+  householdType: "couple",
+  unit: "household",
+};
+
+function renderWithPeers(scope: ReportScope) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  client.setQueryData(peersQueryKey, {
+    usOnly: false,
+    requested: couples,
+    netWorth: {
+      group: couples,
+      percentile: 68,
+      median: "135000.00",
+      currency: "USD",
+      source: "SIPP",
+      surveyYear: 2025,
+    },
+  } satisfies PeersView);
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <NetWorthSection
+          report={report}
+          params={{
+            period: CURRENT_MONTH,
+            scope,
+            accountIds: [],
+            categoryKeys: [],
+            merchantKeys: [],
+          }}
+          nameOf={(key) => key ?? ""}
+          onDrill={vi.fn()}
+          peerContext={{ alone: false, hasPrivateAccounts: false }}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("NetWorthSection peer comparison", () => {
+  it("shows the net worth percentile and the typical household in Household", () => {
+    renderWithPeers("household");
+
+    expect(
+      screen.getByText(
+        wholeText("Higher than about 68% of couples 35–44 (SIPP)"),
+      ),
+    ).toBeInTheDocument();
+    // The typical household is the strip's median (no separate "Typical" line).
+    expect(document.body).toHaveTextContent(/median is \$135,000/i);
+    expect(screen.queryByText(/^Typical:/)).toBeNull();
+  });
+
+  it("peerPartHiddenInJustMe", () => {
+    renderWithPeers("me");
+
+    expect(
+      screen.getByText(
+        "Peer comparison shows for the whole household with no filters.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/than about/i)).not.toBeInTheDocument();
   });
 });

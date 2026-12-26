@@ -1,6 +1,8 @@
 import {
+  cardViewOf,
   fromSetup as sectionsOf,
-  sameLayout,
+  sameViews,
+  sectionSetup,
   type ReportSetup,
   type SectionState,
 } from "@/features/reports/layout";
@@ -15,13 +17,17 @@ import {
   type Period,
   type PeriodUnit,
 } from "@/features/reports/period";
+import { parseTab, type TabKey } from "@/features/reports/tabs";
 import { text } from "@/features/reports/text";
 import type { SavedDetail } from "@/features/reports/api";
 import {
+  parseMerchantsView,
   parseSpendingView,
   rememberedScope,
   toSearch,
+  withMerchantsView,
   withSpendingView,
+  withTab,
   scopeOf,
   type ReportParams,
   type ReportScope,
@@ -40,6 +46,8 @@ export type Filters = {
 export type ReportState = {
   period: Period;
   scope: ReportScope;
+  /** The tab it opens on; null (saved before tabs) opens on the default tab. */
+  tab: TabKey | null;
   filters: Filters;
   sections: SectionState[];
 };
@@ -83,16 +91,13 @@ export function toSetup(
 ): ReportSetup {
   const { period } = state;
   return {
-    sections: state.sections.map(({ key, hidden, view }) => ({
-      key,
-      hidden,
-      view,
-    })),
+    sections: state.sections.map(sectionSetup),
     period:
       relative && period.kind === "period"
         ? { kind: "relative", unit: period.unit }
         : { kind: "fixed", range: fixedRange(period, today) },
     scope: state.scope,
+    ...(state.tab && { tab: state.tab }),
     filters: {
       accounts: [...state.filters.accounts],
       categories: [...state.filters.categories],
@@ -138,6 +143,7 @@ export function fromSetup(setup: ReportSetup | undefined): ReportState {
           : CURRENT_MONTH,
     // Reports saved before the switch existed were the household's.
     scope: scopeOf(setup?.scope) ?? "household",
+    tab: parseTab(setup?.tab),
     filters: {
       accounts: setup?.filters?.accounts ?? [],
       categories: setup?.filters?.categories ?? [],
@@ -154,7 +160,9 @@ const sameSet = (a: string[], b: string[]) => {
 };
 
 /**
- * True when the page differs from the stored (already reconciled) setup. A relative period counts
+ * True when the page differs from the stored (already reconciled) setup in its period, scope,
+ * filters, or views. Browsing tabs, and section order and hidden flags (which no longer drive the
+ * page), are not edits. A relative period counts
  * as the same while the page shows that unit's current period, however it is written; a fixed one
  * compares its dates.
  */
@@ -177,7 +185,7 @@ export function isDirty(
     !sameSet(current.filters.accounts, saved.filters.accounts) ||
     !sameSet(current.filters.categories, saved.filters.categories) ||
     !sameSet(current.filters.merchants, saved.filters.merchants) ||
-    !sameLayout(current.sections, saved.sections)
+    !sameViews(current.sections, saved.sections)
   );
 }
 
@@ -210,7 +218,7 @@ export const requestError = (error: unknown): string | null =>
 
 /**
  * The Reports address that opens a saved report as the Saved reports menu does: its id, period,
- * filters, and Spending view (for links from outside the page, such as the command bar).
+ * filters, Spending view, and tab (for links from outside the page, such as the command bar).
  */
 export function savedReportPath(saved: SavedDetail): string {
   const state = fromSetup(saved.setup);
@@ -220,9 +228,20 @@ export function savedReportPath(saved: SavedDetail): string {
         state.sections.find((s) => s.key === "spending")?.view ?? "",
     }),
   );
-  const search = withSpendingView(
-    toSearch(paramsOf(state), rememberedScope()),
-    view,
+  const merchants = parseMerchantsView(
+    new URLSearchParams({
+      merchantsView: cardViewOf(
+        state.sections.find((s) => s.key === "spending"),
+        "merchants",
+      ),
+    }),
+  );
+  const search = withTab(
+    withMerchantsView(
+      withSpendingView(toSearch(paramsOf(state), rememberedScope()), view),
+      merchants,
+    ),
+    state.tab,
   );
   if (saved.id) search.set("report", saved.id);
   return `/reports?${search.toString()}`;

@@ -1,7 +1,16 @@
 /** Every piece of UI text for the Reports page. */
+import type { TabKey } from "@/features/reports/tabs";
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
+
+/** How much time a peer comparison's amounts cover. */
+export type PeerPer = "month" | "quarter" | "year";
+const perWords: Record<PeerPer, { ly: string; short: string }> = {
+  month: { ly: "monthly", short: "mo" },
+  quarter: { ly: "quarterly", short: "qtr" },
+  year: { ly: "yearly", short: "yr" },
+};
 
 export const text = {
   page: {
@@ -17,10 +26,6 @@ export const text = {
     },
   },
   rank: {
-    label: "Your rank",
-    held: (name: string) => `You hold ${name}`,
-    unranked: "No rank yet",
-    noChanges: "No rank changes in this range.",
     changesLabel: "Rank changes in this range",
     earned: (name: string, date: string) => `Earned ${name} on ${date}`,
     dropped: (name: string | null, date: string) =>
@@ -57,6 +62,8 @@ export const text = {
     title: "Ranked Finance report",
     /** The printed title with a saved report open: "Ranked Finance report: Monthly check-in". */
     titleWith: (name: string) => `Ranked Finance report: ${name}`,
+    /** The printed title with the open tab: "Ranked Finance report · Spending". */
+    withTab: (title: string, tab: string) => `${title} · ${tab}`,
     /** "Accounts: Checking, Savings"; one name reads "Account: Checking". */
     filter: (one: string, many: string, names: string[]) =>
       `${names.length === 1 ? one : many}: ${names.join(", ")}`,
@@ -77,8 +84,10 @@ export const text = {
     accounts: "Accounts",
     categories: "Categories",
     merchants: "Merchants",
-    /** The button's text: "Accounts" or "Accounts (2)". */
-    button: (name: string, count: number) =>
+    /** The header's button: "Filters", or "Filters · 2" with two active. */
+    button: (count: number) => (count ? `Filters · ${count}` : "Filters"),
+    /** A picker's button inside Filters: "Accounts" or "Accounts (2)". */
+    picker: (name: string, count: number) =>
       count ? `${name} (${count})` : name,
     noAccounts: "No accounts yet.",
     noCategories: "No categories yet.",
@@ -105,28 +114,17 @@ export const text = {
     empty: "Nothing in this range.",
   },
   layout: {
-    handle: (title: string) => `Move ${title}`,
-    menu: (title: string) => `More for ${title}`,
-    moveUp: "Move up",
-    moveDown: "Move down",
-    hide: "Hide section",
-    show: "Show",
-    hidden: (names: string[]) => `${names.length} hidden: ${names.join(", ")}`,
-    allHidden: "Every section is hidden. Use Show to bring one back.",
     saveFailed: "Your layout couldn't be saved.",
     retry: "Retry",
-    drag: {
-      instructions:
-        "To move a section, press Space to pick it up. Use the arrow keys to move it, Space to drop it, or Escape to cancel.",
-      start: (name: string, place: number, count: number) =>
-        `Picked up ${name}. Position ${place} of ${count}.`,
-      over: (name: string, place: number, count: number) =>
-        `${name} moved to position ${place} of ${count}.`,
-      drop: (name: string, place: number, count: number) =>
-        `${name} dropped at position ${place} of ${count}.`,
-      cancel: (name: string) =>
-        `Moving cancelled. ${name} is back where it was.`,
-    },
+  },
+  tabs: {
+    label: "Reports",
+    names: {
+      cash_flow: "Cash flow",
+      spending: "Spending",
+      net_worth: "Net worth",
+      compare: "Compare",
+    } satisfies Record<TabKey, string>,
   },
   saved: {
     menu: "Saved reports",
@@ -169,8 +167,268 @@ export const text = {
       leave: "Leave",
     },
   },
+  compare: {
+    title: "How you compare",
+    /** After the chips: what's being compared. */
+    scope: "Household, shared accounts",
+    loading: "Loading the comparison…",
+    loadFailed: "The comparison with other households couldn't be loaded.",
+    empty: "Nothing to compare yet.",
+    /** Flows need 3 complete months of history (spec, What the comparisons measure). */
+    fewMonths:
+      "Income, spending, and saving compare once the household has 3 complete months of history.",
+    rows: {
+      netWorth: "Net worth",
+      income: "Income after tax",
+      spending: "Compared spending",
+      totalDebt: "Total debt",
+      debtToIncome: "Debt-to-income",
+      payments: "Debt payments",
+      saved: "Saved last year",
+    },
+    /** A tile's big number for a percentile: "77th", then "percentile" beside it. */
+    percentileUnit: "percentile",
+    ofIncome: "of income",
+    /** The spending verdict: "13% less" or "13% more" (in words, never color alone). */
+    difference: (percent: number, less: boolean) =>
+      `${percent}% ${less ? "less" : "more"}`,
+    yes: "Yes",
+    no: "No",
+    /** Under Yes or No: "So did 58% of couples 35–44" / "58% of couples 35–44 did". */
+    savedWords: (spentLess: boolean, percent: number, group: string) =>
+      spentLess
+        ? `So did ${percent}% of ${group}`
+        : `${percent}% of ${group} did`,
+    savedNoShareWords: "Spending against income, last 12 months",
+    /** "9% of couples 35–44 pay over 40%". */
+    over40Words: (percent: number, group: string) =>
+      `${percent}% of ${group} pay over 40% of income`,
+    /** "Higher than about 68% of couples 35–44" (net worth, income). */
+    percentile: (kind: "higher" | "lower", percent: number, group: string) =>
+      `${kind === "higher" ? "Higher" : "Lower"} than about ${percent}% of ${group}`,
+    /** Under the cards: the time frame and the surveys. */
+    when: "Last 12 months · balances today",
+    sources: (surveys: string) => surveys,
+    dollars: (month: string) => `${month} dollars`,
+    /** The panels, in order (spec, Decided). */
+    groups: {
+      wealth: "Wealth",
+      income_spending: "Income & spending",
+      debt: "Debt",
+    },
+    /** A row's verdict: a short value on top, a few words under it. Never color alone. */
+    verdict: {
+      percentile: "percentile",
+      less: (percent: number) => `Less than ${percent}%`,
+      more: (percent: number) => `More than ${percent}%`,
+      none: "None",
+      ofGroup: "of the group",
+      like: (percent: number) => `like ${percent}% of them`,
+      thanAverage: "than the average",
+      same: "Same",
+      share: (percent: number) => `${percent}% of them did`,
+    },
+    /** An open row's link to the section behind it. */
+    seeSection: (title: string) => `See ${title} →`,
+    /** An open spending row: "You spend $3,410/mo on the categories the survey compares. The average is $3,900/mo." */
+    spendingDetail: (mine: string, average: string) =>
+      `You spend ${mine}/mo on the categories the survey compares. The average is ${average}/mo.`,
+  },
+  /** The peer comparison inside Spending, Income vs spending, and Net worth. */
+  peerPart: {
+    /** In Just me or with a filter, the part collapses to this (spec, What the comparisons measure). */
+    collapsed: "Peer comparison shows for the whole household with no filters.",
+    heading: "Compared with households like yours",
+    source: (survey: string) => `Source: ${survey}`,
+  },
+  spendingPeers: {
+    heading: "Compared with average households like yours",
+    /** The comparison follows the period: a month's, a quarter's, or a year's worth. */
+    label: (per: PeerPer) =>
+      `Your ${perWords[per].ly} spending and the average, by comparison group`,
+    /** "$900/mo", "$2,700/qtr", "$10,800/yr". */
+    per: (amount: string, per: PeerPer) => `${amount}/${perWords[per].short}`,
+    more: (amount: string) => `${amount} more`,
+    less: (amount: string) => `${amount} less`,
+    same: "About the same",
+    columns: {
+      group: "Comparison group",
+      yours: (per: PeerPer) => `Yours per ${per}`,
+      average: (per: PeerPer) => `Average per ${per}`,
+      difference: "Difference",
+    },
+    /** "$1,840/mo isn't compared (mortgage, car payment, general merchandise, and others) because…". */
+    notCompared: (amount: string, names: string) =>
+      `${amount} isn't compared (${names}) because the survey counts it differently.`,
+    others: "others",
+    /** The verdict: "You spend 13% less than average for couples 35–44". */
+    verdict: (percent: number, less: boolean, group: string) =>
+      percent === 0
+        ? `You spend about the same as average for ${group}`
+        : `You spend ${percent}% ${less ? "less" : "more"} than average for ${group}`,
+    /** "$3,410/mo on compared spending · average $3,900/mo" (amounts come with their "/mo"). */
+    verdictDetail: (mine: string, average: string) =>
+      `${mine} on compared spending · average ${average}`,
+    /**
+     * The comparison groups' names, keyed by the server's keys: each is named after the app
+     * categories it covers, so it reads like the Spending list above it.
+     */
+    items: {
+      groceries: "Groceries",
+      eating_out: "Restaurants and coffee",
+      alcohol: "Bars and alcohol",
+      rent: "Rent",
+      utilities: "Utilities",
+      gas: "Gas",
+      car_upkeep: "Car maintenance and parking",
+      getting_around: "Transit, rideshare, and flights",
+      car_home_insurance: "Car and home insurance",
+      health_care: "Doctor, dental, and vision",
+      clothing: "Clothing",
+      home_electronics: "Home goods and electronics",
+      entertainment: "Entertainment",
+      personal_care: "Hair and beauty",
+      childcare_education: "Childcare and education",
+      pets: "Pets",
+      giving: "Gifts and giving",
+      lodging: "Lodging",
+    } as Record<string, string>,
+    /** Under a row whose spending an unlinked account may pay part of. */
+    caveats: {
+      health_care:
+        "Spending paid from an FSA or HSA you haven't linked isn't counted on your side.",
+      childcare_education:
+        "Spending paid from a dependent-care FSA you haven't linked isn't counted on your side.",
+    } as Record<string, string>,
+  },
+  incomePeers: {
+    /** "Higher than about 52% of couples 35–44 (CPS)", under the Income after tax tile's label. */
+    income: (
+      kind: "higher" | "lower",
+      percent: number,
+      group: string,
+      survey: string,
+    ) =>
+      `${kind === "higher" ? "Higher" : "Lower"} than about ${percent}% of ${group} (${survey})`,
+    incomeLabel: "Income after tax",
+    savedLabel: "Saved last year",
+    /** The SCF has a third answer ("about the same"), so the other share is never 100 − share. */
+    saved: (spentLess: boolean, percent: number, group: string) =>
+      spentLess
+        ? `You spent less than you brought in. So did ${percent}% of ${group}.`
+        : `You spent more than you brought in. ${percent}% of ${group} spent less than they brought in.`,
+    savedNoShare: (spentLess: boolean) =>
+      spentLess
+        ? "You spent less than you brought in."
+        : "You spent more than you brought in.",
+  },
+  netWorthPeers: {
+    /** "Higher than about 68% of couples 35–44 (SIPP)", under the Net worth tile's label. */
+    line: (
+      kind: "higher" | "lower",
+      percent: number,
+      group: string,
+      survey: string,
+    ) =>
+      `${kind === "higher" ? "Higher" : "Lower"} than about ${percent}% of ${group} (${survey})`,
+  },
+  /** Labels shared by the Debt and Assets sections. */
+  peers: {
+    yours: "Yours",
+    median: "Typical",
+    /** For a household in Canada: its own amounts, with no peer columns. */
+    amount: "Amount",
+    showTable: "Show table",
+    hideTable: "Hide table",
+    /** The pill on a row: the gap between the two amounts shown. */
+    more: (amount: string) => `${amount} more`,
+    less: (amount: string) => `${amount} less`,
+    same: "About the same",
+  },
+  debt: {
+    title: "Debt",
+    items: {
+      card: "Credit cards",
+      auto: "Car loans",
+      student: "Student loans",
+      mortgage: "Mortgage",
+      other: "Other debt",
+    } as Record<string, string>,
+    total: "Total debt",
+    /** "45% of couples 35–44 carry this". */
+    carry: (percent: number, group: string) =>
+      `${percent}% of ${group} carry this`,
+    typical: (amount: string) => `typical balance for those who do: ${amount}`,
+    /** The verdict at the top, from where the total stands. */
+    verdictMore: (group: string) => `You have more debt than most ${group}`,
+    verdictLess: (group: string) => `You have less debt than most ${group}`,
+    verdictSame: (group: string) =>
+      `You have about as much debt as most ${group}`,
+    verdictNone: "You have no debt",
+    /** "$292,604 total · more debt than about 78% of couples 35–44". */
+    verdictDetail: (total: string, standing: string) =>
+      `${total} total · ${standing.replace(/^./, (c) => c.toLowerCase())}`,
+    donutLabel: "Your debt by type",
+    donutTotal: "Total",
+    cardNote: "A card paid in full each month counts as no debt.",
+    ratiosHeading: "Against income before tax",
+    over40: "Payments over 40% of income",
+    yes: "Yes",
+    no: "No",
+    debtToIncome: "Debt-to-income",
+    payments: "Debt payments to income",
+    paymentsNote: "Payments over the last 12 complete months.",
+    over40Yes: (percent: number, group: string) =>
+      `Yours are over 40%, like ${percent}% of ${group}.`,
+    over40No: (percent: number, group: string) =>
+      `Yours aren't, but ${percent}% of ${group} put more than 40% of their income toward debt payments.`,
+    over40YesNoShare: "Yours are over 40%.",
+    over40NoNoShare: "Yours aren't over 40%.",
+    /** "Based on Alex's income. Sam hasn't added theirs yet." The names come already joined. */
+    basedOn: (included: string, missing: string | null, missingCount: number) =>
+      `Based on ${included} income.${missing ? ` ${missing} ${missingCount === 1 ? "hasn't" : "haven't"} added theirs yet.` : ""}`,
+    possessive: (name: string) => `${name}'s`,
+    tableCaption: "Debt by type compared with other households",
+    columns: {
+      type: "Debt",
+      share: "Share who carry it",
+      typical: "Typical for those who do",
+      compared: "Compared",
+    },
+  },
+  assets: {
+    title: "Assets",
+    items: {
+      cash: "Cash",
+      retirement: "Retirement",
+      investments: "Investments",
+      home_equity: "Home equity",
+    } as Record<string, string>,
+    owners: "(owners)",
+    ownersNote: "Home equity compares with homeowners only.",
+    ownHome: "Your home",
+    yes: "Yes",
+    no: "No",
+    youOwn: "Owned",
+    youDontOwn: "Not owned",
+    ownShare: (percent: number, group: string) =>
+      `${percent}% of ${group} own their home`,
+    notCompared: (kinds: string) =>
+      `Not compared: ${kinds}. The survey counts them differently.`,
+    kinds: {
+      hsa: "HSA",
+      crypto: "crypto",
+      property: "property other than your home",
+      other_asset: "other assets",
+    } as Record<string, string>,
+    verdictDetail: (total: string) => `${total} in savings and assets`,
+    donutLabel: "Your savings and assets by type",
+    donutTotal: "Total",
+    tableCaption: "Savings and assets compared with other households",
+    columns: { row: "Savings or asset", standing: "Compared" },
+  },
   cashFlow: {
-    title: "Cash flow",
+    title: "Where your money went",
     sources: "Money in",
     uses: "Money out",
     side: "Side",
@@ -273,13 +531,28 @@ export const text = {
     donutTotal: "Spent",
     other: "Other",
     otherGroups: (names: string) => `Other: ${names}`,
+    /** The four cards on the Spending tab. */
+    cards: {
+      whereItWent: "Where it went",
+      merchants: "Top merchants",
+      pace: "Spending pace",
+      compared: "Compared with households like yours",
+    },
+    everythingElse: "Everything else",
+    merchantsDonutLabel:
+      "Donut chart of each top merchant's share of all spending",
+    merchantsDonutList: "Each top merchant's share of all spending",
+    merchantsLeftOut: (count: number) =>
+      count === 1
+        ? "One merchant had more refunds than purchases, so it isn't a slice. Bars and Table show it."
+        : `${count} merchants had more refunds than purchases, so they aren't slices. Bars and Table show them.`,
     leftOut: (count: number) =>
       count === 1
         ? "One group had more refunds than purchases, so it isn't a slice. Bars and Table show it."
         : `${count} groups had more refunds than purchases, so they aren't slices. Bars and Table show them.`,
   },
   incomeSpending: {
-    title: "Income vs spending",
+    title: "Income and spending by month",
     month: "Month",
     income: "Income",
     spending: "Spending",

@@ -16,8 +16,7 @@ import java.util.Optional;
  */
 final class PeerIncome {
 
-    static final int WINDOW_MONTHS = 12;
-    static final int MIN_MONTHS = 3;
+    static final int WINDOW_MONTHS = PeerMonths.WINDOW_MONTHS;
 
     /**
      * @param amount a year's income, annualized when fewer than 12 months were read
@@ -37,22 +36,18 @@ final class PeerIncome {
             Map<YearMonth, List<MonthTotal>> totals,
             YearMonth firstDataMonth,
             YearMonth lastComplete) {
-        YearMonth start = lastComplete.minusMonths(WINDOW_MONTHS - 1L);
-        if (!firstDataMonth.isBefore(start)) {
-            start = firstDataMonth.plusMonths(1);
+        List<YearMonth> window = PeerMonths.window(firstDataMonth, lastComplete);
+        if (window.isEmpty()) {
+            return Optional.empty();
         }
-        int months = 0;
+        int months = window.size();
         BigDecimal sum = BigDecimal.ZERO;
-        for (YearMonth m = start; !m.isAfter(lastComplete); m = m.plusMonths(1)) {
-            months++;
+        for (YearMonth m : window) {
             for (MonthTotal total : totals.getOrDefault(m, List.of())) {
                 if (total.kind() == CategoryKind.INCOME) {
                     sum = sum.add(total.amount());
                 }
             }
-        }
-        if (months < MIN_MONTHS) {
-            return Optional.empty();
         }
         BigDecimal amount =
                 months == WINDOW_MONTHS

@@ -4,6 +4,7 @@ import static com.rankedfinance.TestOwner.asAdmin;
 import static com.rankedfinance.TestOwner.asMember;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -24,9 +25,11 @@ import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.common.Visibility;
 import com.rankedfinance.user.HouseholdRepository;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -168,6 +171,74 @@ class HouseholdRankTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ladder[2].key").value("silver"))
                 .andExpect(jsonPath("$.ladder[2].progress.amount").value("900.00"));
+    }
+
+    /** The account existed, at this balance, for the last {@code days} days. */
+    private void addedDaysAgo(UUID id, int days, String balance) {
+        for (int d = 0; d <= days; d++) {
+            accounts.upsertSnapshot(household, id, today().minusDays(d), new BigDecimal(balance));
+        }
+        jdbc.sql("update accounts set created_at = :at where id = :id")
+                .param(
+                        "at",
+                        Timestamp.from(
+                                today().minusDays(days)
+                                        .atTime(12, 0)
+                                        .atZone(households.timeZone(household))
+                                        .toInstant()))
+                .param("id", id)
+                .update();
+    }
+
+    private int historyRows() {
+        return ranks.history(household, 50).size();
+    }
+
+    @Test
+    void deletingAnAccountTakesBackTheRanksItEarned() throws Exception {
+        UUID everyday = cash(admin, Visibility.SHARED, "500.00", false);
+        addedDaysAgo(everyday, 9, "500.00");
+        UUID fund = cash(admin, Visibility.SHARED, "5000.00", true);
+        addedDaysAgo(fund, 3, "5000.00");
+        daily.replay(household, today().minusDays(9), today().minusDays(1));
+        daily.evaluate(household);
+        assertThat(rankAs(admin, TestOwner.EMAIL, true)).isEqualTo("silver");
+
+        mvc.perform(
+                        delete("/api/v1/accounts/" + fund)
+                                .with(asAdmin(admin, TestOwner.EMAIL))
+                                .with(csrf()))
+                .andExpect(status().is2xxSuccessful());
+
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(admin, TestOwner.EMAIL)))
+                .andExpect(jsonPath("$.rank").value("iron"))
+                .andExpect(jsonPath("$.atRisk").isEmpty());
+        assertThat(historyRows()).isEqualTo(1);
+    }
+
+    @Test
+    void deletingAPrivateAccountLeavesTheHouseholdsRankHistoryAlone() throws Exception {
+        UUID everyday = cash(admin, Visibility.SHARED, "500.00", false);
+        addedDaysAgo(everyday, 5, "500.00");
+        UUID hidden = cash(admin, Visibility.PRIVATE, "5000.00", false);
+        addedDaysAgo(hidden, 5, "5000.00");
+        daily.replay(household, today().minusDays(5), today().minusDays(1));
+        daily.evaluate(household);
+        // A row a redo would remove.
+        ranks.addHistory(
+                household,
+                today().minusDays(1),
+                Optional.of(Rank.BRONZE),
+                RankRepository.Change.EARNED,
+                false);
+
+        mvc.perform(
+                        delete("/api/v1/accounts/" + hidden)
+                                .with(asAdmin(admin, TestOwner.EMAIL))
+                                .with(csrf()))
+                .andExpect(status().is2xxSuccessful());
+
+        assertThat(historyRows()).isEqualTo(2);
     }
 
     @Test

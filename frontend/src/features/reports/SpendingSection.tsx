@@ -1,5 +1,5 @@
-import { ChevronRight } from "lucide-react";
-import { Fragment, useState } from "react";
+import { ChevronRight, Download } from "lucide-react";
+import { Fragment, useId, useState } from "react";
 import {
   CartesianGrid,
   Cell,
@@ -13,9 +13,14 @@ import {
   YAxis,
 } from "recharts";
 import { categoryLook } from "@/components/category-icons";
+import { IconTile } from "@/components/IconTile";
+import { textLink } from "@/components/styles";
+import { reportCsvUrl } from "@/features/reports/api";
 import {
   ACCENT,
   LINE,
+  REST_SLICE,
+  SLICE_COLORS,
   tick,
   tooltipStyle,
   type LegendItem,
@@ -31,8 +36,15 @@ import {
 } from "@/features/reports/pace";
 import { byPlottedValue } from "@/features/reports/tooltip-order";
 import { DataTable, drillButton } from "@/features/reports/DataTable";
-import { SectionCard } from "@/features/reports/SectionCard";
-import { barRows, donutSlices } from "@/features/reports/spending-chart";
+import { DonutCentre } from "@/features/reports/DonutCentre";
+import { TableToggle } from "@/features/reports/PeerVisuals";
+import { SpendingPeers } from "@/features/reports/SpendingPeers";
+import {
+  barRows,
+  donutSlices,
+  merchantSlices,
+} from "@/features/reports/spending-chart";
+import { ViewCard } from "@/features/reports/ViewCard";
 import {
   categoryDrill,
   groupDrill,
@@ -43,6 +55,8 @@ import {
 import type { Report } from "@/features/reports/api";
 import { text } from "@/features/reports/text";
 import {
+  useMerchantsView,
+  useReportParams,
   useSpendingView,
   type ReportParams,
   type SpendingView,
@@ -163,9 +177,10 @@ function GroupsTable({
                       ) : (
                         <span className="w-6.5 shrink-0" />
                       )}
+                      <IconTile picture={categoryLook(key).picture} size="sm" />
                       <button
                         type="button"
-                        className={drillButton}
+                        className={`${drillButton} ml-1.5`}
                         aria-label={text.spending.drill(name)}
                         onClick={() =>
                           onDrill(
@@ -192,23 +207,29 @@ function GroupsTable({
                     >
                       <th
                         scope="row"
-                        className="py-2 pr-2 pl-8.5 text-left font-normal whitespace-nowrap"
+                        className="py-1.5 pr-2 pl-17 text-left font-normal whitespace-nowrap"
                       >
-                        <button
-                          type="button"
-                          className={drillButton}
-                          aria-label={text.spending.drill(categoryName)}
-                          onClick={() =>
-                            onDrill(
-                              categoryDrill(params, category.key ?? "", {
-                                title: categoryName,
-                                total: money(category.amount),
-                              }),
-                            )
-                          }
-                        >
-                          {categoryName}
-                        </button>
+                        <span className="flex items-center gap-2.5">
+                          <IconTile
+                            picture={categoryLook(category.key).picture}
+                            size="sm"
+                          />
+                          <button
+                            type="button"
+                            className={drillButton}
+                            aria-label={text.spending.drill(categoryName)}
+                            onClick={() =>
+                              onDrill(
+                                categoryDrill(params, category.key ?? "", {
+                                  title: categoryName,
+                                  total: money(category.amount),
+                                }),
+                              )
+                            }
+                          >
+                            {categoryName}
+                          </button>
+                        </span>
                       </th>
                       {numbers(category)}
                     </tr>
@@ -373,27 +394,24 @@ function PaceTable({ pace, currency }: { pace: PaceData; currency: string }) {
   const [thisName, previousName] = paceNames(pace);
   const none = text.spending.pace.noValue;
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm">{paceSummary(pace, currency)}</p>
-      <DataTable
-        caption={text.spending.pace.tableCaption}
-        head={[
-          { value: text.spending.pace.date },
-          { value: thisName, numeric: true },
-          { value: text.spending.pace.previousDate },
-          { value: previousName, numeric: true },
-        ]}
-        rows={paceRows(pace, currency)
-          // Days on the axis that neither line reaches yet have nothing to list.
-          .filter((r) => r.current != null || r.previous != null)
-          .map((r) => [
-            { value: r.dateLabel ?? none },
-            { value: r.currentShown ?? none, numeric: true },
-            { value: r.previousDateLabel ?? none },
-            { value: r.previousShown ?? none, numeric: true },
-          ])}
-      />
-    </div>
+    <TableToggle
+      caption={text.spending.pace.tableCaption}
+      head={[
+        { value: text.spending.pace.date },
+        { value: thisName, numeric: true },
+        { value: text.spending.pace.previousDate },
+        { value: previousName, numeric: true },
+      ]}
+      rows={paceRows(pace, currency)
+        // Days on the axis that neither line reaches yet have nothing to list.
+        .filter((r) => r.current != null || r.previous != null)
+        .map((r) => [
+          { value: r.dateLabel ?? none },
+          { value: r.currentShown ?? none, numeric: true },
+          { value: r.previousDateLabel ?? none },
+          { value: r.previousShown ?? none, numeric: true },
+        ])}
+    />
   );
 }
 
@@ -401,6 +419,8 @@ function PaceTable({ pace, currency }: { pace: PaceData; currency: string }) {
 type BarItem = {
   id: string;
   name: string;
+  /** A picture before the row: the category's. */
+  picture?: string;
   amount: string;
   /** Shown after the amount, e.g. the share or a transaction count. */
   detail?: string;
@@ -422,48 +442,51 @@ function BarList({ label, items }: { label: string; items: BarItem[] }) {
   return (
     <ul aria-label={label} className="flex flex-col gap-3">
       {items.map((item) => (
-        <li key={item.id} className="flex flex-col gap-1.5">
-          <div className="flex items-baseline justify-between gap-3 text-sm">
-            {item.onDrill ? (
-              <button
-                type="button"
-                className={`${drillButton} truncate text-left font-medium`}
-                aria-label={item.drillLabel}
-                onClick={item.onDrill}
-              >
-                {item.name}
-              </button>
-            ) : (
-              <span className="truncate font-medium">{item.name}</span>
-            )}
-            <span className="shrink-0 whitespace-nowrap tabular-nums">
-              {item.amount}
-              {item.detail && (
-                <span className="ml-2 text-ink/70">{item.detail}</span>
+        <li key={item.id} className="flex items-center gap-3">
+          {item.picture && <IconTile picture={item.picture} />}
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              {item.onDrill ? (
+                <button
+                  type="button"
+                  className={`${drillButton} truncate text-left font-medium`}
+                  aria-label={item.drillLabel}
+                  onClick={item.onDrill}
+                >
+                  {item.name}
+                </button>
+              ) : (
+                <span className="truncate font-medium">{item.name}</span>
               )}
-            </span>
-          </div>
-          <div
-            aria-hidden
-            className="relative h-2.5 rounded-full bg-ink/[0.04]"
-          >
-            {item.previousWidth != null && item.previousWidth > 0 && (
+              <span className="shrink-0 whitespace-nowrap tabular-nums">
+                {item.amount}
+                {item.detail && (
+                  <span className="ml-2 text-ink/70">{item.detail}</span>
+                )}
+              </span>
+            </div>
+            <div
+              aria-hidden
+              className="relative h-2.5 rounded-full bg-ink/[0.04]"
+            >
+              {item.previousWidth != null && item.previousWidth > 0 && (
+                <span
+                  className="absolute inset-y-0 left-0 rounded-full bg-ink/15"
+                  style={{ width: `${item.previousWidth * 100}%` }}
+                />
+              )}
               <span
-                className="absolute inset-y-0 left-0 rounded-full bg-ink/15"
-                style={{ width: `${item.previousWidth * 100}%` }}
+                className={`absolute left-0 rounded-full ${
+                  item.negative
+                    ? "inset-y-0 border border-dashed border-ink/50"
+                    : "inset-y-0.5"
+                }`}
+                style={{
+                  width: `${Math.max(item.width * 100, 1)}%`,
+                  background: item.negative ? undefined : item.color,
+                }}
               />
-            )}
-            <span
-              className={`absolute left-0 rounded-full ${
-                item.negative
-                  ? "inset-y-0 border border-dashed border-ink/50"
-                  : "inset-y-0.5"
-              }`}
-              style={{
-                width: `${Math.max(item.width * 100, 1)}%`,
-                background: item.negative ? undefined : item.color,
-              }}
-            />
+            </div>
           </div>
         </li>
       ))}
@@ -498,7 +521,8 @@ function GroupBars({
           : text.spending.share(row.share),
       width: row.width,
       previousWidth: row.previousWidth,
-      color: categoryLook(row.key).background,
+      picture: categoryLook(row.key).picture,
+      color: categoryLook(row.key).color,
       negative: row.cents < 0,
       drillLabel: text.spending.drill(name),
       onDrill: () =>
@@ -572,6 +596,7 @@ function Donut({
   nameOf: (key: string | undefined) => string;
   onDrill: OnDrill;
 }) {
+  const [hovered, setHovered] = useState<number | null>(null);
   const { slices, leftOut } = donutSlices(spending.groups ?? []);
   if (slices.length === 0)
     return <p className="text-sm text-ink/70">{text.section.empty}</p>;
@@ -583,7 +608,8 @@ function Donut({
       ...s,
       name,
       amount,
-      color: categoryLook(s.key).background,
+      picture: categoryLook(s.key).picture,
+      color: categoryLook(s.key).color,
       drill:
         s.key == null
           ? undefined
@@ -614,6 +640,8 @@ function Donut({
                 isAnimationActive={false}
                 rootTabIndex={-1}
                 onClick={(_, index) => data[index]?.drill?.()}
+                onMouseEnter={(_, index) => setHovered(index)}
+                onMouseLeave={() => setHovered(null)}
               >
                 {data.map((d) => (
                   <Cell
@@ -623,29 +651,22 @@ function Donut({
                   />
                 ))}
               </Pie>
-              <Tooltip
-                {...tooltipStyle}
-                formatter={(_value, _name, item) => {
-                  const d = item.payload as (typeof data)[number];
-                  return [
-                    `${d.amount} (${text.spending.share(d.share)})`,
-                    d.name,
-                  ];
-                }}
-              />
             </PieChart>
           </ResponsiveContainer>
-          <figcaption
-            aria-hidden
-            className="pointer-events-none absolute inset-0 grid place-content-center text-center"
-          >
-            <span className="text-xs text-ink/70">
-              {text.spending.donutTotal}
-            </span>
-            <span className="text-lg font-semibold tabular-nums">
-              {formatMoney((totalCents / 100).toFixed(2), currency)}
-            </span>
-          </figcaption>
+          {hovered != null && data[hovered] ? (
+            <DonutCentre
+              size="lg"
+              label={data[hovered].name}
+              amount={data[hovered].amount}
+              share={text.spending.share(data[hovered].share)}
+            />
+          ) : (
+            <DonutCentre
+              size="lg"
+              label={text.spending.donutTotal}
+              amount={formatMoney((totalCents / 100).toFixed(2), currency)}
+            />
+          )}
         </figure>
         <ul className="flex w-full min-w-0 flex-col gap-2 text-sm">
           {data.map((d) => (
@@ -655,6 +676,7 @@ function Donut({
                 className="size-3 shrink-0 rounded"
                 style={{ background: d.color }}
               />
+              <IconTile picture={d.picture} size="sm" />
               {d.drill ? (
                 <button
                   type="button"
@@ -694,13 +716,151 @@ function Donut({
   );
 }
 
-function Subheading({ children }: { children: string }) {
-  return <h3 className="text-[15px] font-semibold">{children}</h3>;
+/**
+ * Each top merchant's share of all spending, with the rest as a grey "Everything else", total
+ * spending in the centre. A merchant slice drills on click, as its bar does; the list beside the
+ * donut names every slice with its amount and share, and is what keyboards and screen readers use.
+ */
+function MerchantDonut({
+  spending,
+  currency,
+  params,
+  onDrill,
+}: {
+  spending: Spending;
+  currency: string;
+  params: ReportParams;
+  onDrill: OnDrill;
+}) {
+  const [hovered, setHovered] = useState<number | null>(null);
+  const { slices, leftOut } = merchantSlices(
+    spending.topMerchants ?? [],
+    spending.groups ?? [],
+  );
+  // Merchants that are all net refunds have no slice; say why rather than "nothing here".
+  if (slices.length === 0)
+    return (
+      <p className="text-sm text-ink/70">
+        {leftOut > 0
+          ? text.spending.merchantsLeftOut(leftOut)
+          : text.section.empty}
+      </p>
+    );
+  const totalCents = slices.reduce((sum, s) => sum + s.cents, 0);
+  const data = slices.map((s, i) => {
+    const name = s.key == null ? text.spending.everythingElse : s.name;
+    const amount = formatMoney(s.amount, currency);
+    const key = s.key;
+    return {
+      ...s,
+      id: key ?? "everything-else",
+      name,
+      amount,
+      color: key == null ? REST_SLICE : SLICE_COLORS[i % SLICE_COLORS.length],
+      drill:
+        key == null || key === ""
+          ? undefined
+          : () =>
+              onDrill(
+                merchantDrill(params, key, { title: name, total: amount }),
+              ),
+    };
+  });
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+        <figure
+          aria-label={text.spending.merchantsDonutLabel}
+          className="relative size-56 shrink-0"
+        >
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={data}
+                dataKey="cents"
+                nameKey="name"
+                innerRadius="62%"
+                outerRadius="100%"
+                paddingAngle={1}
+                stroke="var(--color-card)"
+                strokeWidth={2}
+                isAnimationActive={false}
+                rootTabIndex={-1}
+                onClick={(_, index) => data[index]?.drill?.()}
+                onMouseEnter={(_, index) => setHovered(index)}
+                onMouseLeave={() => setHovered(null)}
+              >
+                {data.map((d) => (
+                  <Cell
+                    key={d.id}
+                    fill={d.color}
+                    className={d.drill ? "cursor-pointer" : undefined}
+                  />
+                ))}
+              </Pie>
+            </PieChart>
+          </ResponsiveContainer>
+          {hovered != null && data[hovered] ? (
+            <DonutCentre
+              size="lg"
+              label={data[hovered].name}
+              amount={data[hovered].amount}
+              share={text.spending.share(data[hovered].share)}
+            />
+          ) : (
+            <DonutCentre
+              size="lg"
+              label={text.spending.donutTotal}
+              amount={formatMoney((totalCents / 100).toFixed(2), currency)}
+            />
+          )}
+        </figure>
+        <ul
+          aria-label={text.spending.merchantsDonutList}
+          className="flex w-full min-w-0 flex-col gap-2 text-sm"
+        >
+          {data.map((d) => (
+            <li key={d.id} className="flex items-center gap-2.5">
+              <span
+                aria-hidden
+                className="size-3 shrink-0 rounded"
+                style={{ background: d.color }}
+              />
+              {d.drill ? (
+                <button
+                  type="button"
+                  className={`${drillButton} min-w-0 truncate text-left`}
+                  aria-label={text.spending.drill(d.name)}
+                  onClick={d.drill}
+                >
+                  {d.name}
+                </button>
+              ) : (
+                <span className="min-w-0 truncate">{d.name}</span>
+              )}
+              <span className="ml-auto shrink-0 whitespace-nowrap tabular-nums">
+                {d.amount}
+                <span className="ml-2 inline-block w-9 text-right text-ink/70">
+                  {text.spending.share(d.share)}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {leftOut > 0 && (
+        <p className="text-sm text-ink/70">
+          {text.spending.merchantsLeftOut(leftOut)}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /**
- * Spending by group and category, top merchants, and the running total against the previous period.
- * Bars and Donut draw the breakdown two ways; Table shows every number in rows.
+ * The Spending tab as four cards under one heading: Where it went (the group breakdown, with the
+ * section's Bars / Donut / Table view), Top merchants (its own remembered view), Spending pace, and
+ * the comparison with households like yours. One section for the layout and the CSV.
  */
 export function SpendingSection({
   report,
@@ -708,90 +868,115 @@ export function SpendingSection({
   nameOf,
   onDrill,
   frame,
+  peerContext,
 }: SectionProps) {
-  // Inside the Reports page the card is controlled (the URL's view wins, then your layout's);
-  // on its own it reads and writes the URL.
+  // Inside the Reports page the views are controlled (the URL's wins, then the saved report's or
+  // your layout's); on its own the section reads and writes the URL.
   const [urlView, setUrlView] = useSpendingView();
+  const [urlMerchants, setUrlMerchants] = useMerchantsView();
+  const [reportParams] = useReportParams();
+  const headingId = useId();
   const currency = report.currency ?? "USD";
   const sp = report.spending ?? {};
   const shared = { currency, params, onDrill };
-  const overTime = (
-    <>
-      <div className="flex flex-col gap-3">
-        <Subheading>{text.spending.pace.heading}</Subheading>
-        {sp.pace && <Pace pace={sp.pace} currency={currency} />}
-      </div>
-    </>
-  );
-  const merchants = (
-    <div className="flex flex-col gap-3">
-      <Subheading>{text.spending.topMerchants}</Subheading>
-      <MerchantBars spending={sp} {...shared} />
-    </div>
-  );
+  const title = text.spending.title;
+  const cards = text.spending.cards;
   return (
-    <SectionCard
-      title={text.spending.title}
-      csvSection="spending"
-      dragHandle={frame?.dragHandle}
-      menu={frame?.menu}
-      view={frame?.view ?? urlView}
-      onViewChange={(next) =>
-        frame?.onViewChange
-          ? frame.onViewChange(next)
-          : setUrlView(next as SpendingView)
-      }
-      views={[
-        {
-          value: "bars",
-          label: text.spending.bars,
-          content: (
-            <div className="flex flex-col gap-7">
-              <div className="flex flex-col gap-3">
-                <Subheading>{text.spending.groups}</Subheading>
-                <GroupBars spending={sp} nameOf={nameOf} {...shared} />
-              </div>
-              {merchants}
-              {overTime}
-            </div>
-          ),
-        },
-        {
-          value: "donut",
-          label: text.spending.donut,
-          content: (
-            <div className="flex flex-col gap-7">
-              <div className="flex flex-col gap-3">
-                <Subheading>{text.spending.groups}</Subheading>
-                <Donut spending={sp} nameOf={nameOf} {...shared} />
-              </div>
-              {merchants}
-              {overTime}
-            </div>
-          ),
-        },
-        {
-          value: "table",
-          label: text.section.table,
-          content: (
-            <div className="flex flex-col gap-7">
+    <section
+      aria-labelledby={headingId}
+      data-section="spending"
+      className="@container flex min-w-0 flex-col gap-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 print:break-after-avoid">
+        <h2 id={headingId} className="text-lg font-semibold">
+          {title}
+        </h2>
+        <a
+          href={reportCsvUrl("spending", reportParams)}
+          download
+          aria-label={text.section.exportCsvLabel(title)}
+          className={`${textLink} inline-flex items-center gap-1.5 print:hidden`}
+        >
+          <Download className="size-4" aria-hidden />
+          {text.section.exportCsv}
+        </a>
+      </div>
+      <ViewCard
+        title={cards.whereItWent}
+        view={frame?.view ?? urlView}
+        onViewChange={(next) =>
+          frame?.onViewChange
+            ? frame.onViewChange(next)
+            : setUrlView(next as SpendingView)
+        }
+        views={[
+          {
+            value: "bars",
+            label: text.spending.bars,
+            content: <GroupBars spending={sp} nameOf={nameOf} {...shared} />,
+          },
+          {
+            value: "donut",
+            label: text.spending.donut,
+            content: <Donut spending={sp} nameOf={nameOf} {...shared} />,
+          },
+          {
+            value: "table",
+            label: text.section.table,
+            content: (
               <GroupsTable
                 groups={sp.groups ?? []}
                 nameOf={nameOf}
                 {...shared}
               />
-              <div className="flex flex-col gap-2">
-                <Subheading>{text.spending.topMerchants}</Subheading>
-                <MerchantsTable spending={sp} {...shared} />
-              </div>
-              <div className="flex flex-col gap-2">
-                <Subheading>{text.spending.pace.heading}</Subheading>
-                {sp.pace && <PaceTable pace={sp.pace} currency={currency} />}
-              </div>
-            </div>
-          ),
-        },
-      ]}
-    />
+            ),
+          },
+        ]}
+      />
+      <ViewCard
+        title={cards.merchants}
+        view={frame?.cardViews?.merchants ?? urlMerchants}
+        onViewChange={(next) =>
+          frame?.onCardViewChange
+            ? frame.onCardViewChange("merchants", next)
+            : setUrlMerchants(next as SpendingView)
+        }
+        views={[
+          {
+            value: "bars",
+            label: text.spending.bars,
+            content: <MerchantBars spending={sp} {...shared} />,
+          },
+          {
+            value: "donut",
+            label: text.spending.donut,
+            content: <MerchantDonut spending={sp} {...shared} />,
+          },
+          {
+            value: "table",
+            label: text.section.table,
+            content: <MerchantsTable spending={sp} {...shared} />,
+          },
+        ]}
+      />
+      <ViewCard title={cards.pace}>
+        {sp.pace && paceRows(sp.pace, currency).length > 0 ? (
+          <div className="flex flex-col gap-4">
+            <Pace pace={sp.pace} currency={currency} />
+            <PaceTable pace={sp.pace} currency={currency} />
+          </div>
+        ) : (
+          <p className="text-sm text-ink/70">{text.section.empty}</p>
+        )}
+      </ViewCard>
+      <SpendingPeers
+        params={params}
+        context={peerContext}
+        currency={currency}
+        nameOf={nameOf}
+        heading={cards.compared}
+        card
+      />
+    </section>
   );
 }

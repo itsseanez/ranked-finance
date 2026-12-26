@@ -1,8 +1,12 @@
 package com.rankedfinance.user;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -169,10 +173,45 @@ public class UserRepository {
     /** The person's About you; empty when there's no such person. */
     public Optional<AboutYou> aboutYou(UUID id) {
         return jdbcClient
-                .sql("select birth_year, sex, living_situation from users where id = :id")
+                .sql(
+                        """
+                        select birth_year, sex, living_situation, gross_income_yearly
+                        from users
+                        where id = :id
+                        """)
                 .param("id", id)
                 .query(AboutYou.class)
                 .optional();
+    }
+
+    /**
+     * Several people's About you in one query, by person; a person who isn't there is missing from
+     * the map. The caller decides who may see whose (people in the same household).
+     */
+    public Map<UUID, AboutYou> aboutYouFor(List<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return jdbcClient
+                .sql(
+                        """
+                        select id, birth_year, sex, living_situation, gross_income_yearly
+                        from users
+                        where id = any(:ids)
+                        """)
+                .param("ids", new SqlArrayValue("uuid", ids.toArray()))
+                .query(
+                        (rs, row) ->
+                                Map.entry(
+                                        rs.getObject("id", UUID.class),
+                                        new AboutYou(
+                                                rs.getObject("birth_year", Integer.class),
+                                                rs.getString("sex"),
+                                                rs.getString("living_situation"),
+                                                rs.getBigDecimal("gross_income_yearly"))))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     /** Replaces the person's About you; the caller has validated it. */
@@ -181,12 +220,14 @@ public class UserRepository {
                 .sql(
                         """
                         update users
-                        set birth_year = :birthYear, sex = :sex, living_situation = :living
+                        set birth_year = :birthYear, sex = :sex, living_situation = :living,
+                            gross_income_yearly = :income
                         where id = :id
                         """)
                 .param("birthYear", about.birthYear())
                 .param("sex", about.sex())
                 .param("living", about.livingSituation())
+                .param("income", about.grossIncomeYearly())
                 .param("id", id)
                 .update();
     }

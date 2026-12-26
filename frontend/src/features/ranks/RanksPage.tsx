@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { PeerGroupChips } from "@/components/PeerGroupChips";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 import { card, textLink } from "@/components/styles";
@@ -7,30 +8,37 @@ import { NextRankCard } from "@/features/ranks/NextRankCard";
 import { PeerNotices } from "@/features/ranks/PeerNotices";
 import { PercentileCard } from "@/features/ranks/PercentileCard";
 import { RankHistory } from "@/features/ranks/RankHistory";
-import { RarityHero } from "@/features/ranks/RarityHero";
+import { RankBanner } from "@/components/RankBanner";
 import { SourcesCard } from "@/features/ranks/SourcesCard";
 import { text } from "@/features/ranks/text";
-import { groupChip, usePeers, type PeersView } from "@/lib/peers";
+import { aboutYouHref } from "@/lib/card-links";
+import { usePeers, type PeersView } from "@/lib/peers";
 import { useRanks, type RanksView } from "@/lib/ranks";
 
-/** The one group chip ("Couples, 35–44") and "Edit about you"; never one person's details. */
+/**
+ * The group as chips, the same row as Reports' Compare tab, then whose About you sets it ("Based on
+ * Alex", the name only, never their details) and "Edit about you".
+ */
 function GroupRow({ peers }: { peers: PeersView }) {
   const group = peers.rankShares?.group ?? peers.requested;
+  const edit = (
+    <Link to={aboutYouHref} className={textLink}>
+      {text.group.edit}
+    </Link>
+  );
+  if (!group) return edit;
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      {group && (
-        <p className="inline-flex items-center rounded-full border border-line bg-card px-3 py-1 text-sm">
-          <span className="sr-only">{text.group.label} </span>
-          {groupChip(group)}
-        </p>
-      )}
-      <Link to="/settings/profile" className={textLink}>
-        {text.group.edit}
-      </Link>
-      {peers.aboutYouMissing && (
-        <p className="basis-full text-sm text-ink/70">{text.group.addAge}</p>
-      )}
-    </div>
+    <PeerGroupChips
+      group={group}
+      end={
+        <>
+          {peers.referenceName != null && (
+            <span>{text.group.basedOn(peers.referenceName)}</span>
+          )}
+          {edit}
+        </>
+      }
+    />
   );
 }
 
@@ -92,7 +100,7 @@ export function RanksPage() {
               {text.group.loadFailed}
             </p>
           )}
-          <RarityHero view={view} peers={peers} />
+          <RankBanner view={view} peers={peers} />
           {/* Wide: the ladder on the left; beside it, in reading order, the next rank, where you
               stand, and the sources, so the column is about as tall as the ladder. Rank history
               and how ranks work share the row below. Narrow: one column in the same order. */}

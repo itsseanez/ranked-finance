@@ -7,6 +7,7 @@ import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -17,17 +18,18 @@ class ReportSetupsTest {
     private static final UUID A1 = UUID.randomUUID();
 
     private static ReportSetup.SectionSetup s(String key, String view) {
-        return new ReportSetup.SectionSetup(key, false, view);
+        return new ReportSetup.SectionSetup(key, false, view, null);
     }
 
     private static ReportSetup withSections(List<ReportSetup.SectionSetup> sections) {
-        return new ReportSetup(sections, null, null, null);
+        return new ReportSetup(sections, null, null, null, null);
     }
 
     private static ReportSetup withPeriod(String kind, String unit, String range) {
         return new ReportSetup(
                 ReportSetups.defaultLayout().sections(),
                 new ReportSetup.PeriodSetup(kind, unit, range),
+                null,
                 null,
                 null);
     }
@@ -38,6 +40,7 @@ class ReportSetupsTest {
                 ReportSetups.defaultLayout().sections(),
                 null,
                 new ReportSetup.FilterSetup(accounts, categories, merchants),
+                null,
                 null);
     }
 
@@ -55,7 +58,8 @@ class ReportSetupsTest {
                 ReportSetups.defaultLayout().sections(),
                 null,
                 new ReportSetup.FilterSetup(List.of(accounts), List.of(), List.of()),
-                scope);
+                scope,
+                null);
     }
 
     @Test
@@ -124,13 +128,20 @@ class ReportSetupsTest {
     }
 
     @Test
-    void defaultLayoutListsTheFourSectionsShown() {
+    void defaultOrderStartsWithCompare() {
         ReportSetup layout = ReportSetups.defaultLayout();
         assertThat(keys(layout))
-                .containsExactly("cash_flow", "spending", "income_spending", "net_worth");
+                .containsExactly(
+                        "compare",
+                        "cash_flow",
+                        "spending",
+                        "income_spending",
+                        "net_worth",
+                        "debt",
+                        "assets");
         assertThat(layout.sections()).allMatch(x -> !x.hidden());
         assertThat(layout.sections().stream().map(ReportSetup.SectionSetup::view))
-                .containsExactly("chart", "bars", "chart", "chart");
+                .containsExactly("list", "chart", "bars", "chart", "chart", "list", "list");
         assertThat(layout.period()).isNull();
         assertThat(layout.filters()).isNull();
     }
@@ -140,8 +151,43 @@ class ReportSetupsTest {
         ReportSetup stored = withSections(List.of(s("net_worth", "chart"), s("spending", "bars")));
         ReportSetups.Reconciled result = ReportSetups.reconcile(stored, choices());
         assertThat(keys(result.setup()))
-                .containsExactly("net_worth", "spending", "cash_flow", "income_spending");
+                .containsExactly(
+                        "net_worth",
+                        "spending",
+                        "compare",
+                        "cash_flow",
+                        "income_spending",
+                        "debt",
+                        "assets");
         assertThat(result.setup().sections()).allMatch(x -> !x.hidden());
+    }
+
+    @Test
+    void oldLayoutGetsNewKeysAppended() {
+        ReportSetup stored =
+                withSections(
+                        List.of(
+                                s("net_worth", "chart"),
+                                s("spending", "bars"),
+                                s("cash_flow", "chart"),
+                                s("income_spending", "chart")));
+        assertThat(keys(ReportSetups.reconcile(stored, choices()).setup()))
+                .containsExactly(
+                        "net_worth",
+                        "spending",
+                        "cash_flow",
+                        "income_spending",
+                        "compare",
+                        "debt",
+                        "assets");
+    }
+
+    @Test
+    void listIsOnlyViewForNewSections() {
+        validate(withSections(List.of(s("debt", "list"))));
+        assertRefused(() -> validate(withSections(List.of(s("debt", "chart")))));
+        assertRefused(() -> validate(withSections(List.of(s("compare", "table")))));
+        assertRefused(() -> validate(withSections(List.of(s("assets", "bars")))));
     }
 
     @Test
@@ -156,7 +202,7 @@ class ReportSetupsTest {
                                 s("net_worth", "chart")));
         assertThat(keys(ReportSetups.reconcile(stored, choices()).setup()))
                 .doesNotContain("old_thing")
-                .hasSize(4);
+                .hasSize(7);
     }
 
     @Test
@@ -232,5 +278,105 @@ class ReportSetupsTest {
     void validateRefusesBlankOrLongFilterKeys() {
         assertRefused(() -> validate(withFilters(List.of(), List.of(""), List.of())));
         assertRefused(() -> validate(withFilters(List.of(), List.of(), List.of("x".repeat(201)))));
+    }
+
+    private static ReportSetup setupWithTab(String tab) {
+        return new ReportSetup(ReportSetups.defaultLayout().sections(), null, null, null, tab);
+    }
+
+    @Test
+    void validateKeepsAKnownTabAndAcceptsNone() {
+        assertThat(ReportSetups.validate(setupWithTab("spending"), choices(), TODAY).tab())
+                .isEqualTo("spending");
+        assertThat(ReportSetups.validate(setupWithTab(null), choices(), TODAY).tab()).isNull();
+    }
+
+    @Test
+    void validateRefusesAnUnknownTab() {
+        assertRefused(() -> ReportSetups.validate(setupWithTab("nope"), choices(), TODAY));
+        // The Sankey tab was removed before release; its diagram is on the Spending tab.
+        assertRefused(() -> ReportSetups.validate(setupWithTab("sankey"), choices(), TODAY));
+    }
+
+    @Test
+    void reconcileKeepsAKnownTabAndDropsAnUnknownOne() {
+        assertThat(ReportSetups.reconcile(setupWithTab("compare"), choices()).setup().tab())
+                .isEqualTo("compare");
+        assertThat(ReportSetups.reconcile(setupWithTab("nope"), choices()).setup().tab()).isNull();
+    }
+
+    private static ReportSetup.SectionSetup withCards(String key, Map<String, String> cardViews) {
+        return new ReportSetup.SectionSetup(
+                key, false, key.equals("spending") ? "bars" : "chart", cardViews);
+    }
+
+    @Test
+    void acceptsMerchantsCardView() {
+        ReportSetup result =
+                ReportSetups.validate(
+                        withSections(List.of(withCards("spending", Map.of("merchants", "donut")))),
+                        choices(A1),
+                        TODAY);
+        assertThat(result.sections().get(0).cardViews()).isEqualTo(Map.of("merchants", "donut"));
+    }
+
+    @Test
+    void refusesCardViewsElsewhere() {
+        assertRefused(
+                () ->
+                        validate(
+                                withSections(
+                                        List.of(
+                                                withCards(
+                                                        "cash_flow",
+                                                        Map.of("merchants", "donut"))))));
+    }
+
+    @Test
+    void refusesUnknownCardViewKeyOrValue() {
+        assertRefused(
+                () ->
+                        validate(
+                                withSections(
+                                        List.of(withCards("spending", Map.of("pace", "bars"))))));
+        assertRefused(
+                () ->
+                        validate(
+                                withSections(
+                                        List.of(
+                                                withCards(
+                                                        "spending", Map.of("merchants", "pie"))))));
+    }
+
+    @Test
+    void reconcileDropsUnknownCardViews() {
+        ReportSetup stored =
+                withSections(
+                        List.of(withCards("spending", Map.of("merchants", "pie", "other", "x"))));
+        assertThat(spending(ReportSetups.reconcile(stored, choices()).setup()).cardViews())
+                .isNull();
+
+        ReportSetup mixed =
+                withSections(
+                        List.of(withCards("spending", Map.of("merchants", "table", "other", "x"))));
+        assertThat(spending(ReportSetups.reconcile(mixed, choices()).setup()).cardViews())
+                .isEqualTo(Map.of("merchants", "table"));
+    }
+
+    // A setup stored before card views existed reads with none, which the client shows as bars.
+    @Test
+    void missingCardViewsReadAsBars() {
+        ReportSetup stored = withSections(List.of(withCards("spending", null)));
+        ReportSetup read = ReportSetups.reconcile(stored, choices()).setup();
+        assertThat(spending(read).cardViews()).isNull();
+        // And it saves again unchanged.
+        assertThat(spending(ReportSetups.validate(read, choices(A1), TODAY)).cardViews()).isNull();
+    }
+
+    private static ReportSetup.SectionSetup spending(ReportSetup setup) {
+        return setup.sections().stream()
+                .filter(s -> s.key().equals("spending"))
+                .findFirst()
+                .orElseThrow();
     }
 }

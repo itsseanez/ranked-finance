@@ -6,12 +6,13 @@ import { reportCsvUrl, type ReportSection } from "@/features/reports/api";
 import { useReportParams } from "@/features/reports/url-state";
 import { text } from "@/features/reports/text";
 
-/** What the page hands each section so it can be controlled, dragged, and moved from its menu. */
+/** What the page hands each section so its view can be controlled. */
 export type SectionFrame = {
   view?: string;
   onViewChange?: (view: string) => void;
-  dragHandle?: ReactNode;
-  menu?: ReactNode;
+  /** Views of cards inside the section, card key to view (Spending: `merchants`). */
+  cardViews?: Record<string, string>;
+  onCardViewChange?: (card: string, view: string) => void;
 };
 
 export type SectionView = { value: string; label: string; content: ReactNode };
@@ -31,9 +32,8 @@ export function SectionCard({
   onViewChange,
   csvSection,
   note,
-  dragHandle,
-  menu,
   printTable: printOverride,
+  peer,
 }: {
   title: string;
   chart?: ReactNode;
@@ -44,10 +44,10 @@ export function SectionCard({
   csvSection: ReportSection;
   /** A line under the content, e.g. that filters don't apply. */
   note?: ReactNode;
-  dragHandle?: ReactNode;
-  menu?: ReactNode;
   /** A shorter table for paper, printed in place of the Table view (Net worth: not one row a day). */
   printTable?: ReactNode;
+  /** The peer comparison under every view (it doesn't follow the view, period, or filters). */
+  peer?: ReactNode;
 }) {
   const headingId = useId();
   const options = views ?? [
@@ -71,17 +71,14 @@ export function SectionCard({
     <section
       aria-labelledby={headingId}
       data-section={csvSection}
-      className={`${card} flex min-w-0 flex-col gap-5 p-5 sm:p-6 print:border-0 print:p-0`}
+      className={`${card} @container flex min-w-0 flex-col gap-5 p-5 sm:p-6 print:border-0 print:p-0`}
     >
       {/* Print: a section taller than the page splits across pages, but its heading stays with
           what follows, and charts and table rows are never cut (see styles/theme.css). */}
       <div className="flex flex-wrap items-center justify-between gap-3 print:break-after-avoid">
-        <div className="flex items-center gap-1">
-          {dragHandle}
-          <h2 id={headingId} className="text-lg font-semibold">
-            {title}
-          </h2>
-        </div>
+        <h2 id={headingId} className="text-lg font-semibold">
+          {title}
+        </h2>
         <div className="flex flex-wrap items-center gap-4 print:hidden">
           <SegmentedControl
             legend={text.section.view(title)}
@@ -98,7 +95,6 @@ export function SectionCard({
             <Download className="size-4" aria-hidden />
             {text.section.exportCsv}
           </a>
-          {menu}
         </div>
       </div>
       <div className={`min-w-0 ${hideOnPrint ? "print:hidden" : ""}`}>
@@ -110,6 +106,7 @@ export function SectionCard({
         </div>
       )}
       {note && <p className="text-sm text-ink/70">{note}</p>}
+      {peer}
     </section>
   );
 }

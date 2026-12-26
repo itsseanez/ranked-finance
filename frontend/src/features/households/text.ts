@@ -106,9 +106,6 @@ export const text = {
     countryLabel: "Country",
     countryHint: "Comparison data covers the U.S. only for now.",
     countries: { US: "United States", CA: "Canada" },
-    referenceLabel: "Reference person",
-    referenceHint:
-      "Their About you decides which households yours is compared with. Until you choose, it's the admin who's been here longest.",
     save: "Save",
     saving: "Saving…",
     saved: "Saved.",
@@ -121,6 +118,14 @@ export const text = {
           : "people"
       }`,
     you: "You",
+    /** The small card that opens over another person in the People list: their About you. */
+    aboutCard: {
+      age: "Age",
+      sex: "Sex",
+      living: "Living situation",
+      income: "Yearly income before tax",
+      empty: "Hasn't added About you",
+    },
     roleFor: (name: string) => `Role for ${name}`,
     remove: "Remove",
     removeLabel: (name: string) => `Remove ${name}`,
@@ -147,7 +152,7 @@ export const text = {
       "Copy link makes a new link for that invite. The old link stops working.",
     copiedOldStops: "Copied. The old link stops working.",
     copyFailedShowLink:
-      "Couldn't copy. Copy this new link yourself; the old link stops working.",
+      "Couldn't copy. Copy this new link yourself. The old link stops working.",
     newLinkLabel: (name: string) => `New invite link for ${name}`,
     revoke: "Revoke",
     revokeLabel: (name: string) => `Revoke invite: ${name}`,
@@ -221,7 +226,7 @@ export const text = {
     photoUpdated: "Photo updated.",
     aboutHeading: "About you",
     aboutSubtitle:
-      "Used to compare your household with similar ones. Only you see these; others in your households see only the group's name.",
+      "Used to compare your household with similar ones. Everyone in your household can see these, but only you can change them.",
     birthYearLabel: "Birth year",
     sexLabel: "Sex",
     sexes: {
@@ -229,6 +234,10 @@ export const text = {
       female: "Female",
       none: "Prefer not to say",
     },
+    incomeLabel: "Yearly income before tax",
+    incomeHint:
+      "Before taxes and payroll deductions. If your partner isn't in this household, include their income too.",
+    incomeInvalid: "Enter a yearly amount, like 85,000.",
     livingLabel: "Living situation",
     livingSituations: {
       none: "Not set",
@@ -237,9 +246,9 @@ export const text = {
       parents: "With my parents",
       other: "With roommates",
     },
-    /** The group this person's household would be compared with if they were its reference person. */
-    groupLine: (group: string) =>
-      `If you're the household's reference person, it's compared with: ${group}`,
+    /** The household's comparison group, as the server picked it: "… Couples, 35–44 (based on Alex)". */
+    groupLine: (group: string, referenceName: string | null) =>
+      `Your household is compared with: ${group}${referenceName ? ` (based on ${referenceName})` : ""}`,
     passkeysHeading: "Passkeys",
     passkeysBody:
       "You sign in with a passkey. Add one on each device you use, so losing one never locks you out.",

@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -610,7 +611,8 @@ public class AccountService {
      * 404.
      *
      * <p>Recomputes the months the account's transactions were in (AccountDeleted, before commit)
-     * and re-evaluates the rank after commit (AccountsChanged). Past rank history is never touched.
+     * and, for a shared account, the ranks since the day it was added (the same event), then
+     * re-evaluates today's rank after commit (AccountsChanged).
      */
     // Propagation.MANDATORY: join the caller's open transaction, never start one.
     @Transactional(propagation = Propagation.MANDATORY)
@@ -622,8 +624,14 @@ public class AccountService {
             // Recorded where a sync of the connection looks: the connection's household.
             move.tombstone(account);
         }
+        Optional<LocalDate> rankedFrom =
+                account.isPrivate()
+                        ? Optional.empty()
+                        : Optional.of(
+                                accounts.addedOn(
+                                        householdId, id, households.timeZone(householdId)));
         accounts.delete(householdId, id);
-        events.publishEvent(new AccountDeleted(householdId, months));
+        events.publishEvent(new AccountDeleted(householdId, months, rankedFrom));
     }
 
     private Account find(UUID householdId, UUID viewerId, UUID id) {

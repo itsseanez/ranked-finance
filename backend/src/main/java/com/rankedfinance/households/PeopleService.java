@@ -11,6 +11,7 @@ import com.rankedfinance.sync.Connection;
 import com.rankedfinance.sync.ConnectionRepository;
 import com.rankedfinance.sync.ConnectionService;
 import com.rankedfinance.sync.DisconnectAccounts;
+import com.rankedfinance.user.AboutYou;
 import com.rankedfinance.user.CurrentUser;
 import com.rankedfinance.user.Household;
 import com.rankedfinance.user.HouseholdRepository;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -102,17 +104,26 @@ class PeopleService {
                                 () ->
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND, "Household not found."));
+        List<Member> members = memberships.members(household.id());
+        // One query for everyone's About you, which the household may see (yours is in Profile).
+        Map<UUID, AboutYou> about =
+                users.aboutYouFor(members.stream().map(Member::userId).toList());
         List<PersonResponse> people =
-                memberships.members(household.id()).stream()
+                members.stream()
                         .map(
-                                m ->
-                                        new PersonResponse(
-                                                m.userId(),
-                                                m.displayName(),
-                                                m.role(),
-                                                m.userId().equals(current.id()),
-                                                m.hasPhoto(),
-                                                m.photoVersion()))
+                                m -> {
+                                    boolean you = m.userId().equals(current.id());
+                                    AboutYou theirs =
+                                            about.getOrDefault(m.userId(), AboutYou.EMPTY);
+                                    return new PersonResponse(
+                                            m.userId(),
+                                            m.displayName(),
+                                            m.role(),
+                                            you,
+                                            m.hasPhoto(),
+                                            m.photoVersion(),
+                                            you || theirs.equals(AboutYou.EMPTY) ? null : theirs);
+                                })
                         .toList();
         return new HouseholdDetailsResponse(
                 household.id(),
@@ -120,37 +131,19 @@ class PeopleService {
                 household.timeZone() == null ? null : household.timeZone().getId(),
                 household.homeCurrency(),
                 people,
-                household.referenceUserId(),
-                households.effectiveReferenceUserId(household.id()).orElse(null),
                 household.country());
     }
 
     /**
-     * Renames the household and/or sets its time zone, country, or reference person (null leaves
-     * each as it is). Admin only. The reference person must be an admin or member here (400 naming
-     * {@code referenceUserId}): checked under the household's write lock, so a role change can't
-     * slip in between.
+     * Renames the household and/or sets its time zone or country (null leaves each as it is). Admin
+     * only.
      */
     HouseholdDetailsResponse update(
-            CurrentUser current,
-            String name,
-            ZoneId timeZone,
-            String country,
-            UUID referenceUserId) {
+            CurrentUser current, String name, ZoneId timeZone, String country) {
         requireAdmin(current);
         UUID household = current.householdId();
         transaction.executeWithoutResult(
                 tx -> {
-                    if (referenceUserId != null) {
-                        writeLock.lock(household);
-                        Role role = memberships.role(household, referenceUserId).orElse(null);
-                        if (role != Role.ADMIN && role != Role.MEMBER) {
-                            throw ApiException.invalidField(
-                                    "referenceUserId",
-                                    "Choose an admin or member of this household.");
-                        }
-                        households.setReferenceUser(household, referenceUserId);
-                    }
                     if (name != null) {
                         households.rename(household, name);
                     }
@@ -189,8 +182,6 @@ class PeopleService {
                     if (role == Role.GUEST && now != Role.GUEST) {
                         // Before the role changes: a guest can't move accounts.
                         movePrivateAccounts(household, personId, null);
-                        // A guest owns no money here, so can't be the reference person.
-                        households.clearReferenceUser(household, personId);
                     }
                     memberships.setRole(household, personId, role);
                 });
@@ -371,9 +362,6 @@ class PeopleService {
                     // (ConnectionSyncer brings in no new accounts for a linker who left).
                     connections.reassignLinkerOfShared(household, person, heir);
                     memberships.remove(household, person);
-                    // The household falls back to its longest-standing admin; coming back later
-                    // doesn't make them the reference person again.
-                    households.clearReferenceUser(household, person);
                     // Removed while working here: they land in their new household.
                     own.ifPresent(
                             h -> {

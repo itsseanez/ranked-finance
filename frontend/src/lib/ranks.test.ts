@@ -30,3 +30,45 @@ describe("percentTo", () => {
     expect(percentTo(view)).toBeNull();
   });
 });
+
+describe("rank banners", () => {
+  it("everyRankHasALightAndADarkBannerItsTextCanBeReadOn", async () => {
+    const { rankBanners } = await import("@/lib/ranks");
+    const { contrastRatio } = await import("@/test/contrast");
+    const keys = [
+      "iron",
+      "bronze",
+      "silver",
+      "gold",
+      "platinum",
+      "diamond",
+      "master",
+      "grandmaster",
+      "legend",
+    ];
+    for (const key of keys) {
+      const { light, dark } = rankBanners[key];
+      // Light mode: dark text on a pale tint. Dark mode: white text on a deep tone. Both well past
+      // WCAG AA (4.5:1), so the insignia stands out too.
+      expect(
+        contrastRatio(light, "#0A0A0A"),
+        `${key} light`,
+      ).toBeGreaterThanOrEqual(10);
+      expect(
+        contrastRatio(dark, "#FFFFFF"),
+        `${key} dark`,
+      ).toBeGreaterThanOrEqual(10);
+    }
+  });
+});
+
+describe("rank accent", () => {
+  it("isEachRanksColorWithGoldForLegendAndIronsGreyWithNone", async () => {
+    const { rankAccent, rankColors } = await import("@/lib/ranks");
+    expect(rankAccent("gold")).toBe(rankColors.gold);
+    // Legend's insignia is cream and antique gold, so its ring is gold, not its ink color.
+    expect(rankAccent("legend")).toBe("#B8913F");
+    expect(rankAccent(null)).toBe("var(--color-medal-iron)");
+    expect(rankAccent(undefined)).toBe("var(--color-medal-iron)");
+  });
+});

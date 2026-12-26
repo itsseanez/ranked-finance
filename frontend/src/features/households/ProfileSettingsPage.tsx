@@ -10,6 +10,8 @@ import {
 } from "react";
 import { Field, FormError } from "@/components/Field";
 import { PageTitle } from "@/components/PageTitle";
+import { ABOUT_YOU_ID } from "@/lib/card-links";
+import { useScrollToHash } from "@/lib/use-scroll-to-hash";
 import { card, inputClass, primaryButton } from "@/components/styles";
 import {
   useAboutYou,
@@ -28,12 +30,13 @@ import { text } from "@/features/households/text";
 import { ApiError } from "@/lib/api-client";
 import { fieldErrors, messageFor } from "@/lib/errors";
 import { useMe, type Me } from "@/lib/me";
+import { parseMoneyInput } from "@/lib/money";
 import {
   PasskeyCancelledError,
   PasskeyUnsupportedError,
   registerPasskey,
 } from "@/lib/passkey";
-import { groupChip, groupFor, yearIn } from "@/lib/peers";
+import { groupChip, usePeers, yearIn } from "@/lib/peers";
 import { personPhotoUrl } from "@/lib/person-photo";
 import { useSignOut } from "@/lib/sign-out";
 
@@ -70,17 +73,22 @@ function photoMessage(error: unknown): string {
 function Section({
   heading,
   subtitle,
+  id,
   children,
 }: {
   heading: string;
   subtitle?: string;
+  /** A link target (`#about-you`): the card can then take focus when a link jumps to it. */
+  id?: string;
   children: ReactNode;
 }) {
   const headingId = useId();
   return (
     <section
+      id={id}
+      tabIndex={id ? -1 : undefined}
       aria-labelledby={headingId}
-      className={`${card} flex flex-col gap-4 p-4`}
+      className={`${card} flex scroll-mt-4 flex-col gap-4 p-4 focus:outline-none`}
     >
       <div>
         <h2 id={headingId} className="text-lg font-medium">
@@ -309,8 +317,9 @@ function NameForm({ me }: { me: Me }) {
 const EARLIEST_BIRTH_YEAR = 1900;
 
 /**
- * Your About you: birth year, sex, and living situation, with the group your household would be
- * compared with if you were its reference person. Only you see these.
+ * Your About you: birth year, sex, living situation, and yearly income before tax, with the group
+ * your household is compared with (the server's pick of reference person). Everyone in your
+ * household can see these; only you change them.
  */
 function AboutYouForm({
   about,
@@ -321,19 +330,17 @@ function AboutYouForm({
 }) {
   const save = useSaveAboutYou();
   const thisYear = yearIn(timeZone);
+  // The server picks the reference person and whether it's a couple; Canada has no group.
+  const peers = usePeers().data;
+  const group = peers && !peers.usOnly ? peers.requested : undefined;
   const [birthYear, setBirthYear] = useState(
     about.birthYear == null ? "" : String(about.birthYear),
   );
   const [sex, setSex] = useState(about.sex ?? "");
   const [living, setLiving] = useState(about.livingSituation ?? "");
+  const [income, setIncome] = useState(about.grossIncomeYearly ?? "");
+  const [incomeInvalid, setIncomeInvalid] = useState(false);
 
-  const draft: AboutYou = {
-    birthYear: /^\d{4}$/.test(birthYear.trim())
-      ? Number(birthYear.trim())
-      : undefined,
-    sex: sex || undefined,
-    livingSituation: living || undefined,
-  };
   const fields = fieldErrors(save.error);
   const requestError =
     save.isError && Object.keys(fields).length === 0
@@ -343,11 +350,19 @@ function AboutYouForm({
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     save.reset();
+    // A negative amount goes to the server, which names the field; text that isn't money can't.
+    const grossIncomeYearly =
+      income.trim() === "" ? undefined : parseMoneyInput(income);
+    if (grossIncomeYearly === null) {
+      setIncomeInvalid(true);
+      return;
+    }
     save.mutate({
       // Anything typed that isn't a year goes to the server as is, so it names the field.
       birthYear: birthYear.trim() === "" ? undefined : Number(birthYear.trim()),
       sex: sex || undefined,
       livingSituation: living || undefined,
+      grossIncomeYearly,
     });
   };
 
@@ -406,9 +421,31 @@ function AboutYouForm({
           </select>
         )}
       </Field>
-      <p className="text-sm text-ink/70">
-        {t.groupLine(groupChip(groupFor(draft, thisYear)))}
-      </p>
+      <Field
+        label={`${t.incomeLabel} ${t.optional}`}
+        hint={t.incomeHint}
+        error={incomeInvalid ? t.incomeInvalid : fields.grossIncomeYearly}
+      >
+        {(props) => (
+          <input
+            {...props}
+            className={inputClass}
+            inputMode="decimal"
+            autoComplete="off"
+            value={income}
+            onChange={(e) => {
+              setIncome(e.target.value);
+              setIncomeInvalid(false);
+              save.reset();
+            }}
+          />
+        )}
+      </Field>
+      {group && (
+        <p className="text-sm text-ink/70">
+          {t.groupLine(groupChip(group), peers?.referenceName ?? null)}
+        </p>
+      )}
       <FormError message={requestError} />
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
         <p aria-live="polite" className="text-sm">
@@ -436,6 +473,8 @@ export function ProfileSettingsPage() {
   const addPasskey = useMutation({ mutationFn: () => registerPasskey() });
   const signOutMutation = useSignOut();
   const about = useAboutYou();
+  // Ranks' "Edit about you" links here with #about-you: jump to it once it's drawn.
+  useScrollToHash(about.data != null);
 
   return (
     <div>
@@ -446,7 +485,11 @@ export function ProfileSettingsPage() {
           {/* Keyed by the person, so the field starts from their saved name once it loads. */}
           {me.data && <NameForm key={me.data.id} me={me.data} />}
         </Section>
-        <Section heading={t.aboutHeading} subtitle={t.aboutSubtitle}>
+        <Section
+          id={ABOUT_YOU_ID}
+          heading={t.aboutHeading}
+          subtitle={t.aboutSubtitle}
+        >
           {about.isError && <FormError message={messageFor(about.error)} />}
           {about.data && (
             <AboutYouForm about={about.data} timeZone={me.data?.timeZone} />

@@ -44,7 +44,7 @@ function RankLadder() {
           className={
             i === 8
               ? "w-2 rounded-sm bg-accent-fill"
-              : "w-2 rounded-sm bg-accent-tint"
+              : "w-2 rounded-sm bg-accent-track"
           }
           style={{ height: `${(i + 1) * 11}%` }}
         />
@@ -54,9 +54,9 @@ function RankLadder() {
 }
 
 const button =
-  "w-full rounded-lg bg-accent-fill px-4 py-3 font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
+  "w-full rounded-lg bg-accent-fill px-4 py-3 font-medium text-on-accent transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
 const linkButton =
-  "text-sm font-medium text-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "text-sm font-medium text-accent underline decoration-accent-line underline-offset-4 hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export function LoginPage() {
   const navigate = useNavigate();

@@ -88,10 +88,10 @@ export const text = {
       "Used only when your bank doesn't report your statements.",
     monthlyContribution: "Monthly contribution from your paycheck or employer",
     monthlyContributionHint:
-      "Payroll deductions and employer match that don't pass through your bank. Leave transfers from your bank out; they're counted already.",
+      "Payroll deductions and employer match that don't pass through your bank. Leave transfers from your bank out, since they're counted already.",
     roth: "Roth (after-tax)",
     rothHint:
-      "Roth money is already taxed, so it counts in full toward your rank; other retirement money counts at 85% for the tax due when you take it out.",
+      "Roth money is already taxed, so it counts in full toward your rank. Other retirement money counts at 85% for the tax due when you take it out.",
   },
   /** The add forms' switch: a new account is shared with the household unless this is on. */
   keepPrivate: {
@@ -168,7 +168,11 @@ export const text = {
   remove: {
     title: (name: string) => `Delete ${name}?`,
     body: (name: string) =>
-      `This permanently deletes ${name}, its transactions, and its balance history. Your net worth chart will no longer include it. Your past ranks stay as they were. This can't be undone.`,
+      `This permanently deletes ${name}, its transactions, and its balance history. Your net worth chart will no longer include it. This can't be undone.`,
+    /** A shared account counts toward the ranks; a private one never did. */
+    ranks:
+      "Your ranks are worked out again without it, so you lose any rank it earned you.",
+    closeInstead: "To keep those ranks, mark it closed instead.",
     linked: (institution: string) =>
       `It won't come back when ${institution} syncs.`,
     confirmLabel: (name: string) => `Type ${name} to confirm`,

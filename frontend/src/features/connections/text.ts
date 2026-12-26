@@ -37,7 +37,7 @@ export const text = {
     closeHint: "They count as zero from today. Their history stays.",
     delete: "Delete its accounts permanently",
     deleteHint:
-      "This permanently deletes the accounts, their transactions, and their balance history. This can't be undone.",
+      "This permanently deletes the accounts, their transactions, and their balance history. You lose any rank they earned you. This can't be undone.",
     deleteList: "Accounts that will be deleted",
     confirm: "Disconnect",
     /** The hint row's Enter key: "Enter to disconnect". */

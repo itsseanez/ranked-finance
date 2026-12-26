@@ -7,8 +7,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Your own About you. Owner only: the paths read and write the signed-in person's, and there is no
- * path for anyone else's. Anyone signed in may, guests and people with no household included.
+ * Your own About you. The paths read and write the signed-in person's, and there is no path to
+ * change anyone else's. Anyone signed in may, guests and people with no household included. The
+ * rest of the household sees it read-only in the people list ({@code GET /api/v1/household}).
  */
 @RestController
 @RequestMapping("/api/v1/me/about")

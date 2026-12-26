@@ -97,7 +97,7 @@ class PeerRankBasisTest {
                                 .sql("select source from peer_editions order by source")
                                 .query(String.class)
                                 .list())
-                .containsExactly("CPS", "SCF", "SIPP");
+                .containsExactly("CE", "CPS", "SCF", "SIPP");
     }
 
     private boolean privilege(String table, String privilege) {

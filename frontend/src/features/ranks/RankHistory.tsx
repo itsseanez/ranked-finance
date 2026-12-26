@@ -1,4 +1,4 @@
-import { RankMedal } from "@/components/RankMedal";
+import { RankCrest } from "@/components/RankCrest";
 import { text } from "@/features/ranks/text";
 import { formatDate } from "@/lib/money";
 import type { RanksView } from "@/lib/ranks";
@@ -23,9 +23,16 @@ export function RankHistory({ view }: { view: RanksView }) {
           <ul className="mt-3 mb-4 space-y-3">
             {entries.map((entry, i) => (
               <li key={i} className="flex items-center gap-3">
-                <RankMedal rank={entry.rank ?? null} size="sm" />
+                <RankCrest rank={entry.rank ?? null} size="sm" />
                 <span className="flex-1 text-sm font-semibold">
-                  {text.history.line(entry, ladder)}
+                  {/* Newest first, so the entry after this one is the rank held before it. */}
+                  {text.history.line(
+                    entry,
+                    ladder,
+                    i + 1 < entries.length
+                      ? (entries[i + 1].rank ?? null)
+                      : undefined,
+                  )}
                 </span>
                 <span className="text-sm text-ink/70">
                   {entry.date ? formatDate(entry.date) : ""}

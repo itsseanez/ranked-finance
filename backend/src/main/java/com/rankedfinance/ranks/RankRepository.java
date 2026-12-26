@@ -283,6 +283,74 @@ public class RankRepository {
                 .update();
     }
 
+    /**
+     * Takes back every rank change dated {@code from} or later: those history rows go, and the held
+     * rank is the one the last remaining row left, or none when no row is left.
+     */
+    public void rewindTo(UUID householdId, LocalDate from) {
+        jdbcClient
+                .sql("delete from rank_history where household_id = :householdId and date >= :from")
+                .param("householdId", householdId)
+                .param("from", from)
+                .update();
+        restoreState(householdId);
+    }
+
+    /**
+     * Takes back the ranks earned on {@code date}, the newest changes there are: rows after the
+     * last one that isn't an "earned" row of that date. Does nothing when there are none.
+     */
+    public void takeBackEarnedOn(UUID householdId, LocalDate date) {
+        int taken =
+                jdbcClient
+                        .sql(
+                                """
+                                delete from rank_history
+                                where household_id = :householdId
+                                  and date = :date and kind = 'earned'
+                                  and not exists (
+                                      select 1 from rank_history later
+                                      where later.household_id = :householdId
+                                        and later.date = :date
+                                        and later.kind <> 'earned'
+                                        and later.seq > rank_history.seq)
+                                """)
+                        .param("householdId", householdId)
+                        .param("date", date)
+                        .update();
+        if (taken > 0) {
+            restoreState(householdId);
+        }
+    }
+
+    /** Sets the held rank to what the newest history row left, or to none when there is no row. */
+    private void restoreState(UUID householdId) {
+        Optional<HistoryEntry> last = history(householdId, 1).stream().findFirst();
+        if (last.isPresent()) {
+            saveState(householdId, last.get().rank(), last.get().date());
+        } else {
+            jdbcClient
+                    .sql("delete from rank_state where household_id = :householdId")
+                    .param("householdId", householdId)
+                    .update();
+        }
+    }
+
+    /** The evaluated (not skipped) days from {@code from} on, oldest first. */
+    public List<LocalDate> evaluatedDatesFrom(UUID householdId, LocalDate from) {
+        return jdbcClient
+                .sql(
+                        """
+                        select date from rank_days
+                        where household_id = :householdId and date >= :from and not skipped
+                        order by date
+                        """)
+                .param("householdId", householdId)
+                .param("from", from)
+                .query((rs, rowNum) -> rs.getDate("date").toLocalDate())
+                .list();
+    }
+
     /** The newest changes first; changes on one date in the reverse of the order written. */
     public List<HistoryEntry> history(UUID householdId, int limit) {
         return jdbcClient
