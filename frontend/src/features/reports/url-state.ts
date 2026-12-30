@@ -191,7 +191,8 @@ export const hasFilters = (params: ReportParams) =>
 
 /**
  * How the page writes its own URL: replace the entry (no back-button step per click) and keep the
- * scroll position, since the app shell's ScrollRestoration otherwise jumps to the top.
+ * scroll position, since the app shell otherwise jumps to the top (on phones through
+ * ScrollRestoration, on desktop through its own version for the content column).
  */
 const IN_PAGE = { replace: true, preventScrollReset: true } as const;
 
