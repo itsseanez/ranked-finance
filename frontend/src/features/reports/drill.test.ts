@@ -80,7 +80,6 @@ describe("drill", () => {
     expect(flowDrill(params, "use", "food", shown)?.target).toEqual({
       groupKey: "food",
       flow: "spending",
-      month: undefined,
     });
     expect(flowDrill(params, "use", "invested", shown)?.target).toEqual({
       flow: "invested",
