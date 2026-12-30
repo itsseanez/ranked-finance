@@ -26,10 +26,9 @@ type TransactionPage = components["schemas"]["TransactionPage"];
 export type ReportSection =
   "cash-flow" | "spending" | "income-spending" | "net-worth";
 
-/** What was clicked to open a drill-down: a group, a month, or a flow (all optional). */
+/** What was clicked to open a drill-down: a group or a flow (both optional). */
 export type DrillTarget = {
   groupKey?: string;
-  month?: string;
   flow?: "income" | "spending" | "invested";
 };
 
@@ -68,7 +67,6 @@ export function useReportTransactions(
 ) {
   const search = toApiSearch(params);
   if (target.groupKey) search.set("groupKey", target.groupKey);
-  if (target.month) search.set("month", target.month);
   if (target.flow) search.set("flow", target.flow);
   search.set("limit", String(DRILL_PAGE_SIZE));
   return useInfiniteQuery({
