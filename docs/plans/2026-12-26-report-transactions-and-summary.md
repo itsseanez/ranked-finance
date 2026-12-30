@@ -61,6 +61,7 @@ The spec leaves these open, or was written before the Dec 24–25 changes to the
 | `frontend/…/reports/TransactionSummary.tsx` (new) | The Summary card |
 | `frontend/…/reports/drill.ts` | Each tab's base list |
 | `frontend/…/reports/ReportsPage.tsx` | Holds the narrowing; lays the two out |
+| `frontend/…/reports/IncomeSpendingSection.tsx` | Clicking an income or spending bar narrows the list |
 | `frontend/…/reports/DrillDown.tsx` | Deleted in Task 6 |
 
 `…` is `src/main/java/com/rankedfinance` and `src/features`.
@@ -171,16 +172,17 @@ The spec leaves these open, or was written before the Dec 24–25 changes to the
 ### Task 6: Put them under the charts and drop the panel
 
 **Files:**
-- Modify: `ReportsPage.tsx`, `drill.ts`, `drill.test.ts`, `text.ts`, `docs/design.md`
+- Modify: `ReportsPage.tsx`, `IncomeSpendingSection.tsx`, `drill.ts`, `drill.test.ts`, `text.ts`, `docs/design.md`
 - Delete: `DrillDown.tsx`
-- Test: `ReportsPage.test.tsx` (rewrite the tests that open the panel)
+- Test: `ReportsPage.test.tsx` (rewrite the tests that open the panel), `IncomeSpendingSection.test.tsx` (new)
 
 **Interfaces:**
 - Consumes: Tasks 4 and 5.
-- Produces: `tabFlow(tab: TabKey): "cash_flow" | "spending" | null` in `drill.ts` (null = no list). `Drill` and `OnDrill` don't change, so no chart code does.
+- Produces: `tabFlow(tab: TabKey): "cash_flow" | "spending" | null` in `drill.ts` (null = no list). `Drill` and `OnDrill` don't change, so existing chart drill handlers stay as they are; `IncomeSpendingSection.tsx` adds click handlers to its two `<Bar>` series (reusing `bucketFlowDrill`), which today only drill from the table.
 
 - [ ] **Step 1: Write the failing tests:**
   - In `drill.test.ts`, `eachTabListsItsFlow`: `cash_flow` → `"cash_flow"`, `spending` → `"spending"`, `net_worth` and `compare` → `null`.
+  - In `IncomeSpendingSection.test.tsx`, `clickingAnIncomeOrSpendingBarCallsOnDrill`: stub `ResponsiveContainer` with a fixed size so Recharts draws the bars in jsdom, click a bucket's income bar and then its spending bar, and assert `onDrill` receives the same `bucketFlowDrill` payload as the table (`flow: "income"` / `"spending"`, bucket dates clamped to `report.to`, and formatted title and total); a future bucket with null values doesn't call `onDrill`.
   - In `ReportsPage.test.tsx`:
     - `cashFlowListsItsTransactionsAndSummary`: both requests carry `flow=cash_flow` and the page's `range`.
     - `netWorthAndCompareHaveNoList`.
@@ -189,9 +191,9 @@ The spec leaves these open, or was written before the Dec 24–25 changes to the
     - `changingThePeriodOrTabClearsTheNarrowing`; the same for a filter.
     - `aRefusedPeriodAsksForNoTransactions`: with the report in error, neither request is made.
 - [ ] **Step 2:** Run `npx vitest run src/features/reports`. Expected: the new tests FAIL.
-- [ ] **Step 3: Implement.** `drill` state becomes the narrowing: the list and Summary take `drill?.params ?? params` and `drill?.target ?? { flow: tabFlow(tab) }`. Store the params and tab it was made from and ignore it when either no longer matches, rather than clearing it in an effect. Both mount only once the report has loaded, below the tab's sections in the same tab panel. Lay them out by container width (`@container`), Summary first in the DOM so phones and screen readers meet it first, and placed on the right when wide. The chip's button is named "Remove Food and dining". The list gets `print:hidden`; Summary doesn't.
+- [ ] **Step 3: Implement.** `drill` state becomes the narrowing: the list and Summary take `drill?.params ?? params` and `drill?.target ?? { flow: tabFlow(tab) }`. Store the params and tab it was made from and ignore it when either no longer matches, rather than clearing it in an effect. Both mount only once the report has loaded, below the tab's sections in the same tab panel. Lay them out by container width (`@container`), Summary first in the DOM so phones and screen readers meet it first, and placed on the right when wide. The chip's button is named "Remove Food and dining". The list gets `print:hidden`; Summary doesn't. In `IncomeSpendingSection.tsx`, extract a helper around `bucketFlowDrill` shared by `flowCell` and both `<Bar>` series (`dataKey="income"` and `dataKey="spending"`), and attach `onClick` (looking up `data[index]` and `buckets[index]`, guarding against missing buckets or null future values) plus pointer cursor styling to both `<Bar>` elements, passing `"income"` or `"spending"`. The table's `flowCell` buttons stay the keyboard route to the same narrowing (don't make the SVG bars tabbable).
 - [ ] **Step 4:** Delete `DrillDown.tsx` and the text only it used. Run `npx tsc -b && npm run lint && npx vitest run src/features/reports`. Expected: PASS.
-- [ ] **Step 5:** Check with the demo seed at desktop and phone width, light and dark: scroll the list past several pages, narrow from the flow diagram, the bars table, and a merchant, edit a category, print. Tab switches must not refetch the report.
+- [ ] **Step 5:** Check with the demo seed at desktop and phone width, light and dark: scroll the list past several pages, narrow from the flow diagram, an Income and spending bar and its table, and a merchant, edit a category, print. Tab switches must not refetch the report.
 - [ ] **Step 6:** In `docs/design.md`'s Reports section, replace the drill-down panel with the list, Summary, and chip, and record the answers to the questions above.
 - [ ] **Step 7:** Run `cd backend && ./mvnw verify`, and in `frontend` `npm run format:check && npm run lint && npx tsc -b && npx vitest run`. Expected: all pass.
 - [ ] **Step 8: Commit** `feat(web): show a report's transactions under its charts`
