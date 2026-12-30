@@ -320,6 +320,72 @@ describe("IncomeSection", () => {
     );
   });
 
+  it("donutViewShowsZeroNetLinesWithoutReversedLabelAndAllZeroMessage", async () => {
+    const withZero = {
+      ...sampleReport,
+      income: {
+        total: "3000.00",
+        unit: "month",
+        byCategory: [
+          { key: "income.paycheck", amount: "3000.00" },
+          { key: "income.other", amount: "0.00" },
+        ],
+        byPayer: [],
+        buckets: [],
+      },
+    } as unknown as Report;
+    const { onDrill, unmount } = renderIncome(withZero, {
+      initial: "/reports?tab=income&incomeView=donut",
+    });
+    const list = screen.getByRole("list", {
+      name: "Each income category's share of income",
+    });
+    expect(list).toHaveTextContent("Other income");
+    expect(list).not.toHaveTextContent("(Reversed)");
+    expect(
+      screen.queryByText(/slices add up to more than net income/),
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      within(list).getByRole("button", {
+        name: "Show the transactions for Other income",
+      }),
+    );
+    expect(onDrill).toHaveBeenLastCalledWith(
+      incomeDrill(baseParams, "income.other", {
+        title: "Other income",
+        total: "$0",
+      }),
+    );
+    unmount();
+
+    const allZero = {
+      ...sampleReport,
+      income: {
+        total: "0.00",
+        unit: "month",
+        byCategory: [{ key: "income.other", amount: "0.00" }],
+        byPayer: [],
+        buckets: [],
+      },
+    } as unknown as Report;
+    renderIncome(allZero, {
+      initial: "/reports?tab=income&incomeView=donut",
+    });
+    expect(
+      screen.getByText(
+        "Income in this period netted to zero, so there's nothing to draw. The list shows each amount.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/More income was reversed/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("list", {
+        name: "Each income category's share of income",
+      }),
+    ).toHaveTextContent("Other income");
+  });
+
   it("donutViewHandlesAllReversedIncome", () => {
     const allReversed = {
       ...sampleReport,

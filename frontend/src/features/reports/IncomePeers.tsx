@@ -62,7 +62,9 @@ export function IncomePeers({
         const percentile = income?.percentile;
         // A card without a percentile makes no claim, so it's left out.
         if (income == null || percentile == null)
-          return peers.spending || peers.saved ? null : fewMonths;
+          return peers.spending || peers.saved?.spentLess != null
+            ? null
+            : fewMonths;
         return (
           <TileGrid columns={1}>
             <PercentileTile

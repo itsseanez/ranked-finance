@@ -305,7 +305,7 @@ function IncomeDonut({
   drillLine,
 }: ViewProps & { total: string | undefined }) {
   const [hovered, setHovered] = useState<number | null>(null);
-  const { slices, negatives, netTotal } = incomeDonut(lines, total);
+  const { slices, negatives, zeroes, netTotal } = incomeDonut(lines, total);
   const money = (v: string) => formatMoney(v, currency);
   const data = slices.map((s) => ({
     ...s,
@@ -379,7 +379,9 @@ function IncomeDonut({
             )}
           </figure>
         ) : (
-          <p className="text-sm text-ink/70">{t.allReversed}</p>
+          <p className="text-sm text-ink/70">
+            {negatives.length > 0 ? t.allReversed : t.allZero}
+          </p>
         )}
         <ul
           aria-label={t.donutList(by)}
@@ -402,6 +404,14 @@ function IncomeDonut({
                 <OtherName names={(d.rest ?? []).map(nameOf).join(", ")} />
               )}
               {amountCell(d.shownAmount, text.spending.share(d.share))}
+            </li>
+          ))}
+          {zeroes.map((line) => (
+            <li key={`zero-${line.key}`} className="flex items-center gap-2.5">
+              <span aria-hidden className={reversedSwatch} />
+              {picture(line.key)}
+              <LineButton name={nameOf(line)} onClick={() => drillLine(line)} />
+              {amountCell(money(line.amount), t.noShare)}
             </li>
           ))}
           {negatives.map((line) => (

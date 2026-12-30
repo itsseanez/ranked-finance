@@ -114,6 +114,7 @@ export function incomeDonut(
 ): {
   slices: IncomeSlice[];
   negatives: IncomeLine[];
+  zeroes: IncomeLine[];
   netTotal: string;
   netTotalCents: number;
 } {
@@ -142,6 +143,7 @@ export function incomeDonut(
   return {
     slices,
     negatives: lines.filter((l) => l.cents < 0),
+    zeroes: lines.filter((l) => l.cents === 0),
     netTotal,
     netTotalCents: cents(netTotal),
   };
@@ -214,7 +216,7 @@ export function incomeBarModel(
       key: line.key,
       line,
       color: SLICE_COLORS[n % SLICE_COLORS.length],
-      negative: true,
+      negative: line.cents < 0,
     });
   });
 

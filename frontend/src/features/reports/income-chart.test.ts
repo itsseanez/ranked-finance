@@ -270,8 +270,20 @@ describe("incomeBarModel", () => {
       "USD",
     );
     expect(series.map((s) => s.key)).toEqual(["income.salary", "income.bonus"]);
+    expect(series[1].negative).toBe(false);
     expect(rows.map((r) => r.values.s1)).toEqual([100, -100]);
     expect(hasNegative).toBe(true);
+  });
+
+  it("incomeDonutKeepsZeroNetActiveLinesInZeroes", () => {
+    const { slices, negatives, zeroes, netTotal } = incomeDonut(
+      [line("income.salary", "500.00"), line("income.bonus", "0.00")],
+      "500.00",
+    );
+    expect(slices.map((s) => s.key)).toEqual(["income.salary"]);
+    expect(negatives).toEqual([]);
+    expect(zeroes.map((l) => l.key)).toEqual(["income.bonus"]);
+    expect(netTotal).toBe("500.00");
   });
 
   it("aZeroLineThatNeverMovedHasNoSeries", () => {

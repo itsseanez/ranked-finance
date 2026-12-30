@@ -602,6 +602,8 @@ export const text = {
         : `${count} ${by === "category" ? "categories" : "payers"} had more reversed than came in, so they aren't slices and the slices add up to more than net income in the middle. They're listed above with their amounts.`,
     allReversed:
       "More income was reversed than came in, so there's nothing to draw. The list shows each amount.",
+    allZero:
+      "Income in this period netted to zero, so there's nothing to draw. The list shows each amount.",
     /** Under the chart when a bar dips below zero. */
     belowZero: "Below zero: income that was reversed.",
   },
