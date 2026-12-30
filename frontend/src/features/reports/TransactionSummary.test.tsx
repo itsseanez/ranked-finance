@@ -59,10 +59,12 @@ describe("TransactionSummary", () => {
     });
 
     expect(await valueFor("Total transactions")).toHaveTextContent("4");
-    const largest = await valueFor("Largest transaction");
-    expect(largest).toHaveTextContent("+$3,000.00");
-    expect(largest).toHaveTextContent("Acme Payroll");
-    expect(largest).toHaveTextContent("Nov 1, 2026");
+    const largestRow = (await screen.findByText("Largest transaction")).closest(
+      "div",
+    );
+    expect(largestRow).toHaveTextContent("+$3,000.00");
+    expect(largestRow).toHaveTextContent("Acme Payroll");
+    expect(largestRow).toHaveTextContent("Nov 1, 2026");
     expect(await valueFor("Average transaction")).toHaveTextContent("$900.00");
     expect(await valueFor("Total income")).toHaveTextContent("$3,000.00");
     expect(await valueFor("Total spending")).toHaveTextContent("$100.01");

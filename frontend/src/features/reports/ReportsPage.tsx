@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -14,7 +15,6 @@ import { AssetsSection } from "@/features/reports/AssetsSection";
 import { CashFlowSection } from "@/features/reports/CashFlowSection";
 import { CompareSection } from "@/features/reports/CompareSection";
 import { DebtSection } from "@/features/reports/DebtSection";
-import { DrillDown } from "@/features/reports/DrillDown";
 import { FilterChips, FilterPickers } from "@/features/reports/FilterBar";
 import { FiltersButton } from "@/features/reports/FiltersButton";
 import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection";
@@ -22,6 +22,7 @@ import { NetWorthSection } from "@/features/reports/NetWorthSection";
 import { goToSection, sectionId } from "@/features/reports/peer-figures";
 import { PeriodPicker } from "@/features/reports/PeriodPicker";
 import { ReportTabPanel, ReportTablist } from "@/features/reports/ReportTabs";
+import { ReportTransactions } from "@/features/reports/ReportTransactions";
 import { SavedReportsHeader } from "@/features/reports/SavedReportsHeader";
 import type { SectionFrame } from "@/features/reports/SectionCard";
 import {
@@ -31,13 +32,14 @@ import {
   type ReportState,
 } from "@/features/reports/saved";
 import { SpendingSection } from "@/features/reports/SpendingSection";
+import { TransactionSummary } from "@/features/reports/TransactionSummary";
 import {
   accountsInScope,
   useAccountOptions,
   useReport,
   type SavedDetail,
 } from "@/features/reports/api";
-import type { Drill } from "@/features/reports/drill";
+import { tabFlow, type Drill } from "@/features/reports/drill";
 import {
   CURRENT_MONTH,
   describePeriod,
@@ -71,6 +73,7 @@ import {
   parseSpendingView,
   rememberScope,
   scopeFor,
+  toApiSearch,
   useReportId,
   useReportTab,
   withTab,
@@ -148,7 +151,33 @@ export function ReportsPage() {
   }, [hashTab, urlTab, locationSearch, hash, navigate]);
   const [, setUrlSpendingView] = useSpendingView();
   const [, setUrlMerchantsView] = useMerchantsView();
-  const [drill, setDrill] = useState<Drill | null>(null);
+  const paramsKey = toApiSearch(params).toString();
+  // Narrowing belongs to the tab and params it was clicked from; changing either ignores it
+  // without an effect, and it stays out of the URL and saved reports.
+  const [narrowing, setNarrowing] = useState<{
+    drill: Drill;
+    paramsKey: string;
+    tab: TabKey;
+  } | null>(null);
+  const activeDrill =
+    narrowing && narrowing.paramsKey === paramsKey && narrowing.tab === tab
+      ? narrowing.drill
+      : null;
+  const transactionsHeadingId = useId();
+  const baseFlow = tabFlow(tab);
+  const onDrill = useCallback(
+    (drill: Drill) => {
+      setNarrowing({ drill, paramsKey, tab });
+      goToSection(transactionsHeadingId);
+    },
+    [paramsKey, tab, transactionsHeadingId],
+  );
+  const clearNarrowing = useCallback(() => {
+    setNarrowing(null);
+    document.getElementById(transactionsHeadingId)?.focus({
+      preventScroll: true,
+    });
+  }, [transactionsHeadingId]);
   const categories = useCategories();
   const data = report.data;
   const errors = fieldErrors(report.error);
@@ -177,10 +206,25 @@ export function ReportsPage() {
   const shownPeriod: ShownPeriod =
     period.kind === "legacy" ? CURRENT_MONTH : period;
 
+  const changeParams = useCallback(
+    (next: ReportParams) => {
+      setNarrowing(null);
+      setParams(next);
+    },
+    [setParams],
+  );
+  const changeTab = useCallback(
+    (next: TabKey) => {
+      setNarrowing(null);
+      setTab(next);
+    },
+    [setTab],
+  );
+
   // Stable, so the picker's effect (a period after today → the current month) runs only on change.
   const setPeriod = useCallback(
-    (next: Period) => setParams({ ...params, period: next }),
-    [params, setParams],
+    (next: Period) => changeParams({ ...params, period: next }),
+    [params, changeParams],
   );
 
   // A link to a section (Home's How you compare card) lands on it once the page has loaded.
@@ -210,7 +254,7 @@ export function ReportsPage() {
   const goTo = (key: SectionKey) => {
     if (tabOf(key) === tab) return goToSection(sectionId(key));
     goingTo.current = key;
-    setTab(tabOf(key));
+    changeTab(tabOf(key));
   };
 
   const names = new Map<string, string>();
@@ -245,7 +289,7 @@ export function ReportsPage() {
     const offered = new Set(
       accountsInScope(accounts.data ?? [], scope).map((a) => a.id),
     );
-    setParams({
+    changeParams({
       ...params,
       scope,
       accountIds: params.accountIds.filter((id) => offered.has(id)),
@@ -263,7 +307,7 @@ export function ReportsPage() {
     report: data,
     params,
     nameOf,
-    onDrill: setDrill,
+    onDrill,
     peerContext,
   };
 
@@ -321,6 +365,7 @@ export function ReportsPage() {
   const spendingViewOf = (list: SectionState[]) =>
     asSpendingView(list.find((s) => s.key === "spending")?.view ?? "");
   const openReport = (saved: SavedDetail | null) => {
+    setNarrowing(null);
     opened.reset();
     if (!saved?.id)
       // Your layout supplies the Spending view, so the URL leaves it out.
@@ -413,7 +458,7 @@ export function ReportsPage() {
             )}
             <FilterPickers
               params={params}
-              onChange={setParams}
+              onChange={changeParams}
               onMerchantPicked={(key, name) =>
                 setPicked((now) => ({ ...now, [key]: name }))
               }
@@ -449,11 +494,11 @@ export function ReportsPage() {
 
       <FilterChips
         params={params}
-        onChange={setParams}
+        onChange={changeParams}
         merchantNames={merchantNames}
       />
 
-      <ReportTablist tab={tab} onChange={setTab} ids={tabIds} />
+      <ReportTablist tab={tab} onChange={changeTab} ids={tabIds} />
 
       {saveFailed && (
         <p role="alert" className="text-sm text-ink/70 print:hidden">
@@ -516,15 +561,58 @@ export function ReportsPage() {
                 </div>
               );
             })}
+            {baseFlow && (
+              <div className="@container">
+                <div className="grid grid-cols-1 items-start gap-6 @3xl:grid-cols-[minmax(0,1fr)_20rem] print:block">
+                  {/* First in the DOM so phones and screen readers meet Summary first; right side when wide. */}
+                  <div className="@3xl:sticky @3xl:top-6 @3xl:order-2 print:static">
+                    <TransactionSummary
+                      params={activeDrill?.params ?? params}
+                      target={activeDrill?.target ?? { flow: baseFlow }}
+                      currency={currency}
+                      subtitle={activeDrill?.title}
+                      enabled={!report.isPlaceholderData}
+                    />
+                  </div>
+                  <section
+                    aria-labelledby={transactionsHeadingId}
+                    className="flex min-w-0 flex-col gap-3 @3xl:order-1 print:hidden"
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
+                      <h2
+                        id={transactionsHeadingId}
+                        tabIndex={-1}
+                        className="scroll-mt-20 rounded-lg text-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+                      >
+                        {text.transactions.heading}
+                      </h2>
+                      {activeDrill && (
+                        <button
+                          type="button"
+                          onClick={clearNarrowing}
+                          aria-label={text.transactions.removeNarrowing(
+                            activeDrill.title,
+                          )}
+                          className="inline-flex h-8 max-w-64 items-center gap-1.5 rounded-full border border-accent/40 bg-accent-tint pr-2 pl-3 text-[13px] font-medium text-accent hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        >
+                          <span className="truncate">{activeDrill.title}</span>
+                          <X className="size-3.5 shrink-0" aria-hidden />
+                        </button>
+                      )}
+                    </div>
+                    <ReportTransactions
+                      params={activeDrill?.params ?? params}
+                      target={activeDrill?.target ?? { flow: baseFlow }}
+                      currency={currency}
+                      enabled={!report.isPlaceholderData}
+                    />
+                  </section>
+                </div>
+              </div>
+            )}
           </ReportTabPanel>
         </div>
       ) : null}
-
-      {drill && (
-        <div className="print:hidden">
-          <DrillDown drill={drill} onClose={() => setDrill(null)} />
-        </div>
-      )}
     </div>
   );
 }

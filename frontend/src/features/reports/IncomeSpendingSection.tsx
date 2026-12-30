@@ -109,7 +109,26 @@ export function IncomeSpendingSection({
       : formatShortMonth(start.slice(0, 7));
   };
 
-  /** A bucket's income or spending, as a button that opens the transactions behind it. */
+  const drillBucket = (
+    row: Row,
+    bucket: Bucket | undefined,
+    flow: "income" | "spending",
+  ) => {
+    if (!bucket || row[flow] === null) return;
+    const amount = row.shown[flow];
+    const title = text.drill.inPeriod(text.incomeSpending[flow], row.label);
+    onDrill(
+      bucketFlowDrill(
+        params,
+        { start: row.start, end: bucket.end ?? row.start },
+        report.to ?? row.start,
+        flow,
+        { title, total: amount },
+      ),
+    );
+  };
+
+  /** A bucket's income or spending, as a button that narrows the transactions behind it. */
   const flowCell = (row: Row, bucket: Bucket, flow: "income" | "spending") => {
     const amount = row.shown[flow];
     const title = text.drill.inPeriod(text.incomeSpending[flow], row.label);
@@ -118,17 +137,7 @@ export function IncomeSpendingSection({
         type="button"
         className={drillButton}
         aria-label={text.incomeSpending.drill(title)}
-        onClick={() =>
-          onDrill(
-            bucketFlowDrill(
-              params,
-              { start: row.start, end: bucket.end ?? row.start },
-              report.to ?? row.start,
-              flow,
-              { title, total: amount },
-            ),
-          )
-        }
+        onClick={() => drillBucket(row, bucket, flow)}
       >
         {amount}
       </button>
@@ -262,6 +271,10 @@ export function IncomeSpendingSection({
                     fill={GAIN}
                     radius={[3, 3, 0, 0]}
                     isAnimationActive={false}
+                    className="cursor-pointer"
+                    onClick={(_, index) =>
+                      drillBucket(data[index], buckets[index], "income")
+                    }
                   />
                   <Bar
                     yAxisId="money"
@@ -271,6 +284,10 @@ export function IncomeSpendingSection({
                     fillOpacity={SPENDING_OPACITY}
                     radius={[3, 3, 0, 0]}
                     isAnimationActive={false}
+                    className="cursor-pointer"
+                    onClick={(_, index) =>
+                      drillBucket(data[index], buckets[index], "spending")
+                    }
                   />
                   {running && (
                     <Line

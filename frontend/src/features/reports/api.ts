@@ -63,7 +63,7 @@ export function useReport(params: ReportParams, enabled = true) {
   });
 }
 
-function transactionSearch(params: ReportParams, target: DrillTarget) {
+export function transactionSearch(params: ReportParams, target: DrillTarget) {
   const search = toApiSearch(params);
   if (target.groupKey) search.set("groupKey", target.groupKey);
   if (target.flow) search.set("flow", target.flow);

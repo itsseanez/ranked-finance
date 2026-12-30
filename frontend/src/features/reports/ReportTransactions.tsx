@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TransactionRowView } from "@/components/TransactionRowView";
 import { card } from "@/components/styles";
 import {
+  transactionSearch,
   useReportTransactions,
   type DrillTarget,
 } from "@/features/reports/api";
@@ -73,15 +74,18 @@ export function ReportTransactions({
   const listRef = useRef<HTMLDivElement>(null);
   const scroller = usePageScroller();
   const [scrollMargin, setScrollMargin] = useState(0);
-  const listKey = JSON.stringify([params, target]);
+  const listKey = transactionSearch(params, target).toString();
   // Keyed to the current query so switching period, filters, tab, or narrowing clears the offer
   // without an effect.
   const [prompted, setPrompted] = useState<{ key: string; id: string } | null>(
     null,
   );
 
+  const items = query.data ? dayItems(query.data.pages) : [];
+  const hasItems = items.length > 0;
+
   // Charts and peer cards above the list can resize after mount (async loads, expanding tables,
-  // view switches), so measure both in layout and whenever the scroll content changes height.
+  // view switches), so measure both in layout and whenever main changes height.
   useLayoutEffect(() => {
     const element = listRef.current;
     if (!element) return;
@@ -92,7 +96,7 @@ export function ReportTransactions({
       );
     };
     measure();
-    const observed = scroller?.firstElementChild ?? document.body;
+    const observed = element.closest("main") ?? document.body;
     const observer =
       typeof ResizeObserver === "undefined"
         ? null
@@ -103,9 +107,8 @@ export function ReportTransactions({
       observer?.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [query.isPending, scroller, listKey]);
+  }, [query.isPending, hasItems, scroller, listKey]);
 
-  const items = query.data ? dayItems(query.data.pages) : [];
   const virtualizer = usePageVirtualizer({
     count: items.length,
     estimateSize: (index) =>

@@ -618,11 +618,6 @@ export const text = {
     totalInvested: "Total invested",
   },
   drill: {
-    loading: "Loading transactions…",
-    loadingMore: "Loading more…",
-    empty: "No transactions are behind this number.",
-    failed: "These transactions couldn't be loaded.",
-    total: "Total",
     inPeriod: (name: string, period: string) => `${name}, ${period}`,
   },
   /** Keys the report sends that aren't categories. */

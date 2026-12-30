@@ -5,6 +5,7 @@ import {
   flowDrill,
   groupDrill,
   merchantDrill,
+  tabFlow,
 } from "@/features/reports/drill";
 import type { ReportParams } from "@/features/reports/url-state";
 
@@ -95,5 +96,12 @@ describe("drill", () => {
     ]) {
       expect(flowDrill(params, "use", key, shown)).toBeNull();
     }
+  });
+
+  it("eachTabListsItsFlow", () => {
+    expect(tabFlow("cash_flow")).toBe("cash_flow");
+    expect(tabFlow("spending")).toBe("spending");
+    expect(tabFlow("net_worth")).toBeNull();
+    expect(tabFlow("compare")).toBeNull();
   });
 });

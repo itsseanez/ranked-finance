@@ -8,13 +8,22 @@ import { formatDate, formatMoney } from "@/lib/money";
 
 const countFormat = new Intl.NumberFormat();
 
-function SummaryRow({ label, value }: { label: string; value: ReactNode }) {
+function SummaryRow({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: ReactNode;
+  detail?: ReactNode;
+}) {
   return (
-    <div className="flex items-baseline justify-between gap-4 py-3 first:pt-0 last:pb-0">
-      <dt className="text-sm text-ink/70">{label}</dt>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-3 first:pt-0 last:pb-0">
+      <dt className="shrink-0 text-sm text-ink/70">{label}</dt>
       <dd className="min-w-0 text-right text-sm font-semibold tabular-nums">
         {value}
       </dd>
+      {detail}
     </div>
   );
 }
@@ -28,11 +37,14 @@ export function TransactionSummary({
   params,
   target,
   currency,
+  subtitle,
   enabled = true,
 }: {
   params: ReportParams;
   target: DrillTarget;
   currency: string;
+  /** What a chart click narrowed the summary to, kept visible in print where the chip hides. */
+  subtitle?: string;
   enabled?: boolean;
 }) {
   const headingId = useId();
@@ -48,9 +60,12 @@ export function TransactionSummary({
       aria-labelledby={headingId}
       className={`${card} flex flex-col gap-4 p-5 print:break-inside-avoid print:border-0 print:p-0`}
     >
-      <h2 id={headingId} className="text-base font-semibold">
-        {text.summary.heading}
-      </h2>
+      <div>
+        <h2 id={headingId} className="text-base font-semibold">
+          {text.summary.heading}
+        </h2>
+        {subtitle && <p className="text-sm text-ink/70">{subtitle}</p>}
+      </div>
       {query.isPending ? (
         <p className="text-sm text-ink/70">{text.summary.loading}</p>
       ) : query.isError ? (
@@ -74,23 +89,37 @@ export function TransactionSummary({
               empty || !data?.largest ? (
                 dash
               ) : (
-                <div className="flex flex-col items-end gap-0.5">
-                  <span
-                    className={
-                      Number(data.largest.amount ?? "0") > 0 ? "text-gain" : ""
-                    }
-                  >
-                    {formatMoney(data.largest.amount ?? "0", currency, {
-                      signed: true,
-                    })}
-                  </span>
-                  <span className="max-w-full truncate text-xs font-normal text-ink/70">
-                    {data.largest.merchant}
-                    {data.largest.merchant && data.largest.date ? " · " : ""}
-                    {data.largest.date ? formatDate(data.largest.date) : ""}
-                  </span>
-                </div>
+                <span
+                  className={
+                    Number(data.largest.amount ?? "0") > 0 ? "text-gain" : ""
+                  }
+                >
+                  {formatMoney(data.largest.amount ?? "0", currency, {
+                    signed: true,
+                  })}
+                </span>
               )
+            }
+            detail={
+              !empty &&
+              data?.largest &&
+              (data.largest.merchant || data.largest.date) ? (
+                <dd className="flex basis-full items-center justify-end gap-1 overflow-hidden text-xs font-normal text-ink/70">
+                  {data.largest.merchant && (
+                    <span className="truncate">{data.largest.merchant}</span>
+                  )}
+                  {data.largest.merchant && data.largest.date && (
+                    <span aria-hidden className="shrink-0">
+                      ·
+                    </span>
+                  )}
+                  {data.largest.date && (
+                    <span className="shrink-0">
+                      {formatDate(data.largest.date)}
+                    </span>
+                  )}
+                </dd>
+              ) : undefined
             }
           />
           <SummaryRow

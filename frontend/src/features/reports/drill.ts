@@ -1,6 +1,7 @@
 import type { PeerContext } from "@/features/reports/PeerPart";
 import type { SectionFrame } from "@/features/reports/SectionCard";
 import type { DrillTarget, Report } from "@/features/reports/api";
+import type { TabKey } from "@/features/reports/tabs";
 import type { ReportParams } from "@/features/reports/url-state";
 
 /**
@@ -15,6 +16,13 @@ export type Drill = {
 };
 
 export type OnDrill = (drill: Drill) => void;
+
+/** The base transaction list a report tab shows under its charts, or null when it has none. */
+export function tabFlow(tab: TabKey): "cash_flow" | "spending" | null {
+  if (tab === "cash_flow") return "cash_flow";
+  if (tab === "spending") return "spending";
+  return null;
+}
 
 type Shown = { title: string; total: string };
 
