@@ -8,7 +8,6 @@ import com.rankedfinance.categories.AccountTransactionsProbe;
 import com.rankedfinance.categories.CategorizationService;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.CategoryRuleRepository;
-import com.rankedfinance.categories.TransactionPage;
 import com.rankedfinance.networth.NetWorthRange;
 import com.rankedfinance.networth.NetWorthService;
 import com.rankedfinance.networth.SnapshotFill;
@@ -22,6 +21,7 @@ import com.rankedfinance.ranks.RanksResponse;
 import com.rankedfinance.reports.ReportFilter;
 import com.rankedfinance.reports.ReportRange;
 import com.rankedfinance.reports.ReportService;
+import com.rankedfinance.reports.ReportTransactionPage;
 import com.rankedfinance.reports.ReportTransactionsRepository;
 import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
 import com.rankedfinance.user.AboutYou;
@@ -821,6 +821,37 @@ class DemoSeederFullSizeTest {
                                 builtSql(REPORTS + "ReportTotals", "flowByDaySql", none),
                                 reportParams(owner, quarter, none))));
 
+        DrillDown cashFlow = new DrillDown(null, null, null, null, "cash_flow");
+        ReportTransactionPage cashFlowFirstPage =
+                reportTransactions.page(household, owner, allYears, none, cashFlow, null, 50);
+        ReportRange cashFlowDaySpan =
+                new ReportRange(
+                        allYears.key(),
+                        cashFlowFirstPage.items().getLast().date(),
+                        cashFlowFirstPage.items().getFirst().date());
+        timings.add(
+                time(
+                        "Report transactions first page, cash_flow, 10 years",
+                        100,
+                        () ->
+                                reportTransactions.page(
+                                        household, owner, allYears, none, cashFlow, null, 50),
+                        explain(
+                                builtSql(
+                                        REPORTS + "ReportTransactionsRepository",
+                                        "pageSql",
+                                        none,
+                                        cashFlow,
+                                        true),
+                                reportParams(owner, allYears, none, "limit", 51)),
+                        explain(
+                                builtSql(
+                                        REPORTS + "ReportTransactionsRepository",
+                                        "dayTotalsSql",
+                                        none,
+                                        cashFlow),
+                                reportParams(owner, cashFlowDaySpan, none))));
+
         DrillDown groceries = new DrillDown("food.groceries", null, null, null, null);
         timings.add(
                 time(
@@ -850,7 +881,7 @@ class DemoSeederFullSizeTest {
                                         51,
                                         "drillCategory",
                                         "food.groceries"))));
-        TransactionPage secondPage =
+        ReportTransactionPage secondPage =
                 reportTransactions.page(
                         TestOwner.householdOf(jdbc, owner),
                         owner,
@@ -874,10 +905,10 @@ class DemoSeederFullSizeTest {
                         "Drill-down third page, groceries, 10 years",
                         100,
                         () -> {
-                            TransactionPage first =
+                            ReportTransactionPage first =
                                     reportTransactions.page(
                                             household, owner, allYears, none, groceries, null, 50);
-                            TransactionPage second =
+                            ReportTransactionPage second =
                                     reportTransactions.page(
                                             household,
                                             owner,

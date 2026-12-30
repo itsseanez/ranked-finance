@@ -1,6 +1,5 @@
 package com.rankedfinance.reports;
 
-import com.rankedfinance.categories.TransactionPage;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
@@ -94,7 +93,7 @@ class ReportController {
      * default.
      */
     @GetMapping("/transactions")
-    TransactionPage transactions(
+    ReportTransactionPage transactions(
             CurrentUser user,
             @RequestParam(required = false) String scope,
             @RequestParam(required = false) String range,

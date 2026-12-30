@@ -1664,6 +1664,16 @@ export interface components {
             topMerchants?: components["schemas"]["MerchantSpending"][];
             pace?: components["schemas"]["SpendingPaceView"];
         };
+        DayTotal: {
+            /** Format: date */
+            date?: string;
+            total?: string;
+        };
+        ReportTransactionPage: {
+            items?: components["schemas"]["TransactionRow"][];
+            days?: components["schemas"]["DayTotal"][];
+            next?: string;
+        };
         SavedDetail: {
             /** Format: uuid */
             id?: string;
@@ -4747,7 +4757,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["TransactionPage"];
+                    "*/*": components["schemas"]["ReportTransactionPage"];
                 };
             };
             /** @description Client error */

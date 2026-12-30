@@ -1,16 +1,19 @@
 package com.rankedfinance.reports;
 
 import com.rankedfinance.categories.PageCursor;
-import com.rankedfinance.categories.TransactionPage;
 import com.rankedfinance.categories.TransactionRow;
 import com.rankedfinance.categories.TransactionRows;
 import com.rankedfinance.common.Visibility;
 import com.rankedfinance.errors.ApiException;
+import com.rankedfinance.reports.ReportTransactionPage.DayTotal;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -48,7 +51,7 @@ public class ReportTransactionsRepository {
     }
 
     /** Newest first; {@code cursor} is the previous page's {@code next}, or null. */
-    public TransactionPage page(
+    public ReportTransactionPage page(
             UUID householdId,
             UUID viewerId,
             ReportRange range,
@@ -60,29 +63,15 @@ public class ReportTransactionsRepository {
         PageCursor cursor = PageCursor.parse("cursor", cursorText);
         int size = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
 
-        LocalDate from = range.from();
-        LocalDate to = range.to();
-        if (target.month() != null) {
-            from = from.isAfter(target.month().atDay(1)) ? from : target.month().atDay(1);
-            to = to.isBefore(target.month().atEndOfMonth()) ? to : target.month().atEndOfMonth();
+        Optional<ReportRange> maybeRange = effectiveRange(range, target);
+        if (maybeRange.isEmpty()) {
+            return new ReportTransactionPage(List.of(), List.of(), null);
         }
-        if (from.isAfter(to)) {
-            return new TransactionPage(List.of(), null);
-        }
-        ReportRange effective = new ReportRange(range.key(), from, to);
+        ReportRange effective = maybeRange.get();
 
         String sql = pageSql(filter, target, cursor.isFirst());
-        var spec = ReportTotals.bind(jdbcClient.sql(sql), householdId, effective, filter);
+        var spec = bindMatched(jdbcClient.sql(sql), householdId, effective, filter, target);
         spec = spec.param("viewerId", viewerId).param("limit", size + 1);
-        if (target.categoryKey() != null) {
-            spec = spec.param("drillCategory", target.categoryKey());
-        }
-        if (target.groupKey() != null) {
-            spec = spec.param("drillGroup", target.groupKey());
-        }
-        if (target.merchantKey() != null) {
-            spec = spec.param("drillMerchant", target.merchantKey());
-        }
         if (!cursor.isFirst()) {
             spec =
                     spec.param("beforeDate", Date.valueOf(cursor.date()))
@@ -97,11 +86,79 @@ public class ReportTransactionsRepository {
             TransactionRow last = items.getLast();
             next = new PageCursor(last.date(), last.id()).encode();
         }
-        return new TransactionPage(items, next);
+        return new ReportTransactionPage(
+                items, dayTotals(householdId, effective, filter, target, items), next);
+    }
+
+    /** The whole day's signed total for each date in {@code items}, newest first. */
+    private List<DayTotal> dayTotals(
+            UUID householdId,
+            ReportRange effective,
+            ReportFilter filter,
+            DrillDown target,
+            List<TransactionRow> items) {
+        if (items.isEmpty()) {
+            return List.of();
+        }
+        // items are newest first, so the last row holds the oldest date and the first the newest.
+        LocalDate oldest = items.getLast().date();
+        LocalDate newest = items.getFirst().date();
+        Set<LocalDate> onPage =
+                items.stream().map(TransactionRow::date).collect(Collectors.toSet());
+        ReportRange span = new ReportRange(effective.key(), oldest, newest);
+        return bindMatched(
+                        jdbcClient.sql(dayTotalsSql(filter, target)),
+                        householdId,
+                        span,
+                        filter,
+                        target)
+                .query(
+                        (rs, i) ->
+                                new DayTotal(
+                                        rs.getObject("date", LocalDate.class),
+                                        rs.getBigDecimal("total").setScale(2).toPlainString()))
+                .list()
+                .stream()
+                .filter(d -> onPage.contains(d.date()))
+                .toList();
     }
 
     /** The SQL of one page; a builder so the speed test can explain the query that runs. */
     static String pageSql(ReportFilter filter, DrillDown target, boolean firstPage) {
+        // The counted rows are a subquery so their joins don't clash with the row select's; the
+        // date bounds repeat on the outside so the (household_id, date) index drives the page.
+        return TransactionRows.SELECT
+                + " where t.household_id = :householdId and t.date >= :from and t.date <= :to"
+                + " and t.id in (select r.id"
+                + matchedRows(filter, target)
+                + ")"
+                + (firstPage ? "" : " and (t.date, t.id) < (:beforeDate, :beforeId)")
+                + " order by t.date desc, t.id desc limit :limit";
+    }
+
+    /** The SQL of the per-day totals; a builder so the speed test can explain it. */
+    static String dayTotalsSql(ReportFilter filter, DrillDown target) {
+        return "select r.date, sum(r.amount)::numeric(14,2) as total"
+                + matchedRows(filter, target)
+                + " group by r.date order by r.date desc";
+    }
+
+    /** The report range narrowed to {@code target.month()}, or empty when they don't overlap. */
+    private static Optional<ReportRange> effectiveRange(ReportRange range, DrillDown target) {
+        LocalDate from = range.from();
+        LocalDate to = range.to();
+        if (target.month() != null) {
+            from = from.isAfter(target.month().atDay(1)) ? from : target.month().atDay(1);
+            to = to.isBefore(target.month().atEndOfMonth()) ? to : target.month().atEndOfMonth();
+        }
+        if (from.isAfter(to)) {
+            return Optional.empty();
+        }
+        return Optional.of(new ReportRange(range.key(), from, to));
+    }
+
+    /** Shared counted-rows and narrowing clauses for page, day totals, and summary queries. */
+    private static String matchedRows(ReportFilter filter, DrillDown target) {
         String flow = target.flow();
         String inner = "invested".equals(flow) ? ReportTotals.INVESTED_INNER : "";
         String outer = flowCondition(flow);
@@ -114,19 +171,26 @@ public class ReportTransactionsRepository {
         if (target.merchantKey() != null) {
             outer += " and r.merchant_key = :drillMerchant";
         }
+        return ReportTotals.countedRows(filter, inner) + outer;
+    }
 
-        // The counted rows are a subquery so their joins don't clash with the row select's; the
-        // date bounds repeat on the outside so the (household_id, date) index drives the page.
-        String sql =
-                TransactionRows.SELECT
-                        + " where t.household_id = :householdId and t.date >= :from and t.date <= :to"
-                        + " and t.id in (select r.id"
-                        + ReportTotals.countedRows(filter, inner)
-                        + outer
-                        + ")"
-                        + (firstPage ? "" : " and (t.date, t.id) < (:beforeDate, :beforeId)")
-                        + " order by t.date desc, t.id desc limit :limit";
-        return sql;
+    private static JdbcClient.StatementSpec bindMatched(
+            JdbcClient.StatementSpec spec,
+            UUID householdId,
+            ReportRange range,
+            ReportFilter filter,
+            DrillDown target) {
+        spec = ReportTotals.bind(spec, householdId, range, filter);
+        if (target.categoryKey() != null) {
+            spec = spec.param("drillCategory", target.categoryKey());
+        }
+        if (target.groupKey() != null) {
+            spec = spec.param("drillGroup", target.groupKey());
+        }
+        if (target.merchantKey() != null) {
+            spec = spec.param("drillMerchant", target.merchantKey());
+        }
+        return spec;
     }
 
     /** Outer SQL condition for a {@code flow} value; rejects unknown flows. */

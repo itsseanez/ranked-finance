@@ -12,8 +12,9 @@ import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.StarterData;
-import com.rankedfinance.categories.TransactionPage;
 import com.rankedfinance.categories.TransactionRow;
+import com.rankedfinance.common.Visibility;
+import com.rankedfinance.reports.ReportTransactionPage.DayTotal;
 import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
@@ -128,7 +129,7 @@ class ReportTransactionsRepositoryTest {
         List<TransactionRow> rows = new ArrayList<>();
         String cursor = null;
         do {
-            TransactionPage page = repo.page(household, owner, range, filter, d, cursor, 2);
+            ReportTransactionPage page = repo.page(household, owner, range, filter, d, cursor, 2);
             rows.addAll(page.items());
             cursor = page.next();
         } while (cursor != null);
@@ -170,13 +171,14 @@ class ReportTransactionsRepositoryTest {
         }
         add(checking, 5, "-2.00", "food.groceries", false, "TRADER"); // same date, tie on id
 
-        TransactionPage first = repo.page(household, owner, NOV_RANGE, NONE, ALL, null, 4);
-        TransactionPage again = repo.page(household, owner, NOV_RANGE, NONE, ALL, null, 4);
+        ReportTransactionPage first = repo.page(household, owner, NOV_RANGE, NONE, ALL, null, 4);
+        ReportTransactionPage again = repo.page(household, owner, NOV_RANGE, NONE, ALL, null, 4);
         assertThat(again).isEqualTo(first);
         assertThat(first.items()).hasSize(4);
         assertThat(first.next()).isNotNull();
 
-        TransactionPage second = repo.page(household, owner, NOV_RANGE, NONE, ALL, first.next(), 4);
+        ReportTransactionPage second =
+                repo.page(household, owner, NOV_RANGE, NONE, ALL, first.next(), 4);
         assertThat(second.items()).hasSize(2);
         assertThat(second.next()).isNull();
         assertThat(second.items()).doesNotContainAnyElementsOf(first.items());
@@ -290,6 +292,69 @@ class ReportTransactionsRepositoryTest {
         assertThat(rows)
                 .extracting(TransactionRow::id)
                 .containsExactlyInAnyOrder(pay, groceries, uncategorized, investedOut);
+    }
+
+    @Test
+    void aDaySplitAcrossPagesHasItsWholeTotalOnBoth() {
+        add(checking, 5, "-10.00", "food.groceries", false, "TRADER");
+        add(checking, 5, "-20.00", "food.restaurants", false, "CAFE");
+        add(checking, 5, "5.00", "food.groceries", false, "TRADER");
+
+        ReportTransactionPage first = repo.page(household, owner, NOV_RANGE, NONE, ALL, null, 2);
+        ReportTransactionPage second =
+                repo.page(household, owner, NOV_RANGE, NONE, ALL, first.next(), 2);
+
+        assertThat(first.items()).hasSize(2);
+        assertThat(second.items()).hasSize(1);
+        assertThat(first.days()).containsExactly(new DayTotal(NOV.atDay(5), "-25.00"));
+        assertThat(second.days()).containsExactly(new DayTotal(NOV.atDay(5), "-25.00"));
+    }
+
+    @Test
+    void dayTotalsFollowTheNarrowing() {
+        add(checking, 5, "-10.00", "food.groceries", false, "TRADER");
+        add(checking, 5, "-900.00", "housing.rent", false, "LANDLORD");
+
+        ReportTransactionPage page =
+                repo.page(
+                        household,
+                        owner,
+                        NOV_RANGE,
+                        NONE,
+                        new DrillDown(null, "food", null, null, null),
+                        null,
+                        50);
+
+        assertThat(page.days()).containsExactly(new DayTotal(NOV.atDay(5), "-10.00"));
+    }
+
+    @Test
+    void dayTotalsNeverCountAnotherPersonsPrivateAccount() {
+        UUID other = TestOwner.addMember(jdbc, household, "member@example.com", "Member");
+        UUID secret =
+                accounts.insertManual(
+                        household,
+                        other,
+                        new NewManualAccount(
+                                "Secret",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.NEVER,
+                                null,
+                                Visibility.PRIVATE));
+        UUID sharedRow = add(checking, 5, "-10.00", "food.groceries", false, "TRADER");
+        add(secret, 5, "-999.00", "food.groceries", false, "SECRET");
+
+        for (ReportFilter filter : List.of(NONE, new ReportFilter(null, null, null, owner))) {
+            ReportTransactionPage page =
+                    repo.page(household, owner, NOV_RANGE, filter, ALL, null, 50);
+            assertThat(page.items()).extracting(TransactionRow::id).containsExactly(sharedRow);
+            assertThat(page.days()).containsExactly(new DayTotal(NOV.atDay(5), "-10.00"));
+        }
     }
 
     @Test

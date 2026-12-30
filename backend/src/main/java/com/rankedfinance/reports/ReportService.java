@@ -4,7 +4,6 @@ import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.categories.Category;
 import com.rankedfinance.categories.CategoryRepository;
-import com.rankedfinance.categories.TransactionPage;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.networth.NetWorthRepository;
 import com.rankedfinance.ranks.RankRepository;
@@ -375,7 +374,7 @@ public class ReportService {
     }
 
     /** The transactions behind a report number, newest first. */
-    public TransactionPage transactions(
+    public ReportTransactionPage transactions(
             UUID householdId,
             UUID viewerId,
             ReportRange range,
