@@ -4,7 +4,6 @@ import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.categories.Category;
 import com.rankedfinance.categories.CategoryRepository;
-import com.rankedfinance.categories.TransactionPage;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.networth.NetWorthRepository;
 import com.rankedfinance.ranks.RankRepository;
@@ -375,7 +374,7 @@ public class ReportService {
     }
 
     /** The transactions behind a report number, newest first. */
-    public TransactionPage transactions(
+    public ReportTransactionPage transactions(
             UUID householdId,
             UUID viewerId,
             ReportRange range,
@@ -383,6 +382,18 @@ public class ReportService {
             DrillDown target,
             String cursor,
             int limit) {
+        validateGroup(target);
+        return transactions.page(householdId, viewerId, range, filter, target, cursor, limit);
+    }
+
+    /** Aggregate figures for the transactions matching the list parameters. */
+    public TransactionSummary transactionSummary(
+            UUID householdId, ReportRange range, ReportFilter filter, DrillDown target) {
+        validateGroup(target);
+        return transactions.summary(householdId, range, filter, target);
+    }
+
+    private void validateGroup(DrillDown target) {
         if (target.groupKey() != null) {
             boolean isGroup =
                     categories.findAll().stream()
@@ -392,7 +403,6 @@ public class ReportService {
                 throw unknown("groupKey", "Pick a category group.");
             }
         }
-        return transactions.page(householdId, viewerId, range, filter, target, cursor, limit);
     }
 
     /** Merchants for the filter's search box, from the rows the view counts. */

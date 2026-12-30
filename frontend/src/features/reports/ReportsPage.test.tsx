@@ -209,6 +209,8 @@ function renderAt(
     holdHousehold = false,
     peers = null as Record<string, unknown> | null,
     incomeSpending = report.incomeSpending as Record<string, unknown>,
+    foodName = "Food",
+    reportError = null as Response | null,
   } = {},
 ) {
   const savedRoutes = savedServer(saved);
@@ -236,33 +238,48 @@ function renderAt(
             })
           : Response.json({ setup: { sections: layout }, droppedFilters: 0 })
         : url.startsWith("/api/v1/reports?")
-          ? held.then(() => Response.json({ ...report, incomeSpending }))
-          : url === "/api/v1/me"
-            ? Response.json({ id: "u1", role })
-            : url === "/api/v1/household"
-              ? householdHeld.then(() =>
-                  people === "error"
-                    ? problem(500, "internal", "Something went wrong")
-                    : Response.json({
-                        id: "h1",
-                        people: Array.from({ length: people }, (_, i) => ({
-                          id: `u${i + 1}`,
-                          role: i === 0 ? role : "member",
-                        })),
-                      }),
-                )
-              : url === "/api/v1/peers" && peers
-                ? Response.json(peers)
-                : url === "/api/v1/accounts"
-                  ? Response.json([
-                      { id: "a1", name: "Checking" },
-                      { id: "a2", name: "Savings" },
-                    ])
-                  : url === "/api/v1/categories"
-                    ? Response.json([
-                        { key: "food", name: "Food", categories: [] },
-                      ])
-                    : Response.json([])),
+          ? held.then(() =>
+              reportError
+                ? reportError.clone()
+                : Response.json({ ...report, incomeSpending }),
+            )
+          : url.startsWith("/api/v1/reports/transactions/summary")
+            ? Response.json({
+                count: 0,
+                largest: null,
+                average: null,
+                income: "0.00",
+                spending: "0.00",
+                invested: "0.00",
+              })
+            : url.startsWith("/api/v1/reports/transactions")
+              ? Response.json({ items: [], days: [], next: null })
+              : url === "/api/v1/me"
+                ? Response.json({ id: "u1", role })
+                : url === "/api/v1/household"
+                  ? householdHeld.then(() =>
+                      people === "error"
+                        ? problem(500, "internal", "Something went wrong")
+                        : Response.json({
+                            id: "h1",
+                            people: Array.from({ length: people }, (_, i) => ({
+                              id: `u${i + 1}`,
+                              role: i === 0 ? role : "member",
+                            })),
+                          }),
+                    )
+                  : url === "/api/v1/peers" && peers
+                    ? Response.json(peers)
+                    : url === "/api/v1/accounts"
+                      ? Response.json([
+                          { id: "a1", name: "Checking" },
+                          { id: "a2", name: "Savings" },
+                        ])
+                      : url === "/api/v1/categories"
+                        ? Response.json([
+                            { key: "food", name: foodName, categories: [] },
+                          ])
+                        : Response.json([])),
   );
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("ResizeObserver", NoResize);
@@ -1622,5 +1639,206 @@ describe("ReportsPage household or just me", () => {
       reportCalls(fetch).some((url) => url.includes("scope=me")),
       "a guest never asks for Just me",
     ).toBe(false);
+  });
+});
+
+describe("ReportsPage transactions and summary", () => {
+  const txCalls = (fetch: ReturnType<typeof vi.fn>) =>
+    fetch.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.startsWith("/api/v1/reports/transactions?"));
+  const summaryCalls = (fetch: ReturnType<typeof vi.fn>) =>
+    fetch.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.startsWith("/api/v1/reports/transactions/summary?"));
+  const foodGroupButton = () =>
+    within(
+      document.querySelector<HTMLElement>('section[data-section="spending"]')!,
+    ).getByRole("button", {
+      name: "Show the transactions for Food and dining",
+    });
+
+  it("cashFlowListsItsTransactionsAndSummary", async () => {
+    const { fetch } = renderAt("/reports?period=month&at=2026-11");
+    await loaded();
+
+    expect(
+      await screen.findByRole("heading", { name: "Transactions" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Summary" })).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(txCalls(fetch).at(-1)).toContain("flow=cash_flow");
+      expect(txCalls(fetch).at(-1)).toContain("range=month%3A2026-11");
+      expect(summaryCalls(fetch).at(-1)).toContain("flow=cash_flow");
+      expect(summaryCalls(fetch).at(-1)).toContain("range=month%3A2026-11");
+    });
+  });
+
+  it("netWorthAndCompareHaveNoList", async () => {
+    const { fetch } = renderAt("/reports?tab=net_worth");
+    await screen.findByRole("heading", { name: "Net worth" });
+    expect(
+      screen.queryByRole("heading", { name: "Transactions" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Summary" }),
+    ).not.toBeInTheDocument();
+    expect(txCalls(fetch)).toHaveLength(0);
+    expect(summaryCalls(fetch)).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole("tab", { name: "Compare" }));
+    await screen.findByRole("heading", { name: "How you compare" });
+    expect(
+      screen.queryByRole("heading", { name: "Transactions" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Summary" }),
+    ).not.toBeInTheDocument();
+    expect(txCalls(fetch)).toHaveLength(0);
+    expect(summaryCalls(fetch)).toHaveLength(0);
+  });
+
+  it("clickingAGroupNarrowsTheListAndShowsAChip", async () => {
+    const { fetch } = renderAt(
+      "/reports?tab=spending&period=month&at=2026-11",
+      {
+        foodName: "Food and dining",
+      },
+    );
+    await screen.findByRole("heading", { name: "Spending" });
+    await userEvent.click(spendingRadio("Table"));
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Show the transactions for Food and dining",
+      }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove Food and dining" }),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Summary" })).getByText(
+        "Food and dining",
+      ),
+    ).toBeInTheDocument();
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Transactions" }),
+    );
+    await vi.waitFor(() => {
+      expect(txCalls(fetch).at(-1)).toContain("groupKey=food");
+      expect(txCalls(fetch).at(-1)).toContain("flow=spending");
+      expect(summaryCalls(fetch).at(-1)).toContain("groupKey=food");
+      expect(summaryCalls(fetch).at(-1)).toContain("flow=spending");
+    });
+  });
+
+  it("removingTheChipWidensTheList", async () => {
+    const { fetch } = renderAt(
+      "/reports?tab=spending&period=month&at=2026-11",
+      {
+        foodName: "Food and dining",
+      },
+    );
+    await screen.findByRole("heading", { name: "Spending" });
+    await userEvent.click(spendingRadio("Table"));
+    await userEvent.click(foodGroupButton());
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove Food and dining" }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Remove Food and dining" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Summary" })).queryByText(
+        "Food and dining",
+      ),
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Transactions" }),
+    );
+    await vi.waitFor(() => {
+      expect(txCalls(fetch).at(-1)).toContain("flow=spending");
+      expect(txCalls(fetch).at(-1)).not.toContain("groupKey=food");
+      expect(summaryCalls(fetch).at(-1)).toContain("flow=spending");
+      expect(summaryCalls(fetch).at(-1)).not.toContain("groupKey=food");
+    });
+  });
+
+  it("changingThePeriodOrTabClearsTheNarrowing", async () => {
+    renderAt("/reports?tab=spending&period=month&at=2026-11", {
+      foodName: "Food and dining",
+    });
+    await screen.findByRole("heading", { name: "Spending" });
+    await userEvent.click(spendingRadio("Table"));
+    await userEvent.click(foodGroupButton());
+    expect(
+      screen.getByRole("button", { name: "Remove Food and dining" }),
+    ).toBeInTheDocument();
+
+    // Changing period clears it.
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous month" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Remove Food and dining" }),
+    ).not.toBeInTheDocument();
+
+    // Narrow again, then switch tab.
+    await userEvent.click(foodGroupButton());
+    expect(
+      screen.getByRole("button", { name: "Remove Food and dining" }),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Cash flow" }));
+    expect(
+      screen.queryByRole("button", { name: "Remove Food and dining" }),
+    ).not.toBeInTheDocument();
+    // Returning to Spending must not bring the cleared narrowing back.
+    await userEvent.click(screen.getByRole("tab", { name: "Spending" }));
+    expect(
+      screen.queryByRole("button", { name: "Remove Food and dining" }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Cash flow" }));
+
+    // Narrow on Cash flow via the table, then change a filter.
+    await userEvent.click(viewRadio("income-spending", "Table"));
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Show the transactions for Income, November 2026",
+      }),
+    );
+    expect(
+      screen.getByRole("button", { name: /^Remove Income/ }),
+    ).toBeInTheDocument();
+    await openFilters();
+    await userEvent.click(screen.getByRole("button", { name: /^Accounts/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Checking/ }));
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: /^Remove Income/ }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("aRefusedPeriodAsksForNoTransactions", async () => {
+    const { fetch } = renderAt("/reports?from=2026-03-05&to=2026-03-01", {
+      reportError: new Response(
+        JSON.stringify({
+          status: 400,
+          error: "validation_failed",
+          detail: "Some fields aren't valid.",
+          errors: [{ field: "range", message: "Start must be before end." }],
+        }),
+        {
+          status: 400,
+          headers: { "Content-Type": "application/problem+json" },
+        },
+      ),
+    });
+
+    await screen.findByText("Start must be before end.");
+    expect(txCalls(fetch)).toHaveLength(0);
+    expect(summaryCalls(fetch)).toHaveLength(0);
   });
 });

@@ -59,6 +59,7 @@ class ReportControllerTest {
                     "/api/v1/reports",
                     "/api/v1/reports/spending.csv",
                     "/api/v1/reports/transactions",
+                    "/api/v1/reports/transactions/summary",
                     "/api/v1/reports/merchants"
                 }) {
             mvc.perform(get(path)).andExpect(status().isUnauthorized());
@@ -136,6 +137,17 @@ class ReportControllerTest {
         mvc.perform(get("/api/v1/reports/transactions").param("month", "2026-10").with(owner()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(0));
+    }
+
+    @Test
+    void summaryRejectsAnUnknownGroupKey() throws Exception {
+        mvc.perform(
+                        get("/api/v1/reports/transactions/summary")
+                                .param("groupKey", "unknown_group")
+                                .with(owner()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("groupKey"));
     }
 
     @Test

@@ -23,13 +23,14 @@ function categoryName(groups: CategoryGroup[], key: string | undefined) {
 }
 
 /**
- * One transaction in a list under a month heading: date, mark, name, its category (changed in
- * place), and the amount. Account detail and the Reports drill-down both list rows with it.
+ * One transaction in a list under a month or day heading: optional date, mark, name, its category
+ * (changed in place), and the amount. Account detail and Reports both list rows with it.
  */
 export function TransactionRowView({
   row,
   categories,
-  lastInMonth,
+  lastInGroup,
+  showDate = true,
   prompted,
   highlighted = false,
   onChanged,
@@ -37,8 +38,10 @@ export function TransactionRowView({
 }: {
   row: TransactionRow;
   categories: CategoryGroup[] | undefined;
-  /** The month's last row closes the month's rounded box. */
-  lastInMonth: boolean;
+  /** The group's last row closes its rounded box. */
+  lastInGroup: boolean;
+  /** False when the heading above already names the day. */
+  showDate?: boolean;
   /** True when this row was the last one changed; only it offers "Always do this". */
   prompted: boolean;
   /** The row the command bar opened: tinted for a moment, and marked for assistive tech too. */
@@ -62,11 +65,13 @@ export function TransactionRowView({
       aria-current={highlighted ? "true" : undefined}
       className={`flex items-center gap-4 border-x border-b border-line px-5 py-3 transition-colors ${
         highlighted ? "bg-accent-tint" : "bg-card"
-      } ${lastInMonth ? "rounded-b-2xl" : ""}`}
+      } ${lastInGroup ? "rounded-b-2xl" : ""}`}
     >
-      <span className="w-14 shrink-0 text-sm text-ink/70 tabular-nums">
-        {row.date && formatShortDate(row.date)}
-      </span>
+      {showDate && (
+        <span className="w-14 shrink-0 text-sm text-ink/70 tabular-nums">
+          {row.date && formatShortDate(row.date)}
+        </span>
+      )}
       <TransactionMark
         categoryKey={row.categoryKey}
         merchantLogoId={row.merchantLogoId}

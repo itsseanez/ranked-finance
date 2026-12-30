@@ -597,12 +597,27 @@ export const text = {
     newDebt: (amount: string) => `New debt ${amount}`,
     noDebtChange: "No change in debt",
   },
-  drill: {
+  transactions: {
+    heading: "Transactions",
     loading: "Loading transactions…",
     loadingMore: "Loading more…",
-    empty: "No transactions are behind this number.",
-    failed: "These transactions couldn't be loaded.",
-    total: "Total",
+    empty: "No transactions in this period",
+    failed: "Transactions couldn't be loaded.",
+    removeNarrowing: (name: string) => `Remove ${name}`,
+  },
+  summary: {
+    heading: "Summary",
+    loading: "Loading summary…",
+    failed: "Summary couldn't be loaded.",
+    emptyValue: "–",
+    totalTransactions: "Total transactions",
+    largestTransaction: "Largest transaction",
+    averageTransaction: "Average transaction",
+    totalIncome: "Total income",
+    totalSpending: "Total spending",
+    totalInvested: "Total invested",
+  },
+  drill: {
     inPeriod: (name: string, period: string) => `${name}, ${period}`,
   },
   /** Keys the report sends that aren't categories. */

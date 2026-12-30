@@ -20,16 +20,19 @@ export type RankLine = components["schemas"]["RankLineView"];
 export type MerchantOption = components["schemas"]["MerchantOption"];
 export type ReportAccount = components["schemas"]["AccountResponse"];
 export type LayoutView = components["schemas"]["SetupView"];
-type TransactionPage = components["schemas"]["TransactionPage"];
+export type ReportTransactionPage =
+  components["schemas"]["ReportTransactionPage"];
+export type ReportTransactionSummary =
+  components["schemas"]["TransactionSummary"];
 
 /** The four sections, as the CSV endpoint names them. */
 export type ReportSection =
   "cash-flow" | "spending" | "income-spending" | "net-worth";
 
-/** What was clicked to open a drill-down: a group or a flow (both optional). */
+/** What was clicked to open a drill-down or narrow the list: a group or a flow. */
 export type DrillTarget = {
   groupKey?: string;
-  flow?: "income" | "spending" | "invested";
+  flow?: "income" | "spending" | "invested" | "cash_flow";
 };
 
 const BASE = "/api/v1/reports";
@@ -60,28 +63,55 @@ export function useReport(params: ReportParams, enabled = true) {
   });
 }
 
-/** The transactions behind one report number, in cursor pages; `next` is null at the end. */
-export function useReportTransactions(
-  params: ReportParams,
-  target: DrillTarget,
-) {
+export function transactionSearch(params: ReportParams, target: DrillTarget) {
   const search = toApiSearch(params);
   if (target.groupKey) search.set("groupKey", target.groupKey);
   if (target.flow) search.set("flow", target.flow);
+  return search;
+}
+
+/** The transactions behind one report tab or chart click, in cursor pages; `next` is null at the end. */
+export function useReportTransactions(
+  params: ReportParams,
+  target: DrillTarget,
+  enabled = true,
+) {
+  const search = transactionSearch(params, target);
   search.set("limit", String(DRILL_PAGE_SIZE));
   return useInfiniteQuery({
     queryKey: [...drillQueryKey, search.toString()],
     initialPageParam: undefined as string | undefined,
-    // Never refetched while open (not even on window focus); dropped as soon as the panel closes,
-    // so opening it again, or opening another number, loads a fresh list.
+    enabled,
+    // Never refetched while open (not even on window focus); dropped when the list switches away,
+    // so changing period, filters, tab, or narrowing loads a fresh list while edited rows stay put.
     staleTime: Infinity,
     gcTime: 0,
     queryFn: ({ pageParam }) => {
       const page = new URLSearchParams(search);
       if (pageParam) page.set("cursor", pageParam);
-      return apiFetch<TransactionPage>(withQuery(`${BASE}/transactions`, page));
+      return apiFetch<ReportTransactionPage>(
+        withQuery(`${BASE}/transactions`, page),
+      );
     },
     getNextPageParam: (last) => last.next ?? undefined,
+  });
+}
+
+/** Aggregate figures for the listed transactions, keyed under `reportsQueryKey` so category edits refresh it. */
+export function useReportSummary(
+  params: ReportParams,
+  target: DrillTarget,
+  enabled = true,
+) {
+  const search = transactionSearch(params, target);
+  return useQuery({
+    queryKey: [...reportsQueryKey, "summary", search.toString()],
+    queryFn: () =>
+      apiFetch<ReportTransactionSummary>(
+        withQuery(`${BASE}/transactions/summary`, search),
+      ),
+    placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

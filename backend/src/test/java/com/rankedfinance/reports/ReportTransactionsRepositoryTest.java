@@ -12,9 +12,11 @@ import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.StarterData;
-import com.rankedfinance.categories.TransactionPage;
 import com.rankedfinance.categories.TransactionRow;
+import com.rankedfinance.common.Visibility;
+import com.rankedfinance.reports.ReportTransactionPage.DayTotal;
 import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
+import com.rankedfinance.reports.TransactionSummary.Largest;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -128,7 +130,7 @@ class ReportTransactionsRepositoryTest {
         List<TransactionRow> rows = new ArrayList<>();
         String cursor = null;
         do {
-            TransactionPage page = repo.page(household, owner, range, filter, d, cursor, 2);
+            ReportTransactionPage page = repo.page(household, owner, range, filter, d, cursor, 2);
             rows.addAll(page.items());
             cursor = page.next();
         } while (cursor != null);
@@ -170,13 +172,14 @@ class ReportTransactionsRepositoryTest {
         }
         add(checking, 5, "-2.00", "food.groceries", false, "TRADER"); // same date, tie on id
 
-        TransactionPage first = repo.page(household, owner, NOV_RANGE, NONE, ALL, null, 4);
-        TransactionPage again = repo.page(household, owner, NOV_RANGE, NONE, ALL, null, 4);
+        ReportTransactionPage first = repo.page(household, owner, NOV_RANGE, NONE, ALL, null, 4);
+        ReportTransactionPage again = repo.page(household, owner, NOV_RANGE, NONE, ALL, null, 4);
         assertThat(again).isEqualTo(first);
         assertThat(first.items()).hasSize(4);
         assertThat(first.next()).isNotNull();
 
-        TransactionPage second = repo.page(household, owner, NOV_RANGE, NONE, ALL, first.next(), 4);
+        ReportTransactionPage second =
+                repo.page(household, owner, NOV_RANGE, NONE, ALL, first.next(), 4);
         assertThat(second.items()).hasSize(2);
         assertThat(second.next()).isNull();
         assertThat(second.items()).doesNotContainAnyElementsOf(first.items());
@@ -273,6 +276,203 @@ class ReportTransactionsRepositoryTest {
         assertThat(sum(invested)).isEqualByComparingTo("-500.00");
         assertThat(totals.investedByMonth(household, NOV_RANGE, NONE).get(NOV))
                 .isEqualByComparingTo("500.00");
+    }
+
+    @Test
+    void cashFlowListsInvestedOnceAndNoOtherTransfers() {
+        UUID pay = add(checking, 1, "3000.00", "income.paycheck", false, "ACME");
+        UUID groceries = add(checking, 2, "-40.00", "food.groceries", false, "TRADER");
+        UUID uncategorized = add(checking, 3, "-9.00", null, false, "MYSTERY");
+        UUID investedOut = add(checking, 4, "-500.00", "transfer.investment", false, "VANGUARD");
+        add(brokerage, 4, "500.00", "transfer.investment", false, "VANGUARD");
+        add(checking, 5, "-200.00", "transfer.card_payment", false, "CHASE");
+
+        List<TransactionRow> rows =
+                everyPage(NOV_RANGE, NONE, new DrillDown(null, null, null, null, "cash_flow"));
+
+        assertThat(rows)
+                .extracting(TransactionRow::id)
+                .containsExactlyInAnyOrder(pay, groceries, uncategorized, investedOut);
+    }
+
+    @Test
+    void aDaySplitAcrossPagesHasItsWholeTotalOnBoth() {
+        add(checking, 5, "-10.00", "food.groceries", false, "TRADER");
+        add(checking, 5, "-20.00", "food.restaurants", false, "CAFE");
+        add(checking, 5, "5.00", "food.groceries", false, "TRADER");
+
+        ReportTransactionPage first = repo.page(household, owner, NOV_RANGE, NONE, ALL, null, 2);
+        ReportTransactionPage second =
+                repo.page(household, owner, NOV_RANGE, NONE, ALL, first.next(), 2);
+
+        assertThat(first.items()).hasSize(2);
+        assertThat(second.items()).hasSize(1);
+        assertThat(first.days()).containsExactly(new DayTotal(NOV.atDay(5), "-25.00"));
+        assertThat(second.days()).containsExactly(new DayTotal(NOV.atDay(5), "-25.00"));
+    }
+
+    @Test
+    void dayTotalsFollowTheNarrowing() {
+        add(checking, 5, "-10.00", "food.groceries", false, "TRADER");
+        add(checking, 5, "-900.00", "housing.rent", false, "LANDLORD");
+
+        ReportTransactionPage page =
+                repo.page(
+                        household,
+                        owner,
+                        NOV_RANGE,
+                        NONE,
+                        new DrillDown(null, "food", null, null, null),
+                        null,
+                        50);
+
+        assertThat(page.days()).containsExactly(new DayTotal(NOV.atDay(5), "-10.00"));
+    }
+
+    @Test
+    void dayTotalsNeverCountAnotherPersonsPrivateAccount() {
+        UUID other = TestOwner.addMember(jdbc, household, "member@example.com", "Member");
+        UUID secret =
+                accounts.insertManual(
+                        household,
+                        other,
+                        new NewManualAccount(
+                                "Secret",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.NEVER,
+                                null,
+                                Visibility.PRIVATE));
+        UUID sharedRow = add(checking, 5, "-10.00", "food.groceries", false, "TRADER");
+        add(secret, 5, "-999.00", "food.groceries", false, "SECRET");
+
+        for (ReportFilter filter : List.of(NONE, new ReportFilter(null, null, null, owner))) {
+            ReportTransactionPage page =
+                    repo.page(household, owner, NOV_RANGE, filter, ALL, null, 50);
+            assertThat(page.items()).extracting(TransactionRow::id).containsExactly(sharedRow);
+            assertThat(page.days()).containsExactly(new DayTotal(NOV.atDay(5), "-10.00"));
+        }
+    }
+
+    @Test
+    void summaryDescribesTheListedRows() {
+        UUID pay = add(checking, 1, "3000.00", "income.paycheck", false, "ACME");
+        add(checking, 2, "-40.00", "food.groceries", false, "TRADER");
+        add(checking, 3, "-60.01", "food.groceries", false, "TRADER");
+        add(checking, 4, "-500.00", "transfer.investment", false, "VANGUARD");
+        add(brokerage, 4, "500.00", "transfer.investment", false, "VANGUARD");
+        DrillDown cashFlow = new DrillDown(null, null, null, null, "cash_flow");
+
+        TransactionSummary summary = repo.summary(household, NOV_RANGE, NONE, cashFlow);
+
+        assertThat(summary.count())
+                .isEqualTo(everyPage(NOV_RANGE, NONE, cashFlow).size())
+                .isEqualTo(4);
+        assertThat(summary.largest()).isEqualTo(new Largest(pay, "ACME", NOV.atDay(1), "3000.00"));
+        // 3600.01 / 4 = 900.0025 -> 900.00 HALF_UP.
+        assertThat(summary.average()).isEqualTo("900.00");
+        assertThat(summary.income()).isEqualTo("3000.00");
+        assertThat(summary.spending()).isEqualTo("100.01");
+        assertThat(summary.invested()).isEqualTo("500.00");
+
+        // Tie on absolute amount: newest date wins, then highest id, with description fallback.
+        UUID earlier = add(checking, 10, "-4000.00", "housing.rent", false, null);
+        UUID a = add(checking, 12, "-4000.00", "housing.rent", false, null);
+        UUID b = add(checking, 12, "4000.00", "income.paycheck", false, null);
+        // Postgres orders UUIDs unsigned (matching lowercase hex); Java's UUID.compareTo is signed.
+        UUID expectedWinner = a.toString().compareTo(b.toString()) > 0 ? a : b;
+        assertThat(earlier).isNotEqualTo(expectedWinner);
+        TransactionSummary tied = repo.summary(household, NOV_RANGE, NONE, cashFlow);
+        assertThat(tied.largest().id()).isEqualTo(expectedWinner);
+        assertThat(tied.largest().merchant()).isEqualTo("x");
+        assertThat(tied.largest().date()).isEqualTo(NOV.atDay(12));
+    }
+
+    @Test
+    void aRefundLowersTotalSpending() {
+        add(checking, 5, "20.00", "food.groceries", false, "TRADER");
+
+        TransactionSummary summary =
+                repo.summary(
+                        household,
+                        NOV_RANGE,
+                        NONE,
+                        new DrillDown(null, null, null, null, "spending"));
+
+        assertThat(summary.count()).isEqualTo(1);
+        assertThat(summary.spending()).isEqualTo("-20.00");
+        assertThat(summary.income()).isEqualTo("0.00");
+        assertThat(summary.invested()).isEqualTo("0.00");
+        assertThat(summary.average()).isEqualTo("20.00");
+    }
+
+    @Test
+    void summaryLeavesOutPendingRows() {
+        add(checking, 5, "-10.00", "food.groceries", false, "TRADER");
+        add(checking, 6, "-75.00", "food.groceries", true, "TRADER");
+
+        TransactionSummary summary =
+                repo.summary(
+                        household,
+                        NOV_RANGE,
+                        NONE,
+                        new DrillDown(null, null, null, null, "cash_flow"));
+
+        assertThat(summary.count()).isEqualTo(1);
+        assertThat(summary.spending()).isEqualTo("10.00");
+        assertThat(summary.average()).isEqualTo("10.00");
+        assertThat(summary.largest().amount()).isEqualTo("-10.00");
+    }
+
+    @Test
+    void anEmptySummaryHasNoLargestOrAverage() {
+        TransactionSummary summary =
+                repo.summary(
+                        household,
+                        NOV_RANGE,
+                        NONE,
+                        new DrillDown(null, null, null, null, "cash_flow"));
+
+        assertThat(summary.count()).isZero();
+        assertThat(summary.largest()).isNull();
+        assertThat(summary.average()).isNull();
+        assertThat(summary.income()).isEqualTo("0.00");
+        assertThat(summary.spending()).isEqualTo("0.00");
+        assertThat(summary.invested()).isEqualTo("0.00");
+    }
+
+    @Test
+    void summaryNeverCountsAnotherPersonsPrivateAccount() {
+        UUID other = TestOwner.addMember(jdbc, household, "member@example.com", "Member");
+        UUID secret =
+                accounts.insertManual(
+                        household,
+                        other,
+                        new NewManualAccount(
+                                "Secret",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.NEVER,
+                                null,
+                                Visibility.PRIVATE));
+        add(checking, 5, "-10.00", "food.groceries", false, "TRADER");
+        add(secret, 5, "-999.00", "food.groceries", false, "SECRET");
+
+        DrillDown cashFlow = new DrillDown(null, null, null, null, "cash_flow");
+        for (ReportFilter filter : List.of(NONE, new ReportFilter(null, null, null, owner))) {
+            TransactionSummary summary = repo.summary(household, NOV_RANGE, filter, cashFlow);
+            assertThat(summary.count()).isEqualTo(1);
+            assertThat(summary.spending()).isEqualTo("10.00");
+            assertThat(summary.largest().amount()).isEqualTo("-10.00");
+        }
     }
 
     @Test

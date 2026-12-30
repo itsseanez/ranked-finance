@@ -1,6 +1,5 @@
 package com.rankedfinance.reports;
 
-import com.rankedfinance.categories.TransactionPage;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
@@ -89,11 +88,12 @@ class ReportController {
 
     /**
      * The transactions behind a report number. The report's filter applies, and {@code groupKey},
-     * {@code month} ({@code YYYY-MM}) and {@code flow} ({@code income}, {@code spending} or {@code
-     * invested}) narrow it to what was clicked. {@code limit} is 1..100, 50 by default.
+     * {@code month} ({@code YYYY-MM}) and {@code flow} ({@code income}, {@code spending}, {@code
+     * invested} or {@code cash_flow}) narrow it to what was clicked. {@code limit} is 1..100, 50 by
+     * default.
      */
     @GetMapping("/transactions")
-    TransactionPage transactions(
+    ReportTransactionPage transactions(
             CurrentUser user,
             @RequestParam(required = false) String scope,
             @RequestParam(required = false) String range,
@@ -112,6 +112,28 @@ class ReportController {
         int size = Math.max(1, Math.min(limit == null ? DEFAULT_LIMIT : limit, MAX_LIMIT));
         return service.transactions(
                 user.householdId(), user.id(), parsed, filter, target, cursor, size);
+    }
+
+    /**
+     * Summary figures for the transactions matching the same filters as {@code /transactions}:
+     * count, largest transaction, average absolute amount, income, spending, and invested.
+     */
+    @GetMapping("/transactions/summary")
+    TransactionSummary transactionSummary(
+            CurrentUser user,
+            @RequestParam(required = false) String scope,
+            @RequestParam(required = false) String range,
+            @RequestParam(required = false) List<String> accountId,
+            @RequestParam(required = false) List<String> categoryKey,
+            @RequestParam(required = false) List<String> merchantKey,
+            @RequestParam(required = false) String groupKey,
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) String flow) {
+        ReportRange parsed = service.range(user.householdId(), range);
+        ReportFilter filter = service.filter(user, scope, accountId, categoryKey, merchantKey);
+        DrillDown target =
+                new DrillDown(null, blankToNull(groupKey), null, month(month), blankToNull(flow));
+        return service.transactionSummary(user.householdId(), parsed, filter, target);
     }
 
     /**
