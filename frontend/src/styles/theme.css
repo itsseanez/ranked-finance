@@ -143,9 +143,9 @@ html {
 }
 
 /*
- * Desktop: the rail, the accounts panel, and the page each scroll and bounce on their own, so the
- * document itself never moves, and the room kept for its scrollbar (below) moves to the page's
- * column. Screen only: print lays the whole page out.
+ * Desktop: the rail stays fixed, while the accounts panel and the page each scroll and bounce on
+ * their own, so the document itself never moves, and the room kept for its scrollbar (below) moves
+ * to the page's column. Screen only: print lays the whole page out.
  */
 @media screen {
   html:has([data-shell-columns]) {

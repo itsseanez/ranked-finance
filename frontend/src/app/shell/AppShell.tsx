@@ -20,8 +20,9 @@ import { useMediaQuery } from "@/lib/use-media-query";
 
 /**
  * Layout around every signed-in page. Desktop: the 72px rail, the 300px side panel (the accounts
- * panel, or what a page put there), then the page under its top bar, each scrolling on its own in
- * a shell exactly as tall as the window. Phones: a top bar with a menu and a button that opens the
+ * panel, or what a page put there), then the page under its top bar. The rail stays fixed without
+ * scrolling, while the side panel and the page each scroll on their own in a shell exactly as tall
+ * as the window. Phones: a top bar with a menu and a button that opens the
  * side panel as a sheet, and the window scrolls the page.
  */
 export function AppShell() {
