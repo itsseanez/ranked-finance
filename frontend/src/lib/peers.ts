@@ -11,6 +11,11 @@ import { peersQueryKey } from "@/lib/query-keys";
 
 export type PeersView = components["schemas"]["PeersResponse"];
 export type GroupView = components["schemas"]["GroupView"];
+export type SpendingView = components["schemas"]["PeerSpendingView"];
+export type DebtsView = components["schemas"]["DebtsView"];
+export type AssetsView = components["schemas"]["AssetsView"];
+export type SavedView = components["schemas"]["SavedView"];
+export type PeerStandingView = components["schemas"]["PeerStandingView"];
 export type PercentileCardView = components["schemas"]["PercentileCardView"];
 
 /** How the household compares with U.S. households like it (`GET /api/v1/peers`). */
@@ -27,10 +32,15 @@ export type Rarity =
 /**
  * How rare a share is, in words people read easily: under half reads "about 1 in N" (N = round(1 /
  * share)), half and over reads "about X%". The share is the server's decimal string ("0.21500").
+ * With `fewer` ("fewer than 1 in N") N rounds down, so it never claims rarer than the share. The
+ * small addition keeps a whole 1 / share whole (1 / 0.00032 is 3124.9999999999995).
  */
-export function rarity(share: string): Rarity {
+export function rarity(share: string, fewer = false): Rarity {
   const value = Number(share);
-  if (value < 0.5) return { kind: "oneIn", n: Math.round(1 / value) };
+  if (value < 0.5) {
+    const n = 1 / value;
+    return { kind: "oneIn", n: fewer ? Math.floor(n + 1e-9) : Math.round(n) };
+  }
   return { kind: "percent", percent: Math.round(value * 100) };
 }
 
@@ -42,12 +52,13 @@ export const sharePercent = (share: string): number =>
 export const usableShare = (share: string | undefined): share is string =>
   share != null && Number(share) > 0;
 
-/** "about 1 in 5" or "about 83% of", to lead a sentence's group. */
-export function rarityAmount(share: string): string {
-  const r = rarity(share);
-  return r.kind === "oneIn"
-    ? peersText.oneIn(r.n)
-    : peersText.percentOf(r.percent);
+/**
+ * "about 1 in 5" or "about 83% of", to lead a sentence's group; "fewer than 1 in 5" with `fewer`.
+ */
+export function rarityAmount(share: string, fewer = false): string {
+  const r = rarity(share, fewer);
+  if (r.kind === "percent") return peersText.percentOf(r.percent);
+  return fewer ? peersText.fewerThanOneIn(r.n) : peersText.oneIn(r.n);
 }
 
 /**
@@ -97,43 +108,16 @@ export function groupChip(g: GroupView): string {
   );
 }
 
-/** The SCF's standard age bands, the server's keys. */
-function ageBand(age: number): string {
-  if (age < 35) return "under_35";
-  if (age < 45) return "35_44";
-  if (age < 55) return "45_54";
-  if (age < 65) return "55_64";
-  if (age < 75) return "65_74";
-  return "75_plus";
-}
-
-/** About you's fields, as the Profile page holds them. */
-export type AboutYouFields = {
-  birthYear?: number;
-  sex?: string;
-  livingSituation?: string;
-};
-
 /**
- * The group a household is compared with when this person is its reference person, before any
- * fallback for a too-small group. Mirrors the server's rule: no birth year is all U.S. households;
- * with a partner, couples; with parents, person-level singles; otherwise singles (split by sex
- * unless it's "prefer not to say"); no living situation, everyone in the age band.
+ * A group as separate chips, for How you compare's heading: ["Single men", "Under 35", "Living with
+ * parents"], ["Couples", "35–44"], or one chip for a group with no parts ("All U.S. households").
  */
-export function groupFor(about: AboutYouFields, thisYear: number): GroupView {
-  if (about.birthYear == null)
-    return { ageBand: "all", householdType: "all", unit: "household" };
-  const band = ageBand(thisYear - about.birthYear);
-  const living = about.livingSituation;
-  if (!living)
-    return { ageBand: band, householdType: "all", unit: "household" };
-  if (living === "partner")
-    return { ageBand: band, householdType: "couple", unit: "household" };
-  return {
-    ageBand: band,
-    householdType: about.sex ? `single_${about.sex}` : "single",
-    unit: living === "parents" ? "person" : "household",
-  };
+export function groupChips(g: GroupView): string[] {
+  const { band, person, type, who } = parts(g);
+  if (!band && type === "all") return [capital(groupLabel(g))];
+  return [who, band, person ? peersText.withParents : null]
+    .filter((part): part is string => Boolean(part))
+    .map(capital);
 }
 
 /** This year in the given IANA zone (the household's), or the browser's when there's none. */
@@ -175,11 +159,158 @@ export const sameGroup = (a?: GroupView, b?: GroupView) =>
   a?.householdType === b?.householdType &&
   a?.unit === b?.unit;
 
-/** A peer share for a rank key, if the server sent a usable one. */
-export function shareFor(
+/**
+ * A peer share for a rank key, if the server sent a usable one, with the group it was measured in:
+ * the share's own when it widened past the household's group, else the view's.
+ */
+export function rankShareFor(
   peers: PeersView | undefined,
   rank: string | undefined,
-): string | undefined {
-  const share = peers?.rankShares?.shares?.find((s) => s.rank === rank)?.share;
-  return usableShare(share) ? share : undefined;
+): { share: string; group: GroupView } | undefined {
+  const s = peers?.rankShares?.shares?.find((x) => x.rank === rank);
+  const group = s?.group ?? peers?.rankShares?.group;
+  return s && usableShare(s.share) && group
+    ? { share: s.share, group }
+    : undefined;
 }
+
+/**
+ * The top step of each unit's curve, which the server's list can't show (it sends only the steps
+ * the survey supports): 36 months (Gold), 100 years (the others). Matches the pipeline's
+ * (tools/peer-data/peerdata/scf.py).
+ */
+const DEPTH_CAP = { months: 36, years: 100 };
+
+/** A step of a depth or savings curve, chosen for the household's amount. */
+type SavedStep = {
+  share: string;
+  group: GroupView;
+  step: number;
+  unit: "months" | "years";
+  fewer: boolean;
+};
+
+/**
+ * How rare the household's own amount is: the share holding `rank` with at least that many months
+ * (Gold) or years (Diamond to Legend) saved. `step` is the household's whole number, at most the
+ * cap, in the rank's own `unit`. `group` is the one that step was measured in. When no group
+ * supports the step the highest supported one below it stands in, with its group and `fewer` set
+ * ("fewer than 1 in N"). Undefined below the rank's lowest step: those shares count people with
+ * more saved than you.
+ */
+export function depthFor(
+  peers: PeersView | undefined,
+  rank: string | undefined,
+  saved: { value: number; unit: "months" | "years" },
+): SavedStep | undefined {
+  const unit = rank === "gold" ? "months" : "years";
+  // A years rank held with under a year saved is measured in months, so it's below every step.
+  if (saved.unit !== unit) return undefined;
+  const depth = peers?.rankShares?.depth?.find((d) => d.rank === rank);
+  return stepFor(depth, saved.value, unit);
+}
+
+/**
+ * Of the households at `rank` or lower, how many have saved the household's amount, for one about to
+ * fall to that rank: a Legend whose emergency fund slipped falls to Silver with 6 years saved.
+ * `source` is the rank the amount was measured by. Steps are chosen like `depthFor`'s, and an amount
+ * past the top step reads `fewer`, because the sentence is about your amount and not the step's.
+ */
+export function savingsFor(
+  peers: PeersView | undefined,
+  rank: string | undefined,
+  saved: { value: number; unit: "months" | "years" },
+  source: string | undefined,
+): SavedStep | undefined {
+  // The survey's months are of cash, Gold's measure. A years rank under one year reads in months
+  // of investments, which is a different thing.
+  if (saved.unit === "months" && source !== "gold") return undefined;
+  const curve = peers?.rankShares?.savings?.find(
+    (c) => c.rank === rank && c.unit === saved.unit,
+  );
+  const step = stepFor(curve, saved.value, saved.unit);
+  return step && { ...step, fewer: step.fewer || saved.value > step.step };
+}
+
+/** The curve's step for an amount: its own, or the highest supported one below it (`fewer`). */
+function stepFor(
+  depth:
+    | { group?: GroupView; steps?: components["schemas"]["DepthStepView"][] }
+    | undefined,
+  value: number,
+  unit: "months" | "years",
+): SavedStep | undefined {
+  const steps = (depth?.steps ?? [])
+    .filter((s) => s.value != null && usableShare(s.share))
+    .sort((a, b) => a.value! - b.value!);
+  if (!depth?.group || steps.length === 0) return undefined;
+  const step = Math.min(value, DEPTH_CAP[unit]);
+  const exact = steps.find((s) => s.value === step);
+  const chosen = exact ?? [...steps].reverse().find((s) => s.value! <= step);
+  if (!chosen) return undefined;
+  return {
+    share: chosen.share!,
+    group: chosen.group ?? depth.group,
+    step,
+    unit,
+    fewer: !exact,
+  };
+}
+
+/**
+ * A standing as a sentence: "No debt, like 30% of couples 35–44", "Less debt than about 80% of
+ * couples 35–44", "More than about 72% of couples 35–44". The percent is the server's, never
+ * capped here.
+ */
+export function standingText(
+  s: PeerStandingView,
+  subject: "debt" | "assets" | "ratio",
+  group: GroupView,
+): string {
+  const t = peersText.standing;
+  const percent = s.percent ?? 0;
+  const who = groupLabel(group);
+  if (s.kind === "none") {
+    const none =
+      subject === "debt"
+        ? t.noDebt
+        : subject === "assets"
+          ? t.noAssets
+          : t.noRatio;
+    return `${none}, ${t.likePercent(percent, who)}`;
+  }
+  const lead =
+    s.kind === "less"
+      ? subject === "debt"
+        ? t.lessDebt
+        : subject === "assets"
+          ? t.lessAssets
+          : t.lessRatio
+      : subject === "debt"
+        ? t.moreDebt
+        : subject === "ratio"
+          ? t.moreRatio
+          : t.more;
+  return `${lead} ${t.aboutPercent(percent, who)}`;
+}
+
+/** The element id of a Reports section; Reports sets it and Home's link scrolls to it. */
+export const reportSectionId = (key: string) => `report-section-${key}`;
+
+/**
+ * The Reports tab that holds each section. A copy of `features/reports/tabs.ts` (lib can't import
+ * a feature); keep the two in step.
+ */
+const TAB_OF_SECTION: Record<string, string> = {
+  income_spending: "cash_flow",
+  spending: "spending",
+  cash_flow: "cash_flow",
+  net_worth: "net_worth",
+  compare: "compare",
+  debt: "net_worth",
+  assets: "net_worth",
+};
+
+/** The link to a Reports section: its tab, then the section, which scrolls there once loaded. */
+export const reportsSectionHref = (key: string) =>
+  `/reports?tab=${TAB_OF_SECTION[key] ?? "cash_flow"}#${reportSectionId(key)}`;

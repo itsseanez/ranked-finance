@@ -80,12 +80,15 @@ describe("PeriodPicker", () => {
     expect(screen.getByRole("button", { name: "Next year" })).toBeEnabled();
   });
 
-  it("customShowsTheChipAndHidesTheArrows", async () => {
+  it("customShowsTheDatesInlineAndHidesTheArrows", async () => {
     render(<Picker />);
 
     await userEvent.click(screen.getByRole("button", { name: "Custom…" }));
 
-    expect(label()).toHaveTextContent("Dec 1, 2026 – Dec 22, 2026");
+    // The two dates are the range; no chip repeats them.
+    expect(screen.queryByTestId("period-label")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("From")).toHaveValue("2026-12-01");
+    expect(screen.getByLabelText("To")).toHaveValue(TODAY);
     expect(
       screen.queryByRole("button", { name: "Previous month" }),
     ).not.toBeInTheDocument();
@@ -99,13 +102,13 @@ describe("PeriodPicker", () => {
     expect(screen.getByLabelText("To")).toHaveValue(TODAY);
   });
 
-  it("clearingTheChipReturnsToTheCurrentMonth", async () => {
+  it("clearingCustomDatesReturnsToTheCurrentMonth", async () => {
     render(
       <Picker
         start={{ kind: "custom", from: "2026-03-01", to: "2026-03-31" }}
       />,
     );
-    expect(label()).toHaveTextContent("Mar 1, 2026 – Mar 31, 2026");
+    expect(screen.getByLabelText("From")).toHaveValue("2026-03-01");
 
     await userEvent.click(
       screen.getByRole("button", { name: "Clear custom dates" }),

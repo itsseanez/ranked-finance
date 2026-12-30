@@ -51,7 +51,7 @@ public class HouseholdRepository {
         return jdbcClient
                 .sql(
                         """
-                        select id, name, time_zone, home_currency, country, reference_user_id
+                        select id, name, time_zone, home_currency, country
                         from households where id = :id
                         """)
                 .param("id", id)
@@ -63,63 +63,40 @@ public class HouseholdRepository {
                                     rs.getString("name"),
                                     zone == null ? null : ZoneId.of(zone),
                                     rs.getString("home_currency"),
-                                    rs.getString("country"),
-                                    rs.getObject("reference_user_id", UUID.class));
+                                    rs.getString("country"));
                         })
                 .optional();
     }
 
     /**
-     * The person whose About you decides the household's comparison group: the stored reference
-     * person while they are still an admin or member, else the admin who joined first (ties by
-     * person id, as {@link MembershipRepository#members} orders them). Empty only for a household
-     * that doesn't exist or has no admin.
+     * The household's admins and members with their About you, oldest membership first (ties by
+     * person id, as {@link MembershipRepository#members} orders them): who can be its comparison
+     * reference person and whose income before tax counts. Guests are left out.
      */
-    public Optional<UUID> effectiveReferenceUserId(UUID id) {
+    public List<ComparisonPerson> comparisonPeople(UUID householdId) {
         return jdbcClient
                 .sql(
                         """
-                        select coalesce(
-                                 (select m.user_id from household_members m
-                                  where m.household_id = h.id
-                                    and m.user_id = h.reference_user_id
-                                    and m.role in ('admin', 'member')),
-                                 (select m.user_id from household_members m
-                                  where m.household_id = h.id and m.role = 'admin'
-                                  order by m.joined_at, m.user_id
-                                  limit 1)) as reference_user_id
-                        from households h
-                        where h.id = :id
+                        select u.id, u.display_name, m.role, u.birth_year, u.sex,
+                               u.living_situation, u.gross_income_yearly
+                        from household_members m
+                        join users u on u.id = m.user_id
+                        where m.household_id = :household and m.role in ('admin', 'member')
+                        order by m.joined_at, u.id
                         """)
-                .param("id", id)
-                .query((rs, rowNum) -> Optional.ofNullable(rs.getObject(1, UUID.class)))
-                .optional()
-                .flatMap(found -> found);
-    }
-
-    /** The caller has checked the person is an admin or member of the household. */
-    public void setReferenceUser(UUID id, UUID userId) {
-        jdbcClient
-                .sql("update households set reference_user_id = :user where id = :id")
-                .param("user", userId)
-                .param("id", id)
-                .update();
-    }
-
-    /**
-     * Clears the reference person when it is {@code userId} (they left, were removed, or became a
-     * guest), so the household falls back to its longest-standing admin.
-     */
-    public void clearReferenceUser(UUID id, UUID userId) {
-        jdbcClient
-                .sql(
-                        """
-                        update households set reference_user_id = null
-                        where id = :id and reference_user_id = :user
-                        """)
-                .param("id", id)
-                .param("user", userId)
-                .update();
+                .param("household", householdId)
+                .query(
+                        (rs, rowNum) ->
+                                new ComparisonPerson(
+                                        rs.getObject("id", UUID.class),
+                                        rs.getString("display_name"),
+                                        Role.fromDb(rs.getString("role")),
+                                        new AboutYou(
+                                                rs.getObject("birth_year", Integer.class),
+                                                rs.getString("sex"),
+                                                rs.getString("living_situation"),
+                                                rs.getBigDecimal("gross_income_yearly"))))
+                .list();
     }
 
     /** {@code US} or {@code CA}; the caller has checked it. */

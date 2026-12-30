@@ -8,6 +8,7 @@ import java.sql.Types;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -909,6 +910,19 @@ public class AccountRepository {
                         .param("householdId", householdId)
                         .query((rs, i) -> YearMonth.from(rs.getDate("month").toLocalDate()))
                         .list());
+    }
+
+    /** The day the account was added, in {@code zone}. */
+    public LocalDate addedOn(UUID householdId, UUID accountId, ZoneId zone) {
+        return jdbcClient
+                .sql(
+                        "select created_at from accounts where id = :id and household_id = :householdId")
+                .param("id", accountId)
+                .param("householdId", householdId)
+                .query((rs, i) -> rs.getTimestamp("created_at").toInstant())
+                .single()
+                .atZone(zone)
+                .toLocalDate();
     }
 
     /**

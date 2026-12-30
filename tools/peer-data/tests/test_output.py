@@ -3,13 +3,14 @@ from datetime import date
 from decimal import Decimal
 
 from peerdata import output
-from peerdata.rows import PercentileRow
-from peerdata.scf import ShareRow
+from peerdata.rows import ItemRow, PercentileRow
+from peerdata.scf import DepthRow, SavingsRow, ShareRow
 
 BASIS = {"iron": {}, "bronze": {"emergencyFund": "1000.00"}, "gold": {"spendingMonths": 3}}
 EDITIONS = [
     output.Edition(source="SCF", survey_year=2025, dollar_month=None),
     output.Edition(source="SIPP", survey_year=2025, dollar_month=date(2026, 11, 1)),
+    output.Edition(source="CE", survey_year=2025, dollar_month=date(2026, 10, 1)),
 ]
 
 
@@ -36,8 +37,40 @@ def share(rank: str, value: float, **kw) -> ShareRow:
         "rank": rank,
         "share": value,
         "sample_size": 400,
+        "households": 120,
     } | kw
     return ShareRow(**fields)
+
+
+def depth(rank: str, value: int, share_: float, **kw) -> DepthRow:
+    fields = {
+        "survey_year": 2025,
+        "age_band": "35_44",
+        "household_type": "couple",
+        "rank": rank,
+        "value": value,
+        "share": share_,
+        "households": 37,
+        "sample_size": 400,
+    } | kw
+    return DepthRow(**fields)
+
+
+def item(metric: str, item_key: str | None, **kw) -> ItemRow:
+    fields = {
+        "source": "CE",
+        "survey_year": 2025,
+        "unit": "household",
+        "age_band": "35_44",
+        "household_type": "couple",
+        "metric": metric,
+        "item": item_key,
+        "percentile": None,
+        "value": None,
+        "share": None,
+        "sample_size": 300,
+    } | kw
+    return ItemRow(**fields)
 
 
 def benchmark_tuples(sql: str) -> list[str]:
@@ -49,7 +82,7 @@ def benchmark_tuples(sql: str) -> list[str]:
 def test_write_sql_round_trip(tmp_path):
     path = tmp_path / "R__peer_benchmarks.sql"
     rows = [percentile(1, "-12000.5E0"), percentile(2, "1E+7")]
-    output.write_sql([share("bronze", 0.123456)], rows, BASIS, EDITIONS, path)
+    output.write_sql([share("bronze", 0.123456)], rows, [], BASIS, EDITIONS, path, depth_rows=[])
     sql = path.read_text()
 
     assert "delete from peer_benchmarks;" in sql
@@ -64,7 +97,7 @@ def test_write_sql_round_trip(tmp_path):
 
 def test_editions_loaded_at_only_on_new_year(tmp_path):
     path = tmp_path / "R__peer_benchmarks.sql"
-    output.write_sql([], [percentile(1, "5")], BASIS, EDITIONS, path)
+    output.write_sql([], [percentile(1, "5")], [], BASIS, EDITIONS, path, depth_rows=[])
     sql = " ".join(path.read_text().split())
 
     assert "on conflict (source) do update set" in sql
@@ -82,8 +115,10 @@ def test_rows_are_written_in_a_fixed_order(tmp_path):
     a, b = tmp_path / "a.sql", tmp_path / "b.sql"
     rows = [percentile(2, "20"), percentile(1, "10", age_band="under_35"), percentile(1, "10")]
     shares = [share("silver", 0.5), share("bronze", 0.6)]
-    output.write_sql(shares, rows, BASIS, EDITIONS, a)
-    output.write_sql(list(reversed(shares)), list(reversed(rows)), BASIS, EDITIONS, b)
+    output.write_sql(shares, rows, [], BASIS, EDITIONS, a, depth_rows=[])
+    output.write_sql(
+        list(reversed(shares)), list(reversed(rows)), [], BASIS, EDITIONS, b, depth_rows=[]
+    )
 
     assert a.read_text() == b.read_text()
     tuples = benchmark_tuples(a.read_text())
@@ -94,7 +129,7 @@ def test_rows_are_written_in_a_fixed_order(tmp_path):
 
 def test_basis_and_strings_are_quoted(tmp_path):
     path = tmp_path / "R__peer_benchmarks.sql"
-    output.write_sql([], [], {"bronze": {"note": "it's"}}, EDITIONS, path)
+    output.write_sql([], [], [], {"bronze": {"note": "it's"}}, EDITIONS, path, depth_rows=[])
     sql = path.read_text()
 
     assert """('bronze', '{"note": "it''s"}')""" in sql
@@ -102,7 +137,16 @@ def test_basis_and_strings_are_quoted(tmp_path):
 
 def test_header_says_generated(tmp_path):
     path = tmp_path / "R__peer_benchmarks.sql"
-    output.write_sql([], [], BASIS, EDITIONS, path, note="fixture data, not real survey numbers")
+    output.write_sql(
+        [],
+        [],
+        [],
+        BASIS,
+        EDITIONS,
+        path,
+        depth_rows=[],
+        note="fixture data, not real survey numbers",
+    )
     head = path.read_text().splitlines()[:6]
 
     assert any("Generated" in line for line in head)
@@ -121,3 +165,113 @@ def test_summary_has_a_table_per_metric(tmp_path):
     assert "| 35_44 | couple |" in text
     assert "5000.00" in text  # p50
     assert "25.0%" in text
+
+
+def test_write_sql_item_rows(tmp_path):
+    path = tmp_path / "R__peer_benchmarks.sql"
+    items = [
+        item("spending_mean", "groceries", value=Decimal("1E+3")),
+        item("debt_holder_share", "card", source="SCF", share=0.456789),
+    ]
+    output.write_sql(
+        [share("bronze", 0.5)], [percentile(1, "5")], items, BASIS, EDITIONS, path, depth_rows=[]
+    )
+    sql = path.read_text()
+
+    assert "metric, item, percentile" in sql  # item is in every insert's column list
+    tuples = benchmark_tuples(sql)
+    assert len(tuples) == 4
+    spending = next(t for t in tuples if "'spending_mean'" in t)
+    holders = next(t for t in tuples if "'debt_holder_share'" in t)
+    # Dollar rows carry their source's dollar month; shares have none.
+    assert spending == (
+        "'CE', 2025, '2026-10-01', 'household', '35_44', 'couple', 'spending_mean', "
+        "'groceries', null, null, 1000.00, null, 300, null"
+    )
+    assert holders == (
+        "'SCF', 2025, null, 'household', '35_44', 'couple', 'debt_holder_share', "
+        "'card', null, null, null, 0.45679, 300, null"
+    )
+    # The old rows name no item.
+    assert "'rank_share', null, null, 'bronze'" in sql
+    assert "'net_worth', null, 1, null, 5.00" in sql
+
+
+def test_dollar_metrics_get_a_dollar_month_and_ratios_do_not(tmp_path):
+    path = tmp_path / "R__peer_benchmarks.sql"
+    editions = [output.Edition(source="SCF", survey_year=2025, dollar_month=date(2026, 10, 1))]
+    items = [
+        item("debt_total", None, source="SCF", percentile=50, value=Decimal(100)),
+        item("asset", "cash", source="SCF", percentile=50, value=Decimal(100)),
+        item("debt_holder_median", "auto", source="SCF", value=Decimal(100)),
+        item("debt_to_income", None, source="SCF", percentile=50, value=Decimal(35)),
+        item("saved_share", None, source="SCF", share=0.5),
+    ]
+    output.write_sql([share("bronze", 0.5)], [], items, BASIS, editions, path, depth_rows=[])
+    by_metric = {t.split(", ")[6]: t for t in benchmark_tuples(path.read_text())}
+
+    for metric in ("'debt_total'", "'asset'", "'debt_holder_median'"):
+        assert "'2026-10-01'" in by_metric[metric], metric
+    for metric in ("'debt_to_income'", "'saved_share'", "'rank_share'"):
+        assert by_metric[metric].split(", ")[2] == "null", metric
+
+
+def test_summary_lists_item_rows(tmp_path):
+    path = tmp_path / "summary.md"
+    rows = [
+        item("spending_mean", "groceries", value=Decimal("812.34")),
+        item("debt_holder_share", "card", source="SCF", share=0.25),
+        *(
+            item("asset", "cash", source="SCF", percentile=p, value=Decimal(p * 10))
+            for p in range(1, 100)
+        ),
+    ]
+    output.write_summary(rows, path)
+    text = path.read_text()
+
+    assert "spending_mean" in text and "groceries" in text and "812.34" in text
+    assert "debt_holder_share" in text and "25.0%" in text
+    assert "asset" in text and "cash" in text and "500.00" in text  # p50
+
+
+def test_depth_rows_and_household_counts_are_written(tmp_path):
+    path = tmp_path / "R__peer_benchmarks.sql"
+    depths = [depth("legend", 26, 0.01234), depth("gold", 4, 0.5), depth("gold", 3, 0.6)]
+    output.write_sql(
+        [share("bronze", 0.5)], [percentile(1, "5")], [], BASIS, EDITIONS, path, depth_rows=depths
+    )
+    sql = path.read_text()
+    assert "percentile, rank, value, share, sample_size, households)" in sql
+    tuples = benchmark_tuples(sql)
+    assert (
+        "'SCF', 2025, null, 'household', '35_44', 'couple', 'rank_share', null, null, "
+        "'bronze', null, 0.50000, 400, 120"
+    ) in tuples
+    assert (
+        "'SCF', 2025, null, 'household', '35_44', 'couple', 'rank_depth', null, null, "
+        "'gold', 3, 0.60000, 400, 37"
+    ) in tuples
+    # Depth follows the shares, sorted by group, rank, then value; others write null.
+    kinds = [t.split(", ")[6] for t in tuples]
+    assert kinds == ["'rank_share'"] + ["'rank_depth'"] * 3 + ["'net_worth'"]
+    depth_values = [t.split(", ")[9:11] for t in tuples if "'rank_depth'" in t]
+    assert depth_values == [["'gold'", "3"], ["'gold'", "4"], ["'legend'", "26"]]
+    assert all(t.endswith(", null") for t in tuples if "'net_worth'" in t)
+
+
+def test_savings_rows_are_written_with_their_unit(tmp_path):
+    path = tmp_path / "R__peer_benchmarks.sql"
+    kind = {"survey_year": 2025, "age_band": "35_44", "household_type": "couple"}
+    counts = {"share": 0.0123, "households": 9, "sample_size": 400}
+    rows = [
+        SavingsRow(rank="silver", unit_saved="years", value=6, **kind, **counts),
+        SavingsRow(rank="iron", unit_saved="years", value=6, **kind, **counts),
+    ]
+    output.write_sql([], [], [], BASIS, EDITIONS, path, depth_rows=[], savings_rows=rows)
+
+    iron, silver = benchmark_tuples(path.read_text())
+    assert silver == (
+        "'SCF', 2025, null, 'household', '35_44', 'couple', 'savings_depth', "
+        "'years', null, 'silver', 6, 0.01230, 400, 9"
+    )
+    assert iron == silver.replace("'silver'", "'iron'")

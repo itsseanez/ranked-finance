@@ -10,6 +10,7 @@ import {
 } from "react";
 import { pointIndexAt } from "@/lib/chart-index";
 import {
+  CartesianGrid,
   Line,
   LineChart,
   ReferenceDot,
@@ -18,15 +19,17 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatDate, formatMoney } from "@/lib/money";
+import { formatDate, formatMoney, formatMoneyCompact } from "@/lib/money";
 import type { HistoryRange, NetWorthPoint } from "@/lib/net-worth";
 import { netWorthChartText } from "@/components/net-worth-chart-text";
 
 const RANGES: HistoryRange[] = ["30d", "ytd", "1y", "all"];
 /** The plot's margin inside the chart box, on every side; touch scrubbing measures from it. */
 const CHART_INSET = 8;
+/** The money scale's width, left of the plot. */
+const SCALE_WIDTH = 52;
 /** Theme tokens, so the line and dot follow dark mode (the line lightens, the dot ring is the card). */
-const ACCENT = "var(--color-accent)";
+const ACCENT = "var(--color-accent-line)";
 const CARD = "var(--color-card)";
 
 /** Every point as a table row. Memoized: scrubbing re-renders the chart, not hundreds of rows. */
@@ -140,8 +143,8 @@ export function NetWorthChart({
     const box = event.currentTarget.getBoundingClientRect();
     setPicked(
       pointIndexAt(
-        event.clientX - box.left,
-        box.width,
+        event.clientX - box.left - SCALE_WIDTH,
+        box.width - SCALE_WIDTH,
         points.length,
         CHART_INSET,
       ),
@@ -180,7 +183,7 @@ export function NetWorthChart({
               }}
               className={`h-10 min-w-12 rounded-full border px-3 text-sm min-[400px]:px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 r === range
-                  ? "border-accent bg-accent-fill text-white"
+                  ? "border-accent-fill bg-accent-fill text-on-accent"
                   : "border-line bg-card hover:bg-ink/5"
               }`}
             >
@@ -230,7 +233,22 @@ export function NetWorthChart({
                 onMouseLeave={() => setPicked(null)}
               >
                 <XAxis dataKey="date" hide />
-                <YAxis hide domain={["dataMin", "dataMax"]} />
+                {/* A scale, so a sudden jump reads as money that moved, not a broken line. */}
+                <CartesianGrid vertical={false} stroke="var(--color-line)" />
+                <YAxis
+                  domain={["auto", "auto"]}
+                  tickCount={4}
+                  interval={0}
+                  width={SCALE_WIDTH}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{
+                    fill: "var(--color-ink)",
+                    fillOpacity: 0.7,
+                    fontSize: 12,
+                  }}
+                  tickFormatter={(v: number) => formatMoneyCompact(v, currency)}
+                />
                 <Line
                   type="monotone"
                   dataKey="value"
@@ -276,7 +294,7 @@ export function NetWorthChart({
         type="button"
         aria-pressed={showTable}
         onClick={() => setShowTable((v) => !v)}
-        className="mt-3 text-sm font-medium text-accent hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="mt-3 text-sm font-medium text-accent underline decoration-accent-line underline-offset-4 hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         {showTable ? netWorthChartText.hideTable : netWorthChartText.showTable}
       </button>

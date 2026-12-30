@@ -124,7 +124,7 @@ describe("RoadToLegend", () => {
     expect(
       screen.getByText(/^1 debt not yet covered · \$2,000 left .*Jan 20/),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/invested/i)).toBeNull();
+    expect(screen.queryByText(/saved/i)).toBeNull();
   });
 
   it("diamondInProgressNamesTheGrowthItAssumes", () => {

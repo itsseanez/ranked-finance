@@ -12,6 +12,7 @@ import {
 import { ChartLegend } from "@/features/reports/ChartLegend";
 import {
   ACCENT,
+  CARD,
   GAIN,
   INK,
   LINE,
@@ -19,6 +20,7 @@ import {
   tooltipStyle,
 } from "@/features/reports/chart-style";
 import { DataTable, drillButton } from "@/features/reports/DataTable";
+import { IncomePeers } from "@/features/reports/IncomePeers";
 import { SectionCard } from "@/features/reports/SectionCard";
 import { monthFlowDrill, type SectionProps } from "@/features/reports/drill";
 import { text } from "@/features/reports/text";
@@ -63,6 +65,11 @@ function rateLabel(dash: boolean) {
         fontWeight={600}
         fill={INK}
         fillOpacity={dash ? 0.7 : 1}
+        // An outline in the card's color, so the number reads on top of a bar.
+        stroke={CARD}
+        strokeWidth={4}
+        strokeLinejoin="round"
+        paintOrder="stroke"
       >
         {dash ? text.incomeSpending.noRate : text.percent(Number(props.value))}
       </text>
@@ -76,6 +83,7 @@ export function IncomeSpendingSection({
   params,
   onDrill,
   frame,
+  peerContext,
 }: SectionProps) {
   const currency = report.currency ?? "USD";
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
@@ -135,6 +143,13 @@ export function IncomeSpendingSection({
       title={text.incomeSpending.title}
       csvSection="income-spending"
       {...frame}
+      peer={
+        <IncomePeers
+          params={params}
+          context={peerContext}
+          currency={currency}
+        />
+      }
       chart={
         is.noIncome ? (
           <p className="text-[15px]">
@@ -179,6 +194,8 @@ export function IncomeSpendingSection({
                     tick={tick}
                     stroke={LINE}
                     minTickGap={16}
+                    // Every month, or every second or third: never an uneven gap.
+                    interval="equidistantPreserveStart"
                   />
                   <YAxis
                     yAxisId="money"

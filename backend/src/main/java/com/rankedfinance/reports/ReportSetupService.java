@@ -50,16 +50,17 @@ public class ReportSetupService {
     public SetupView layout(CurrentUser viewer) {
         ReportSetup stored = repo.layout(viewer.id()).orElseGet(ReportSetups::defaultLayout);
         SetupView view = view(stored, viewer);
-        // The view (household or me) is remembered by the browser, not by the layout.
+        // The view (household or me) and the tab are remembered by the browser, not by the layout.
         ReportSetup s = view.setup();
         return new SetupView(
-                new ReportSetup(s.sections(), s.period(), s.filters(), null),
+                new ReportSetup(s.sections(), s.period(), s.filters(), null, null),
                 view.droppedFilters());
     }
 
     /**
      * A layout is only section order, visibility and views: a period, filters or a scope are
-     * refused.
+     * refused. A tab is dropped silently, so the browser's own memory of the last tab is the only
+     * one.
      */
     public void saveLayout(CurrentUser viewer, ReportSetup setup) {
         if (setup != null
@@ -68,7 +69,8 @@ public class ReportSetupService {
                     "setup", "Your layout can't include a period, filters, or a view.");
         }
         ReportSetup valid = validated(viewer, setup);
-        repo.saveLayout(viewer.id(), new ReportSetup(valid.sections(), valid.period(), null, null));
+        repo.saveLayout(
+                viewer.id(), new ReportSetup(valid.sections(), valid.period(), null, null, null));
     }
 
     public List<SavedSummary> list(UUID householdId) {

@@ -1,28 +1,43 @@
-import { formatMoney } from "@/lib/money";
-import { days, plain, plural, rankText } from "@/lib/rank-text";
+import { formatMoney, wholeMoney } from "@/lib/money";
+import { peersText } from "@/lib/peers-text";
+import {
+  capital,
+  days,
+  percentOf,
+  plain,
+  plural,
+  projectionPhrase,
+  rankText,
+} from "@/lib/rank-text";
 import type { RankHistoryEntry, RankView } from "@/lib/ranks";
 
 /** What a rank asks for, as a sentence about the rank itself, from the numbers the server sent. */
-function describe(rank: RankView, currency: string): string {
+function describe(
+  rank: RankView,
+  currency: string,
+  tracked = rank.state === "in_progress",
+): string {
   const p = rank.params ?? {};
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
-  // Short and parallel: what the rank is. The rank in progress shows its live "$x of $y" line, so
-  // only the other rows add their dollar target here.
+  // Short and parallel: what the rank is. A tracked rank shows its live "$x of $y" under its
+  // bar, so only the other rows add their dollar target here.
   const years = (n: string | undefined) =>
     n === "1" ? "A year" : `${n} years`;
   const amount =
-    rank.state !== "in_progress" && p.target ? ` (${money(p.target)})` : "";
+    !tracked && p.target ? ` (${wholeMoney(p.target, currency)})` : "";
   switch (rank.key) {
     case "iron":
       return "Accounts connected";
     case "bronze":
       return `${money(p.emergencyFund)} emergency fund`;
     case "silver":
-      return `No debt over ${plain(p.maxApr)}% APR`;
+      // A mortgage is left out (Dec 25, 2026), so a high-rate mortgage never blocks the climb.
+      return `No debt over ${plain(p.maxApr)}% APR besides a mortgage`;
     case "gold":
       return `${p.spendingMonths} months of expenses in your emergency fund${amount}`;
     case "platinum":
-      return "Only a mortgage left";
+      // Low-rate loans you could pay off today (cash beyond Gold's emergency fund) count too.
+      return `No debt except a mortgage, or loans under ${plain(p.coverBelowApr)}% APR you could pay off today`;
     case "diamond":
     case "master":
     case "grandmaster":
@@ -38,16 +53,51 @@ function describe(rank: RankView, currency: string): string {
 const nameOf = (key: string | undefined, ladder: RankView[]) =>
   key ? (ladder.find((r) => r.key === key)?.name ?? key) : null;
 
-/** "Silver earned", "Silver earned back", "Dropped to Bronze", "Started at Iron". */
-function historyLine(entry: RankHistoryEntry, ladder: RankView[]): string {
+/**
+ * The ranks earned at the same moment as this one, on the way up from `before` (the rank held
+ * just before; null from unranked, undefined when unknown): ", with Gold through Grandmaster",
+ * ", with Gold and Platinum", ", with Silver", or nothing. Ranks stack, so a jump earns them all.
+ */
+function alongTheWay(
+  entry: RankHistoryEntry,
+  ladder: RankView[],
+  before: string | null | undefined,
+): string {
+  if (
+    entry.kind !== "started" &&
+    (entry.kind !== "earned" || before === undefined)
+  )
+    return "";
+  const to = ladder.findIndex((r) => r.key === entry.rank);
+  const from =
+    entry.kind === "started" || before == null
+      ? -1
+      : ladder.findIndex((r) => r.key === before);
+  const between = ladder.slice(from + 1, to).map((r) => r.name ?? r.key ?? "");
+  if (to < 0 || between.length === 0) return "";
+  if (between.length === 1) return `, with ${between[0]}`;
+  if (between.length === 2) return `, with ${between[0]} and ${between[1]}`;
+  return `, with ${between[0]} through ${between.at(-1)}`;
+}
+
+/**
+ * "Silver earned", "Silver earned back", "Dropped to Bronze", "Started at Iron", and on a jump the
+ * ranks earned with it: "Legend earned, with Diamond through Grandmaster".
+ */
+function historyLine(
+  entry: RankHistoryEntry,
+  ladder: RankView[],
+  before?: string | null,
+): string {
   const name = nameOf(entry.rank, ladder);
+  const along = alongTheWay(entry, ladder, before);
   switch (entry.kind) {
     case "dropped":
       return name ? `Dropped to ${name}` : "Dropped to unranked";
     case "started":
-      return `Started at ${name ?? "Iron"}`;
+      return `Started at ${name ?? "Iron"}${along}`;
     case "earned":
-      return `${name} ${entry.comeback ? "earned back" : "earned"}`;
+      return `${name} ${entry.comeback ? "earned back" : "earned"}${along}`;
     default:
       // A kind this page doesn't know yet: show the rank, never "null earned".
       return name ?? "";
@@ -106,22 +156,11 @@ export const text = {
   subtitle: "Road to Legend: climb by reaching standard money milestones.",
   loading: "Loading…",
   loadFailed: "Your ranks couldn't be loaded.",
-  banner: {
-    yourRank: "Your rank",
-    howRare: "How rare you are",
-    unranked: "Unranked",
-    topRank: "You have reached the top rank.",
-    next: (rank: string) => `Next: ${rank}`,
-    nextGoal: (rank: string, goal: string) => `Next: ${rank}, ${goal}`,
-    percentTo: (percent: number, rank: string) => `${percent}% to ${rank}`,
-    progress: (rank: string) => `Progress toward ${rank}`,
-  },
   group: {
-    label: "Compared with",
     edit: "Edit about you",
-    addAge: "Add your age to compare with households like yours.",
-    usOnly:
-      "Comparisons with other households cover the U.S. only for now, so they don't show here yet.",
+    /** After the group's chips: "Based on Alex". */
+    basedOn: (name: string) => `Based on ${name}`,
+    usOnly: peersText.usOnly,
     loadFailed: "The comparison with other households couldn't be loaded.",
   },
   notices: {
@@ -152,13 +191,11 @@ export const text = {
       group: string,
     ) => `Your ${what} is ${kind} than about ${percent}% of ${group}.`,
     standingWhat: { netWorth: "net worth", income: "income after tax" },
-    medianMark: "Median",
     incomeNote:
       "Deposits into shared accounts, after tax and payroll deductions like 401(k).",
     months: (n: number) => `Based on ${n} months.`,
     /** Under the standing sentence (which names the group): "Median $1,064.75 · 2025 SIPP". */
     detail: (money: string, survey: string) => `Median ${money} · ${survey}`,
-    you: "You",
     tableCaption: (what: string) => `${what} compared with other households`,
     columns: {
       percentile: "Percentile",
@@ -195,18 +232,39 @@ export const text = {
     heading: "The nine ranks, Legend first",
     /** Under the ladder: where its shares come from. */
     sharesFrom: (survey: string) => `Shares of households from the ${survey}.`,
-    /** "83% of couples 35–44 have reached this"; a tiny share reads "Fewer than 1%". */
+    /** The labels over a row's facts. */
+    shareLabel: "Reached by",
+    dateLabel: "Estimated date",
+    freesLabel: "What it gives you",
+    /** "83% of couples 35–44", under "Reached by"; a tiny share reads "Fewer than 1%". */
     share: (percent: number, group: string) =>
-      percent < 1
-        ? `Fewer than 1% of ${group} have reached this`
-        : `${percent}% of ${group} have reached this`,
+      `${percent < 1 ? "Fewer than 1%" : `${percent}%`} of ${group}`,
+    /** "Around June, 2043", or "Not at your current pace"; null when the server can't say. */
+    date: (rank: RankView, today: Date, timeZone: string) =>
+      rank.projection === "no_pace"
+        ? "Not at your current pace"
+        : capital(projectionPhrase(rank, today, timeZone) ?? "") || null,
+    /** Under the ladder, for the ranks whose dates count on investments growing. */
+    growth: (rate: string) =>
+      `Dates for Diamond to Legend assume a ${percentOf(rate)}% a year investment return, after inflation.`,
+    /** Where you stand on a rank's own rule, to the dollar, or why there's no number yet. */
+    standing: (rank: RankView, currency: string) => {
+      const p = rank.progress;
+      return !rank.lockedReason && p?.kind === "target"
+        ? rankText.status(rank, p, currency, wholeMoney)
+        : rankText.requirement(rank, currency);
+    },
+    toGo: (rank: RankView, currency: string) =>
+      rank.lockedReason ? "" : rankText.toGo(rank, currency, wholeMoney),
     youAreHere: "You are here",
     states: rankText.states,
+    /** A held rank you would lose if the one that slipped isn't fixed in time. */
+    atRisk: "At risk",
     inProgress: rankText.states.in_progress,
     percent: (n: number) => `${n}%`,
     progressLabel: (rank: string) => `Progress toward ${rank}`,
     describe,
-    projection: rankText.projectionText,
+    unlocks: rankText.unlocksText,
   },
   atRisk: {
     headline: (rank: string) => `${rank} at risk`,

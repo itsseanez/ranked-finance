@@ -25,7 +25,9 @@ import {
 import { DataTable } from "@/features/reports/DataTable";
 import { dateTicks } from "@/features/reports/date-ticks";
 import { printRows } from "@/features/reports/print-rows";
+import { NetWorthPeers } from "@/features/reports/NetWorthPeers";
 import { SectionCard } from "@/features/reports/SectionCard";
+import { SwatchTooltip } from "@/features/reports/SwatchTooltip";
 import type { SectionProps } from "@/features/reports/drill";
 import type { SectionView } from "@/features/reports/SectionCard";
 import { text } from "@/features/reports/text";
@@ -75,7 +77,12 @@ function changeText(group: string, change: string, currency: string): string {
  * Net worth over the range: the net worth line (Chart), or the types stacked with the line on top
  * (By type), each type's change below, and a table. Filters never apply.
  */
-export function NetWorthSection({ report, params, frame }: SectionProps) {
+export function NetWorthSection({
+  report,
+  params,
+  frame,
+  peerContext,
+}: SectionProps) {
   const currency = report.currency ?? "USD";
   const money = (v: string | undefined) => formatMoney(v ?? "0", currency);
   const nw = report.netWorth ?? {};
@@ -151,19 +158,33 @@ export function NetWorthSection({ report, params, frame }: SectionProps) {
               />
               <ReferenceLine y={0} stroke={INK} strokeOpacity={0.4} />
               <Tooltip
-                {...tooltipStyle}
-                itemSorter={byStackedPosition(present, "value")}
-                labelFormatter={(d) => formatDate(String(d))}
-                formatter={(_value, name, item) => {
-                  const key = String(name);
-                  const row = item.payload as {
-                    shown: Record<string, string>;
-                    total: string;
-                  };
-                  return [
-                    key === TOTAL ? row.total : row.shown[key],
-                    groupName(key),
-                  ];
+                cursor={tooltipStyle.cursor}
+                content={({ active, label, payload }) => {
+                  if (!active || !payload?.length) return null;
+                  const order = byStackedPosition(present, "value");
+                  const rows = [...payload]
+                    .sort((a, b) => order(a) - order(b))
+                    .map((entry) => {
+                      const key = String(entry.name);
+                      const row = entry.payload as {
+                        shown: Record<string, string>;
+                        total: string;
+                      };
+                      const total = key === TOTAL;
+                      return {
+                        key,
+                        name: groupName(key),
+                        amount: total ? row.total : row.shown[key],
+                        color: total ? (byType ? INK : ACCENT) : COLORS[key],
+                        line: total && byType,
+                      };
+                    });
+                  return (
+                    <SwatchTooltip
+                      title={formatDate(String(label))}
+                      rows={rows}
+                    />
+                  );
                 }}
               />
               {byType ? (
@@ -277,6 +298,13 @@ export function NetWorthSection({ report, params, frame }: SectionProps) {
       }
       views={views}
       printTable={points.length > 0 ? tableOf(printRows(points)) : undefined}
+      peer={
+        <NetWorthPeers
+          params={params}
+          context={peerContext}
+          currency={currency}
+        />
+      }
     />
   );
 }

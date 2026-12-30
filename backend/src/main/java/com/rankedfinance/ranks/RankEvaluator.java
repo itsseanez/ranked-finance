@@ -73,7 +73,7 @@ public final class RankEvaluator {
      * debt with no APR is not known to be high-interest, so on its own it leaves Silver unverified.
      */
     private static boolean hasKnownHighInterestDebt(RankFacts facts, RankRules rules) {
-        return owed(facts.debts()).stream()
+        return silverCounted(facts.debts()).stream()
                 .anyMatch(debt -> debt.apr() != null && debt.apr().compareTo(rules.maxApr()) > 0);
     }
 
@@ -112,7 +112,7 @@ public final class RankEvaluator {
      * makes one step per debt.
      */
     public static List<Debt> silverDebt(List<Debt> debts, RankRules rules) {
-        return owed(debts).stream()
+        return silverCounted(debts).stream()
                 .filter(debt -> debt.apr() == null || debt.apr().compareTo(rules.maxApr()) > 0)
                 .toList();
     }
@@ -309,6 +309,15 @@ public final class RankEvaluator {
     }
 
     /** Debts that count: {@code CardDebt} said it is debt, and there is a balance. */
+    /**
+     * The debts Silver's high-interest rule looks at: every owed debt except a mortgage (the
+     * maintainer, Dec 25, 2026). A mortgage over 8% doesn't block Silver, so Platinum ("no debt
+     * except a mortgage") can still count, since ranks stack.
+     */
+    private static List<Debt> silverCounted(List<Debt> debts) {
+        return owed(debts).stream().filter(debt -> debt.type() != DebtType.MORTGAGE).toList();
+    }
+
     private static List<Debt> owed(List<Debt> debts) {
         return debts.stream().filter(debt -> debt.isDebt() && debt.balance().signum() > 0).toList();
     }

@@ -211,7 +211,20 @@ describe("Ladder", () => {
         },
       },
       ladder: [
-        ...(heldSilver.ladder ?? []).slice(0, 5),
+        // Gold's fund is full, so Diamond's own amount is all that's short.
+        ...(heldSilver.ladder ?? []).slice(0, 5).map((rank) =>
+          rank.key === "gold"
+            ? {
+                ...rank,
+                progress: {
+                  kind: "target",
+                  current: "10000.00",
+                  target: "10000.00",
+                  percent: 100,
+                },
+              }
+            : rank,
+        ),
         reached("diamond", "Diamond"),
         ...(heldSilver.ladder ?? []).slice(6),
       ],
@@ -243,6 +256,120 @@ describe("Ladder", () => {
     ).toBeInTheDocument();
   });
 
+  // Every row says what its rank gives you, so nobody has to earn or keep one to find out.
+  it("everyRankSaysWhatItGivesYouWhateverItsState", () => {
+    const { unmount } = renderLadder(heldSilver);
+    expect(screen.getAllByText("What it gives you")).toHaveLength(9);
+    unmount();
+
+    renderLadder({
+      ...heldSilver,
+      rank: "legend",
+      atRisk: { rank: "legend", daysLeft: 20, causeRank: "gold" },
+    });
+    expect(screen.getAllByText("What it gives you")).toHaveLength(9);
+    expect(
+      screen.getByText(/You don't have to work anymore/),
+    ).toBeInTheDocument();
+  });
+
+  // Ranks stack: with Gold's fund short, everything from Gold up goes and Silver stays.
+  it("everyRankYouWouldLoseReadsAtRiskNotReached", () => {
+    renderLadder({
+      ...heldSilver,
+      rank: "legend",
+      atRisk: { rank: "legend", daysLeft: 13, causeRank: "gold" },
+      ladder: (heldSilver.ladder ?? []).map((rank) => ({
+        ...rank,
+        state: "reached",
+      })),
+    });
+    const row = (name: string) =>
+      screen.getByRole("heading", { name, level: 3 }).closest("li")!;
+    for (const name of [
+      "Gold",
+      "Platinum",
+      "Diamond",
+      "Master",
+      "Grandmaster",
+      "Legend",
+    ]) {
+      expect(row(name)).toHaveTextContent("At risk");
+      expect(row(name)).not.toHaveTextContent("Reached");
+    }
+    for (const name of ["Silver", "Bronze", "Iron"]) {
+      expect(row(name)).toHaveTextContent("Reached");
+      expect(row(name)).not.toHaveTextContent("At risk");
+    }
+  });
+
+  // A held rank that slipped shows its way back; one only held up by it has nothing of its own to do.
+  it("aSlippedRankTracksWhatItTakesToGetItBack", () => {
+    renderLadder({
+      ...heldSilver,
+      rank: "platinum",
+      atRisk: {
+        rank: "platinum",
+        daysLeft: 13,
+        causeRank: "gold",
+        shortfall: { kind: "target", current: "1000.00", target: "26703.24" },
+      },
+      ladder: (heldSilver.ladder ?? []).map((rank) => {
+        if (rank.key === "gold")
+          return {
+            ...rank,
+            state: "reached",
+            progress: {
+              kind: "target",
+              current: "1000.00",
+              target: "26703.24",
+              percent: 3,
+            },
+            projection: "projected",
+            projectedOn: "2099-01-10",
+          };
+        return rank.key === "platinum" ? { ...rank, state: "reached" } : rank;
+      }),
+    });
+    const row = (name: string) =>
+      screen.getByRole("heading", { name, level: 3 }).closest("li")!;
+    expect(row("Gold")).toHaveTextContent(/At risk.*3%/);
+    expect(
+      screen.getByRole("progressbar", { name: "Progress toward Gold" }),
+    ).toHaveAttribute("value", "3");
+    expect(row("Gold")).toHaveTextContent(
+      /\$1,000 of \$26,703 in your emergency fund.*\$25,703 to go/,
+    );
+    expect(row("Gold")).toHaveTextContent("Around January, 2099");
+    expect(row("Platinum")).toHaveTextContent("At risk");
+    expect(row("Platinum")).not.toHaveTextContent("to go");
+  });
+
+  // Its own number is still met, so it reads like any rank waiting on a lower one.
+  it("aHeldRankMetOnItsOwnShowsTheOpenLockWhileAtRisk", () => {
+    renderLadder({
+      ...heldSilver,
+      rank: "diamond",
+      atRisk: { rank: "diamond", daysLeft: 13, causeRank: "gold" },
+      ladder: (heldSilver.ladder ?? []).map((rank) =>
+        ["gold", "platinum", "diamond"].includes(rank.key ?? "")
+          ? {
+              ...rank,
+              state: "reached",
+              ...(rank.key !== "gold" && { unlocksWith: "gold" }),
+            }
+          : rank,
+      ),
+    });
+    const row = (name: string) =>
+      screen.getByRole("heading", { name, level: 3 }).closest("li")!;
+    for (const name of ["Platinum", "Diamond"]) {
+      expect(row(name)).toHaveTextContent("Unlocks with Gold");
+      expect(row(name)).not.toHaveTextContent("At risk");
+    }
+    expect(row("Gold")).toHaveTextContent(/At risk.*82%/);
+  });
+
   it("atRiskShowsTheReconnectFixWithALink", () => {
     const view: RanksView = {
       ...heldSilver,
@@ -269,5 +396,118 @@ describe("Ladder", () => {
       screen.getByRole("link", { name: "Reconnect Chase" }),
     ).toHaveAttribute("href", "/settings/institutions#connection-c1");
     expect(container.textContent).not.toMatch(/Day \d+ of \d+/);
+  });
+});
+
+describe("Ladder waiting ranks", () => {
+  it("aMetRankWaitingOnALowerOneSaysWhatUnlocksIt", () => {
+    // Platinum's and Diamond's own numbers are met, but Gold isn't yet, so neither is held.
+    const view: RanksView = {
+      ...heldSilver,
+      ladder: (heldSilver.ladder ?? []).map((rank) =>
+        rank.key === "platinum" || rank.key === "diamond"
+          ? { ...rank, state: "locked", unlocksWith: "gold" }
+          : rank,
+      ),
+    };
+    renderLadder(view);
+    const row = (name: string) =>
+      screen
+        .getAllByRole("listitem")
+        .find((li) => li.textContent?.startsWith(name))!;
+    for (const name of ["Platinum", "Diamond"]) {
+      expect(row(name)).toHaveTextContent("Unlocks with Gold");
+      expect(row(name)).not.toHaveTextContent("Locked");
+      // Said once, as the row's state, not again as a grey line under it.
+      expect(row(name).textContent?.match(/Unlocks with Gold/g)).toHaveLength(
+        1,
+      );
+    }
+    // A rank that isn't met yet keeps its lock.
+    expect(row("Master")).toHaveTextContent("Locked");
+  });
+});
+
+describe("Ladder peer shares", () => {
+  it("expenseBasedRanksSayTheyWereMeasuredOnEachHouseholdsOwnExpenses", () => {
+    const couples = {
+      ageBand: "35_44",
+      householdType: "couple",
+      unit: "household",
+    };
+    render(
+      <QueryClientProvider client={memberClient()}>
+        <MemoryRouter>
+          <Ladder
+            view={heldSilver}
+            peers={{
+              usOnly: false,
+              rankShares: {
+                group: couples,
+                shares: [
+                  { rank: "silver", share: "0.40" },
+                  { rank: "gold", share: "0.21" },
+                ],
+              },
+            }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const row = (name: string) =>
+      screen
+        .getAllByRole("listitem")
+        .find((li) => li.textContent?.startsWith(name))!;
+    // Gold scales with spending: each household was measured against its own expenses.
+    // Short: the requirement is printed just above, so "this" points at it.
+    expect(row("Gold")).toHaveTextContent("21% of couples 35–44");
+    expect(row("Silver")).toHaveTextContent("40% of couples 35–44");
+    // Each rung also says what that rank frees you to do.
+    expect(row("Gold")).toHaveTextContent(
+      "A job loss or a big repair is an inconvenience, not a crisis.",
+    );
+    expect(row("Silver")).toHaveTextContent(
+      "You stop paying for yesterday and start keeping what you earn.",
+    );
+  });
+
+  it("aShareThatFellBackNamesItsOwnGroup", () => {
+    render(
+      <QueryClientProvider client={memberClient()}>
+        <MemoryRouter>
+          <Ladder
+            view={heldSilver}
+            peers={{
+              usOnly: false,
+              rankShares: {
+                group: {
+                  ageBand: "under_35",
+                  householdType: "single_male",
+                  unit: "household",
+                },
+                shares: [
+                  {
+                    rank: "gold",
+                    share: "0.21",
+                    group: {
+                      ageBand: "under_35",
+                      householdType: "all",
+                      unit: "household",
+                    },
+                  },
+                  { rank: "silver", share: "0.40" },
+                ],
+              },
+            }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const row = (name: string) =>
+      screen
+        .getAllByRole("listitem")
+        .find((li) => li.textContent?.startsWith(name))!;
+    expect(row("Gold")).toHaveTextContent("21% of all households under 35");
+    expect(row("Silver")).toHaveTextContent("40% of single men under 35");
   });
 });

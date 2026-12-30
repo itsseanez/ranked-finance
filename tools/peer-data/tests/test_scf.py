@@ -1,4 +1,5 @@
 import math
+from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -11,6 +12,24 @@ from peerdata.scf import Loan
 FIXTURE = Path(__file__).parent / "fixtures/scf_small.csv"
 RULES = rules.load(Path(__file__).parents[3] / "backend/src/main/resources/ranks/ranks.json")
 NAN = float("nan")
+# The item columns `load` adds, all zero: no debt, no assets, renting, didn't save.
+ZERO_ITEMS = {
+    "debt_card": 0.0,
+    "debt_auto": 0.0,
+    "debt_student": 0.0,
+    "debt_mortgage": 0.0,
+    "debt_other": 0.0,
+    "debt_total": 0.0,
+    "debt_to_income": 0.0,
+    "payment_to_income": 0.0,
+    "payment_over_40": False,
+    "saved": False,
+    "asset_cash": 0.0,
+    "asset_retirement": 0.0,
+    "asset_investments": 0.0,
+    "home_equity": 0.0,
+    "owner": False,
+}
 
 
 def household(hid, age=40, household_type="couple", per_implicate=None, **fields):
@@ -31,6 +50,7 @@ def household(hid, age=40, household_type="couple", per_implicate=None, **fields
         "fi_spending": 0.0,
         "investable": 0.0,
         "retirement": 0.0,
+        **ZERO_ITEMS,
     }
     base.update(fields)
     rows = []
@@ -84,8 +104,13 @@ def test_silver_other_loan_without_rate_fails():
 
 def test_silver_any_loan_over_max_apr_fails():
     assert not flags(**SAVED, loans=[Loan(8000.0, 8.5, "other")])["silver"]
-    assert not flags(**SAVED, loans=[Loan(5000.0, 9.0, "mortgage")])["silver"]
     assert flags(**SAVED, loans=[Loan(5000.0, 8.0, "other")])["silver"]
+
+
+def test_silver_leaves_mortgages_out():
+    # Like the app (Dec 25, 2026): a mortgage over 8%, or with no rate, doesn't block Silver.
+    assert flags(**SAVED, loans=[Loan(5000.0, 9.0, "mortgage")])["silver"]
+    assert flags(**SAVED, loans=[Loan(5000.0, NAN, "mortgage")])["silver"]
 
 
 def test_gold_uses_gold_spending():
@@ -325,3 +350,383 @@ def test_fixture_households_end_to_end():
     # The 19.99% card stops household 1 at Bronze; household 2's 5% education loan isn't under
     # Platinum's limit; household 3 has under 1,000 in savings.
     assert met_by == {1: ["bronze"], 2: ["bronze", "silver", "gold"], 3: []}
+
+
+# --- Item rows: debts, ratios, saved, and assets ---
+
+
+def items(df, cpi_factor=1.0, min_share=1, min_percentile=1):
+    """`item_rows` keyed by (age_band, household_type, metric, item, percentile)."""
+    rows = scf.item_rows(
+        df, cpi_factor=cpi_factor, min_share=min_share, min_percentile=min_percentile
+    )
+    return {(r.age_band, r.household_type, r.metric, r.item, r.percentile): r for r in rows}
+
+
+def everyone(found, metric, item=None, percentile=None):
+    return found[("all", "all", metric, item, percentile)]
+
+
+def test_holder_share_per_type():
+    df = frame(*(household(h, debt_auto=12000.0 if h == 0 else 0.0) for h in range(4)))
+    found = items(df)
+    auto = everyone(found, "debt_holder_share", "auto")
+    assert auto.share == 0.25
+    assert (auto.source, auto.unit, auto.survey_year) == ("SCF", "household", 2025)
+    assert (auto.value, auto.percentile, auto.sample_size) == (None, None, 4)
+    assert everyone(found, "debt_holder_share", "card").share == 0
+    assert {k[3] for k in found if k[2] == "debt_holder_share"} == {
+        "card",
+        "auto",
+        "student",
+        "mortgage",
+        "other",
+    }
+
+
+def test_holder_median_among_holders_only():
+    balances = [10000.0, 20000.0, 0.0, 0.0]
+    df = frame(*(household(h, debt_auto=b) for h, b in enumerate(balances)))
+    median = everyone(items(df), "debt_holder_median", "auto")
+    assert median.value == Decimal("10000.00")
+    assert (median.share, median.percentile, median.sample_size) == (None, None, 2)
+
+
+def test_holder_median_needs_enough_holders():
+    df = frame(*(household(h, debt_auto=5000.0 if h < 2 else 0.0) for h in range(4)))
+    found = items(df, min_share=3)
+    assert ("all", "all", "debt_holder_median", "auto", None) not in found
+    assert everyone(found, "debt_holder_share", "auto").share == 0.5
+    # No holders at all: a share of 0, never a median.
+    assert ("all", "all", "debt_holder_median", "card", None) not in items(df)
+
+
+def test_heloc_folds_into_mortgage(tmp_path):
+    # The extract's MRTHEL is mortgages plus home equity lines on the home (the macro), so a
+    # household whose only debt is a HELOC holds a mortgage, not other debt.
+    raw = pd.read_csv(FIXTURE)
+    three = raw["YY1"] == 3
+    raw.loc[three, ["X1108", "X1103", "X1136"]] = [2000, 1, 0]
+    raw.loc[three, ["MRTHEL", "OTHLOC", "DEBT", "HOUSES", "HOUSECL"]] = [2000, 0, 2000, 150000, 1]
+    raw.to_csv(tmp_path / "scf.csv", index=False)
+    df = scf.load(tmp_path / "scf.csv")
+    found = items(df[df["household"] == 3])
+    assert everyone(found, "debt_holder_share", "mortgage").share == 1
+    assert everyone(found, "debt_holder_share", "other").share == 0
+    assert everyone(found, "debt_holder_median", "mortgage").value == Decimal("2000.00")
+
+
+def test_asset_percentiles_with_zeros():
+    cash = [0.0] * 6 + [1000.0, 2000.0, 3000.0, 4000.0]
+    df = frame(*(household(h, asset_cash=c) for h, c in enumerate(cash)))
+    found = items(df)
+    cuts = [everyone(found, "asset", "cash", p).value for p in range(1, 100)]
+    assert cuts[:60] == [Decimal("0.00")] * 60
+    assert cuts[60] == Decimal("1000.00")
+    assert cuts[98] == Decimal("4000.00")
+    assert everyone(found, "asset", "cash", 1).sample_size == 10
+    # No owners here, so no home equity rows (see test_home_equity_owners_only).
+    assert {k[3] for k in found if k[2] == "asset"} == {"cash", "retirement", "investments"}
+
+
+def test_home_equity_owners_only():
+    owners = [household(h, owner=True, home_equity=e) for h, e in [(0, 50000.0), (1, 100000.0)]]
+    renters = [household(h) for h in range(2, 5)]
+    found = items(frame(*owners, *renters))
+    first = everyone(found, "asset", "home_equity", 1)
+    assert first.value == Decimal("50000.00")
+    assert first.sample_size == 2
+    assert everyone(found, "asset", "home_equity", 99).value == Decimal("100000.00")
+    assert everyone(found, "home_ownership").share == 0.4
+
+
+def test_home_equity_needs_enough_owners():
+    owners = [household(h, owner=True, home_equity=1.0) for h in range(2)]
+    found = items(frame(*owners, *(household(h) for h in range(2, 5))), min_percentile=3)
+    assert ("all", "all", "asset", "home_equity", 1) not in found
+    assert ("all", "all", "asset", "cash", 1) in found
+
+
+def test_ratio_stored_as_percent():
+    df = frame(*(household(h, debt_to_income=0.35, payment_to_income=0.123) for h in range(3)))
+    found = items(df, cpi_factor=2.0)
+    assert everyone(found, "debt_to_income", None, 50).value == Decimal("35.00")
+    assert everyone(found, "payment_to_income", None, 50).value == Decimal("12.30")
+
+
+def test_dollar_values_adjusted_for_inflation():
+    df = frame(*(household(h, debt_total=1000.0, asset_retirement=1000.0) for h in range(3)))
+    found = items(df, cpi_factor=1.05)
+    assert everyone(found, "debt_total", None, 50).value == Decimal("1050.00")
+    assert everyone(found, "asset", "retirement", 50).value == Decimal("1050.00")
+
+
+def test_payment_over_40_and_saved_shares():
+    df = frame(
+        household(0, payment_over_40=True, saved=True),
+        household(1, saved=True),
+        household(2, saved=True),
+        household(3),
+    )
+    found = items(df)
+    assert everyone(found, "payment_over_40_share").share == 0.25
+    assert everyone(found, "saved_share").share == 0.75
+    assert everyone(found, "saved_share").item is None
+
+
+def test_implicates_averaged():
+    differs = {1: {"saved": True}, 2: {"saved": True}}
+    held = {1: {"debt_card": 100.0}, 3: {"debt_card": 300.0}}
+    df = frame(
+        *(household(h, per_implicate=differs) for h in range(2)),
+        *(household(h, per_implicate=held) for h in range(2, 4)),
+    )
+    found = items(df)
+    assert everyone(found, "saved_share").share == pytest.approx(0.2)
+    assert everyone(found, "debt_holder_share", "card").share == pytest.approx(0.2)
+    # Distinct households, not household-implicate rows.
+    assert everyone(found, "saved_share").sample_size == 4
+    assert everyone(found, "debt_holder_median", "card").sample_size == 2
+
+
+def test_item_shares_rounded_to_five_decimals():
+    df = frame(*(household(h, saved=h == 0) for h in range(300)))
+    assert everyone(items(df), "saved_share").share == 0.00333
+
+
+def test_small_group_has_no_item_rows():
+    df = frame(*(household(h) for h in range(3)), household(9, age=60))
+    found = items(df, min_share=4, min_percentile=4)
+    assert {(k[0], k[1]) for k in found} == {("all", "all")}
+
+
+def test_load_maps_debts_assets_and_ratios():
+    people = _by_household(scf.load(FIXTURE))
+    one, two, three = people[1], people[2], people[3]
+    assert (one["debt_card"], one["debt_auto"], one["debt_student"]) == (1000, 8000, 20000)
+    assert (one["debt_mortgage"], one["debt_other"], one["debt_total"]) == (0, 0, 29000)
+    # Mortgage with its HELOC; other = rental mortgage (RESDBT) + other installment loan.
+    assert (two["debt_mortgage"], two["debt_other"]) == (105000, 53000)
+    assert three["debt_other"] == 2300  # a line of credit not secured by the home
+    assert one["debt_to_income"] == pytest.approx(0.29)
+    assert one["payment_to_income"] == pytest.approx(0.063)
+    assert (bool(one["payment_over_40"]), bool(two["payment_over_40"])) == (False, True)
+    assert (bool(one["saved"]), bool(two["saved"])) == (True, False)
+    assert one["asset_cash"] == 5000
+    assert one["asset_retirement"] == 10000
+    assert one["asset_investments"] == 3000  # funds + stocks
+    assert (bool(one["owner"]), bool(two["owner"])) == (False, True)
+    assert two["home_equity"] == 300000 - 105000
+
+
+def test_share_rows_count_households_in_all_five_implicates():
+    # Household 0 holds Bronze in all five implicates, household 1 in four, the rest in none.
+    four = {5: {"liq": 0.0}}
+    df = frame(
+        household(0, liq=1000.0),
+        household(1, liq=1000.0, per_implicate=four),
+        *(household(h) for h in range(2, 6)),
+    )
+    rows = {r.rank: r for r in scf.share_rows(df, RULES, 2025, min_sample=1)}
+    assert rows["bronze"].households == 1
+    assert rows["bronze"].sample_size == 6
+    assert rows["diamond"].households == 0
+
+
+def test_a_household_with_fewer_than_five_implicates_does_not_count():
+    df = frame(household(0, liq=1000.0))
+    df = df[df["implicate"] != 5]
+    rows = {r.rank: r for r in scf.share_rows(df, RULES, 2025, min_sample=1)}
+    assert rows["bronze"].households == 0
+
+
+def test_months_and_years_saved_use_the_flags_inputs():
+    df = frame(
+        household(
+            0,
+            liq=6000.0,
+            gold_spending=12000.0,
+            fi_spending=40000.0,
+            investable=100_000.0,
+            retirement=40_000.0,
+        ),
+        household(1, liq=6000.0),
+    )
+    first = df["household"] == 0
+    assert scf.months_saved(df)[first].tolist() == [6.0] * 5
+    # (100,000 - 0.15 * 40,000) / 40,000 = 2.35
+    assert scf.years_saved(df, RULES)[first].tolist() == pytest.approx([2.35] * 5)
+    # No spending: zero, not infinity.
+    assert scf.months_saved(df)[~first].tolist() == [0.0] * 5
+    assert scf.years_saved(df, RULES)[~first].tolist() == [0.0] * 5
+
+
+def depth(df, min_sample=1):
+    return scf.depth_rows(df, RULES, 2025, min_sample=min_sample)
+
+
+def steps(found, rank, band="all", kind="all"):
+    return {
+        r.value: r for r in found if (r.rank, r.age_band, r.household_type) == (rank, band, kind)
+    }
+
+
+def test_depth_rows_steps():
+    found = depth(frame(household(0)))
+    assert sorted(steps(found, "gold")) == list(range(3, 37))
+    assert sorted(steps(found, "diamond")) == list(range(1, 101))
+    assert sorted(steps(found, "master")) == list(range(3, 101))
+    assert sorted(steps(found, "grandmaster")) == list(range(10, 101))
+    assert sorted(steps(found, "legend")) == list(range(25, 101))
+    assert {r.rank for r in found} == {"gold", *scf.SCALED_TO_SPENDING}
+    row = steps(found, "gold")[3]
+    assert (row.survey_year, row.age_band, row.household_type) == (2025, "all", "all")
+    assert (row.share, row.households, row.sample_size) == (0, 0, 1)
+
+
+def test_depth_counts_months_and_years_saved():
+    saved = {"liq": 12000.0, "gold_spending": 12000.0}  # 12 months
+    rich = {"fi_spending": 40000.0, "investable": 1_200_000.0}  # 30 years
+    df = frame(household(0, **saved, **rich), household(1, **saved), household(2), household(3))
+    found = depth(df)
+    gold = steps(found, "gold")
+    assert (gold[12].share, gold[12].households) == (0.5, 2)
+    assert (gold[13].share, gold[13].households) == (0, 0)
+    legend = steps(found, "legend")
+    assert (legend[30].share, legend[30].households) == (0.25, 1)
+    assert (legend[31].share, legend[31].households) == (0, 0)
+
+
+def test_depth_counts_a_household_only_if_it_reaches_the_step_in_all_five_implicates():
+    shallow = {5: {"liq": 3000.0}}  # 3 months in one implicate, 12 in the rest
+    df = frame(household(0, liq=12000.0, gold_spending=12000.0, per_implicate=shallow))
+    gold = steps(depth(df), "gold")
+    assert (gold[3].share, gold[3].households) == (1, 1)
+    assert gold[4].share == pytest.approx(0.8)
+    assert gold[4].households == 0
+
+
+def test_depth_is_stacked():
+    # 200 years saved, but a card over the max APR keeps this household at Bronze.
+    df = frame(
+        household(
+            0,
+            liq=1000.0,
+            card_balance=500.0,
+            card_rate=20.0,
+            fi_spending=40000.0,
+            investable=8_000_000.0,
+        )
+    )
+    legend = steps(depth(df), "legend")
+    assert all(r.share == 0 and r.households == 0 for r in legend.values())
+
+
+def test_depth_shares_fall_as_steps_rise():
+    df = frame(
+        *(
+            household(h, liq=1000.0 * (h + 1), gold_spending=12000.0, fi_spending=1000.0)
+            for h in range(10)
+        )
+    )
+    gold = steps(depth(df), "gold")
+    shares = [gold[m].share for m in range(3, 37)]
+    assert shares == sorted(shares, reverse=True)
+    assert shares[0] > shares[-1]
+
+
+def test_depth_skips_small_groups():
+    households = [household(h) for h in range(4)] + [household(99, age=60)]
+    found = depth(frame(*households), min_sample=5)
+    assert {(r.age_band, r.household_type) for r in found} == {("all", "all")}
+
+
+def test_a_household_exactly_on_a_step_reaches_it():
+    # 2000 / (1600 / 12) is 14.999999999999998 in floats but exactly 15 months.
+    df = frame(household(0, liq=2000.0, gold_spending=1600.0))
+    gold = steps(depth(df), "gold")
+    assert (gold[15].share, gold[15].households) == (1, 1)
+
+
+def test_depth_with_all_zero_weights_raises():
+    df = frame(household(0, weight=0.0))
+    with pytest.raises(ValueError):
+        depth(df)
+
+
+def test_depth_is_weighted():
+    saved = {"liq": 12000.0, "gold_spending": 12000.0}
+    df = frame(household(0, weight=3.0, **saved), household(1, weight=1.0))
+    gold = steps(depth(df), "gold")
+    assert gold[12].share == 0.75
+    assert gold[12].households == 1
+
+
+def savings(df, **kw):
+    kw.setdefault("min_sample", 1)
+    return scf.savings_rows(df, RULES, 2025, **kw)
+
+
+def savings_steps(rows, rank, unit):
+    return {
+        r.value: r
+        for r in rows
+        if (r.rank, r.unit_saved, r.age_band, r.household_type) == (rank, unit, "all", "all")
+    }
+
+
+def test_savings_rows_steps():
+    found = savings(frame(household(0)))  # Silver: no debt, nothing saved
+    # Only ranks at or above the household's have anyone at them or lower.
+    assert {(r.rank, r.unit_saved) for r in found} == {
+        *((rank, "months") for rank in ("iron", "bronze", "silver", "gold")),
+        *(
+            (rank, "years")
+            for rank in (
+                "iron",
+                "bronze",
+                "silver",
+                "gold",
+                "platinum",
+                "diamond",
+                "master",
+                "grandmaster",
+            )
+        ),
+    }
+    assert sorted(savings_steps(found, "silver", "years")) == list(range(1, 101))
+    assert sorted(savings_steps(found, "silver", "months")) == list(range(1, 37))
+
+
+def test_savings_count_only_households_at_the_rank_or_lower():
+    rich = {"fi_spending": 40000.0, "investable": 240_000.0}  # 6 years
+    short = {"liq": 1000.0, "gold_spending": 12000.0}  # Silver, short of Gold
+    card = {"card_balance": 500.0, "card_rate": 20.0}  # Bronze only
+    df = frame(
+        household(0, **rich, **short),
+        household(1, **rich, **short, **card),
+        household(2, fi_spending=40000.0, **short),  # Silver, nothing saved
+        household(3, fi_spending=40000.0, **short),
+        household(4, **rich, liq=12000.0, gold_spending=12000.0),  # above Silver: never counted
+    )
+    found = savings(df)
+
+    def at(rank, value):
+        row = savings_steps(found, rank, "years")[value]
+        return row.share, row.households, row.sample_size
+
+    assert at("silver", 6) == (0.5, 2, 4)
+    assert at("silver", 7) == (0, 0, 4)
+    assert at("bronze", 6) == (1, 1, 1)
+    assert at("grandmaster", 6) == (0.6, 3, 5)
+
+
+def test_savings_skip_small_groups():
+    # Four households, but only one at Bronze or lower.
+    card = {"liq": 1000.0, "card_balance": 500.0, "card_rate": 20.0}
+    df = frame(
+        household(0, **card), *(household(h, liq=1000.0, gold_spending=12000.0) for h in (1, 2, 3))
+    )
+    ranks = {r.rank for r in savings(df, min_sample=2)}
+    assert "silver" in ranks
+    assert "bronze" not in ranks

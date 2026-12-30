@@ -296,7 +296,7 @@ describe("app shell", () => {
     expect(within(menu).queryByText(/Ask/)).toBeNull();
   });
 
-  it("profileMenuOpensWithSettingsNotificationsThemeAndSignOut", async () => {
+  it("profileMenuHoldsThemeAndSignOutWithSettingsAndNotificationsOnTheRail", async () => {
     const user = userEvent.setup();
     renderAt("/");
     const button = await screen.findByRole("button", {
@@ -313,11 +313,15 @@ describe("app shell", () => {
     expect(menu).toContainElement(document.activeElement as HTMLElement);
     expect(within(menu).getByText("Owner")).toBeInTheDocument();
     expect(within(menu).getByText("owner@example.com")).toBeInTheDocument();
+    expect(within(menu).queryAllByRole("link")).toHaveLength(0);
+    const foot = screen.getByRole("navigation", {
+      name: "Notifications and settings",
+    });
     expect(
-      within(menu).getByRole("link", { name: "Notifications" }),
+      within(foot).getByRole("link", { name: "Notifications" }),
     ).toHaveAttribute("href", "/notifications");
     expect(
-      within(menu).getByRole("link", { name: "Settings" }),
+      within(foot).getByRole("link", { name: "Settings" }),
     ).toHaveAttribute("href", "/settings");
     expect(within(menu).getByRole("radio", { name: "System" })).toBeChecked();
     await user.click(within(menu).getByRole("radio", { name: "Dark" }));
@@ -356,13 +360,15 @@ describe("app shell", () => {
       name: "Open account menu",
     });
     await user.click(button);
-    expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Sign out" }),
+    ).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
 
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(
-      screen.queryByRole("link", { name: "Settings" }),
+      screen.queryByRole("button", { name: "Sign out" }),
     ).not.toBeInTheDocument();
     expect(button).toHaveFocus();
   });

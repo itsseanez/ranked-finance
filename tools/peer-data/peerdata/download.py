@@ -10,6 +10,7 @@ no person; no source asks for a contact. Set `PEERDATA_BLS_KEY` to use a BLS reg
 import json
 import os
 import shutil
+import urllib.error
 import urllib.request
 import zipfile
 from datetime import date
@@ -27,6 +28,9 @@ SCF_FULL_URL = "https://www.federalreserve.gov/econres/files/scf2025s.zip"
 SIPP_URL = "https://www2.census.gov/programs-surveys/sipp/data/datasets/2025/pu2025_csv.zip"
 CPS_URL = "https://www2.census.gov/programs-surveys/cps/datasets/2026/march/asecpub26csv.zip"
 BLS_URL = "https://api.bls.gov/publicAPI/v2/timeseries/data/"
+# BLS Consumer Expenditure Surveys, 2025 Interview PUMD, CSV (www.bls.gov/cex/pumd_data.htm).
+CE_URL = "https://www.bls.gov/cex/pumd/data/csv/intrvw25.zip"
+CE_KINDS = ("fmli", "mtbi", "memi")  # CU characteristics, expenditures, members
 CPI_SERIES = "CUUR0000SA0"  # CPI-U, U.S. city average, all items, not seasonally adjusted
 CPI_FIRST_YEAR = 2024  # SIPP wealth is as of December 2024
 
@@ -46,7 +50,27 @@ def raw_paths(raw: Path) -> dict[str, Path]:
         "sipp": raw / "sipp" / "pu2025.csv",
         "cps": raw / "cps",
         "cpi": raw / "cpi" / "cpi_u.csv",
+        "ce": raw / "ce",  # the unzipped Interview files, in any subfolder (see ce_files)
     }
+
+
+def ce_files(folder: Path) -> dict[str, list[Path]]:
+    """The CE Interview `FMLI`, `MTBI`, and `MEMI` CSVs under `folder`, by kind, sorted by name.
+
+    Names are matched case-insensitively by prefix (`fmli251x.csv`, `fmli252.csv`, ...), in any
+    subfolder, since BLS's zip holds an `intrvw25/` folder. Other files (`ITBI`, `ITII`) are
+    ignored. A kind with no file raises, naming it.
+    """
+    found = sorted(
+        (p for p in folder.rglob("*") if p.suffix.lower() == ".csv"), key=lambda p: p.name.lower()
+    )
+    files = {kind: [p for p in found if p.name.lower().startswith(kind)] for kind in CE_KINDS}
+    missing = [kind for kind, paths in files.items() if not paths]
+    if missing:
+        raise FileNotFoundError(
+            f"no CE {', '.join(missing)} files under {folder}; see README.md (CE download)"
+        )
+    return files
 
 
 def _request(url: str, data: bytes | None = None) -> urllib.request.Request:
@@ -137,3 +161,23 @@ def download(raw: Path, today: date) -> None:
     print(f"Downloading CPI-U ({CPI_SERIES}) from the BLS API")
     paths["cpi"].parent.mkdir(parents=True, exist_ok=True)
     _cpi(paths["cpi"], today)
+    _ce(raw)
+
+
+def _ce(raw: Path) -> None:
+    """The CE Interview zip into `raw/ce/`. bls.gov may refuse scripted requests (HTTP 403);
+    then this says how to fetch the zip by hand, after every other source is in place."""
+    folder = raw_paths(raw)["ce"]
+    folder.mkdir(parents=True, exist_ok=True)
+    archive = raw / "ce.zip"
+    print(f"Downloading {CE_URL}")
+    try:
+        _fetch(CE_URL, archive)
+    except urllib.error.HTTPError as error:
+        raise SystemExit(
+            f"bls.gov refused the CE download ({error.code}). Download {CE_URL} in a browser and "
+            f"unzip it into {folder} (see README.md, CE download); every other source is in place."
+        ) from None
+    _unzip(archive, folder)
+    archive.unlink()
+    ce_files(folder)  # fail now, not at build, if the zip's layout changed

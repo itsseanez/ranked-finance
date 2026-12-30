@@ -43,9 +43,10 @@ export const text = {
     stepOne: "Step 1 of your plan",
     you: "You",
     atRisk: "At risk",
-    topRank: "You have reached the top rank.",
+    topRank: "You hold the top rank.",
     track: "The nine ranks, from Iron to Legend",
     states: rankText.states,
+    unlocks: rankText.unlocksText,
     percentTo: (percent: number, next: string) => `${percent}% to ${next}`,
     nextIs: (next: string) => `next: ${next}`,
     headline: (rank: string, tail: string) => `${rank} · ${tail}`,
@@ -60,10 +61,27 @@ export const text = {
     goal: rankText.goal,
     requirement: rankText.requirement,
     fix: rankText.atRiskFix,
+    needs: rankText.riskNeeds,
+    needsLead: rankText.riskNeedsLead,
     projection: rankText.projectionText,
     projectionPhrase: rankText.projectionPhrase,
     growthNote: rankText.growthNote,
     atYourPace: (phrase: string) => `${phrase} on current pace`,
   },
   page: { title: "Home" },
+  compare: {
+    heading: "How you compare",
+    /** "Compared with couples 35–44" / "Compared with all U.S. households". */
+    group: (group: string) => `Compared with ${group}`,
+    netWorth: "Net worth",
+    spending: "Compared spending",
+    debt: "Total debt",
+    /** "Higher than about 68% of couples 35–44". */
+    percentile: (kind: "higher" | "lower", percent: number, group: string) =>
+      `${kind === "higher" ? "Higher" : "Lower"} than about ${percent}% of ${group}`,
+    /** "$3,410/mo · average $3,900/mo" (CE figures are averages). */
+    spendingLine: (mine: string, average: string) =>
+      `${mine}/mo · average ${average}/mo`,
+    link: "See how you compare",
+  },
 };

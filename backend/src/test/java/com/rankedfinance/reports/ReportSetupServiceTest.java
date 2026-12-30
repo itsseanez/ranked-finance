@@ -76,6 +76,7 @@ class ReportSetupServiceTest {
                 ReportSetups.defaultLayout().sections(),
                 null,
                 new FilterSetup(List.of(ids), List.of(), List.of()),
+                null,
                 null);
     }
 
@@ -100,12 +101,19 @@ class ReportSetupServiceTest {
     }
 
     @Test
-    void layoutDefaultsToTheFourSectionsWhenNoneSaved() {
+    void layoutDefaultsToAllSevenSectionsWhenNoneSaved() {
         var view = service.layout(me);
 
         assertThat(view.setup().sections())
                 .extracting(ReportSetup.SectionSetup::key)
-                .containsExactly("cash_flow", "spending", "income_spending", "net_worth");
+                .containsExactly(
+                        "compare",
+                        "cash_flow",
+                        "spending",
+                        "income_spending",
+                        "net_worth",
+                        "debt",
+                        "assets");
         assertThat(view.droppedFilters()).isZero();
     }
 
@@ -116,6 +124,7 @@ class ReportSetupServiceTest {
                         ReportSetups.defaultLayout().sections(),
                         new ReportSetup.PeriodSetup("relative", "month", null),
                         null,
+                        null,
                         null);
 
         assertThat(thrown(() -> service.saveLayout(me, withPeriod)).code())
@@ -124,7 +133,7 @@ class ReportSetupServiceTest {
                 .isEqualTo(ErrorCode.VALIDATION_FAILED);
         // The view is the browser's to remember, not the layout's.
         ReportSetup withScope =
-                new ReportSetup(ReportSetups.defaultLayout().sections(), null, null, "me");
+                new ReportSetup(ReportSetups.defaultLayout().sections(), null, null, "me", null);
         assertThat(thrown(() -> service.saveLayout(me, withScope)).code())
                 .isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(service.layout(me).setup().scope()).isNull();
@@ -253,5 +262,31 @@ class ReportSetupServiceTest {
         ApiException e = thrown(() -> racing().update(me, b.id(), "monthly", null));
 
         assertThat(e.code()).isEqualTo(ErrorCode.CONFLICT);
+    }
+
+    @Test
+    void layoutNeverStoresOrReturnsATab() {
+        service.saveLayout(
+                me,
+                new ReportSetup(
+                        ReportSetups.defaultLayout().sections(), null, null, null, "spending"));
+
+        assertThat(service.layout(me).setup().tab()).isNull();
+    }
+
+    @Test
+    void aSavedReportKeepsItsTab() {
+        var saved =
+                service.create(
+                        me,
+                        "Net worth",
+                        new ReportSetup(
+                                ReportSetups.defaultLayout().sections(),
+                                null,
+                                null,
+                                null,
+                                "net_worth"));
+
+        assertThat(service.get(me, saved.id()).setup().tab()).isEqualTo("net_worth");
     }
 }

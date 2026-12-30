@@ -68,6 +68,13 @@ export function formatMoney(
   );
 }
 
+/**
+ * An amount to the dollar ("$292,605"), for a big number, a row, or a peer strip; tables keep the
+ * cents. Reports, Home, and Ranks all use it.
+ */
+export const wholeMoney = (amount: string | undefined, currency: string) =>
+  formatMoney(String(Math.round(Number(amount ?? 0))), currency);
+
 /** "2026-11-28" as a local date (new Date("2026-11-28") would be UTC midnight). */
 function localDate(isoDate: string): Date {
   const [year, month, day] = isoDate.split("-").map(Number);

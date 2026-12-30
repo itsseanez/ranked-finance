@@ -156,7 +156,7 @@ describe("deleteAccountConfirm", () => {
     ));
     expect(
       screen.getByText(
-        /This permanently deletes Savings, its transactions, and its balance history\. Your net worth chart will no longer include it\. Your past ranks stay as they were\. This can't be undone\./,
+        /This permanently deletes Savings, its transactions, and its balance history\. Your net worth chart will no longer include it\. This can't be undone\. Your ranks are worked out again without it, so you lose any rank it earned you\. To keep those ranks, mark it closed instead\./,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/won't come back/)).not.toBeInTheDocument();

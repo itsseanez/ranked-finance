@@ -93,6 +93,43 @@ describe("step text", () => {
     expect(text.step.recoveryTag(step({}), ladder)).toBeNull();
   });
 
+  it("recoveryTagOnlySaysKeepsWhenTheStepIsEnough", () => {
+    const short = { kind: "target", current: "600.00", target: "1000.00" };
+    const fund = step({
+      rank: "gold",
+      recovery: "keeps",
+      daysLeft: 13,
+      recoveryRank: "diamond",
+    });
+    const withShort = (...keys: string[]) =>
+      ladder.map((r) =>
+        keys.includes(r.key ?? "") ? { ...r, progress: short } : r,
+      );
+    expect(text.step.recoveryTag(fund, withShort("gold"))).toBe(
+      "Keeps Diamond · 13 days left",
+    );
+    expect(text.step.recoveryTag(fund, withShort("gold", "diamond"))).toBe(
+      "Needed for Diamond · 13 days left",
+    );
+    expect(
+      text.step.recoveryTag(
+        { ...fund, recovery: "earns_back" },
+        withShort("gold", "diamond"),
+      ),
+    ).toBe("Needed to earn back Diamond");
+    // One of several debts isn't enough either.
+    expect(
+      text.step.recoveryTag({ ...fund, partIndex: 1, partCount: 2 }, ladder),
+    ).toBe("Needed for Diamond · 13 days left");
+    // A rank above the one at risk doesn't matter to keeping it.
+    expect(
+      text.step.recoveryTag(
+        { ...fund, recoveryRank: "platinum" },
+        withShort("gold", "diamond"),
+      ),
+    ).toBe("Keeps Platinum · 13 days left");
+  });
+
   it("aLaterStepShowsOnlyItsOwnNumbers", () => {
     const loan = step({
       rank: "platinum",

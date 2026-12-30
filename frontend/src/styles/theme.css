@@ -2,33 +2,82 @@
 
 /* Design tokens (see CLAUDE.md). Tailwind turns each one into utilities: bg-accent, text-debt, border-line... */
 @theme {
-  --color-accent: #5b3fd6;
-  /* Only behind white text (buttons, the active chip). The same purple in light mode; in dark mode
-     it stays saturated while --color-accent lightens for text, borders, focus rings, and bars and
-     lines, which need 3:1 against the card and carry no text. */
-  --color-accent-fill: #5b3fd6;
-  /* Soft gold for the detail line on the accent-fill hero. The fill is #5b3fd6 in both themes, so
-     one value serves both: 5.4:1 against it (white text is 6.7:1). */
+  /* Links, selected borders, and focus rings: black in light mode, a light gold in dark mode.
+     Surfaces are all neutral greys in both themes, with no tint, so gold is the only color the
+     theme itself adds; on white, gold is kept for fills and lines, where it stays bright. */
+  --color-accent: #0a0a0a;
+  /* The same gold for bars and chart lines, which carry no text: Legend's own, a hair deeper in
+     light mode to reach 3:1 on white. */
+  --color-accent-line: #b28b3a;
+  /* Legend's gold itself, in both themes: buttons, the active chip, the wordmark. White is only
+     2.9:1 on it, so its text is always --color-on-accent (6:1). */
+  --color-accent-fill: #b8913f;
+  --color-on-accent: #0a0a0a;
+  /* Black (charcoal in dark mode), behind white text: the Ranks banner with no rank yet. */
+  --color-accent-deep: #0a0a0a;
+  /* Soft gold for the detail line on that banner and on dark rank banners. */
   --color-on-accent-detail: #fde68a;
-  --color-accent-tint: #f1eefc;
-  --color-accent-track: #e4defa;
+  /* Rank banners (the Ranks page, How you compare, Road to Legend's goal) in the theme's own
+     colors: a pale tint under black text in light mode, a deep tone under white in dark mode. */
+  --color-banner-light: #f6eedc;
+  --color-banner-dark: #2a2a2a;
+  --color-accent-tint: #f4f4f4;
+  --color-accent-track: #e8e8e8;
   /* Iron's medal, and the ring of the empty unranked medal. */
+  /* The badge of a rank still out of reach. */
+  --color-locked: #8a8a8a;
   --color-medal-iron: #57534e;
   /* A neutral chart series beside a red one (loans beside credit cards on Reports). */
   --color-chart-neutral: #57534e;
   /* A text link in the accent color darkens to this on hover. */
-  --color-accent-dark: #3f2aa3;
+  --color-accent-dark: #525252;
   --color-gain: #15803d;
-  /* Gain text on the accent tint (the current account row): 6.2:1 where --color-gain is 4.4:1. */
+  /* Gain text on the accent tint (the current account row): 6.2:1 where --color-gain is lower. */
   --color-gain-strong: #166534;
   --color-debt: #b91c1c;
-  /* Behind white text (Delete, the unread badge); stays saturated in dark mode like accent-fill. */
+  /* Behind white text (Delete, the unread badge); stays saturated in dark mode. */
   --color-debt-fill: #b91c1c;
-  --color-warn: #a16207;
+  /* Orange rather than amber, so a warning never looks like the gold accent. */
+  --color-warn: #c2410c;
   --color-ink: #0a0a0a;
   --color-page: #fafafa;
   --color-card: #ffffff;
-  --color-line: #e3e3e3;
+  --color-line: #e5e5e5;
+  /* Chart slices that aren't category groups (the top merchants donut), each at least 3:1 on the
+     card; "rest" is the grey Everything else slice. */
+  --color-slice-1: #5b3fd6;
+  --color-slice-2: #0e7490;
+  --color-slice-3: #b45309;
+  --color-slice-4: #15803d;
+  --color-slice-5: #be185d;
+  --color-slice-6: #4338ca;
+  --color-slice-7: #a16207;
+  --color-slice-8: #0f766e;
+  --color-slice-9: #9333ea;
+  --color-slice-10: #c2410c;
+  --color-slice-rest: #8c8c8c;
+  /* One color per category group in charts (components/category-icons.ts). The donut sorts by size,
+     so any two can touch: the usual largest eight are far apart, also with color blindness, and
+     each is at least 3:1 on every theme's card (theme.test.ts). Change them as a set. */
+  --color-cat-income: #16a34a;
+  --color-cat-transfer: #00a0b8;
+  --color-cat-housing: #00766d;
+  --color-cat-utilities: #7e5600;
+  --color-cat-food: #e97125;
+  --color-cat-transport: #0963fb;
+  --color-cat-insurance: #4c28a9;
+  --color-cat-health: #d9004f;
+  --color-cat-debt: #730f4d;
+  --color-cat-shopping: #af45bf;
+  --color-cat-entertainment: #ac74fb;
+  --color-cat-travel: #005278;
+  --color-cat-personal: #ee5cb9;
+  --color-cat-family: #2e4b11;
+  --color-cat-giving: #8f0d23;
+  --color-cat-gov: #2d6ec6;
+  --color-cat-services: #398e65;
+  --color-cat-cash: #407f1c;
+  --color-cat-other: #6b7280;
 
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
   /* The wordmark only (components/Wordmark.tsx); Sora 800 is self-hosted via @fontsource. */
@@ -113,20 +162,469 @@ body {
  */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-page: #0b0b0e;
-  --color-card: #16161b;
-  --color-line: #2a2a31;
-  --color-ink: #f4f4f5;
-  --color-accent: #a797ff;
-  --color-accent-dark: #c9bfff;
-  --color-accent-tint: #241d45;
-  --color-accent-track: #2e2754;
+  --color-page: #181818;
+  --color-card: #212121;
+  --color-line: #363636;
+  --color-ink: #fafafa;
+  --color-accent: #dcba6a;
+  --color-accent-line: #b8913f;
+  --color-accent-dark: #efd79b;
+  --color-accent-tint: #2e2e2e;
+  --color-accent-track: #404040;
   --color-medal-iron: #8a857f;
   --color-chart-neutral: #8a857f;
   --color-gain: #4ade80;
   --color-gain-strong: #4ade80;
   --color-debt: #f87171;
-  --color-warn: #facc15;
+  --color-warn: #fb923c;
+  --color-slice-1: #a797ff;
+  --color-slice-2: #22d3ee;
+  --color-slice-3: #f59e0b;
+  --color-slice-4: #4ade80;
+  --color-slice-5: #f472b6;
+  --color-slice-6: #818cf8;
+  --color-slice-7: #facc15;
+  --color-slice-8: #2dd4bf;
+  --color-slice-9: #c084fc;
+  --color-slice-10: #fb923c;
+  --color-slice-rest: #6b6b73;
+  --color-cat-income: #16a34a;
+  --color-cat-transfer: #67e8f9;
+  --color-cat-housing: #26af9d;
+  --color-cat-utilities: #a58801;
+  --color-cat-food: #f0ae73;
+  --color-cat-transport: #3ca0ff;
+  --color-cat-insurance: #884eea;
+  --color-cat-health: #ff6467;
+  --color-cat-debt: #de027b;
+  --color-cat-shopping: #f25be1;
+  --color-cat-entertainment: #c0adf2;
+  --color-cat-travel: #078ab1;
+  --color-cat-personal: #ff8cc7;
+  --color-cat-family: #577f3a;
+  --color-cat-giving: #ea384b;
+  --color-cat-gov: #6575cb;
+  --color-cat-services: #0c9a5b;
+  --color-cat-cash: #75a457;
+  --color-cat-other: #6b7280;
+  --color-accent-deep: #2a2a2a;
+}
+
+/*
+ * Rank banners and Road to Legend's line follow the theme. "Your rank" is the exception: with these
+ * unset, each falls back to its rank's own colors (--banner-light and --rank-accent, set inline).
+ */
+:root {
+  --banner-line: var(--color-accent-line);
+}
+:root[data-accent^="rank-"] {
+  --color-banner-light: initial;
+  --color-banner-dark: initial;
+  --banner-line: initial;
+}
+
+/*
+ * The other themes (AccentPicker sets data-accent; Legend's gold is the base above). Each
+ * provided one is a whole palette a real product ships, both modes written out in full because a
+ * light block would otherwise override the dark base; theme.test.ts holds them all to WCAG AA.
+ * Rank ones are the ranks' colors. Screen only, so print keeps its black links.
+ */
+@media screen {
+  /* Vercel's Geist greys, on white and on true black. */
+  :root[data-accent="mono"] {
+    --color-banner-light: #ebebeb;
+    --color-banner-dark: #1f1f1f;
+    --color-on-accent-detail: #d4d4d4;
+    --color-page: #fafafa;
+    --color-card: #ffffff;
+    --color-line: #ebebeb;
+    --color-ink: #171717;
+    --color-accent: #171717;
+    --color-accent-line: #171717;
+    --color-accent-dark: #4d4d4d;
+    --color-accent-fill: #171717;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #171717;
+    --color-accent-tint: #f2f2f2;
+    --color-accent-track: #ebebeb;
+    --color-warn: #c2410c;
+  }
+  :root[data-theme="dark"][data-accent="mono"] {
+    --color-page: #000000;
+    --color-card: #0a0a0a;
+    --color-line: #2e2e2e;
+    --color-ink: #ededed;
+    --color-accent: #ededed;
+    --color-accent-line: #ededed;
+    --color-accent-dark: #a1a1a1;
+    --color-accent-fill: #ededed;
+    --color-on-accent: #0a0a0a;
+    --color-accent-deep: #1f1f1f;
+    --color-accent-tint: #1f1f1f;
+    --color-accent-track: #2e2e2e;
+    --color-warn: #fb923c;
+  }
+
+  /* Ranked Finance's own theme before gold (until Dec 25, 2026), surfaces included. */
+  :root[data-accent="purple"] {
+    --color-banner-light: #e6e0fd;
+    --color-banner-dark: #1e1b4b;
+    --color-page: #fafafa;
+    --color-card: #ffffff;
+    --color-line: #e3e3e3;
+    --color-ink: #0a0a0a;
+    --color-accent: #5b3fd6;
+    --color-accent-line: #5b3fd6;
+    --color-accent-dark: #3f2aa3;
+    --color-accent-fill: #5b3fd6;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #5b3fd6;
+    --color-accent-tint: #f1eefc;
+    --color-accent-track: #e4defa;
+    --color-warn: #a16207;
+  }
+  :root[data-theme="dark"][data-accent="purple"] {
+    --color-page: #0b0b0e;
+    --color-card: #16161b;
+    --color-line: #2a2a31;
+    --color-ink: #f4f4f5;
+    --color-accent: #a797ff;
+    --color-accent-line: #a797ff;
+    --color-accent-dark: #c9bfff;
+    --color-accent-fill: #5b3fd6;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #5b3fd6;
+    --color-accent-tint: #241d45;
+    --color-accent-track: #2e2754;
+    --color-warn: #facc15;
+  }
+
+  /* GitHub's light theme, and its softer dark one (Primer's dark dimmed). GitHub's dark link blue is
+     under 4.5:1 on these cards, so links take the next lighter step of the same scale. */
+  :root[data-accent="blue"] {
+    --color-banner-light: #ddf4ff;
+    --color-banner-dark: #143d79;
+    --color-on-accent-detail: #b6e3ff;
+    --color-page: #f6f8fa;
+    --color-card: #ffffff;
+    --color-line: #d1d9e0;
+    --color-ink: #1f2328;
+    --color-accent: #0969da;
+    --color-accent-line: #0969da;
+    --color-accent-dark: #0550ae;
+    --color-accent-fill: #0969da;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #0550ae;
+    --color-accent-tint: #ddf4ff;
+    --color-accent-track: #b6e3ff;
+    --color-warn: #c2410c;
+  }
+  :root[data-theme="dark"][data-accent="blue"] {
+    --color-page: #151b23;
+    --color-card: #212830;
+    --color-line: #3d444d;
+    --color-ink: #d1d7e0;
+    --color-accent: #6cb6ff;
+    --color-accent-line: #478be6;
+    --color-accent-dark: #96d0ff;
+    --color-accent-fill: #316dca;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #2a313c;
+    --color-accent-tint: #2a313c;
+    --color-accent-track: #3d444d;
+    --color-warn: #fb923c;
+  }
+
+  /* IBM Carbon's magenta scale on its Gray 10 and Gray 100 themes' surfaces. */
+  :root[data-accent="rose"] {
+    --color-banner-light: #ffd6e8;
+    --color-banner-dark: #510224;
+    --color-on-accent-detail: #ffd6e8;
+    --color-page: #f4f4f4;
+    --color-card: #ffffff;
+    --color-line: #e0e0e0;
+    --color-ink: #161616;
+    --color-accent: #d02670;
+    --color-accent-line: #d02670;
+    --color-accent-dark: #9f1853;
+    --color-accent-fill: #d02670;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #740937;
+    --color-accent-tint: #fff0f7;
+    --color-accent-track: #ffd6e8;
+    --color-warn: #c2410c;
+  }
+  :root[data-theme="dark"][data-accent="rose"] {
+    --color-page: #161616;
+    --color-card: #262626;
+    --color-line: #393939;
+    --color-ink: #f4f4f4;
+    --color-accent: #ff7eb6;
+    --color-accent-line: #ee5396;
+    --color-accent-dark: #ffafd2;
+    --color-accent-fill: #d02670;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #393939;
+    --color-accent-tint: #393939;
+    --color-accent-track: #525252;
+    --color-warn: #fb923c;
+  }
+  /* Its rail matched its cards. */
+  :root[data-theme="dark"][data-accent="purple"] .nav-surface {
+    --color-card: #16161b;
+  }
+
+  /* The Rank theme: the household's rank's own color, over surfaces that lean the same way. Iron,
+     Bronze, and Gold keep neutral ones, since a warm-tinted dark grey is brown and looks muddy.
+     Legend has no block: its gold is the app's default theme. */
+  :root[data-accent="rank-iron"] {
+    --color-page: #fafafa;
+    --color-card: #ffffff;
+    --color-line: #e5e5e5;
+    --color-ink: #0a0a0a;
+    --color-accent: #57534e;
+    --color-accent-line: #57534e;
+    --color-accent-dark: #292524;
+    --color-accent-fill: #57534e;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #57534e;
+    --color-accent-tint: #f0efee;
+    --color-accent-track: #e0dedc;
+    --color-warn: #c2410c;
+  }
+  :root[data-theme="dark"][data-accent="rank-iron"] {
+    --color-page: #181818;
+    --color-card: #212121;
+    --color-line: #363636;
+    --color-ink: #fafafa;
+    --color-accent: #d6d3d1;
+    --color-accent-line: #a8a29e;
+    --color-accent-dark: #f5f5f4;
+    --color-accent-fill: #57534e;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #2a2a2a;
+    --color-accent-tint: #2e2e2e;
+    --color-accent-track: #404040;
+    --color-warn: #fb923c;
+  }
+  :root[data-accent="rank-bronze"] {
+    --color-page: #fafafa;
+    --color-card: #ffffff;
+    --color-line: #e5e5e5;
+    --color-ink: #0a0a0a;
+    --color-accent: #a34208;
+    --color-accent-line: #b45309;
+    --color-accent-dark: #7c2d12;
+    --color-accent-fill: #b45309;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #7c2d12;
+    --color-accent-tint: #fdf0e6;
+    --color-accent-track: #f8dcc4;
+    --color-warn: #a16207;
+  }
+  :root[data-theme="dark"][data-accent="rank-bronze"] {
+    --color-page: #181818;
+    --color-card: #212121;
+    --color-line: #363636;
+    --color-ink: #fafafa;
+    --color-accent: #f5ab6c;
+    --color-accent-line: #d9782d;
+    --color-accent-dark: #fed7aa;
+    --color-accent-fill: #b45309;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #2a2a2a;
+    --color-accent-tint: #2e2e2e;
+    --color-accent-track: #404040;
+    --color-warn: #facc15;
+  }
+  :root[data-accent="rank-silver"] {
+    --color-page: #f8fafc;
+    --color-card: #ffffff;
+    --color-line: #dfe4ea;
+    --color-ink: #0f172a;
+    --color-accent: #566072;
+    --color-accent-line: #7b8494;
+    --color-accent-dark: #334155;
+    --color-accent-fill: #7b8494;
+    --color-on-accent: #0a0a0a;
+    --color-accent-deep: #334155;
+    --color-accent-tint: #eef1f5;
+    --color-accent-track: #dde2ea;
+    --color-warn: #c2410c;
+  }
+  :root[data-theme="dark"][data-accent="rank-silver"] {
+    --color-page: #14181f;
+    --color-card: #1d222b;
+    --color-line: #343b47;
+    --color-ink: #f1f5f9;
+    --color-accent: #c3cad6;
+    --color-accent-line: #8f99aa;
+    --color-accent-dark: #e2e8f0;
+    --color-accent-fill: #7b8494;
+    --color-on-accent: #0a0a0a;
+    --color-accent-deep: #2a313d;
+    --color-accent-tint: #2a313d;
+    --color-accent-track: #3a4351;
+    --color-warn: #fb923c;
+  }
+  :root[data-accent="rank-gold"] {
+    --color-page: #fafafa;
+    --color-card: #ffffff;
+    --color-line: #e5e5e5;
+    --color-ink: #0a0a0a;
+    --color-accent: #85550f;
+    --color-accent-line: #b7791f;
+    --color-accent-dark: #5f3c0a;
+    --color-accent-fill: #b7791f;
+    --color-on-accent: #0a0a0a;
+    --color-accent-deep: #5f3c0a;
+    --color-accent-tint: #fbf4e2;
+    --color-accent-track: #f3e5bd;
+    --color-warn: #c2410c;
+  }
+  :root[data-theme="dark"][data-accent="rank-gold"] {
+    --color-page: #181818;
+    --color-card: #212121;
+    --color-line: #363636;
+    --color-ink: #fafafa;
+    --color-accent: #f0c05a;
+    --color-accent-line: #d69a2d;
+    --color-accent-dark: #f8dc9c;
+    --color-accent-fill: #b7791f;
+    --color-on-accent: #0a0a0a;
+    --color-accent-deep: #2a2a2a;
+    --color-accent-tint: #2e2e2e;
+    --color-accent-track: #404040;
+    --color-warn: #fb923c;
+  }
+  :root[data-accent="rank-platinum"] {
+    --color-page: #f9f8fe;
+    --color-card: #ffffff;
+    --color-line: #e4e1f0;
+    --color-ink: #0a0a0a;
+    --color-accent: #5b3fd6;
+    --color-accent-line: #5b3fd6;
+    --color-accent-dark: #3f2aa3;
+    --color-accent-fill: #5b3fd6;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #3f2aa3;
+    --color-accent-tint: #f1eefc;
+    --color-accent-track: #e4defa;
+    --color-warn: #c2410c;
+  }
+  :root[data-theme="dark"][data-accent="rank-platinum"] {
+    --color-page: #15141d;
+    --color-card: #1e1c29;
+    --color-line: #353246;
+    --color-ink: #f4f4f5;
+    --color-accent: #a797ff;
+    --color-accent-line: #a797ff;
+    --color-accent-dark: #c9bfff;
+    --color-accent-fill: #5b3fd6;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #2e2754;
+    --color-accent-tint: #2e2754;
+    --color-accent-track: #3d3568;
+    --color-warn: #fb923c;
+  }
+  :root[data-accent="rank-diamond"] {
+    --color-page: #f5fafb;
+    --color-card: #ffffff;
+    --color-line: #dae6e9;
+    --color-ink: #0a0a0a;
+    --color-accent: #0e7490;
+    --color-accent-line: #0e7490;
+    --color-accent-dark: #155e75;
+    --color-accent-fill: #0e7490;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #155e75;
+    --color-accent-tint: #e6f5f8;
+    --color-accent-track: #cdebf1;
+    --color-warn: #c2410c;
+  }
+  :root[data-theme="dark"][data-accent="rank-diamond"] {
+    --color-page: #10191d;
+    --color-card: #182429;
+    --color-line: #2d3d44;
+    --color-ink: #f1f7f9;
+    --color-accent: #67d3e8;
+    --color-accent-line: #2fb0c9;
+    --color-accent-dark: #a5e8f3;
+    --color-accent-fill: #0e7490;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #1f3a43;
+    --color-accent-tint: #1f3a43;
+    --color-accent-track: #2b4d58;
+    --color-warn: #fb923c;
+  }
+  :root[data-accent="rank-master"] {
+    --color-page: #fdf8fa;
+    --color-card: #ffffff;
+    --color-line: #efe1e7;
+    --color-ink: #0a0a0a;
+    --color-accent: #be185d;
+    --color-accent-line: #be185d;
+    --color-accent-dark: #8f1246;
+    --color-accent-fill: #be185d;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #8f1246;
+    --color-accent-tint: #fdeef4;
+    --color-accent-track: #fad4e3;
+    --color-warn: #c2410c;
+  }
+  :root[data-theme="dark"][data-accent="rank-master"] {
+    --color-page: #1b1417;
+    --color-card: #261c20;
+    --color-line: #403137;
+    --color-ink: #faf4f6;
+    --color-accent: #f58ab8;
+    --color-accent-line: #e0558f;
+    --color-accent-dark: #fabbd6;
+    --color-accent-fill: #be185d;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #43222f;
+    --color-accent-tint: #43222f;
+    --color-accent-track: #5a2e40;
+    --color-warn: #fb923c;
+  }
+  :root[data-accent="rank-grandmaster"] {
+    --color-page: #f7f9fd;
+    --color-card: #ffffff;
+    --color-line: #dfe4f0;
+    --color-ink: #0a0a0a;
+    --color-accent: #4965ae;
+    --color-accent-line: #4f6bb5;
+    --color-accent-dark: #374f90;
+    --color-accent-fill: #4f6bb5;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #374f90;
+    --color-accent-tint: #eef2fb;
+    --color-accent-track: #d7e0f6;
+    --color-warn: #c2410c;
+  }
+  :root[data-theme="dark"][data-accent="rank-grandmaster"] {
+    --color-page: #12161f;
+    --color-card: #1b202c;
+    --color-line: #323a4c;
+    --color-ink: #f3f5fa;
+    --color-accent: #9db2ea;
+    --color-accent-line: #7f97da;
+    --color-accent-dark: #c3d0f4;
+    --color-accent-fill: #4f6bb5;
+    --color-on-accent: #ffffff;
+    --color-accent-deep: #29334d;
+    --color-accent-tint: #29334d;
+    --color-accent-track: #384566;
+    --color-warn: #fb923c;
+  }
+}
+
+/*
+ * The navigation (the rail, the phone bar and its menu) is the card's white in light mode, and the
+ * page's charcoal in dark mode, a step below the cards beside it.
+ */
+:root[data-theme="dark"] .nav-surface {
+  --color-card: var(--color-page);
 }
 
 /*
@@ -138,18 +636,49 @@ body {
     color-scheme: light;
     --color-page: #ffffff;
     --color-card: #ffffff;
-    --color-line: #e3e3e3;
+    --color-line: #e5e5e5;
     --color-ink: #0a0a0a;
-    --color-accent: #5b3fd6;
-    --color-accent-dark: #3f2aa3;
-    --color-accent-tint: #f1eefc;
-    --color-accent-track: #e4defa;
+    --color-accent: #0a0a0a;
+    --color-accent-line: #b28b3a;
+    --color-accent-dark: #525252;
+    --color-accent-tint: #f4f4f4;
+    --color-accent-track: #e8e8e8;
     --color-medal-iron: #57534e;
     --color-chart-neutral: #57534e;
     --color-gain: #15803d;
     --color-gain-strong: #166534;
     --color-debt: #b91c1c;
-    --color-warn: #a16207;
+    --color-warn: #c2410c;
+    --color-slice-1: #5b3fd6;
+    --color-slice-2: #0e7490;
+    --color-slice-3: #b45309;
+    --color-slice-4: #15803d;
+    --color-slice-5: #be185d;
+    --color-slice-6: #4338ca;
+    --color-slice-7: #a16207;
+    --color-slice-8: #0f766e;
+    --color-slice-9: #9333ea;
+    --color-slice-10: #c2410c;
+    --color-slice-rest: #8c8c8c;
+    --color-cat-income: #16a34a;
+    --color-cat-transfer: #00a0b8;
+    --color-cat-housing: #00766d;
+    --color-cat-utilities: #7e5600;
+    --color-cat-food: #e97125;
+    --color-cat-transport: #0963fb;
+    --color-cat-insurance: #4c28a9;
+    --color-cat-health: #d9004f;
+    --color-cat-debt: #730f4d;
+    --color-cat-shopping: #af45bf;
+    --color-cat-entertainment: #ac74fb;
+    --color-cat-travel: #005278;
+    --color-cat-personal: #ee5cb9;
+    --color-cat-family: #2e4b11;
+    --color-cat-giving: #8f0d23;
+    --color-cat-gov: #2d6ec6;
+    --color-cat-services: #398e65;
+    --color-cat-cash: #407f1c;
+    --color-cat-other: #6b7280;
   }
   /* Browsers drop background colors when printing; the legend swatches are background colors,
      so keep every color as shown (the print tokens above make the page and cards white). */
@@ -252,37 +781,6 @@ select:not([multiple]) {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f4f4f5' stroke-opacity='0.7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
-/*
- * Rank medals (components/RankMedal.tsx). Light mode: a solid disc with a white star. Dark mode:
- * tonal, so saturated discs don't glare on the near-black page: a dark tint of the rank's color,
- * a ring in that color, and a lightened star. A rank not reached yet is a plain grey outline in
- * dark mode, since a faded tonal medal would look too much like a reached one. Unlayered, so the
- * dark rules beat the opacity utility.
- */
-.rank-medal {
-  background-color: var(--medal);
-}
-.rank-medal-star {
-  color: var(--medal-star);
-}
-:root[data-theme="dark"] .rank-medal {
-  background-color: color-mix(in oklab, var(--medal) 22%, var(--color-card));
-  box-shadow: inset 0 0 0 1.5px
-    color-mix(in oklab, var(--medal) 75%, var(--color-card));
-}
-:root[data-theme="dark"] .rank-medal-star {
-  color: color-mix(in oklab, var(--medal) 55%, white);
-}
-:root[data-theme="dark"] .rank-medal-faint {
-  opacity: 1;
-  background-color: transparent;
-  box-shadow: inset 0 0 0 1.5px
-    color-mix(in oklab, var(--color-ink) 25%, var(--color-card));
-}
-:root[data-theme="dark"] .rank-medal-faint .rank-medal-star {
-  color: color-mix(in oklab, var(--color-ink) 40%, var(--color-card));
-}
-
 /* A native <progress> drawn as a rounded accent bar (the bar and track need separate selectors). */
 progress.rank-bar {
   appearance: none;
@@ -295,15 +793,181 @@ progress.rank-bar::-webkit-progress-bar {
   background: var(--color-accent-track);
 }
 progress.rank-bar::-webkit-progress-value {
-  background: var(--color-accent);
+  background: var(--color-accent-line);
   border-radius: 9999px;
 }
 progress.rank-bar::-moz-progress-bar {
-  background: var(--color-accent);
+  background: var(--color-accent-line);
   border-radius: 9999px;
 }
 
-/* The same bar on the purple Ranks banner: a white fill on a translucent white track. */
+/*
+ * The Ranks banner in the held rank's colors (RankBanner sets --banner-light and --banner-dark):
+ * light mode, a pale tint with dark text and the bar in the rank's deep tone; dark mode, the deep
+ * tone with white text, amber detail, and a white bar.
+ */
+.rank-banner {
+  background-color: var(--color-banner-light, var(--banner-light));
+  color: #0a0a0a;
+}
+/* Links on a banner take its text color: the accent isn't always readable on it. */
+.rank-banner a.text-accent {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* Road to Legend's line, up to the held rank. */
+.rank-track {
+  background: var(--banner-line, var(--rank-accent));
+}
+/* The pattern behind a banner's text (RankBannerArt), fading out toward the words, and fainter on
+   phones, where the words run over more of it. */
+.rank-banner-art {
+  fill: var(--banner-line, var(--own-accent));
+  opacity: 0.1;
+  mask-image: linear-gradient(to left, #000 40%, transparent 90%);
+}
+@media (width >= 48rem) {
+  .rank-banner-art {
+    opacity: 0.17;
+  }
+}
+.rank-banner .rank-banner-soft {
+  color: rgb(10 10 10 / 0.65);
+}
+.rank-banner .rank-banner-text {
+  color: rgb(10 10 10 / 0.85);
+}
+.rank-banner .rank-banner-strong {
+  color: #0a0a0a;
+}
+.rank-banner .rank-banner-detail {
+  color: rgb(10 10 10 / 0.7);
+}
+progress.rank-bar.rank-bar-on-banner,
+progress.rank-bar.rank-bar-on-banner::-webkit-progress-bar {
+  background: rgb(10 10 10 / 0.12);
+}
+progress.rank-bar.rank-bar-on-banner::-webkit-progress-value {
+  background: var(--color-banner-dark, var(--banner-dark));
+}
+progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
+  background: var(--color-banner-dark, var(--banner-dark));
+}
+:root[data-theme="dark"] .rank-banner {
+  background-color: var(--color-banner-dark, var(--banner-dark));
+  color: #fff;
+}
+/* A hairline, so the charcoal banners keep an edge on the page. */
+:root[data-theme="dark"] .rank-banner {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+:root[data-theme="dark"] .rank-banner .rank-banner-soft {
+  color: rgb(255 255 255 / 0.8);
+}
+:root[data-theme="dark"] .rank-banner .rank-banner-text {
+  color: rgb(255 255 255 / 0.9);
+}
+:root[data-theme="dark"] .rank-banner .rank-banner-strong {
+  color: #fff;
+}
+:root[data-theme="dark"] .rank-banner .rank-banner-detail {
+  color: var(--color-on-accent-detail);
+}
+:root[data-theme="dark"] progress.rank-bar.rank-bar-on-banner,
+:root[data-theme="dark"]
+  progress.rank-bar.rank-bar-on-banner::-webkit-progress-bar {
+  background: rgb(255 255 255 / 0.3);
+}
+:root[data-theme="dark"]
+  progress.rank-bar.rank-bar-on-banner::-webkit-progress-value {
+  background: #fff;
+}
+:root[data-theme="dark"]
+  progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
+  background: #fff;
+}
+
+/*
+ * A ladder row in its rank's own colors (Ladder sets the three variables): its badge and its
+ * bar. Dark mode lightens the accent so the deeper colors stay visible. A rank
+ * this build doesn't know falls back to the app's accent.
+ */
+.rank-own {
+  --own-tone: var(--banner-light, var(--color-accent-track));
+  --own-accent: var(--rank-accent, var(--color-accent));
+}
+:root[data-theme="dark"] .rank-own {
+  --own-tone: var(--banner-dark, var(--color-accent-track));
+  --own-accent: color-mix(
+    in srgb,
+    var(--rank-accent, var(--color-accent)) 70%,
+    white
+  );
+}
+/*
+ * RankCrest: flat tones of the rank's own color around dark enamel, with no outlines or shine, so
+ * it sits with the app's cards and icons. The left side faces the light.
+ */
+.rank-crest-light {
+  fill: color-mix(in oklab, var(--rank-accent) 72%, var(--crest-lift, white));
+}
+.rank-crest-warm {
+  --crest-lift: #ffdf8a;
+}
+.rank-crest-base {
+  fill: var(--rank-accent);
+}
+.rank-crest-deep {
+  fill: color-mix(in oklab, var(--rank-accent) 80%, black);
+}
+.rank-crest-enamel {
+  fill: var(--crest-enamel);
+}
+.rank-crest-engraving {
+  fill: none;
+  stroke: white;
+  stroke-width: 0.5;
+  opacity: 0.12;
+}
+.rank-crest-emblem {
+  fill: white;
+}
+.rank-crest-keep {
+  fill: white;
+}
+.rank-crest-cut {
+  fill: black;
+  stroke: black;
+  stroke-width: 6;
+}
+/* Not earned yet, or no rank: the crest's line drawing. */
+.rank-crest-drawing :is(g, path):not(.rank-crest-cut, clipPath *) {
+  fill: none;
+  stroke: color-mix(in oklab, var(--rank-accent) 55%, var(--color-card));
+  stroke-width: 1.25px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+:root[data-theme="dark"]
+  .rank-crest-drawing
+  :is(g, path):not(.rank-crest-cut, clipPath *) {
+  stroke: color-mix(in oklab, var(--rank-accent) 75%, white);
+  stroke-opacity: 0.75;
+}
+
+progress.rank-bar.rank-bar-own,
+progress.rank-bar.rank-bar-own::-webkit-progress-bar {
+  background: var(--own-tone);
+}
+progress.rank-bar.rank-bar-own::-webkit-progress-value {
+  background: var(--own-accent);
+}
+progress.rank-bar.rank-bar-own::-moz-progress-bar {
+  background: var(--own-accent);
+}
+
+/* The same bar on the Ranks banner with no rank yet: a white fill on a translucent white track. */
 progress.rank-bar.rank-bar-on-accent,
 progress.rank-bar.rank-bar-on-accent::-webkit-progress-bar {
   background: rgb(255 255 255 / 0.3);

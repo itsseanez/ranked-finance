@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, parseMoneyInput } from "@/lib/money";
+import { formatMoney, parseMoneyInput, wholeMoney } from "@/lib/money";
 
 describe("parseMoneyInput", () => {
   it("parsesDollarsAndCents", () => {
@@ -57,5 +57,13 @@ describe("formatMoney", () => {
       "4,000.00",
     );
     expect(formatMoney("4000.00", "USD", { cents: true })).not.toMatch(/\+/);
+  });
+});
+
+describe("wholeMoney", () => {
+  it("roundsToWholeDollars", () => {
+    expect(wholeMoney("292605.49", "USD")).toBe("$292,605");
+    expect(wholeMoney("4800.50", "USD")).toBe("$4,801");
+    expect(wholeMoney(undefined, "USD")).toBe("$0");
   });
 });

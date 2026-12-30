@@ -103,8 +103,8 @@ class HouseholdController {
     }
 
     /**
-     * Renames the household, sets its time zone, its country, or its reference person (an admin or
-     * member of it). Admin only; the home currency is fixed.
+     * Renames the household, sets its time zone, or its country. Admin only; the home currency is
+     * fixed. The comparison's reference person is picked automatically (HouseholdComparison).
      */
     @PatchMapping("/household")
     HouseholdDetailsResponse update(CurrentUser current, @RequestBody UpdateHouseholdRequest body) {
@@ -117,7 +117,7 @@ class HouseholdController {
         if (body.country() != null && !COUNTRIES.contains(body.country())) {
             throw ApiException.invalidField("country", "Choose US or CA.");
         }
-        return people.update(current, name, zone, body.country(), body.referenceUserId());
+        return people.update(current, name, zone, body.country());
     }
 
     /**

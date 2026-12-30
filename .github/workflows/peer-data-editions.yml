@@ -27,7 +27,16 @@ jobs:
       - run: uv sync --locked
       - name: Open an issue for each new edition
         run: |
-          uv run python -m peerdata editions > new-editions.txt
+          # Unreachable pages are warnings on stderr (the run stays green); each becomes an
+          # annotation. A page that loads with no edition year still fails the step.
+          uv run python -m peerdata editions > new-editions.txt 2> editions-warnings.txt \
+            || { cat editions-warnings.txt >&2; exit 1; }
+          while IFS= read -r line; do
+            case "$line" in
+              "warning: could not reach"*) echo "::warning::${line#warning: }" ;;
+              *) echo "$line" ;;
+            esac
+          done < editions-warnings.txt
           while IFS= read -r source; do
             [ -n "$source" ] || continue
             title="New ${source} edition available"

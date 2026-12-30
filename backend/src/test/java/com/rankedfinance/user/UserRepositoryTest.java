@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rankedfinance.TestcontainersConfiguration;
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,5 +92,28 @@ class UserRepositoryTest {
                         .query(Integer.class)
                         .single();
         assertThat(columns).isZero();
+    }
+
+    // One query reads several people's About you (household details, peer stats); someone with
+    // nothing filled in comes back EMPTY, and an unknown id is simply missing.
+    @Test
+    void aboutYouForReadsMany() {
+        UUID ann = users.createPerson("ann@example.com", "Ann");
+        UUID pat = users.createPerson("pat@example.com", "Pat");
+        UUID kim = users.createPerson("kim@example.com", "Kim");
+        users.setAboutYou(ann, new AboutYou(1980, "female", "partner", new BigDecimal("85000.5")));
+        users.setAboutYou(pat, new AboutYou(1999, null, "parents", null));
+
+        var about = users.aboutYouFor(List.of(ann, pat, kim, UUID.randomUUID()));
+
+        assertThat(about)
+                .hasSize(3)
+                .containsEntry(
+                        ann, new AboutYou(1980, "female", "partner", new BigDecimal("85000.50")))
+                .containsEntry(pat, new AboutYou(1999, null, "parents", null))
+                .containsEntry(kim, AboutYou.EMPTY);
+        assertThat(users.aboutYou(ann).orElseThrow().grossIncomeYearly())
+                .isEqualTo(new BigDecimal("85000.50"));
+        assertThat(users.aboutYouFor(List.of())).isEmpty();
     }
 }

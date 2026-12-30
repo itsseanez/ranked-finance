@@ -27,6 +27,7 @@ import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
 import com.rankedfinance.user.AboutYou;
 import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.UserRepository;
+import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -178,7 +179,8 @@ class DemoSeederFullSizeTest {
             select value, sample_size, source, survey_year, dollar_month
             from peer_benchmarks
             where metric = :metric and unit = :unit and age_band = :ageBand
-              and household_type = :householdType and percentile is not null
+              and household_type = :householdType
+              and item is not distinct from :item and percentile is not null
             order by percentile
             """;
 
@@ -550,8 +552,10 @@ class DemoSeederFullSizeTest {
                         "PlanService.plan (GET /api/v1/plan)",
                         150,
                         () -> planService.plan(household)));
-        // How you compare: a couple 35-44, so every lookup finds its group without falling back.
-        users.setAboutYou(owner, new AboutYou(1988, null, "partner"));
+        // How you compare: a couple 35-44, so every lookup finds its group without falling back,
+        // with an income before tax so the ratio lookups run too. Spending, debts, assets, and
+        // saved (5C-2) read one window of monthly totals and today's shared accounts.
+        users.setAboutYou(owner, new AboutYou(1988, null, "partner", new BigDecimal("150000")));
         var peersProbe = new PeersProbe(context);
         PeersResponse peersPage = peersProbe.peers(household, owner);
         timings.add(
@@ -563,7 +567,8 @@ class DemoSeederFullSizeTest {
                         explain(
                                 PEER_CUTS,
                                 Map.of(
-                                        "metric", "net_worth",
+                                        "metric", "asset",
+                                        "item", "cash",
                                         "unit", "household",
                                         "ageBand", "35_44",
                                         "householdType", "couple"))));
@@ -625,6 +630,7 @@ class DemoSeederFullSizeTest {
                 applyNewRule(STARBUCKS): %d months recomputed, %d rows matched
                 rank: %s, Gold %s at %d%%
                 peers: net worth p%s, income p%s (%s months)
+                peers 5C-2: spending %s rows (%s months), debts total %s, assets %s rows, saved %s
                 rank history: %s
                 === Timings (median of %d) ===
                 %s=== Plans: EXPLAIN (ANALYZE, BUFFERS) ===
@@ -654,6 +660,11 @@ class DemoSeederFullSizeTest {
                 peersPage.netWorth() == null ? "-" : peersPage.netWorth().percentile(),
                 peersPage.income() == null ? "-" : peersPage.income().percentile(),
                 peersPage.income() == null ? "-" : peersPage.income().monthsUsed(),
+                peersPage.spending() == null ? "-" : peersPage.spending().rows().size(),
+                peersPage.spending() == null ? "-" : peersPage.spending().monthsUsed(),
+                peersPage.debts().total(),
+                peersPage.assets().rows().size(),
+                peersPage.saved() == null ? "-" : peersPage.saved().spentLess(),
                 rankHistory,
                 RUNS,
                 report,

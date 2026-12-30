@@ -29,7 +29,7 @@ export function ItemLimitCard({
       {/* The numbers above say it all; the bar repeats them visually. */}
       <div className="mt-3 h-1.5 rounded-full bg-line" aria-hidden>
         <div
-          className="h-full rounded-full bg-accent"
+          className="h-full rounded-full bg-accent-line"
           style={{ width: `${percent}%` }}
         />
       </div>

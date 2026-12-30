@@ -1,6 +1,7 @@
 package com.rankedfinance.categories;
 
 import com.rankedfinance.accounts.AccountDeleted;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -21,7 +22,9 @@ public class AccountDeletedListener {
 
     // Like TransactionsChangedListener: held until just before COMMIT, on the delete's connection
     // (and so under its HouseholdWriteLock), so a failure here rolls the delete back too.
+    // First, because the ranks' listener reads these totals.
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    @Order(1)
     void on(AccountDeleted event) {
         monthlyTotals.recompute(event.householdId(), event.months());
     }

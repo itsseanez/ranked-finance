@@ -1,6 +1,10 @@
+import { Figures } from "@/components/Figures";
+import { PeerTrack } from "@/components/PeerTrack";
 import { card } from "@/components/styles";
 import { text } from "@/features/ranks/text";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, wholeMoney } from "@/lib/money";
+import { percentileStrip } from "@/lib/peer-strip";
+import { peersText } from "@/lib/peers-text";
 import {
   groupLabel,
   standing,
@@ -9,9 +13,9 @@ import {
 } from "@/lib/peers";
 
 /**
- * One "where you stand" card: the household's percentile on a track, with the group's median
- * marked. Both markers are named in text under the track, and a visually hidden table holds the
- * same figures for screen readers.
+ * One "where you stand" card: the household's percentile on the shared peer strip ("You $X" over
+ * the dot, the group's 10th, median, and 90th under it), as on Reports and Home. The strip's
+ * figures are in words for screen readers, and a visually hidden table holds the same figures.
  */
 export function PercentileCard({
   id,
@@ -33,15 +37,9 @@ export function PercentileCard({
   const group = groupLabel(view.group ?? {});
   const median = formatMoney(view.median ?? "0", view.currency ?? "USD");
   const survey = surveyLabel(view.source, view.surveyYear);
-  // The marker never sits on the very edge, so its ring stays inside the card.
-  const position = Math.min(Math.max(p, 1), 99);
-  // Near an end, the "You" label lines up with the marker's edge instead of overflowing the card.
-  const edge =
-    position < 8
-      ? "-translate-x-2"
-      : position > 92
-        ? "-translate-x-[calc(100%-0.5rem)]"
-        : "-translate-x-1/2";
+  const currency = view.currency ?? "USD";
+  // Whole dollars on the strip, as on Reports and Home.
+  const strip = percentileStrip(p, view, (raw) => wholeMoney(raw, currency));
   return (
     <section aria-labelledby={id} className={`${card} p-6`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -50,37 +48,20 @@ export function PercentileCard({
         </h2>
         <p className="text-base font-semibold">{text.cards.percentile(p)}</p>
       </div>
-      <div
-        aria-hidden
-        className="relative mt-4 h-5 text-xs font-semibold text-accent"
-      >
-        <span
-          className={`absolute whitespace-nowrap ${edge}`}
-          style={{ left: `${position}%` }}
-        >
-          {text.cards.you}
-        </span>
-      </div>
-      <div aria-hidden className="relative mb-2 h-4">
-        <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent-track" />
-        <div className="absolute top-0 left-1/2 h-4 w-0.5 -translate-x-1/2 bg-ink/60" />
-        <div
-          className="absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-card p-0.5"
-          style={{ left: `${position}%` }}
-        >
-          <div className="size-full rounded-full bg-accent" />
-        </div>
-      </div>
-      <div aria-hidden className="relative mb-3 h-4 text-xs text-ink/70">
-        <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">
-          {text.cards.medianMark}
-        </span>
+      <div className="mt-4 mb-3">
+        <PeerTrack
+          position={strip.position}
+          labels={{ you: peersText.strip.you(strip.youAmount) }}
+          ticks={strip.ticks}
+          curve={strip.curve}
+        />
+        <span className="sr-only">{strip.figures}</span>
       </div>
       <p className="max-w-prose text-[15px]">
-        {text.cards.standing(what, s.kind, s.percent, group)}
+        <Figures text={text.cards.standing(what, s.kind, s.percent, group)} />
       </p>
       <p className="mt-1 text-sm text-ink/70">
-        {text.cards.detail(median, survey)}
+        <Figures text={text.cards.detail(median, survey)} />
       </p>
       {notes.length > 0 && (
         <div className="mt-4 space-y-1 border-t border-line pt-3 text-xs text-ink/70">

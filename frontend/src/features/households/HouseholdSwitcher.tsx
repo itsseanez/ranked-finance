@@ -2,12 +2,13 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { FormError } from "@/components/Field";
 import { Menu, type MenuItem } from "@/components/Menu";
+import { MenuCorner } from "@/components/MenuCorner";
 import { useSwitchHousehold } from "@/features/households/api";
 import { householdInitials } from "@/lib/initials";
 import { NewHouseholdDialog } from "@/features/households/NewHouseholdDialog";
 import { text } from "@/features/households/text";
 import { useMe } from "@/lib/me";
-import { rankColors, useRanks } from "@/lib/ranks";
+import { rankAccent, useRanks } from "@/lib/ranks";
 
 const NEW = "new-household";
 
@@ -17,7 +18,7 @@ const railButton =
   "group flex h-14 w-full items-center justify-center rounded-[10px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /**
- * The household's initials in a round badge colored like its rank medal (an unranked household gets
+ * The household's initials in a round badge colored like its rank's crest (an unranked household gets
  * Iron's outline color), so it never looks like a page link. The rank color is the ring and a light
  * wash; the initials stay in ink, because the rank colors only promise 3:1 against the card, short
  * of the 4.5:1 that text this small needs.
@@ -31,7 +32,7 @@ function Badge({
   rank: string | null;
   className: string;
 }) {
-  const color = (rank && rankColors[rank]) || "var(--color-medal-iron)";
+  const color = rankAccent(rank);
   return (
     <span
       aria-hidden
@@ -98,12 +99,14 @@ export function HouseholdSwitcher({ variant }: { variant: "rail" | "menu" }) {
         </span>
         {variant === "rail" ? (
           <span aria-hidden title={currentName} className="flex items-center">
-            <Badge
-              name={currentName}
-              rank={rank}
-              className="size-9 text-[13px]"
-            />
-            <ChevronDown className="ml-0.5 size-3 shrink-0 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+            <MenuCorner>
+              {" "}
+              <Badge
+                name={currentName}
+                rank={rank}
+                className="size-9 text-[13px]"
+              />
+            </MenuCorner>{" "}
           </span>
         ) : (
           <>

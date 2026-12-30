@@ -29,27 +29,33 @@ type FlowNode = {
   drill: Drill | null;
 };
 
-/** Room on each side of the diagram for the node labels. */
-const LABEL_ROOM = 196;
+/**
+ * Room on each side of the diagram for the node labels: the name with its amount underneath, so
+ * the diagram fits a narrower card (the page's main column) without cutting a label.
+ */
+const LABEL_ROOM = 172;
 const NODE_WIDTH = 12;
-const NODE_PADDING = 22;
-const ROW_HEIGHT = 34;
+/** Two lines of label need this much between nodes. */
+const NODE_PADDING = 30;
+const ROW_HEIGHT = 42;
+/** Half a two-line label's height, from its middle. */
+const LABEL_HALF = 16;
 const LABEL_SIZE = 13;
 
 /** Flows that aren't a category: what was kept, invested, or came from elsewhere. */
 function flowColor(key: string): string {
   switch (key) {
     case "invested":
-      return categoryLook("transfer.investment").background;
+      return categoryLook("transfer.investment").color;
     case "kept_in_cash":
     case "from_savings":
       return ACCENT;
     case "net_refunds":
     case "income_reversed":
-      return categoryLook(null).background;
+      return categoryLook(null).color;
     default:
       // An income category (its group's color) or a spending group.
-      return categoryLook(key).background;
+      return categoryLook(key).color;
   }
 }
 
@@ -91,6 +97,14 @@ function FlowNodeShape({
   const anchor =
     node.side === "source" ? "end" : node.side === "use" ? "start" : "middle";
   const label = text.cashFlow.nodeAmount(node.name, node.amount);
+  // The middle's label is one line above it; the sides' are two, centred on the bar.
+  const twoLines = node.side !== "hub";
+  const ringTop = twoLines
+    ? Math.min(y, labelY - LABEL_HALF) - 4
+    : Math.min(y, labelY - 11) - 4;
+  const ringBottom = twoLines
+    ? Math.max(y + height, labelY + LABEL_HALF) + 4
+    : y + Math.max(height, 22) + 4;
   return (
     <g
       {...onActivate(node.drill, onDrill)}
@@ -102,9 +116,9 @@ function FlowNodeShape({
       {/* The focus ring: a rounded box around the bar and its label. */}
       <rect
         x={node.side === "source" ? x - LABEL_ROOM + 4 : x - 4}
-        y={Math.min(y, labelY - 11) - 4}
+        y={ringTop}
         width={node.side === "hub" ? width + 8 : LABEL_ROOM + width}
-        height={Math.max(height, 22) + 8}
+        height={ringBottom - ringTop}
         rx={8}
         fill="none"
         stroke={ACCENT}
@@ -129,6 +143,7 @@ function FlowNodeShape({
         aria-hidden
       >
         <tspan
+          {...(twoLines && { x: labelX, dy: "-0.6em" })}
           fontWeight={500}
           className={
             node.drill
@@ -138,7 +153,11 @@ function FlowNodeShape({
         >
           {node.name}
         </tspan>
-        <tspan dx={6} fillOpacity={0.7} className="tabular-nums">
+        <tspan
+          {...(twoLines ? { x: labelX, dy: "1.2em" } : { dx: 6 })}
+          fillOpacity={0.7}
+          className="tabular-nums"
+        >
           {node.amount}
         </tspan>
       </text>
@@ -309,7 +328,7 @@ export function CashFlowSection({
               className="-mx-1 overflow-x-auto px-1 pb-1"
             >
               <div
-                className="min-w-[680px] text-ink"
+                className="min-w-[520px] text-ink"
                 style={{ height: height + 40 }}
               >
                 <ResponsiveContainer width="100%" height="100%">

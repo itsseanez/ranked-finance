@@ -1,0 +1,60 @@
+import { reportSectionId } from "@/lib/peers";
+
+/** Where a standing puts the dot on the track; shared with Home, so it lives in `lib`. */
+export { trackPosition } from "@/lib/peer-strip";
+
+/**
+ * A median worth marking: present and not zero. Many groups' medians are $0 (most households hold
+ * no taxable investments), and a tick or "typical $0" there would read as a typical balance.
+ */
+export const showsMedian = (median: string | undefined): median is string =>
+  median != null && Number(median) !== 0;
+
+const ratioFormat = new Intl.NumberFormat(undefined, {
+  style: "percent",
+  maximumFractionDigits: 0,
+});
+
+/** A ratio the server sent as a percent ("18.0", "1000.00") as text: "18%", "1,000%". */
+export const formatRatio = (percent: string): string =>
+  ratioFormat.format(Number(percent) / 100);
+
+const listFormat = new Intl.ListFormat(undefined, {
+  style: "long",
+  type: "conjunction",
+});
+
+/** Names or words joined for a sentence: "Alex", "Alex and Sam", "HSA, crypto, and other assets". */
+export const joinList = (items: string[]): string => listFormat.format(items);
+
+/**
+ * Scrolls to a Reports section and moves focus there, so a keyboard user lands where they went.
+ * Smooth unless the person asked for reduced motion.
+ */
+export function goToSection(id: string) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  const reduce = window.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  target.scrollIntoView?.({
+    behavior: reduce ? "auto" : "smooth",
+    block: "start",
+  });
+  target.focus({ preventScroll: true });
+}
+
+/** The element id of a Reports section, which the scorecard and Home link to. */
+export const sectionId = reportSectionId;
+
+const ordinalRules = new Intl.PluralRules("en-US", { type: "ordinal" });
+const ordinalSuffix: Record<string, string> = {
+  one: "st",
+  two: "nd",
+  few: "rd",
+  other: "th",
+};
+
+/** A percentile as an ordinal: 1 → "1st", 22 → "22nd", 77 → "77th". */
+export const ordinal = (n: number): string =>
+  `${n}${ordinalSuffix[ordinalRules.select(n)] ?? "th"}`;

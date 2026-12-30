@@ -1,9 +1,9 @@
 import { Link } from "react-router";
 import { text } from "@/features/home/text";
-import { RankMedal } from "@/components/RankMedal";
+import { RankCrest } from "@/components/RankCrest";
 import { nextRank, percentTo, type RanksView } from "@/lib/ranks";
 
-/** The rank beside net worth: medal, name, and how close the next rank is. Links to /ranks. */
+/** The rank beside net worth: badge, name, and how close the next rank is. Links to /ranks. */
 export function RankBadge({ view }: { view: RanksView }) {
   const next = nextRank(view);
   const percent = percentTo(view);
@@ -13,7 +13,7 @@ export function RankBadge({ view }: { view: RanksView }) {
       to="/ranks"
       className="inline-flex items-center gap-2 rounded-full border border-line bg-card py-1 pr-4 pl-1.5 text-sm hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
-      <RankMedal rank={view.rank ?? null} size="sm" />
+      <RankCrest rank={view.rank ?? null} size="sm" />
       <span className="font-semibold">
         {current?.name ?? text.ranks.unranked}
       </span>

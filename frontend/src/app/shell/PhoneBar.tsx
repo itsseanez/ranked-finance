@@ -4,7 +4,13 @@ import { NavLink, useLocation } from "react-router";
 import { CommandBar } from "@/app/command-bar/CommandBar";
 import { useBarShortcut } from "@/app/command-bar/shortcut";
 import { barText } from "@/app/command-bar/text";
-import { navItems } from "@/app/shell/nav";
+import {
+  footItems,
+  navItems,
+  NOTIFICATIONS_PATH,
+  type NavItem,
+} from "@/app/shell/nav";
+import { shellText as t } from "@/app/shell/text";
 import { ProfileBlock } from "@/app/shell/ProfileMenu";
 import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
 import { Modal } from "@/components/Modal";
@@ -18,7 +24,8 @@ type PhoneBarProps = { unreadCount: number };
  * Phone navigation (<900px): a top bar whose Menu button opens the nav list, and a button that
  * opens the side panel's content (the accounts panel, or Settings' sections) as a sheet, and a
  * search button alone at the right that opens the search and command bar full width (so do `/`
- * and ⌘K). The menu ends with your profile block (Notifications, Settings, the theme, Sign out).
+ * and ⌘K). Under the pages the menu has Notifications and Settings, then your
+ * profile block (the theme, color, Sign out).
  * Never bottom tabs.
  */
 export function PhoneBar({ unreadCount }: PhoneBarProps) {
@@ -52,9 +59,40 @@ export function PhoneBar({ unreadCount }: PhoneBarProps) {
   }, [menuOpen]);
   const itemClass = "flex h-[52px] items-center gap-4 rounded-2xl px-4 text-lg";
 
+  const menuLink = ({ to, label, icon: Icon }: NavItem) => {
+    const unread = to === NOTIFICATIONS_PATH ? unreadCount : 0;
+    return (
+      <NavLink
+        key={to}
+        to={to}
+        end={to === "/"}
+        onClick={close}
+        className={({ isActive }) =>
+          `${itemClass} ${isActive ? "bg-accent-tint font-semibold text-accent [&>svg]:text-accent-line" : ""}`
+        }
+      >
+        <Icon className="size-5" aria-hidden />
+        <span className="flex-1">
+          {label}
+          {unread > 0 && (
+            <span className="sr-only">{t.notificationsUnread(unread)}</span>
+          )}
+        </span>
+        {unread > 0 && (
+          <span
+            aria-hidden
+            className="grid h-5 min-w-5 place-items-center rounded-full bg-debt-fill px-1.5 text-xs font-semibold text-white"
+          >
+            {unread}
+          </span>
+        )}
+      </NavLink>
+    );
+  };
+
   return (
     <>
-      <div className="sticky top-0 z-10 bg-card">
+      <div className="nav-surface sticky top-0 z-20 bg-card">
         <header className="grid h-14 grid-cols-[auto_1fr_auto] items-center border-b border-line pr-[max(0.5rem,env(safe-area-inset-right))] pl-[max(0.5rem,env(safe-area-inset-left))]">
           <div className="flex items-center">
             <button
@@ -129,23 +167,11 @@ export function PhoneBar({ unreadCount }: PhoneBarProps) {
               className="relative h-full overflow-y-auto overscroll-contain bg-card pt-4 pr-4 pl-[max(1rem,env(safe-area-inset-left))] motion-safe:animate-menu-down sm:w-80 sm:motion-safe:animate-drawer-in sm:border-r sm:border-line sm:shadow-xl"
             >
               <HouseholdSwitcher variant="menu" />
-              {navItems.map(({ to, label, icon: Icon }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={to === "/"}
-                  onClick={close}
-                  className={({ isActive }) =>
-                    `${itemClass} ${isActive ? "bg-accent-tint font-semibold text-accent" : ""}`
-                  }
-                >
-                  <Icon className="size-5" aria-hidden />
-                  {label}
-                </NavLink>
-              ))}
+              {navItems.map(menuLink)}
+              <div className="mt-3 border-t border-line pt-3">
+                {footItems.map(menuLink)}
+              </div>
               <ProfileBlock
-                unreadCount={unreadCount}
-                onNavigate={close}
                 itemClass={`${itemClass} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
               />
             </nav>

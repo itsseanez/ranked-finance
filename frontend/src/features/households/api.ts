@@ -260,7 +260,7 @@ export function useRemovePhoto() {
   });
 }
 
-/** Your own About you: only you see it. */
+/** Your own About you: only you change it; everyone in your household can see it. */
 export function useAboutYou() {
   return useQuery({
     queryKey: aboutYouQueryKey,

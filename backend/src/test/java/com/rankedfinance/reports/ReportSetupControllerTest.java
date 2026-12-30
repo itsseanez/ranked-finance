@@ -78,7 +78,7 @@ class ReportSetupControllerTest {
     void layoutRoundTripsWith204OnPut() throws Exception {
         mvc.perform(get("/api/v1/reports/layout").with(owner()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.setup.sections[0].key").value("cash_flow"))
+                .andExpect(jsonPath("$.setup.sections[0].key").value("compare"))
                 .andExpect(jsonPath("$.droppedFilters").value(0));
         mvc.perform(
                         put("/api/v1/reports/layout")
@@ -159,7 +159,7 @@ class ReportSetupControllerTest {
                 .andExpect(jsonPath("$.name").value("Yearly"));
         mvc.perform(get("/api/v1/reports/saved/" + id).with(owner()))
                 .andExpect(jsonPath("$.name").value("Yearly"))
-                .andExpect(jsonPath("$.setup.sections.length()").value(4));
+                .andExpect(jsonPath("$.setup.sections.length()").value(7));
     }
 
     @Test

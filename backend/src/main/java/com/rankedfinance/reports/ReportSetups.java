@@ -18,13 +18,37 @@ import java.util.UUID;
 /** Pure rules for report setups: the default layout, checking on write, repairing on read. */
 public final class ReportSetups {
 
-    /** The sections in their default order. The rank line is not a section. */
+    /**
+     * The sections in their default order. The rank line is not a section. {@code compare}, {@code
+     * debt}, and {@code assets} are the peer sections; each has the one view {@code list}.
+     */
     public static final List<String> SECTION_KEYS =
-            List.of("cash_flow", "spending", "income_spending", "net_worth");
+            List.of(
+                    "compare",
+                    "cash_flow",
+                    "spending",
+                    "income_spending",
+                    "net_worth",
+                    "debt",
+                    "assets");
 
+    /**
+     * The Reports tabs a saved report can open on. Tab keys, not section keys: the {@code
+     * cash_flow} tab shows the {@code cash_flow} and {@code income_spending} sections. {@code
+     * income} is accepted ahead of the Income tab so it needs no API change.
+     */
+    public static final List<String> TAB_KEYS =
+            List.of("cash_flow", "spending", "income", "net_worth", "compare");
+
+    private static final List<String> LIST_VIEWS = List.of("list");
     private static final List<String> CHART_VIEWS = List.of("chart", "table");
     private static final List<String> NET_WORTH_VIEWS = List.of("chart", "by_type", "table");
     private static final List<String> SPENDING_VIEWS = List.of("bars", "donut", "table");
+
+    /** Section key to the cards inside it that have their own view, and each card's views. */
+    private static final Map<String, Map<String, List<String>>> CARD_VIEWS =
+            Map.of("spending", Map.of("merchants", SPENDING_VIEWS));
+
     private static final Set<String> UNITS = Set.of("month", "quarter", "year");
     private static final int MAX_KEY_LENGTH = 200;
 
@@ -36,17 +60,22 @@ public final class ReportSetups {
     public static ReportSetup defaultLayout() {
         List<SectionSetup> sections = new ArrayList<>();
         for (String key : SECTION_KEYS) {
-            sections.add(new SectionSetup(key, false, defaultView(key)));
+            sections.add(new SectionSetup(key, false, defaultView(key), null));
         }
-        return new ReportSetup(List.copyOf(sections), null, null, null);
+        return new ReportSetup(List.copyOf(sections), null, null, null, null);
     }
 
     private static String defaultView(String key) {
-        return "spending".equals(key) ? "bars" : "chart";
+        return switch (key) {
+            case "spending" -> "bars";
+            case "compare", "debt", "assets" -> "list";
+            default -> "chart";
+        };
     }
 
     private static List<String> viewsFor(String key) {
         return switch (key) {
+            case "compare", "debt", "assets" -> LIST_VIEWS;
             case "spending" -> SPENDING_VIEWS;
             case "net_worth" -> NET_WORTH_VIEWS;
             default -> CHART_VIEWS;
@@ -87,14 +116,32 @@ public final class ReportSetups {
             if (section.view() == null || !viewsFor(section.key()).contains(section.view())) {
                 throw refuse("That view isn't available for this section.");
             }
-            sections.add(section);
+            Map<String, String> cardViews = section.cardViews();
+            if (cardViews != null && !cardViews.isEmpty()) {
+                if (!knownCardViews(section.key(), cardViews).equals(cardViews)) {
+                    throw refuse("That view isn't available for this section.");
+                }
+                cardViews = Map.copyOf(cardViews);
+            } else {
+                cardViews = null;
+            }
+            sections.add(
+                    new SectionSetup(section.key(), section.hidden(), section.view(), cardViews));
         }
         String scope = validScope(setup.scope());
         return new ReportSetup(
                 List.copyOf(sections),
                 validPeriod(setup.period(), today),
                 validFilters(setup.filters(), accounts.forScope(scope)),
-                scope);
+                scope,
+                validTab(setup.tab()));
+    }
+
+    private static String validTab(String tab) {
+        if (tab != null && !TAB_KEYS.contains(tab)) {
+            throw refuse("Unknown tab.");
+        }
+        return tab;
     }
 
     private static String validScope(String scope) {
@@ -186,11 +233,21 @@ public final class ReportSetups {
                         section.view() != null && viewsFor(section.key()).contains(section.view())
                                 ? section.view()
                                 : defaultView(section.key());
-                byKey.put(section.key(), new SectionSetup(section.key(), section.hidden(), view));
+                Map<String, String> cards =
+                        section.cardViews() == null
+                                ? Map.of()
+                                : knownCardViews(section.key(), section.cardViews());
+                byKey.put(
+                        section.key(),
+                        new SectionSetup(
+                                section.key(),
+                                section.hidden(),
+                                view,
+                                cards.isEmpty() ? null : cards));
             }
         }
         for (String key : SECTION_KEYS) {
-            byKey.computeIfAbsent(key, k -> new SectionSetup(k, false, defaultView(k)));
+            byKey.computeIfAbsent(key, k -> new SectionSetup(k, false, defaultView(k), null));
         }
 
         FilterSetup filters = null;
@@ -206,8 +263,27 @@ public final class ReportSetups {
                             List.copyOf(orEmpty(stored.filters().merchants())));
         }
         PeriodSetup period = stored == null ? null : stored.period();
+        // An unknown tab (from a newer version, say) opens on the default tab instead.
+        String tab =
+                stored != null && stored.tab() != null && TAB_KEYS.contains(stored.tab())
+                        ? stored.tab()
+                        : null;
         return new Reconciled(
-                new ReportSetup(List.copyOf(byKey.values()), period, filters, scope), dropped);
+                new ReportSetup(List.copyOf(byKey.values()), period, filters, scope, tab), dropped);
+    }
+
+    /** The entries of {@code cardViews} this section allows, with a known view; the rest go. */
+    private static Map<String, String> knownCardViews(String key, Map<String, String> cardViews) {
+        Map<String, List<String>> allowed = CARD_VIEWS.getOrDefault(key, Map.of());
+        Map<String, String> kept = new LinkedHashMap<>();
+        cardViews.forEach(
+                (card, view) -> {
+                    List<String> views = card == null ? null : allowed.get(card);
+                    if (views != null && view != null && views.contains(view)) {
+                        kept.put(card, view);
+                    }
+                });
+        return Map.copyOf(kept);
     }
 
     private static <T> List<T> orEmpty(List<T> list) {

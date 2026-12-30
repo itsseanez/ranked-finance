@@ -22,7 +22,7 @@ import { withoutAdd } from "@/lib/net-worth-filter";
 const kinds: AddAccountKind[] = ["cash", "investment", "debt"];
 
 const connectButtonClass =
-  "inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-accent-fill px-5 text-[15px] font-semibold text-white hover:bg-accent-fill/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-accent-fill px-5 text-[15px] font-semibold text-on-accent hover:bg-accent-fill/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /**
  * Old links (`/accounts?add=<kind>`, `/settings?add=<kind>`) arrive here with `?add=`. Open the

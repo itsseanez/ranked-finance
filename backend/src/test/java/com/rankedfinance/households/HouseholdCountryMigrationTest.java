@@ -55,12 +55,13 @@ class HouseholdCountryMigrationTest {
                     .isEqualTo("US");
             assertThat(text(s, "select country from households where id = '" + ca + "'"))
                     .isEqualTo("CA");
-            assertThat(text(s, "select count(*) from households where reference_user_id is null"))
-                    .as("no reference person yet: the fallback rule applies")
-                    .isEqualTo("2");
             assertThat(columns(s, "users"))
                     .contains("birth_year", "sex", "living_situation")
                     .doesNotContain("marital_status", "country");
+            // V47 drops the admin's reference-person setting: the app picks the person itself.
+            assertThat(columns(s, "households"))
+                    .contains("country")
+                    .doesNotContain("reference_user_id");
         }
     }
 

@@ -68,6 +68,16 @@ function stubFetch(initial: MeState) {
         about = body as typeof about;
         return Response.json(about);
       }
+      if (input === "/api/v1/peers" && method === "GET")
+        return Response.json({
+          usOnly: false,
+          referenceName: "Alex",
+          requested: {
+            ageBand: "35_44",
+            householdType: "couple",
+            unit: "household",
+          },
+        });
       if (input === "/api/v1/me/photo" && method === "DELETE") {
         me.hasPhoto = false;
         me.photoVersion = undefined;
@@ -79,10 +89,10 @@ function stubFetch(initial: MeState) {
   return calls;
 }
 
-function renderPage() {
+function renderPage(entry = "/") {
   const router = createMemoryRouter(
     [{ path: "/", element: <ProfileSettingsPage /> }],
-    { initialEntries: ["/"] },
+    { initialEntries: [entry] },
   );
   return render(
     <QueryClientProvider
@@ -109,6 +119,18 @@ function saveNameButton() {
 }
 
 describe("ProfileSettingsPage", () => {
+  // The server picks the reference person and the couple rule, so the line shows its answer.
+  it("groupLineShowsTheHouseholdsGroup", async () => {
+    stubFetch({ displayName: "Sam", hasPhoto: false });
+    renderPage();
+
+    expect(
+      await screen.findByText(
+        "Your household is compared with: Couples, 35–44 (based on Alex)",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("profileRenamesYou", async () => {
     const calls = stubFetch({ displayName: "Sam", hasPhoto: false });
     renderPage();
@@ -353,5 +375,18 @@ describe("ProfileSettingsPage", () => {
     expect(
       screen.queryByRole("button", { name: uploadPhoto }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("ProfileSettingsPage links", () => {
+  it("aboutYouLinkJumpsToTheCard", async () => {
+    stubFetch({ displayName: "Sam", hasPhoto: false });
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderPage("/#about-you");
+    const card = await screen.findByRole("region", { name: "About you" });
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect(card).toHaveAttribute("id", "about-you");
+    expect(card).toHaveFocus();
   });
 });

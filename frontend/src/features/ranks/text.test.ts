@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { text } from "@/features/ranks/text";
+import { rankText } from "@/lib/rank-text";
 import type { RankView } from "@/lib/ranks";
 
 const ladder = (rows: [string, string, number][]): RankView[] =>
@@ -67,6 +68,44 @@ describe("history lines", () => {
     expect(line({ kind: "dropped" })).toBe("Dropped to unranked");
   });
 
+  it("namesTheRanksEarnedAlongTheWay", () => {
+    const ladder = [
+      "iron",
+      "bronze",
+      "silver",
+      "gold",
+      "platinum",
+      "diamond",
+      "master",
+      "grandmaster",
+      "legend",
+    ].map((key) => ({ key, name: key.replace(/^./, (c) => c.toUpperCase()) }));
+    const full = (
+      entry: Parameters<typeof text.history.line>[0],
+      before?: string | null,
+    ) => text.history.line(entry, ladder, before);
+    // Starting high earns every rank below at the same time.
+    expect(full({ kind: "started", rank: "legend" })).toBe(
+      "Started at Legend, with Iron through Grandmaster",
+    );
+    expect(full({ kind: "earned", rank: "legend" }, "platinum")).toBe(
+      "Legend earned, with Diamond through Grandmaster",
+    );
+    expect(full({ kind: "earned", rank: "diamond" }, "silver")).toBe(
+      "Diamond earned, with Gold and Platinum",
+    );
+    expect(full({ kind: "earned", rank: "gold" }, "bronze")).toBe(
+      "Gold earned, with Silver",
+    );
+    // One step up names nothing extra; a climb from unranked starts at Iron.
+    expect(full({ kind: "earned", rank: "gold" }, "silver")).toBe(
+      "Gold earned",
+    );
+    expect(full({ kind: "earned", rank: "bronze" }, null)).toBe(
+      "Bronze earned, with Iron",
+    );
+  });
+
   it("neverPrintsNullForAnUnknownKind", () => {
     expect(line({ kind: "paused" })).not.toMatch(/null|undefined/);
   });
@@ -76,8 +115,7 @@ describe("tone", () => {
   it("neverBlamesTheUser", () => {
     const all = [
       text.subtitle,
-      text.banner.yourRank,
-      text.banner.topRank,
+      rankText.freedom({ key: "legend" }),
       text.ladder.youAreHere,
       ...Object.values(text.ladder.states),
       text.atRisk.headline("Diamond"),

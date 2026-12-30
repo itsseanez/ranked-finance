@@ -1,4 +1,5 @@
 import { ChevronsLeft } from "lucide-react";
+import { useEffect } from "react";
 import { Outlet, ScrollRestoration } from "react-router";
 import { AddAccountProvider } from "@/app/add-account/AddAccountProvider";
 import { panelText } from "@/app/shell/nav";
@@ -8,6 +9,8 @@ import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
 import { Sidebar } from "@/app/shell/Sidebar";
 import { TopBar } from "@/app/shell/TopBar";
 import { HouseholdNotice } from "@/features/households/HouseholdNotice";
+import { unlockedRanks, useRanks } from "@/lib/ranks";
+import { followRank } from "@/lib/theme";
 import { useMediaQuery } from "@/lib/use-media-query";
 
 /**
@@ -27,6 +30,11 @@ export function AppShell() {
 
 function ShellLayout() {
   const panel = useSidePanel();
+  const ranks = useRanks().data;
+  // The "Your rank" color theme follows the rank, on every page.
+  useEffect(() => {
+    if (ranks) followRank(ranks.rank ?? null, unlockedRanks(ranks));
+  }, [ranks]);
   const isDesktop = useMediaQuery("(min-width: 900px)");
   const unreadCount = 0; // Notifications arrive in a later milestone.
   const shown = panel.open || !panel.hideable;

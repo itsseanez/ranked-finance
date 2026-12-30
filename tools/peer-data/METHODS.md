@@ -106,6 +106,80 @@ Ranks stack: a household's flag for a rank is true only when every lower rank's 
 - **Sample size** is the number of distinct households (`YY1`) in the group. A group under 100 households (`groups.MIN_SHARE_SAMPLE`) produces no rows.
 - `share` is a float rounded to 5 decimals (the table's column is `numeric(6,5)`).
 
+### Rank depth
+
+Alongside each rank share, `scf.depth_rows` writes how far past a rank's line a group's savings reach: the share of the group that holds the rank (stacked, as above) with at least a given step saved. They are `rank_depth` rows with the step in `value` and the share in `share`.
+
+- **Measures:** Gold counts months of Gold spending (`liq` ÷ (`gold_spending` ÷ 12)). Diamond, Master, Grandmaster, and Legend count years of FI spending (`investable` − `preTaxDiscount` × `retirement`, over `fi_spending`). A household with no spending has a measure of 0, not infinity. Both are rounded to 9 places, because the rank flags compare in cents but the measures divide floats, and a household exactly on a step could otherwise land at 2.9999999999999996 and miss it.
+- **Approximation (Gold):** `LIQ` is every checking, savings, money market, call, and prepaid account, broader than the accounts the app's user marks as the emergency fund, which are all the app's Gold counts. So other households' months run high next to the app's, and holding Gold with a given number of months looks more common than it would be measured the app's way.
+- **Steps and caps:** whole steps from the rank's own rule up to a cap. Gold runs from `spendingMonths` (3) to 36 months. Each year rank runs from its multiple (1, 3, 10, 25) to 100 years. A household past a cap still counts at every step up to it.
+- **Shares** are computed per implicate with `WGT` and averaged across the five, like rank shares. A household that doesn't hold the rank counts at no step.
+- **Households** is the count of distinct households that hold the rank and reach the step in all five implicates. A household missing from any implicate never counts. `rank_share` rows carry the same kind of count: households holding the rank in all five.
+- **A group whose weights all sum to zero** raises, as it does for rank shares.
+- **The floor of 5:** the table stores `households` so the server can leave out any figure built on fewer than 5 households (disclosure) and fall back to a wider group when a group is too thin. The pipeline writes every row for a group over the sample minimum and doesn't apply the floor itself.
+
+### Savings depth
+
+A household can qualify for a lower rank than its savings suggest: six years of expenses saved, but an emergency fund short of Gold, qualifies for Silver. `scf.savings_rows` writes `savings_depth` rows for it: among a group's households **at a rank or lower**, the share with at least a given step saved ("1 in N who hold Silver or lower have saved 6 years").
+
+- **At a rank or lower** means not meeting the next rank up (stacked). Households above the rank are left out of both sides of the share, so it isn't a share of the whole group.
+- **`item` is the unit.** `months` is Gold's measure (cash over Gold spending), for Iron to Gold. `years` is the one Diamond to Legend use, for Iron to Grandmaster. Steps start at 1 and stop at rank depth's caps.
+- **Counts:** `sample_size` is the households at the rank or lower, and the 100-household minimum applies to them. `households`, with the floor of 5, is those at the step in all five implicates while at the rank or lower in all five.
+
+## SCF: debts, assets, and ratios
+
+**Source and docs:** the same 2025 summary extract (`SCFP2025`) and SAS macro (`bulletin.macro.txt`) as the rank shares; variables confirmed in both on Dec 24, 2026. Every variable below is in the real 2025 extract's header, so none was substituted. `scf.item_rows(df, *, cpi_factor, min_share, min_percentile)` turns `scf.load`'s output into `rows.ItemRow`s with `source` `SCF` and `unit` `household`.
+
+### Columns `scf.load` adds
+
+| Column | Source (summary extract) |
+| --- | --- |
+| `debt_card` | `CCBAL`: the balance left after the last payment, so a card paid in full is 0 (the carried balance, as ranks count it) |
+| `debt_auto` | `VEH_INST`: vehicle loans 1–4 and remaining, other-vehicle loans 1–2 and remaining |
+| `debt_student` | `EDN_INST`: education loans 1–6 and remaining (the installment-loan purpose 83 the macro also adds never occurs in the public file's collapsed codes) |
+| `debt_mortgage` | `MRTHEL`: first, second, and third mortgages on the primary residence **plus home equity lines secured by it** (`X1108`, `X1119`, `X1130` where `X1103`, `X1114`, `X1125` = 1) and a pro-rated share of the remaining lines (`X1136`). The macro already folds HELOCs in (`MRTHEL` = `NH_MORT` + `HELOC`), matching the app, which files a home equity line under its mortgage type, so nothing is added here. |
+| `debt_other` | `RESDBT` + `OTHLOC` + `OTH_INST` + `ODEBT`: mortgages and loans on other residential property (rentals, vacation homes), lines of credit not secured by the home, other installment loans (`INSTALL` − `VEH_INST` − `EDN_INST`: other home-purchase and home-improvement loans, the purpose-coded installment loans, remaining installment loans, and BNPL), and loans against pensions and life insurance plus margin loans |
+| `debt_total` | `DEBT` = `MRTHEL` + `RESDBT` + `OTHLOC` + `CCBAL` + `INSTALL` + `ODEBT`, so the five types sum to it exactly (checked on the 2026 run: every row) |
+| `debt_to_income` | `DEBT2INC` = `DEBT` ÷ `INCOME` (gross household income); 10 when there is debt and no income, 0 with no debt |
+| `payment_to_income` | `PIRTOTAL` = `TPAY` ÷ the larger of `INCOME` ÷ 12 and a small floor (the macro's `100/&CPIADJ89`) |
+| `payment_over_40` | `PIR40` = 1 (`PIRTOTAL` > 0.4) |
+| `saved` | `SAVED` = 1. The macro: `WSAVED` is 1 spending exceeded income, 2 equaled it, 3 was less, over the past year (`X7508`, `X7509`, `X7510`); `SAVED` = 1 only for 3 ("spent less than income, 0 = all others"). So spending equal to income counts as not saved, as in the app ("You spent less than you brought in") |
+| `asset_cash` | `LIQ` + `CDS` (checking, savings, money market, call, prepaid, plus certificates of deposit) |
+| `asset_retirement` | `RETQLIQ` (IRAs, Keoghs, account-type plans at current and past jobs and those paying out; see Investable assets) |
+| `asset_investments` | `STOCKS` + `NMMF` + `BOND` + `SAVBND` (directly held stocks, mutual funds, bonds, savings bonds; outside retirement accounts) |
+| `owner` | `HOUSECL` = 1 (owns the ranch, farm, mobile home, house, condo, or co-op lived in; 2 otherwise) |
+| `home_equity` | `HOUSES` − `MRTHEL` (the macro's `HOMEEQ`: the home's value minus every loan secured by it, home equity lines included). May be negative (underwater). |
+
+`OTHMA` (annuities, trusts) is in Diamond to Legend's investable assets but in no asset row here: the app's investment row is taxable brokerage. `CASHLI`, `OTHFIN`, vehicles, businesses, and other property are in no row.
+
+### Rows `item_rows` produces
+
+| `metric` | `item` | Kind | Over |
+| --- | --- | --- | --- |
+| `debt_holder_share` | `card`, `auto`, `student`, `mortgage`, `other` | share with a balance > 0 | all households |
+| `debt_holder_median` | same | weighted median (p50) balance | holders of that type |
+| `debt_total` | none | p1–p99 | all households, zeros included |
+| `debt_to_income` | none | p1–p99, **percent** (0.35 → 35.00) | all households |
+| `payment_to_income` | none | p1–p99, percent | all households |
+| `payment_over_40_share` | none | share | all households |
+| `saved_share` | none | share | all households |
+| `asset` | `cash`, `retirement`, `investments` | p1–p99 | all households, zeros included |
+| `asset` | `home_equity` | p1–p99 | **owners** (`HOUSECL` = 1) only |
+| `home_ownership` | none | share | all households |
+
+- **Implicates and weights as for rank shares:** each statistic is computed on each implicate with `WGT` and averaged across the five (cut points element-wise, `stats.across_implicates`). A holder median is averaged over the implicates that have any holder of that type (with 100 holders every implicate has some; a missing implicate would otherwise have no median to average).
+- **Cut points** use `stats.weighted_percentiles` (the smallest value whose cumulative weight reaches p/100), so a median between two holders is the lower one.
+- **Sample sizes** are distinct households (`YY1`): shares need 100 in the group (`groups.MIN_SHARE_SAMPLE`); a holder median needs 100 distinct holders of that type (a household counts if it holds in any implicate); cut points need 200 (`groups.MIN_PERCENTILE_SAMPLE`), for home equity 200 owners. `sample_size` on each row is that count (holders for a median, owners for home equity). Only fixture builds lower the minimums.
+- **Inflation:** dollar values (holder medians, `debt_total`, `asset`) go through `rows.adjust(value, cpi_factor)`. `build` computes the factor from the 2025 CPI-U average to the latest month (the SCF's dollars are as of the 2025 interviews), as for CPS income; ratios (percent) and shares are not adjusted. Shares are rounded to 5 decimals (`numeric(6,5)`), percents to 2 places.
+
+### Approximations (named, not hidden)
+
+- **BNPL is "other" debt.** `INSTALL` includes buy-now-pay-later balances, so `OTH_INST` and the Other row do. In 2025 that is a small balance for most who have one, but it raises the share holding other debt. The app sees BNPL only where a provider reports it.
+- **Other debt includes other property's mortgages** (`RESDBT`), per the spec's Mortgage row (primary residence only). The app's mortgage debt type covers rental and vacation-home mortgages too, so a household with one compares it against the SCF's Other row only if the backend files it there; the backend task decides and records it.
+- **Investment-property installment loans** (public purpose code 7, mixed with business) fall in `OTH_INST`, so they count as other debt, as in 5C's Platinum rule.
+- **`DEBT2INC` caps at 10** (1,000%) for households with debt and no income; those sit at the top cut points.
+- **`PIRTOTAL` uses `TPAY`**, which includes the macro's assumed card payment (2.5% of `CCBAL`) and BNPL's (33% of `BNPL`), not actual card payments.
+
 ## Percentile rows (SIPP and CPS)
 
 Both surveys produce `PercentileRow`s (`peerdata/rows.py`): `source`, `survey_year`, `unit` (`household` or `person`), `age_band`, `household_type`, `metric`, `percentile` (1–99), `value`, `sample_size`.
@@ -208,11 +282,138 @@ SIPP has no household weight. The 2025 Users' Guide, section 7.3.3 (Reference Mo
 - **`FICA` coverage:** despite its label ("Social security retirement payroll deduction"), `FICA` is 7.65% of wages for wage earners under the wage base on the 2026 file (median and 5th–95th percentiles all 0.0765), so it includes the Medicare part.
 - **Payroll deductions:** CPS counts pay before 401(k) contributions and health premiums. The app's side (deposits into shared accounts) never sees them, so the app's number runs lower than the CPS definition for households that contribute. The income card says "Deposits after tax and payroll deductions like 401(k)."
 
+## CE: spending means
+
+**Source:** U.S. Bureau of Labor Statistics, Consumer Expenditure Surveys, 2025 Interview Survey public-use microdata (PUMD). Cite the BLS. Read from BLS directly (`www.bls.gov/cex/pumd_data.htm`).
+
+**Docs mapped from (Dec 24, 2026):** the PUMD data dictionary (`www.bls.gov/cex/pumd/ce-pumd-interview-diary-dictionary.xlsx`, Variables and Codes sheets), the hierarchical groupings (`www.bls.gov/cex/pumd/stubs.zip`: `CE-HG-Inter-2024.txt` and `CE-HG-Integ-2025.txt`), and the PUMD Getting Started Guide (`www.bls.gov/cex/pumd-getting-started-guide.htm`, sections 6.1 and 6.3.1). BLS publishes no Interview-only grouping from 2025 on ("only the integrated groupings are available"), so the UCC lists come from the 2024 Interview grouping and the 2025 integrated one together. The real 2025 files were read in Task 6 (Dec 24, 2026): see "Confirmed in the 2026 run" below and "2026 run, 5C-2".
+
+### Files
+
+- The 2025 Interview CSV package. A calendar year needs "all four quarters of the year of interest and the first quarter for the subsequent year" (Guide 6.1): 2025 Q1–Q4 and 2026 Q1. Each quarter has an `FMLI` file (one row per CU interview: characteristics and weight), an `MTBI` file (one row per expenditure, by UCC and reference month), and a `MEMI` file (one row per member).
+- `ce.load(fmli_paths, mtbi_paths, *, memi_paths)` takes the five quarters' files of each kind, in any order. **Confirmed (2026 run):** the 2025 package (`intrvw25/`) names them `fmli251x.csv`, `fmli252.csv`, `fmli253.csv`, `fmli254.csv`, `fmli261.csv` (and the same for `mtbi` and `memi`), and it holds 2025 Q1: `fmli251x` has the February and March 2025 interviews. January 2025 interviews are in the 2024 package, as usual, and have no month in 2025, so nothing is missing. `fmli254` has **only December 2025 interviews**: the Census Bureau collected no CE data in October and November 2025 (the lapse in appropriations; BLS's 2025 release, which "used a weight adjustment approach" for the missing data). See "2026 run, 5C-2".
+- Only the needed columns are read. `UCC` is read as text and padded to six digits, so a code with leading zeros (`002120`) matches however the CSV writes it.
+
+### Variables
+
+| Use | Variable | Notes |
+| --- | --- | --- |
+| CU interview id | `NEWID` (FMLI, MTBI, MEMI) | 8 digits: the CU id (`CUID`, "digits 1-7 of NEWID") then the interview number. A CU interviewed in several quarters has one `NEWID` per interview. |
+| Consumer unit | `NEWID // 10` | the first seven digits; `sample_size` counts these |
+| Weight | `FINLWT21` (FMLI) | "Calibration final weight for the full sample" |
+| Interview month and year | `QINTRVMO`, `QINTRVYR` (FMLI) | give the months in scope |
+| Age | `AGE_REF` (FMLI) | "Age of reference person" (`AGE` where `CU_CODE` = 1) |
+| Sex | `SEX_REF` (FMLI) | 1 = male, 2 = female |
+| Married couple | `FAM_TYPE` (FMLI) in 1–5 | 1 married couple only; 2–4 married couple with own children by the oldest child's age; 5 all other husband and wife families. 6–7 one parent, 8 single consumers, 9 other families. |
+| Partner present | `CU_CODE` (MEMI) in (0, 2) | relation to the reference person: 0 unmarried partner, 2 spouse (1 is the reference person) |
+| Tenure | `CUTENURE` (FMLI) | 1–3 owned (with, without, or mortgage not reported), **4 rented**, 5 occupied without cash rent, 6 student housing |
+| Expenditure | `UCC`, `COST` (MTBI) | `COST` is "total cost of item, including sales tax"; it can be negative (a trade-in allowance) and is summed as is |
+| Reference year | `REF_YR` (MTBI) | "Reference Year of this expenditure"; only rows with `REF_YR` = 2025 count |
+
+`REF_MO` (the reference month) and `PUBFLAG` (whether BLS publishes the amount) are not used. Not filtering on `PUBFLAG` matters for groceries: `790210` is in no published grouping, so it may well be flagged unpublished (see Groceries below).
+
+### Couples
+
+A CU is a couple when its family type is a husband and wife family (`FAM_TYPE` 1–5) or any member is the reference person's spouse or unmarried partner (`CU_CODE` 0 or 2 in the member file). The family type alone misses unmarried partners: a cohabiting couple is "other families" (9). Everyone else is single man or single woman by `SEX_REF`. This matches the spec ("a spouse or unmarried partner in it, with or without children or other relatives").
+
+### Calendar-year mean (BLS's method)
+
+From the Guide, section 6.3.1 ("Developing a weighted calendar year estimate"):
+
+- **Months in scope** (`ce.months_in_scope`): an interview covers the three months before it. For an interview in 2025, `QINTRVMO` 1 → 0 months, 2 → 1, 3 → 2, 4–12 → 3; for an interview in 2026 (the fifth quarter), 1 → 3, 2 → 2, 3 → 1. Interviews with 0 months in 2025 are dropped.
+- **Spending in the year:** a CU interview's spending in a group is the sum of `COST` over its `MTBI` rows with a UCC in the group and `REF_YR` = 2025. A January 2025 interview's December 2024 purchases don't count; a February 2026 interview's December 2025 ones do.
+- **Mean**, per group of households and comparison group: the Guide divides `FINLWT21` by 4 (quarters) and scales it by `MO_SCOPE / 3`, so the population is Σ `FINLWT21` × `MO_SCOPE` / 12 and the aggregate is Σ `FINLWT21` × spending:
+
+```python
+annual_mean = (w * spend).sum() / (w * months_in_scope / 12).sum()
+monthly = annual_mean / 12
+```
+
+Every CU interview in the group is in both sums, including those that spent nothing on the item, so it is the mean over all households, like BLS's published means. For **rent**, both sums are over renters only (`CUTENURE` = 4), the spec's "renters only on both sides". Student housing and CUs that pay no cash rent aren't renters.
+- **Inflation:** `value` = `rows.adjust(monthly, cpi_factor)`, a `Decimal` in cents (half to even). Spending is calendar 2025, so `build` computes the factor from the 2025 CPI-U average to the latest month, as for CPS income (Task 6).
+
+### Groups and sample sizes
+
+`groups.expand` on `AGE_REF` and the household type: each age band × couple / single man / single woman, the singles and whole-band fallbacks, and all households. A group with fewer than **200** distinct CUs (`groups.MIN_PERCENTILE_SAMPLE`; the spec reuses 5C's percentile threshold) produces no rows. For rent the count is renters only, so a group can have every row but rent. `sample_size` is distinct CUs (`NEWID // 10`), not CU interviews: a CU interviewed in four quarters counts once. Rows are `rows.ItemRow` with `source` `CE`, `metric` `spending_mean`, `unit` `household`, `item` the comparison group key, `value` the monthly mean, and `percentile` and `share` empty.
+
+### UCC mapping
+
+`ce.GROUP_UCCS`, following the spec's "CE (intent)" column. Every code is an Interview UCC: in the 2024 Interview grouping (`CE-HG-Inter-2024.txt`) and, unless marked, in the 2025 integrated grouping too (as an Interview or Diary source; BLS's integrated tables take some items from the Diary, but the Interview still collects them). Marks: **†** in the 2024 Interview grouping only (missing from the 2025 integrated one because BLS takes that item from the Diary there); **‡** new in the 2025 integrated grouping, as an Interview source; **§** in no grouping, from the dictionary (below). Codes the 2024 grouping marks "through Q20241" were left out (discontinued; their replacements, "new UCC Q20242", are in). Diary-only codes (for example food at home by item, personal care products, nonprescription drugs) are left out: they never appear in `MTBI`.
+
+| `item` | Group | UCCs |
+| --- | --- | --- |
+| `groceries` | Groceries | 190904 Food prepared by consumer unit on out of town trips; 790210 All grocery purchases, including nonfood § |
+| `eating_out` | Eating out | 190902 Catered affairs; 190903 Food on out of town trips; 190905 School meals and board; 790400 Dining out at restaurants, etc. including alcohol † |
+| `alcohol` | Alcohol | 200900 Alcoholic beverages purchased on trips; 790330 Beer, wine, other alcohol † |
+| `rent` | Rent | 210110 Rent |
+| `utilities` | Utilities | 250111 Fuel oil (renter); 250112 Fuel oil (owned home); 250113 Fuel oil (owned vacation); 250114 Fuel oil (rented vacation); 250211 Gas, bottled/tank (renter); 250212 Gas, bottled/tank (owned home); 250213 Gas, bottled/tank (owned vacation); 250214 Gas, bottled/tank (rented vacation); 250911 Coal, wood, and other fuels (renter); 250912 Coal, wood, and other fuels (owned home); 250913 Coal, wood, and other fuels (owned vacation); 250914 Coal, wood, and other fuels (rented vacation); 260111 Electricity (renter); 260112 Electricity (owned home); 260113 Electricity (owned vacation); 260114 Electricity (rented vacation); 260211 Natural gas (renter); 260212 Natural gas (owned home); 260213 Natural gas (owned vacation); 260214 Natural gas (rented vacation); 270102 Cellular phone service; 270104 Phone cards; 270106 Residential telephone including VOIP; 270211 Water/sewer maintenance (renter); 270212 Water/sewer maintenance (owned home); 270213 Water/sewer maintenance (owned vacation); 270214 Water/sewer maintenance (rented vacation); 270310 Cable and satellite television services; 270411 Trash/garbage collection (renter); 270412 Trash/garbage collection (owned home); 270413 Trash/garbage collection (owned vacation); 270414 Trash/garbage collection (rented vacation); 270906 Septic tank cleaning (renter); 270907 Septic tank cleaning (owner); 690114 Computer information services (internet); 690116 Internet services away from home |
+| `gas` | Gas | 470111 Gasoline; 470112 Diesel fuel; 470113 Gasoline on out of town trips; 470311 Electric vehicle charging |
+| `car_upkeep` | Car upkeep and fees | 470212 Motor oil on out of town trips; 480100 Vehicle parts, accessories, fluid excluding tires; 480110 Tires - purchased, replaced, and installed; 490100 Vehicle maintenance/repair excluding tire purchase; 490900 Auto repair service policy; 520410 Vehicle inspections; 520516 Auto/truck rental; 520531 Parking fees in home city, excluding residence; 520532 Parking fees on out of town trips; 520541 Tolls or electronic toll passes; 520542 Tolls on out of town trips; 520550 Towing charges; 520902 Motorcycle rental; 520903 Aircraft rental; 620114 Automobile service clubs and GPS services |
+| `getting_around` | Getting around | 530110 Airline fares; 530210 Intercity bus fares; 530311 Intracity mass transit fares; 530412 Taxi fares and limousine services; 530510 Intercity train fares; 530901 Ship fares; 530902 School bus |
+| `car_home_insurance` | Car and home insurance | 220121 Homeowners insurance (owned home); 220122 Homeowners insurance (owned vacation home); 350110 Tenant's insurance; 500110 Vehicle insurance |
+| `health_care` | Health care (medical services) | 560110 Physician's services; 560210 Dental services; 560310 Eyecare services; 560330 Lab tests and x-rays; 560410 Non physician services inside the home; 560420 Non physician services outside the home; 570111 Hospital room and services; 570220 Care in convalescent or nursing home; 570240 Medical care in retirement community |
+| `clothing` | Clothing | 360110 Men's suits ‡; 420115 Material and supplies for sewing, needlework, and quilting (includes household items); 430110 Watches; 430120 Jewelry; 440110 Shoe repair and other shoe services; 440120 Coin-operated apparel laundry and dry cleaning; 440130 Alteration, repair, and tailoring of apparel and accessories; 440140 Clothing rental; 440150 Watch and jewelry repair; 440210 Apparel laundry and dry cleaning not coin-operated; 440900 Clothing storage; 720110 Adult clothing †; 720210 Children's clothing †; 720310 Clothing gifts † |
+| `entertainment` | Entertainment | 270311 Satellite radio services; 310220 Video cassettes, tapes, and discs; 310231 Video game software; 310243 Rental, streaming, and downloading videos; 310340 CDs, records, and audio tapes; 310350 Streaming and downloading audio; 310400 Applications, games, and ringtones for handheld devices; 340610 Repair of televisions, radio, and sound equipment; 340902 Rental of televisions; 340905 Rental of VCR, radio, and sound equipment; 600210 Athletic gear, game tables, and exercise equipment; 600310 Bicycles; 600311 Bike and E-scooter sharing or rental; 600410 Camping equipment; 600420 Hunting and fishing equipment; 600430 Winter sports equipment; 600901 Water sports equipment; 600902 Other sports equipment; 610110 Toys, games, arts and crafts, and tricycles; 610120 Playground equipment; 610130 Musical instruments and accessories; 610140 Stamp and coin collecting; 610210 Film; 610230 Photographic equipment; 610900 Recreation expenses on out of town trips; 620111 Social, recreation, and health club memberships; 620121 Fees for participant sports; 620122 Participant sports on out of town trips; 620212 Movie and other admissions on out of town trips; 620213 Plays, theater, operas, and concerts; 620215 Tickets to movies; 620216 Tickets to parks or museums; 620221 Admission to sporting events; 620222 Admission to sports events on out of town trips; 620310 Fees for recreational lessons; 620320 Photographer fees; 620330 Photo processing; 620903 Other entertainment services on out of town trips; 620904 Rental and repair of musical instruments; 620905 Repair and rental of photographic equipment; 620908 Rental and repair of miscellaneous sports equipment; 620917 Rental of video hardware/accessories; 620918 Rental of video software; 620930 Online gaming services; 680310 Live entertainment for catered affairs; 680320 Rental of party supplies for catered affairs |
+| `childcare_education` | Childcare and education | 660001 Educational books, supplies, and other expenditures; 670110 College tuition; 670210 Elementary and high school tuition; 670320 Babysitting, childcare, daycare, preschool; 670410 Vocational and technical school tuition; 670903 Test preparation and tutoring services; 671000 Prepaid tuition |
+| `giving` | Giving | 800821 Cash contributions to charities and other organizations; 800831 Cash contributions to churches and other religious organizations; 800841 Cash contribution to educational institutions; 800851 Cash contribution to political organizations; 800861 Other cash gifts |
+| `lodging` | Travel lodging | 210210 Lodging on out of town trips |
+
+Choices inside the intent:
+
+- **Groceries:** the Interview no longer asks about food at home. Since 2024 its grocery question is `790210`, "all grocery purchases, including nonfood" (the dictionary's `GROCERCQ`, "Grocery expenditure this quarter", is `SUM (190904, 790210)`, "Updated summary variable taking the place of FDHOME, but including all grocery store purchases"). The list is exactly `GROCERCQ`'s. It includes nonfood items bought at grocery stores, which is close to what the app's Groceries category sees (one card charge per store visit). BLS's published food-at-home figure comes from the Diary instead and counts food only, so it is the wrong yardstick for this group: the 2025 mean here is 48% above it ($9,586 vs $6,491 a year; see "2026 run, 5C-2"), which is the nonfood share of a grocery-store bill, not an error. Stays compared (controller ruling, Dec 24, 2026): the app's Groceries is merchant-based, the whole grocery-store bill, which is what `790210` asks for.
+- **Eating out:** BLS's food away from home without meals as pay (`800700`, a non-cash benefit no bank account sees). Since 2023 Q2, `790400` "dining out at restaurants, etc. including alcohol" replaces `790410` (meals at restaurants) and `790420` (alcohol at restaurants and taverns), per the 2023 Interview grouping, so drinks at restaurants count here, not under Alcohol. (The dictionary's `FDXMAPCQ` formula still names `790410` and `790430`; both are marked "through Q20231" in the 2023 grouping and are left out.) The 2025 mean is 21% above BLS's published food away from home ($5,026 vs $4,142 a year), about 15% after the drinks at restaurants that BLS files under Alcoholic beverages. Stays compared (controller ruling, Dec 24, 2026): it is the total spent at restaurants, drinks included, which matches the app's merchant-based Restaurants and Coffee.
+- **Alcohol:** BLS's alcoholic beverages (at home, and on trips).
+- **Rent:** rent paid (`210110`) only, renters only. Rent as pay (`800710`, non-cash), tenant's insurance (in Car and home insurance), and renters' repairs are left out.
+- **Utilities:** BLS's utilities, fuels, and public services, plus internet (`690114`, and `690116` internet away from home), and cable and satellite TV (`270310`), which BLS files under household operations, furnishings, and entertainment. Vacation-home utilities are in, since a household pays them from the same accounts.
+- **Car upkeep and fees:** BLS's maintenance and repairs, and from its vehicle rental, leases, licenses, and other charges only the service charges: inspections (`520410`), rentals (`520516`, `520902`, `520903`), parking (`520531`, `520532`), tolls (`520541`, `520542`), towing (`520550`), and service clubs (`620114`). **Left out**, because the app files them in categories that aren't compared: lease payments and fees (`450350` lease payments, `450351` extra fees, `450352` trade-in allowance, `450353` cash down payment, `450354` termination fee; the app's Car payment) and registration, licenses, and vehicle taxes (`510115` registration including property tax, the 2025 code; `520110` state and local registration and `950024` vehicle personal property taxes, its 2024 predecessors; `520310` drivers' licenses; the app's Taxes and government). (Controller ruling, Dec 24, 2026.)
+- **Getting around:** BLS's public and other transportation.
+- **Car and home insurance:** vehicle insurance, homeowners insurance (home and vacation home), and tenant's insurance.
+- **Health care: medical services only** (BLS's medical services: physicians, dental, eye care, lab tests, other practitioners, hospital and nursing care). Health insurance is left out, as the spec says. **Prescription drugs (`540000`) and medical supplies (`550110`, `550340`, `550350`) are left out too:** the Interview doesn't ask about nonprescription drugs and vitamins, so with them the group ran 14% under BLS's published medical services plus drugs plus supplies ($1,852 vs $2,160 a year in 2025), all of it in drugs ($381 vs $672) and supplies ($170 vs $228). Medical services alone match (+3%, $1,301 vs $1,260). On the app's side `health_care` is Medical and Dental and vision; Pharmacy is not compared (`PeerSpending.GROUPS`). (Controller ruling, Dec 24, 2026.)
+- **Clothing:** BLS's apparel and services, which also holds jewelry, watches, and clothing care.
+- **Home and electronics: not compared.** The Interview misses the Diary's small housewares and miscellaneous household equipment: BLS's household furnishings and equipment codes in the Interview came to $1,790 a year in 2025 against the published $2,355 (−24%), so a typical household would read high. `home_electronics` is not in `GROUP_UCCS`, so it gets no rows and the app's Home and Electronics categories move to "not compared", as for pets and personal care. The Interview codes it held (household furnishings and equipment, computers, and audio and video equipment and its installation, all from the 2024 Interview grouping) are mapped to no group. (Controller ruling, Dec 24, 2026.)
+- **Entertainment:** BLS's fees and admissions, audio and video services and media (streaming, games, CDs, rentals, repairs), toys and hobbies, musical instruments, sports and exercise equipment, photography, and entertainment for catered affairs. Boats, campers, other recreational vehicles and their rentals, outboard motors, and docking fees are left out: large purchases the app files elsewhere.
+- **Personal care: not compared.** The Interview asks only about personal care services, wigs, and electric appliances (`650310`, `640130`, `640420`); the products (hair, cosmetics, shaving, and hygiene products) are Diary-only. Against the app's Hair and beauty, which holds both, the average would be structurally low, and the spec's rule is never to compare unlike things. (Controller ruling, Dec 24, 2026.)
+- **Childcare and education:** babysitting, childcare, daycare, and preschool (`670320`), and BLS's education without student loan interest (`005520`, a debt cost). Adult and elder care are left out.
+- **Pets: not compared.** The Interview has pet purchase, supplies and medicine, pet services, and vet services (`610320`, `620410`, `620420`), but pet food (`610310`) is Diary-only, likely the bulk of the app's Pets category. Same reason as personal care. (Controller ruling, Dec 24, 2026.)
+- **Giving:** cash contributions to charities, religious organizations, educational institutions, and political organizations, and other cash gifts. Alimony, child support, support for college students, and gifts of securities (BLS's other cash contributions) are left out.
+- **Travel lodging:** lodging on out-of-town trips (`210210`). BLS's other lodging also holds owned vacation homes (mortgage interest, taxes) and housing while at school, which aren't the app's Lodging.
+
+**Groups removed (not compared):** `pets`, `personal_care`, and `home_electronics`, as above. They aren't in `GROUP_UCCS`, so they get no rows and the app moves the categories to "not compared" (the spec's no-match path). Every other key in the spec's table has Interview UCCs.
+
+### Gaps (named, not hidden)
+
+- **Interview only:** BLS's published means combine the Interview and the Diary. These come from the Interview alone, so they won't equal BLS's tables for groceries, eating out, or alcohol. Rent, utilities, gas, and vehicle insurance are Interview-sourced in BLS's tables too and should come close; they do (see "2026 run, 5C-2").
+- **Groceries include nonfood**, as above, like the app's merchant-based Groceries. **Health care is services only**, so pharmacy spending (prescriptions and nonprescription) isn't compared on either side.
+- **Eating out includes school meals and board** (`190905`) **and catered affairs** (`190902`), as BLS's food away from home does. The app may file a school meal plan under Education and a caterer under Events and activities, so households with those compare a little low on Eating out.
+- **Bar tabs:** drinks bought with meals are under Eating out (`790400`); the app files a bar under Bars and alcohol. Couples who drink out a lot compare a little high on Alcohol and low on Eating out.
+- **Age** is the reference person's at the interview.
+
+### Confirmed in the 2026 run (Task 6)
+
+Before the run, these were the codes only the 2024 Interview grouping or the dictionary backed. Each was checked in the 2025 `MTBI` files (rows with `REF_YR` = 2025; weighted annual means per consumer unit by the calendar-year method, 2025 dollars):
+
+| Code | Rows | Annual mean | Result |
+| --- | ---: | ---: | --- |
+| `790210` groceries | 41,390 | $9,492 | present; carries Groceries |
+| `790400` dining out | 35,215 | $4,436 | present; carries Eating out |
+| `790330` beer, wine, other alcohol | 13,880 | $498 | present; carries Alcohol |
+| `720110` adult clothing | 29,795 | $1,040 | present |
+| `720210` children's clothing | 8,308 | $337 | present |
+| `720310` clothing gifts | 8,343 | $232 | present |
+| `360110` men's suits | 229 | $29 | present |
+| `310333` sound accessories | 258 | $9 | present (Home and electronics, later removed from `GROUP_UCCS`) |
+
+All of these carry `PUBFLAG` 1 (not used in BLS's integrated tables, which take these items from the Diary) except `360110` (2). The pipeline doesn't filter on `PUBFLAG`, as planned.
+
+- **Headers:** every column `ce.load` reads (`NEWID`, `FINLWT21`, `AGE_REF`, `SEX_REF`, `FAM_TYPE`, `CUTENURE`, `QINTRVMO`, `QINTRVYR`; `UCC`, `COST`, `REF_YR`; `CU_CODE`) is in every one of the 15 files, upper case. `FMLI` has 782 columns, `MTBI` 13, `MEMI` 177.
+- **Mapped codes with no 2025 rows:** `250114` (fuel oil, rented vacation), `250914` (other fuels, rented vacation), `270104` (phone cards), `520903` (aircraft rental), `570240` (medical care in a retirement community), `690330` and `690350` (installation of satellite and other video equipment; Home and electronics, since removed). All seven are in both the 2024 Interview and 2025 integrated groupings, so they stay in `GROUP_UCCS` (a later edition may have them); they change nothing in 2025. Every group still has its main codes, so no group lost its match.
+- **2025 `MTBI` codes with spending in no grouping:** owner's rental equivalence (`910104`–`910107`, not spending), vehicle purchases, down payments, principal, and finance charges (`8701xx`–`8708xx`; the `8704xx` and `8706xx` codes aren't in the dictionary's code list but sit in the same vehicle-purchase range; the app's Car payment and loans, not compared), trade-in allowances (`450116`, `450216`, `460116`, `460907`), expenses of selling a property (`820301`, `820302`, `790830`), and education savings accounts (`920050`). None belongs to a compared group, so none was mapped.
+
 ## Output
 
-`uv run python -m peerdata build` writes `backend/src/main/resources/db/migration/R__peer_benchmarks.sql` (a repeatable Flyway migration, ADR 0032) and `output/summary.md`. Rows are sorted (metric, source, unit, age band, type, then rank or percentile), so a new edition's diff shows only what moved. `peer_rank_basis` gets one row per rank in `ranks.json`: the params the SCF tests read (`rules.basis`), and `{}` for Iron; the backend's `PeerRankBasisTest` fails when any of them differs from `rank_definitions`. `peer_editions.loaded_at` changes only when a source's survey year changes. SCF rows have no `dollar_month` (shares are ratios); SIPP and CPS rows carry the CPI-U month they were adjusted to.
+`uv run python -m peerdata build` writes `backend/src/main/resources/db/migration/R__peer_benchmarks.sql` (a repeatable Flyway migration, ADR 0032) and `output/summary.md`. Rows are sorted (metric, source, unit, age band, type, then rank or percentile; rank depth rows follow the rank shares, by group, rank, then step, and savings depth rows follow those, by group, unit, rank, then step), so a new edition's diff shows only what moved. `peer_rank_basis` gets one row per rank in `ranks.json`: the params the SCF tests read (`rules.basis`), and `{}` for Iron; the backend's `PeerRankBasisTest` fails when any of them differs from `rank_definitions`. `peer_editions.loaded_at` changes only when a source's survey year changes. Every insert names `item` (null for the rank shares and the SIPP and CPS rows; V48 added the column). Rows in dollars carry the CPI-U month they were adjusted to as `dollar_month`: SIPP and CPS cut points, CE `spending_mean`, and the SCF's `debt_holder_median`, `debt_total`, and `asset` rows (`output.DOLLAR_METRICS`). Rank shares, the other shares, and the two ratios (percent) have none. Every edition's `dollar_month` is that month (the SCF's too, since 5C-2, for its dollar rows). Item rows follow the 5C rows, sorted by metric, source, item, group, then percentile.
 
-`build --fixtures` builds from `tests/fixtures/` (with a made-up CPI series, `cpi_small.csv`) and lowers the group minimums to 2 households (shares) and 4 records (percentiles), so the tiny fixtures produce rows. The committed migration says so in its header until the real run replaces it.
+`build --fixtures` builds from `tests/fixtures/` (with a made-up CPI series, `cpi_small.csv`) and lowers the group minimums to 2 households (shares and the SCF holder medians), 4 records (percentiles), and 1 consumer unit (CE spending, from `tests/fixtures/ce_small/`), so the tiny fixtures produce rows. The committed migration says so in its header until the real run replaces it.
 
 ## Downloads
 
@@ -222,6 +423,7 @@ SIPP has no household weight. The 2025 Users' Guide, section 7.3.3 (Reference Mo
 - SCF 2025 full public dataset: `https://www.federalreserve.gov/econres/files/scf2025s.zip` → `raw/scf_full/`. The Fed publishes no CSV of it, so the Stata file is read with pandas and only `Y1` and the `X` columns the SCF step uses are written to `raw/scf_full/p25i6_x.csv`.
 - SIPP 2025: `https://www2.census.gov/programs-surveys/sipp/data/datasets/2025/pu2025_csv.zip` → `raw/sipp/`
 - CPS ASEC 2026: `https://www2.census.gov/programs-surveys/cps/datasets/2026/march/asecpub26csv.zip` → `raw/cps/`
+- CE 2025 Interview PUMD, CSV: `https://www.bls.gov/cex/pumd/data/csv/intrvw25.zip` (listed on `https://www.bls.gov/cex/pumd_data.htm`) → `raw/ce/`, fetched last. bls.gov refused scripted requests with HTTP 403 when this was written (Dec 24, 2026); `download` then stops with a message, and the zip is fetched in a browser and unzipped into `raw/ce/` by hand (README.md, "CE download"). `build` reads every `fmli*`, `mtbi*`, and `memi*` CSV under it (`download.ce_files`). The edition check reads `pumd_data.htm` for `csv/intrvwYY.zip` links (the overview page `cex/pumd.htm` links no years).
 - CPI-U (`CUUR0000SA0`, not seasonally adjusted) from the BLS public API, `https://api.bls.gov/publicAPI/v2/timeseries/data/`, from 2024 → `raw/cpi/cpi_u.csv` (`month,value`; annual averages and unpublished months left out). No key is needed; set `PEERDATA_BLS_KEY` to use a BLS registration key.
 
 Requests send a plain `User-Agent` (`peer-data-pipeline/0.1`) and no personal contact.
@@ -260,3 +462,68 @@ Run on Dec 23, 2026 with `download` then `build` (default minimums). The downloa
 - SIPP household and CPS household: none.
 - SIPP person (200): single men and women at 35–44 and 45–54 (the `single` and `all` rows remain), and every group 55 and over.
 - CPS person (200): single men and women at 55–64 (`single` and `all` remain), and every group 65 and over.
+
+## 2026 run, 5C-2
+
+Run on Dec 24, 2026 with `build` only. SCF, SIPP, CPS, and CPI-U were the Dec 23 downloads; the CE 2025 Interview CSVs were fetched in a browser and unzipped into `raw/ce/intrvw25/` (bls.gov refuses scripted downloads). CPI-U still ends at **November 2026** (336.040), so every edition's `dollar_month` is 2026-11-01 and no 5C row moved. CE and SCF dollar factor: **1.04379** (the 2025 CPI-U average over 11 months, no October 2025 value, to November 2026), the same as CPS's.
+
+**Output: 21,865 rows** (8,746 in 5C): SCF rank shares 232, SIPP 3,960, CPS 4,554 (unchanged), plus **12,667 SCF item rows** and **452 CE rows**. (The first build, with Home and electronics and the wider Health care, had 21,896 rows and 483 CE rows.)
+
+- SCF items: `debt_holder_share` 145 (5 types × 29 groups), `debt_holder_median` 60 (auto 11, card 16, mortgage 12, other 13, student 8 groups with 100+ holders), `debt_total`, `debt_to_income`, `payment_to_income`, and `asset` cash, investments, retirement 1,881 each (19 groups × 99), `asset` home_equity 1,089 (11 owner groups × 99), and `payment_over_40_share`, `saved_share`, `home_ownership` 29 each.
+- CE: 14 items × 31 groups (every group has 200+ consumer units; the smallest is 75+ single men, 260), plus rent in 18 groups (renters only; no rows for under-200-renter groups: couples and single men 45 and over, single women 45 and over, single men 35–44). `peer_editions` gains `CE` 2025.
+
+### CE: the 2025 files
+
+- 16,754 CU interviews have at least one month in 2025 (2,807 + 4,150 + 4,354 + 1,316 + 4,127 by quarter file), from 9,925 consumer units.
+- **No October or November 2025 interviews** (the shutdown; see Files). Reference months July to October 2025 are covered by fewer interviews (August and September by one of their three), so the weighted CU-years total 114.9M rather than about 138M. The calendar-year mean is a ratio (spending over CU-years), so each interview still counts for the months it covers and the mean stays unbiased in level; summer months weigh a little less in the year. BLS reweighted instead. The close match below for items without seasonality (utilities, vehicle insurance) suggests the effect is small.
+
+### Sanity checks: CE
+
+All households, 2025 dollars, annual (the build's monthly values ÷ 1.04379 × 12). Published: BLS, *Consumer Expenditures in 2025* (Table 1800, region of residence, "All consumer units" column, integrated Interview and Diary).
+
+| Group | Ours | BLS 2025 published | Difference |
+| --- | ---: | ---: | --- |
+| Utilities, without internet and cable TV | $4,925 | Utilities, fuels, and public services $4,931 | −0.1% |
+| Car and home insurance: vehicle insurance (`500110`) | $2,144 | Vehicle insurance $2,153 | −0.4% |
+| Getting around | $1,196 | Public and other transportation $1,199 | −0.3% |
+| Gas | $2,497 | Gasoline and other fuels $2,503 | −0.2% |
+| Rent, renters only | $17,973 | Rented dwellings $6,272 ÷ 35% renters = $17,920 | +0.3% (BLS's line also holds renters' repairs and insurance) |
+| Clothing | $1,876 | Apparel and services $2,010 | −6.7% |
+| Alcohol | $589 | Alcoholic beverages $630 | −6.4% (ours leaves drinks at restaurants in Eating out) |
+| Giving | $1,920 | Cash contributions $2,237 | −14% (ours leaves out alimony, child support, and support for students) |
+| Childcare and education, without childcare ($514) | $1,303 | Education $1,583 | −18% (student loan interest `005520` has no `MTBI` rows; Diary items) |
+| Health care (medical services only, as built) | $1,301 | Medical services $1,260 | +3.3% |
+| Health care with drugs and supplies (first build, not used) | $1,852 | Medical services $1,260 + drugs $672 + medical supplies $228 = $2,160 | −14.3% |
+| Eating out | $5,026 | Food away from home $4,142 | +21.3% (definition: restaurants with drinks, see below) |
+| Groceries | $9,586 | Food at home $6,491 | +47.7% (definition: the whole grocery-store bill; +30.7% against food at home plus housekeeping supplies, $7,335) |
+| Home and electronics, without audio and video ($141; not compared) | $1,790 | Household furnishings and equipment $2,355 | −24.0% |
+
+Entertainment and Travel lodging have no like-for-like published line (BLS's entertainment holds pets and audio/video equipment; its other lodging holds vacation homes and school housing).
+
+**Where the Interview runs off the published figure, and the controller's rulings (Dec 24, 2026; the spec's anti-goal is a comparison that looks bad or good because of a definition gap):**
+
+- **Groceries (+48% against food at home): stays compared.** `790210` is "all grocery purchases, including nonfood", the whole bill at grocery stores, supercenters, and warehouse clubs, which is what the app's merchant-based Groceries holds. Food at home is the Diary's food only, so the gap is the definition of that yardstick, not of the comparison. All households: $833.85/mo in November 2026 dollars.
+- **Eating out (+21%; about +15% after drinks at restaurants): stays compared.** It is the total spent at restaurants, drinks included, as the app's merchant-based Restaurants and Coffee are. All households: $437.16/mo.
+- **Health care (−14% with drugs and supplies): narrowed to medical services.** The gap was all drugs and supplies; services alone match (+3%). Prescriptions and supplies are left out of `GROUP_UCCS`, and the app's Pharmacy is not compared. All households: $113.17/mo.
+- **Home and electronics (−24%): not compared.** No Diary housewares and household equipment; removed from `GROUP_UCCS`.
+
+### Sanity checks: SCF debts and assets
+
+Against *Changes in U.S. Family Finances from 2022 to 2025* (Federal Reserve, October 2026), 2025 dollars. Our medians are averaged across the five implicates.
+
+| Check | Ours | Published |
+| --- | --- | --- |
+| Median debt, families with debt | $88,540 | $88,100 |
+| Share with any debt | 77.0% | 77.0% |
+| Median `DEBT`, all households, zeros included (the `debt_total` p50) | $32,420 ($33,839.58 in November 2026 dollars) | not published |
+| Homeownership (`home_ownership`) | 65.6% | 65.6% |
+| Holders: credit card balance / mortgage on primary residence / student / vehicle | 44.7% / 42.0% / 19.9% / 32.1% | 44.7% / 42.0% / 20.0% / 32.1% |
+| Holder medians: card / mortgage / student / vehicle | $3,120 / $183,600 / $25,520 / $17,020 | $3,100 / $183,600 / $25,600 / $17,000 |
+| Median payment-to-income, families with debt | 15.4% | 15.4% |
+| Payments over 40% of income (`payment_over_40_share`) | 8.6% | 8.6% |
+| Retirement accounts held | 54.9% | 54.9% |
+| `asset` cash p50 (`LIQ` + `CDS`, all households) | $8,360 | transaction accounts, holders: $8,200 |
+
+- **Holder shares:** cards are the most common debt for all households (44.7%) and in every age band except 35–44 (mortgage 52.8% vs card 51.9%) and 45–54 (mortgage 56.1% vs 48.9%). Student loans are the least common at 65–74 (5.3%) and 75+ (1.3%).
+- **Assets by age:** the retirement p50 is non-decreasing from under 35 through 55–64 ($0, $7,118.63, $37,367.58, $45,843.14 in November 2026 dollars); it is $0 at 65–74 and 75+, where fewer than half hold an account (49.0%, 44.6%). The investments p50 is $0 in every band (direct stocks, funds, and bonds outside retirement accounts: 23–31% hold any). Cash p50 rises with age ($4,941 under 35 to $18,579 at 75+).
+

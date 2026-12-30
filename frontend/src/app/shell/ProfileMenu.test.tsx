@@ -7,7 +7,7 @@ import { ProfileMenu } from "@/app/shell/ProfileMenu";
 
 afterEach(() => vi.unstubAllGlobals());
 
-function renderMenu(unreadCount: number) {
+function renderMenu() {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () =>
@@ -17,38 +17,16 @@ function renderMenu(unreadCount: number) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <ProfileMenu unreadCount={unreadCount} />
+        <ProfileMenu />
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
 describe("ProfileMenu", () => {
-  it("unreadCountIsInTheButtonsName", async () => {
-    const user = userEvent.setup();
-    renderMenu(3);
-
-    const button = screen.getByRole("button", {
-      name: "Open account menu, 3 unread notifications",
-    });
-    await user.click(button);
-
-    expect(
-      screen.getByRole("link", { name: "Notifications, 3 unread" }),
-    ).toBeInTheDocument();
-  });
-
-  it("noUnreadMeansThePlainName", () => {
-    renderMenu(0);
-
-    expect(
-      screen.getByRole("button", { name: "Open account menu" }),
-    ).toBeInTheDocument();
-  });
-
   it("emailIsHiddenWhenItMatchesTheName", async () => {
     const user = userEvent.setup();
-    renderMenu(0);
+    renderMenu();
     await user.click(screen.getByRole("button", { name: "Open account menu" }));
 
     expect(await screen.findAllByText("Owner")).toHaveLength(1);
@@ -58,26 +36,26 @@ describe("ProfileMenu", () => {
     // Safari and Firefox on macOS don't focus a link or button on a mouse click, so clicking inside
     // the menu blurs the focused item with nothing taking focus.
     const user = userEvent.setup();
-    renderMenu(0);
+    renderMenu();
     const button = screen.getByRole("button", { name: "Open account menu" });
     await user.click(button);
-    const link = screen.getByRole("link", { name: "Notifications" });
+    const theme = screen.getByRole("radio", { name: "Dark" });
 
-    fireEvent.blur(link, { relatedTarget: null });
+    fireEvent.blur(theme, { relatedTarget: null });
 
     expect(button).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Dark" })).toBeInTheDocument();
   });
 
   it("focusMovingOutsideClosesTheMenu", async () => {
     const user = userEvent.setup();
-    renderMenu(0);
+    renderMenu();
     const outside = document.createElement("button");
     document.body.append(outside);
     const button = screen.getByRole("button", { name: "Open account menu" });
     await user.click(button);
 
-    fireEvent.blur(screen.getByRole("link", { name: "Notifications" }), {
+    fireEvent.blur(screen.getByRole("radio", { name: "Dark" }), {
       relatedTarget: outside,
     });
 
@@ -87,7 +65,7 @@ describe("ProfileMenu", () => {
 
   it("theMenusThemeIconsKeepTheirNames", async () => {
     const user = userEvent.setup();
-    renderMenu(0);
+    renderMenu();
     await user.click(screen.getByRole("button", { name: "Open account menu" }));
 
     const dialog = screen.getByRole("dialog", { name: "Account menu" });

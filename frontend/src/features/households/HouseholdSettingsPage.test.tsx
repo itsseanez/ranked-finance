@@ -29,7 +29,14 @@ const householdWith = (role: Role) =>
     homeCurrency: "USD",
     people: [
       { id: "p1", displayName: "Sam", role, you: true, hasPhoto: false },
-      { id: "p2", displayName: "Alex Rivera", role: "admin", hasPhoto: false },
+      {
+        id: "p2",
+        displayName: "Alex Rivera",
+        role: "admin",
+        hasPhoto: false,
+        about: { birthYear: 1980, grossIncomeYearly: "85000.00" },
+      },
+      { id: "p3", displayName: "Kai", role: "guest", hasPhoto: false },
     ],
   });
 
@@ -196,5 +203,75 @@ describe("HouseholdSettingsPage", () => {
     expect(
       calls.some((c) => c.path.startsWith("/api/v1/household/invites")),
     ).toBe(false);
+  });
+
+  describe("About you card", () => {
+    const card = text.settings.aboutCard;
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("hoverCardShowsFilledFieldsOnly", async () => {
+      // Only Date is faked, so user-event's own timers still run. Mid-year in New York: 2026.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
+      stubFetch("admin");
+      const user = userEvent.setup();
+      renderPage();
+
+      const alex = await screen.findByRole("button", { name: "Alex Rivera" });
+      await user.hover(alex);
+
+      const shown = await screen.findByRole("tooltip");
+      expect(within(shown).getByText(card.age)).toBeInTheDocument();
+      expect(within(shown).getByText("46")).toBeInTheDocument();
+      expect(within(shown).getByText(card.income)).toBeInTheDocument();
+      expect(within(shown).getByText("$85,000")).toBeInTheDocument();
+      // Sex and living situation weren't filled in, so they aren't shown.
+      expect(within(shown).queryByText(card.sex)).not.toBeInTheDocument();
+      expect(within(shown).queryByText(card.living)).not.toBeInTheDocument();
+
+      await user.unhover(alex);
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+      // Someone with nothing filled in.
+      await user.hover(screen.getByRole("button", { name: "Kai" }));
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(card.empty);
+    });
+
+    it("focusOpensAndEscapeCloses", async () => {
+      stubFetch("member");
+      const user = userEvent.setup();
+      renderPage();
+      const alex = await screen.findByRole("button", { name: "Alex Rivera" });
+
+      await user.tab();
+      while (document.activeElement !== alex) await user.tab();
+
+      const shown = await screen.findByRole("tooltip");
+      expect(alex).toHaveAttribute("aria-describedby", shown.id);
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      expect(alex).toHaveFocus();
+
+      // A tap (a click, on a phone) opens it again.
+      await user.click(alex);
+      expect(await screen.findByRole("tooltip")).toBeInTheDocument();
+    });
+
+    it("noCardOnOwnRow", async () => {
+      stubFetch("admin");
+      const user = userEvent.setup();
+      renderPage();
+
+      const ownRow = (await screen.findByText(t.you)).closest("li")!;
+      await user.hover(within(ownRow).getByText("Sam"));
+
+      expect(
+        screen.queryByRole("button", { name: "Sam" }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    });
   });
 });

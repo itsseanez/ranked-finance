@@ -344,12 +344,17 @@ class RankEvaluatorTest {
         assertThat(status(person, Rank.SILVER).lockedReason()).isEqualTo("enter_apr");
     }
 
-    /** Silver has no mortgage exemption. */
+    /**
+     * A mortgage is left out of Silver's high-interest rule (the maintainer, Dec 25, 2026): a
+     * mortgage over 8% doesn't block Silver, so Platinum ("no debt except a mortgage") still
+     * counts.
+     */
     @Test
-    void aMortgageOverEightPercentBlocksSilver() {
-        RankFactsBuilder person = aSilverPerson().debt(MORTGAGE, "300000.00", "8.001");
+    void aMortgageOverEightPercentStillReachesPlatinum() {
+        RankFactsBuilder person = aPlatinumPerson().debt(MORTGAGE, "300000.00", "9.500");
 
-        assertThat(evaluate(person).qualifying()).contains(Rank.BRONZE);
+        assertThat(status(person, Rank.SILVER).met()).isTrue();
+        assertThat(evaluate(person).qualifying()).contains(Rank.PLATINUM);
     }
 
     private static Stream<Arguments> aDebtThatIsNotOwedIsIgnored() {
@@ -516,8 +521,9 @@ class RankEvaluatorTest {
         RankFactsBuilder person = aPlatinumPerson().debtWithNoApr(MORTGAGE, "300000.00");
 
         assertThat(status(person, Rank.PLATINUM).met()).isTrue();
-        // Silver still needs the rate, and ranks stack.
-        assertThat(evaluate(person).qualifying()).contains(Rank.BRONZE);
+        // Silver leaves mortgages out, so a mortgage's missing rate doesn't hold it back either.
+        assertThat(status(person, Rank.SILVER).lockedReason()).isNull();
+        assertThat(evaluate(person).qualifying()).contains(Rank.PLATINUM);
     }
 
     @Test

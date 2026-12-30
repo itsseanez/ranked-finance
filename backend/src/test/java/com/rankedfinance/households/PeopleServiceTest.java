@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -32,6 +33,7 @@ import com.rankedfinance.sync.FakeDataProvider;
 import com.rankedfinance.sync.ProviderAccount;
 import com.rankedfinance.sync.SyncOutcome;
 import com.rankedfinance.sync.TokenCipher;
+import com.rankedfinance.user.AboutYou;
 import com.rankedfinance.user.HouseholdRepository;
 import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.Role;
@@ -979,37 +981,26 @@ class PeopleServiceTest {
         assertThat(account(household, joint).ownerUserId()).isEqualTo(ann);
     }
 
-    // --- Comparison settings (spec, Who the household is compared with) ---
+    // --- Comparison settings (spec, Everything automatic after joining) ---
 
     private ResultActions updateHousehold(RequestPostProcessor who, String body) throws Exception {
         return send(who, patch("/api/v1/household"), body);
     }
 
-    private ResultActions setReference(UUID person) throws Exception {
-        return updateHousehold(asAnn, "{\"referenceUserId\":\"" + person + "\"}");
-    }
-
-    private UUID storedReference() {
-        return jdbc.sql("select reference_user_id from households where id = :id")
-                .param("id", household)
-                .query(UUID.class)
-                .optional()
-                .orElse(null);
+    private void born(UUID person, Integer year, String living) {
+        users.setAboutYou(person, new AboutYou(year, null, living, null));
     }
 
     @Test
-    void adminSetsCountryAndReferencePerson() throws Exception {
-        updateHousehold(asAnn, "{\"country\":\"CA\",\"referenceUserId\":\"" + pat + "\"}")
+    void adminSetsCountry() throws Exception {
+        updateHousehold(asAnn, "{\"country\":\"CA\"}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.country").value("CA"))
-                .andExpect(jsonPath("$.referenceUserId").value(pat.toString()))
-                .andExpect(jsonPath("$.effectiveReferenceUserId").value(pat.toString()));
+                .andExpect(jsonPath("$.country").value("CA"));
 
-        assertThat(comparison.of(household)).isEqualTo(new ComparisonSettings("CA", pat));
-        // Anyone in the household reads them.
-        send(asPat, get("/api/v1/household"), "")
-                .andExpect(jsonPath("$.country").value("CA"))
-                .andExpect(jsonPath("$.referenceUserId").value(pat.toString()));
+        assertThat(comparison.of(household))
+                .isEqualTo(new ComparisonSettings("CA", null, null, false));
+        // Anyone in the household reads it.
+        send(asPat, get("/api/v1/household"), "").andExpect(jsonPath("$.country").value("CA"));
         updateHousehold(asAnn, "{\"country\":\"MX\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("country"));
@@ -1017,105 +1008,85 @@ class PeopleServiceTest {
     }
 
     @Test
-    void referencePersonMustBeAMember() throws Exception {
-        UUID gil = TestOwner.addMember(jdbc, household, "gil@example.com", "Gil");
-        memberships.setRole(household, gil, Role.GUEST);
-        UUID stranger = TestOwner.createPerson(jdbc, "sam@example.com", "Sam");
-
-        for (UUID notEligible : List.of(gil, stranger, UUID.randomUUID())) {
-            setReference(notEligible)
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error").value("validation_failed"))
-                    .andExpect(jsonPath("$.errors[0].field").value("referenceUserId"));
-        }
-        assertThat(storedReference()).isNull();
-
-        // An admin or a member may be the reference person.
-        setReference(pat).andExpect(status().isOk());
-        assertThat(storedReference()).isEqualTo(pat);
-        setReference(ann).andExpect(status().isOk());
-        assertThat(storedReference()).isEqualTo(ann);
-    }
-
-    @Test
     void guestCannotChangeComparisonSettings() throws Exception {
         memberships.setRole(household, pat, Role.GUEST);
         RequestPostProcessor asGuestPat = TestOwner.asGuest(pat, PAT_EMAIL);
 
-        for (String body :
-                List.of("{\"country\":\"CA\"}", "{\"referenceUserId\":\"" + ann + "\"}")) {
-            updateHousehold(asGuestPat, body).andExpect(status().isForbidden());
-        }
+        updateHousehold(asGuestPat, "{\"country\":\"CA\"}").andExpect(status().isForbidden());
         // Nor a member.
         memberships.setRole(household, pat, Role.MEMBER);
-        updateHousehold(asPat, "{\"referenceUserId\":\"" + pat + "\"}")
-                .andExpect(status().isForbidden());
+        updateHousehold(asPat, "{\"country\":\"CA\"}").andExpect(status().isForbidden());
 
-        assertThat(comparison.of(household)).isEqualTo(new ComparisonSettings("US", ann));
-        assertThat(storedReference()).isNull();
+        assertThat(comparison.of(household).country()).isEqualTo("US");
+    }
+
+    // The setting is gone (V47). Spring Boot's Jackson ignores unknown JSON fields (nothing in
+    // application.yaml turns spring.jackson.deserialization.fail-on-unknown-properties on), so an
+    // old client's PATCH still succeeds and changes nothing.
+    @Test
+    void householdPatchIgnoresReferenceUserId() throws Exception {
+        born(ann, 1990, "alone");
+        born(pat, 1980, "alone");
+
+        updateHousehold(asAnn, "{\"referenceUserId\":\"" + ann + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.referenceUserId").doesNotExist())
+                .andExpect(jsonPath("$.effectiveReferenceUserId").doesNotExist())
+                .andExpect(jsonPath("$.name").value("The Lake House"))
+                .andExpect(jsonPath("$.country").value("US"));
+
+        assertThat(comparison.of(household))
+                .isEqualTo(new ComparisonSettings("US", pat, "Pat", false));
     }
 
     @Test
-    void leavingClearsReferencePerson() throws Exception {
-        setReference(pat).andExpect(status().isOk());
+    void referencePersonFollowsLeaving() throws Exception {
+        UUID lee = TestOwner.addMember(jdbc, household, "lee@example.com", "Lee");
+        born(ann, 1990, "partner");
+        born(pat, 1970, "alone");
+        born(lee, 1985, "partner");
+        // Pat is the oldest; Ann and Lee both live with a partner, so a couple.
+        assertThat(comparison.of(household))
+                .isEqualTo(new ComparisonSettings("US", pat, "Pat", true));
 
         leave(asPat, "{}").andExpect(status().isNoContent());
 
-        assertThat(storedReference()).isNull();
-        assertThat(comparison.of(household).referenceUserId()).isEqualTo(ann);
-        // Back in the household, Pat doesn't silently become the reference again.
-        memberships.add(household, pat, Role.MEMBER);
-        assertThat(comparison.of(household).referenceUserId()).isEqualTo(ann);
+        // Lee (1985) is now the oldest, and lives with a partner.
+        assertThat(comparison.of(household))
+                .isEqualTo(new ComparisonSettings("US", lee, "Lee", true));
     }
 
     @Test
-    void removalClearsReferencePerson() throws Exception {
-        setReference(pat).andExpect(status().isOk());
-
-        remove(asAnn, pat).andExpect(status().isNoContent());
-
-        assertThat(storedReference()).isNull();
-        assertThat(comparison.of(household).referenceUserId()).isEqualTo(ann);
-    }
-
-    @Test
-    void demotionToGuestClearsReferencePerson() throws Exception {
-        setRole(asAnn, pat, "admin").andExpect(status().isNoContent());
-        setReference(pat).andExpect(status().isOk());
-
-        // Between admin and member it stays.
-        setRole(asAnn, pat, "member").andExpect(status().isNoContent());
-        assertThat(storedReference()).isEqualTo(pat);
-
-        setRole(asAnn, pat, "guest").andExpect(status().isNoContent());
-
-        assertThat(storedReference()).isNull();
-        assertThat(comparison.of(household).referenceUserId()).isEqualTo(ann);
-    }
-
-    @Test
-    void effectiveReferenceFallsBackToLongestStandingAdmin() throws Exception {
-        // No reference set: the admin who joined first, not a member who joined earlier still.
-        jdbc.sql(
-                        "update household_members set joined_at = now() - interval '3 days'"
-                                + " where household_id = :h and user_id = :u")
-                .param("h", household)
-                .param("u", pat)
-                .update();
-        send(asPat, get("/api/v1/household"), "")
-                .andExpect(jsonPath("$.referenceUserId").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.effectiveReferenceUserId").value(ann.toString()));
-        assertThat(comparison.of(household)).isEqualTo(new ComparisonSettings("US", ann));
-
-        // Made an admin, Pat has been here longest.
-        setRole(asAnn, pat, "admin").andExpect(status().isNoContent());
+    void referencePersonFollowsRoleAndAboutYou() throws Exception {
+        born(ann, 1990, "alone");
+        born(pat, 1970, "alone");
         assertThat(comparison.of(household).referenceUserId()).isEqualTo(pat);
-        send(asAnn, get("/api/v1/household"), "")
-                .andExpect(jsonPath("$.effectiveReferenceUserId").value(pat.toString()));
 
-        // A stored reference wins over the fallback.
-        setReference(ann).andExpect(status().isOk());
-        assertThat(comparison.of(household).referenceUserId()).isEqualTo(ann);
+        // A guest owns no money here, so is never the reference person.
+        setRole(asAnn, pat, "guest").andExpect(status().isNoContent());
+        assertThat(comparison.of(household))
+                .isEqualTo(new ComparisonSettings("US", ann, "Owner", false));
+
+        // Clearing the last birth year falls back to all U.S. households.
+        born(ann, null, "alone");
+        assertThat(comparison.of(household))
+                .isEqualTo(new ComparisonSettings("US", null, null, false));
+    }
+
+    // Income before tax adds up the admins' and members' (spec, Debt-to-income with income
+    // before tax); a guest's never counts.
+    @Test
+    void grossIncomeOfAdminsAndMembers() {
+        UUID gil = TestOwner.addMember(jdbc, household, "gil@example.com", "Gil");
+        memberships.setRole(household, gil, Role.GUEST);
+        users.setAboutYou(ann, new AboutYou(null, null, null, new BigDecimal("80000.00")));
+        users.setAboutYou(gil, new AboutYou(null, null, null, new BigDecimal("50000.00")));
+
+        GrossIncome income = comparison.grossIncome(household);
+
+        assertThat(income.total()).isEqualByComparingTo("80000.00");
+        assertThat(income.includedNames()).containsExactly("Owner");
+        assertThat(income.missingNames()).containsExactly("Pat");
     }
 
     // --- Deleting the household ---
@@ -1332,5 +1303,121 @@ class PeopleServiceTest {
                                 .orElseThrow()
                                 .status())
                 .isEqualTo("active");
+    }
+
+    // --- About you, shared inside the household (spec, About you is shared inside the household)
+    // ---
+
+    private ResultActions putAbout(RequestPostProcessor who, String body) throws Exception {
+        return send(who, put("/api/v1/me/about"), body);
+    }
+
+    private String personPath(UUID person) {
+        return "$.people[?(@.id == '" + person + "')]";
+    }
+
+    @Test
+    void householdSeesEachOthersAboutYou() throws Exception {
+        memberships.setRole(household, pat, Role.GUEST);
+        RequestPostProcessor asGuestPat = TestOwner.asGuest(pat, PAT_EMAIL);
+        putAbout(
+                        asAnn,
+                        "{\"birthYear\":1961,\"sex\":\"female\",\"livingSituation\":\"partner\","
+                                + "\"grossIncomeYearly\":\"98765.43\"}")
+                .andExpect(status().isOk());
+        putAbout(asGuestPat, "{\"birthYear\":1999,\"grossIncomeYearly\":\"40000.00\"}")
+                .andExpect(status().isOk());
+
+        // A guest sees the admin's.
+        send(asGuestPat, get("/api/v1/household"), "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(personPath(ann) + ".about.birthYear").value(1961))
+                .andExpect(jsonPath(personPath(ann) + ".about.sex").value("female"))
+                .andExpect(jsonPath(personPath(ann) + ".about.livingSituation").value("partner"))
+                .andExpect(
+                        jsonPath(personPath(ann) + ".about.grossIncomeYearly").value("98765.43"));
+        // And the admin sees the guest's.
+        send(asAnn, get("/api/v1/household"), "")
+                .andExpect(jsonPath(personPath(pat) + ".about.birthYear").value(1999))
+                .andExpect(
+                        jsonPath(personPath(pat) + ".about.grossIncomeYearly").value("40000.00"));
+    }
+
+    @Test
+    void aboutYouNeverCrossesHouseholds() throws Exception {
+        users.setAboutYou(ann, new AboutYou(1961, "female", "partner", new BigDecimal("98765.43")));
+        users.setAboutYou(pat, new AboutYou(1999, null, null, null));
+        // Kim shares Pat's own household, which Ann isn't in.
+        UUID kim = TestOwner.addMember(jdbc, patsOwn, "kim@example.com", "Kim");
+        RequestPostProcessor asKim = asMember(kim, "kim@example.com");
+
+        for (String path : List.of("/api/v1/household", "/api/v1/peers")) {
+            String body =
+                    send(asKim, get(path), "")
+                            .andExpect(status().isOk())
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString();
+            assertThat(body).doesNotContain(ann.toString()).doesNotContain("98765.43");
+        }
+        // Pat in their own household sees Kim, with nothing filled in, and no Ann.
+        mvc.perform(get("/api/v1/household").with(asPat).with(inHousehold(patsOwn)))
+                .andExpect(
+                        jsonPath("$.people[*].id")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem(ann.toString()))))
+                .andExpect(
+                        jsonPath(personPath(kim) + ".about")
+                                .value(org.hamcrest.Matchers.contains((Object) null)));
+    }
+
+    // There is still no path to write someone else's About you: a PUT changes only your own.
+    @Test
+    void onlyOwnerChangesAboutYou() throws Exception {
+        users.setAboutYou(ann, new AboutYou(1961, "female", "partner", new BigDecimal("98765.43")));
+        memberships.setRole(household, pat, Role.GUEST);
+
+        putAbout(
+                        TestOwner.asGuest(pat, PAT_EMAIL),
+                        "{\"birthYear\":2000,\"grossIncomeYearly\":\"1.00\"}")
+                .andExpect(status().isOk());
+
+        assertThat(users.aboutYou(ann))
+                .contains(new AboutYou(1961, "female", "partner", new BigDecimal("98765.43")));
+        // Nor a path naming the person, even for an admin.
+        send(asAnn, put("/api/v1/people/" + pat + "/about"), "{\"birthYear\":1950}")
+                .andExpect(status().isNotFound());
+        send(asAnn, put("/api/v1/household/people/" + pat + "/about"), "{\"birthYear\":1950}")
+                .andExpect(status().is4xxClientError());
+        assertThat(users.aboutYou(ann).orElseThrow().birthYear()).isEqualTo(1961);
+        assertThat(users.aboutYou(pat).orElseThrow().birthYear()).isEqualTo(2000);
+    }
+
+    @Test
+    void personWithNoAboutYouHasNullAbout() throws Exception {
+        send(asAnn, get("/api/v1/household"), "")
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath(personPath(pat) + ".about")
+                                .value(org.hamcrest.Matchers.contains((Object) null)));
+    }
+
+    // Yours lives in Profile, so your own row never carries it.
+    @Test
+    void ownRowHasNullAbout() throws Exception {
+        users.setAboutYou(ann, new AboutYou(1961, "female", "partner", new BigDecimal("98765.43")));
+
+        send(asAnn, get("/api/v1/household"), "")
+                .andExpect(
+                        jsonPath(personPath(ann) + ".you")
+                                .value(org.hamcrest.Matchers.contains(true)))
+                .andExpect(
+                        jsonPath(personPath(ann) + ".about")
+                                .value(org.hamcrest.Matchers.contains((Object) null)));
+        send(asPat, get("/api/v1/household"), "")
+                .andExpect(
+                        jsonPath(personPath(ann) + ".about.birthYear")
+                                .value(org.hamcrest.Matchers.contains(1961)));
     }
 }

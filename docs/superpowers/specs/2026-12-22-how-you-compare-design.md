@@ -32,7 +32,7 @@ Because peers can now see a rank as meaningful, the known rank loophole (parking
 - **Combining surveys into one figure, or multiplying percentages.** Each number comes from exactly one survey and names it.
 - **Comparing unlike things:** take-home income against gross income, or 2024 dollars against 2026 balances without saying so.
 - **A peer number that looks like the household's money moved** when only the survey data changed.
-- **Leaking a person's About you.** Other household members see only the group name.
+- **Leaking a person's About you.** Other household members see only the group name. *(Reversed in [5C-2](2026-12-24-peer-stats-design.md), Dec 24, 2026: About you is now visible to everyone in the same household, and only its owner edits it.)*
 - **Anything the AI computes.** Shares and percentiles are lookups computed in code; the AI may only explain them.
 - **A group silently changing** (reference person left, data fell back to a broader group) without the page naming the group it used.
 
