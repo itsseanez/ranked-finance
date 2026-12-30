@@ -4,7 +4,7 @@ import { fullPeers } from "@/features/reports/peers-fixture";
 import { formatMoney } from "@/lib/money";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import { IncomePeers } from "@/features/reports/IncomePeers";
+import { IncomePeers, SavedPeers } from "@/features/reports/IncomePeers";
 import { NetWorthPeers } from "@/features/reports/NetWorthPeers";
 import { CURRENT_MONTH } from "@/features/reports/period";
 import { SpendingPeers } from "@/features/reports/SpendingPeers";
@@ -41,12 +41,12 @@ const saved = (spentLess: boolean): PeersView => ({
   saved: { group: couples, spentLess, share: "0.58000", monthsUsed: 12 },
 });
 
-describe("IncomePeers", () => {
+describe("SavedPeers", () => {
   // The SCF has a third answer ("about the same"), so the other share is never 100 − share.
   it("savedSentencesNameTheShareThatSpentLess", () => {
     renderWith(
       saved(true),
-      <IncomePeers params={params} context={context} currency="USD" />,
+      <SavedPeers params={params} context={context} currency="USD" />,
     );
     expect(
       screen.getByText(
@@ -60,7 +60,7 @@ describe("IncomePeers", () => {
   it("spentMoreKeepsTheSameShare", () => {
     renderWith(
       saved(false),
-      <IncomePeers params={params} context={context} currency="USD" />,
+      <SavedPeers params={params} context={context} currency="USD" />,
     );
     expect(
       screen.getByText(
@@ -70,6 +70,39 @@ describe("IncomePeers", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/42%/)).toBeNull();
+  });
+
+  it("showsOnlySavedNeverIncome", () => {
+    renderWith(
+      fullPeers(),
+      <SavedPeers params={params} context={context} currency="USD" />,
+    );
+    expect(screen.getByText("Saved last year")).toBeTruthy();
+    expect(screen.queryByText("Income after tax")).toBeNull();
+    expect(screen.queryByText(/than about/)).toBeNull();
+  });
+
+  it("noSavedAnswerShowsNothingWhenIncomeCompares", () => {
+    const { saved: _, ...rest } = fullPeers();
+    renderWith(
+      rest,
+      <SavedPeers params={params} context={context} currency="USD" />,
+    );
+    expect(screen.queryByText("Saved last year")).toBeNull();
+    expect(screen.queryByText(/3 complete months/)).toBeNull();
+  });
+});
+
+describe("IncomePeers", () => {
+  it("showsOnlyIncomeNeverSaved", () => {
+    renderWith(
+      fullPeers(),
+      <IncomePeers params={params} context={context} currency="USD" />,
+    );
+    expect(screen.getByText("Income after tax")).toBeTruthy();
+    expect(screen.getByText(/Higher than about/)).toBeTruthy();
+    expect(screen.queryByText("Saved last year")).toBeNull();
+    expect(screen.queryByText(/You spent/)).toBeNull();
   });
 
   it("missingPercentileMakesNoIncomeClaim", () => {
@@ -82,7 +115,17 @@ describe("IncomePeers", () => {
     );
     expect(screen.queryByText(/Income after tax/)).toBeNull();
     expect(screen.queryByText(/than about/)).toBeNull();
-    expect(screen.getByText(/You spent less/)).toBeTruthy();
+    // Saved compares on Cash flow, so too little history isn't the reason here.
+    expect(screen.queryByText(/3 complete months/)).toBeNull();
+    expect(screen.queryByText(/You spent less/)).toBeNull();
+  });
+
+  it("noFlowAtAllSaysWhy", () => {
+    renderWith(
+      { usOnly: false, income: { group: couples, source: "CPS" } },
+      <IncomePeers params={params} context={context} currency="USD" />,
+    );
+    expect(screen.getByText(/3 complete months of history/)).toBeTruthy();
   });
 });
 

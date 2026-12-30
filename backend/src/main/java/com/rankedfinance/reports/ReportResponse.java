@@ -25,7 +25,8 @@ public record ReportResponse(
         CashFlowView cashFlow,
         SpendingView spending,
         IncomeSpendingView incomeSpending,
-        NetWorthView netWorth) {
+        NetWorthView netWorth,
+        IncomeView income) {
 
     public record CashFlowItem(String key, String amount) {}
 
@@ -274,6 +275,63 @@ public record ReportResponse(
         }
     }
 
+    /** One income category's net total. */
+    public record IncomeCategoryLine(String key, String amount) {}
+
+    /**
+     * One payer's net income total. {@code merchantKey} and {@code merchant} are null for the "No
+     * payer" line (income with no merchant).
+     */
+    public record IncomePayerLine(String merchantKey, String merchant, String amount, int count) {}
+
+    /**
+     * One day, week, month, or year of income split by category and by payer (map key {@code ""}
+     * holds no-payer income). All three nullable fields are null for buckets starting after today.
+     */
+    public record IncomeBucket(
+            LocalDate start,
+            LocalDate end,
+            Map<String, String> byCategory,
+            Map<String, String> byPayer,
+            String total) {}
+
+    /** Net income breakdown for the Income tab, matching {@link CashFlowView#income()}. */
+    public record IncomeView(
+            String total,
+            String unit,
+            List<IncomeCategoryLine> byCategory,
+            List<IncomePayerLine> byPayer,
+            List<IncomeBucket> buckets) {
+
+        static IncomeView of(IncomeReport i) {
+            return new IncomeView(
+                    money(i.total()),
+                    i.unit().name().toLowerCase(java.util.Locale.ROOT),
+                    i.byCategory().stream()
+                            .map(c -> new IncomeCategoryLine(c.key(), money(c.amount())))
+                            .toList(),
+                    i.byPayer().stream()
+                            .map(
+                                    p ->
+                                            new IncomePayerLine(
+                                                    p.merchantKey(),
+                                                    p.merchant(),
+                                                    money(p.amount()),
+                                                    p.count()))
+                            .toList(),
+                    i.buckets().stream()
+                            .map(
+                                    b ->
+                                            new IncomeBucket(
+                                                    b.start(),
+                                                    b.end(),
+                                                    moneyMapOrNull(b.byCategory()),
+                                                    moneyMapOrNull(b.byPayer()),
+                                                    money(b.total())))
+                            .toList());
+        }
+    }
+
     static String money(BigDecimal value) {
         return value == null ? null : value.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
@@ -282,6 +340,10 @@ public record ReportResponse(
         Map<String, String> out = new TreeMap<>();
         values.forEach((k, v) -> out.put(k, money(v)));
         return out;
+    }
+
+    private static Map<String, String> moneyMapOrNull(Map<String, BigDecimal> values) {
+        return values == null ? null : moneyMap(values);
     }
 
     private static String month(YearMonth month) {

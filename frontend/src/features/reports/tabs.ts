@@ -7,12 +7,14 @@ import { reportSectionId } from "@/lib/peers";
  * went") and then `income_spending`. There was a Sankey tab until Dec 24, 2026, removed before
  * release.
  */
-export type TabKey = "cash_flow" | "spending" | "net_worth" | "compare";
+export type TabKey =
+  "cash_flow" | "spending" | "income" | "net_worth" | "compare";
 
 /** Screen order. */
 export const TAB_KEYS: TabKey[] = [
   "cash_flow",
   "spending",
+  "income",
   "net_worth",
   "compare",
 ];
@@ -22,6 +24,7 @@ export const DEFAULT_TAB: TabKey = "cash_flow";
 const SECTIONS: Record<TabKey, SectionKey[]> = {
   cash_flow: ["cash_flow", "income_spending"],
   spending: ["spending"],
+  income: ["income"],
   // Debt and Assets compare balances, so they sit under the net worth chart (Dec 24, 2026).
   net_worth: ["net_worth", "assets", "debt"],
   compare: ["compare"],

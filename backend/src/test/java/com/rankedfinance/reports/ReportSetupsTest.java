@@ -135,13 +135,14 @@ class ReportSetupsTest {
                         "compare",
                         "cash_flow",
                         "spending",
+                        "income",
                         "income_spending",
                         "net_worth",
                         "debt",
                         "assets");
         assertThat(layout.sections()).allMatch(x -> !x.hidden());
         assertThat(layout.sections().stream().map(ReportSetup.SectionSetup::view))
-                .containsExactly("list", "chart", "bars", "chart", "chart", "list", "list");
+                .containsExactly("list", "chart", "bars", "bars", "chart", "chart", "list", "list");
         assertThat(layout.period()).isNull();
         assertThat(layout.filters()).isNull();
     }
@@ -156,6 +157,7 @@ class ReportSetupsTest {
                         "spending",
                         "compare",
                         "cash_flow",
+                        "income",
                         "income_spending",
                         "debt",
                         "assets");
@@ -178,6 +180,7 @@ class ReportSetupsTest {
                         "cash_flow",
                         "income_spending",
                         "compare",
+                        "income",
                         "debt",
                         "assets");
     }
@@ -202,7 +205,7 @@ class ReportSetupsTest {
                                 s("net_worth", "chart")));
         assertThat(keys(ReportSetups.reconcile(stored, choices()).setup()))
                 .doesNotContain("old_thing")
-                .hasSize(7);
+                .hasSize(8);
     }
 
     @Test
@@ -308,6 +311,71 @@ class ReportSetupsTest {
     private static ReportSetup.SectionSetup withCards(String key, Map<String, String> cardViews) {
         return new ReportSetup.SectionSetup(
                 key, false, key.equals("spending") ? "bars" : "chart", cardViews);
+    }
+
+    @Test
+    void validateAndReconcileKeepIncomeTab() {
+        assertThat(ReportSetups.validate(setupWithTab("income"), choices(), TODAY).tab())
+                .isEqualTo("income");
+        assertThat(ReportSetups.reconcile(setupWithTab("income"), choices()).setup().tab())
+                .isEqualTo("income");
+    }
+
+    @Test
+    void incomeAcceptsBarsDonutTableAndByCardView() {
+        for (String view : List.of("bars", "donut", "table")) {
+            validate(withSections(List.of(s("income", view))));
+        }
+        assertRefused(() -> validate(withSections(List.of(s("income", "chart")))));
+        assertRefused(() -> validate(withSections(List.of(s("income", "by_type")))));
+        assertRefused(() -> validate(withSections(List.of(s("income", "list")))));
+
+        ReportSetup payer =
+                ReportSetups.validate(
+                        withSections(
+                                List.of(
+                                        new ReportSetup.SectionSetup(
+                                                "income", false, "donut", Map.of("by", "payer")))),
+                        choices(A1),
+                        TODAY);
+        assertThat(payer.sections().get(0).cardViews()).isEqualTo(Map.of("by", "payer"));
+        validate(
+                withSections(
+                        List.of(
+                                new ReportSetup.SectionSetup(
+                                        "income", false, "bars", Map.of("by", "category")))));
+        assertRefused(
+                () ->
+                        validate(
+                                withSections(
+                                        List.of(
+                                                new ReportSetup.SectionSetup(
+                                                        "income",
+                                                        false,
+                                                        "bars",
+                                                        Map.of("by", "merchant"))))));
+        assertRefused(
+                () ->
+                        validate(
+                                withSections(
+                                        List.of(
+                                                new ReportSetup.SectionSetup(
+                                                        "income",
+                                                        false,
+                                                        "bars",
+                                                        Map.of("merchants", "donut"))))));
+    }
+
+    @Test
+    void reconcileDropsInvalidIncomeCardViews() {
+        ReportSetup stored =
+                withSections(
+                        List.of(
+                                new ReportSetup.SectionSetup(
+                                        "income", false, "bars", Map.of("by", "merchant"))));
+        ReportSetup.SectionSetup income =
+                ReportSetups.reconcile(stored, choices()).setup().sections().get(0);
+        assertThat(income.cardViews()).isNull();
     }
 
     @Test

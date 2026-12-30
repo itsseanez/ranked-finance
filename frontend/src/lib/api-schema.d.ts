@@ -1560,6 +1560,30 @@ export interface components {
             savingsRate?: number;
             noIncome?: boolean;
         };
+        IncomeBucket: {
+            /** Format: date */
+            start?: string;
+            /** Format: date */
+            end?: string;
+            byCategory?: {
+                [key: string]: string;
+            };
+            byPayer?: {
+                [key: string]: string;
+            };
+            total?: string;
+        };
+        IncomeCategoryLine: {
+            key?: string;
+            amount?: string;
+        };
+        IncomePayerLine: {
+            merchantKey?: string;
+            merchant?: string;
+            amount?: string;
+            /** Format: int32 */
+            count?: number;
+        };
         IncomeSpendingBucket: {
             /** Format: date */
             start?: string;
@@ -1585,6 +1609,13 @@ export interface components {
             noIncome?: boolean;
             unit?: string;
             buckets?: components["schemas"]["IncomeSpendingBucket"][];
+        };
+        IncomeView: {
+            total?: string;
+            unit?: string;
+            byCategory?: components["schemas"]["IncomeCategoryLine"][];
+            byPayer?: components["schemas"]["IncomePayerLine"][];
+            buckets?: components["schemas"]["IncomeBucket"][];
         };
         MerchantSpending: {
             merchantKey?: string;
@@ -1631,6 +1662,7 @@ export interface components {
             spending?: components["schemas"]["SpendingView"];
             incomeSpending?: components["schemas"]["IncomeSpendingView"];
             netWorth?: components["schemas"]["NetWorthView"];
+            income?: components["schemas"]["IncomeView"];
         };
         SpendingLine: {
             key?: string;
@@ -4775,6 +4807,7 @@ export interface operations {
                 groupKey?: string;
                 month?: string;
                 flow?: string;
+                noMerchant?: boolean;
                 cursor?: string;
                 limit?: number;
             };
@@ -4824,6 +4857,7 @@ export interface operations {
                 groupKey?: string;
                 month?: string;
                 flow?: string;
+                noMerchant?: boolean;
             };
             header?: never;
             path?: never;

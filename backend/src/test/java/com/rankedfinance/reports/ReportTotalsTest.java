@@ -430,6 +430,136 @@ class ReportTotalsTest {
     }
 
     @Test
+    void incomeByDayCountsOnlyIncomeRowsAndMatchesFromTransactions() {
+        UUID savings = account("Savings", AccountKind.CASH, "USD");
+        UUID cad = account("CAD checking", AccountKind.CASH, "CAD");
+        UUID secret = account("Private", AccountKind.CASH, "USD");
+        jdbc.sql("update accounts set visibility = 'private' where id = :id")
+                .param("id", secret)
+                .update();
+        LocalDate nov3 = LocalDate.of(2026, 11, 3);
+        LocalDate nov4 = LocalDate.of(2026, 11, 4);
+        add(checking, LocalDate.of(2026, 10, 31), "999.00", "income.paycheck", false, "acme");
+        add(checking, nov3, "3000.00", "income.paycheck", false, "acme");
+        add(checking, nov3, "12.50", "income.interest", false, null);
+        add(checking, nov3, "7.50", "income.interest", false, "   ");
+        add(checking, nov3, "99.00", "income.paycheck", true, "acme"); // pending
+        add(card, nov3, "-40.00", "food.groceries", false, "kroger");
+        add(card, nov3, "20.00", "food.groceries", false, "kroger"); // refund
+        add(checking, nov3, "-500.00", "transfer.between_accounts", false, null);
+        add(savings, nov3, "500.00", "transfer.between_accounts", false, null);
+        add(cad, nov3, "700.00", "income.paycheck", false, "cad-corp");
+        add(secret, nov3, "55.00", "income.other", false, "secret");
+        add(checking, nov4, "-150.00", "income.paycheck", false, "acme"); // reversed
+        add(checking, LocalDate.of(2026, 12, 1), "100.00", "income.paycheck", false, "acme");
+
+        var rows = reports.incomeByDay(household, NOV_RANGE, NONE);
+
+        assertThat(rows)
+                .extracting(
+                        ReportTotals.IncomeDayRow::date,
+                        ReportTotals.IncomeDayRow::categoryKey,
+                        ReportTotals.IncomeDayRow::merchantKey,
+                        ReportTotals.IncomeDayRow::merchant,
+                        ReportTotals.IncomeDayRow::count)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(nov3, "income.interest", null, null, 2),
+                        org.assertj.core.groups.Tuple.tuple(
+                                nov3, "income.paycheck", "acme", "ACME", 1),
+                        org.assertj.core.groups.Tuple.tuple(
+                                nov4, "income.paycheck", "acme", "ACME", 1));
+        assertThat(rows.get(0).amount()).isEqualByComparingTo("20.00");
+        assertThat(rows.get(1).amount()).isEqualByComparingTo("3000.00");
+        assertThat(rows.get(2).amount()).isEqualByComparingTo("-150.00");
+        // Sum matches fromTransactions income total.
+        BigDecimal sum =
+                rows.stream()
+                        .map(ReportTotals.IncomeDayRow::amount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(sum)
+                .isEqualByComparingTo(income(reports.fromTransactions(household, NOV_RANGE, NONE)));
+
+        // Filters apply.
+        assertThat(
+                        reports.incomeByDay(
+                                household,
+                                NOV_RANGE,
+                                new ReportFilter(null, Set.of("income.interest"), null)))
+                .hasSize(1);
+        assertThat(
+                        reports.incomeByDay(
+                                household, NOV_RANGE, new ReportFilter(null, null, Set.of("acme"))))
+                .hasSize(2);
+        assertThat(
+                        reports.incomeByDay(
+                                household, NOV_RANGE, new ReportFilter(Set.of(card), null, null)))
+                .isEmpty();
+        // Just me includes the viewer's private account.
+        assertThat(
+                        reports.incomeByDay(
+                                household, NOV_RANGE, new ReportFilter(null, null, null, owner)))
+                .extracting(ReportTotals.IncomeDayRow::merchantKey)
+                .contains("secret");
+        assertThat(reports.incomeByDay(UUID.randomUUID(), NOV_RANGE, NONE)).isEmpty();
+    }
+
+    @Test
+    void incomeByPayerAndMonthGroupsByMonthAndNullMerchant() {
+        UUID secret = account("Private", AccountKind.CASH, "USD");
+        jdbc.sql("update accounts set visibility = 'private' where id = :id")
+                .param("id", secret)
+                .update();
+        add(checking, LocalDate.of(2026, 10, 5), "2500.00", "income.paycheck", false, "acme");
+        add(checking, LocalDate.of(2026, 10, 12), "10.00", "income.interest", false, null);
+        add(checking, LocalDate.of(2026, 11, 1), "2500.00", "income.paycheck", false, "acme");
+        add(checking, LocalDate.of(2026, 11, 3), "-120.00", "income.paycheck", false, "acme");
+        add(checking, LocalDate.of(2026, 11, 8), "15.00", "income.interest", false, null);
+        add(checking, LocalDate.of(2026, 11, 9), "5.00", "income.dividends", false, "  ");
+        add(checking, LocalDate.of(2026, 11, 10), "-30.00", "income.other", false, "clawback");
+        add(card, LocalDate.of(2026, 11, 10), "-50.00", "food.groceries", false, "kroger");
+        add(secret, LocalDate.of(2026, 11, 11), "77.00", "income.other", false, "secret");
+        totals.recompute(household, Set.of(OCT, NOV));
+        ReportRange range = new ReportRange("custom", OCT.atDay(1), NOV.atEndOfMonth());
+
+        var rows = reports.incomeByPayerAndMonth(household, range, NONE);
+
+        assertThat(rows)
+                .extracting(
+                        ReportTotals.IncomePayerMonthRow::month,
+                        ReportTotals.IncomePayerMonthRow::merchantKey,
+                        ReportTotals.IncomePayerMonthRow::merchant,
+                        ReportTotals.IncomePayerMonthRow::count)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(OCT, "acme", "ACME", 1),
+                        org.assertj.core.groups.Tuple.tuple(OCT, null, null, 1),
+                        org.assertj.core.groups.Tuple.tuple(NOV, "acme", "ACME", 2),
+                        org.assertj.core.groups.Tuple.tuple(NOV, "clawback", "CLAWBACK", 1),
+                        org.assertj.core.groups.Tuple.tuple(NOV, null, null, 2));
+        BigDecimal sum =
+                rows.stream()
+                        .map(ReportTotals.IncomePayerMonthRow::amount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(sum)
+                .isEqualByComparingTo(income(reports.byMonthAndCategory(household, range, NONE)));
+        assertThat(rows.get(2).amount()).isEqualByComparingTo("2380.00");
+        assertThat(rows.get(3).amount()).isEqualByComparingTo("-30.00");
+        assertThat(rows.get(4).amount()).isEqualByComparingTo("20.00");
+
+        assertThat(
+                        reports.incomeByPayerAndMonth(
+                                household, range, new ReportFilter(null, null, null, owner)))
+                .extracting(ReportTotals.IncomePayerMonthRow::merchantKey)
+                .contains("secret");
+        assertThat(
+                        reports.incomeByPayerAndMonth(
+                                household,
+                                range,
+                                new ReportFilter(null, Set.of("income.dividends"), null)))
+                .hasSize(1);
+        assertThat(reports.incomeByPayerAndMonth(UUID.randomUUID(), range, NONE)).isEmpty();
+    }
+
+    @Test
     void anotherUsersRowsAreInvisible() {
         add(card, "-40.00", "food.groceries", "kroger");
         add(checking, "-30.00", "transfer.investment");

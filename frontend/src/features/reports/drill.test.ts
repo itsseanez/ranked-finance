@@ -4,6 +4,8 @@ import {
   categoryDrill,
   flowDrill,
   groupDrill,
+  incomeBucketDrill,
+  incomePayerDrill,
   merchantDrill,
   tabFlow,
 } from "@/features/reports/drill";
@@ -101,7 +103,92 @@ describe("drill", () => {
   it("eachTabListsItsFlow", () => {
     expect(tabFlow("cash_flow")).toBe("cash_flow");
     expect(tabFlow("spending")).toBe("spending");
+    expect(tabFlow("income")).toBe("income");
     expect(tabFlow("net_worth")).toBeNull();
     expect(tabFlow("compare")).toBeNull();
+  });
+
+  it("aPayerNarrowsTheMerchantFilterToIncome", () => {
+    const drill = incomePayerDrill(params, "acme", shown);
+    expect(drill).toEqual({
+      ...shown,
+      params: { ...params, merchantKeys: ["acme"] },
+      target: { flow: "income" },
+    });
+  });
+
+  it("noPayerAsksForIncomeWithoutAMerchant", () => {
+    for (const key of [null, "", undefined]) {
+      const drill = incomePayerDrill(params, key, shown);
+      expect(drill.params).toBe(params);
+      expect(drill.target).toEqual({ flow: "income", noMerchant: true });
+    }
+  });
+
+  const march = { start: "2026-03-01", end: "2026-03-31" };
+  const marchPeriod = {
+    kind: "custom",
+    from: "2026-03-01",
+    to: "2026-03-31",
+  } as const;
+
+  it("anIncomeBarSegmentIsItsCategoryOverItsDates", () => {
+    const drill = incomeBucketDrill(
+      params,
+      march,
+      "2026-12-25",
+      { kind: "category", key: "income.salary" },
+      shown,
+    );
+    expect(drill.params).toEqual({
+      ...params,
+      period: marchPeriod,
+      categoryKeys: ["income.salary"],
+    });
+    expect(drill.target).toEqual({ flow: "income" });
+  });
+
+  it("anIncomeBarSegmentIsItsPayerOverItsDates", () => {
+    const payer = incomeBucketDrill(
+      params,
+      march,
+      "2026-12-25",
+      { kind: "payer", merchantKey: "acme" },
+      shown,
+    );
+    expect(payer.params).toEqual({
+      ...params,
+      period: marchPeriod,
+      merchantKeys: ["acme"],
+    });
+    expect(payer.target).toEqual({ flow: "income" });
+
+    const none = incomeBucketDrill(
+      params,
+      march,
+      "2026-12-25",
+      { kind: "payer", merchantKey: null },
+      shown,
+    );
+    expect(none.params).toEqual({ ...params, period: marchPeriod });
+    expect(none.target).toEqual({ flow: "income", noMerchant: true });
+  });
+
+  it("otherOpensTheWholeBucketsIncomeAndStopsAtToday", () => {
+    const drill = incomeBucketDrill(
+      params,
+      { start: "2026-12-21", end: "2026-12-27" },
+      "2026-12-25",
+      { kind: "all" },
+      shown,
+    );
+    expect(drill).toEqual({
+      ...shown,
+      params: {
+        ...params,
+        period: { kind: "custom", from: "2026-12-21", to: "2026-12-25" },
+      },
+      target: { flow: "income" },
+    });
   });
 });

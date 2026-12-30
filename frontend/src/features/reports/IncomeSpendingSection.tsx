@@ -21,7 +21,7 @@ import {
   tooltipStyle,
 } from "@/features/reports/chart-style";
 import { DataTable, drillButton } from "@/features/reports/DataTable";
-import { IncomePeers } from "@/features/reports/IncomePeers";
+import { SavedPeers } from "@/features/reports/IncomePeers";
 import { SectionCard } from "@/features/reports/SectionCard";
 import { dateTicks } from "@/features/reports/date-ticks";
 import { bucketFlowDrill, type SectionProps } from "@/features/reports/drill";
@@ -151,11 +151,7 @@ export function IncomeSpendingSection({
       csvSection="income-spending"
       {...frame}
       peer={
-        <IncomePeers
-          params={params}
-          context={peerContext}
-          currency={currency}
-        />
+        <SavedPeers params={params} context={peerContext} currency={currency} />
       }
       chart={
         showNoIncome ? (

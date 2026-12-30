@@ -5,6 +5,7 @@ export type SectionKey =
   | "compare"
   | "cash_flow"
   | "spending"
+  | "income"
   | "income_spending"
   | "net_worth"
   | "debt"
@@ -19,7 +20,10 @@ export type SectionState = {
   key: SectionKey;
   hidden: boolean;
   view: string;
-  /** Views of cards inside the section (Spending: `merchants`); a missing card reads as bars. */
+  /**
+   * Views of cards inside the section (Spending: `merchants`, Income: `by`); a missing card reads
+   * as its default (`defaultCardView`).
+   */
   cardViews?: Record<string, string>;
 };
 
@@ -30,6 +34,7 @@ export const SECTION_KEYS: SectionKey[] = [
   "compare",
   "cash_flow",
   "spending",
+  "income",
   "income_spending",
   "net_worth",
   "debt",
@@ -62,19 +67,28 @@ export function fromSetup(setup: ReportSetup | undefined): SectionState[] {
 
 /** The peer sections have one view, a list. */
 export const defaultView = (key: SectionKey) =>
-  key === "spending"
+  key === "spending" || key === "income"
     ? "bars"
     : key === "compare" || key === "debt" || key === "assets"
       ? "list"
       : "chart";
 
 /**
- * One section as the server stores it. Card views on bars (the default) are left out, and the
- * field goes only when one remains, so a setup without card views stays as it was.
+ * A card's view when none is stored: Income's `by` switch reads By category, every other card
+ * (Spending's `merchants`) Bars.
+ */
+export const defaultCardView = (card: string) =>
+  card === "by" ? "category" : "bars";
+
+/**
+ * One section as the server stores it. Card views on their default are left out, and the field
+ * goes only when one remains, so a setup without card views stays as it was.
  */
 export function sectionSetup({ key, hidden, view, cardViews }: SectionState) {
   const chosen = Object.fromEntries(
-    Object.entries(cardViews ?? {}).filter(([, v]) => v !== "bars"),
+    Object.entries(cardViews ?? {}).filter(
+      ([card, v]) => v !== defaultCardView(card),
+    ),
   );
   return {
     key,
@@ -130,11 +144,11 @@ export const setCardView = (
     s.key === key ? { ...s, cardViews: { ...s.cardViews, [card]: view } } : s,
   );
 
-/** A card's view, bars when none is stored. */
+/** A card's view, its default when none is stored. */
 export const cardViewOf = (section: SectionState | undefined, card: string) =>
-  section?.cardViews?.[card] ?? "bars";
+  section?.cardViews?.[card] ?? defaultCardView(card);
 
-/** True when both have the same card views, a missing one counting as bars. */
+/** True when both have the same card views, a missing one counting as its default. */
 const sameCardViews = (a: SectionState, b: SectionState | undefined) => {
   const cards = new Set([
     ...Object.keys(a.cardViews ?? {}),

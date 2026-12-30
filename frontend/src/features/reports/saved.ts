@@ -21,10 +21,14 @@ import { parseTab, type TabKey } from "@/features/reports/tabs";
 import { text } from "@/features/reports/text";
 import type { SavedDetail } from "@/features/reports/api";
 import {
+  parseIncomeBy,
+  parseIncomeView,
   parseMerchantsView,
   parseSpendingView,
   rememberedScope,
   toSearch,
+  withIncomeBy,
+  withIncomeView,
   withMerchantsView,
   withSpendingView,
   withTab,
@@ -218,7 +222,8 @@ export const requestError = (error: unknown): string | null =>
 
 /**
  * The Reports address that opens a saved report as the Saved reports menu does: its id, period,
- * filters, Spending view, and tab (for links from outside the page, such as the command bar).
+ * filters, Spending, merchants, and Income views, and tab (for links from outside the page, such as
+ * the command bar).
  */
 export function savedReportPath(saved: SavedDetail): string {
   const state = fromSetup(saved.setup);
@@ -236,10 +241,23 @@ export function savedReportPath(saved: SavedDetail): string {
       ),
     }),
   );
+  const income = state.sections.find((s) => s.key === "income");
+  const incomeView = parseIncomeView(
+    new URLSearchParams({ incomeView: income?.view ?? "" }),
+  );
+  const incomeBy = parseIncomeBy(
+    new URLSearchParams({ incomeBy: cardViewOf(income, "by") }),
+  );
   const search = withTab(
-    withMerchantsView(
-      withSpendingView(toSearch(paramsOf(state), rememberedScope()), view),
-      merchants,
+    withIncomeBy(
+      withIncomeView(
+        withMerchantsView(
+          withSpendingView(toSearch(paramsOf(state), rememberedScope()), view),
+          merchants,
+        ),
+        incomeView,
+      ),
+      incomeBy,
     ),
     state.tab,
   );

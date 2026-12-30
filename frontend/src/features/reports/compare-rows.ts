@@ -184,13 +184,7 @@ function flowRows(peers: PeersView, currency: string): CompareRow[] {
   const rows: CompareRow[] = [];
   if (peers.income?.percentile != null)
     rows.push(
-      percentileRow(
-        "income",
-        t.rows.income,
-        peers.income,
-        "income_spending",
-        currency,
-      ),
+      percentileRow("income", t.rows.income, peers.income, "income", currency),
     );
   const spending = peers.spending;
   if (spending?.comparedMine && spending.comparedAverage) {

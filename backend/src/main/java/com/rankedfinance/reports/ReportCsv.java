@@ -2,6 +2,8 @@ package com.rankedfinance.reports;
 
 import com.rankedfinance.accounts.AccountGroups;
 import com.rankedfinance.reports.ReportResponse.CashFlowItem;
+import com.rankedfinance.reports.ReportResponse.IncomeCategoryLine;
+import com.rankedfinance.reports.ReportResponse.IncomePayerLine;
 import com.rankedfinance.reports.ReportResponse.IncomeSpendingBucket;
 import com.rankedfinance.reports.ReportResponse.MerchantSpending;
 import com.rankedfinance.reports.ReportResponse.NetWorthTypePoint;
@@ -25,9 +27,11 @@ public final class ReportCsv {
 
     static final String CASH_FLOW = "cash-flow";
     static final String SPENDING = "spending";
+    static final String INCOME = "income";
     static final String INCOME_SPENDING = "income-spending";
     static final String NET_WORTH = "net-worth";
-    static final Set<String> SECTIONS = Set.of(CASH_FLOW, SPENDING, INCOME_SPENDING, NET_WORTH);
+    static final Set<String> SECTIONS =
+            Set.of(CASH_FLOW, SPENDING, INCOME, INCOME_SPENDING, NET_WORTH);
 
     static final String BOM = "\uFEFF";
 
@@ -42,6 +46,8 @@ public final class ReportCsv {
                     "amount",
                     "previous",
                     "monthly_average");
+    static final List<String> INCOME_HEADER =
+            List.of("grouping", "key", "name", "amount", "transactions");
 
     /** Names of the cash-flow lines that aren't categories (ReportMath's flow keys). */
     static final Map<String, String> FLOW_NAMES =
@@ -108,6 +114,23 @@ public final class ReportCsv {
                 }
                 for (MerchantSpending m : report.spending().topMerchants()) {
                     out.append(row("", "", "", "", m.merchant(), m.spending(), "", ""));
+                }
+            }
+            case INCOME -> {
+                out.append(row(INCOME_HEADER));
+                for (IncomeCategoryLine c : report.income().byCategory()) {
+                    out.append(
+                            row("category", c.key(), name(c.key(), categoryNames), c.amount(), ""));
+                }
+                for (IncomePayerLine p : report.income().byPayer()) {
+                    String key = p.merchantKey() == null ? "" : p.merchantKey();
+                    String payerName =
+                            p.merchantKey() == null
+                                    ? "No payer"
+                                    : (p.merchant() != null && !p.merchant().isBlank()
+                                            ? p.merchant()
+                                            : key);
+                    out.append(row("payer", key, payerName, p.amount(), String.valueOf(p.count())));
                 }
             }
             case INCOME_SPENDING -> {

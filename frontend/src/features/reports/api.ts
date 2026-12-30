@@ -25,14 +25,18 @@ export type ReportTransactionPage =
 export type ReportTransactionSummary =
   components["schemas"]["TransactionSummary"];
 
-/** The four sections, as the CSV endpoint names them. */
+/** The sections, as the CSV endpoint names them. */
 export type ReportSection =
-  "cash-flow" | "spending" | "income-spending" | "net-worth";
+  "cash-flow" | "spending" | "income" | "income-spending" | "net-worth";
 
-/** What was clicked to open a drill-down or narrow the list: a group or a flow. */
+/**
+ * What was clicked to open a drill-down or narrow the list: a group or a flow, and `noMerchant`
+ * for income with no payer (the server's `noMerchant=true`).
+ */
 export type DrillTarget = {
   groupKey?: string;
   flow?: "income" | "spending" | "invested" | "cash_flow";
+  noMerchant?: boolean;
 };
 
 const BASE = "/api/v1/reports";
@@ -67,6 +71,7 @@ export function transactionSearch(params: ReportParams, target: DrillTarget) {
   const search = toApiSearch(params);
   if (target.groupKey) search.set("groupKey", target.groupKey);
   if (target.flow) search.set("flow", target.flow);
+  if (target.noMerchant) search.set("noMerchant", "true");
   return search;
 }
 

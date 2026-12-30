@@ -216,6 +216,8 @@ public class ReportService {
                         IncomeSpendingBuckets.unitOf(range),
                         buckets(householdId, range, filter, current));
 
+        IncomeReport income = income(householdId, range, filter, current);
+
         boolean monthEnds =
                 ChronoUnit.DAYS.between(range.from(), range.to()) + 1 > DAILY_NET_WORTH_DAYS;
         NetWorthByType.NetWorthView worth =
@@ -243,7 +245,8 @@ public class ReportService {
                 ReportResponse.CashFlowView.of(cashFlow),
                 ReportResponse.SpendingView.of(spending, averageMonths, merchants, pace),
                 ReportResponse.IncomeSpendingView.of(incomeSpending),
-                ReportResponse.NetWorthView.of(worth));
+                ReportResponse.NetWorthView.of(worth),
+                ReportResponse.IncomeView.of(income));
     }
 
     /**
@@ -343,6 +346,27 @@ public class ReportService {
                     IncomeSpendingBuckets.fromDays(
                             range, totals.flowByDay(householdId, range, filter));
             case MONTH, YEAR -> IncomeSpendingBuckets.fromMonths(range, current);
+        };
+    }
+
+    /**
+     * Income by category, by payer, and bucketed to match {@link IncomeSpendingBuckets}. Days and
+     * weeks read per-day income rows; months and years reuse the category totals already read and
+     * query monthly payer totals.
+     */
+    private IncomeReport income(
+            UUID householdId,
+            ReportRange range,
+            ReportFilter filter,
+            List<MonthCategoryTotal> current) {
+        return switch (IncomeSpendingBuckets.unitOf(range)) {
+            case DAY, WEEK ->
+                    IncomeReport.fromDays(range, totals.incomeByDay(householdId, range, filter));
+            case MONTH, YEAR ->
+                    IncomeReport.fromMonths(
+                            range,
+                            current,
+                            totals.incomeByPayerAndMonth(householdId, range, filter));
         };
     }
 

@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.reports.ReportResponse.CashFlowItem;
 import com.rankedfinance.reports.ReportResponse.CashFlowView;
+import com.rankedfinance.reports.ReportResponse.IncomeCategoryLine;
+import com.rankedfinance.reports.ReportResponse.IncomePayerLine;
 import com.rankedfinance.reports.ReportResponse.IncomeSpendingBucket;
 import com.rankedfinance.reports.ReportResponse.IncomeSpendingView;
+import com.rankedfinance.reports.ReportResponse.IncomeView;
 import com.rankedfinance.reports.ReportResponse.MerchantSpending;
 import com.rankedfinance.reports.ReportResponse.NetWorthTypePoint;
 import com.rankedfinance.reports.ReportResponse.NetWorthView;
@@ -55,6 +58,7 @@ class ReportCsvTest {
                 null,
                 cashFlow,
                 spending,
+                null,
                 null,
                 null);
     }
@@ -151,7 +155,8 @@ class ReportCsvTest {
                         null,
                         null,
                         null,
-                        netWorth);
+                        netWorth,
+                        null);
 
         String csv = ReportCsv.of(ReportCsv.NET_WORTH, report, NAMES);
 
@@ -188,6 +193,7 @@ class ReportCsvTest {
                         null,
                         null,
                         new IncomeSpendingView(List.of(), false, unit, List.of(buckets)),
+                        null,
                         null);
         return ReportCsv.of(ReportCsv.INCOME_SPENDING, report, NAMES);
     }
@@ -228,5 +234,46 @@ class ReportCsvTest {
                         "\uFEFF"
                                 + "year,income,spending,saved,savings_rate\r\n"
                                 + "2022,100.00,40.00,60.00,60\r\n");
+    }
+
+    @Test
+    void incomeCsvIncludesCategoriesPayersNoPayerAndEscapesFormulas() {
+        IncomeView income =
+                new IncomeView(
+                        "2900.00",
+                        "month",
+                        List.of(
+                                new IncomeCategoryLine("income.paycheck", "3000.00"),
+                                new IncomeCategoryLine("income.other", "-100.00")),
+                        List.of(
+                                new IncomePayerLine("ACME", "=HYPERLINK(\"bad\")", "3000.00", 2),
+                                new IncomePayerLine(null, null, "50.00", 1),
+                                new IncomePayerLine("CLAWBACK", "Clawback", "-150.00", 1)),
+                        List.of());
+        ReportResponse report =
+                new ReportResponse(
+                        "custom",
+                        LocalDate.of(2026, 11, 1),
+                        LocalDate.of(2026, 11, 30),
+                        LocalDate.of(2026, 12, 13),
+                        "USD",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        income);
+
+        String csv = ReportCsv.of(ReportCsv.INCOME, report, NAMES);
+
+        assertThat(csv)
+                .isEqualTo(
+                        "\uFEFF"
+                                + "grouping,key,name,amount,transactions\r\n"
+                                + "category,income.paycheck,Paycheck,3000.00,\r\n"
+                                + "category,income.other,income.other,-100.00,\r\n"
+                                + "payer,ACME,\"'=HYPERLINK(\"\"bad\"\")\",3000.00,2\r\n"
+                                + "payer,,No payer,50.00,1\r\n"
+                                + "payer,CLAWBACK,Clawback,-150.00,1\r\n");
     }
 }

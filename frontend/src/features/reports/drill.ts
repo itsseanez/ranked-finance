@@ -18,9 +18,12 @@ export type Drill = {
 export type OnDrill = (drill: Drill) => void;
 
 /** The base transaction list a report tab shows under its charts, or null when it has none. */
-export function tabFlow(tab: TabKey): "cash_flow" | "spending" | null {
+export function tabFlow(
+  tab: TabKey,
+): "cash_flow" | "spending" | "income" | null {
   if (tab === "cash_flow") return "cash_flow";
   if (tab === "spending") return "spending";
+  if (tab === "income") return "income";
   return null;
 }
 
@@ -93,6 +96,51 @@ export function bucketFlowDrill(
     params: { ...params, period: { kind: "custom", from: start, to } },
     target: { flow },
   };
+}
+
+/**
+ * One payer on the Income tab. A payer narrows the merchant filter to it; income with no merchant
+ * (`merchantKey` null or empty, shown as "No payer") keeps the filters and asks the server for
+ * rows without a merchant instead.
+ */
+export function incomePayerDrill(
+  params: ReportParams,
+  merchantKey: string | null | undefined,
+  shown: Shown,
+): Drill {
+  if (!merchantKey)
+    return { ...shown, params, target: { flow: "income", noMerchant: true } };
+  return {
+    ...shown,
+    params: { ...params, merchantKeys: [merchantKey] },
+    target: { flow: "income" },
+  };
+}
+
+/** What a click inside one Income bar narrows to: a category, a payer, or the whole bucket (Other). */
+export type IncomeSelection =
+  | { kind: "category"; key: string }
+  | { kind: "payer"; merchantKey: string | null }
+  | { kind: "all" };
+
+/**
+ * One segment of an Income bar: its day, week, month, or year, narrowed to the category or payer
+ * clicked (Other opens the whole bucket's income). Like `bucketFlowDrill`, a running week stops
+ * where the report ends.
+ */
+export function incomeBucketDrill(
+  params: ReportParams,
+  bucket: { start: string; end: string },
+  reportTo: string,
+  selection: IncomeSelection,
+  shown: Shown,
+): Drill {
+  const base = bucketFlowDrill(params, bucket, reportTo, "income", shown);
+  if (selection.kind === "category")
+    return incomeDrill(base.params, selection.key, shown);
+  if (selection.kind === "payer")
+    return incomePayerDrill(base.params, selection.merchantKey, shown);
+  return base;
 }
 
 /** Invested: transfers into investment accounts. */

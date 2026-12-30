@@ -39,14 +39,26 @@ public class ReportTransactionsRepository {
      * What a clicked number stands for. Every field is optional and they combine with AND, and with
      * the report's own filter. {@code groupKey} is a category group (all its categories); {@code
      * flow} is {@code income}, {@code spending} (uncategorized included), {@code invested} or
-     * {@code cash_flow} (income, spending, and invested).
+     * {@code cash_flow} (income, spending, and invested); {@code noMerchant} keeps only rows whose
+     * {@code merchant_key} is null or blank.
      */
     public record DrillDown(
             String categoryKey,
             String groupKey,
             String merchantKey,
             YearMonth month,
-            String flow) {}
+            String flow,
+            boolean noMerchant) {
+
+        public DrillDown(
+                String categoryKey,
+                String groupKey,
+                String merchantKey,
+                YearMonth month,
+                String flow) {
+            this(categoryKey, groupKey, merchantKey, month, flow, false);
+        }
+    }
 
     public record MerchantOption(String merchantKey, String merchant, int count) {}
 
@@ -250,6 +262,9 @@ public class ReportTransactionsRepository {
         }
         if (target.merchantKey() != null) {
             outer += " and r.merchant_key = :drillMerchant";
+        }
+        if (target.noMerchant()) {
+            outer += " and nullif(btrim(r.merchant_key), '') is null";
         }
         return ReportTotals.countedRows(filter, inner) + outer;
     }
