@@ -159,7 +159,7 @@ class ReportSetupControllerTest {
                 .andExpect(jsonPath("$.name").value("Yearly"));
         mvc.perform(get("/api/v1/reports/saved/" + id).with(owner()))
                 .andExpect(jsonPath("$.name").value("Yearly"))
-                .andExpect(jsonPath("$.setup.sections.length()").value(7));
+                .andExpect(jsonPath("$.setup.sections.length()").value(8));
     }
 
     @Test

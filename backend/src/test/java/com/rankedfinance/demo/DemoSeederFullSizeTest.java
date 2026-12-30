@@ -819,7 +819,60 @@ class DemoSeederFullSizeTest {
                         () -> reportService.report(household, quarter, none),
                         explain(
                                 builtSql(REPORTS + "ReportTotals", "flowByDaySql", none),
+                                reportParams(owner, quarter, none)),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "incomeByDaySql", none),
                                 reportParams(owner, quarter, none))));
+        String payerSql = builtSql(REPORTS + "ReportTotals", "incomeByPayerAndMonthSql", none);
+        String payerJustMeSql =
+                builtSql(REPORTS + "ReportTotals", "incomeByPayerAndMonthSql", justMe);
+        timings.add(
+                time(
+                        "Income by payer and month, last 12 months",
+                        100,
+                        () -> queryRows(payerSql, reportParams(owner, last12, none)),
+                        explain(payerSql, reportParams(owner, last12, none))));
+        timings.add(
+                time(
+                        "Income by payer and month, 10 years",
+                        200,
+                        () -> queryRows(payerSql, reportParams(owner, allYears, none)),
+                        explain(payerSql, reportParams(owner, allYears, none))));
+        timings.add(
+                time(
+                        "Income by payer and month, 10 years, just me",
+                        200,
+                        () -> queryRows(payerJustMeSql, reportParams(owner, allYears, justMe)),
+                        explain(payerJustMeSql, reportParams(owner, allYears, justMe))));
+
+        DrillDown incomeNoPayer = new DrillDown(null, null, null, null, "income", true);
+        timings.add(
+                time(
+                        "Report transactions first page, income (noMerchant), 10 years",
+                        100,
+                        () ->
+                                reportTransactions.page(
+                                        household, owner, allYears, none, incomeNoPayer, null, 50),
+                        explain(
+                                builtSql(
+                                        REPORTS + "ReportTransactionsRepository",
+                                        "pageSql",
+                                        none,
+                                        incomeNoPayer,
+                                        true),
+                                reportParams(owner, allYears, none, "limit", 51))));
+        timings.add(
+                time(
+                        "Report transactions summary, income (noMerchant), 10 years",
+                        250,
+                        () -> reportTransactions.summary(household, allYears, none, incomeNoPayer),
+                        explain(
+                                builtSql(
+                                        REPORTS + "ReportTransactionsRepository",
+                                        "summarySql",
+                                        none,
+                                        incomeNoPayer),
+                                reportParams(owner, allYears, none))));
 
         DrillDown cashFlow = new DrillDown(null, null, null, null, "cash_flow");
         ReportTransactionPage cashFlowFirstPage =
@@ -1222,6 +1275,14 @@ class DemoSeederFullSizeTest {
 
     private long count(String sql, UUID household) {
         return jdbc.sql(sql).param("h", household).query(Long.class).single();
+    }
+
+    private List<Map<String, Object>> queryRows(String sql, Map<String, ?> params) {
+        var spec = jdbc.sql(sql);
+        for (var entry : params.entrySet()) {
+            spec = spec.param(entry.getKey(), entry.getValue());
+        }
+        return spec.query().listOfRows();
     }
 
     private List<String> explain(String sql, Map<String, ?> params) {

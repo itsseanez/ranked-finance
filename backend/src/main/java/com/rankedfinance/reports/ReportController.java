@@ -56,9 +56,9 @@ class ReportController {
     }
 
     /**
-     * One section as a CSV download: {@code cash-flow}, {@code spending}, {@code income-spending}
-     * or {@code net-worth}. Spring matches {@code .csv} literally here (suffix pattern matching is
-     * off), so {@code section} never includes it.
+     * One section as a CSV download: {@code cash-flow}, {@code spending}, {@code income}, {@code
+     * income-spending} or {@code net-worth}. Spring matches {@code .csv} literally here (suffix
+     * pattern matching is off), so {@code section} never includes it.
      */
     @GetMapping("/{section}.csv")
     ResponseEntity<String> csv(
@@ -88,9 +88,9 @@ class ReportController {
 
     /**
      * The transactions behind a report number. The report's filter applies, and {@code groupKey},
-     * {@code month} ({@code YYYY-MM}) and {@code flow} ({@code income}, {@code spending}, {@code
-     * invested} or {@code cash_flow}) narrow it to what was clicked. {@code limit} is 1..100, 50 by
-     * default.
+     * {@code month} ({@code YYYY-MM}), {@code flow} ({@code income}, {@code spending}, {@code
+     * invested} or {@code cash_flow}) and {@code noMerchant} narrow it to what was clicked. {@code
+     * limit} is 1..100, 50 by default.
      */
     @GetMapping("/transactions")
     ReportTransactionPage transactions(
@@ -103,12 +103,19 @@ class ReportController {
             @RequestParam(required = false) String groupKey,
             @RequestParam(required = false) String month,
             @RequestParam(required = false) String flow,
+            @RequestParam(required = false) Boolean noMerchant,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer limit) {
         ReportRange parsed = service.range(user.householdId(), range);
         ReportFilter filter = service.filter(user, scope, accountId, categoryKey, merchantKey);
         DrillDown target =
-                new DrillDown(null, blankToNull(groupKey), null, month(month), blankToNull(flow));
+                new DrillDown(
+                        null,
+                        blankToNull(groupKey),
+                        null,
+                        month(month),
+                        blankToNull(flow),
+                        Boolean.TRUE.equals(noMerchant));
         int size = Math.max(1, Math.min(limit == null ? DEFAULT_LIMIT : limit, MAX_LIMIT));
         return service.transactions(
                 user.householdId(), user.id(), parsed, filter, target, cursor, size);
@@ -128,11 +135,18 @@ class ReportController {
             @RequestParam(required = false) List<String> merchantKey,
             @RequestParam(required = false) String groupKey,
             @RequestParam(required = false) String month,
-            @RequestParam(required = false) String flow) {
+            @RequestParam(required = false) String flow,
+            @RequestParam(required = false) Boolean noMerchant) {
         ReportRange parsed = service.range(user.householdId(), range);
         ReportFilter filter = service.filter(user, scope, accountId, categoryKey, merchantKey);
         DrillDown target =
-                new DrillDown(null, blankToNull(groupKey), null, month(month), blankToNull(flow));
+                new DrillDown(
+                        null,
+                        blankToNull(groupKey),
+                        null,
+                        month(month),
+                        blankToNull(flow),
+                        Boolean.TRUE.equals(noMerchant));
         return service.transactionSummary(user.householdId(), parsed, filter, target);
     }
 

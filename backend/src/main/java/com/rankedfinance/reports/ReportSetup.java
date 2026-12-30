@@ -23,9 +23,10 @@ public record ReportSetup(
 
     /**
      * One report section: {@code view} is {@code chart}, {@code table}, {@code bars}, or {@code
-     * donut}. {@code cardViews} holds the views of cards inside the section, card key to view; only
-     * {@code spending} has one ({@code merchants}: {@code bars}, {@code donut}, or {@code table}).
-     * Null when none: the client shows each card's first view.
+     * donut}. {@code cardViews} holds the views of cards inside the section, card key to view:
+     * {@code spending} has {@code merchants} ({@code bars}, {@code donut}, or {@code table}) and
+     * {@code income} has {@code by} ({@code category} or {@code payer}). Null when none: the client
+     * shows each card's first view.
      */
     public record SectionSetup(
             String key, boolean hidden, String view, Map<String, String> cardViews) {}

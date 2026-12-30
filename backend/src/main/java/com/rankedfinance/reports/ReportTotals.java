@@ -40,6 +40,28 @@ public class ReportTotals {
     static final String INVESTED_OUTER =
             " and r.amount < 0 and r.account_kind not in ('investment', 'retirement', 'hsa')";
 
+    /**
+     * Income's inner predicate (on {@code t}), letting Postgres use {@code
+     * transactions_household_category_date} instead of scanning every row in the date range.
+     * Uncategorized has {@code kind = 'spending'}, so every income row has an income {@code
+     * category_id}.
+     */
+    static final String INCOME_INNER =
+            " and t.category_id in (select id from categories where kind = 'income')";
+
+    /** One day's income for one category and payer ({@code merchantKey} is null for no payer). */
+    record IncomeDayRow(
+            LocalDate date,
+            String categoryKey,
+            String merchantKey,
+            String merchant,
+            BigDecimal amount,
+            int count) {}
+
+    /** One month's income for one payer ({@code merchantKey} is null for no payer). */
+    record IncomePayerMonthRow(
+            YearMonth month, String merchantKey, String merchant, BigDecimal amount, int count) {}
+
     /** The most merchants one report lists. */
     static final int MAX_MERCHANTS = 50;
 
@@ -229,6 +251,81 @@ public class ReportTotals {
                                         rs.getDate("date").toLocalDate(),
                                         rs.getBigDecimal("income"),
                                         rs.getBigDecimal("spending")))
+                .list();
+    }
+
+    /** The SQL of the per-day income read, for the same reason as {@link #monthlyTotalsSql}. */
+    static String incomeByDaySql(ReportFilter filter) {
+        return """
+                select r.date, c.key as category_key,
+                       nullif(btrim(r.merchant_key), '') as merchant_key,
+                       max(nullif(btrim(r.merchant), '')) as merchant,
+                       sum(r.amount) as amount,
+                       count(*)::int as n
+                """
+                + countedRows(filter, INCOME_INNER)
+                + " and c.kind = 'income'"
+                + " group by r.date, c.key, 3"
+                + " order by r.date, c.key, 3 nulls last";
+    }
+
+    /**
+     * Income per day, category, and payer ({@code merchantKey} null when blank or missing), for day
+     * and week Income buckets.
+     */
+    List<IncomeDayRow> incomeByDay(UUID householdId, ReportRange range, ReportFilter filter) {
+        var sql = jdbcClient.sql(incomeByDaySql(filter));
+        return bind(sql, householdId, range, filter)
+                .query(
+                        (rs, i) -> {
+                            String key = rs.getString("merchant_key");
+                            return new IncomeDayRow(
+                                    rs.getDate("date").toLocalDate(),
+                                    rs.getString("category_key"),
+                                    key,
+                                    key == null ? null : rs.getString("merchant"),
+                                    rs.getBigDecimal("amount"),
+                                    rs.getInt("n"));
+                        })
+                .list();
+    }
+
+    /**
+     * The SQL of the per-month income-by-payer read, for the same reason as {@link
+     * #monthlyTotalsSql}.
+     */
+    static String incomeByPayerAndMonthSql(ReportFilter filter) {
+        return """
+                select date_trunc('month', r.date)::date as month,
+                       nullif(btrim(r.merchant_key), '') as merchant_key,
+                       max(nullif(btrim(r.merchant), '')) as merchant,
+                       sum(r.amount) as amount,
+                       count(*)::int as n
+                """
+                + countedRows(filter, INCOME_INNER)
+                + " and c.kind = 'income'"
+                + " group by 1, 2"
+                + " order by 1, 2 nulls last";
+    }
+
+    /**
+     * Income per month and payer ({@code merchantKey} null when blank or missing), for month and
+     * year Income buckets and the By payer breakdown.
+     */
+    List<IncomePayerMonthRow> incomeByPayerAndMonth(
+            UUID householdId, ReportRange range, ReportFilter filter) {
+        var sql = jdbcClient.sql(incomeByPayerAndMonthSql(filter));
+        return bind(sql, householdId, range, filter)
+                .query(
+                        (rs, i) -> {
+                            String key = rs.getString("merchant_key");
+                            return new IncomePayerMonthRow(
+                                    YearMonth.from(rs.getDate("month").toLocalDate()),
+                                    key,
+                                    key == null ? null : rs.getString("merchant"),
+                                    rs.getBigDecimal("amount"),
+                                    rs.getInt("n"));
+                        })
                 .list();
     }
 

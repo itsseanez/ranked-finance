@@ -58,6 +58,7 @@ class ReportControllerTest {
                 new String[] {
                     "/api/v1/reports",
                     "/api/v1/reports/spending.csv",
+                    "/api/v1/reports/income.csv",
                     "/api/v1/reports/transactions",
                     "/api/v1/reports/transactions/summary",
                     "/api/v1/reports/merchants"
@@ -183,6 +184,46 @@ class ReportControllerTest {
                                                 "\uFEFFgroup,group_name,category,category_name,"
                                                         + "merchant,amount,previous,"
                                                         + "monthly_average\r\n")));
+    }
+
+    @Test
+    void noMerchantParamWorksOnTransactionsAndSummary() throws Exception {
+        mvc.perform(
+                        get("/api/v1/reports/transactions")
+                                .param("flow", "income")
+                                .param("noMerchant", "true")
+                                .with(owner()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(
+                        get("/api/v1/reports/transactions/summary")
+                                .param("flow", "income")
+                                .param("noMerchant", "true")
+                                .with(owner()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(0));
+    }
+
+    @Test
+    void incomeCsvHasHeaderAndAttachmentName() throws Exception {
+        mvc.perform(
+                        get("/api/v1/reports/income.csv")
+                                .param("range", "custom:2026-10-01..2026-10-31")
+                                .with(owner()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("text/csv;charset=UTF-8"))
+                .andExpect(
+                        header().string(
+                                        "Content-Disposition",
+                                        "attachment; filename=\"ranked-finance-income-"
+                                                + "2026-10-01-2026-10-31.csv\""))
+                .andExpect(
+                        content()
+                                .string(
+                                        startsWith(
+                                                "\uFEFF"
+                                                        + "grouping,key,name,amount,"
+                                                        + "transactions\r\n")));
     }
 
     @Test

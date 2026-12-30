@@ -101,7 +101,7 @@ class ReportSetupServiceTest {
     }
 
     @Test
-    void layoutDefaultsToAllSevenSectionsWhenNoneSaved() {
+    void layoutDefaultsToAllEightSectionsWhenNoneSaved() {
         var view = service.layout(me);
 
         assertThat(view.setup().sections())
@@ -110,6 +110,7 @@ class ReportSetupServiceTest {
                         "compare",
                         "cash_flow",
                         "spending",
+                        "income",
                         "income_spending",
                         "net_worth",
                         "debt",
@@ -288,5 +289,33 @@ class ReportSetupServiceTest {
                                 "net_worth"));
 
         assertThat(service.get(me, saved.id()).setup().tab()).isEqualTo("net_worth");
+    }
+
+    @Test
+    void aSavedReportKeepsIncomeTabAndByPayerCardView() {
+        List<ReportSetup.SectionSetup> sections =
+                ReportSetups.defaultLayout().sections().stream()
+                        .map(
+                                s ->
+                                        s.key().equals("income")
+                                                ? new ReportSetup.SectionSetup(
+                                                        "income",
+                                                        false,
+                                                        "donut",
+                                                        java.util.Map.of("by", "payer"))
+                                                : s)
+                        .toList();
+        var saved =
+                service.create(me, "Income", new ReportSetup(sections, null, null, null, "income"));
+
+        SavedDetail loaded = service.get(me, saved.id());
+        assertThat(loaded.setup().tab()).isEqualTo("income");
+        ReportSetup.SectionSetup income =
+                loaded.setup().sections().stream()
+                        .filter(s -> s.key().equals("income"))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(income.view()).isEqualTo("donut");
+        assertThat(income.cardViews()).isEqualTo(java.util.Map.of("by", "payer"));
     }
 }

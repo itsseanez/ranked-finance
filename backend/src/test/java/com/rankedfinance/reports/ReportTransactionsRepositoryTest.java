@@ -484,6 +484,51 @@ class ReportTransactionsRepositoryTest {
     }
 
     @Test
+    void noMerchantNarrowsToBlankAndNullMerchantRowsAndUpdatesDayTotalsAndSummary() {
+        UUID other = TestOwner.addMember(jdbc, household, "member@example.com", "Member");
+        UUID secret =
+                accounts.insertManual(
+                        household,
+                        other,
+                        new NewManualAccount(
+                                "Secret",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.NEVER,
+                                null,
+                                Visibility.PRIVATE));
+        add(checking, 1, "3000.00", "income.paycheck", false, "ACME");
+        UUID noKey = add(checking, 5, "25.00", "income.interest", false, null);
+        UUID blankKey = add(checking, 5, "10.00", "income.dividends", false, "   ");
+        add(checking, 5, "-40.00", "food.groceries", false, null); // spending, not income
+        add(secret, 5, "999.00", "income.other", false, null); // other person's private
+
+        DrillDown noPayer = new DrillDown(null, null, null, null, "income", true);
+
+        ReportTransactionPage page =
+                repo.page(household, owner, NOV_RANGE, NONE, noPayer, null, 50);
+        assertThat(page.items())
+                .extracting(TransactionRow::id)
+                .containsExactlyInAnyOrder(noKey, blankKey);
+        assertThat(page.days()).containsExactly(new DayTotal(NOV.atDay(5), "35.00"));
+
+        TransactionSummary summary = repo.summary(household, NOV_RANGE, NONE, noPayer);
+        assertThat(summary.count()).isEqualTo(2);
+        assertThat(summary.income()).isEqualTo("35.00");
+        assertThat(summary.spending()).isEqualTo("0.00");
+        assertThat(summary.largest().id()).isEqualTo(noKey);
+
+        // Stranger sees nothing.
+        assertThat(repo.page(UUID.randomUUID(), owner, NOV_RANGE, NONE, noPayer, null, 50).items())
+                .isEmpty();
+        assertThat(repo.summary(UUID.randomUUID(), NOV_RANGE, NONE, noPayer).count()).isZero();
+    }
+
+    @Test
     void unknownFlowIsRejected() {
         for (String bad : List.of("spend", "Income")) {
             org.assertj.core.api.Assertions.assertThatThrownBy(

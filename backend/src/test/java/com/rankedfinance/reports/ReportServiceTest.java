@@ -163,6 +163,9 @@ class ReportServiceTest {
         assertThat(report.incomeSpending().noIncome()).isTrue();
         assertThat(report.incomeSpending().months()).hasSize(3);
         assertThat(report.incomeSpending().months().get(0).spending()).isEqualTo("0.00");
+        assertThat(report.income().total()).isEqualTo("0.00");
+        assertThat(report.income().byCategory()).isEmpty();
+        assertThat(report.income().byPayer()).isEmpty();
         assertThat(report.netWorth().points()).isEmpty();
         assertThat(report.rank().changes()).isEmpty();
     }
@@ -188,6 +191,7 @@ class ReportServiceTest {
         // Three months of 450.10 groceries, 60.25 dinners net of the refund, and 1,200.00 rent.
         assertThat(all.spending().total()).isEqualTo("5131.05");
         assertThat(all.cashFlow().income()).isEqualTo("9037.02");
+        assertThat(all.income().total()).isEqualTo("9037.02");
         assertThat(all.cashFlow().invested()).isEqualTo("900.00");
         assertThat(all.spending().topMerchants().get(0).merchant()).isEqualTo("Landlord");
         // Twelve months in the range, but only three of history: the average is over three.
@@ -214,6 +218,9 @@ class ReportServiceTest {
         assertThat(filter.merchantKeys()).containsExactly("GONE");
         assertThat(report.cashFlow().spending()).isEqualTo("0.00");
         assertThat(report.cashFlow().income()).isEqualTo("0.00");
+        assertThat(report.income().total()).isEqualTo("0.00");
+        assertThat(report.income().byCategory()).isEmpty();
+        assertThat(report.income().byPayer()).isEmpty();
         assertThat(report.spending().groups()).isEmpty();
         assertThat(report.spending().topMerchants()).isEmpty();
         assertThat(report.spending().total()).isEqualTo("0.00");
@@ -431,6 +438,29 @@ class ReportServiceTest {
                 .isEqualByComparingTo(spending);
         assertThat(new BigDecimal(counted.getLast().savedSoFar()))
                 .isEqualByComparingTo(income.subtract(spending));
+
+        var incomeView = report.income();
+        assertThat(incomeView.unit()).isEqualTo(unit);
+        assertThat(incomeView.total()).isEqualTo(report.cashFlow().income());
+        assertThat(
+                        sum(
+                                incomeView.byCategory().stream()
+                                        .map(ReportResponse.IncomeCategoryLine::amount)
+                                        .toList()))
+                .isEqualByComparingTo(income);
+        assertThat(
+                        sum(
+                                incomeView.byPayer().stream()
+                                        .map(ReportResponse.IncomePayerLine::amount)
+                                        .toList()))
+                .isEqualByComparingTo(income);
+        assertThat(
+                        sum(
+                                incomeView.buckets().stream()
+                                        .filter(b -> b.total() != null)
+                                        .map(ReportResponse.IncomeBucket::total)
+                                        .toList()))
+                .isEqualByComparingTo(income);
     }
 
     private static BigDecimal sum(List<String> amounts) {

@@ -27,6 +27,7 @@ public final class ReportSetups {
                     "compare",
                     "cash_flow",
                     "spending",
+                    "income",
                     "income_spending",
                     "net_worth",
                     "debt",
@@ -47,7 +48,9 @@ public final class ReportSetups {
 
     /** Section key to the cards inside it that have their own view, and each card's views. */
     private static final Map<String, Map<String, List<String>>> CARD_VIEWS =
-            Map.of("spending", Map.of("merchants", SPENDING_VIEWS));
+            Map.of(
+                    "spending", Map.of("merchants", SPENDING_VIEWS),
+                    "income", Map.of("by", List.of("category", "payer")));
 
     private static final Set<String> UNITS = Set.of("month", "quarter", "year");
     private static final int MAX_KEY_LENGTH = 200;
@@ -67,7 +70,7 @@ public final class ReportSetups {
 
     private static String defaultView(String key) {
         return switch (key) {
-            case "spending" -> "bars";
+            case "spending", "income" -> "bars";
             case "compare", "debt", "assets" -> "list";
             default -> "chart";
         };
@@ -76,7 +79,7 @@ public final class ReportSetups {
     private static List<String> viewsFor(String key) {
         return switch (key) {
             case "compare", "debt", "assets" -> LIST_VIEWS;
-            case "spending" -> SPENDING_VIEWS;
+            case "spending", "income" -> SPENDING_VIEWS;
             case "net_worth" -> NET_WORTH_VIEWS;
             default -> CHART_VIEWS;
         };
