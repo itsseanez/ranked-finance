@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  cardViewOf,
+  defaultCardView,
   defaultView,
   fromSetup,
   move,
   sameLayout,
   sameViews,
+  sectionSetup,
   setCardView,
   setHidden,
   setView,
@@ -79,12 +82,14 @@ describe("report layout helpers", () => {
       "cash_flow",
       "income_spending",
       "compare",
+      "income",
       "debt",
       "assets",
     ]);
     expect(result[0].hidden).toBe(true);
     expect(result.slice(4).map((s) => [s.hidden, s.view])).toEqual([
       [false, "list"],
+      [false, "bars"],
       [false, "list"],
       [false, "list"],
     ]);
@@ -95,6 +100,7 @@ describe("report layout helpers", () => {
       "compare",
       "cash_flow",
       "spending",
+      "income",
       "income_spending",
       "net_worth",
       "debt",
@@ -102,6 +108,7 @@ describe("report layout helpers", () => {
     ]);
     expect(defaultView("debt")).toBe("list");
     expect(defaultView("cash_flow")).toBe("chart");
+    expect(defaultView("income")).toBe("bars");
   });
 });
 
@@ -133,5 +140,44 @@ describe("card views", () => {
     expect(read.find((s) => s.key === "spending")?.cardViews).toEqual({
       merchants: "table",
     });
+  });
+
+  const withIncome: SectionState[] = [
+    ...sections,
+    { key: "income", hidden: false, view: "bars" },
+  ];
+
+  it("incomeByReadsCategoryWhenMissing", () => {
+    expect(defaultCardView("by")).toBe("category");
+    expect(defaultCardView("merchants")).toBe("bars");
+    expect(cardViewOf(withIncome[4], "by")).toBe("category");
+    expect(cardViewOf(withIncome[1], "merchants")).toBe("bars");
+  });
+
+  it("incomeByPayerCountsAsAChange", () => {
+    const payer = setCardView(withIncome, "income", "by", "payer");
+    expect(sameViews(withIncome, payer)).toBe(false);
+    expect(sameLayout(withIncome, payer), "the layout saves it").toBe(false);
+    expect(sectionSetup(payer[4])).toEqual({
+      key: "income",
+      hidden: false,
+      view: "bars",
+      cardViews: { by: "payer" },
+    });
+    // By category is the default: an older setup without it isn't "changed", and it isn't stored.
+    const category = setCardView(withIncome, "income", "by", "category");
+    expect(sameViews(withIncome, category)).toBe(true);
+    expect(sameLayout(withIncome, category)).toBe(true);
+    expect(sectionSetup(category[4])).toEqual({
+      key: "income",
+      hidden: false,
+      view: "bars",
+    });
+  });
+
+  it("incomeViewCountsAsAChange", () => {
+    const donut = setView(withIncome, "income", "donut");
+    expect(sameViews(withIncome, donut)).toBe(false);
+    expect(sameLayout(withIncome, donut)).toBe(false);
   });
 });

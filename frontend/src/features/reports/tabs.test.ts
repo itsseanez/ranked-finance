@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SECTION_KEYS } from "@/features/reports/layout";
 import {
+  TAB_KEYS,
   parseTab,
   rememberTab,
   rememberedTab,
@@ -18,6 +19,7 @@ describe("report tabs", () => {
   it("sectionsOfFollowsTheSpec", () => {
     expect(sectionsOf("cash_flow")).toEqual(["cash_flow", "income_spending"]);
     expect(sectionsOf("spending")).toEqual(["spending"]);
+    expect(sectionsOf("income")).toEqual(["income"]);
     expect(sectionsOf("compare")).toEqual(["compare"]);
     expect(sectionsOf("net_worth")).toEqual(["net_worth", "assets", "debt"]);
   });
@@ -34,8 +36,17 @@ describe("report tabs", () => {
     expect(parseTab("sankey")).toBeNull();
     expect(parseTab("nope")).toBeNull();
     expect(parseTab(null)).toBeNull();
-    // Income arrives in stage 3.
-    expect(parseTab("income")).toBeNull();
+    expect(parseTab("income")).toBe("income");
+  });
+
+  it("tabsAreInScreenOrder", () => {
+    expect(TAB_KEYS).toEqual([
+      "cash_flow",
+      "spending",
+      "income",
+      "net_worth",
+      "compare",
+    ]);
   });
 
   it("tabForHashMapsEverySection", () => {
@@ -46,6 +57,10 @@ describe("report tabs", () => {
     expect(tabForHash("#report-section-debt")).toEqual({
       tab: "net_worth",
       section: "debt",
+    });
+    expect(tabForHash("#report-section-income")).toEqual({
+      tab: "income",
+      section: "income",
     });
     expect(tabForHash("#elsewhere")).toBeNull();
     expect(tabForHash("")).toBeNull();

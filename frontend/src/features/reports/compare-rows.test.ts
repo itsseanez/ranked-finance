@@ -148,6 +148,11 @@ describe("compareGroups", () => {
     });
   });
 
+  it("incomeLinksToTheIncomeTabAndSavedToCashFlow", () => {
+    expect(row(fullPeers(), "income").to).toBe("income");
+    expect(row(fullPeers(), "saved").to).toBe("income_spending");
+  });
+
   it("debtVerdicts", () => {
     const view = fullPeers();
     expect(row(view, "totalDebt")).toMatchObject({

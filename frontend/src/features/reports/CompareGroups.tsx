@@ -25,6 +25,7 @@ const sectionTitles: Record<SectionKey, string> = {
   assets: text.assets.title,
   cash_flow: text.cashFlow.title,
   spending: text.spending.title,
+  income: text.income.title,
   income_spending: text.incomeSpending.title,
   net_worth: text.netWorth.title,
 };

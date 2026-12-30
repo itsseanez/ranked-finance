@@ -18,6 +18,7 @@ import { DebtSection } from "@/features/reports/DebtSection";
 import { FilterChips, FilterPickers } from "@/features/reports/FilterBar";
 import { FiltersButton } from "@/features/reports/FiltersButton";
 import { IncomeSpendingSection } from "@/features/reports/IncomeSpendingSection";
+import { IncomeSection } from "@/features/reports/IncomeSection";
 import { NetWorthSection } from "@/features/reports/NetWorthSection";
 import { goToSection, sectionId } from "@/features/reports/peer-figures";
 import { PeriodPicker } from "@/features/reports/PeriodPicker";
@@ -67,13 +68,19 @@ import { text } from "@/features/reports/text";
 import { useLayoutSections } from "@/features/reports/useLayoutSections";
 import { useOpenReport } from "@/features/reports/useOpenReport";
 import {
+  hasIncomeBy,
+  hasIncomeView,
   hasMerchantsView,
   hasSpendingView,
+  parseIncomeBy,
+  parseIncomeView,
   parseMerchantsView,
   parseSpendingView,
   rememberScope,
   scopeFor,
   toApiSearch,
+  useIncomeBy,
+  useIncomeView,
   useReportId,
   useReportTab,
   withTab,
@@ -151,6 +158,8 @@ export function ReportsPage() {
   }, [hashTab, urlTab, locationSearch, hash, navigate]);
   const [, setUrlSpendingView] = useSpendingView();
   const [, setUrlMerchantsView] = useMerchantsView();
+  const [, setUrlIncomeView] = useIncomeView();
+  const [, setUrlIncomeBy] = useIncomeBy();
   const paramsKey = toApiSearch(params).toString();
   // Narrowing belongs to the tab and params it was clicked from; changing either ignores it
   // without an effect, and it stays out of the URL and saved reports.
@@ -266,9 +275,15 @@ export function ReportsPage() {
   const nameOf = (key: string | undefined) =>
     key ? (text.flowNames[key] ?? names.get(key) ?? key) : "";
 
-  // Merchants picked from a search keep their names after the search changes (chips and print).
+  // Merchants picked from a search keep their names after the search changes (chips and print);
+  // the Income tab's payers name theirs too.
   const [picked, setPicked] = useState<Record<string, string>>({});
   const merchantNames = {
+    ...Object.fromEntries(
+      (data?.income?.byPayer ?? []).flatMap((p) =>
+        p.merchantKey ? [[p.merchantKey, p.merchant || p.merchantKey]] : [],
+      ),
+    ),
     ...Object.fromEntries(
       (data?.spending?.topMerchants ?? []).map((m) => [
         m.merchantKey ?? "",
@@ -329,16 +344,29 @@ export function ReportsPage() {
   const components = {
     cash_flow: CashFlowSection,
     spending: SpendingSection,
+    income: IncomeSection,
     income_spending: IncomeSpendingSection,
     net_worth: NetWorthSection,
   };
-  // A valid Spending view in the URL (a bookmark, or what was last picked) beats the layout's.
+  // A valid Spending or Income view in the URL (a bookmark, or what was last picked) beats the
+  // layout's.
   const viewOf = (key: SectionKey, view: string) =>
     key === "spending" && hasSpendingView(search)
       ? parseSpendingView(search)
-      : view;
+      : key === "income" && hasIncomeView(search)
+        ? parseIncomeView(search)
+        : view;
   const asSpendingView = (view: string) =>
     parseSpendingView(new URLSearchParams({ spendingView: view }));
+  const asIncomeView = (view: string) =>
+    parseIncomeView(new URLSearchParams({ incomeView: view }));
+  const asIncomeBy = (by: string) =>
+    parseIncomeBy(new URLSearchParams({ incomeBy: by }));
+  // Income's split the same way: the URL's, else the saved report's or your layout's.
+  const incomeByOf = (state: SectionState | undefined) =>
+    hasIncomeBy(search)
+      ? parseIncomeBy(search)
+      : asIncomeBy(cardViewOf(state, "by"));
   // The merchants view the same way: the URL's, else the saved report's or your layout's.
   const asMerchantsView = (view: string) =>
     parseMerchantsView(new URLSearchParams({ merchantsView: view }));
@@ -359,7 +387,13 @@ export function ReportsPage() {
             view: viewOf(s.key, s.view),
             cardViews: { ...s.cardViews, merchants: merchantsViewOf(s) },
           }
-        : { ...s, view: viewOf(s.key, s.view) },
+        : s.key === "income"
+          ? {
+              ...s,
+              view: viewOf(s.key, s.view),
+              cardViews: { ...s.cardViews, by: incomeByOf(s) },
+            }
+          : { ...s, view: viewOf(s.key, s.view) },
     ),
   };
   const spendingViewOf = (list: SectionState[]) =>
@@ -382,6 +416,7 @@ export function ReportsPage() {
         null,
       );
     const state = savedStateOf(saved.setup);
+    const income = state.sections.find((s) => s.key === "income");
     showReport(
       saved.id,
       paramsOf(state),
@@ -393,6 +428,8 @@ export function ReportsPage() {
           "merchants",
         ),
       ),
+      asIncomeView(income?.view ?? ""),
+      asIncomeBy(cardViewOf(income, "by")),
     );
   };
   const openName = savedDetail?.name;
@@ -400,11 +437,13 @@ export function ReportsPage() {
   const changeView = (key: SectionKey, view: string) => {
     setSections((now) => setView(now, key, view));
     if (key === "spending") setUrlSpendingView(asSpendingView(view));
+    if (key === "income") setUrlIncomeView(asIncomeView(view));
   };
   const changeCardView = (key: SectionKey, card: string, view: string) => {
     setSections((now) => setCardView(now, key, card, view));
     if (key === "spending" && card === "merchants")
       setUrlMerchantsView(asMerchantsView(view));
+    if (key === "income" && card === "by") setUrlIncomeBy(asIncomeBy(view));
   };
 
   return (
@@ -537,6 +576,11 @@ export function ReportsPage() {
                 onViewChange: (view) => changeView(key, view),
                 ...(key === "spending" && {
                   cardViews: { merchants: merchantsViewOf(state) },
+                  onCardViewChange: (card: string, view: string) =>
+                    changeCardView(key, card, view),
+                }),
+                ...(key === "income" && {
+                  cardViews: { by: incomeByOf(state) },
                   onCardViewChange: (card: string, view: string) =>
                     changeCardView(key, card, view),
                 }),

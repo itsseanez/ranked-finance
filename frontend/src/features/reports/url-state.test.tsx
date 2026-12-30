@@ -4,14 +4,22 @@ import { MemoryRouter, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
 import { CURRENT_MONTH } from "@/features/reports/period";
 import {
+  hasIncomeBy,
+  hasIncomeView,
   hasMerchantsView,
+  parseIncomeBy,
+  parseIncomeView,
   parseMerchantsView,
   parseReportParams,
   scopeFor,
   toApiSearch,
   toSearch,
   useReportId,
+  useIncomeBy,
+  useIncomeView,
   useReportParams,
+  withIncomeBy,
+  withIncomeView,
   withMerchantsView,
   type ReportParams,
 } from "@/features/reports/url-state";
@@ -36,6 +44,64 @@ describe("report url state", () => {
     const unknown = new URLSearchParams("merchantsView=pie");
     expect(parseMerchantsView(unknown)).toBe("bars");
     expect(hasMerchantsView(unknown)).toBe(false);
+  });
+
+  it("incomeViewInTheUrl", () => {
+    const base = new URLSearchParams("period=month&spendingView=donut");
+    const donut = withIncomeView(base, "donut");
+    expect(donut.get("incomeView")).toBe("donut");
+    expect(donut.get("spendingView"), "other keys stay").toBe("donut");
+    expect(parseIncomeView(donut)).toBe("donut");
+    expect(hasIncomeView(donut)).toBe(true);
+    expect(parseIncomeView(withIncomeView(base, "table"))).toBe("table");
+
+    const bars = withIncomeView(donut, "bars");
+    expect(bars.has("incomeView"), "bars is left out").toBe(false);
+    expect(parseIncomeView(bars)).toBe("bars");
+    expect(hasIncomeView(bars)).toBe(false);
+
+    const unknown = new URLSearchParams("incomeView=pie");
+    expect(parseIncomeView(unknown)).toBe("bars");
+    expect(hasIncomeView(unknown)).toBe(false);
+  });
+
+  it("incomeByInTheUrl", () => {
+    const base = new URLSearchParams("period=year&incomeView=table");
+    const payer = withIncomeBy(base, "payer");
+    expect(payer.get("incomeBy")).toBe("payer");
+    expect(payer.get("incomeView"), "other keys stay").toBe("table");
+    expect(parseIncomeBy(payer)).toBe("payer");
+    expect(hasIncomeBy(payer)).toBe(true);
+
+    const category = withIncomeBy(payer, "category");
+    expect(category.has("incomeBy"), "by category is left out").toBe(false);
+    expect(parseIncomeBy(category)).toBe("category");
+    expect(hasIncomeBy(category)).toBe(false);
+
+    const unknown = new URLSearchParams("incomeBy=account");
+    expect(parseIncomeBy(unknown)).toBe("category");
+    expect(hasIncomeBy(unknown)).toBe(false);
+  });
+
+  it("incomeHooksWriteTheUrlAndKeepTheRest", () => {
+    const { result } = renderAt("/reports?tab=income&period=year", () => ({
+      view: useIncomeView(),
+      by: useIncomeBy(),
+      location: useLocation(),
+    }));
+    expect(result.current.view[0]).toBe("bars");
+    expect(result.current.by[0]).toBe("category");
+
+    act(() => result.current.view[1]("donut"));
+    act(() => result.current.by[1]("payer"));
+
+    const search = new URLSearchParams(result.current.location.search);
+    expect(search.get("incomeView")).toBe("donut");
+    expect(search.get("incomeBy")).toBe("payer");
+    expect(search.get("tab")).toBe("income");
+    expect(search.get("period")).toBe("year");
+    expect(result.current.view[0]).toBe("donut");
+    expect(result.current.by[0]).toBe("payer");
   });
 
   it("scopeRoundTripsInTheUrl", () => {
@@ -229,6 +295,43 @@ describe("report url state", () => {
     expect(search.get("tab")).toBe("compare");
     expect(search.get("period")).toBe("year");
     expect(search.get("at")).toBe("2025");
+  });
+
+  it("setParamsKeepsTheIncomeViewAndSplit", () => {
+    const { result } = renderAt(
+      "/reports?tab=income&incomeView=table&incomeBy=payer",
+      () => ({ params: useReportParams(), location: useLocation() }),
+    );
+    const [params, setParams] = result.current.params;
+
+    act(() => setParams({ ...params, accountIds: ["a1"] }));
+
+    const search = new URLSearchParams(result.current.location.search);
+    expect(search.get("incomeView")).toBe("table");
+    expect(search.get("incomeBy")).toBe("payer");
+    expect(search.get("tab")).toBe("income");
+    expect(search.getAll("accountId")).toEqual(["a1"]);
+  });
+
+  it("showWritesAndClearsTheIncomeViewAndSplit", () => {
+    const { result } = renderAt(
+      "/reports?incomeView=donut&incomeBy=payer",
+      () => ({ report: useReportId(), location: useLocation() }),
+    );
+    const show = result.current.report[1];
+    const search = () => new URLSearchParams(result.current.location.search);
+
+    // Older callers leave both out: the defaults clear what the URL had.
+    act(() => show("r1", parse(""), "bars", "income"));
+    expect(search().has("incomeView")).toBe(false);
+    expect(search().has("incomeBy")).toBe(false);
+
+    act(() =>
+      show("r2", parse(""), "bars", "income", "bars", "table", "payer"),
+    );
+    expect(search().get("incomeView")).toBe("table");
+    expect(search().get("incomeBy")).toBe("payer");
+    expect(search().get("tab")).toBe("income");
   });
 
   it("showWritesTheSavedReportsTab", () => {

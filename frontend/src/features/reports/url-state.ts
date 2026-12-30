@@ -271,6 +271,85 @@ export function useMerchantsView() {
   return [view, setView] as const;
 }
 
+/**
+ * How the Income section is drawn (`?incomeView=`): Bars over time, a Donut, or a Table. Bars, the
+ * default, is left out of the URL, and an unknown value reads as bars.
+ */
+export type IncomeView = "bars" | "donut" | "table";
+const INCOME_VIEWS: IncomeView[] = ["bars", "donut", "table"];
+const INCOME_VIEW_KEY = "incomeView";
+
+export function parseIncomeView(search: URLSearchParams): IncomeView {
+  const value = search.get(INCOME_VIEW_KEY);
+  return INCOME_VIEWS.find((v) => v === value) ?? "bars";
+}
+
+/** True when the URL names an Income view this page knows. */
+export const hasIncomeView = (search: URLSearchParams): boolean =>
+  INCOME_VIEWS.some((v) => v === search.get(INCOME_VIEW_KEY));
+
+/** A copy of `search` with the Income view set; bars is left out. */
+export function withIncomeView(
+  search: URLSearchParams,
+  view: IncomeView,
+): URLSearchParams {
+  const next = new URLSearchParams(search);
+  next.delete(INCOME_VIEW_KEY);
+  if (view !== "bars") next.set(INCOME_VIEW_KEY, view);
+  return next;
+}
+
+/** The Income view from the URL, and a setter that keeps everything else. */
+export function useIncomeView() {
+  const [search, setSearch] = useSearchParams();
+  const view = parseIncomeView(search);
+  const setView = useCallback(
+    (next: IncomeView) =>
+      setSearch((now) => withIncomeView(now, next), IN_PAGE),
+    [setSearch],
+  );
+  return [view, setView] as const;
+}
+
+/**
+ * How the Income section splits its money (`?incomeBy=`): by category or by payer. By category,
+ * the default, is left out of the URL, and an unknown value reads as by category.
+ */
+export type IncomeBy = "category" | "payer";
+const INCOME_BYS: IncomeBy[] = ["category", "payer"];
+const INCOME_BY_KEY = "incomeBy";
+
+export function parseIncomeBy(search: URLSearchParams): IncomeBy {
+  const value = search.get(INCOME_BY_KEY);
+  return INCOME_BYS.find((v) => v === value) ?? "category";
+}
+
+/** True when the URL names an Income split this page knows. */
+export const hasIncomeBy = (search: URLSearchParams): boolean =>
+  INCOME_BYS.some((v) => v === search.get(INCOME_BY_KEY));
+
+/** A copy of `search` with the Income split set; by category is left out. */
+export function withIncomeBy(
+  search: URLSearchParams,
+  by: IncomeBy,
+): URLSearchParams {
+  const next = new URLSearchParams(search);
+  next.delete(INCOME_BY_KEY);
+  if (by !== "category") next.set(INCOME_BY_KEY, by);
+  return next;
+}
+
+/** The Income split from the URL, and a setter that keeps everything else. */
+export function useIncomeBy() {
+  const [search, setSearch] = useSearchParams();
+  const by = parseIncomeBy(search);
+  const setBy = useCallback(
+    (next: IncomeBy) => setSearch((now) => withIncomeBy(now, next), IN_PAGE),
+    [setSearch],
+  );
+  return [by, setBy] as const;
+}
+
 /** The open tab (`?tab=spending`). Kept out of ReportParams: it changes no numbers or API call. */
 const TAB_KEY = "tab";
 
@@ -319,8 +398,8 @@ function withReportId(search: URLSearchParams, id: string | null) {
 
 /**
  * The open saved report's id, and `show`, which writes a whole report into the URL at once: its id
- * (null for your layout), period, filters, Spending and merchants views, and tab (null leaves it out, so the page
- * falls back to its default). Only an explicit open calls it; a
+ * (null for your layout), period, filters, Spending, merchants, and Income views, and tab (null
+ * leaves it out, so the page falls back to its default). Only an explicit open calls it; a
  * reload keeps whatever the URL already says.
  */
 export function useReportId() {
@@ -333,13 +412,21 @@ export function useReportId() {
       view: SpendingView,
       tab: TabKey | null,
       merchantsView: SpendingView = "bars",
+      incomeView: IncomeView = "bars",
+      incomeBy: IncomeBy = "category",
     ) =>
       setSearch(
         withTab(
           withReportId(
-            withMerchantsView(
-              withSpendingView(toSearch(params, rememberedScope()), view),
-              merchantsView,
+            withIncomeBy(
+              withIncomeView(
+                withMerchantsView(
+                  withSpendingView(toSearch(params, rememberedScope()), view),
+                  merchantsView,
+                ),
+                incomeView,
+              ),
+              incomeBy,
             ),
             next,
           ),
@@ -363,18 +450,24 @@ export function useReportParams() {
     [key, remembered],
   );
   const setParams = useCallback(
-    // The Spending and merchants views, the open report, and the tab ride along, so changing the period keeps them.
+    // The Spending, merchants, and Income views, the open report, and the tab ride along, so changing the period keeps them.
     (next: ReportParams) =>
       setSearch(
         (now) =>
           withTab(
             withReportId(
-              withMerchantsView(
-                withSpendingView(
-                  toSearch(next, rememberedScope()),
-                  parseSpendingView(now),
+              withIncomeBy(
+                withIncomeView(
+                  withMerchantsView(
+                    withSpendingView(
+                      toSearch(next, rememberedScope()),
+                      parseSpendingView(now),
+                    ),
+                    parseMerchantsView(now),
+                  ),
+                  parseIncomeView(now),
                 ),
-                parseMerchantsView(now),
+                parseIncomeBy(now),
               ),
               parseReportId(now),
             ),

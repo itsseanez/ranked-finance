@@ -35,6 +35,7 @@ export function SectionCard({
   note,
   printTable: printOverride,
   peer,
+  extraControls,
 }: {
   title: string;
   /** A few words under the title, e.g. how the chart is split. */
@@ -51,6 +52,8 @@ export function SectionCard({
   printTable?: ReactNode;
   /** The peer comparison under every view (it doesn't follow the view, period, or filters). */
   peer?: ReactNode;
+  /** More controls in the header, before the view switch (Income: By category / By payer). */
+  extraControls?: ReactNode;
 }) {
   const headingId = useId();
   const options = views ?? [
@@ -86,6 +89,7 @@ export function SectionCard({
           {subtitle && <p className="text-sm text-ink/70">{subtitle}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-4 print:hidden">
+          {extraControls}
           <SegmentedControl
             legend={text.section.view(title)}
             value={view}

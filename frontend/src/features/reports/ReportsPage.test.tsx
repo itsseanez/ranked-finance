@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReportsPage } from "@/features/reports/ReportsPage";
+import { fullPeers } from "@/features/reports/peers-fixture";
 
 // jsdom has no layout, so the charts' ResponsiveContainer needs a stand-in ResizeObserver.
 class NoResize {
@@ -84,6 +85,35 @@ const report = {
     ],
   },
   rank: { held: "silver", changes: [] },
+  income: {
+    total: "3100.00",
+    unit: "month",
+    byCategory: [
+      { key: "income.paycheck", amount: "3000.00" },
+      { key: "income.interest", amount: "100.00" },
+    ],
+    byPayer: [
+      {
+        merchantKey: "acme",
+        merchant: "Acme Corp",
+        amount: "3000.00",
+        count: 2,
+      },
+      { amount: "100.00", count: 1 },
+    ],
+    buckets: [
+      {
+        start: "2026-11-01",
+        end: "2026-11-30",
+        byCategory: {
+          "income.paycheck": "3000.00",
+          "income.interest": "100.00",
+        },
+        byPayer: { acme: "3000.00", "": "100.00" },
+        total: "3100.00",
+      },
+    ],
+  },
   netWorth: {
     points: [
       { date: "2026-11-30", byGroup: { cash: "5000.00" }, total: "5000.00" },
@@ -97,7 +127,7 @@ const sections = (...specs: [string, boolean?, string?][]) =>
     ([
       key,
       hidden = false,
-      view = key === "spending"
+      view = key === "spending" || key === "income"
         ? "bars"
         : ["compare", "debt", "assets"].includes(key)
           ? "list"
@@ -112,16 +142,18 @@ const defaultSections = sections(
   ["compare"],
   ["cash_flow"],
   ["spending"],
+  ["income"],
   ["income_spending"],
   ["net_worth"],
   ["debt"],
   ["assets"],
 );
 
-/** The four chart sections with the peer sections hidden, so layout tests see only these four. */
+/** The chart sections with the peer sections hidden, so layout tests see only these. */
 const chartSections = sections(
   ["cash_flow"],
   ["spending"],
+  ["income"],
   ["income_spending"],
   ["net_worth"],
   ["compare", true],
@@ -278,6 +310,14 @@ function renderAt(
                       : url === "/api/v1/categories"
                         ? Response.json([
                             { key: "food", name: foodName, categories: [] },
+                            {
+                              key: "income",
+                              name: "Income",
+                              categories: [
+                                { key: "income.paycheck", name: "Paycheck" },
+                                { key: "income.interest", name: "Interest" },
+                              ],
+                            },
                           ])
                         : Response.json([])),
   );
@@ -421,6 +461,7 @@ describe("ReportsPage print", () => {
     const charts: [string, string[]][] = [
       ["Cash flow", ["cash-flow", "income-spending"]],
       ["Spending", ["spending"]],
+      ["Income", ["income"]],
       ["Net worth", ["net-worth"]],
     ];
     for (const [name, expected] of charts) {
@@ -1840,5 +1881,247 @@ describe("ReportsPage transactions and summary", () => {
     await screen.findByText("Start must be before end.");
     expect(txCalls(fetch)).toHaveLength(0);
     expect(summaryCalls(fetch)).toHaveLength(0);
+  });
+});
+
+describe("ReportsPage income", () => {
+  const tab = (name: string) => screen.getByRole("tab", { name });
+  const incomeSection = () =>
+    document.querySelector<HTMLElement>('section[data-section="income"]')!;
+  const incomeRadio = (name: string) =>
+    within(incomeSection()).getByRole("radio", { name });
+  const incomeOf = (setup: { sections: { key: string }[] }) =>
+    setup.sections.find((s) => s.key === "income");
+  const lastCall = (
+    fetch: ReturnType<typeof vi.fn>,
+    prefix:
+      "/api/v1/reports/transactions?" | "/api/v1/reports/transactions/summary?",
+  ) =>
+    fetch.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.startsWith(prefix))
+      .at(-1) ?? "";
+  const bothAsk = async (
+    fetch: ReturnType<typeof vi.fn>,
+    has: string[],
+    hasNot: string[] = [],
+  ) =>
+    vi.waitFor(() => {
+      for (const prefix of [
+        "/api/v1/reports/transactions?",
+        "/api/v1/reports/transactions/summary?",
+      ] as const) {
+        const url = lastCall(fetch, prefix);
+        for (const part of has) expect(url, prefix).toContain(part);
+        for (const part of hasNot) expect(url, prefix).not.toContain(part);
+      }
+    });
+  const openIncome = async (
+    path = "/reports?tab=income&period=month&at=2026-11",
+  ) => {
+    const rendered = renderAt(path);
+    await screen.findByRole("heading", { name: "Income" });
+    return rendered;
+  };
+
+  it("theTabsKeepTheirOrder", async () => {
+    renderAt("/reports");
+    await loaded();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "Cash flow",
+      "Spending",
+      "Income",
+      "Net worth",
+      "Compare",
+    ]);
+  });
+
+  it("theIncomeTabListsIncomeTransactionsAndSummary", async () => {
+    const { fetch } = await openIncome();
+    expect(tab("Income")).toHaveAttribute("aria-selected", "true");
+    expect(order()).toEqual(["income"]);
+    expect(
+      await screen.findByRole("heading", { name: "Transactions" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Summary" })).toBeInTheDocument();
+    await bothAsk(fetch, ["flow=income", "range=month%3A2026-11"]);
+  });
+
+  it("aCategoryNarrowsBothWithAChip", async () => {
+    const { fetch } = await openIncome();
+    await userEvent.click(incomeRadio("Table"));
+    await userEvent.click(
+      within(incomeSection()).getByRole("button", {
+        name: "Show the transactions for Paycheck",
+      }),
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Remove Paycheck" }),
+    ).toBeInTheDocument();
+    await bothAsk(fetch, ["flow=income", "categoryKey=income.paycheck"]);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove Paycheck" }),
+    );
+    await bothAsk(fetch, ["flow=income"], ["categoryKey=income.paycheck"]);
+  });
+
+  it("aPayerAndNoPayerNarrowBothWithAChip", async () => {
+    const { fetch, search } = await openIncome();
+    await userEvent.click(incomeRadio("Table"));
+    await userEvent.click(incomeRadio("By payer"));
+    expect(search().get("incomeBy")).toBe("payer");
+
+    await userEvent.click(
+      within(incomeSection()).getByRole("button", {
+        name: "Show the transactions for Acme Corp",
+      }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Remove Acme Corp" }),
+    ).toBeInTheDocument();
+    await bothAsk(fetch, ["flow=income", "merchantKey=acme"], ["noMerchant"]);
+
+    await userEvent.click(
+      within(incomeSection()).getByRole("button", {
+        name: "Show the transactions for No payer",
+      }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Remove No payer" }),
+    ).toBeInTheDocument();
+    await bothAsk(fetch, ["flow=income", "noMerchant=true"], ["merchantKey"]);
+  });
+
+  it("theUrlsViewAndSplitBeatTheLayoutAndAreSaved", async () => {
+    const layout = defaultSections.map((s) =>
+      s.key === "income"
+        ? { ...s, view: "donut", cardViews: { by: "category" } }
+        : s,
+    );
+    const { calls } = renderAt(
+      "/reports?tab=income&incomeView=table&incomeBy=payer",
+      { layout },
+    );
+    await screen.findByRole("heading", { name: "Income" });
+    expect(incomeRadio("Table")).toBeChecked();
+    expect(incomeRadio("By payer")).toBeChecked();
+
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Name" }),
+      "Paydays{Enter}",
+    );
+    await vi.waitFor(() => expect(calls("POST")).toHaveLength(1));
+    const setup = calls("POST")[0].body.setup;
+    expect(incomeOf(setup)).toEqual({
+      key: "income",
+      hidden: false,
+      view: "table",
+      cardViews: { by: "payer" },
+    });
+    expect(setup.tab).toBe("income");
+  });
+
+  it("theLayoutsViewAndSplitShowWhenTheUrlHasNone", async () => {
+    const layout = defaultSections.map((s) =>
+      s.key === "income"
+        ? { ...s, view: "donut", cardViews: { by: "payer" } }
+        : s,
+    );
+    renderAt("/reports?tab=income", { layout });
+    await screen.findByRole("heading", { name: "Income" });
+    expect(incomeRadio("Donut")).toBeChecked();
+    expect(incomeRadio("By payer")).toBeChecked();
+  });
+
+  it("changingTheViewAndSplitIsKeptInTheUrlAndYourLayout", async () => {
+    const { puts, search } = renderAt("/reports?tab=income");
+    await screen.findByRole("heading", { name: "Income" });
+
+    await userEvent.click(incomeRadio("Donut"));
+    await userEvent.click(incomeRadio("By payer"));
+
+    expect(search().get("incomeView")).toBe("donut");
+    expect(search().get("incomeBy")).toBe("payer");
+    await vi.waitFor(
+      () =>
+        expect(incomeOf(puts().at(-1)?.setup ?? { sections: [] })).toEqual({
+          key: "income",
+          hidden: false,
+          view: "donut",
+          cardViews: { by: "payer" },
+        }),
+      { timeout: 3000 },
+    );
+  });
+
+  it("openingASavedReportAppliesItsIncomeViewAndSplit", async () => {
+    const { search } = renderAt("/reports?incomeView=donut", {
+      saved: {
+        r1: monthly({
+          setup: {
+            sections: defaultSections.map((s) =>
+              s.key === "income"
+                ? { ...s, view: "table", cardViews: { by: "payer" } }
+                : s,
+            ),
+            period: relativeMonth,
+            tab: "income",
+          },
+        }),
+      },
+    });
+    await loaded();
+    await userEvent.click(savedMenu());
+    await userEvent.click(
+      await within(
+        screen.getByRole("menu", { name: "Saved reports" }),
+      ).findByRole("menuitemradio", { name: "Monthly check-in" }),
+    );
+
+    await vi.waitFor(() => expect(search().get("report")).toBe("r1"));
+    expect(search().get("incomeView")).toBe("table");
+    expect(search().get("incomeBy")).toBe("payer");
+    expect(search().get("tab")).toBe("income");
+    await screen.findByRole("heading", { name: "Income" });
+    expect(incomeRadio("Table")).toBeChecked();
+    expect(incomeRadio("By payer")).toBeChecked();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("comparesIncomeAfterTaxRowOpensTheIncomeTab", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    renderAt("/reports?tab=compare", { peers: fullPeers() });
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Income after tax/ }),
+    );
+    await userEvent.click(screen.getByRole("link", { name: "See Income →" }));
+
+    expect(tab("Income")).toHaveAttribute("aria-selected", "true");
+    expect(
+      await screen.findByRole("heading", { name: "Income" }),
+    ).toBeInTheDocument();
+  });
+
+  it("incomeAfterTaxIsOnIncomeAndSavedLastYearStaysOnCashFlow", async () => {
+    renderAt("/reports?tab=income", { peers: fullPeers() });
+    await screen.findByRole("heading", { name: "Income" });
+    expect(
+      await within(incomeSection()).findByText("Income after tax"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Saved last year")).not.toBeInTheDocument();
+
+    await userEvent.click(tab("Cash flow"));
+    const incomeSpending = await screen.findByRole("heading", {
+      name: "Income and spending",
+    });
+    expect(
+      await within(incomeSpending.closest("section")!).findByText(
+        "Saved last year",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Income after tax")).not.toBeInTheDocument();
   });
 });

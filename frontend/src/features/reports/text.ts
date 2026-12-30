@@ -122,6 +122,7 @@ export const text = {
     names: {
       cash_flow: "Cash flow",
       spending: "Spending",
+      income: "Income",
       net_worth: "Net worth",
       compare: "Compare",
     } satisfies Record<TabKey, string>,
@@ -550,6 +551,59 @@ export const text = {
       count === 1
         ? "One group had more refunds than purchases, so it isn't a slice. Bars and Table show it."
         : `${count} groups had more refunds than purchases, so they aren't slices. Bars and Table show them.`,
+  },
+  /** The Income tab: where the money came from, by category or by payer. */
+  income: {
+    title: "Income",
+    bars: "Bars",
+    donut: "Donut",
+    /** The split switch and its two choices. */
+    byLegend: "Split income",
+    byCategory: "By category",
+    byPayer: "By payer",
+    category: "Category",
+    payer: "Payer",
+    amount: "Amount",
+    share: "Share",
+    count: "Transactions",
+    /** Income with no merchant on it. */
+    noPayer: "No payer",
+    other: "Other",
+    otherNames: (names: string) => `Other: ${names}`,
+    /** The share of a line whose income was reversed beyond what came in. */
+    noShare: "—",
+    /** Income minus anything reversed, the same as Cash flow's income. */
+    netTotal: "Net income",
+    /** Beside a line whose reversals beat what came in. */
+    reversed: "Reversed",
+    noIncome: "No income matches these filters.",
+    noIncomeUnfiltered: "No income in this period.",
+    drill: (name: string) => `Show the transactions for ${name}`,
+    legendLabel: (by: "category" | "payer") =>
+      by === "category"
+        ? "Income categories in the chart. Choose one to show its transactions."
+        : "Payers in the chart. Choose one to show its transactions.",
+    chartLabel: (unit: string, by: "category" | "payer") =>
+      `Stacked bar chart of income per ${unit}, split by ${by}`,
+    donutLabel: (by: "category" | "payer") =>
+      by === "category"
+        ? "Donut chart of each income category's share of income"
+        : "Donut chart of each payer's share of income",
+    donutList: (by: "category" | "payer") =>
+      by === "category"
+        ? "Each income category's share of income"
+        : "Each payer's share of income",
+    tableCaption: (by: "category" | "payer") =>
+      by === "category" ? "Income by category" : "Income by payer",
+    /** Under the donut, when a line's reversals beat what came in. */
+    reversedNote: (count: number, by: "category" | "payer") =>
+      count === 1
+        ? `One ${by} had more reversed than came in, so it isn't a slice and the slices add up to more than net income in the middle. It's listed above with its amount.`
+        : `${count} ${by === "category" ? "categories" : "payers"} had more reversed than came in, so they aren't slices and the slices add up to more than net income in the middle. They're listed above with their amounts.`,
+    allReversed:
+      "More income was reversed than came in, so there's nothing to draw. The list shows each amount.",
+    /** Under the chart when a bar dips below zero. */
+    belowZero: "Below zero: income that was reversed.",
   },
   incomeSpending: {
     title: "Income and spending",

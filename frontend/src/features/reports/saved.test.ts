@@ -20,6 +20,7 @@ const state: ReportState = {
   sections: [
     { key: "net_worth", hidden: false, view: "table" },
     { key: "spending", hidden: false, view: "donut" },
+    { key: "income", hidden: false, view: "bars" },
     { key: "cash_flow", hidden: true, view: "chart" },
     { key: "income_spending", hidden: false, view: "chart" },
     { key: "compare", hidden: false, view: "list" },
@@ -219,5 +220,58 @@ describe("saved report setups", () => {
     const setup = toSetup({ ...state, tab: "spending" }, { today: TODAY });
     const path = savedReportPath({ id: "r1", name: "Flows", setup });
     expect(new URLSearchParams(path.split("?")[1]).get("tab")).toBe("spending");
+  });
+
+  const withIncome = (view: string, by?: string): ReportState => ({
+    ...state,
+    tab: "income",
+    sections: state.sections.map((s) =>
+      s.key === "income" ? { ...s, view, ...(by && { cardViews: { by } }) } : s,
+    ),
+  });
+
+  it("incomeViewAndSplitRoundTrip", () => {
+    const donutByPayer = withIncome("donut", "payer");
+    const setup = toSetup(donutByPayer, { today: TODAY });
+    const income = setup.sections?.find((s) => s.key === "income");
+    expect(income?.view).toBe("donut");
+    expect(income?.cardViews).toEqual({ by: "payer" });
+    expect(setup.tab).toBe("income");
+    expect(fromSetup(setup)).toEqual(donutByPayer);
+    expect(isDirty(donutByPayer, setup, TODAY)).toBe(false);
+  });
+
+  it("byCategoryIsTheDefaultAndIsLeftOut", () => {
+    const setup = toSetup(withIncome("bars", "category"), { today: TODAY });
+    const income = setup.sections?.find((s) => s.key === "income");
+    expect(income).toEqual({ key: "income", hidden: false, view: "bars" });
+    // An older report without the split reads as By category, so it isn't dirty.
+    expect(isDirty(withIncome("bars", "category"), setup, TODAY)).toBe(false);
+    expect(isDirty(withIncome("bars"), setup, TODAY)).toBe(false);
+  });
+
+  it("changingTheIncomeViewOrSplitMakesItDirty", () => {
+    const stored = toSetup(withIncome("bars"), { today: TODAY });
+    expect(isDirty(withIncome("table"), stored, TODAY)).toBe(true);
+    expect(isDirty(withIncome("bars", "payer"), stored, TODAY)).toBe(true);
+  });
+
+  it("savedReportPathCarriesTheIncomeViewAndSplit", () => {
+    const setup = toSetup(withIncome("table", "payer"), { today: TODAY });
+    const path = savedReportPath({ id: "r1", name: "Income", setup });
+    const search = new URLSearchParams(path.split("?")[1]);
+    expect(search.get("tab")).toBe("income");
+    expect(search.get("incomeView")).toBe("table");
+    expect(search.get("incomeBy")).toBe("payer");
+    expect(search.get("report")).toBe("r1");
+
+    // The defaults stay out of the address.
+    const plain = savedReportPath({
+      id: "r2",
+      name: "Plain",
+      setup: toSetup(withIncome("bars"), { today: TODAY }),
+    });
+    expect(plain).not.toContain("incomeView");
+    expect(plain).not.toContain("incomeBy");
   });
 });
