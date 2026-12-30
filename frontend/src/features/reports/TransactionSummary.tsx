@@ -30,8 +30,9 @@ function SummaryRow({
 
 /**
  * Summary card beside the report's transactions list (above it on phones). Always describes the
- * exact transactions matched by `params` and `target`, and shows "Total invested" only when the
- * listed rows hold invested money.
+ * exact transactions matched by `params` and `target`: on a narrowed flow (`income`, `spending`,
+ * or `invested`) only that flow's total shows, while on Cash flow "Total income" and "Total
+ * spending" always show and "Total invested" appears only when non-zero.
  */
 export function TransactionSummary({
   params,
@@ -52,7 +53,11 @@ export function TransactionSummary({
   const data = query.data;
   const count = data?.count ?? 0;
   const empty = count === 0;
-  const hasInvested = !empty && Number(data?.invested ?? "0") !== 0;
+  const showIncome = target.flow !== "spending" && target.flow !== "invested";
+  const showSpending = target.flow !== "income" && target.flow !== "invested";
+  const showInvested =
+    target.flow === "invested" ||
+    (!empty && Number(data?.invested ?? "0") !== 0);
   const dash = text.summary.emptyValue;
 
   return (
@@ -130,28 +135,38 @@ export function TransactionSummary({
                 : formatMoney(data.average, currency, { cents: true })
             }
           />
-          <SummaryRow
-            label={text.summary.totalIncome}
-            value={
-              empty
-                ? dash
-                : formatMoney(data?.income ?? "0", currency, { cents: true })
-            }
-          />
-          <SummaryRow
-            label={text.summary.totalSpending}
-            value={
-              empty
-                ? dash
-                : formatMoney(data?.spending ?? "0", currency, { cents: true })
-            }
-          />
-          {hasInvested && (
+          {showIncome && (
+            <SummaryRow
+              label={text.summary.totalIncome}
+              value={
+                empty
+                  ? dash
+                  : formatMoney(data?.income ?? "0", currency, { cents: true })
+              }
+            />
+          )}
+          {showSpending && (
+            <SummaryRow
+              label={text.summary.totalSpending}
+              value={
+                empty
+                  ? dash
+                  : formatMoney(data?.spending ?? "0", currency, {
+                      cents: true,
+                    })
+              }
+            />
+          )}
+          {showInvested && (
             <SummaryRow
               label={text.summary.totalInvested}
-              value={formatMoney(data?.invested ?? "0", currency, {
-                cents: true,
-              })}
+              value={
+                empty
+                  ? dash
+                  : formatMoney(data?.invested ?? "0", currency, {
+                      cents: true,
+                    })
+              }
             />
           )}
         </dl>

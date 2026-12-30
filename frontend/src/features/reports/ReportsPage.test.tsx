@@ -1706,7 +1706,12 @@ describe("ReportsPage transactions and summary", () => {
     expect(
       await screen.findByRole("heading", { name: "Transactions" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Summary" })).toBeInTheDocument();
+    const summary = screen.getByRole("region", { name: "Summary" });
+    expect(summary).toBeInTheDocument();
+    expect(
+      await within(summary).findByText("Total income"),
+    ).toBeInTheDocument();
+    expect(within(summary).getByText("Total spending")).toBeInTheDocument();
     await vi.waitFor(() => {
       expect(txCalls(fetch).at(-1)).toContain("flow=cash_flow");
       expect(txCalls(fetch).at(-1)).toContain("range=month%3A2026-11");
@@ -1763,6 +1768,16 @@ describe("ReportsPage transactions and summary", () => {
         "Food and dining",
       ),
     ).toBeInTheDocument();
+    expect(
+      await within(screen.getByRole("region", { name: "Summary" })).findByText(
+        "Total spending",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Summary" })).queryByText(
+        "Total income",
+      ),
+    ).not.toBeInTheDocument();
     expect(document.activeElement).toBe(
       screen.getByRole("heading", { name: "Transactions" }),
     );
@@ -1882,6 +1897,36 @@ describe("ReportsPage transactions and summary", () => {
     expect(txCalls(fetch)).toHaveLength(0);
     expect(summaryCalls(fetch)).toHaveLength(0);
   });
+
+  it("narrowingCashFlowToIncomeHidesTotalSpendingUntilCleared", async () => {
+    renderAt("/reports?period=month&at=2026-11");
+    await loaded();
+
+    const summary = screen.getByRole("region", { name: "Summary" });
+    expect(
+      await within(summary).findByText("Total income"),
+    ).toBeInTheDocument();
+    expect(within(summary).getByText("Total spending")).toBeInTheDocument();
+
+    await userEvent.click(viewRadio("income-spending", "Table"));
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Show the transactions for Income, November 2026",
+      }),
+    );
+
+    expect(within(summary).getByText("Total income")).toBeInTheDocument();
+    expect(
+      within(summary).queryByText("Total spending"),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Remove Income/ }),
+    );
+    expect(
+      await within(summary).findByText("Total spending"),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("ReportsPage income", () => {
@@ -1943,7 +1988,14 @@ describe("ReportsPage income", () => {
     expect(
       await screen.findByRole("heading", { name: "Transactions" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Summary" })).toBeInTheDocument();
+    const summary = screen.getByRole("region", { name: "Summary" });
+    expect(summary).toBeInTheDocument();
+    expect(
+      await within(summary).findByText("Total income"),
+    ).toBeInTheDocument();
+    expect(
+      within(summary).queryByText("Total spending"),
+    ).not.toBeInTheDocument();
     await bothAsk(fetch, ["flow=income", "range=month%3A2026-11"]);
   });
 
