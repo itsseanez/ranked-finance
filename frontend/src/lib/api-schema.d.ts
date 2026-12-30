@@ -804,6 +804,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/transactions/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["transactionSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/merchants": {
         parameters: {
             query?: never;
@@ -1673,6 +1689,23 @@ export interface components {
             items?: components["schemas"]["TransactionRow"][];
             days?: components["schemas"]["DayTotal"][];
             next?: string;
+        };
+        Largest: {
+            /** Format: uuid */
+            id?: string;
+            merchant?: string;
+            /** Format: date */
+            date?: string;
+            amount?: string;
+        };
+        TransactionSummary: {
+            /** Format: int32 */
+            count?: number;
+            largest?: components["schemas"]["Largest"];
+            average?: string;
+            income?: string;
+            spending?: string;
+            invested?: string;
         };
         SavedDetail: {
             /** Format: uuid */
@@ -4758,6 +4791,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ReportTransactionPage"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    transactionSummary: {
+        parameters: {
+            query?: {
+                scope?: string;
+                range?: string;
+                accountId?: string[];
+                categoryKey?: string[];
+                merchantKey?: string[];
+                groupKey?: string;
+                month?: string;
+                flow?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TransactionSummary"];
                 };
             };
             /** @description Client error */

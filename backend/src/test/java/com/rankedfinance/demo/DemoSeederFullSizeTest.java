@@ -851,6 +851,18 @@ class DemoSeederFullSizeTest {
                                         none,
                                         cashFlow),
                                 reportParams(owner, cashFlowDaySpan, none))));
+        timings.add(
+                time(
+                        "Report transactions summary, cash_flow, 10 years",
+                        250,
+                        () -> reportTransactions.summary(household, allYears, none, cashFlow),
+                        explain(
+                                builtSql(
+                                        REPORTS + "ReportTransactionsRepository",
+                                        "summarySql",
+                                        none,
+                                        cashFlow),
+                                reportParams(owner, allYears, none))));
 
         DrillDown groceries = new DrillDown("food.groceries", null, null, null, null);
         timings.add(

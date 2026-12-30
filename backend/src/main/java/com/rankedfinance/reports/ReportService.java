@@ -382,6 +382,18 @@ public class ReportService {
             DrillDown target,
             String cursor,
             int limit) {
+        validateGroup(target);
+        return transactions.page(householdId, viewerId, range, filter, target, cursor, limit);
+    }
+
+    /** Aggregate figures for the transactions matching the list parameters. */
+    public TransactionSummary transactionSummary(
+            UUID householdId, ReportRange range, ReportFilter filter, DrillDown target) {
+        validateGroup(target);
+        return transactions.summary(householdId, range, filter, target);
+    }
+
+    private void validateGroup(DrillDown target) {
         if (target.groupKey() != null) {
             boolean isGroup =
                     categories.findAll().stream()
@@ -391,7 +403,6 @@ public class ReportService {
                 throw unknown("groupKey", "Pick a category group.");
             }
         }
-        return transactions.page(householdId, viewerId, range, filter, target, cursor, limit);
     }
 
     /** Merchants for the filter's search box, from the rows the view counts. */

@@ -296,6 +296,8 @@ class JustMeTest {
                                 .param("accountId", memberCard.toString()),
                         get("/api/v1/reports/transactions")
                                 .param("accountId", memberPrivate.toString()),
+                        get("/api/v1/reports/transactions/summary")
+                                .param("accountId", memberPrivate.toString()),
                         get("/api/v1/reports/spending.csv")
                                 .param("accountId", memberPrivate.toString()))) {
             mvc.perform(request.with(asTheAdmin()))
@@ -319,6 +321,7 @@ class JustMeTest {
                 List.of(
                         "/api/v1/reports",
                         "/api/v1/reports/transactions",
+                        "/api/v1/reports/transactions/summary",
                         "/api/v1/reports/merchants",
                         "/api/v1/reports/spending.csv")) {
             mvc.perform(get(path).param("scope", "everyone").with(asTheAdmin()))
@@ -348,6 +351,7 @@ class JustMeTest {
                 List.of(
                         "/api/v1/reports",
                         "/api/v1/reports/transactions",
+                        "/api/v1/reports/transactions/summary",
                         "/api/v1/reports/merchants",
                         "/api/v1/reports/spending.csv")) {
             mvc.perform(get(path).param("scope", "me").with(asTheGuest))

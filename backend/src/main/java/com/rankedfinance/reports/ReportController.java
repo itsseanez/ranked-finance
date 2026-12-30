@@ -115,6 +115,28 @@ class ReportController {
     }
 
     /**
+     * Summary figures for the transactions matching the same filters as {@code /transactions}:
+     * count, largest transaction, average absolute amount, income, spending, and invested.
+     */
+    @GetMapping("/transactions/summary")
+    TransactionSummary transactionSummary(
+            CurrentUser user,
+            @RequestParam(required = false) String scope,
+            @RequestParam(required = false) String range,
+            @RequestParam(required = false) List<String> accountId,
+            @RequestParam(required = false) List<String> categoryKey,
+            @RequestParam(required = false) List<String> merchantKey,
+            @RequestParam(required = false) String groupKey,
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) String flow) {
+        ReportRange parsed = service.range(user.householdId(), range);
+        ReportFilter filter = service.filter(user, scope, accountId, categoryKey, merchantKey);
+        DrillDown target =
+                new DrillDown(null, blankToNull(groupKey), null, month(month), blankToNull(flow));
+        return service.transactionSummary(user.householdId(), parsed, filter, target);
+    }
+
+    /**
      * Merchants whose name contains {@code q}, for the merchant filter; blank lists the top. They
      * come from the rows the {@code scope} counts.
      */
