@@ -23,7 +23,7 @@ function renderRow(row: TransactionRow, role = "member") {
       <TransactionRowView
         row={{ id: "t1", date: "2026-12-01", currency: "USD", ...row }}
         categories={categories}
-        lastInMonth
+        lastInGroup
         prompted={false}
         onChanged={() => {}}
         onDismiss={() => {}}

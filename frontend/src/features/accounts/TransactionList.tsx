@@ -203,7 +203,7 @@ export function TransactionList({
                 <TransactionRowView
                   row={item.row}
                   categories={categories.data}
-                  lastInMonth={item.lastInMonth}
+                  lastInGroup={item.lastInMonth}
                   prompted={item.row.id != null && promptedId === item.row.id}
                   highlighted={
                     highlightId != null && item.row.id === highlightId

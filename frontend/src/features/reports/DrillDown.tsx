@@ -114,7 +114,7 @@ function TransactionsBehind({ drill }: { drill: Drill }) {
                 <TransactionRowView
                   row={item.row}
                   categories={categories.data}
-                  lastInMonth={item.lastInMonth}
+                  lastInGroup={item.lastInMonth}
                   prompted={item.row.id != null && promptedId === item.row.id}
                   onChanged={() => setPromptedId(item.row.id ?? null)}
                   onDismiss={() => setPromptedId(null)}

@@ -597,6 +597,14 @@ export const text = {
     newDebt: (amount: string) => `New debt ${amount}`,
     noDebtChange: "No change in debt",
   },
+  transactions: {
+    heading: "Transactions",
+    loading: "Loading transactions…",
+    loadingMore: "Loading more…",
+    empty: "No transactions in this period",
+    failed: "Transactions couldn't be loaded.",
+    removeNarrowing: (name: string) => `Remove ${name}`,
+  },
   drill: {
     loading: "Loading transactions…",
     loadingMore: "Loading more…",
