@@ -136,19 +136,22 @@
   }
 }
 
-/*
- * The document doesn't rubber-band: the rail and accounts panel are sticky inside it, so a bounce
- * would move them too. Per-panel bouncing comes with the content column scrolling on its own
- * (follow-up). The canvas matches the page color, and the dark rule below sets color-scheme: dark.
- */
+/* The canvas matches the page color, and the dark rule below sets color-scheme: dark. */
 html {
   background-color: var(--color-page);
   color-scheme: light;
-  overscroll-behavior: none;
 }
 
-body {
-  overscroll-behavior: none;
+/*
+ * Desktop: the rail stays fixed, while the accounts panel and the page each scroll and bounce on
+ * their own, so the document itself never moves, and the room kept for its scrollbar (below) moves
+ * to the page's column. Screen only: print lays the whole page out.
+ */
+@media screen {
+  html:has([data-shell-columns]) {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
 }
 
 body {

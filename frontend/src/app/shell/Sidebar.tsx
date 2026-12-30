@@ -15,43 +15,40 @@ import { shellHeaderRow } from "@/lib/shell-layout";
  * Desktop navigation (≥900px): a fixed 72px rail where each page's icon sits above its name in
  * small text, the compact wordmark at the top with the household switcher under it, and at the
  * foot Notifications and Settings, then your profile button (its menu holds the theme, color, and Sign out).
- * The column runs the full height of the page, so its background and border never end partway
- * down a long page; its contents stay pinned to the window as the page scrolls.
+ * It is as tall as the window and stays fixed without scrolling.
  */
 export function Sidebar({ unreadCount }: { unreadCount: number }) {
   return (
-    <aside className="nav-surface w-[72px] shrink-0 border-r border-line bg-card">
-      {/* Sticky lives here, not on the aside: overflow on an ancestor would make that ancestor
-          the scroll container and stop this column sticking to the window. */}
-      {/* No overflow clipping: the household switcher's menu opens past the rail's edge. Sticky
-          makes this column its own stacking context, so the z-index that lifts the menu above the
-          side panel (sticky, z-10) goes here (the profile menu relies on it too). */}
-      <div className="sticky top-0 z-20 flex h-screen flex-col">
-        <div className={`${shellHeaderRow} justify-center`}>
-          <Wordmark compact className="text-[24px] leading-none" />
-        </div>
-        <HouseholdSwitcher variant="rail" />
-        {/* Each link is a 60px column (6px either side of 72px): the icon centered over its name. */}
-        <nav aria-label="Main" className="flex flex-col gap-1 px-1.5">
-          {navItems.map((item) => (
-            <RailLink key={item.to} {...item} />
-          ))}
-        </nav>
-        {/* Pinned to the foot; its menu opens to the right of the rail, above the side panel. */}
-        <nav
-          aria-label={t.footNav}
-          className="mt-auto flex flex-col gap-1 px-1.5"
-        >
-          {footItems.map((item) => (
-            <FootLink
-              key={item.to}
-              {...item}
-              unread={item.to === NOTIFICATIONS_PATH ? unreadCount : 0}
-            />
-          ))}
-        </nav>
-        <ProfileMenu />
+    // The z-index lifts the switcher's and the profile's menus above the side panel (z-10). No
+    // overflow clipping: those menus open past the rail's edge, and the rail does not scroll.
+    <aside
+      data-rail
+      className="nav-surface relative z-20 flex h-full w-[72px] shrink-0 flex-col border-r border-line bg-card"
+    >
+      <div className={`${shellHeaderRow} justify-center`}>
+        <Wordmark compact className="text-[24px] leading-none" />
       </div>
+      <HouseholdSwitcher variant="rail" />
+      {/* Each link is a 60px column (6px either side of 72px): the icon centered over its name. */}
+      <nav aria-label="Main" className="flex flex-col gap-1 px-1.5">
+        {navItems.map((item) => (
+          <RailLink key={item.to} {...item} />
+        ))}
+      </nav>
+      {/* Pinned to the foot; its menu opens to the right of the rail, above the side panel. */}
+      <nav
+        aria-label={t.footNav}
+        className="mt-auto flex flex-col gap-1 px-1.5"
+      >
+        {footItems.map((item) => (
+          <FootLink
+            key={item.to}
+            {...item}
+            unread={item.to === NOTIFICATIONS_PATH ? unreadCount : 0}
+          />
+        ))}
+      </nav>
+      <ProfileMenu />
     </aside>
   );
 }

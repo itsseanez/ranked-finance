@@ -5,7 +5,10 @@ import { useEffect } from "react";
 let holders = 0;
 let previous = "";
 
-/** While active, the page behind an overlay (dialog, menu, sheet) can't scroll. Locks nest. */
+/**
+ * While active, the page behind an overlay (dialog, menu, sheet) can't scroll. Locks nest. On
+ * desktop the page scrolls in the shell's content column, which locks itself on `data-scroll-lock`.
+ */
 export function useScrollLock(active: boolean) {
   useEffect(() => {
     if (!active) return;
@@ -13,11 +16,14 @@ export function useScrollLock(active: boolean) {
     if (holders === 0) {
       previous = root.style.overflow;
       root.style.overflow = "hidden";
+      root.dataset.scrollLock = "";
     }
     holders += 1;
     return () => {
       holders -= 1;
-      if (holders === 0) root.style.overflow = previous;
+      if (holders > 0) return;
+      root.style.overflow = previous;
+      delete root.dataset.scrollLock;
     };
   }, [active]);
 }

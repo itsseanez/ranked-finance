@@ -1,5 +1,5 @@
 import { ChevronsLeft } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Outlet, ScrollRestoration } from "react-router";
 import { AddAccountProvider } from "@/app/add-account/AddAccountProvider";
 import { panelText } from "@/app/shell/nav";
@@ -8,15 +8,22 @@ import { SidePanelProvider } from "@/app/shell/SidePanel";
 import { SIDE_PANEL_ID, useSidePanel } from "@/app/shell/side-panel-context";
 import { Sidebar } from "@/app/shell/Sidebar";
 import { TopBar } from "@/app/shell/TopBar";
+import {
+  useColumnScrollKeys,
+  useColumnScrollRestoration,
+} from "@/app/shell/use-column-scroll";
 import { HouseholdNotice } from "@/features/households/HouseholdNotice";
+import { PageScrollContext } from "@/lib/page-scroll";
 import { unlockedRanks, useRanks } from "@/lib/ranks";
 import { followRank } from "@/lib/theme";
 import { useMediaQuery } from "@/lib/use-media-query";
 
 /**
  * Layout around every signed-in page. Desktop: the 72px rail, the 300px side panel (the accounts
- * panel, or what a page put there), then the page under its top bar. Phones: a top bar with a
- * menu and a button that opens the side panel as a sheet.
+ * panel, or what a page put there), then the page under its top bar. The rail stays fixed without
+ * scrolling, while the side panel and the page each scroll on their own in a shell exactly as tall
+ * as the window. Phones: a top bar with a menu and a button that opens the
+ * side panel as a sheet, and the window scrolls the page.
  */
 export function AppShell() {
   return (
@@ -38,11 +45,17 @@ function ShellLayout() {
   const isDesktop = useMediaQuery("(min-width: 900px)");
   const unreadCount = 0; // Notifications arrive in a later milestone.
   const shown = panel.open || !panel.hideable;
+  // State, not a ref: the page's lists need to render again once their scroller exists.
+  const [column, setColumn] = useState<HTMLElement | null>(null);
+  useColumnScrollRestoration(column);
+  useColumnScrollKeys(column);
 
   return (
-    <>
+    <PageScrollContext value={column}>
       <div
-        className={`${isDesktop ? "flex min-h-screen" : "min-h-screen"} print:block print:min-h-0`}
+        // theme.css stops the document from scrolling, or bouncing, while this is on the page.
+        data-shell-columns={isDesktop || undefined}
+        className={`${isDesktop ? "flex h-dvh" : "min-h-screen"} print:block print:h-auto print:min-h-0`}
       >
         {isDesktop ? (
           <>
@@ -51,7 +64,7 @@ function ShellLayout() {
             </div>
             {/* The wrapper follows the column's width, so the edge tab (outside the column, so it is
                 neither clipped nor inert) slides with it and ends up against the rail. */}
-            <div className="sticky top-0 z-10 h-screen shrink-0 print:hidden">
+            <div className="relative z-10 h-full shrink-0 print:hidden">
               {/* Hidden, it slides to no width and nothing in it can take focus (inert); it stays
                   mounted so the width can animate. Settings' sections can't be hidden. The inner
                   column keeps its 300px so the content doesn't reflow while the width changes. */}
@@ -63,7 +76,11 @@ function ShellLayout() {
                   shown ? "w-[300px]" : "w-0"
                 }`}
               >
-                <div className="h-full w-[300px] overflow-y-auto overscroll-contain border-r border-line bg-card">
+                {/* Focusable by a click, so the scroll keys then move the panel, not the page. */}
+                <div
+                  tabIndex={-1}
+                  className="h-full w-[300px] overflow-y-auto overscroll-contain border-r border-line bg-card outline-none"
+                >
                   {panel.content}
                 </div>
               </aside>
@@ -80,7 +97,17 @@ function ShellLayout() {
             <PhoneBar unreadCount={unreadCount} />
           </div>
         )}
-        <div className="flex min-w-0 flex-1 flex-col">
+        {/* `relative` contains absolutely positioned descendants (`sr-only`, chart SVGs) so they
+            can't stretch the document past the viewport and let `scrollIntoView` shift the shell.
+            No z-index: dialogs opened by a page sit in this column and must cover the rail. */}
+        <div
+          ref={isDesktop ? setColumn : undefined}
+          className={`min-w-0 flex-1 ${
+            isDesktop
+              ? "relative overflow-y-auto overscroll-contain [scrollbar-gutter:stable] in-data-scroll-lock:overflow-hidden print:overflow-visible print:[scrollbar-gutter:auto]"
+              : "flex flex-col"
+          }`}
+        >
           {isDesktop && (
             <div className="print:hidden">
               <TopBar />
@@ -101,9 +128,10 @@ function ShellLayout() {
         </div>
       </div>
       {/* Back (the browser's or Account detail's) returns to where you were on the page; a new page
-          starts at the top. */}
+          starts at the top. This one handles the window (phones) and links to an #id;
+          useColumnScrollRestoration does the rest for the desktop column. */}
       <ScrollRestoration />
-    </>
+    </PageScrollContext>
   );
 }
 
