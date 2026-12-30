@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ReportCards } from "@/features/reports/cards";
 import { move, setHidden, setView } from "@/features/reports/layout";
 import {
   fromSetup,
@@ -9,6 +10,8 @@ import {
   toSetup,
   type ReportState,
 } from "@/features/reports/saved";
+
+import { defaultCards, moveCard, toggleCard } from "@/lib/card-layouts";
 
 const TODAY = "2026-12-22";
 
@@ -273,5 +276,53 @@ describe("saved report setups", () => {
     });
     expect(plain).not.toContain("incomeView");
     expect(plain).not.toContain("incomeBy");
+  });
+
+  const defaults: ReportCards = {
+    cash_flow: defaultCards("reports.cash_flow"),
+    spending: defaultCards("reports.spending"),
+    net_worth: defaultCards("reports.net_worth"),
+    compare: defaultCards("reports.compare"),
+  };
+
+  it("cardsRoundTripForEveryTab", () => {
+    const withCards: ReportState = {
+      ...state,
+      cards: {
+        ...defaults,
+        spending: toggleCard(defaults.spending, "merchants"),
+        compare: moveCard(defaults.compare, "debt", -1),
+      },
+    };
+    const setup = toSetup(withCards, { today: TODAY });
+
+    expect(setup.cards).toEqual(withCards.cards);
+    expect(fromSetup(setup)).toEqual(withCards);
+    expect(isDirty(withCards, setup, TODAY)).toBe(false);
+  });
+
+  it("anyTabsCardsMakeItDirty", () => {
+    const stored = toSetup({ ...state, cards: defaults }, { today: TODAY });
+    for (const cards of [
+      { ...defaults, spending: toggleCard(defaults.spending, "pace") },
+      { ...defaults, net_worth: moveCard(defaults.net_worth, "debt", -1) },
+    ])
+      expect(isDirty({ ...state, cards }, stored, TODAY)).toBe(true);
+  });
+
+  it("aReportWithoutCardsIsComparedWithYourLayout", () => {
+    const stored = toSetup(state, { today: TODAY });
+    const yours = {
+      ...defaults,
+      net_worth: toggleCard(defaults.net_worth, "debt"),
+    };
+
+    expect(stored.cards).toBeUndefined();
+    expect(isDirty({ ...state, cards: yours }, stored, TODAY, yours)).toBe(
+      false,
+    );
+    expect(isDirty({ ...state, cards: defaults }, stored, TODAY, yours)).toBe(
+      true,
+    );
   });
 });

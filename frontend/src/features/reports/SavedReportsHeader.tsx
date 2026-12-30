@@ -11,6 +11,7 @@ import {
   useUpdateSavedReport,
   type SavedDetail,
 } from "@/features/reports/api";
+import type { ReportCards } from "@/features/reports/cards";
 import { isCurrentPeriod } from "@/features/reports/period";
 import { SaveReportDialog } from "@/features/reports/SaveReportDialog";
 import {
@@ -48,6 +49,7 @@ export function SavedReportsHeader({
   openId,
   detail,
   current: shown,
+  yourCards,
   scopeOverridden = false,
   today,
   onOpen,
@@ -59,8 +61,10 @@ export function SavedReportsHeader({
   openId: string | null;
   /** The open report as stored (reconciled), once loaded. */
   detail: SavedDetail | undefined;
-  /** What the page shows now: the URL's period and filters, and the sections in memory. */
+  /** What the page shows now: the URL's period and filters, and the sections and cards in memory. */
   current: ReportState;
+  /** Your own card layouts, which a report without cards opens to. */
+  yourCards: ReportCards;
   /**
    * The page forces Just me (a household of one person). Saved reports are shared, so that never
    * reaches one: it isn't compared, Update keeps the stored scope, and a new report stores Household.
@@ -99,7 +103,9 @@ export function SavedReportsHeader({
     : shown;
   // A guest can't keep changes, so there is nothing unsaved to warn about.
   const dirty =
-    canEdit && stored !== undefined && isDirty(current, stored, today);
+    canEdit &&
+    stored !== undefined &&
+    isDirty(current, stored, today, yourCards);
 
   /**
    * The report this header is about to show itself (after its own prompt, or a new save), so the

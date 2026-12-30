@@ -15,6 +15,7 @@ import {
 import { HouseholdNotice } from "@/features/households/HouseholdNotice";
 import { PageScrollContext } from "@/lib/page-scroll";
 import { unlockedRanks, useRanks } from "@/lib/ranks";
+import { DESKTOP_MEDIA_QUERY } from "@/lib/shell-layout";
 import { followRank } from "@/lib/theme";
 import { useMediaQuery } from "@/lib/use-media-query";
 
@@ -42,7 +43,7 @@ function ShellLayout() {
   useEffect(() => {
     if (ranks) followRank(ranks.rank ?? null, unlockedRanks(ranks));
   }, [ranks]);
-  const isDesktop = useMediaQuery("(min-width: 900px)");
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
   const unreadCount = 0; // Notifications arrive in a later milestone.
   const shown = panel.open || !panel.hideable;
   // State, not a ref: the page's lists need to render again once their scroller exists.

@@ -129,26 +129,10 @@ function Row({
 }
 
 /**
- * How you compare's groups: each its own card, labelled by its heading, holding one-line rows.
+ * One of How you compare's groups: its own card, labelled by its heading, holding one-line rows.
  * A row is a disclosure: open, it shows its sentence, its survey, and a link to its tab.
  */
-export function CompareGroups({
-  groups,
-  onGoTo,
-}: {
-  groups: CompareGroup[];
-  onGoTo: (section: SectionKey) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-4">
-      {groups.map((group) => (
-        <Group key={group.key} group={group} onGoTo={onGoTo} />
-      ))}
-    </div>
-  );
-}
-
-function Group({
+export function CompareGroupCard({
   group,
   onGoTo,
 }: {

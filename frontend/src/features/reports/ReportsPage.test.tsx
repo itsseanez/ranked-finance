@@ -161,6 +161,32 @@ const chartSections = sections(
   ["assets", true],
 );
 
+/** "-debt" is a hidden card. */
+const cards = (...keys: string[]) =>
+  keys.map((key) =>
+    key.startsWith("-")
+      ? { key: key.slice(1), hidden: true }
+      : { key, hidden: false },
+  );
+type CardLayout = {
+  page: string;
+  device: "web" | "phone";
+  cards: ReturnType<typeof cards>;
+};
+/** Your layout of one tab, at the width tests run at (jsdom is 1024px wide). */
+const yours = (tab: string, ...keys: string[]): CardLayout => ({
+  page: `reports.${tab}`,
+  device: "web",
+  cards: cards(...keys),
+});
+/** Every tab's cards in the default order, as Save and Update send them. */
+const defaultCards = {
+  cash_flow: cards("cash_flow", "income_spending"),
+  spending: cards("where_it_went", "merchants", "pace", "compared"),
+  net_worth: cards("net_worth", "assets", "debt"),
+  compare: cards("rank", "wealth", "income_spending", "debt"),
+};
+
 type StoredReport = {
   name: string;
   setup: Record<string, unknown>;
@@ -243,6 +269,8 @@ function renderAt(
     incomeSpending = report.incomeSpending as Record<string, unknown>,
     foodName = "Food",
     reportError = null as Response | null,
+    cardLayouts = [] as CardLayout[],
+    cardsStatus = 200,
   } = {},
 ) {
   const savedRoutes = savedServer(saved);
@@ -260,6 +288,11 @@ function renderAt(
   const fetch = vi.fn(
     async (url: string, init?: RequestInit) =>
       savedRoutes(url, init) ??
+      (url.startsWith("/api/v1/card-layouts")
+        ? init?.method === "GET"
+          ? Response.json({ layouts: cardLayouts }, { status: cardsStatus })
+          : new Response(null, { status: 204 })
+        : null) ??
       (url === "/api/v1/reports/layout"
         ? init?.method === "PUT"
           ? new Response(null, {
@@ -1217,6 +1250,7 @@ describe("ReportsPage saved reports", () => {
         scope: "household",
         filters: { accounts: ["a1"], categories: [], merchants: [] },
         tab: "cash_flow",
+        cards: defaultCards,
       },
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -2175,5 +2209,458 @@ describe("ReportsPage income", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("Income after tax")).not.toBeInTheDocument();
+  });
+});
+
+describe("ReportsPage cards", () => {
+  /** Region and heading names in page order, for the cards named. */
+  const orderOf = (...names: string[]) =>
+    screen
+      .getAllByRole("heading")
+      .map((h) => h.textContent ?? "")
+      .filter((name) => names.includes(name));
+  const customize = async () => {
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Customize" }),
+    );
+    return screen.getByRole("dialog", { name: /^Customize / });
+  };
+  const done = () =>
+    userEvent.click(screen.getByRole("button", { name: "Done" }));
+  const toggle = (name: string) =>
+    userEvent.click(screen.getByRole("switch", { name: `Show ${name}` }));
+  const cardCalls = (fetch: ReturnType<typeof renderAt>["fetch"]) =>
+    fetch.mock.calls
+      .filter(
+        ([url, init]) =>
+          url.startsWith("/api/v1/card-layouts") && init?.method !== "GET",
+      )
+      .map(([url, init]) => ({
+        method: init?.method,
+        url,
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      }));
+  /** Longer than the pause before a layout is saved. */
+  const pastTheSaveDelay = () => new Promise((r) => setTimeout(r, 650));
+  const tabNamed = (name: string) => screen.getByRole("tab", { name });
+  const SPENDING = [
+    "Where it went",
+    "Top merchants",
+    "Spending pace",
+    "Compared with households like yours",
+  ];
+
+  it("cashFlowFollowsYourOrderAndSkipsHiddenCards", async () => {
+    renderAt("/reports?tab=cash_flow", {
+      cardLayouts: [yours("cash_flow", "income_spending", "cash_flow")],
+    });
+    await loaded();
+    expect(order()).toEqual(["income-spending", "cash-flow"]);
+
+    await customize();
+    await toggle("Where your money went");
+    await done();
+    expect(order()).toEqual(["income-spending"]);
+    // Transactions and Summary aren't cards: they stay.
+    expect(
+      screen.getByRole("heading", { name: "Transactions" }),
+    ).toBeInTheDocument();
+  });
+
+  it("spendingFollowsYourOrderAndSkipsHiddenCards", async () => {
+    renderAt("/reports?tab=spending", {
+      peers: fullPeers(),
+      cardLayouts: [
+        yours("spending", "compared", "pace", "-merchants", "where_it_went"),
+      ],
+    });
+    await screen.findByRole("heading", { name: SPENDING[3] });
+
+    expect(orderOf(...SPENDING)).toEqual([
+      SPENDING[3],
+      SPENDING[2],
+      SPENDING[0],
+    ]);
+  });
+
+  it("netWorthFollowsYourOrderAndSkipsHiddenCards", async () => {
+    renderAt("/reports?tab=net_worth", {
+      peers: fullPeers(),
+      cardLayouts: [yours("net_worth", "debt", "-assets", "net_worth")],
+    });
+    await screen.findByRole("heading", { name: "Net worth" });
+
+    expect(orderOf("Net worth", "Assets", "Debt")).toEqual([
+      "Debt",
+      "Net worth",
+    ]);
+  });
+
+  it("compareMixesTheRankAndTheComparisonsInYourOrder", async () => {
+    renderAt("/reports?tab=compare", {
+      peers: fullPeers(),
+      cardLayouts: [
+        yours("compare", "debt", "rank", "-income_spending", "wealth"),
+      ],
+    });
+    await screen.findByRole("region", { name: "Wealth" });
+
+    const page = screen.getByRole("region", { name: "How you compare" });
+    const text = page.textContent ?? "";
+    const places = [
+      text.indexOf("Total debt"),
+      text.indexOf("Your rank"),
+      text.indexOf("Net worth"),
+    ];
+    expect(places.every((p) => p >= 0)).toBe(true);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(
+      within(page).queryByRole("region", { name: "Income & spending" }),
+    ).not.toBeInTheDocument();
+    // The surveys stay at the bottom.
+    expect(text).toContain("Survey of Consumer Finances");
+  });
+
+  it("aFailedLoadShowsTheDefaultCards", async () => {
+    renderAt("/reports", { cardsStatus: 500 });
+    await loaded();
+    expect(order()).toEqual(["cash-flow", "income-spending"]);
+  });
+
+  it.each([
+    ["cash_flow", defaultCards.cash_flow],
+    ["spending", defaultCards.spending],
+    ["net_worth", defaultCards.net_worth],
+    ["compare", defaultCards.compare],
+  ])("allHiddenOn %s saysSoAndOffersCustomize", async (key, all) => {
+    renderAt(`/reports?tab=${key}`, {
+      peers: fullPeers(),
+      cardLayouts: [yours(key, ...all.map((c) => `-${c.key}`))],
+    });
+
+    const message = await screen.findByText("All cards on this tab are hidden");
+    expect(order()).toEqual([]);
+    expect(
+      screen.queryByRole("link", { name: /as CSV/ }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      within(message.parentElement!).getByRole("button", { name: "Customize" }),
+    );
+    expect(
+      screen.getByRole("dialog", { name: /^Customize / }),
+    ).toBeInTheDocument();
+  });
+
+  it("incomeHasNoCustomize", async () => {
+    renderAt("/reports?tab=income");
+    await screen.findByRole("heading", { name: "Income" });
+    await screen.findByRole("button", { name: "Save" });
+    expect(
+      screen.queryByRole("button", { name: "Customize" }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(tabNamed("Spending"));
+    expect(
+      await screen.findByRole("button", { name: "Customize" }),
+    ).toBeInTheDocument();
+  });
+
+  it("aGuestHasNoCustomizeAndNoShow", async () => {
+    renderAt("/reports?tab=net_worth#report-section-debt", {
+      role: "guest",
+      cardLayouts: [yours("net_worth", "net_worth", "assets", "-debt")],
+    });
+    await screen.findByText("Debt is hidden on this tab");
+    expect(
+      screen.queryByRole("button", { name: "Show" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Customize" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("aFailedCardSaveShowsRetryWhenClosedAndHidesBehindASavedReport", async () => {
+    const { fetch } = renderAt("/reports?tab=cash_flow", {
+      saved: { r1: monthly() },
+    });
+    await loaded();
+    const answer = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (url, init) =>
+      url.startsWith("/api/v1/card-layouts") && init?.method === "PUT"
+        ? Response.json({}, { status: 500 })
+        : answer(url, init),
+    );
+
+    await customize();
+    await toggle("Where your money went");
+    await done();
+
+    await screen.findByText("Your layout couldn't be saved.");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+
+    // Opening a saved report hides the personal-layout failure both on the page and in Customize.
+    await userEvent.click(savedMenu());
+    await userEvent.click(
+      await within(
+        screen.getByRole("menu", { name: "Saved reports" }),
+      ).findByRole("menuitemradio", { name: "Monthly check-in" }),
+    );
+    await screen.findByText("Monthly check-in");
+    expect(
+      screen.queryByText("Your layout couldn't be saved."),
+    ).not.toBeInTheDocument();
+    await customize();
+    expect(
+      screen.queryByText("Your layout couldn't be saved."),
+    ).not.toBeInTheDocument();
+    await done();
+
+    // Returning to personal layout surfaces Retry again and clicking it resends the PUT.
+    await userEvent.click(savedMenu());
+    await userEvent.click(
+      await within(
+        screen.getByRole("menu", { name: "Saved reports" }),
+      ).findByRole("menuitemradio", { name: /your layout/i }),
+    );
+    await screen.findByText("Your layout couldn't be saved.");
+    fetch.mockImplementation(answer);
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByText("Your layout couldn't be saved."),
+      ).not.toBeInTheDocument(),
+    );
+    expect(cardCalls(fetch)).toHaveLength(2);
+  });
+
+  it("yourChangesAreSavedPerTab", async () => {
+    const { fetch } = renderAt("/reports?tab=spending");
+    const panel = await customize();
+    expect(panel).toHaveAccessibleName("Customize Spending");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Move Top merchants up" }),
+    );
+    await toggle("Spending pace");
+    await done();
+    // Leaving the tab sends what was waiting, to the tab it was made on.
+    await userEvent.click(tabNamed("Net worth"));
+
+    await vi.waitFor(() => expect(cardCalls(fetch)).toHaveLength(1));
+    expect(cardCalls(fetch)[0]).toEqual({
+      method: "PUT",
+      url: "/api/v1/card-layouts/reports.spending/web",
+      body: {
+        cards: cards("merchants", "where_it_went", "-pace", "compared"),
+      },
+    });
+    await userEvent.click(tabNamed("Spending"));
+    expect(orderOf(...SPENDING)).toEqual([SPENDING[1], SPENDING[0]]);
+  });
+
+  describe("with a saved report open", () => {
+    it("aReportWithoutCardsShowsYourLayoutAndIsUnchanged", async () => {
+      renderAt("/reports?report=r1", {
+        saved: { r1: monthly() },
+        cardLayouts: [yours("cash_flow", "-cash_flow", "income_spending")],
+      });
+      await screen.findByText("Monthly check-in");
+      await loaded();
+
+      expect(order()).toEqual(["income-spending"]);
+      expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    });
+
+    it("customizingChangesOnlyTheReportAndUpdateSavesEveryTab", async () => {
+      const { fetch, calls } = renderAt("/reports?report=r1", {
+        saved: { r1: monthly() },
+        cardLayouts: [yours("spending", "pace", "-merchants")],
+      });
+      await screen.findByText("Monthly check-in");
+      await loaded();
+
+      await customize();
+      await toggle("Where your money went");
+      await done();
+      expect(order()).toEqual(["income-spending"]);
+      expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Update" }));
+      await vi.waitFor(() =>
+        expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument(),
+      );
+      expect(
+        calls("PUT", "/api/v1/reports/saved/r1")[0].body.setup.cards,
+      ).toEqual({
+        ...defaultCards,
+        cash_flow: cards("-cash_flow", "income_spending"),
+        spending: cards("where_it_went", "pace", "-merchants", "compared"),
+      });
+      await pastTheSaveDelay();
+      expect(cardCalls(fetch)).toEqual([]);
+    });
+
+    it("itsOwnCardsWinOverYourLayout", async () => {
+      renderAt("/reports?report=r1&tab=net_worth", {
+        saved: {
+          r1: monthly({
+            setup: {
+              sections: defaultSections,
+              period: relativeMonth,
+              cards: { net_worth: cards("debt", "net_worth", "-assets") },
+            },
+          }),
+        },
+        peers: fullPeers(),
+        cardLayouts: [yours("net_worth", "-debt", "net_worth", "assets")],
+      });
+      await screen.findByText("Monthly check-in");
+      await screen.findByRole("heading", { name: "Net worth" });
+
+      expect(orderOf("Net worth", "Assets", "Debt")).toEqual([
+        "Debt",
+        "Net worth",
+      ]);
+      expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    });
+
+    it("resetChangesTheReportAndNeverYourLayout", async () => {
+      const { fetch } = renderAt("/reports?report=r1", {
+        saved: {
+          r1: monthly({
+            setup: {
+              sections: defaultSections,
+              period: relativeMonth,
+              cards: { cash_flow: cards("income_spending", "-cash_flow") },
+            },
+          }),
+        },
+        cardLayouts: [yours("cash_flow", "-income_spending", "cash_flow")],
+      });
+      await screen.findByText("Monthly check-in");
+      await loaded();
+      expect(order()).toEqual(["income-spending"]);
+
+      await customize();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Reset layout" }),
+      );
+      await done();
+
+      expect(order()).toEqual(["cash-flow", "income-spending"]);
+      expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+      await pastTheSaveDelay();
+      expect(cardCalls(fetch)).toEqual([]);
+    });
+  });
+
+  describe("links to a hidden card", () => {
+    const debtHidden = yours("net_worth", "net_worth", "assets", "-debt");
+
+    it("aBookmarkSaysTheCardIsHiddenAndShowBringsItBack", async () => {
+      const { fetch } = renderAt("/reports#report-section-debt", {
+        peers: fullPeers(),
+        cardLayouts: [debtHidden],
+      });
+      const line = await screen.findByText("Debt is hidden on this tab");
+      expect(tabNamed("Net worth")).toHaveAttribute("aria-selected", "true");
+      expect(line.parentElement).toHaveFocus();
+      expect(orderOf("Debt")).toEqual([]);
+      expect(cardCalls(fetch), "nothing changes until Show").toEqual([]);
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Show" }),
+      );
+
+      expect(line).not.toBeInTheDocument();
+      expect(orderOf("Debt")).toEqual(["Debt"]);
+      expect(document.activeElement?.id).toBe("report-section-debt");
+      await vi.waitFor(() =>
+        expect(cardCalls(fetch).map((c) => c.body)).toEqual([
+          { cards: cards("net_worth", "assets", "debt") },
+        ]),
+      );
+
+      // The link is done with: hiding the card again doesn't bring the line back.
+      await customize();
+      await toggle("Debt");
+      expect(
+        screen.queryByText("Debt is hidden on this tab"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("aCompareLinkSaysSoAndLeavingTheTabClearsIt", async () => {
+      renderAt("/reports?tab=compare", {
+        peers: fullPeers(),
+        cardLayouts: [debtHidden],
+      });
+      await userEvent.click(
+        await screen.findByRole("button", { name: /^Total debt, / }),
+      );
+      await userEvent.click(screen.getByRole("link", { name: "See Debt →" }));
+
+      const line = await screen.findByText("Debt is hidden on this tab");
+      expect(tabNamed("Net worth")).toHaveAttribute("aria-selected", "true");
+      expect(line.parentElement).toHaveFocus();
+
+      await userEvent.click(tabNamed("Cash flow"));
+      await userEvent.click(tabNamed("Net worth"));
+      expect(
+        screen.queryByText("Debt is hidden on this tab"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("showInASavedReportMarksItChanged", async () => {
+      const { fetch } = renderAt(
+        "/reports?report=r1&tab=net_worth#report-section-debt",
+        {
+          saved: {
+            r1: monthly({
+              setup: {
+                sections: defaultSections,
+                period: relativeMonth,
+                cards: { net_worth: debtHidden.cards },
+              },
+            }),
+          },
+          peers: fullPeers(),
+        },
+      );
+      await screen.findByText("Debt is hidden on this tab");
+      expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Show" }),
+      );
+
+      expect(orderOf("Debt")).toEqual(["Debt"]);
+      expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+      await pastTheSaveDelay();
+      expect(cardCalls(fetch)).toEqual([]);
+    });
+
+    it("homesCompareLinkOffersTheComparisonsBack", async () => {
+      renderAt("/reports?tab=compare#report-section-compare", {
+        peers: fullPeers(),
+        cardLayouts: [
+          yours("compare", "rank", "-wealth", "-income_spending", "-debt"),
+        ],
+      });
+      await screen.findByText("Wealth is hidden on this tab");
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Show" }),
+      );
+      expect(screen.getByRole("region", { name: "Wealth" })).toBeVisible();
+      expect(document.activeElement?.id).toBe("report-card-wealth");
+    });
+
+    it("aSpendingLinkIsAboutWhereItWent", async () => {
+      renderAt("/reports#report-section-spending", {
+        cardLayouts: [yours("spending", "-where_it_went")],
+      });
+      await screen.findByText("Where it went is hidden on this tab");
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Show" }),
+      );
+      expect(document.activeElement?.id).toBe("report-card-where_it_went");
+    });
   });
 });

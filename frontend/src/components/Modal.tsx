@@ -2,6 +2,7 @@ import { ArrowLeft, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { KeyHints, type KeyHintSet } from "@/components/KeyHints";
 import { modalText } from "@/components/modal-text";
+import { dialogIconButton } from "@/components/styles";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 
 const FOCUSABLE =
@@ -12,10 +13,6 @@ const FOCUSABLE =
  * one on top) acts on Tab and Escape; otherwise two focus traps fight and one Escape closes both.
  */
 const openModals: object[] = [];
-
-/** The back arrow and the X: icon-only, a 32px target, with a visible focus ring. */
-const headerButton =
-  "grid size-8 shrink-0 place-items-center rounded-lg text-ink/70 hover:bg-accent-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
 
 type ModalProps = {
   title: string;
@@ -30,6 +27,8 @@ type ModalProps = {
    * bottom sheet.
    */
   side?: boolean;
+  /** Keep the bottom sheet at every width, for a dialog only the phone layout opens (Customize). */
+  sheet?: boolean;
   /** A line under the title row (title and X), above the content. */
   subtitle?: ReactNode;
   /** Move focus to the heading when the title changes (a dialog that swaps steps in place). */
@@ -54,6 +53,7 @@ export function Modal({
   children,
   wide = false,
   side = false,
+  sheet = false,
   subtitle,
   focusTitleOnChange = false,
   back,
@@ -138,7 +138,7 @@ export function Modal({
     // Phones (below 640px): a bottom sheet that rises from the screen's edge, with its own scroll
     // and room above the home indicator. Wider screens: a centered dialog that fades and scales in.
     <div
-      className={`fixed inset-0 z-30 grid items-end ${side ? "sm:justify-items-end" : "sm:place-items-center sm:p-4"}`}
+      className={`fixed inset-0 z-30 grid items-end ${sheet ? "justify-items-center print:hidden" : side ? "sm:justify-items-end" : "sm:place-items-center sm:p-4"}`}
     >
       <div
         className="absolute inset-0 animate-fade-in bg-black/40 motion-reduce:animate-none"
@@ -152,14 +152,16 @@ export function Modal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={`relative max-h-[85dvh] w-full overflow-y-auto overscroll-contain motion-safe:animate-sheet-up rounded-t-2xl border-t border-line bg-card px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink shadow-xl focus:outline-none ${
-          side
-            ? "sm:m-0 sm:flex sm:h-dvh sm:max-h-dvh sm:max-w-[480px] sm:flex-col sm:overflow-hidden sm:rounded-none sm:border-t-0 sm:border-l sm:pt-6 sm:pb-4 sm:motion-safe:animate-drawer-in-right"
-            : `sm:max-h-full sm:origin-center sm:motion-safe:animate-menu-down sm:rounded-2xl sm:border sm:pt-6 sm:pb-6 ${wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]"}`
+          sheet
+            ? "max-w-[640px] sm:border-x"
+            : side
+              ? "sm:m-0 sm:flex sm:h-dvh sm:max-h-dvh sm:max-w-[480px] sm:flex-col sm:overflow-hidden sm:rounded-none sm:border-t-0 sm:border-l sm:pt-6 sm:pb-4 sm:motion-safe:animate-drawer-in-right"
+              : `sm:max-h-full sm:origin-center sm:motion-safe:animate-menu-down sm:rounded-2xl sm:border sm:pt-6 sm:pb-6 ${wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]"}`
         }`}
       >
         <div
           aria-hidden
-          className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink/20 sm:hidden"
+          className={`mx-auto mb-3 h-1 w-9 rounded-full bg-ink/20 ${sheet ? "" : "sm:hidden"}`}
         />
         <div className="flex items-center gap-2">
           {back && (
@@ -169,7 +171,7 @@ export function Modal({
               title={back.label}
               disabled={back.disabled}
               onClick={back.onClick}
-              className={`-ml-2 ${headerButton}`}
+              className={`-ml-2 ${dialogIconButton}`}
             >
               <ArrowLeft className="size-5" aria-hidden />
             </button>
@@ -188,7 +190,7 @@ export function Modal({
             aria-label={modalText.close}
             title={modalText.close}
             onClick={onClose}
-            className={`-mr-2 ${headerButton}`}
+            className={`-mr-2 ${dialogIconButton}`}
           >
             <X className="size-5" aria-hidden />
           </button>

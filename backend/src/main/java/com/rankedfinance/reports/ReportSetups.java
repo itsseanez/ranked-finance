@@ -1,5 +1,6 @@
 package com.rankedfinance.reports;
 
+import com.rankedfinance.cards.CardLayoutPages;
 import com.rankedfinance.common.ViewScope;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
@@ -136,7 +137,8 @@ public final class ReportSetups {
                 validPeriod(setup.period(), today),
                 validFilters(setup.filters(), accounts.forScope(scope)),
                 scope,
-                validTab(setup.tab()));
+                validTab(setup.tab()),
+                CardLayoutPages.validateReportCards(setup.cards()));
     }
 
     private static String validTab(String tab) {
@@ -213,7 +215,8 @@ public final class ReportSetups {
      * are appended shown, an unknown view falls back to the default, a missing or unknown scope
      * reads as {@code household}, and accounts this viewer can't pick in that scope are dropped
      * (counted). So a shared Just me report shows each viewer their own accounts. Category and
-     * merchant keys are never dropped.
+     * merchant keys are never dropped. Unknown tabs and cards go; a report without cards keeps
+     * none.
      */
     public static Reconciled reconcile(ReportSetup stored, AccountChoices choices) {
         String scope =
@@ -271,7 +274,16 @@ public final class ReportSetups {
                         ? stored.tab()
                         : null;
         return new Reconciled(
-                new ReportSetup(List.copyOf(byKey.values()), period, filters, scope, tab), dropped);
+                new ReportSetup(
+                        List.copyOf(byKey.values()),
+                        period,
+                        filters,
+                        scope,
+                        tab,
+                        stored == null
+                                ? null
+                                : CardLayoutPages.reconcileReportCards(stored.cards())),
+                dropped);
     }
 
     /** The entries of {@code cardViews} this section allows, with a known view; the rest go. */

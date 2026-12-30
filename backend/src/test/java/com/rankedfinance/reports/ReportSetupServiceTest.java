@@ -12,6 +12,7 @@ import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.cards.CardItem;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.reports.ReportSetup.FilterSetup;
@@ -317,5 +318,24 @@ class ReportSetupServiceTest {
                         .orElseThrow();
         assertThat(income.view()).isEqualTo("donut");
         assertThat(income.cardViews()).isEqualTo(java.util.Map.of("by", "payer"));
+    }
+
+    @Test
+    void aSavedReportKeepsItsCardsAndTheLayoutRefusesThem() {
+        var cards =
+                java.util.Map.of(
+                        "compare",
+                        List.of(new CardItem("debt", false), new CardItem("rank", true)));
+        ReportSetup setup =
+                new ReportSetup(
+                        ReportSetups.defaultLayout().sections(), null, null, null, null, cards);
+
+        SavedSummary saved = service.create(me, "Debt first", setup);
+        assertThat(service.get(me, saved.id()).setup().cards()).isEqualTo(cards);
+
+        // Your own card layouts are per device, in card_layouts.
+        assertThat(thrown(() -> service.saveLayout(me, setup)).code())
+                .isEqualTo(ErrorCode.VALIDATION_FAILED);
+        assertThat(service.layout(me).setup().cards()).isNull();
     }
 }

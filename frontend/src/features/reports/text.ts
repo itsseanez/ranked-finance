@@ -1,4 +1,5 @@
 /** Every piece of UI text for the Reports page. */
+import type { CardTab } from "@/features/reports/cards";
 import type { TabKey } from "@/features/reports/tabs";
 
 const plural = (n: number, one: string, many: string) =>
@@ -10,6 +11,13 @@ const perWords: Record<PeerPer, { ly: string; short: string }> = {
   month: { ly: "monthly", short: "mo" },
   quarter: { ly: "quarterly", short: "qtr" },
   year: { ly: "yearly", short: "yr" },
+};
+
+/** How you compare's groups: their headings, and their names in Customize. */
+const compareGroupNames = {
+  wealth: "Wealth",
+  income_spending: "Income & spending",
+  debt: "Debt",
 };
 
 export const text = {
@@ -117,6 +125,27 @@ export const text = {
     saveFailed: "Your layout couldn't be saved.",
     retry: "Retry",
   },
+  /** The cards inside each tab, as Customize and the hidden-card line name them. */
+  cards: {
+    names: {
+      cash_flow: {
+        cash_flow: "Where your money went",
+        income_spending: "Income and spending",
+      },
+      spending: {
+        where_it_went: "Where it went",
+        merchants: "Top merchants",
+        pace: "Spending pace",
+        compared: "Compared with households like yours",
+      },
+      net_worth: { net_worth: "Net worth", assets: "Assets", debt: "Debt" },
+      compare: { rank: "Your rank", ...compareGroupNames },
+    } satisfies Record<CardTab, Record<string, string>>,
+    allHidden: "All cards on this tab are hidden",
+    /** A link pointed at a card that is hidden; Show brings it back. */
+    isHidden: (name: string) => `${name} is hidden on this tab`,
+    show: "Show",
+  },
   tabs: {
     label: "Reports",
     names: {
@@ -212,11 +241,7 @@ export const text = {
     sources: (surveys: string) => surveys,
     dollars: (month: string) => `${month} dollars`,
     /** The panels, in order (spec, Decided). */
-    groups: {
-      wealth: "Wealth",
-      income_spending: "Income & spending",
-      debt: "Debt",
-    },
+    groups: compareGroupNames,
     /** A row's verdict: a short value on top, a few words under it. Never color alone. */
     verdict: {
       percentile: "percentile",
@@ -533,12 +558,6 @@ export const text = {
     other: "Other",
     otherGroups: (names: string) => `Other: ${names}`,
     /** The four cards on the Spending tab. */
-    cards: {
-      whereItWent: "Where it went",
-      merchants: "Top merchants",
-      pace: "Spending pace",
-      compared: "Compared with households like yours",
-    },
     everythingElse: "Everything else",
     merchantsDonutLabel:
       "Donut chart of each top merchant's share of all spending",
