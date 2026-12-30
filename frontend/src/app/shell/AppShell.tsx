@@ -96,12 +96,14 @@ function ShellLayout() {
             <PhoneBar unreadCount={unreadCount} />
           </div>
         )}
-        {/* No z-index here: dialogs opened by a page sit in this column and must cover the rail. */}
+        {/* `relative` contains absolutely positioned descendants (`sr-only`, chart SVGs) so they
+            can't stretch the document past the viewport and let `scrollIntoView` shift the shell.
+            No z-index: dialogs opened by a page sit in this column and must cover the rail. */}
         <div
           ref={isDesktop ? setColumn : undefined}
           className={`min-w-0 flex-1 ${
             isDesktop
-              ? "overflow-y-auto overscroll-contain [scrollbar-gutter:stable] in-data-scroll-lock:overflow-hidden print:overflow-visible print:[scrollbar-gutter:auto]"
+              ? "relative overflow-y-auto overscroll-contain [scrollbar-gutter:stable] in-data-scroll-lock:overflow-hidden print:overflow-visible print:[scrollbar-gutter:auto]"
               : "flex flex-col"
           }`}
         >

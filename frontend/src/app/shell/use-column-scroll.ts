@@ -23,9 +23,11 @@ function readPositions(): Record<string, number> {
 
 /**
  * React Router's ScrollRestoration for the desktop content column, which that component can't do:
- * it only reads and scrolls the window. Same rules: Back and Forward (and a reload) return to where
- * you were, a new page starts at the top, and a navigation with `preventScrollReset` stays put. A
- * link's `#id` is left to ScrollRestoration, whose `scrollIntoView` works in any scroller.
+ * it only reads and scrolls the window. Same rules: Back and Forward return to where you were (a
+ * reload too, when the page is already tall enough on mount; pages whose data loads after mount,
+ * like Reports, start at the top, matching the window), a new page starts at the top, and a
+ * navigation with `preventScrollReset` stays put. A link's `#id` is left to ScrollRestoration, whose
+ * `scrollIntoView` works in any scroller.
  *
  * `column` is null while the window scrolls. Crossing between the two (turning a tablet) keeps the
  * position.
@@ -33,7 +35,7 @@ function readPositions(): Record<string, number> {
 export function useColumnScrollRestoration(column: HTMLElement | null) {
   const location = useLocation();
   const navigationType = useNavigationType();
-  // React Router has no public way to read this. AppShell.test.tsx fails if an upgrade moves it.
+  // React Router has no public way to read this. column-scroll.test.tsx fails if an upgrade moves it.
   const preventScrollReset =
     useContext(DataRouterStateContext)?.preventScrollReset === true;
   // The last scroll position. By the time a navigation's effects run, the new page is in the DOM

@@ -102,8 +102,10 @@ export function TransactionList({
   const [promptedId, setPromptedId] = useState<string | null>(null);
   const virtualizer = usePageVirtualizer({
     count: items.length,
-    // Their real heights: a wrong guess shifts the list as rows are measured, so Back lands off.
-    estimateSize: (index) => (items[index]?.type === "month" ? 78 : 73),
+    // Their real heights (the first month heading has no top padding): a wrong guess shifts the
+    // list as rows are measured, so Back lands off.
+    estimateSize: (index) =>
+      items[index]?.type === "month" ? (index === 0 ? 58 : 78) : 73,
     overscan: 8,
     scrollMargin,
   });
