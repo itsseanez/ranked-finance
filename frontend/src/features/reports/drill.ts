@@ -66,14 +66,25 @@ export function incomeDrill(
   };
 }
 
-/** One month's income or spending (a cell in the Income vs spending table). */
-export function monthFlowDrill(
+/**
+ * One day's, week's, month's, or year's income or spending (a cell in the Income and spending
+ * table). A running week ends after today, where the report ends (`reportTo`), and the server
+ * refuses later dates, so the drill-down stops there too.
+ */
+export function bucketFlowDrill(
   params: ReportParams,
-  month: string,
+  { start, end }: { start: string; end: string },
+  reportTo: string,
   flow: "income" | "spending",
   shown: Shown,
 ): Drill {
-  return { ...shown, params, target: { flow, month } };
+  // ISO dates sort as text.
+  const to = end < reportTo ? end : reportTo;
+  return {
+    ...shown,
+    params: { ...params, period: { kind: "custom", from: start, to } },
+    target: { flow },
+  };
 }
 
 /** Invested: transfers into investment accounts. */

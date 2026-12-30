@@ -1544,6 +1544,18 @@ export interface components {
             savingsRate?: number;
             noIncome?: boolean;
         };
+        IncomeSpendingBucket: {
+            /** Format: date */
+            start?: string;
+            /** Format: date */
+            end?: string;
+            income?: string;
+            spending?: string;
+            saved?: string;
+            savedSoFar?: string;
+            /** Format: int32 */
+            savingsRate?: number;
+        };
         IncomeSpendingMonth: {
             month?: string;
             income?: string;
@@ -1555,6 +1567,8 @@ export interface components {
         IncomeSpendingView: {
             months?: components["schemas"]["IncomeSpendingMonth"][];
             noIncome?: boolean;
+            unit?: string;
+            buckets?: components["schemas"]["IncomeSpendingBucket"][];
         };
         MerchantSpending: {
             merchantKey?: string;

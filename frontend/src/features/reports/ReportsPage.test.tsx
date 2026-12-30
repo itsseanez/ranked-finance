@@ -70,6 +70,18 @@ const report = {
       },
     ],
     noIncome: false,
+    unit: "month",
+    buckets: [
+      {
+        start: "2026-11-01",
+        end: "2026-11-30",
+        income: "3000.00",
+        spending: "500.00",
+        saved: "2500.00",
+        savedSoFar: "2500.00",
+        savingsRate: 83,
+      },
+    ],
   },
   rank: { held: "silver", changes: [] },
   netWorth: {
@@ -196,6 +208,7 @@ function renderAt(
     people = 2 as number | "error",
     holdHousehold = false,
     peers = null as Record<string, unknown> | null,
+    incomeSpending = report.incomeSpending as Record<string, unknown>,
   } = {},
 ) {
   const savedRoutes = savedServer(saved);
@@ -223,7 +236,7 @@ function renderAt(
             })
           : Response.json({ setup: { sections: layout }, droppedFilters: 0 })
         : url.startsWith("/api/v1/reports?")
-          ? held.then(() => Response.json(report))
+          ? held.then(() => Response.json({ ...report, incomeSpending }))
           : url === "/api/v1/me"
             ? Response.json({ id: "u1", role })
             : url === "/api/v1/household"
@@ -317,7 +330,7 @@ const openFilters = () =>
 
 /** Waits for the default tab (Cash flow) to show its section. */
 const loaded = () =>
-  screen.findByRole("heading", { name: "Income and spending by month" });
+  screen.findByRole("heading", { name: "Income and spending" });
 
 afterEach(() => {
   localStorage.clear();
@@ -409,13 +422,147 @@ describe("ReportsPage print", () => {
   });
 });
 
+describe("ReportsPage income and spending", () => {
+  const section = () =>
+    document.querySelector<HTMLElement>(
+      'section[data-section="income-spending"]',
+    )!;
+  const headers = () =>
+    within(section())
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
+
+  it("spendingShowsByDayBeforeAnyIncome", async () => {
+    const buckets = [
+      {
+        start: "2026-11-01",
+        end: "2026-11-01",
+        income: "0.00",
+        spending: "40.00",
+        saved: "-40.00",
+        savedSoFar: "-40.00",
+      },
+    ];
+    renderAt("/reports", {
+      incomeSpending: { months: [], noIncome: true, unit: "day", buckets },
+    });
+    await loaded();
+
+    expect(within(section()).getByRole("figure")).toBeInTheDocument();
+    expect(within(section()).getByText("By day")).toBeInTheDocument();
+    expect(screen.queryByText("No income in this period.")).toBeNull();
+  });
+
+  it("aMonthWithoutIncomeStillSaysSo", async () => {
+    renderAt("/reports", {
+      incomeSpending: { ...report.incomeSpending, noIncome: true },
+    });
+    await loaded();
+
+    expect(screen.getByText("No income in this period.")).toBeInTheDocument();
+    expect(within(section()).queryByRole("figure")).toBeNull();
+  });
+
+  it("anEmptyDayViewSaysThereWasNoIncome", async () => {
+    const zero = "0.00";
+    renderAt("/reports", {
+      incomeSpending: {
+        months: [],
+        noIncome: true,
+        unit: "day",
+        buckets: [
+          {
+            start: "2026-11-01",
+            end: "2026-11-01",
+            income: zero,
+            spending: zero,
+            saved: zero,
+            savedSoFar: zero,
+          },
+        ],
+      },
+    });
+    await loaded();
+
+    expect(screen.getByText("No income in this period.")).toBeInTheDocument();
+  });
+
+  it("theTableFollowsTheUnit", async () => {
+    renderAt("/reports", {
+      incomeSpending: {
+        months: [],
+        noIncome: false,
+        unit: "week",
+        buckets: [
+          {
+            start: "2026-11-23",
+            end: "2026-11-29",
+            income: "100.00",
+            spending: "40.00",
+            saved: "60.00",
+            savedSoFar: "160.00",
+          },
+          { start: "2026-11-30", end: "2026-11-30" },
+        ],
+      },
+    });
+    await loaded();
+    await userEvent.click(viewRadio("income-spending", "Table"));
+
+    expect(headers()).toEqual([
+      "Week",
+      "Income",
+      "Spending",
+      "Saved",
+      "Saved so far",
+    ]);
+    // The header and one week; the week to come isn't listed.
+    expect(within(section()).getAllByRole("row")).toHaveLength(2);
+    expect(within(section()).getByText("$160")).toBeInTheDocument();
+  });
+
+  it("theYearTableKeepsTheSavingsRate", async () => {
+    renderAt("/reports", {
+      incomeSpending: {
+        months: [],
+        noIncome: false,
+        unit: "year",
+        buckets: [
+          {
+            start: "2024-06-15",
+            end: "2024-12-31",
+            income: "100.00",
+            spending: "40.00",
+            saved: "60.00",
+            savedSoFar: "60.00",
+            savingsRate: 60,
+          },
+        ],
+      },
+    });
+    await loaded();
+    await userEvent.click(viewRadio("income-spending", "Table"));
+
+    expect(headers()).toEqual([
+      "Year",
+      "Income",
+      "Spending",
+      "Saved",
+      "Savings rate",
+    ]);
+    expect(
+      within(section()).getByRole("rowheader", { name: "2024" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("ReportsPage tabs", () => {
   const tab = (name: string) => screen.getByRole("tab", { name });
 
   it("opensOnCashFlowByDefault", async () => {
     renderAt("/reports");
     await screen.findByRole("heading", {
-      name: "Income and spending by month",
+      name: "Income and spending",
     });
 
     expect(tab("Cash flow")).toHaveAttribute("aria-selected", "true");
@@ -427,7 +574,7 @@ describe("ReportsPage tabs", () => {
   it("arrowKeysMoveBetweenTabs", async () => {
     const { search } = renderAt("/reports");
     await screen.findByRole("heading", {
-      name: "Income and spending by month",
+      name: "Income and spending",
     });
 
     tab("Cash flow").focus();
@@ -463,7 +610,7 @@ describe("ReportsPage tabs", () => {
     renderAt("/reports?tab=nope");
 
     await screen.findByRole("heading", {
-      name: "Income and spending by month",
+      name: "Income and spending",
     });
     expect(tab("Cash flow")).toHaveAttribute("aria-selected", "true");
   });
@@ -551,7 +698,7 @@ describe("ReportsPage tabs", () => {
     renderAt("/reports?report=r1", { saved: { r1: monthly() } });
     await screen.findByText("Monthly check-in");
     await screen.findByRole("heading", {
-      name: "Income and spending by month",
+      name: "Income and spending",
     });
 
     expect(tab("Cash flow")).toHaveAttribute("aria-selected", "true");
@@ -570,7 +717,7 @@ describe("ReportsPage tabs", () => {
   it("tabSwitchSendsNoLayoutSave", async () => {
     const { puts } = renderAt("/reports");
     await screen.findByRole("heading", {
-      name: "Income and spending by month",
+      name: "Income and spending",
     });
 
     await userEvent.click(tab("Spending"));
@@ -708,7 +855,7 @@ describe("ReportsPage header line", () => {
     await userEvent.click(screen.getByRole("button", { name: "Filters" }));
 
     await userEvent.click(
-      screen.getByRole("heading", { name: "Income and spending by month" }),
+      screen.getByRole("heading", { name: "Income and spending" }),
     );
 
     expect(

@@ -156,7 +156,11 @@ public final class ReportMath {
                 average(total(win), averageMonths));
     }
 
-    static IncomeSpending incomeSpending(List<MonthCategoryTotal> totals, List<YearMonth> months) {
+    static IncomeSpending incomeSpending(
+            List<MonthCategoryTotal> totals,
+            List<YearMonth> months,
+            IncomeSpendingBuckets.Unit unit,
+            List<IncomeSpendingBuckets.Bucket> buckets) {
         Map<YearMonth, BigDecimal> income = new TreeMap<>();
         Map<YearMonth, BigDecimal> spending = new TreeMap<>();
         for (MonthCategoryTotal t : totals) {
@@ -181,7 +185,7 @@ public final class ReportMath {
                             round(saved),
                             in.signum() <= 0 ? null : rate(saved, in)));
         }
-        return new IncomeSpending(rows, allIncome.signum() <= 0);
+        return new IncomeSpending(rows, allIncome.signum() <= 0, unit, buckets);
     }
 
     private static SpendingReport.Line line(
@@ -263,13 +267,13 @@ public final class ReportMath {
         return windowTotal.divide(BigDecimal.valueOf(months), 2, RoundingMode.HALF_UP);
     }
 
-    private static Integer rate(BigDecimal saved, BigDecimal income) {
+    static Integer rate(BigDecimal saved, BigDecimal income) {
         return saved.multiply(BigDecimal.valueOf(100))
                 .divide(income, 0, RoundingMode.HALF_UP)
                 .intValueExact();
     }
 
-    private static BigDecimal round(BigDecimal v) {
+    static BigDecimal round(BigDecimal v) {
         return v.setScale(2, RoundingMode.HALF_UP);
     }
 }

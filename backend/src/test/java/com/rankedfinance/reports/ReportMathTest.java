@@ -206,7 +206,9 @@ class ReportMathTest {
                                 income(JAN, "income.salary", "3000"),
                                 spend(JAN, "food.groceries", "1000"),
                                 spend(MAR, "food.groceries", "50")),
-                        List.of(JAN, FEB, MAR));
+                        List.of(JAN, FEB, MAR),
+                        IncomeSpendingBuckets.Unit.MONTH,
+                        List.of());
         assertThat(r.months()).hasSize(3);
         var jan = r.months().get(0);
         assertThat(jan.saved()).isEqualByComparingTo("2000");
@@ -234,7 +236,9 @@ class ReportMathTest {
         assertThat(sp.total()).isEqualByComparingTo("0");
         assertThat(sp.monthlyAverage()).isNull();
 
-        var is = ReportMath.incomeSpending(List.of(), List.of());
+        var is =
+                ReportMath.incomeSpending(
+                        List.of(), List.of(), IncomeSpendingBuckets.Unit.DAY, List.of());
         assertThat(is.months()).isEmpty();
         assertThat(is.noIncome()).isTrue();
     }

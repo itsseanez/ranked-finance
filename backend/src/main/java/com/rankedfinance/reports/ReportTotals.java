@@ -203,6 +203,35 @@ public class ReportTotals {
         return byDay;
     }
 
+    /** The SQL of the per-day income and spending read, for the same reason. */
+    static String flowByDaySql(ReportFilter filter) {
+        return """
+                select r.date,
+                       coalesce(sum(r.amount) filter (where c.kind = 'income'), 0) as income,
+                       coalesce(-sum(r.amount) filter (where c.kind = 'spending'), 0) as spending
+                """
+                + countedRows(filter, "")
+                + " and c.kind in ('income', 'spending')"
+                + " group by r.date order by r.date";
+    }
+
+    /**
+     * Income and spending per day, in date order, counting exactly the rows the report counts, with
+     * every filter. Days with neither are left out. One grouped read over the (household_id, date)
+     * index's range, for the day and week buckets.
+     */
+    public List<DayFlow> flowByDay(UUID householdId, ReportRange range, ReportFilter filter) {
+        var sql = jdbcClient.sql(flowByDaySql(filter));
+        return bind(sql, householdId, range, filter)
+                .query(
+                        (rs, i) ->
+                                new DayFlow(
+                                        rs.getDate("date").toLocalDate(),
+                                        rs.getBigDecimal("income"),
+                                        rs.getBigDecimal("spending")))
+                .list();
+    }
+
     /**
      * The date of the first posted transaction the view counts (the household's shared accounts, or
      * for Just me the viewer's own), or empty with none. It bounds the 12-month average when
