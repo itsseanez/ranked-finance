@@ -1,4 +1,3 @@
-import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TransactionRowView } from "@/components/TransactionRowView";
 import { card, secondaryButton } from "@/components/styles";
@@ -14,6 +13,11 @@ import {
 import { useCategories } from "@/lib/categories";
 import { messageFor } from "@/lib/errors";
 import { formatMoney, formatMonth } from "@/lib/money";
+import {
+  pageOffsetOf,
+  usePageScroller,
+  usePageVirtualizer,
+} from "@/lib/page-scroll";
 
 /** Load the next page once the last rendered line is this close to the end. */
 const LOAD_AHEAD = 10;
@@ -57,7 +61,7 @@ function MonthHeading({
 
 /**
  * One account's transactions, newest first, under a heading per month with that month's money in
- * and out. Pages load as the window scrolls; only the lines on screen are rendered.
+ * and out. More load as the page scrolls; only the lines on screen are rendered.
  */
 export function TransactionList({
   accountId,
@@ -83,25 +87,23 @@ export function TransactionList({
   const query = useAccountTransactions(accountId, q, around);
   const categories = useCategories();
   const listRef = useRef<HTMLDivElement>(null);
-  // The list's distance from the top of the page, so the window's scroll lines up with the items.
+  const scroller = usePageScroller();
+  // The list's distance from the top of the page, so the page's scroll lines up with the items.
   const [scrollMargin, setScrollMargin] = useState(0);
   useLayoutEffect(() => {
     const element = listRef.current;
-    if (element) {
-      setScrollMargin(element.getBoundingClientRect().top + window.scrollY);
-    }
-  }, [query.isPending]);
+    if (element) setScrollMargin(pageOffsetOf(element, scroller));
+  }, [query.isPending, scroller]);
 
   const items: TransactionItem[] = query.data
     ? transactionItems(query.data.pages)
     : [];
   // The last row whose category changed; only it offers "Always do this".
   const [promptedId, setPromptedId] = useState<string | null>(null);
-  // This build has no React Compiler, so there's no memoization for the virtualizer to defeat.
-  // oxlint-disable-next-line react/incompatible-library
-  const virtualizer = useWindowVirtualizer({
+  const virtualizer = usePageVirtualizer({
     count: items.length,
-    estimateSize: (index) => (items[index]?.type === "month" ? 76 : 64),
+    // Their real heights: a wrong guess shifts the list as rows are measured, so Back lands off.
+    estimateSize: (index) => (items[index]?.type === "month" ? 78 : 73),
     overscan: 8,
     scrollMargin,
   });

@@ -337,7 +337,12 @@ describe("app shell", () => {
 
   it("signingOutFromTheProfileMenuGoesToLogin", async () => {
     const user = userEvent.setup();
-    responses["/logout"] = () => new Response(null, { status: 204 });
+    const signedIn = responses["/api/v1/me"];
+    responses["/logout"] = () => {
+      // As on the server: with the session gone, the login page doesn't send you back in.
+      responses["/api/v1/me"] = () => new Response(null, { status: 401 });
+      return new Response(null, { status: 204 });
+    };
     try {
       const { router } = renderAt("/");
       await user.click(
@@ -350,6 +355,7 @@ describe("app shell", () => {
       );
     } finally {
       delete responses["/logout"];
+      responses["/api/v1/me"] = signedIn;
     }
   });
 
