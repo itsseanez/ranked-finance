@@ -89,8 +89,9 @@ class ReportController {
 
     /**
      * The transactions behind a report number. The report's filter applies, and {@code groupKey},
-     * {@code month} ({@code YYYY-MM}) and {@code flow} ({@code income}, {@code spending} or {@code
-     * invested}) narrow it to what was clicked. {@code limit} is 1..100, 50 by default.
+     * {@code month} ({@code YYYY-MM}) and {@code flow} ({@code income}, {@code spending}, {@code
+     * invested} or {@code cash_flow}) narrow it to what was clicked. {@code limit} is 1..100, 50 by
+     * default.
      */
     @GetMapping("/transactions")
     TransactionPage transactions(

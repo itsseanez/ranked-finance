@@ -29,7 +29,8 @@ public class ReportTransactionsRepository {
     /**
      * What a clicked number stands for. Every field is optional and they combine with AND, and with
      * the report's own filter. {@code groupKey} is a category group (all its categories); {@code
-     * flow} is {@code income}, {@code spending} (uncategorized included) or {@code invested}.
+     * flow} is {@code income}, {@code spending} (uncategorized included), {@code invested} or
+     * {@code cash_flow} (income, spending, and invested).
      */
     public record DrillDown(
             String categoryKey,
@@ -55,13 +56,7 @@ public class ReportTransactionsRepository {
             DrillDown target,
             String cursorText,
             int limit) {
-        String flow = target.flow();
-        if (flow != null
-                && !flow.equals("income")
-                && !flow.equals("spending")
-                && !flow.equals("invested")) {
-            throw ApiException.invalidField("flow", "Pick income, spending, or invested.");
-        }
+        flowCondition(target.flow());
         PageCursor cursor = PageCursor.parse("cursor", cursorText);
         int size = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
 
@@ -108,16 +103,8 @@ public class ReportTransactionsRepository {
     /** The SQL of one page; a builder so the speed test can explain the query that runs. */
     static String pageSql(ReportFilter filter, DrillDown target, boolean firstPage) {
         String flow = target.flow();
-        String inner = "";
-        String outer = "";
-        if ("income".equals(flow)) {
-            outer = " and c.kind = 'income'";
-        } else if ("spending".equals(flow)) {
-            outer = " and c.kind = 'spending'";
-        } else if ("invested".equals(flow)) {
-            inner = ReportTotals.INVESTED_INNER;
-            outer = ReportTotals.INVESTED_OUTER;
-        }
+        String inner = "invested".equals(flow) ? ReportTotals.INVESTED_INNER : "";
+        String outer = flowCondition(flow);
         if (target.categoryKey() != null) {
             outer += " and c.key = :drillCategory";
         }
@@ -140,6 +127,25 @@ public class ReportTransactionsRepository {
                         + (firstPage ? "" : " and (t.date, t.id) < (:beforeDate, :beforeId)")
                         + " order by t.date desc, t.id desc limit :limit";
         return sql;
+    }
+
+    /** Outer SQL condition for a {@code flow} value; rejects unknown flows. */
+    private static String flowCondition(String flow) {
+        if (flow == null) {
+            return "";
+        }
+        return switch (flow) {
+            case "income" -> " and c.kind = 'income'";
+            case "spending" -> " and c.kind = 'spending'";
+            case "invested" -> " and c.key = 'transfer.investment'" + ReportTotals.INVESTED_OUTER;
+            case "cash_flow" ->
+                    " and (c.kind in ('income', 'spending') or (c.key = 'transfer.investment'"
+                            + ReportTotals.INVESTED_OUTER
+                            + "))";
+            default ->
+                    throw ApiException.invalidField(
+                            "flow", "Pick income, spending, invested, or cash_flow.");
+        };
     }
 
     /**

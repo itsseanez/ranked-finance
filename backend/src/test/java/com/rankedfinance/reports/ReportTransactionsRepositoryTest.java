@@ -276,6 +276,23 @@ class ReportTransactionsRepositoryTest {
     }
 
     @Test
+    void cashFlowListsInvestedOnceAndNoOtherTransfers() {
+        UUID pay = add(checking, 1, "3000.00", "income.paycheck", false, "ACME");
+        UUID groceries = add(checking, 2, "-40.00", "food.groceries", false, "TRADER");
+        UUID uncategorized = add(checking, 3, "-9.00", null, false, "MYSTERY");
+        UUID investedOut = add(checking, 4, "-500.00", "transfer.investment", false, "VANGUARD");
+        add(brokerage, 4, "500.00", "transfer.investment", false, "VANGUARD");
+        add(checking, 5, "-200.00", "transfer.card_payment", false, "CHASE");
+
+        List<TransactionRow> rows =
+                everyPage(NOV_RANGE, NONE, new DrillDown(null, null, null, null, "cash_flow"));
+
+        assertThat(rows)
+                .extracting(TransactionRow::id)
+                .containsExactlyInAnyOrder(pay, groceries, uncategorized, investedOut);
+    }
+
+    @Test
     void reportFilterAppliesToTheDrillDown() {
         add(checking, 1, "-1.00", "food.groceries", false, "TRADER");
         add(checking, 2, "-2.00", "food.groceries", false, "COSTCO");
