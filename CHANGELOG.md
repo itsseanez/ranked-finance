@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.5.0](https://github.com/itsseanez/ranked-finance/compare/v0.4.0...v0.5.0) (2026-12-31)
+
+
+### Features
+
+* add households and the command bar ([#75](https://github.com/itsseanez/ranked-finance/issues/75)) ([c7c1e66](https://github.com/itsseanez/ranked-finance/commit/c7c1e6678201137ca35700f2ec822cf2a6e2351c))
+* add how you compare (5c) ([#78](https://github.com/itsseanez/ranked-finance/issues/78)) ([276afdd](https://github.com/itsseanez/ranked-finance/commit/276afdd19bc46e136c4af155ce4b3086f7595210))
+* add report tabs, more peer comparisons, and rank rarity from your savings ([#79](https://github.com/itsseanez/ranked-finance/issues/79)) ([700e995](https://github.com/itsseanez/ranked-finance/commit/700e995a93794ce74432e29c0f26c9ebdb92b01c))
+* **cards:** add customizable cards on Home and Reports ([#88](https://github.com/itsseanez/ranked-finance/issues/88)) ([a53dda0](https://github.com/itsseanez/ranked-finance/commit/a53dda01b806bdd540987c2afcec4b4d2777ba14))
+* **categories:** add tags, tag rules, tag filtering, and tag page ([#89](https://github.com/itsseanez/ranked-finance/issues/89)) ([929fa59](https://github.com/itsseanez/ranked-finance/commit/929fa59edc727f4aef30a179d815baef155e84c5))
+* **home:** polish road to legend card ([#96](https://github.com/itsseanez/ranked-finance/issues/96)) ([d330fe4](https://github.com/itsseanez/ranked-finance/commit/d330fe455fa5b8199623cb1b26902f471d3e060e))
+* **plan:** polish plan screen route and cards ([#95](https://github.com/itsseanez/ranked-finance/issues/95)) ([07cafa8](https://github.com/itsseanez/ranked-finance/commit/07cafa8814f88693450d7b155f596ab1d84571ce))
+* **ranks:** polish rank ladder rows ([#92](https://github.com/itsseanez/ranked-finance/issues/92)) ([c2fb5ee](https://github.com/itsseanez/ranked-finance/commit/c2fb5eee3d36f3c772ddcd30d464447fb19aced7))
+* **ranks:** refine ranks screen card layout ([#94](https://github.com/itsseanez/ranked-finance/issues/94)) ([1cb231e](https://github.com/itsseanez/ranked-finance/commit/1cb231e780728d6f0d1f63b4e26861d9b9ad3199))
+* **reports:** add income tab ([#86](https://github.com/itsseanez/ranked-finance/issues/86)) ([eefc592](https://github.com/itsseanez/ranked-finance/commit/eefc592af80fdbe4a72a29bc39bc7e06a2cfb757))
+* **reports:** add monthly and yearly recaps ([#91](https://github.com/itsseanez/ranked-finance/issues/91)) ([c2ab3ef](https://github.com/itsseanez/ranked-finance/commit/c2ab3ef52524f385782820e8ccdb443488f8b757))
+* **reports:** show transactions and summary under report charts ([#85](https://github.com/itsseanez/ranked-finance/issues/85)) ([001aa4e](https://github.com/itsseanez/ranked-finance/commit/001aa4e95f4580a37816cabc560037323818fef3))
+* **reports:** split income and spending by day, week, month, or year ([#83](https://github.com/itsseanez/ranked-finance/issues/83)) ([badd3d7](https://github.com/itsseanez/ranked-finance/commit/badd3d784c1dbddd8a9c20be1b605284176aeb67))
+* **web:** polish accounts panel toggle ([#93](https://github.com/itsseanez/ranked-finance/issues/93)) ([b312803](https://github.com/itsseanez/ranked-finance/commit/b3128037dcdff702cb70ef2c3d06dc4208912f7d))
+* **web:** scroll the accounts panel and page on their own ([#84](https://github.com/itsseanez/ranked-finance/issues/84)) ([2a347ae](https://github.com/itsseanez/ranked-finance/commit/2a347ae6fc2d729d9b97479da2c4d3e759b2a3ef))
+
+
+### Bug Fixes
+
+* **web:** hide irrelevant summary totals and align summary card ([#87](https://github.com/itsseanez/ranked-finance/issues/87)) ([38cf735](https://github.com/itsseanez/ranked-finance/commit/38cf735bc0ee3c16bc9c23223147f9ef7c9153f4))
+
 ## [0.4.0](https://github.com/itsseanez/ranked-finance/compare/v0.3.0...v0.4.0) (2026-12-23)
 
 
