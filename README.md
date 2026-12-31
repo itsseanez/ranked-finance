@@ -2,7 +2,10 @@
 
 A ranked personal finance app: climb from **Iron to Legend** (financial independence) with a plan built from your real accounts and an AI that knows it.
 
-> **Status:** in design. The build starts January 2027; there's no code to run yet.
+> **Status:** in development, working toward v1, the first demoable product. It isn't ready for real use yet.
+>
+> - **Working:** passkey sign-in, bank syncing (Plaid Sandbox test banks only), manual accounts, categories, net worth history, ranks, the plan, reports, and shared households.
+> - **Not built yet:** the AI, SimpleFIN, file import, and the Docker image for self-hosting. The [roadmap](ROADMAP.md) has the order.
 
 ## The idea
 
@@ -39,7 +42,7 @@ The app only **reads** account data. It never moves money, and it never stores b
 - [Decisions](docs/adr/): architecture decision records (why Java, why AGPL, and so on)
 - [Milestone 1 plan](docs/plans/2026-11-18-m1-foundation.md): the first step-by-step build plan
 
-Setup instructions will be added once Milestone 1 is built.
+Self-hosting instructions will come with the Docker image. To run the app from source for development, use the commands in [CLAUDE.md](CLAUDE.md#commands).
 
 ## Security
 
