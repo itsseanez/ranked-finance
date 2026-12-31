@@ -13,6 +13,7 @@ import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.cards.CardItem;
+import com.rankedfinance.categories.TagRepository;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.reports.ReportSetup.FilterSetup;
@@ -44,12 +45,14 @@ import org.springframework.transaction.annotation.Transactional;
     ReportSetupService.class,
     ReportSetupRepository.class,
     AccountRepository.class,
+    TagRepository.class,
     HouseholdRepository.class
 })
 class ReportSetupServiceTest {
 
     @Autowired ReportSetupService service;
     @Autowired AccountRepository accounts;
+    @Autowired TagRepository tags;
     @Autowired HouseholdRepository households;
     @Autowired JdbcClient jdbc;
     @Autowired java.time.Clock clock;
@@ -242,7 +245,7 @@ class ReportSetupServiceTest {
                         return false;
                     }
                 };
-        return new ReportSetupService(blind, accounts, households, clock);
+        return new ReportSetupService(blind, accounts, households, tags, clock);
     }
 
     @Test
@@ -337,5 +340,30 @@ class ReportSetupServiceTest {
         assertThat(thrown(() -> service.saveLayout(me, setup)).code())
                 .isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(service.layout(me).setup().cards()).isNull();
+    }
+
+    @Test
+    void savedTagFiltersRoundTripAndADeletedTagIsDropped() {
+        UUID kept = tags.create(me.householdId(), "Trip", "sky");
+        UUID deleted = tags.create(me.householdId(), "Old", "rose");
+        ReportSetup setup =
+                new ReportSetup(
+                        ReportSetups.defaultLayout().sections(),
+                        null,
+                        new FilterSetup(null, null, null, List.of(kept, deleted), true),
+                        null,
+                        null);
+        SavedSummary saved = service.create(me, "Tagged", setup);
+
+        SavedDetail before = service.get(me, saved.id());
+        assertThat(before.setup().filters().tags()).containsExactly(kept, deleted);
+        assertThat(before.setup().filters().untagged()).isTrue();
+        assertThat(before.droppedFilters()).isZero();
+
+        tags.delete(me.householdId(), deleted);
+
+        SavedDetail after = service.get(me, saved.id());
+        assertThat(after.setup().filters().tags()).containsExactly(kept);
+        assertThat(after.droppedFilters()).isEqualTo(1);
     }
 }

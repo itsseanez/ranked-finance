@@ -30,6 +30,10 @@ export type MonthFlow = components["schemas"]["MonthFlow"];
 
 const BASE = "/api/v1/accounts";
 
+/** Transactions with any of these tags, with none, or either. */
+export type TagFilter = { tagIds: string[]; untagged: boolean };
+const NO_TAG_FILTER: TagFilter = { tagIds: [], untagged: false };
+
 const json = (method: string, body: unknown): RequestInit => ({
   method,
   body: JSON.stringify(body),
@@ -63,19 +67,34 @@ export function useAccount(id: string) {
 }
 
 /**
- * Cursor pages of one account's transactions, newest first; a new search starts from the top.
+ * Cursor pages of one account's transactions, newest first; a new search or tag filter starts from
+ * the top.
  * With `around` (a transaction id, from the command bar) the first page is the one holding that
  * row. An id the account doesn't have answers 404, which opens the normal first page instead.
  */
-export function useAccountTransactions(id: string, q: string, around?: string) {
+export function useAccountTransactions(
+  id: string,
+  q: string,
+  around?: string,
+  { tagIds, untagged }: TagFilter = NO_TAG_FILTER,
+) {
   return useInfiniteQuery({
-    queryKey: [...accountTransactionsQueryKey, id, q, around ?? null],
+    queryKey: [
+      ...accountTransactionsQueryKey,
+      id,
+      q,
+      around ?? null,
+      tagIds,
+      untagged,
+    ],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
       const fetchPage = (anchor?: string) => {
         const params = new URLSearchParams();
         if (pageParam) params.set("cursor", pageParam);
         if (q) params.set("q", q);
+        for (const tagId of tagIds) params.append("tagId", tagId);
+        if (untagged) params.set("untagged", "true");
         if (anchor) params.set("around", anchor);
         return apiFetch<AccountTransactionPage>(
           `${BASE}/${id}/transactions?${params}`,

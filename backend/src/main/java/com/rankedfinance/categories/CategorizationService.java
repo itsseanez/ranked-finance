@@ -43,6 +43,7 @@ public class CategorizationService {
     private final CategoryRuleRepository rules;
     private final MonthlyTotalsRepository monthlyTotals;
     private final TransferService transfers;
+    private final TagRepository tags;
     private final ProviderCategoryMap providerMap = ProviderCategoryMap.load();
 
     public CategorizationService(
@@ -51,13 +52,15 @@ public class CategorizationService {
             CategoryRepository categories,
             CategoryRuleRepository rules,
             MonthlyTotalsRepository monthlyTotals,
-            TransferService transfers) {
+            TransferService transfers,
+            TagRepository tags) {
         this.jdbcClient = jdbcClient;
         this.batchJdbc = batchJdbc;
         this.categories = categories;
         this.rules = rules;
         this.monthlyTotals = monthlyTotals;
         this.transfers = transfers;
+        this.tags = tags;
     }
 
     /** The rows whose category changed, and their months. */
@@ -100,7 +103,8 @@ public class CategorizationService {
      * Re-runs the pipeline on the household's rows with this merchant key, except those set by
      * hand. Refreshes the transfer suggestions for the rows whose category changed (a category
      * decides whether a row can be a transfer) and recomputes their months' totals, here so every
-     * caller gets both, and returns those months.
+     * caller gets both, and returns those months. The rule's tags go on every row of the merchant,
+     * those categorized by hand included.
      */
     public Set<YearMonth> applyNewRule(UUID householdId, String merchantKey) {
         Pipeline pipeline = pipeline(householdId);
@@ -129,6 +133,7 @@ public class CategorizationService {
                             pipeline,
                             matching.subList(from, Math.min(matching.size(), from + BATCH_SIZE))));
         }
+        tags.applyTagRulesForMerchant(householdId, merchantKey);
         // Totals last, from the rows as changed above.
         transfers.suggest(householdId, changed.ids());
         monthlyTotals.recompute(householdId, changed.months());
@@ -205,7 +210,10 @@ public class CategorizationService {
                 rules.householdRules(householdId));
     }
 
-    /** Categorizes these rows, saves the changed ones, and returns them with their months. */
+    /**
+     * Categorizes these rows, saves the changed ones, and returns them with their months. Then the
+     * household's rules add their tags, which match on the merchant key saved here.
+     */
     private Changed apply(UUID householdId, Pipeline pipeline, Collection<UUID> ids) {
         Changed changed = Changed.none();
         if (ids.isEmpty()) {
@@ -265,6 +273,7 @@ public class CategorizationService {
                     .param("keys", new SqlArrayValue("text", newKeys.toArray()))
                     .update();
         }
+        tags.applyTagRules(householdId, ids);
         return changed;
     }
 

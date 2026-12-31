@@ -226,4 +226,14 @@ class CategorizerTest {
         assertThat(categorizer().categorize(t, List.of()))
                 .isEqualTo(new Assignment(id("housing.mortgage"), CategorySource.USER));
     }
+
+    @Test
+    void aRuleThatOnlyAddsTagsDecidesNoCategory() {
+        var starter = rule("COSTCO", Match.CONTAINS, "food.groceries", 10);
+        var tagsOnly =
+                new CategoryRule(
+                        UUID.randomUUID(), UUID.randomUUID(), "COSTCO", Match.EXACT, null, 0);
+        assertThat(categorizer(starter).categorize(simple("Costco", null), List.of(tagsOnly)))
+                .isEqualTo(new Assignment(id("food.groceries"), CategorySource.STARTER_RULE));
+    }
 }

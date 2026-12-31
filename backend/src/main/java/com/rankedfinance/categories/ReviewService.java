@@ -33,6 +33,7 @@ public class ReviewService {
     private final TransferSuggestionRepository suggestions;
     private final TransferService transfers;
     private final HouseholdWriteLock writeLock;
+    private final TagRepository tags;
 
     ReviewService(
             ReviewRepository reviews,
@@ -42,7 +43,8 @@ public class ReviewService {
             MonthlyTotalsRepository monthlyTotals,
             TransferSuggestionRepository suggestions,
             TransferService transfers,
-            HouseholdWriteLock writeLock) {
+            HouseholdWriteLock writeLock,
+            TagRepository tags) {
         this.reviews = reviews;
         this.categories = categories;
         this.rules = rules;
@@ -51,6 +53,7 @@ public class ReviewService {
         this.suggestions = suggestions;
         this.transfers = transfers;
         this.writeLock = writeLock;
+        this.tags = tags;
     }
 
     /**
@@ -94,12 +97,12 @@ public class ReviewService {
         List<TransactionRow> rows =
                 reviews.uncategorized(householdId, viewerId, cursor.date(), cursor.id(), size + 1);
         if (rows.size() <= size) {
-            return new TransactionPage(rows, null);
+            return new TransactionPage(tags.attach(householdId, rows), null);
         }
         List<TransactionRow> items = rows.subList(0, size);
         TransactionRow last = items.get(size - 1);
         return new TransactionPage(
-                List.copyOf(items), new PageCursor(last.date(), last.id()).encode());
+                tags.attach(householdId, items), new PageCursor(last.date(), last.id()).encode());
     }
 
     /**
@@ -139,7 +142,8 @@ public class ReviewService {
             ids.add(s.inTransactionId());
         }
         Map<UUID, TransactionRow> rows = new LinkedHashMap<>();
-        reviews.byIds(householdId, viewerId, ids).forEach(r -> rows.put(r.id(), r));
+        tags.attach(householdId, reviews.byIds(householdId, viewerId, ids))
+                .forEach(r -> rows.put(r.id(), r));
 
         Map<UUID, List<TransferCandidate>> byOut = new LinkedHashMap<>();
         for (TransferSuggestion s : open) {
@@ -232,7 +236,9 @@ public class ReviewService {
         }
         // Totals last, from the rows as changed above.
         monthlyTotals.recompute(householdId, Set.of(YearMonth.from(row.date())));
-        return reviews.find(householdId, viewerId, id).orElseThrow();
+        return tags.attach(
+                        householdId, List.of(reviews.find(householdId, viewerId, id).orElseThrow()))
+                .getFirst();
     }
 
     public void confirmTransfer(UUID householdId, UUID viewerId, UUID suggestionId) {

@@ -195,6 +195,43 @@ public class TransactionRepository {
                 .update();
     }
 
+    /**
+     * Copies the tags of one row (a pending transaction) to another (the posted row replacing it),
+     * and the tags taken off it by hand, so a rule doesn't add those back.
+     */
+    public void carryTags(UUID householdId, String fromProviderId, UUID toId) {
+        jdbcClient
+                .sql(
+                        """
+                        insert into transaction_tags (transaction_id, tag_id, household_id, source)
+                        select :toId, tt.tag_id, tt.household_id, tt.source
+                        from transactions p
+                        join transaction_tags tt on tt.transaction_id = p.id
+                          and tt.household_id = p.household_id
+                        where p.household_id = :householdId and p.provider_transaction_id = :fromId
+                        on conflict (transaction_id, tag_id) do nothing
+                        """)
+                .param("householdId", householdId)
+                .param("toId", toId)
+                .param("fromId", fromProviderId)
+                .update();
+        jdbcClient
+                .sql(
+                        """
+                        insert into transaction_tag_removals (transaction_id, tag_id, household_id)
+                        select :toId, x.tag_id, x.household_id
+                        from transactions p
+                        join transaction_tag_removals x on x.transaction_id = p.id
+                          and x.household_id = p.household_id
+                        where p.household_id = :householdId and p.provider_transaction_id = :fromId
+                        on conflict (transaction_id, tag_id) do nothing
+                        """)
+                .param("householdId", householdId)
+                .param("toId", toId)
+                .param("fromId", fromProviderId)
+                .update();
+    }
+
     public List<StoredTransaction> findByAccount(UUID householdId, UUID accountId) {
         return jdbcClient
                 .sql(

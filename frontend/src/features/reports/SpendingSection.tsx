@@ -77,15 +77,18 @@ const td = "px-2 py-2 text-right whitespace-nowrap tabular-nums last:pr-0";
 
 /**
  * Each group's spending, previous period, change, and 12-month average; a group opens to its
- * categories. A name opens its transactions.
+ * categories. A name opens its transactions. `compare` off leaves only the amounts (a tag's page has
+ * no previous period).
  */
-function GroupsTable({
+export function GroupsTable({
+  compare = true,
   groups,
   currency,
   params,
   nameOf,
   onDrill,
 }: {
+  compare?: boolean;
   groups: Line[];
   currency: string;
   params: ReportParams;
@@ -117,9 +120,13 @@ function GroupsTable({
   const numbers = (line: Line) => (
     <>
       <td className={td}>{money(line.amount)}</td>
-      <td className={td}>{money(line.previous)}</td>
-      <td className={td}>{change(line)}</td>
-      <td className={td}>{average(line)}</td>
+      {compare && (
+        <>
+          <td className={td}>{money(line.previous)}</td>
+          <td className={td}>{change(line)}</td>
+          <td className={td}>{average(line)}</td>
+        </>
+      )}
     </>
   );
 
@@ -133,17 +140,21 @@ function GroupsTable({
               {text.spending.group}
             </th>
             <th scope="col" className={th}>
-              {text.spending.amount}
+              {compare ? text.spending.amount : text.tag.amount}
             </th>
-            <th scope="col" className={th}>
-              {text.spending.previous}
-            </th>
-            <th scope="col" className={th}>
-              {text.spending.change}
-            </th>
-            <th scope="col" className={th}>
-              {text.spending.monthlyAverage}
-            </th>
+            {compare && (
+              <>
+                <th scope="col" className={th}>
+                  {text.spending.previous}
+                </th>
+                <th scope="col" className={th}>
+                  {text.spending.change}
+                </th>
+                <th scope="col" className={th}>
+                  {text.spending.monthlyAverage}
+                </th>
+              </>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -247,12 +258,14 @@ function GroupsTable({
   );
 }
 
-function MerchantsTable({
+export function MerchantsTable({
+  amountLabel = text.spending.amount,
   spending,
   currency,
   params,
   onDrill,
 }: {
+  amountLabel?: string;
   spending: Spending;
   currency: string;
   params: ReportParams;
@@ -264,7 +277,7 @@ function MerchantsTable({
       caption={text.spending.topMerchants}
       head={[
         { value: text.spending.merchant },
-        { value: text.spending.amount, numeric: true },
+        { value: amountLabel, numeric: true },
         { value: text.spending.count, numeric: true },
       ]}
       rows={(spending.topMerchants ?? []).map((m) => {
@@ -497,14 +510,19 @@ function BarList({ label, items }: { label: string; items: BarItem[] }) {
   );
 }
 
-/** Each group's spending as a bar, largest first, with the previous period as a light bar behind. */
-function GroupBars({
+/**
+ * Each group's spending as a bar, largest first, with the previous period as a light bar behind (left
+ * out when `compare` is off).
+ */
+export function GroupBars({
+  compare = true,
   spending,
   currency,
   params,
   nameOf,
   onDrill,
 }: {
+  compare?: boolean;
   spending: Spending;
   currency: string;
   params: ReportParams;
@@ -523,7 +541,7 @@ function GroupBars({
           ? text.spending.netRefund
           : text.spending.share(row.share),
       width: row.width,
-      previousWidth: row.previousWidth,
+      previousWidth: compare ? row.previousWidth : undefined,
       picture: categoryLook(row.key).picture,
       color: categoryLook(row.key).color,
       negative: row.cents < 0,
@@ -535,7 +553,7 @@ function GroupBars({
   return (
     <div className="flex flex-col gap-3">
       <BarList label={text.spending.barsLabel} items={items} />
-      {items.length > 0 && (
+      {compare && items.length > 0 && (
         <p className="text-sm text-ink/70">{text.spending.barsKey}</p>
       )}
     </div>
@@ -543,7 +561,7 @@ function GroupBars({
 }
 
 /** Top merchants as bars, scaled to the largest. */
-function MerchantBars({
+export function MerchantBars({
   spending,
   currency,
   params,

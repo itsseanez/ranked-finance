@@ -168,6 +168,7 @@ function SidePanel({ title, onClose, returnFocus, children }: FrameProps) {
   });
 
   useEffect(() => {
+    const node = panel.current;
     const opener = document.activeElement as HTMLElement | null;
     const fallback = returnFocus.current;
     heading.current?.focus();
@@ -178,7 +179,7 @@ function SidePanel({ title, onClose, returnFocus, children }: FrameProps) {
       if (
         focused === document.body ||
         focused === opener ||
-        panel.current?.contains(focused)
+        node?.contains(focused)
       )
         onCloseRef.current();
     };
@@ -187,7 +188,7 @@ function SidePanel({ title, onClose, returnFocus, children }: FrameProps) {
       document.removeEventListener("keydown", onKey);
       // Focus was in the panel (or left on the body once detached). Anywhere else, it stays.
       const active = document.activeElement;
-      if (active !== document.body && !panel.current?.contains(active)) return;
+      if (active !== document.body && !node?.contains(active)) return;
       if (opener?.isConnected && opener !== document.body) opener.focus();
       else fallback?.focus();
     };

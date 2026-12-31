@@ -67,7 +67,7 @@ function renderAt(
               )
             : Response.json({ ...baseAccount, ...account }),
         );
-      if (String(input) === "/api/v1/categories")
+      if (["/api/v1/categories", "/api/v1/tags"].includes(String(input)))
         return Promise.resolve(Response.json([]));
       if (transactions && String(input).includes("/transactions"))
         return Promise.resolve(transactions(String(input)));
@@ -490,5 +490,24 @@ describe("AccountDetailPage", () => {
 
       expect(screen.getByRole("searchbox")).toHaveFocus();
     });
+  });
+
+  it("theTagFilterNarrowsTheListAndLivesInTheAddress", async () => {
+    const urls: string[] = [];
+    const router = renderAt(["/accounts/a1?tagId=t1"], {}, undefined, (url) => {
+      urls.push(url);
+      return Response.json({ items: [], months: [] });
+    });
+
+    expect(
+      await screen.findByText("No transactions match this tag filter."),
+    ).toBeInTheDocument();
+    expect(urls.at(-1)).toContain("?tagId=t1");
+
+    await userEvent.click(screen.getByRole("button", { name: "Tags (1)" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Untagged" }));
+
+    await waitFor(() => expect(urls.at(-1)).toContain("untagged=true"));
+    expect(router.state.location.search).toBe("?tagId=t1&untagged=true");
   });
 });

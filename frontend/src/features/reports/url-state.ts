@@ -31,6 +31,10 @@ export type ReportParams = {
   accountIds: string[];
   categoryKeys: string[];
   merchantKeys: string[];
+  /** Transactions with any of these tags. */
+  tagIds: string[];
+  /** Transactions with no tag; with `tagIds`, either counts. */
+  untagged: boolean;
 };
 
 /** The URL keys for the filters, the same names the report API takes. Each list key repeats. */
@@ -38,7 +42,9 @@ const LIST_KEYS = {
   accountIds: "accountId",
   categoryKeys: "categoryKey",
   merchantKeys: "merchantKey",
+  tagIds: "tagId",
 } as const;
+const UNTAGGED_KEY = "untagged";
 
 // An empty value would reach the API as accountId= and fail validation, so it never counts.
 const values = (search: URLSearchParams, key: string) => [
@@ -112,6 +118,8 @@ export function parseReportParams(
     accountIds: values(search, LIST_KEYS.accountIds),
     categoryKeys: values(search, LIST_KEYS.categoryKeys),
     merchantKeys: values(search, LIST_KEYS.merchantKeys),
+    tagIds: values(search, LIST_KEYS.tagIds),
+    untagged: search.get(UNTAGGED_KEY) === "true",
   };
 }
 
@@ -121,6 +129,7 @@ function appendFilters(search: URLSearchParams, params: ReportParams) {
       if (value.trim() !== "") search.append(key, value);
     }
   }
+  if (params.untagged) search.set(UNTAGGED_KEY, "true");
 }
 
 /**
@@ -183,11 +192,24 @@ export const rememberedScope = (): ReportScope =>
 export const rememberScope = (scope: ReportScope) =>
   rememberViewScope(SCOPE_STORAGE_KEY, scope);
 
-export const hasFilters = (params: ReportParams) =>
+/** No filters, for a report that starts fresh. */
+export const NO_FILTERS = {
+  accountIds: [],
+  categoryKeys: [],
+  merchantKeys: [],
+  tagIds: [],
+  untagged: false,
+} satisfies Omit<ReportParams, "period" | "scope">;
+
+/** How many filters are on; Untagged counts as one. */
+export const filterCount = (params: ReportParams) =>
   params.accountIds.length +
-    params.categoryKeys.length +
-    params.merchantKeys.length >
-  0;
+  params.categoryKeys.length +
+  params.merchantKeys.length +
+  params.tagIds.length +
+  (params.untagged ? 1 : 0);
+
+export const hasFilters = (params: ReportParams) => filterCount(params) > 0;
 
 /**
  * How the page writes its own URL: replace the entry (no back-button step per click) and keep the

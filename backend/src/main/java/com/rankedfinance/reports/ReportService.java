@@ -4,6 +4,8 @@ import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.categories.Category;
 import com.rankedfinance.categories.CategoryRepository;
+import com.rankedfinance.categories.TagService;
+import com.rankedfinance.categories.TagView;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.networth.NetWorthRepository;
 import com.rankedfinance.ranks.RankRepository;
@@ -52,6 +54,7 @@ public class ReportService {
     private final CategoryRepository categories;
     private final AccountRepository accounts;
     private final HouseholdRepository households;
+    private final TagService tags;
     private final Clock clock;
 
     public ReportService(
@@ -62,6 +65,7 @@ public class ReportService {
             CategoryRepository categories,
             AccountRepository accounts,
             HouseholdRepository households,
+            TagService tags,
             Clock clock) {
         this.totals = totals;
         this.transactions = transactions;
@@ -70,6 +74,7 @@ public class ReportService {
         this.categories = categories;
         this.accounts = accounts;
         this.households = households;
+        this.tags = tags;
         this.clock = clock;
     }
 
@@ -95,15 +100,18 @@ public class ReportService {
     /**
      * Checks and builds a filter from query values. A group key expands to its categories. An id
      * that isn't one of the accounts the viewer may pick (their visible accounts in the household
-     * view, their own in Just me) or an unknown category or group is a {@code validation_failed} on
-     * that field; one message covers "no such account" and "not yours", so neither leaks.
+     * view, their own in Just me), an unknown category or group, or a tag the household doesn't
+     * have is a {@code validation_failed} on that field; one message covers "no such account" and
+     * "not yours", so neither leaks.
      */
     public ReportFilter filter(
             CurrentUser viewer,
             String scope,
             List<String> accountIds,
             List<String> categoryKeys,
-            List<String> merchantKeys) {
+            List<String> merchantKeys,
+            List<String> tagIds,
+            Boolean untagged) {
         UUID ownerId = ownerFor(viewer, scope);
         Set<UUID> accountSet = new HashSet<>();
         if (accountIds != null && !accountIds.isEmpty()) {
@@ -144,7 +152,13 @@ public class ReportService {
         if (merchantKeys != null) {
             merchantKeys.forEach(k -> merchantSet.add(k.strip()));
         }
-        return new ReportFilter(accountSet, categorySet, merchantSet, ownerId);
+        return new ReportFilter(
+                accountSet,
+                categorySet,
+                merchantSet,
+                ownerId,
+                tags.requireIds(viewer.householdId(), "tagId", tagIds),
+                Boolean.TRUE.equals(untagged));
     }
 
     /** A category's own key, a group's category keys, or nothing for an unknown key. */
@@ -170,9 +184,9 @@ public class ReportService {
     }
 
     /**
-     * Every section of the report. Net worth ignores the account, category and merchant filters,
-     * but follows the view: shared accounts, or for Just me the viewer's own. The rank line is
-     * always the household's.
+     * Every section of the report. Net worth ignores the account, category, merchant and tag
+     * filters, but follows the view: shared accounts, or for Just me the viewer's own. The rank
+     * line is always the household's.
      */
     public ReportResponse report(UUID householdId, ReportRange range, ReportFilter filter) {
         return report(householdId, range, filter, today(householdId));
@@ -194,20 +208,8 @@ public class ReportService {
                         totals.investedByMonth(householdId, range, filter),
                         groupOfCategory);
 
-        List<MonthCategoryTotal> previous =
-                totals.byMonthAndCategory(householdId, range.previous(), filter);
-        Optional<LocalDate> firstDate = totals.firstDate(householdId, filter);
-        Optional<ReportRange> window = averageWindow(firstDate, range.to(), today);
-        List<MonthCategoryTotal> windowTotals =
-                window.map(w -> totals.byMonthAndCategory(householdId, w, filter))
-                        .orElse(List.of());
-        int averageMonths = window.map(w -> w.months().size()).orElse(0);
-        SpendingReport spending =
-                ReportMath.spending(
-                        current, previous, windowTotals, averageMonths, groupOfCategory);
-        List<MerchantTotal> merchants =
-                totals.topMerchants(householdId, range, filter, TOP_MERCHANTS);
-        SpendingPace.Pace pace = pace(householdId, range, filter, current, previous, firstDate);
+        ReportResponse.SpendingView spending =
+                spending(householdId, range, filter, today, current, groupOfCategory);
 
         IncomeSpending incomeSpending =
                 ReportMath.incomeSpending(
@@ -243,10 +245,72 @@ public class ReportService {
                 currency,
                 rank,
                 ReportResponse.CashFlowView.of(cashFlow),
-                ReportResponse.SpendingView.of(spending, averageMonths, merchants, pace),
+                spending,
                 ReportResponse.IncomeSpendingView.of(incomeSpending),
                 ReportResponse.NetWorthView.of(worth),
                 ReportResponse.IncomeView.of(income));
+    }
+
+    /**
+     * Spending by category and merchant over the range, against the previous period and the monthly
+     * average. {@code current} is the range's totals, already read.
+     */
+    private ReportResponse.SpendingView spending(
+            UUID householdId,
+            ReportRange range,
+            ReportFilter filter,
+            LocalDate today,
+            List<MonthCategoryTotal> current,
+            Map<String, String> groupOfCategory) {
+        List<MonthCategoryTotal> previous =
+                totals.byMonthAndCategory(householdId, range.previous(), filter);
+        Optional<LocalDate> firstDate = totals.firstDate(householdId, filter);
+        Optional<ReportRange> window = averageWindow(firstDate, range.to(), today);
+        List<MonthCategoryTotal> windowTotals =
+                window.map(w -> totals.byMonthAndCategory(householdId, w, filter))
+                        .orElse(List.of());
+        int averageMonths = window.map(w -> w.months().size()).orElse(0);
+        SpendingReport report =
+                ReportMath.spending(
+                        current, previous, windowTotals, averageMonths, groupOfCategory);
+        List<MerchantTotal> merchants =
+                totals.topMerchants(householdId, range, filter, TOP_MERCHANTS);
+        SpendingPace.Pace pace = pace(householdId, range, filter, current, previous, firstDate);
+        return ReportResponse.SpendingView.of(report, averageMonths, merchants, pace);
+    }
+
+    /**
+     * One tag's page: the report's own numbers, filtered to the tag, from its first counted
+     * transaction to today. This month and this year are the ends of the same months, so the three
+     * totals always agree. A 404 when the household has no such tag.
+     */
+    public TagReportResponse tagReport(CurrentUser viewer, String scope, UUID tagId) {
+        UUID householdId = viewer.householdId();
+        ReportFilter filter = ReportFilter.ofTag(tagId, ownerFor(viewer, scope));
+        TagView tag = tags.get(householdId, viewer.id(), tagId);
+        LocalDate today = today(householdId);
+        String currency = households.homeCurrency(householdId);
+        // Up to today, so a future-dated row doesn't count (as in every report range).
+        Optional<ReportTotals.DateSpan> span =
+                totals.countedSpan(
+                        householdId, new ReportRange("all", ReportRange.EARLIEST, today), filter);
+        if (span.isEmpty()) {
+            return TagReportResponse.empty(tag, currency, today);
+        }
+        // A custom key: the running total and the buckets read what kind of range it is from it.
+        LocalDate first = span.get().first();
+        ReportRange range = new ReportRange("custom:" + first + ".." + today, first, today);
+        List<MonthCategoryTotal> current = totals.byMonthAndCategory(householdId, range, filter);
+        return TagReportResponse.of(
+                tag,
+                currency,
+                today,
+                span.get(),
+                ReportMath.incomeSpending(
+                        current, range.months(), IncomeSpendingBuckets.Unit.MONTH, List.of()),
+                totals.countByMonth(householdId, range, filter),
+                spending(householdId, range, filter, today, current, groupOfCategory()),
+                ReportResponse.IncomeView.of(income(householdId, range, filter, current)));
     }
 
     /**

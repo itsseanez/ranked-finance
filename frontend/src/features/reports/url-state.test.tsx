@@ -4,6 +4,8 @@ import { MemoryRouter, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
 import { CURRENT_MONTH } from "@/features/reports/period";
 import {
+  filterCount,
+  hasFilters,
   hasIncomeBy,
   hasIncomeView,
   hasMerchantsView,
@@ -143,6 +145,8 @@ describe("report url state", () => {
       accountIds: ["a1", "a2"],
       categoryKeys: ["food", "food.groceries"],
       merchantKeys: ["costco"],
+      tagIds: ["t1", "t2"],
+      untagged: true,
     };
 
     const search = toSearch(params);
@@ -152,7 +156,21 @@ describe("report url state", () => {
     expect(search.getAll("accountId")).toEqual(["a1", "a2"]);
     expect(search.getAll("categoryKey")).toEqual(["food", "food.groceries"]);
     expect(search.getAll("merchantKey")).toEqual(["costco"]);
+    expect(search.getAll("tagId")).toEqual(["t1", "t2"]);
+    expect(search.get("untagged")).toBe("true");
+    expect(toApiSearch(params).toString()).toContain(
+      "tagId=t1&tagId=t2&untagged=true",
+    );
     expect(parse(search.toString())).toEqual(params);
+  });
+
+  it("tagFiltersCountAsFilters", () => {
+    // Peer comparisons collapse whenever a filter is on.
+    expect(hasFilters(parse(""))).toBe(false);
+    expect(hasFilters(parse("tagId=t1"))).toBe(true);
+    expect(hasFilters(parse("untagged=true"))).toBe(true);
+    expect(hasFilters(parse("untagged=no&tagId="))).toBe(false);
+    expect(filterCount(parse("tagId=t1&tagId=t2&untagged=true"))).toBe(3);
   });
 
   it("roundTripsEachPeriod", () => {
@@ -177,6 +195,8 @@ describe("report url state", () => {
         accountIds: [],
         categoryKeys: [],
         merchantKeys: [],
+        tagIds: [],
+        untagged: false,
       }).toString(),
     ).toBe("");
   });
@@ -188,6 +208,8 @@ describe("report url state", () => {
       accountIds: ["a1"],
       categoryKeys: [],
       merchantKeys: [],
+      tagIds: [],
+      untagged: false,
     });
     expect(search.toString()).toBe(
       "range=quarter%3A2026-Q3&scope=household&accountId=a1",
@@ -274,6 +296,8 @@ describe("report url state", () => {
       accountIds: ["a1"],
       categoryKeys: [],
       merchantKeys: [],
+      tagIds: [],
+      untagged: false,
     });
   });
 

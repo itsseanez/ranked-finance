@@ -437,4 +437,26 @@ class DemoSeederTest {
         assertThat(count("select count(*) from accounts where household_id = :householdId"))
                 .isZero();
     }
+
+    @Test
+    void seedsTagsAndATagRule() {
+        seeder.seed(1);
+
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        select g.name from tags g
+                                        where exists (select 1 from transaction_tags tt
+                                                      where tt.tag_id = g.id)
+                                        order by g.name
+                                        """)
+                                .query(String.class)
+                                .list())
+                .containsExactly("Home remodel", "Tax deductible", "Vacation");
+        assertThat(
+                        jdbc.sql("select count(*) from transaction_tags where source = 'rule'")
+                                .query(Integer.class)
+                                .single())
+                .isPositive();
+    }
 }

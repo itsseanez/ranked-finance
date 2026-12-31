@@ -25,7 +25,9 @@ import com.rankedfinance.reports.ReportTransactionPage;
 import com.rankedfinance.reports.ReportTransactionsRepository;
 import com.rankedfinance.reports.ReportTransactionsRepository.DrillDown;
 import com.rankedfinance.user.AboutYou;
+import com.rankedfinance.user.CurrentUser;
 import com.rankedfinance.user.HouseholdRepository;
+import com.rankedfinance.user.Role;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -706,6 +708,17 @@ class DemoSeederFullSizeTest {
                                         .containsPattern(
                                                 "Index (Only )?Scan (Backward )?(on|using) transactions_\\w*date")
                                         .doesNotContain("Seq Scan on transactions t "));
+        timings.stream()
+                .filter(
+                        t ->
+                                t.name().equals("Reports 10 years filtered to one tag")
+                                        || t.name().startsWith("Tag page"))
+                .forEach(
+                        t ->
+                                soft.assertThat(t.plans().stream().toList())
+                                        .as(t.name() + " finds the tag's rows by its index")
+                                        .anyMatch(
+                                                l -> l.contains("transaction_tags_household_tag")));
         // The demo person's story: Iron from the first day, Bronze, then Silver on the day the
         // balance transfer clears the old card (promotion is immediate), and nothing higher, ever.
         soft.assertThat(rankHistory).as("rank history").hasSize(3);
@@ -1066,6 +1079,72 @@ class DemoSeederFullSizeTest {
                                         20,
                                         "pattern",
                                         "%STAR%"))));
+
+        // Tags: always the filtered path over transactions. Vacation is on a few rows of every
+        // year, so its own index finds them. Tax deductible is on half of all tagged rows, where
+        // reading the whole (small) transaction_tags table is the cheaper plan, so only its budget
+        // counts.
+        UUID tag = tagNamed(household, "Vacation");
+        UUID largest = tagNamed(household, "Tax deductible");
+        timings.add(
+                time(
+                        "Reports 10 years filtered to the largest tag",
+                        500,
+                        () ->
+                                reportService.report(
+                                        household,
+                                        allYears,
+                                        new ReportFilter(
+                                                null, null, null, null, Set.of(largest), false))));
+        ReportFilter tagged = new ReportFilter(null, null, null, null, Set.of(tag), false);
+        ReportFilter untagged = new ReportFilter(null, null, null, null, null, true);
+        paths.put("a tag filter never reads monthly_totals", !tagged.readsMonthlyTotals());
+        paths.put("untagged never reads monthly_totals", !untagged.readsMonthlyTotals());
+        timings.add(
+                time(
+                        "Reports 10 years filtered to one tag",
+                        500,
+                        () -> reportService.report(household, allYears, tagged),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "transactionsSql", tagged),
+                                reportParams(owner, allYears, tagged)),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "merchantsSql", tagged),
+                                reportParams(owner, allYears, tagged, "limit", 10))));
+        CurrentUser viewer = new CurrentUser(owner, household, Role.ADMIN);
+        timings.add(
+                time(
+                        "Tag page since-first total (10 years)",
+                        500,
+                        () -> reportService.tagReport(viewer, null, tag),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "countedSpanSql", tagged),
+                                reportParams(owner, allYears, tagged)),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "transactionsSql", tagged),
+                                reportParams(owner, allYears, tagged)),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "countByMonthSql", tagged),
+                                reportParams(owner, allYears, tagged))));
+        timings.add(
+                time(
+                        "Reports last 12 months, untagged",
+                        500,
+                        () -> reportService.report(household, last12, untagged),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "transactionsSql", untagged),
+                                reportParams(owner, last12, untagged)),
+                        explain(
+                                builtSql(REPORTS + "ReportTotals", "merchantsSql", untagged),
+                                reportParams(owner, last12, untagged, "limit", 10))));
+    }
+
+    private UUID tagNamed(UUID household, String name) {
+        return jdbc.sql("select id from tags where household_id = :h and name = :name")
+                .param("h", household)
+                .param("name", name)
+                .query(UUID.class)
+                .single();
     }
 
     /**
@@ -1118,6 +1197,9 @@ class DemoSeederFullSizeTest {
         }
         if (!filter.merchantKeys().isEmpty()) {
             params.put("merchantKeys", filter.merchantKeys());
+        }
+        if (!filter.tagIds().isEmpty()) {
+            params.put("tagIds", filter.tagIds());
         }
         for (int i = 0; i < extra.length; i += 2) {
             params.put((String) extra[i], extra[i + 1]);
@@ -1257,8 +1339,9 @@ class DemoSeederFullSizeTest {
     }
 
     /**
-     * Fresh planner statistics, as autovacuum keeps them in a running app. ANALYZE needs the table
-     * owner: run as the app role it is skipped without an error, and every plan would be guessed.
+     * Fresh planner statistics and a visibility map, as autovacuum keeps both in a running app (the
+     * map is what lets Postgres answer from an index alone). They need the table owner: run as the
+     * app role they are skipped without an error, and every plan would be guessed.
      */
     private void analyzeAsOwner() {
         try (var connection =
@@ -1267,7 +1350,7 @@ class DemoSeederFullSizeTest {
                                 postgres.getUsername(),
                                 postgres.getPassword());
                 var statement = connection.createStatement()) {
-            statement.execute("analyze");
+            statement.execute("vacuum analyze");
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }

@@ -16,8 +16,9 @@ class HouseholdDataRepository {
     /**
      * Every household-owned table, in an order where no row is deleted while another still points
      * at it: plan loan routes and goals before accounts, transfer suggestions before transactions,
-     * transactions and snapshots before accounts, accounts, tombstones and sync jobs before
-     * connections. Starter category rules (no household) aren't touched.
+     * what a tag is on before the tag, tags before transactions and category rules, transactions
+     * and snapshots before accounts, accounts, tombstones and sync jobs before connections. Starter
+     * category rules (no household) aren't touched.
      */
     private static final List<String> TABLES =
             List.of(
@@ -32,6 +33,10 @@ class HouseholdDataRepository {
                     "monthly_totals",
                     "transfer_suggestions",
                     "balance_snapshots",
+                    "transaction_tag_removals",
+                    "transaction_tags",
+                    "category_rule_tags",
+                    "tags",
                     "transactions",
                     "deleted_provider_accounts",
                     "accounts",

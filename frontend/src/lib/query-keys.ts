@@ -22,6 +22,14 @@ export const planQueryKey = ["plan"] as const;
  * category change doesn't reload an open list (see features/reports/api.ts).
  */
 export const reportsQueryKey = ["reports"] as const;
+/**
+ * The drill-down lists on Reports and a tag's page. Outside `reportsQueryKey` on purpose: a category
+ * change made in an open list refreshes the report behind it but not the list itself, so the changed
+ * row, its "Always do this" offer, and keyboard focus stay put.
+ */
+export const reportDrillQueryKey = ["report-drill"] as const;
+/** The household's tags, each with how many of its transactions this person can see. */
+export const tagsQueryKey = ["tags"] as const;
 /** How the household compares with U.S. peers. Editing About you or the household's group changes it. */
 export const peersQueryKey = ["peers"] as const;
 /** The person's card layouts (order and hidden cards) for Home and the Reports tabs. */

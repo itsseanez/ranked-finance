@@ -19,7 +19,13 @@ const state: ReportState = {
   period: { kind: "period", unit: "month", at: null },
   scope: "household",
   tab: null,
-  filters: { accounts: ["a1"], categories: ["food"], merchants: ["starbucks"] },
+  filters: {
+    accounts: ["a1"],
+    categories: ["food"],
+    merchants: ["starbucks"],
+    tags: ["t1"],
+    untagged: true,
+  },
   sections: [
     { key: "net_worth", hidden: false, view: "table" },
     { key: "spending", hidden: false, view: "donut" },
@@ -111,10 +117,26 @@ describe("saved report setups", () => {
     const changed: ReportState[] = [
       { ...opened, period: { kind: "period", unit: "month", at: "2026-11" } },
       { ...opened, filters: { ...opened.filters, accounts: ["a1", "a2"] } },
+      { ...opened, filters: { ...opened.filters, tags: [] } },
+      { ...opened, filters: { ...opened.filters, untagged: false } },
       { ...opened, sections: setView(opened.sections, "spending", "bars") },
     ];
     for (const current of changed)
       expect(isDirty(current, stored, TODAY)).toBe(true);
+  });
+
+  it("aReportSavedBeforeTagsOpensWithoutThem", () => {
+    const { filters, ...rest } = toSetup(state, { today: TODAY });
+    const old = { ...rest, filters: { accounts: filters?.accounts } };
+    expect(fromSetup(old).filters).toMatchObject({ tags: [], untagged: false });
+    expect(isDirty(fromSetup(old), old, TODAY)).toBe(false);
+  });
+
+  it("savedReportPathCarriesTheTagFilters", () => {
+    const setup = toSetup(state, { today: TODAY });
+    expect(savedReportPath({ id: "r1", name: "R", setup })).toContain(
+      "tagId=t1&untagged=true",
+    );
   });
 
   it("filterOrderDoesNotMakeItDirty", () => {

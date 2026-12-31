@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { BulkTagBar } from "@/components/BulkTagBar";
 import { TransactionRowView } from "@/components/TransactionRowView";
 import { card, secondaryButton } from "@/components/styles";
 import {
   useAccountTransactions,
   type MonthFlow,
+  type TagFilter,
 } from "@/features/accounts/api";
 import { text } from "@/features/accounts/text";
 import {
@@ -18,6 +20,7 @@ import {
   usePageScroller,
   usePageVirtualizer,
 } from "@/lib/page-scroll";
+import { useRowSelection } from "@/lib/row-selection";
 
 /** Load the next page once the last rendered line is this close to the end. */
 const LOAD_AHEAD = 10;
@@ -66,6 +69,7 @@ function MonthHeading({
 export function TransactionList({
   accountId,
   q,
+  tagFilter,
   currency,
   around,
   highlightId,
@@ -74,6 +78,7 @@ export function TransactionList({
 }: {
   accountId: string;
   q: string;
+  tagFilter: TagFilter;
   currency: string;
   /** A transaction id to open the list at (from the command bar). */
   around?: string;
@@ -84,7 +89,7 @@ export function TransactionList({
   /** Drops `around`: the list reloads from the newest transaction (the caller moves focus). */
   onShowLatest?: () => void;
 }) {
-  const query = useAccountTransactions(accountId, q, around);
+  const query = useAccountTransactions(accountId, q, around, tagFilter);
   const categories = useCategories();
   const listRef = useRef<HTMLDivElement>(null);
   const scroller = usePageScroller();
@@ -98,7 +103,10 @@ export function TransactionList({
   const items: TransactionItem[] = query.data
     ? transactionItems(query.data.pages)
     : [];
-  // The last row whose category changed; only it offers "Always do this".
+  const selection = useRowSelection(
+    JSON.stringify([accountId, q, around, tagFilter]),
+  );
+  // The last row whose category or tags changed; only it offers "Always do this".
   const [promptedId, setPromptedId] = useState<string | null>(null);
   const virtualizer = usePageVirtualizer({
     count: items.length,
@@ -159,7 +167,11 @@ export function TransactionList({
   if (items.length === 0) {
     return (
       <p className={`${card} px-5 py-4 text-[15px] text-ink/70`}>
-        {q ? text.transactions.noMatches(q) : text.transactions.empty}
+        {tagFilter.tagIds.length > 0 || tagFilter.untagged
+          ? text.transactions.noTagMatches
+          : q
+            ? text.transactions.noMatches(q)
+            : text.transactions.empty}
       </p>
     );
   }
@@ -177,7 +189,8 @@ export function TransactionList({
       )}
       <div
         ref={listRef}
-        className="relative w-full"
+        tabIndex={-1}
+        className="relative w-full focus:outline-none"
         style={{ height: virtualizer.getTotalSize() }}
       >
         {virtualItems.map((virtual) => {
@@ -208,6 +221,10 @@ export function TransactionList({
                   highlighted={
                     highlightId != null && item.row.id === highlightId
                   }
+                  selected={selection.ids.has(item.row.id ?? "")}
+                  onToggleSelect={() =>
+                    item.row.id && selection.toggle(item.row.id)
+                  }
                   onChanged={() => setPromptedId(item.row.id ?? null)}
                   onDismiss={() => setPromptedId(null)}
                 />
@@ -221,6 +238,17 @@ export function TransactionList({
           {text.transactions.loadingMore}
         </p>
       )}
+      <BulkTagBar
+        rows={items.flatMap((item) =>
+          item.type === "row" && selection.ids.has(item.row.id ?? "")
+            ? [item.row]
+            : [],
+        )}
+        onClear={() => {
+          selection.clear();
+          listRef.current?.focus({ preventScroll: true });
+        }}
+      />
     </div>
   );
 }

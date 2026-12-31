@@ -48,7 +48,8 @@ public class CategoryRuleRepository {
     /**
      * Saves "this merchant is this category" for the household: an exact rule, replacing any
      * earlier one, whoever made it. Keyed by household and pattern (V36), so one person may keep
-     * the same merchant rule in each of their households.
+     * the same merchant rule in each of their households. The rule keeps its id, so any tags it
+     * adds stay.
      */
     public CategoryRule saveUserRule(UUID householdId, String merchantKey, UUID categoryId) {
         return jdbcClient
@@ -65,6 +66,29 @@ public class CategoryRuleRepository {
                 .param("householdId", householdId)
                 .param("pattern", merchantKey)
                 .param("categoryId", categoryId)
+                .query(ROW_MAPPER)
+                .single();
+    }
+
+    /**
+     * The household's exact rule for this merchant, made without a category when there is none yet,
+     * so tags can hang on it. An existing rule keeps its category.
+     */
+    public CategoryRule ensureUserRule(UUID householdId, String merchantKey) {
+        return jdbcClient
+                .sql(
+                        """
+                        insert into category_rules
+                          (id, household_id, pattern, match, category_id, priority)
+                        values (:id, :householdId, :pattern, 'exact', null, 0)
+                        on conflict (household_id, pattern)
+                        -- Changes nothing, but "do nothing" would return no row.
+                        do update set pattern = category_rules.pattern
+                        returning id, household_id, pattern, match, category_id, priority
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("householdId", householdId)
+                .param("pattern", merchantKey)
                 .query(ROW_MAPPER)
                 .single();
     }

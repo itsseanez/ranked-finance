@@ -1,6 +1,6 @@
 import { InstitutionMark } from "@/components/InstitutionMark";
 import { ChevronLeft, Lock, Search } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
   useLocation,
@@ -10,8 +10,14 @@ import {
 } from "react-router";
 import { Avatar } from "@/components/Avatar";
 import { FormError } from "@/components/Field";
+import { TagFilterPicker } from "@/components/TagFilterPicker";
 import { badge, card, inputClass, secondaryButton } from "@/components/styles";
-import { useAccount, useRevalue, type Account } from "@/features/accounts/api";
+import {
+  useAccount,
+  useRevalue,
+  type Account,
+  type TagFilter,
+} from "@/features/accounts/api";
 import { AccountActions } from "@/features/accounts/AccountActions";
 import { text } from "@/features/accounts/text";
 import { TransactionList } from "@/features/accounts/TransactionList";
@@ -273,6 +279,33 @@ function useOpenedPurchase(accountId: string, resetSearch: () => void) {
   };
 }
 
+/** The Tags filter, kept in the address (`?tagId=...&untagged=true`), as Reports keeps its own. */
+function useTagFilter() {
+  const [params, setParams] = useSearchParams();
+  const key = params.toString();
+  const filter = useMemo((): TagFilter => {
+    const search = new URLSearchParams(key);
+    return {
+      // An empty value would be refused by the server, so it never counts.
+      tagIds: [...new Set(search.getAll("tagId").filter((id) => id.trim()))],
+      untagged: search.get("untagged") === "true",
+    };
+  }, [key]);
+  const setFilter = (next: TagFilter) =>
+    setParams(
+      (current) => {
+        const search = new URLSearchParams(current);
+        search.delete("tagId");
+        search.delete("untagged");
+        for (const id of next.tagIds) search.append("tagId", id);
+        if (next.untagged) search.set("untagged", "true");
+        return search;
+      },
+      { replace: true, preventScrollReset: true },
+    );
+  return [filter, setFilter] as const;
+}
+
 export function AccountDetailPage() {
   const { id = "" } = useParams();
   const account = useAccount(id);
@@ -291,6 +324,9 @@ export function AccountDetailPage() {
     },
   );
   const searchRef = useRef<HTMLInputElement>(null);
+  const [tagFilter, setTagFilter] = useTagFilter();
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const filtered = tagFilter.tagIds.length > 0 || tagFilter.untagged;
   if (q !== appliedQ) {
     setAppliedQ(q);
     clear();
@@ -402,28 +438,42 @@ export function AccountDetailPage() {
 
       <div className="grid gap-6 @min-[61rem]:grid-cols-[minmax(0,1fr)_436px] @min-[61rem]:items-start">
         <div className="order-2 flex flex-col gap-5 @min-[61rem]:order-1">
-          <label className="relative block">
-            <span className="sr-only">{t.search}</span>
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink/70"
-              aria-hidden
-            />
-            <input
-              ref={searchRef}
-              type="search"
-              className={`${inputClass} pl-9`}
-              placeholder={t.search}
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
+          <div className="relative flex items-center gap-2">
+            <label className="relative block min-w-0 flex-1">
+              <span className="sr-only">{t.search}</span>
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink/70"
+                aria-hidden
+              />
+              <input
+                ref={searchRef}
+                type="search"
+                className={`${inputClass} pl-9`}
+                placeholder={t.search}
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                }}
+              />
+            </label>
+            <TagFilterPicker
+              {...tagFilter}
+              onChange={(next) => {
+                // An opened purchase only fits the unfiltered list.
+                clear();
+                setTagFilter(next);
               }}
+              open={tagsOpen}
+              onOpenChange={setTagsOpen}
+              align="end"
             />
-          </label>
+          </div>
           <TransactionList
             key={`${q}|${opened ?? ""}`}
             accountId={id}
             q={q}
-            around={q ? undefined : opened}
+            tagFilter={tagFilter}
+            around={q || filtered ? undefined : opened}
             highlightId={highlightId}
             onHighlightEnd={endHighlight}
             onShowLatest={() => {

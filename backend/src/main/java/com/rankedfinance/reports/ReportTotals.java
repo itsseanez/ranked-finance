@@ -2,6 +2,7 @@ package com.rankedfinance.reports;
 
 import com.rankedfinance.categories.CategoryKind;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.categories.TagRepository;
 import com.rankedfinance.common.Visibility;
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -19,10 +20,10 @@ import org.springframework.stereotype.Repository;
 /**
  * The sums the Reports page is built from (ADR 0028). Unfiltered or category-only household views
  * read the months wholly inside the range from {@code monthly_totals} and sum {@code transactions}
- * only for the days of a partly covered month at either end; account and merchant filters, and Just
- * me, sum {@code transactions} over the whole range. Every path counts the same rows, through an
- * indexed date range. The household view counts shared accounts only; Just me counts the accounts
- * the viewer owns.
+ * only for the days of a partly covered month at either end; account, merchant, and tag filters,
+ * and Just me, sum {@code transactions} over the whole range. Every path counts the same rows,
+ * through an indexed date range. The household view counts shared accounts only; Just me counts the
+ * accounts the viewer owns.
  */
 @Repository
 public class ReportTotals {
@@ -72,8 +73,8 @@ public class ReportTotals {
     }
 
     /**
-     * One total per month and category, in month order. With no account or merchant filter, whole
-     * months come from {@code monthly_totals} and partly covered edge months from {@code
+     * One total per month and category, in month order. With no account, merchant, or tag filter,
+     * whole months come from {@code monthly_totals} and partly covered edge months from {@code
      * transactions} over just their in-range days; the months don't overlap, so the parts join
      * without merging.
      */
@@ -332,7 +333,8 @@ public class ReportTotals {
     /**
      * The date of the first posted transaction the view counts (the household's shared accounts, or
      * for Just me the viewer's own), or empty with none. It bounds the 12-month average when
-     * history is shorter. The (household_id, date) index answers it.
+     * history is shorter. A tag filter narrows it (a project's average starts with the project);
+     * the account, category, and merchant filters don't. The (household_id, date) index answers it.
      */
     public Optional<LocalDate> firstDate(UUID householdId, ReportFilter filter) {
         var sql =
@@ -342,12 +344,70 @@ public class ReportTotals {
                                         + " join accounts a on a.id = t.account_id"
                                         + " where t.household_id = :householdId"
                                         + " and t.pending = false and "
-                                        + accountCondition(filter))
+                                        + accountCondition(filter)
+                                        + tagCondition(filter))
                         .param("householdId", householdId);
         if (filter.justMe()) {
             sql = sql.param("ownerId", filter.ownerId());
         }
+        if (!filter.tagIds().isEmpty()) {
+            sql = sql.param("tagIds", filter.tagIds());
+        }
         return sql.query(LocalDate.class).optional();
+    }
+
+    /** The first and last day with a transaction, both ends included. */
+    record DateSpan(LocalDate first, LocalDate last) {}
+
+    /** The SQL of the counted span, for the same reason as {@link #monthlyTotalsSql}. */
+    static String countedSpanSql(ReportFilter filter) {
+        return "select min(r.date) as first, max(r.date) as last"
+                + countedRows(filter, "")
+                + " and c.kind in ('income', 'spending')";
+    }
+
+    /**
+     * The first and last income or spending transaction in the range that the report counts, with
+     * every filter, or empty with none. Unlike {@link #firstDate} it leaves out split parents,
+     * other currencies, rows after an account closed, and transfers (matching {@link #countByMonth}
+     * and tag totals).
+     */
+    Optional<DateSpan> countedSpan(UUID householdId, ReportRange range, ReportFilter filter) {
+        DateSpan span =
+                bind(jdbcClient.sql(countedSpanSql(filter)), householdId, range, filter)
+                        .query(
+                                (rs, i) ->
+                                        new DateSpan(
+                                                rs.getObject("first", LocalDate.class),
+                                                rs.getObject("last", LocalDate.class)))
+                        .single();
+        return span.first() == null ? Optional.empty() : Optional.of(span);
+    }
+
+    /** The SQL of the per-month transaction counts, for the same reason. */
+    static String countByMonthSql(ReportFilter filter) {
+        return "select date_trunc('month', r.date)::date as month, count(*)::int as n"
+                + countedRows(filter, "")
+                + " and c.kind in ('income', 'spending')"
+                + " group by 1";
+    }
+
+    /** How many transactions are behind each month's income and spending. */
+    Map<YearMonth, Integer> countByMonth(UUID householdId, ReportRange range, ReportFilter filter) {
+        Map<YearMonth, Integer> byMonth = new TreeMap<>();
+        bind(jdbcClient.sql(countByMonthSql(filter)), householdId, range, filter)
+                .query(
+                        rs -> {
+                            byMonth.put(
+                                    YearMonth.from(rs.getDate("month").toLocalDate()),
+                                    rs.getInt("n"));
+                        });
+        return byMonth;
+    }
+
+    /** The tag filter's condition on {@code t}, starting with {@code and}, or nothing. */
+    private static String tagCondition(ReportFilter filter) {
+        return TagRepository.tagCondition(!filter.tagIds().isEmpty(), filter.untagged());
     }
 
     /** Which accounts' rows the view counts, on the alias {@code a}. */
@@ -356,8 +416,8 @@ public class ReportTotals {
     }
 
     /**
-     * The counted rows in the date range (and the account and merchant filters, and for Just me the
-     * viewer's own accounts) as {@code r}, each with its category (no category counts as
+     * The counted rows in the date range (and the account, merchant, and tag filters, and for Just
+     * me the viewer's own accounts) as {@code r}, each with its category (no category counts as
      * uncategorized) joined as {@code c}, ending in a {@code where} so callers can append {@code
      * and} conditions. {@code r.id} is the transaction. The date filter is on the raw column so the
      * (household_id, date) index can serve it.
@@ -381,6 +441,7 @@ public class ReportTotals {
         if (!filter.merchantKeys().isEmpty()) {
             inner.append(" and t.merchant_key in (:merchantKeys)");
         }
+        inner.append(tagCondition(filter));
         String categoryFilter = filter.categoryKeys().isEmpty() ? "" : " and c.key in (:cats)";
         return " from ("
                 + inner
@@ -417,6 +478,9 @@ public class ReportTotals {
         }
         if (!filter.merchantKeys().isEmpty()) {
             sql = sql.param("merchantKeys", filter.merchantKeys());
+        }
+        if (!filter.tagIds().isEmpty()) {
+            sql = sql.param("tagIds", filter.tagIds());
         }
         return sql;
     }

@@ -51,6 +51,8 @@ export type Filters = {
   accounts: string[];
   categories: string[];
   merchants: string[];
+  tags: string[];
+  untagged: boolean;
 };
 
 /** Everything a saved report holds, as the page sees it. */
@@ -72,6 +74,8 @@ export const filtersOf = (params: ReportParams): Filters => ({
   accounts: params.accountIds,
   categories: params.categoryKeys,
   merchants: params.merchantKeys,
+  tags: params.tagIds,
+  untagged: params.untagged,
 });
 
 export const paramsOf = (state: ReportState): ReportParams => ({
@@ -80,6 +84,8 @@ export const paramsOf = (state: ReportState): ReportParams => ({
   accountIds: state.filters.accounts,
   categoryKeys: state.filters.categories,
   merchantKeys: state.filters.merchants,
+  tagIds: state.filters.tags,
+  untagged: state.filters.untagged,
 });
 
 /** True when saving `period` should default to moving with the calendar (the current period). */
@@ -118,6 +124,8 @@ export function toSetup(
       accounts: [...state.filters.accounts],
       categories: [...state.filters.categories],
       merchants: [...state.filters.merchants],
+      tags: [...state.filters.tags],
+      untagged: state.filters.untagged,
     },
     ...(state.cards && { cards: state.cards }),
   };
@@ -165,6 +173,9 @@ export function fromSetup(setup: ReportSetup | undefined): ReportState {
       accounts: setup?.filters?.accounts ?? [],
       categories: setup?.filters?.categories ?? [],
       merchants: setup?.filters?.merchants ?? [],
+      // Reports saved before tags have neither.
+      tags: setup?.filters?.tags ?? [],
+      untagged: setup?.filters?.untagged ?? false,
     },
     sections: sectionsOf(setup),
     cards: storedCards(setup),
@@ -205,6 +216,8 @@ export function isDirty(
     !sameSet(current.filters.accounts, saved.filters.accounts) ||
     !sameSet(current.filters.categories, saved.filters.categories) ||
     !sameSet(current.filters.merchants, saved.filters.merchants) ||
+    !sameSet(current.filters.tags, saved.filters.tags) ||
+    current.filters.untagged !== saved.filters.untagged ||
     !sameViews(current.sections, saved.sections) ||
     CARD_TABS.some((tab) => {
       const shown = current.cards?.[tab];

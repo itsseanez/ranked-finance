@@ -24,10 +24,20 @@ class AccountTransactionsRepository {
     static final int DEFAULT_LIMIT = 50;
     static final int MAX_LIMIT = 100;
 
-    private final JdbcClient jdbcClient;
+    /**
+     * Which tags a page keeps: rows with any of {@code tagIds}, rows with no tag ({@code
+     * untagged}), or either when both are set.
+     */
+    record TagFilter(Set<UUID> tagIds, boolean untagged) {
+        static final TagFilter NONE = new TagFilter(Set.of(), false);
+    }
 
-    AccountTransactionsRepository(JdbcClient jdbcClient) {
+    private final JdbcClient jdbcClient;
+    private final TagRepository tags;
+
+    AccountTransactionsRepository(JdbcClient jdbcClient, TagRepository tags) {
         this.jdbcClient = jdbcClient;
+        this.tags = tags;
     }
 
     AccountTransactionPage page(
@@ -37,14 +47,26 @@ class AccountTransactionsRepository {
             String cursorText,
             String q,
             Integer limit) {
+        return page(householdId, viewerId, accountId, cursorText, q, TagFilter.NONE, limit);
+    }
+
+    AccountTransactionPage page(
+            UUID householdId,
+            UUID viewerId,
+            UUID accountId,
+            String cursorText,
+            String q,
+            TagFilter tagFilter,
+            Integer limit) {
         PageCursor cursor = PageCursor.parse("cursor", cursorText);
         int size = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
         requireAccount(householdId, viewerId, accountId);
 
         // One row more than asked for, to know whether another page follows.
-        List<TransactionRow> rows = rows(householdId, viewerId, accountId, cursor, q, size + 1);
+        List<TransactionRow> rows =
+                rows(householdId, viewerId, accountId, cursor, q, tagFilter, size + 1);
         boolean more = rows.size() > size;
-        List<TransactionRow> items = more ? List.copyOf(rows.subList(0, size)) : rows;
+        List<TransactionRow> items = tags.attach(householdId, more ? rows.subList(0, size) : rows);
         String next = null;
         if (more) {
             TransactionRow last = items.getLast();
@@ -159,6 +181,7 @@ class AccountTransactionsRepository {
             UUID accountId,
             PageCursor cursor,
             String q,
+            TagFilter tagFilter,
             int limit) {
         boolean search = q != null && !q.isBlank();
         // A split parent is hidden; its lines are listed instead. Pending rows are listed.
@@ -174,6 +197,8 @@ class AccountTransactionsRepository {
                                                 ? " and (t.merchant ilike :pattern escape '\\'"
                                                         + " or t.description ilike :pattern escape '\\')"
                                                 : "")
+                                        + TagRepository.tagCondition(
+                                                !tagFilter.tagIds().isEmpty(), tagFilter.untagged())
                                         + (cursor.isFirst()
                                                 ? ""
                                                 : " and (t.date, t.id) < (:beforeDate, :beforeId)")
@@ -184,6 +209,9 @@ class AccountTransactionsRepository {
                         .param("limit", limit);
         if (search) {
             spec = spec.param("pattern", "%" + escapeLike(q.strip()) + "%");
+        }
+        if (!tagFilter.tagIds().isEmpty()) {
+            spec = spec.param("tagIds", tagFilter.tagIds());
         }
         if (!cursor.isFirst()) {
             spec =
@@ -199,8 +227,8 @@ class AccountTransactionsRepository {
     }
 
     /**
-     * Money in and out for each month on the page, over the whole month and ignoring the search.
-     * Pending rows are left out, and so are split lines (their parent counts once).
+     * Money in and out for each month on the page, over the whole month and ignoring the search and
+     * the tag filter. Pending rows are left out, and so are split lines (their parent counts once).
      */
     private List<MonthFlow> months(UUID householdId, UUID accountId, List<TransactionRow> items) {
         if (items.isEmpty()) {

@@ -56,6 +56,20 @@
   --color-slice-9: #9333ea;
   --color-slice-10: #c2410c;
   --color-slice-rest: #8c8c8c;
+  /* A tag's dot (lib/tags.ts names them, categories/TagPalette.java holds the same keys). Its name is
+     always beside it in ink, so each needs 3:1 on every theme's card. */
+  --color-tag-slate: #64748b;
+  --color-tag-gold: #b28b3a;
+  --color-tag-emerald: #059669;
+  --color-tag-teal: #0d9488;
+  --color-tag-sky: #0284c7;
+  --color-tag-blue: #2563eb;
+  --color-tag-indigo: #4f46e5;
+  --color-tag-violet: #7c3aed;
+  --color-tag-pink: #db2777;
+  --color-tag-rose: #e11d48;
+  --color-tag-orange: #ea580c;
+  --color-tag-amber: #d97706;
   /* One color per category group in charts (components/category-icons.ts). The donut sorts by size,
      so any two can touch: the usual largest eight are far apart, also with color blindness, and
      each is at least 3:1 on every theme's card (theme.test.ts). Change them as a set. */
@@ -191,6 +205,18 @@ body {
   --color-slice-9: #c084fc;
   --color-slice-10: #fb923c;
   --color-slice-rest: #6b6b73;
+  --color-tag-slate: #94a3b8;
+  --color-tag-gold: #dcba6a;
+  --color-tag-emerald: #34d399;
+  --color-tag-teal: #2dd4bf;
+  --color-tag-sky: #38bdf8;
+  --color-tag-blue: #60a5fa;
+  --color-tag-indigo: #818cf8;
+  --color-tag-violet: #a78bfa;
+  --color-tag-pink: #f472b6;
+  --color-tag-rose: #fb7185;
+  --color-tag-orange: #fb923c;
+  --color-tag-amber: #fbbf24;
   --color-cat-income: #16a34a;
   --color-cat-transfer: #67e8f9;
   --color-cat-housing: #26af9d;
@@ -663,6 +689,18 @@ body {
     --color-slice-9: #9333ea;
     --color-slice-10: #c2410c;
     --color-slice-rest: #8c8c8c;
+    --color-tag-slate: #64748b;
+    --color-tag-gold: #b28b3a;
+    --color-tag-emerald: #059669;
+    --color-tag-teal: #0d9488;
+    --color-tag-sky: #0284c7;
+    --color-tag-blue: #2563eb;
+    --color-tag-indigo: #4f46e5;
+    --color-tag-violet: #7c3aed;
+    --color-tag-pink: #db2777;
+    --color-tag-rose: #e11d48;
+    --color-tag-orange: #ea580c;
+    --color-tag-amber: #d97706;
     --color-cat-income: #16a34a;
     --color-cat-transfer: #00a0b8;
     --color-cat-housing: #00766d;

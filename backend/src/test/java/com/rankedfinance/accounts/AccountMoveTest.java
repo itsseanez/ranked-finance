@@ -532,4 +532,90 @@ class AccountMoveTest {
                                 .single())
                 .isTrue();
     }
+
+    private UUID tag(UUID household, String name, String color) {
+        UUID id = UUID.randomUUID();
+        TestHousehold.run(
+                household,
+                () ->
+                        jdbc.sql(
+                                        "insert into tags (id, household_id, name, color)"
+                                                + " values (:id, :h, :name, :color)")
+                                .param("id", id)
+                                .param("h", household)
+                                .param("name", name)
+                                .param("color", color)
+                                .update());
+        return id;
+    }
+
+    private void addTag(String table, UUID transactionId, UUID tagId, String source) {
+        // Source only for transaction_tags; the removals table has none.
+        boolean applied = source != null;
+        jdbc.sql(
+                        "insert into "
+                                + table
+                                + " (transaction_id, tag_id, household_id"
+                                + (applied ? ", source" : "")
+                                + ") values (:t, :tag, :h"
+                                + (applied ? ", '" + source + "'" : "")
+                                + ")")
+                .param("t", transactionId)
+                .param("tag", tagId)
+                .param("h", a)
+                .update();
+    }
+
+    /** "name/color/source" of the transaction's tags, as this household sees them. */
+    private java.util.List<String> tagsOf(UUID household, UUID transactionId) {
+        return TestHousehold.call(
+                household,
+                () ->
+                        jdbc.sql(
+                                        """
+                                        select g.name || '/' || g.color || '/' || tt.source
+                                        from transaction_tags tt join tags g on g.id = tt.tag_id
+                                        where tt.transaction_id = :t
+                                          and g.household_id = tt.household_id
+                                        order by g.name
+                                        """)
+                                .param("t", transactionId)
+                                .query(String.class)
+                                .list());
+    }
+
+    private int rows(UUID household, String table) {
+        return TestHousehold.call(
+                household,
+                () -> jdbc.sql("select count(*) from " + table).query(Integer.class).single());
+    }
+
+    @Test
+    void moveKeepsTagsAsTheTargetHouseholdsOwn() throws Exception {
+        UUID moving = cash(a, ann, "Mine");
+        UUID stays = cash(a, ann, "Joint");
+        UUID moved = transaction(a, moving, OCT_5, "-25.00");
+        UUID left = transaction(a, stays, OCT_5, "-10.00");
+        UUID trip = tag(a, "Trip", "sky");
+        UUID work = tag(a, "Work", "rose");
+        UUID unused = tag(a, "Unused", "gold");
+        // B already has a Trip tag, in another case and color.
+        tag(b, "TRIP", "teal");
+        addTag("transaction_tags", moved, trip, "user");
+        addTag("transaction_tags", moved, work, "rule");
+        addTag("transaction_tags", left, trip, "user");
+        addTag("transaction_tag_removals", moved, unused, null);
+
+        move(asAnn, moving, b).andExpect(status().isOk());
+
+        assertThat(tagsOf(b, moved)).containsExactly("TRIP/teal/user", "Work/rose/rule");
+        assertThat(tagsOf(a, left)).containsExactly("Trip/sky/user");
+        // Nothing crosses: A keeps its tags and its own row, B gets the one tag it lacked.
+        assertThat(rows(a, "tags")).isEqualTo(3);
+        assertThat(rows(a, "transaction_tags")).isEqualTo(1);
+        assertThat(rows(b, "tags")).isEqualTo(2);
+        assertThat(rows(b, "transaction_tags")).isEqualTo(2);
+        assertThat(rows(a, "transaction_tag_removals")).isZero();
+        assertThat(rows(b, "transaction_tag_removals")).isZero();
+    }
 }

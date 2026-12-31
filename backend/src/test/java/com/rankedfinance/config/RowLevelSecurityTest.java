@@ -36,7 +36,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Import(TestcontainersConfiguration.class)
 class RowLevelSecurityTest {
 
-    /** Every household table (V35). */
+    /** Every household table (V35, and later ones). */
     static final List<String> POLICY_TABLES =
             List.of(
                     "connections",
@@ -56,7 +56,11 @@ class RowLevelSecurityTest {
                     "saved_reports",
                     "sync_jobs",
                     "merchant_logos",
-                    "invitations");
+                    "invitations",
+                    "tags",
+                    "transaction_tags",
+                    "transaction_tag_removals",
+                    "category_rule_tags");
 
     @Autowired JdbcClient app;
     @Autowired PostgreSQLContainer postgres;
@@ -333,6 +337,8 @@ class RowLevelSecurityTest {
         UUID account = UUID.randomUUID();
         UUID out = UUID.randomUUID();
         UUID in = UUID.randomUUID();
+        UUID rule = UUID.randomUUID();
+        UUID tag = UUID.randomUUID();
         owner.sql(
                         """
                         insert into households (id, name, home_currency) values (:h, 'H', 'USD');
@@ -365,7 +371,15 @@ class RowLevelSecurityTest {
                           values (gen_random_uuid(), :h, :out, :in, 'open');
                         insert into category_rules
                             (id, household_id, pattern, match, category_id, priority)
-                          values (gen_random_uuid(), :h, 'COFFEE', 'contains', :category, 0);
+                          values (:rule, :h, 'COFFEE', 'contains', :category, 0);
+                        insert into tags (id, household_id, name, color)
+                          values (:tag, :h, 'Trip', 'sky');
+                        insert into transaction_tags (transaction_id, tag_id, household_id, source)
+                          values (:out, :tag, :h, 'user');
+                        insert into transaction_tag_removals (transaction_id, tag_id, household_id)
+                          values (:in, :tag, :h);
+                        insert into category_rule_tags (rule_id, tag_id, household_id)
+                          values (:rule, :tag, :h);
                         insert into plan_settings (household_id) values (:h);
                         insert into plan_goals (id, household_id, name, target_amount, position)
                           values (gen_random_uuid(), :h, 'Trip', 100, 0);
@@ -394,6 +408,8 @@ class RowLevelSecurityTest {
                 .param("account", account)
                 .param("out", out)
                 .param("in", in)
+                .param("rule", rule)
+                .param("tag", tag)
                 .param("category", category)
                 .update();
     }

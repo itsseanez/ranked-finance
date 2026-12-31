@@ -33,6 +33,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Import({
     TestcontainersConfiguration.class,
     AccountTransactionsRepository.class,
+    TagRepository.class,
     AccountRepository.class,
     UserRepository.class,
     MerchantLogoRepository.class
@@ -42,6 +43,7 @@ class AccountTransactionsRepositoryTest {
     @Autowired AccountTransactionsRepository repository;
     @Autowired AccountRepository accounts;
     @Autowired MerchantLogoRepository logos;
+    @Autowired TagRepository tags;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -441,5 +443,36 @@ class AccountTransactionsRepositoryTest {
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    void rowsCarryTheirTagsAndTheTagFilterNarrowsThem() {
+        UUID both = add("2026-11-05", "-1.00");
+        UUID one = add("2026-11-04", "-2.00");
+        UUID none = add("2026-11-03", "-3.00");
+        UUID trip = tags.create(household, "Trip", "sky");
+        UUID art = tags.create(household, "art", "rose");
+        tags.bulkUpdateTags(household, List.of(both), Set.of(trip, art), Set.of());
+        tags.bulkUpdateTags(household, List.of(one), Set.of(art), Set.of());
+
+        // Tags come by name, whatever its case.
+        assertThat(page(null, null, null).items())
+                .extracting(r -> r.tags().stream().map(TagChip::name).toList())
+                .containsExactly(List.of("art", "Trip"), List.of("art"), List.of());
+
+        assertThat(filtered(Set.of(trip), false)).containsExactly(both);
+        assertThat(filtered(Set.of(trip, art), false)).containsExactly(both, one);
+        assertThat(filtered(Set.of(), true)).containsExactly(none);
+        assertThat(filtered(Set.of(trip), true)).containsExactly(both, none);
+    }
+
+    private List<UUID> filtered(Set<UUID> tagIds, boolean untagged) {
+        var filter = new AccountTransactionsRepository.TagFilter(tagIds, untagged);
+        return repository
+                .page(household, owner, checking, null, null, filter, null)
+                .items()
+                .stream()
+                .map(TransactionRow::id)
+                .toList();
     }
 }

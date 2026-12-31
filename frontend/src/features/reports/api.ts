@@ -8,7 +8,11 @@ import {
 } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
-import { accountsQueryKey, reportsQueryKey } from "@/lib/query-keys";
+import {
+  accountsQueryKey,
+  reportDrillQueryKey,
+  reportsQueryKey,
+} from "@/lib/query-keys";
 import {
   toApiSearch,
   type ReportParams,
@@ -20,6 +24,7 @@ export type RankLine = components["schemas"]["RankLineView"];
 export type MerchantOption = components["schemas"]["MerchantOption"];
 export type ReportAccount = components["schemas"]["AccountResponse"];
 export type LayoutView = components["schemas"]["SetupView"];
+export type TagReport = components["schemas"]["TagReportResponse"];
 export type ReportTransactionPage =
   components["schemas"]["ReportTransactionPage"];
 export type ReportTransactionSummary =
@@ -35,18 +40,12 @@ export type ReportSection =
  */
 export type DrillTarget = {
   groupKey?: string;
-  flow?: "income" | "spending" | "invested" | "cash_flow";
+  flow?: "income" | "spending" | "income_spending" | "invested" | "cash_flow";
   noMerchant?: boolean;
 };
 
 const BASE = "/api/v1/reports";
 
-/**
- * Drill-down lists sit outside `reportsQueryKey` on purpose: a category change made in an open
- * drill-down refreshes the report behind it but not the list itself, so the changed row, its
- * "Always do this" offer, and keyboard focus stay put until the panel closes.
- */
-const drillQueryKey = ["report-drill"] as const;
 const DRILL_PAGE_SIZE = 50;
 
 const withQuery = (path: string, search: URLSearchParams) => {
@@ -84,7 +83,7 @@ export function useReportTransactions(
   const search = transactionSearch(params, target);
   search.set("limit", String(DRILL_PAGE_SIZE));
   return useInfiniteQuery({
-    queryKey: [...drillQueryKey, search.toString()],
+    queryKey: [...reportDrillQueryKey, search.toString()],
     initialPageParam: undefined as string | undefined,
     enabled,
     // Never refetched while open (not even on window focus); dropped when the list switches away,
@@ -119,6 +118,29 @@ export function useReportSummary(
     enabled,
   });
 }
+
+/** One tag's page: its totals, months, and breakdowns, in one scope. */
+export function useTagReport(id: string, scope: ReportScope, enabled = true) {
+  return useQuery({
+    queryKey: [...reportsQueryKey, "tag", id, scope],
+    queryFn: () => apiFetch<TagReport>(tagReportPath(id, scope)),
+    // Switching scope keeps the numbers on screen; another tag starts afresh.
+    placeholderData: (previous, query) =>
+      query?.queryKey[2] === id ? previous : undefined,
+    enabled,
+    retry: false,
+  });
+}
+
+const tagReportPath = (id: string, scope: ReportScope, suffix = "") =>
+  withQuery(
+    `${BASE}/tags/${encodeURIComponent(id)}${suffix}`,
+    new URLSearchParams({ scope }),
+  );
+
+/** The CSV download for a tag's page. */
+export const tagReportCsvUrl = (id: string, scope: ReportScope): string =>
+  tagReportPath(id, scope, ".csv");
 
 /** Waits until typing pauses before a value is used. */
 function useDebounced<T>(value: T, ms: number): T {

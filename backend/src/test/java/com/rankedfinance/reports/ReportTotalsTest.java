@@ -13,6 +13,7 @@ import com.rankedfinance.categories.CategoryKind;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.StarterData;
+import com.rankedfinance.categories.TagRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -40,7 +41,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     StarterData.class,
     AccountRepository.class,
     UserRepository.class,
-    ReportTotals.class
+    ReportTotals.class,
+    TagRepository.class
 })
 class ReportTotalsTest {
 
@@ -56,6 +58,7 @@ class ReportTotalsTest {
     @Autowired CategoryRepository categories;
     @Autowired StarterData starterData;
     @Autowired AccountRepository accounts;
+    @Autowired TagRepository tags;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -570,5 +573,102 @@ class ReportTotalsTest {
         assertThat(reports.fromTransactions(stranger, NOV_RANGE, NONE)).isEmpty();
         assertThat(reports.topMerchants(stranger, NOV_RANGE, NONE, 5)).isEmpty();
         assertThat(reports.investedByMonth(stranger, NOV_RANGE, NONE)).isEmpty();
+    }
+
+    private static ReportFilter tagged(Set<UUID> tagIds, boolean untagged) {
+        return new ReportFilter(null, null, null, null, tagIds, untagged);
+    }
+
+    private UUID tag(String name, UUID... transactionIds) {
+        UUID tag = tags.create(household, name, "sky");
+        tags.bulkUpdateTags(household, List.of(transactionIds), Set.of(tag), Set.of());
+        return tag;
+    }
+
+    @Test
+    void aTagNeverMakesMoneyCount() {
+        UUID cad = account("CAD card", AccountKind.DEBT, "CAD");
+        UUID paint = add(card, "-40.00", "shopping.home");
+        UUID refund = add(card, "10.00", "shopping.home");
+        UUID sold = add(checking, "25.00", "income.paycheck");
+        UUID uncategorized = add(checking, "-5.00", null);
+        UUID transfer = add(checking, "-500.00", "transfer.between_accounts");
+        UUID pending = add(card, NOV_10, "-99.00", "shopping.home", true, null);
+        UUID foreign = add(cad, "-900.00", "shopping.home");
+        UUID parent = add(checking, "-100.00", "shopping.home");
+        UUID line = add(checking, "-70.00", "shopping.home");
+        jdbc.sql("update transactions set parent_transaction_id = :p where id = :id")
+                .param("p", parent)
+                .param("id", line)
+                .update();
+        add(card, "-1000.00", "shopping.home"); // no tag
+        UUID remodel =
+                tag(
+                        "Remodel",
+                        paint,
+                        refund,
+                        sold,
+                        uncategorized,
+                        transfer,
+                        pending,
+                        foreign,
+                        parent,
+                        line);
+        recompute();
+        ReportFilter filter = tagged(Set.of(remodel), false);
+
+        var rows = reports.byMonthAndCategory(household, NOV_RANGE, filter);
+
+        assertThat(spending(rows)).isEqualByComparingTo("105.00"); // 40 - 10 + 5 + 70
+        assertThat(income(rows)).isEqualByComparingTo("25.00");
+        assertThat(reports.countByMonth(household, NOV_RANGE, filter)).isEqualTo(Map.of(NOV, 5));
+    }
+
+    @Test
+    void untaggedAndTagFiltersSplitTheRowsAndNeverReadMonthlyTotals() {
+        UUID both = add(card, "-1.00", "food.groceries");
+        UUID one = add(card, "-2.00", "food.groceries");
+        add(card, "-4.00", "food.groceries");
+        UUID a = tag("A", both);
+        UUID b = tag("B", both, one);
+        // No recompute: monthly_totals is empty, so a filtered read that used it would find
+        // nothing.
+
+        for (var expected :
+                Map.of(
+                                tagged(Set.of(a), false), "1.00",
+                                // A row with both tags counts once.
+                                tagged(Set.of(a, b), false), "3.00",
+                                tagged(null, true), "4.00",
+                                tagged(Set.of(a), true), "5.00")
+                        .entrySet()) {
+            assertThat(expected.getKey().readsMonthlyTotals()).isFalse();
+            assertThat(
+                            spending(
+                                    reports.byMonthAndCategory(
+                                            household, NOV_RANGE, expected.getKey())))
+                    .as(expected.getKey().toString())
+                    .isEqualByComparingTo(expected.getValue());
+        }
+        assertThat(NONE.readsMonthlyTotals()).isTrue();
+    }
+
+    @Test
+    void aTagsSpanIsItsCountedTransactions() {
+        LocalDate oct3 = LocalDate.of(2026, 10, 3);
+        UUID pending = add(card, oct3.minusDays(2), "-1.00", "food.groceries", true, null);
+        UUID first = add(card, oct3, "-1.00", "food.groceries", false, null);
+        UUID last = add(card, "-1.00", "food.groceries");
+        add(card, oct3.minusDays(1), "-1.00", "food.groceries", false, null);
+        UUID trip = tag("Trip", pending, first, last);
+        UUID empty = tag("Empty");
+        ReportRange all = new ReportRange("custom", ReportRange.EARLIEST, NOV.atEndOfMonth());
+
+        assertThat(reports.countedSpan(household, all, tagged(Set.of(trip), false)))
+                .contains(new ReportTotals.DateSpan(oct3, NOV_10));
+        assertThat(reports.countedSpan(household, all, tagged(Set.of(empty), false))).isEmpty();
+        // The average window of a tag starts with the tag, not with the household's history.
+        assertThat(reports.firstDate(household, tagged(Set.of(trip), false))).contains(oct3);
+        assertThat(reports.firstDate(household, NONE)).contains(oct3.minusDays(1));
     }
 }

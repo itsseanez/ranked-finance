@@ -41,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
     MonthlyTotalsRepository.class,
     CategoryRepository.class,
     CategoryRuleRepository.class,
+    TagRepository.class,
     StarterData.class,
     TransactionRepository.class,
     ConnectionRepository.class,
