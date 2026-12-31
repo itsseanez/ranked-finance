@@ -123,7 +123,9 @@ export function RankBanner({
       }
     >
       <RankBannerArt rank={view.rank} />
-      <div className="flex items-center gap-4">
+      <div
+        className={`flex min-w-0 items-center gap-4 ${next ? "flex-[3_1_22rem]" : "flex-1"}`}
+      >
         <RankCrest rank={view.rank ?? null} size="xl" />
         <div className="min-w-0">
           <p
@@ -149,7 +151,7 @@ export function RankBanner({
           </p>
           {rare && (
             <p
-              className={`mt-1 text-[17px] ${banner ? "rank-banner-text" : "text-white/90"}`}
+              className={`mt-1 max-w-2xl text-[17px] ${banner ? "rank-banner-text" : "text-white/90"}`}
             >
               <Figures
                 text={capitalize(rare)}
@@ -164,7 +166,7 @@ export function RankBanner({
           {/* What this rank frees you to do (Legend: that you don't have to work anymore). */}
           {freed && (
             <p
-              className={`mt-2 text-[15px] font-semibold ${banner ? "rank-banner-strong" : ""}`}
+              className={`mt-2 max-w-2xl text-[15px] font-semibold ${banner ? "rank-banner-strong" : ""}`}
             >
               {freed}
             </p>
@@ -172,13 +174,15 @@ export function RankBanner({
         </div>
       </div>
       {next && (
-        <div className="min-w-64 flex-1">
+        <div className="min-w-[min(100%,16rem)] flex-[2_1_16rem]">
           <>
             <div className="flex justify-between gap-4">
               <p className="text-[15px] font-semibold">
                 {text.nextGoal(next.name ?? "", rankText.goal(next, currency))}
               </p>
-              {percent != null && <p className="font-semibold">{percent}%</p>}
+              {percent != null && (
+                <p className="font-semibold tabular-nums">{percent}%</p>
+              )}
             </div>
             {percent != null && (
               <progress
