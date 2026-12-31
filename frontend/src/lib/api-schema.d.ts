@@ -2422,6 +2422,7 @@ export interface components {
             /** Format: int32 */
             extraShiftsPerWeek?: number;
             sourceName?: string;
+            sourceType?: string;
             shiftPay?: string;
             estimated?: boolean;
             addedMonthly?: string;
@@ -2554,6 +2555,7 @@ export interface components {
             /** Format: uuid */
             sourceId?: string;
             sourceName?: string;
+            sourceType?: string;
             shiftPay?: string;
             estimated?: boolean;
             stepId?: string;

@@ -3,25 +3,80 @@ import type { ExtraPay, PlanStep, WorkMoreDate } from "@/lib/plan";
 import { rankName, stepTitle, type StepContext } from "@/lib/plan-text";
 import { plural } from "@/lib/rank-text";
 
-/** How a source pays. The two flags mirror the server's IncomeType. */
+/** How a source pays. The flags mirror the server's IncomeType. */
 type PayType = {
   key: string;
   label: string;
   /** The amount changes from one payday to the next. */
   variable: boolean;
-  /** Picking up more hours, shifts, or jobs pays more. */
+  /** Picking up more shifts lets the app estimate extra-shift pay from a paycheck. */
   extraWork: boolean;
+  /** Shows the extra shift or session pay field without opening the disclosure button. */
+  showExtraField: boolean;
+  /** False when extra-work pay does not apply to this pay type at all (per diem). */
+  allowsExtraWork: boolean;
 };
 
 export const payTypes: PayType[] = [
-  { key: "salary", label: "Salary", variable: false, extraWork: false },
-  { key: "hourly", label: "Hourly", variable: true, extraWork: true },
-  { key: "tips", label: "Tips", variable: true, extraWork: true },
-  { key: "per_diem", label: "Per diem", variable: true, extraWork: true },
-  { key: "gig", label: "Gig work", variable: true, extraWork: true },
-  { key: "commission", label: "Commission", variable: true, extraWork: false },
-  { key: "other", label: "Other", variable: true, extraWork: false },
+  {
+    key: "salary",
+    label: "Salary",
+    variable: false,
+    extraWork: false,
+    showExtraField: false,
+    allowsExtraWork: true,
+  },
+  {
+    key: "hourly",
+    label: "Hourly",
+    variable: true,
+    extraWork: true,
+    showExtraField: true,
+    allowsExtraWork: true,
+  },
+  {
+    key: "tips",
+    label: "Tips",
+    variable: true,
+    extraWork: true,
+    showExtraField: true,
+    allowsExtraWork: true,
+  },
+  {
+    key: "per_diem",
+    label: "Per diem",
+    variable: true,
+    extraWork: false,
+    showExtraField: false,
+    allowsExtraWork: false,
+  },
+  {
+    key: "gig",
+    label: "Gig work",
+    variable: true,
+    extraWork: false,
+    showExtraField: true,
+    allowsExtraWork: true,
+  },
+  {
+    key: "commission",
+    label: "Commission",
+    variable: true,
+    extraWork: false,
+    showExtraField: false,
+    allowsExtraWork: true,
+  },
+  {
+    key: "other",
+    label: "Other",
+    variable: true,
+    extraWork: false,
+    showExtraField: false,
+    allowsExtraWork: true,
+  },
 ];
+
+export const isGig = (typeKey: string | undefined) => typeKey === "gig";
 
 /** A type this build doesn't know reads as Other. */
 export const payType = (key: string | undefined): PayType =>
@@ -347,8 +402,12 @@ export const incomeText = {
     heading: "Income sources",
     paused: "Paused",
     notCounted: "Not counted while paused",
-    shift: (amount: string, estimated: boolean) =>
-      estimated ? `~${amount}/shift est.` : `${amount}/shift`,
+    shift: (amount: string, estimated: boolean, typeKey?: string) =>
+      isGig(typeKey)
+        ? `${amount}/session`
+        : estimated
+          ? `~${amount}/shift est.`
+          : `${amount}/shift`,
     menu: (name: string) => `More for ${name}`,
     edit: "Edit",
     pause: "Pause",
@@ -396,11 +455,16 @@ export const incomeText = {
     rangeHint: "What a slow payday and a good one bring. Optional.",
     rangeLow: "Typical low",
     rangeHigh: "Typical high",
-    shift: "Typical extra shift pay",
-    shiftHint: (estimate: string | null) =>
+    shift: (typeKey?: string) =>
+      isGig(typeKey)
+        ? "Typical extra gig / session pay"
+        : "Typical extra shift pay",
+    shiftHint: (estimate: string | null, typeKey?: string) =>
       estimate
         ? `Leave it blank to use our estimate of ${estimate} a shift.`
-        : "Shows how extra shifts move your dates. Optional.",
+        : isGig(typeKey)
+          ? "What one extra gig or session brings. Optional. Turns on Work more on your Plan."
+          : "Shows how extra shifts move your dates. Optional.",
     more: (range: boolean) =>
       range ? "Add a pay range or extra shift pay" : "Add extra shift pay",
     account: "Deposited to (optional)",
@@ -444,15 +508,24 @@ export const incomeText = {
   },
   workMore: {
     heading: "Work more, rank up sooner",
-    legend: "Extra shifts a week",
-    option: (n: number) => `+${n} ${plural(n, "shift", "shifts")}`,
+    legend: (typeKey?: string) =>
+      isGig(typeKey) ? "Extra sessions a week" : "Extra shifts a week",
+    option: (n: number, typeKey?: string) =>
+      isGig(typeKey) ? `+${n}` : `+${n} ${plural(n, "shift", "shifts")}`,
+    optionLabel: (n: number, typeKey?: string) =>
+      isGig(typeKey) ? `+${n} ${plural(n, "session", "sessions")}` : undefined,
     from: (name: string) => `from ${name}`,
     now: "Now",
-    withShifts: "With shifts",
+    withShifts: (typeKey?: string) =>
+      isGig(typeKey) ? "With sessions" : "With shifts",
     noDates: "Dates show here once your plan has enough history.",
-    basis: (shift: string) => `Based on ${shift}/shift`,
+    basis: (shift: string, typeKey?: string) =>
+      isGig(typeKey) ? `Based on ${shift}/session` : `Based on ${shift}/shift`,
     estimated: "(estimated)",
     edit: "Edit",
-    editLabel: "Edit shift pay in Settings",
+    editLabel: (typeKey?: string) =>
+      isGig(typeKey)
+        ? "Edit extra session pay in Settings"
+        : "Edit shift pay in Settings",
   },
 };

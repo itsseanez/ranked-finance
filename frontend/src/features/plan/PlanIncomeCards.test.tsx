@@ -240,6 +240,42 @@ describe("WorkMoreCard", () => {
     expect(screen.getByText("(estimated)")).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
+
+  it("gigWorkUsesSessionWordingAndCompactButtons", async () => {
+    showWork({
+      sourceName: "Rideshare",
+      sourceType: "gig",
+      shiftPay: "90.00",
+      estimated: false,
+      scenarios: [
+        {
+          extraShifts: 1,
+          addedMonthly: "360.00",
+          rank: projected("2027-06-14", 14, 0),
+        },
+        {
+          extraShifts: 2,
+          addedMonthly: "720.00",
+          rank: projected("2027-04-28", 61, 2),
+        },
+        {
+          extraShifts: 3,
+          addedMonthly: "1080.00",
+          rank: projected("2027-03-28", 92, 3),
+        },
+      ],
+    });
+    expect(
+      screen.getByRole("group", { name: "Extra sessions a week" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("With sessions")).toBeInTheDocument();
+    expect(screen.getByText("Based on $90/session")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Edit extra session pay in Settings" }),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "+2 sessions" }));
+    expect(screen.getByText(wholeText("+$720/mo"))).toBeInTheDocument();
+  });
 });
 
 describe("Free for your plan", () => {

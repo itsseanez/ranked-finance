@@ -102,6 +102,7 @@ class UnreachableOptionsTest {
                         new ExtraShifts(
                                 2,
                                 "Bar",
+                                IncomeType.TIPS,
                                 d("100.00"),
                                 true,
                                 d("800.00"),
@@ -325,17 +326,20 @@ class UnreachableOptionsTest {
                 options(goal("Trip", null, "6000.00", IN_SIX_MONTHS), "500.00", List.of(job));
 
         switch (type) {
-            case HOURLY, TIPS, GIG, PER_DIEM ->
-                    assertThat(options.extraShifts().extraShiftsPerWeek()).isEqualTo(2);
-            case SALARY, COMMISSION, OTHER -> assertThat(options.extraShifts()).isNull();
+            case HOURLY, TIPS -> {
+                assertThat(options.extraShifts().extraShiftsPerWeek()).isEqualTo(2);
+                assertThat(options.extraShifts().sourceType()).isEqualTo(type);
+            }
+            case SALARY, COMMISSION, PER_DIEM, GIG, OTHER ->
+                    assertThat(options.extraShifts()).isNull();
         }
     }
 
     @Test
     void theSameSourceAsWorkMoreIsUsed() {
-        IncomeSource clinic =
-                source().name("Clinic")
-                        .pays(IncomeType.PER_DIEM, PaySchedule.BIWEEKLY, "900.00")
+        IncomeSource rideshare =
+                source().name("Rideshare")
+                        .pays(IncomeType.GIG, PaySchedule.BIWEEKLY, "900.00")
                         .extraShift("320.00")
                         .build();
 
@@ -343,11 +347,25 @@ class UnreachableOptionsTest {
                 options(
                         goal("Trip", null, "6000.00", IN_SIX_MONTHS),
                         "500.00",
-                        List.of(BAR, clinic));
+                        List.of(BAR, rideshare));
 
-        assertThat(options.extraShifts().sourceName()).isEqualTo("Clinic");
+        assertThat(options.extraShifts().sourceName()).isEqualTo("Rideshare");
+        assertThat(options.extraShifts().sourceType()).isEqualTo(IncomeType.GIG);
         assertThat(options.extraShifts().estimated()).isFalse();
         assertThat(options.extraShifts().addedMonthly()).isEqualTo(d("1280.00"));
+
+        IncomeSource perDiem =
+                source().name("Site")
+                        .pays(IncomeType.PER_DIEM, PaySchedule.BIWEEKLY, "900.00")
+                        .extraShift("320.00")
+                        .build();
+        assertThat(
+                        options(
+                                        goal("Trip", null, "6000.00", IN_SIX_MONTHS),
+                                        "500.00",
+                                        List.of(perDiem))
+                                .extraShifts())
+                .isNull();
     }
 
     @Test

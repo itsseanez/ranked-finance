@@ -158,6 +158,7 @@ final class PlanViews {
         return new WorkMoreView(
                 work.sourceId(),
                 work.sourceName(),
+                work.sourceType().key(),
                 money(work.shiftPay()),
                 work.estimated(),
                 work.stepId(),
@@ -236,6 +237,7 @@ final class PlanViews {
                         : new ExtraShiftsOptionView(
                                 shifts.extraShiftsPerWeek(),
                                 shifts.sourceName(),
+                                shifts.sourceType().key(),
                                 money(shifts.shiftPay()),
                                 shifts.estimated(),
                                 money(shifts.addedMonthly()),

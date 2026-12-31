@@ -63,6 +63,9 @@ public final class SteadyPay {
      * Empty when the source has no shifts to pick up.
      */
     public static Optional<ShiftPay> effectiveShiftPay(IncomeSource source) {
+        if (!source.type().allowsExtraWork()) {
+            return Optional.empty();
+        }
         if (source.extraShiftAmount() != null) {
             return Optional.of(new ShiftPay(source.extraShiftAmount(), false));
         }

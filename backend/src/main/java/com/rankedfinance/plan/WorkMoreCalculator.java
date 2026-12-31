@@ -78,6 +78,7 @@ public final class WorkMoreCalculator {
                 new WorkMore(
                         source.id(),
                         source.name(),
+                        source.type(),
                         shift.amount(),
                         shift.estimated(),
                         targets.stepId(),
@@ -99,7 +100,7 @@ public final class WorkMoreCalculator {
     static Optional<IncomeSource> primaryShiftSource(List<IncomeSource> sources) {
         List<IncomeSource> active = sources.stream().filter(IncomeSource::active).toList();
         return active.stream()
-                .filter(s -> s.extraShiftAmount() != null)
+                .filter(s -> s.type().allowsExtraWork() && s.extraShiftAmount() != null)
                 .findFirst()
                 .or(() -> active.stream().filter(s -> s.type().supportsExtraWork()).findFirst());
     }

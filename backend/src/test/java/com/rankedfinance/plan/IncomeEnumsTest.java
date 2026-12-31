@@ -31,12 +31,19 @@ class IncomeEnumsTest {
     }
 
     @Test
-    void onlySalaryIsFixedAndFourTypesTakeExtraWork() {
+    void onlySalaryIsFixedAndExtraWorkFollowsTheType() {
         assertThat(Arrays.stream(IncomeType.values()).filter(t -> !t.isVariable()))
                 .containsExactly(IncomeType.SALARY);
         assertThat(Arrays.stream(IncomeType.values()).filter(IncomeType::supportsExtraWork))
+                .containsExactly(IncomeType.HOURLY, IncomeType.TIPS);
+        assertThat(Arrays.stream(IncomeType.values()).filter(IncomeType::allowsExtraWork))
                 .containsExactly(
-                        IncomeType.HOURLY, IncomeType.TIPS, IncomeType.PER_DIEM, IncomeType.GIG);
+                        IncomeType.SALARY,
+                        IncomeType.HOURLY,
+                        IncomeType.TIPS,
+                        IncomeType.COMMISSION,
+                        IncomeType.GIG,
+                        IncomeType.OTHER);
     }
 
     @Test

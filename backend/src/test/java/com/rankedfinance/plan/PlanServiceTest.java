@@ -507,6 +507,7 @@ class PlanServiceTest {
         assertThat(response.incomeSummary().getFirst().estimatedShiftPay()).isEqualTo("125.00");
         WorkMoreView work = response.workMore();
         assertThat(work.sourceName()).isEqualTo("Bar");
+        assertThat(work.sourceType()).isEqualTo("tips");
         assertThat(work.shiftPay()).isEqualTo("125.00");
         assertThat(work.estimated()).isTrue();
         assertThat(work.stepId()).isEqualTo("gold:save_emergency_fund");
@@ -726,7 +727,7 @@ class PlanServiceTest {
                                                 new CategorySpendView(
                                                         "food.groceries", "Groceries", "2000.00"))),
                                 new ExtraShiftsOptionView(
-                                        2, "Bar", "150.00", true, "1200.00", date)));
+                                        2, "Bar", "tips", "150.00", true, "1200.00", date)));
         assertThat(step(response, bike.toString()).options()).isNull();
         assertThat(step(response, "gold:save_emergency_fund").options()).isNull();
         assertThat(step(response, "gold:save_emergency_fund").spendingGuard()).isNull();

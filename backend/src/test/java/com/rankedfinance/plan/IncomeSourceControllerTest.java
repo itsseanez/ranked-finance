@@ -268,6 +268,40 @@ class IncomeSourceControllerTest {
         send(patch(BASE + "/" + id), "{\"name\":\"X\"}").andExpect(status().isNotFound());
     }
 
+    @Test
+    void perDiemClearsExtraShiftAmountAndGigHasNoEstimate() throws Exception {
+        send(
+                        post(BASE),
+                        """
+                        {"name":"Site","type":"per_diem","schedule":"biweekly",
+                         "plannedAmount":"900","extraShiftAmount":"200"}
+                        """)
+                .andExpect(status().isCreated());
+        send(
+                        post(BASE),
+                        """
+                        {"name":"Rideshare","type":"gig","schedule":"weekly",
+                         "plannedAmount":"500"}
+                        """)
+                .andExpect(status().isCreated());
+
+        list().andExpect(jsonPath("$.sources[0].type").value("per_diem"))
+                .andExpect(jsonPath("$.sources[0].extraShiftAmount").value((Object) null))
+                .andExpect(jsonPath("$.sources[0].shiftPay").value((Object) null))
+                .andExpect(jsonPath("$.sources[0].shiftPayEstimated").value(false))
+                .andExpect(jsonPath("$.sources[1].type").value("gig"))
+                .andExpect(jsonPath("$.sources[1].extraShiftAmount").value((Object) null))
+                .andExpect(jsonPath("$.sources[1].shiftPay").value((Object) null))
+                .andExpect(jsonPath("$.sources[1].shiftPayEstimated").value(false));
+
+        UUID gigId = sources.list(household).get(1).id();
+        send(patch(BASE + "/" + gigId), "{\"extraShiftAmount\":\"95\"}")
+                .andExpect(status().isNoContent());
+        send(patch(BASE + "/" + gigId), "{\"type\":\"per_diem\"}")
+                .andExpect(status().isNoContent());
+        assertThat(sources.find(household, gigId).orElseThrow().extraShiftAmount()).isNull();
+    }
+
     private void refused(String json, String field) throws Exception {
         send(post(BASE), json)
                 .andExpect(status().isBadRequest())

@@ -79,8 +79,12 @@ export const optionsText = {
   extraShifts: (option: ExtraShiftsOptionView, currency: string) => {
     const shifts = option.extraShiftsPerWeek ?? 1;
     const added = perMonth(formatMoney(option.addedMonthly ?? "0", currency));
+    const unit =
+      option.sourceType === "gig"
+        ? plural(shifts, "session a week reaches", "sessions a week reach")
+        : plural(shifts, "shift a week reaches", "shifts a week reach");
     return {
-      title: `${shifts} extra ${plural(shifts, "shift a week reaches", "shifts a week reach")} it by ${month(option.projectedOn)}`,
+      title: `${shifts} extra ${unit} it by ${month(option.projectedOn)}`,
       detail: `+${added}${option.sourceName ? ` from ${option.sourceName}` : ""}${option.estimated ? " (estimated)" : ""}`,
     };
   },

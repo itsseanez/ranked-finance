@@ -12,6 +12,7 @@ import java.time.LocalDate;
 public record ExtraShiftsOptionView(
         int extraShiftsPerWeek,
         String sourceName,
+        String sourceType,
         String shiftPay,
         boolean estimated,
         String addedMonthly,

@@ -122,19 +122,106 @@ describe("IncomeSourceDialog", () => {
     expect(screen.getByText("1 paycheck/mo × $4,600")).toBeInTheDocument();
   });
 
-  it.each(["Hourly", "Tips", "Per diem", "Gig work"])(
-    "%sShowsShiftPayWithAnEstimate",
-    async (type) => {
-      renderDialog();
-      await pick(type);
-      await userEvent.type(field("Pay per paycheck"), "1,800");
-      expect(field("Typical extra shift pay")).toHaveAttribute(
-        "placeholder",
-        "180",
-      );
-      expect(field("Typical low")).toBeInTheDocument();
-    },
-  );
+  it.each(["Hourly", "Tips"])("%sShowsShiftPayWithAnEstimate", async (type) => {
+    renderDialog();
+    await pick(type);
+    await userEvent.type(field("Pay per paycheck"), "1,800");
+    expect(field("Typical extra shift pay")).toHaveAttribute(
+      "placeholder",
+      "180",
+    );
+    expect(field("Typical low")).toBeInTheDocument();
+  });
+
+  it("perDiemHidesExtraShiftFieldsAndClearsSavedAmount", async () => {
+    const { sent, onClose } = renderDialog({
+      source: {
+        id: "s1",
+        name: "Clinic",
+        type: "hourly",
+        schedule: "biweekly",
+        plannedAmount: "900.00",
+        extraShiftAmount: "200.00",
+        active: true,
+      },
+    });
+    expect(field("Typical extra shift pay")).toHaveValue("200");
+    await pick("Per diem");
+    expect(
+      screen.queryByLabelText("Typical extra shift pay"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Typical extra gig / session pay"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Add .*shift pay/ }),
+    ).not.toBeInTheDocument();
+    expect(field("Typical low")).toBeInTheDocument();
+
+    await submit("Save");
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(sent).toEqual([
+      {
+        method: "PATCH",
+        path: `${SOURCES}/s1`,
+        body: {
+          name: "Clinic",
+          type: "per_diem",
+          schedule: "biweekly",
+          plannedAmount: "900.00",
+          clearExtraShiftAmount: true,
+        },
+      },
+    ]);
+  });
+
+  it("gigWorkShowsOptInSessionPayWithoutAnEstimate", async () => {
+    const { sent, onClose } = renderDialog();
+    await pick("Gig work");
+    await userEvent.type(field("Name"), "Rideshare");
+    await userEvent.type(field("Pay per paycheck"), "1,800");
+    const session = field("Typical extra gig / session pay");
+    expect(session).not.toHaveAttribute("placeholder");
+    expect(
+      screen.getByText(/What one extra gig or session brings/),
+    ).toBeInTheDocument();
+    expect(field("Typical low")).toBeInTheDocument();
+
+    await submit();
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(sent[0]).toEqual({
+      method: "POST",
+      path: SOURCES,
+      body: {
+        name: "Rideshare",
+        type: "gig",
+        schedule: "biweekly",
+        plannedAmount: "1800.00",
+      },
+    });
+  });
+
+  it("gigWorkSavesEnteredSessionPay", async () => {
+    const { sent, onClose } = renderDialog();
+    await pick("Gig work");
+    await userEvent.type(field("Name"), "Rideshare");
+    await userEvent.type(field("Pay per paycheck"), "500");
+    await userEvent.type(field("Typical extra gig / session pay"), "95");
+
+    await submit();
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(sent[0]).toEqual({
+      method: "POST",
+      path: SOURCES,
+      body: {
+        name: "Rideshare",
+        type: "gig",
+        schedule: "biweekly",
+        plannedAmount: "500.00",
+        extraShiftAmount: "95.00",
+      },
+    });
+  });
 
   it("salaryKeepsRangeAndShiftPayBehindAButton", async () => {
     renderDialog();

@@ -24,10 +24,12 @@ const t = incomeText.workMore;
 function Change({
   name,
   mark,
+  afterLabel,
   change,
 }: {
   name: string;
   mark?: ReactNode;
+  afterLabel: string;
   change: DateChange;
 }) {
   return (
@@ -61,7 +63,7 @@ function Change({
           </>
         )}
         <div className="min-w-0">
-          <dt className="text-xs text-ink/70">{t.withShifts}</dt>
+          <dt className="text-xs text-ink/70">{afterLabel}</dt>
           <dd className="mt-0.5 text-sm font-semibold whitespace-nowrap">
             {change.to}
           </dd>
@@ -99,23 +101,30 @@ export function WorkMoreCard({
   const stepChange = hasOwnTarget(step, work.rank)
     ? dateChange(work.baselineStep, scenario.step)
     : null;
+  const sourceType = work.sourceType;
+  const legend = t.legend(sourceType);
+  const afterLabel = t.withShifts(sourceType);
   return (
     <section aria-labelledby="work-more" className={`${card} p-5`}>
       <h2 id="work-more" className="text-[15px] font-semibold tracking-tight">
         {t.heading}
       </h2>
       <p aria-hidden className="mt-3 text-xs text-ink/70">
-        {t.legend}
+        {legend}
       </p>
       <SegmentedControl
         className="mt-1.5 w-full"
-        legend={t.legend}
+        legend={legend}
         value={String(scenario.extraShifts)}
         onChange={setShifts}
-        options={scenarios.map((s) => ({
-          value: String(s.extraShifts),
-          label: t.option(s.extraShifts ?? 0),
-        }))}
+        options={scenarios.map((s) => {
+          const n = s.extraShifts ?? 0;
+          return {
+            value: String(s.extraShifts),
+            label: t.option(n, sourceType),
+            ariaLabel: t.optionLabel(n, sourceType),
+          };
+        })}
       />
       <div aria-live="polite">
         <p className="mt-4 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -146,12 +155,14 @@ export function WorkMoreCard({
                     )}
                   />
                 }
+                afterLabel={afterLabel}
                 change={rankChange}
               />
             )}
             {stepChange && step && (
               <Change
                 name={text.step.title(step, context)}
+                afterLabel={afterLabel}
                 change={stepChange}
               />
             )}
@@ -161,14 +172,14 @@ export function WorkMoreCard({
         )}
       </div>
       <p className="mt-3 flex flex-wrap items-center gap-x-1.5 text-xs text-ink/70 tabular-nums">
-        <span>{t.basis(money(work.shiftPay))}</span>
+        <span>{t.basis(money(work.shiftPay), sourceType)}</span>
         {work.estimated && <span>{t.estimated}</span>}
         {canEdit && (
           <>
             <span aria-hidden>·</span>
             <Link
               to="/settings/income"
-              aria-label={t.editLabel}
+              aria-label={t.editLabel(sourceType)}
               className={smallLink}
             >
               {t.edit}

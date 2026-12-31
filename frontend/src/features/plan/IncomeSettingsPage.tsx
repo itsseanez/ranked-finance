@@ -357,6 +357,7 @@ function SourceRow({
                 {t.list.shift(
                   money(source.shiftPay),
                   source.shiftPayEstimated ?? false,
+                  source.type,
                 )}
               </span>
             )}

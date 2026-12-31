@@ -91,6 +91,7 @@ public record UnreachableOptions(
     public record ExtraShifts(
             int extraShiftsPerWeek,
             String sourceName,
+            IncomeType sourceType,
             BigDecimal shiftPay,
             boolean estimated,
             BigDecimal addedMonthly,
@@ -264,6 +265,7 @@ public record UnreachableOptions(
                 return new ExtraShifts(
                         shifts,
                         source.get().name(),
+                        source.get().type(),
                         shift.amount(),
                         shift.estimated(),
                         added,

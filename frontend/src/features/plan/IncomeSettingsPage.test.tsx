@@ -151,7 +151,7 @@ describe("IncomeSettingsPage", () => {
     const list = within(screen.getByRole("region", { name: "Income sources" }));
     expect(list.getByText("$4,600 every 2 weeks")).toBeInTheDocument();
     expect(list.getByText("~$120/shift est.")).toBeInTheDocument();
-    expect(list.getByText("$90/shift")).toBeInTheDocument();
+    expect(list.getByText("$90/session")).toBeInTheDocument();
     expect(list.getByText("Paused")).toBeInTheDocument();
     expect(list.getByRole("link", { name: "Checking" })).toHaveAttribute(
       "href",

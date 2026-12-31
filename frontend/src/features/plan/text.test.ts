@@ -246,6 +246,38 @@ describe("options for a late goal", () => {
       title: "2 extra shifts a week reach it by Jun 2027",
       detail: "+$720/mo from Mercy Hospital",
     });
+    expect(
+      optionsText.extraShifts(
+        {
+          extraShiftsPerWeek: 1,
+          sourceName: "Rideshare",
+          sourceType: "gig",
+          addedMonthly: "360.00",
+          projectedOn: "2027-06-20",
+          estimated: false,
+        },
+        "USD",
+      ),
+    ).toEqual({
+      title: "1 extra session a week reaches it by Jun 2027",
+      detail: "+$360/mo from Rideshare",
+    });
+    expect(
+      optionsText.extraShifts(
+        {
+          extraShiftsPerWeek: 2,
+          sourceName: "Rideshare",
+          sourceType: "gig",
+          addedMonthly: "720.00",
+          projectedOn: "2027-06-20",
+          estimated: false,
+        },
+        "USD",
+      ),
+    ).toEqual({
+      title: "2 extra sessions a week reach it by Jun 2027",
+      detail: "+$720/mo from Rideshare",
+    });
   });
 });
 

@@ -215,6 +215,23 @@ describe("GoalOptionsPanel", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("gigWorkUsesSessionWording", () => {
+    showPanel({
+      extraShifts: {
+        ...options.extraShifts,
+        sourceName: "Rideshare",
+        sourceType: "gig",
+        estimated: false,
+      },
+    });
+    expect(
+      screen.getByText(
+        wholeText("1 extra session a week reaches it by Jun 2027"),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("+$720/mo from Rideshare")).toBeInTheDocument();
+  });
+
   it("onceItWorksThePanelGoesAndFocusStaysOnTheGoal", async () => {
     const plan = (step: PlanStep): PlanView => ({
       currency: "USD",
