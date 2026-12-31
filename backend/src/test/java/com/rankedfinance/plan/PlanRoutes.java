@@ -1,15 +1,19 @@
 package com.rankedfinance.plan;
 
+import com.rankedfinance.plan.PlanSection.CashFlowSection;
 import com.rankedfinance.plan.PlanSection.GoalGap;
 import com.rankedfinance.plan.PlanSection.RankSection;
 import com.rankedfinance.plan.PlanWaterfall.WaterfallInputs;
 import com.rankedfinance.ranks.Outcome;
 import com.rankedfinance.ranks.Rank;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /** Small routes and waterfall inputs for tests about what extra money does to the plan. */
 final class PlanRoutes {
@@ -46,6 +50,45 @@ final class PlanRoutes {
 
     static PlanStep goal(String name, String amount) {
         return step(null, "goal", name, null, amount, null, false);
+    }
+
+    /** A goal with a real {@link PlanGoal} behind it, as the options read it. */
+    static PlanStep goal(String name, String current, String amount, LocalDate targetDate) {
+        PlanGoal goal = new PlanGoal(UUID.randomUUID(), name, d(amount), targetDate, null, null, 0);
+        BigDecimal have = d(current);
+        return new PlanStep(
+                goal.id().toString(),
+                null,
+                "goal",
+                0,
+                0,
+                null,
+                have,
+                goal.targetAmount(),
+                null,
+                null,
+                null,
+                null,
+                have != null && have.compareTo(goal.targetAmount()) >= 0,
+                null,
+                null,
+                null,
+                null,
+                goal);
+    }
+
+    /** Spending of 3,000.00 against 2,500.00 of income in October and November. */
+    static SpendingGuard overspending() {
+        return new SpendingGuard(
+                d("3000.00"),
+                d("2500.00"),
+                d("500.00"),
+                List.of(YearMonth.of(2026, 10), YearMonth.of(2026, 11)),
+                List.of());
+    }
+
+    static CashFlowSection cashFlow() {
+        return new CashFlowSection(PlanSteps.spendLess(overspending()));
     }
 
     private static PlanStep step(

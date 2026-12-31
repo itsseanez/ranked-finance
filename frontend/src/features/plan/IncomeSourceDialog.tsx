@@ -307,10 +307,12 @@ export function IncomeSourceDialog({
   const [shift, setShift] = useState(editableAmount(source?.extraShiftAmount));
   const [accountId, setAccountId] = useState(from.accountId);
   const [earnerId, setEarnerId] = useState(source?.earnerUserId ?? "");
-  const { variable, extraWork } = payType(type);
+  const { variable, extraWork, showExtraField, allowsExtraWork } =
+    payType(type);
   // The fields a type doesn't need wait behind a button, unless they hold something.
   const [more, setMore] = useState(
-    (!variable && Boolean(low || high)) || (!extraWork && Boolean(shift)),
+    (!variable && Boolean(low || high)) ||
+      (allowsExtraWork && !showExtraField && Boolean(shift)),
   );
   const [errors, setErrors] = useState<Errors>({});
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -335,9 +337,11 @@ export function IncomeSourceDialog({
 
   const planned = amountOf(amount);
   const showRange = variable || more;
-  const showShift = extraWork || more;
+  const showShift = allowsExtraWork && (showExtraField || more);
+  const canExpandMore = !variable || (allowsExtraWork && !showExtraField);
   const moreFilled =
-    (!variable && Boolean(low || high)) || (!extraWork && Boolean(shift));
+    (!variable && Boolean(low || high)) ||
+    (allowsExtraWork && !showExtraField && Boolean(shift));
   const estimate =
     extraWork && planned
       ? formatMoney(estimatedShift(planned, schedule), currency)
@@ -351,8 +355,14 @@ export function IncomeSourceDialog({
       : null;
 
   const changeType = (key: string) => {
-    // What's already typed stays in sight, whatever the new type asks for.
-    if (low || high || shift) setMore(true);
+    const next = payType(key);
+    // Keep any filled field visible when switching to a type that tucks it behind the toggle.
+    if (
+      (!next.variable && Boolean(low || high)) ||
+      (next.allowsExtraWork && !next.showExtraField && Boolean(shift))
+    )
+      setMore(true);
+    else if (!next.allowsExtraWork && next.variable) setMore(false);
     setType(key);
   };
 
@@ -370,8 +380,9 @@ export function IncomeSourceDialog({
       if (rangeLow && rangeHigh && toCents(rangeLow) > toCents(rangeHigh))
         found.rangeLow = t.rangeOrder;
     }
-    const extraShift = amountOf(shift);
-    if (shift.trim() && !extraShift) found.extraShiftAmount = t.amountRequired;
+    const extraShift = allowsExtraWork ? amountOf(shift) : null;
+    if (allowsExtraWork && shift.trim() && !extraShift)
+      found.extraShiftAmount = t.amountRequired;
     return { found, rangeLow, rangeHigh, extraShift };
   };
 
@@ -504,7 +515,7 @@ export function IncomeSourceDialog({
           schedule={schedule}
           currency={currency}
         />
-        {(!variable || !extraWork) && !moreFilled && (
+        {canExpandMore && !moreFilled && (
           <button
             type="button"
             aria-expanded={more}
@@ -551,8 +562,8 @@ export function IncomeSourceDialog({
             )}
             {showShift && (
               <Field
-                label={t.shift}
-                hint={t.shiftHint(estimate)}
+                label={t.shift(type)}
+                hint={t.shiftHint(estimate, type)}
                 error={errors.extraShiftAmount}
               >
                 {(props) => (

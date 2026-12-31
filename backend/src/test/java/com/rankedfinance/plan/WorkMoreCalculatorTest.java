@@ -49,6 +49,7 @@ class WorkMoreCalculatorTest {
 
         assertThat(result.sourceId()).isEqualTo(BAR.id());
         assertThat(result.sourceName()).isEqualTo("Bar");
+        assertThat(result.sourceType()).isEqualTo(IncomeType.TIPS);
         assertThat(result.shiftPay()).isEqualTo(d("100.00"));
         assertThat(result.estimated()).isTrue();
         assertThat(result.stepId()).isEqualTo("gold:save_emergency_fund");
@@ -105,20 +106,42 @@ class WorkMoreCalculatorTest {
     @Test
     void theFirstSourceWithAnEnteredShiftIsUsed() {
         IncomeSource salary = source().name("Office").build();
-        IncomeSource nurse =
-                source().name("Clinic")
-                        .pays(IncomeType.PER_DIEM, PaySchedule.BIWEEKLY, "900.00")
+        IncomeSource rideshare =
+                source().name("Rideshare")
+                        .pays(IncomeType.GIG, PaySchedule.BIWEEKLY, "900.00")
                         .extraShift("320.00")
                         .build();
         IncomeSource paused = source().name("Old").extraShift("999.00").inactive().build();
 
         WorkMore result =
-                workMore(List.of(paused, salary, BAR, nurse), TO_GOLD, Rank.SILVER, free("1000.00"))
+                workMore(
+                                List.of(paused, salary, BAR, rideshare),
+                                TO_GOLD,
+                                Rank.SILVER,
+                                free("1000.00"))
                         .orElseThrow();
 
-        assertThat(result.sourceName()).isEqualTo("Clinic");
+        assertThat(result.sourceName()).isEqualTo("Rideshare");
+        assertThat(result.sourceType()).isEqualTo(IncomeType.GIG);
         assertThat(result.estimated()).isFalse();
         assertThat(result.scenarios().getFirst().addedMonthly()).isEqualTo(d("1280.00"));
+    }
+
+    @Test
+    void perDiemAndUnconfiguredGigHaveNoWorkMore() {
+        WaterfallInputs in = free("1000.00");
+        IncomeSource perDiem =
+                source().name("Site")
+                        .pays(IncomeType.PER_DIEM, PaySchedule.BIWEEKLY, "900.00")
+                        .extraShift("320.00")
+                        .build();
+        IncomeSource gig =
+                source().name("Rideshare")
+                        .pays(IncomeType.GIG, PaySchedule.WEEKLY, "500.00")
+                        .build();
+
+        assertThat(workMore(List.of(perDiem), TO_GOLD, Rank.SILVER, in)).isEmpty();
+        assertThat(workMore(List.of(gig), TO_GOLD, Rank.SILVER, in)).isEmpty();
     }
 
     @Test
@@ -128,5 +151,16 @@ class WorkMoreCalculatorTest {
         assertThat(workMore(List.of(), TO_GOLD, Rank.SILVER, in)).isEmpty();
         assertThat(workMore(List.of(BAR), TO_GOLD, Rank.SILVER, unknownFree())).isEmpty();
         assertThat(workMore(List.of(BAR), layout(), Rank.LEGEND, in)).isEmpty();
+    }
+
+    // Never lead with "make more money": the step is about spending.
+    @Test
+    void nothingToShowWhileSpendingMoreThanComesIn() {
+        PlanLayout layout =
+                layout(
+                        PlanRoutes.cashFlow(),
+                        section(Rank.GOLD, fund(Rank.GOLD, "0.00", "6000.00")));
+
+        assertThat(workMore(List.of(BAR), layout, Rank.SILVER, free("1000.00"))).isEmpty();
     }
 }

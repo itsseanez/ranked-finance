@@ -3,6 +3,7 @@ package com.rankedfinance.plan;
 import com.rankedfinance.ranks.Projection;
 import com.rankedfinance.ranks.ProjectionOutcome;
 import com.rankedfinance.ranks.Rank;
+import java.time.LocalDate;
 import java.util.Map;
 
 /**
@@ -31,5 +32,20 @@ public record WaterfallResult(Map<String, StepDate> steps, Map<Rank, Projection>
      *
      * @param months only for {@code PROJECTED}
      */
-    public record StepDate(ProjectionOutcome outcome, Integer months) {}
+    public record StepDate(ProjectionOutcome outcome, Integer months) {
+
+        /** The day it finishes; null unless {@code PROJECTED}. */
+        LocalDate projectedOn(LocalDate today) {
+            return outcome == ProjectionOutcome.PROJECTED ? today.plusMonths(months) : null;
+        }
+
+        /** False at no pace, and when it finishes after {@code targetDate} (null for no date). */
+        boolean reaches(LocalDate targetDate, LocalDate today) {
+            LocalDate projectedOn = projectedOn(today);
+            return outcome != ProjectionOutcome.NO_PACE
+                    && (targetDate == null
+                            || projectedOn == null
+                            || !projectedOn.isAfter(targetDate));
+        }
+    }
 }

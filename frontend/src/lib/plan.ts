@@ -26,6 +26,16 @@ export type IncomeSummary = components["schemas"]["IncomeSummaryItem"];
 export type ExtraPay = components["schemas"]["ExtraPayView"];
 export type WorkMore = components["schemas"]["WorkMoreView"];
 export type WorkMoreDate = components["schemas"]["WorkMoreDateView"];
+export type SpendingGuardView = components["schemas"]["SpendingGuardView"];
+export type CategoryAmountView = components["schemas"]["CategoryAmountView"];
+export type CategorySpendView = components["schemas"]["CategorySpendView"];
+export type GoalOptionsView = components["schemas"]["GoalOptionsView"];
+export type LaterDateOptionView = components["schemas"]["LaterDateOptionView"];
+export type SmallerGoalOptionView =
+  components["schemas"]["SmallerGoalOptionView"];
+export type SpendLessOptionView = components["schemas"]["SpendLessOptionView"];
+export type ExtraShiftsOptionView =
+  components["schemas"]["ExtraShiftsOptionView"];
 
 export type PayoffOrder = "highest_apr" | "smallest_balance";
 export type LoanRoute = "pay_off" | "build_cover";
@@ -267,10 +277,11 @@ export function useMoveGoal() {
 }
 
 /**
- * One place on the route: a rank section, or a goal gap. `key` is stable across renders and is the
- * gap's drop-target id.
+ * One place on the route: "spend less than you bring in", a rank section, or a goal gap. `key` is
+ * stable across renders and is the gap's drop-target id; only a gap takes a goal.
  */
 export type RouteSlot =
+  | { kind: "cash_flow"; key: "cash_flow"; section: PlanSection }
   | { kind: "rank"; key: string; section: PlanSection }
   | { kind: "gap"; key: string; afterRank: string | null; steps: PlanStep[] };
 
@@ -288,7 +299,8 @@ const gap = (afterRank: string | null, steps: PlanStep[] = []): RouteSlot => ({
  * The route with every goal gap in it, empty ones too. The API sends only gaps that hold goals; a
  * goal can also be moved into the gap before the first unfinished rank (after the highest reached
  * rank, or before every rank) or after any rank still to do. Recovery sections lead, as the API
- * sends them.
+ * sends them, after "spend less than you bring in" when the plan has it: nothing goes above that,
+ * so it comes before the first gap.
  */
 export function routeSlots(plan: PlanView): RouteSlot[] {
   const route = plan.route ?? [];
@@ -310,6 +322,10 @@ export function routeSlots(plan: PlanView): RouteSlot[] {
     else slots.push(gap(afterRank, [...steps]));
   };
   let i = 0;
+  if (route[i]?.kind === "cash_flow") {
+    slots.push({ kind: "cash_flow", key: "cash_flow", section: route[i] });
+    i++;
+  }
   // A recovery section's rank shares the leading gap, so it gets no gap of its own.
   while (route[i]?.kind === "rank" && route[i].recovery) {
     slots.push(rank(route[i]));
@@ -400,7 +416,7 @@ export function moveGoalInPlan(
   return {
     ...plan,
     route: slots.flatMap((s): PlanSection[] =>
-      s.kind === "rank"
+      s.kind !== "gap"
         ? [s.section]
         : s.steps.length > 0
           ? [

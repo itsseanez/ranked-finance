@@ -22,6 +22,8 @@ export function stepTitle(
 ): string {
   const money = (v: string) => formatMoney(v, currency);
   switch (step.action) {
+    case "spend_less_than_income":
+      return "Spend less than you bring in";
     case "add_account":
       return "Add your first account";
     case "choose_emergency_fund":

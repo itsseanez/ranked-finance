@@ -107,6 +107,31 @@ class SteadyPayTest {
                 .isEmpty();
     }
 
+    @Test
+    void perDiemNeverHasShiftPayAndGigIsOptIn() {
+        assertThat(
+                        SteadyPay.effectiveShiftPay(
+                                source().pays(IncomeType.PER_DIEM, PaySchedule.BIWEEKLY, "900")
+                                        .build()))
+                .isEmpty();
+        assertThat(
+                        SteadyPay.effectiveShiftPay(
+                                source().pays(IncomeType.PER_DIEM, PaySchedule.BIWEEKLY, "900")
+                                        .extraShift("200.00")
+                                        .build()))
+                .isEmpty();
+        assertThat(
+                        SteadyPay.effectiveShiftPay(
+                                source().pays(IncomeType.GIG, PaySchedule.WEEKLY, "500").build()))
+                .isEmpty();
+        assertThat(
+                        SteadyPay.effectiveShiftPay(
+                                source().pays(IncomeType.GIG, PaySchedule.WEEKLY, "500")
+                                        .extraShift("95.00")
+                                        .build()))
+                .contains(new ShiftPay(d("95.00"), false));
+    }
+
     private static java.util.Optional<ShiftPay> shift(PaySchedule schedule, String planned) {
         return SteadyPay.effectiveShiftPay(paid(schedule, planned));
     }

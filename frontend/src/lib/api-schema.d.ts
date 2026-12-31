@@ -2394,6 +2394,18 @@ export interface components {
             ladder?: components["schemas"]["RankView"][];
             history?: components["schemas"]["RankHistoryEntry"][];
         };
+        CategoryAmountView: {
+            key?: string;
+            name?: string;
+            monthlyAmount?: string;
+            /** Format: int32 */
+            sharePercent?: number;
+        };
+        CategorySpendView: {
+            key?: string;
+            name?: string;
+            monthlyAmount?: string;
+        };
         ExtraPayView: {
             period?: string;
             steadyMonthly?: string;
@@ -2406,6 +2418,23 @@ export interface components {
             /** Format: int32 */
             rankDaysCloser?: number;
         };
+        ExtraShiftsOptionView: {
+            /** Format: int32 */
+            extraShiftsPerWeek?: number;
+            sourceName?: string;
+            sourceType?: string;
+            shiftPay?: string;
+            estimated?: boolean;
+            addedMonthly?: string;
+            /** Format: date */
+            projectedOn?: string;
+        };
+        GoalOptionsView: {
+            laterDate?: components["schemas"]["LaterDateOptionView"];
+            smallerGoal?: components["schemas"]["SmallerGoalOptionView"];
+            spendLess?: components["schemas"]["SpendLessOptionView"];
+            extraShifts?: components["schemas"]["ExtraShiftsOptionView"];
+        };
         IncomeSummaryItem: {
             /** Format: uuid */
             id?: string;
@@ -2415,6 +2444,13 @@ export interface components {
             monthlyAmount?: string;
             earnerName?: string;
             estimatedShiftPay?: string;
+        };
+        LaterDateOptionView: {
+            /** Format: date */
+            projectedOn?: string;
+            targetAmount?: string;
+            /** Format: int32 */
+            monthsLater?: number;
         };
         PlanResponse: {
             currency?: string;
@@ -2431,6 +2467,7 @@ export interface components {
             incomeSummary?: components["schemas"]["IncomeSummaryItem"][];
             extraPay?: components["schemas"]["ExtraPayView"];
             workMore?: components["schemas"]["WorkMoreView"];
+            cashFlowBlocked?: boolean;
         };
         PlanSectionView: {
             kind?: string;
@@ -2477,6 +2514,26 @@ export interface components {
             reachable?: boolean;
             name?: string;
             goalAfterRank?: string;
+            spendingGuard?: components["schemas"]["SpendingGuardView"];
+            options?: components["schemas"]["GoalOptionsView"];
+        };
+        SmallerGoalOptionView: {
+            reachableAmount?: string;
+            /** Format: date */
+            targetDate?: string;
+        };
+        SpendLessOptionView: {
+            monthlyReduction?: string;
+            /** Format: date */
+            targetDate?: string;
+            categories?: components["schemas"]["CategorySpendView"][];
+        };
+        SpendingGuardView: {
+            monthlyGap?: string;
+            averageIncome?: string;
+            averageExpenses?: string;
+            months?: string[];
+            topCategories?: components["schemas"]["CategoryAmountView"][];
         };
         WorkMoreDateView: {
             projection?: string;
@@ -2498,6 +2555,7 @@ export interface components {
             /** Format: uuid */
             sourceId?: string;
             sourceName?: string;
+            sourceType?: string;
             shiftPay?: string;
             estimated?: boolean;
             stepId?: string;

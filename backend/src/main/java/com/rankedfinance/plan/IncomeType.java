@@ -32,11 +32,16 @@ public enum IncomeType {
         return this != SALARY;
     }
 
-    /** True when picking up more hours, shifts, or jobs pays more. */
+    /** True when one extra shift can be estimated from a paycheck (hourly and tips). */
     public boolean supportsExtraWork() {
         return switch (this) {
-            case HOURLY, TIPS, GIG, PER_DIEM -> true;
-            case SALARY, COMMISSION, OTHER -> false;
+            case HOURLY, TIPS -> true;
+            case SALARY, COMMISSION, PER_DIEM, GIG, OTHER -> false;
         };
+    }
+
+    /** True when an entered extra shift or session amount applies to "Work more". */
+    public boolean allowsExtraWork() {
+        return this != PER_DIEM;
     }
 }

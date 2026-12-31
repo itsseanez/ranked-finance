@@ -5,6 +5,8 @@ export type SegmentOption<T extends string> = {
   value: T;
   /** Visible text; with an icon and no text, label is the option's accessible name only. */
   label: string;
+  /** Accessible name when the visible label is shortened for a narrow control. */
+  ariaLabel?: string;
   icon?: LucideIcon;
   /** Small text after the label, e.g. "Coming later". */
   note?: string;
@@ -49,33 +51,35 @@ export function SegmentedControl<T extends string>({
           transform: `translateX(${selected * 100}%)`,
         }}
       />
-      {options.map(({ value: option, label, icon: Icon, note, disabled }) => (
-        <label
-          key={option}
-          title={iconOnly ? label : undefined}
-          className={disabled ? "cursor-default" : "cursor-pointer"}
-        >
-          <input
-            type="radio"
-            name={name}
-            value={option}
-            checked={value === option}
-            disabled={disabled}
-            onChange={() => onChange(option)}
-            aria-label={iconOnly ? label : undefined}
-            className="peer sr-only"
-          />
-          <span
-            className={`relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium whitespace-nowrap text-ink/70 peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent ${
-              disabled ? "opacity-60" : "hover:text-ink"
-            }`}
+      {options.map(
+        ({ value: option, label, ariaLabel, icon: Icon, note, disabled }) => (
+          <label
+            key={option}
+            title={iconOnly ? label : undefined}
+            className={disabled ? "cursor-default" : "cursor-pointer"}
           >
-            {Icon && <Icon className="size-4" aria-hidden />}
-            {!iconOnly && label}
-            {note && <span className="text-xs font-normal">{note}</span>}
-          </span>
-        </label>
-      ))}
+            <input
+              type="radio"
+              name={name}
+              value={option}
+              checked={value === option}
+              disabled={disabled}
+              onChange={() => onChange(option)}
+              aria-label={ariaLabel ?? (iconOnly ? label : undefined)}
+              className="peer sr-only"
+            />
+            <span
+              className={`relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium whitespace-nowrap text-ink/70 peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent ${
+                disabled ? "opacity-60" : "hover:text-ink"
+              }`}
+            >
+              {Icon && <Icon className="size-4" aria-hidden />}
+              {!iconOnly && label}
+              {note && <span className="text-xs font-normal">{note}</span>}
+            </span>
+          </label>
+        ),
+      )}
     </fieldset>
   );
 }

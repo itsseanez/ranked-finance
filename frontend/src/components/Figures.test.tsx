@@ -88,6 +88,10 @@ describe("Figures", () => {
     // The date, not the "Around" before it.
     expect(strong("Around May, 2027 on current pace")).toEqual(["May, 2027"]);
     expect(strong("Around Dec 8 on current pace")).toEqual(["Dec 8"]);
+    expect(strong("Reach $15,000 by Oct 20, 2027")).toEqual([
+      "$15,000",
+      "Oct 20, 2027",
+    ]);
     // A lowercase "may" is a word, not a month.
     expect(strong("Your numbers may shift")).toEqual([]);
   });

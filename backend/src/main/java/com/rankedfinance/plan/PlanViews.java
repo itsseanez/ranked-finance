@@ -1,9 +1,14 @@
 package com.rankedfinance.plan;
 
 import com.rankedfinance.accounts.Account;
+import com.rankedfinance.plan.PlanSection.CashFlowSection;
 import com.rankedfinance.plan.PlanSection.GoalGap;
 import com.rankedfinance.plan.PlanSection.RankSection;
 import com.rankedfinance.plan.SteadyPay.ShiftPay;
+import com.rankedfinance.plan.UnreachableOptions.ExtraShifts;
+import com.rankedfinance.plan.UnreachableOptions.LaterDate;
+import com.rankedfinance.plan.UnreachableOptions.SmallerGoal;
+import com.rankedfinance.plan.UnreachableOptions.SpendLess;
 import com.rankedfinance.plan.WaterfallResult.StepDate;
 import com.rankedfinance.plan.WorkMore.TargetDate;
 import com.rankedfinance.ranks.ProjectionOutcome;
@@ -11,6 +16,7 @@ import com.rankedfinance.ranks.Rank;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -26,11 +32,21 @@ final class PlanViews {
     private static final Set<String> FILLING =
             Set.of("save_emergency_fund", "build_cover", "goal", "reach_livable");
 
+    /** What is free for the plan while more goes out than comes in. */
+    private static final String NOTHING = "0.00";
+
+    private static final String WAITING = "waiting";
+
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private PlanViews() {}
 
-    /** What one response is built from. */
+    /**
+     * What one response is built from.
+     *
+     * @param guard present when the route starts with "spend less than you bring in"
+     * @param options by step id, for the goals that miss their date and have any
+     */
     record Inputs(
             String currency,
             PayoffOrder payoffOrder,
@@ -39,7 +55,9 @@ final class PlanViews {
             WaterfallResult dates,
             Map<UUID, Account> accounts,
             LocalDate today,
-            Income income) {}
+            Income income,
+            Optional<SpendingGuard> guard,
+            Map<String, UnreachableOptions> options) {}
 
     /**
      * The steady-pay part of the page.
@@ -63,6 +81,14 @@ final class PlanViews {
         List<PlanSectionView> route = new ArrayList<>();
         for (PlanSection section : in.layout().route()) {
             switch (section) {
+                case CashFlowSection cashFlow ->
+                        route.add(
+                                new PlanSectionView(
+                                        "cash_flow",
+                                        null,
+                                        null,
+                                        routeSteps(List.of(cashFlow.step()), counter, in),
+                                        false));
                 case RankSection rank ->
                         route.add(
                                 new PlanSectionView(
@@ -86,7 +112,7 @@ final class PlanViews {
         return new PlanResponse(
                 in.currency(),
                 in.payoffOrder().key(),
-                free.map(f -> money(f.free())).orElse(null),
+                in.guard().isPresent() ? NOTHING : free.map(f -> money(f.free())).orElse(null),
                 free.map(f -> money(f.income())).orElse(null),
                 free.map(f -> money(f.expenses())).orElse(null),
                 free.map(FreeMoney::months).orElse(null),
@@ -98,7 +124,8 @@ final class PlanViews {
                         .map(s -> summary(s, in.income().earnerNames()))
                         .toList(),
                 in.income().extraPay().map(PlanViews::extraPay).orElse(null),
-                in.income().workMore().map(PlanViews::workMore).orElse(null));
+                in.income().workMore().map(PlanViews::workMore).orElse(null),
+                in.guard().isPresent());
     }
 
     private static IncomeSummaryItem summary(IncomeSource source, Map<UUID, String> earnerNames) {
@@ -131,6 +158,7 @@ final class PlanViews {
         return new WorkMoreView(
                 work.sourceId(),
                 work.sourceName(),
+                work.sourceType().key(),
                 money(work.shiftPay()),
                 work.estimated(),
                 work.stepId(),
@@ -158,7 +186,68 @@ final class PlanViews {
                         date.monthsSooner());
     }
 
-    /** Numbers the unfinished steps along the route: the first is "now", the second "next". */
+    private static SpendingGuardView guard(SpendingGuard guard) {
+        return new SpendingGuardView(
+                money(guard.monthlyGap()),
+                money(guard.averageIncome()),
+                money(guard.averageSpending()),
+                guard.months().stream().map(YearMonth::toString).toList(),
+                guard.topCategories().stream()
+                        .map(
+                                c ->
+                                        new CategoryAmountView(
+                                                c.key(),
+                                                c.name(),
+                                                money(c.monthlyAmount()),
+                                                c.sharePercent()))
+                        .toList());
+    }
+
+    private static GoalOptionsView options(UnreachableOptions options) {
+        LaterDate later = options.laterDate();
+        SmallerGoal smaller = options.smallerGoal();
+        SpendLess spend = options.spendLess();
+        ExtraShifts shifts = options.extraShifts();
+        return new GoalOptionsView(
+                later == null
+                        ? null
+                        : new LaterDateOptionView(
+                                later.projectedOn(),
+                                money(later.targetAmount()),
+                                later.monthsLater()),
+                smaller == null
+                        ? null
+                        : new SmallerGoalOptionView(
+                                money(smaller.reachableAmount()), smaller.targetDate()),
+                spend == null
+                        ? null
+                        : new SpendLessOptionView(
+                                money(spend.monthlyReduction()),
+                                spend.targetDate(),
+                                spend.categories().stream()
+                                        .map(
+                                                c ->
+                                                        new CategorySpendView(
+                                                                c.key(),
+                                                                c.name(),
+                                                                money(c.monthlyAverage())))
+                                        .toList()),
+                shifts == null
+                        ? null
+                        : new ExtraShiftsOptionView(
+                                shifts.extraShiftsPerWeek(),
+                                shifts.sourceName(),
+                                shifts.sourceType().key(),
+                                money(shifts.shiftPay()),
+                                shifts.estimated(),
+                                money(shifts.addedMonthly()),
+                                shifts.projectedOn()));
+    }
+
+    /**
+     * Numbers the unfinished steps along the route: the first is "now", the second "next". After
+     * "spend less than you bring in", every later one is "waiting".
+     */
     private static final class Counter {
         private int unfinished;
     }
@@ -171,14 +260,19 @@ final class PlanViews {
                 continue;
             }
             int number = ++counter.unfinished;
-            String status =
-                    notStarted(step)
-                            ? "not_started"
-                            : switch (number) {
-                                case 1 -> "now";
-                                case 2 -> "next";
-                                default -> "later";
-                            };
+            String status;
+            if (in.guard().isPresent()) {
+                status = number == 1 ? "now" : WAITING;
+            } else if (notStarted(step)) {
+                status = "not_started";
+            } else {
+                status =
+                        switch (number) {
+                            case 1 -> "now";
+                            case 2 -> "next";
+                            default -> "later";
+                        };
+            }
             views.add(view(step, number, status, in));
         }
         return views;
@@ -192,21 +286,17 @@ final class PlanViews {
     private static PlanStepView view(PlanStep step, int number, String status, Inputs in) {
         StepDate date =
                 in.dates().steps().getOrDefault(step.id(), new StepDate(outcome(step), null));
-        LocalDate projectedOn =
-                date.outcome() == ProjectionOutcome.PROJECTED
-                        ? in.today().plusMonths(date.months())
-                        : null;
+        LocalDate projectedOn = date.projectedOn(in.today());
         PlanGoal goal = step.goal();
         LocalDate targetDate = goal == null ? null : goal.targetDate();
-        boolean reachable =
-                date.outcome() != ProjectionOutcome.NO_PACE
-                        && !(targetDate != null
-                                && projectedOn != null
-                                && projectedOn.isAfter(targetDate));
+        // A waiting step isn't late: its date depends on spending less first.
+        boolean waiting = status.equals(WAITING);
+        boolean reachable = waiting || date.reaches(targetDate, in.today());
+        boolean spendLess = step.action().equals(PlanSteps.SPEND_LESS);
         Account account = step.accountId() == null ? null : in.accounts().get(step.accountId());
         return new PlanStepView(
                 step.id(),
-                goal == null ? "rank" : "goal",
+                spendLess ? "cash_flow" : goal == null ? "rank" : "goal",
                 number,
                 key(step.rank()),
                 step.action(),
@@ -227,12 +317,14 @@ final class PlanViews {
                 step.daysLeft(),
                 key(step.recoveryRank()),
                 step.route(),
-                key(date.outcome()),
+                waiting ? WAITING : key(date.outcome()),
                 projectedOn,
                 targetDate,
                 reachable,
                 goal == null ? null : goal.name(),
-                goal == null ? null : key(goal.afterRank()));
+                goal == null ? null : key(goal.afterRank()),
+                spendLess ? in.guard().map(PlanViews::guard).orElse(null) : null,
+                in.options().containsKey(step.id()) ? options(in.options().get(step.id())) : null);
     }
 
     /** A step the waterfall didn't date (a reached rank's): done, or nothing to go on. */

@@ -20,9 +20,13 @@ import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
+import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +53,7 @@ class PlanControllerTest {
     @Autowired AccountRepository accounts;
     @Autowired PlanRepository plan;
     @Autowired IncomeSourceRepository incomeSources;
+    @Autowired MonthlyTotalsRepository monthlyTotals;
 
     UUID ownerId;
     UUID household;
@@ -277,5 +282,102 @@ class PlanControllerTest {
                 .andExpect(jsonPath("$.incomeSummary[0].name").value("Bar"))
                 .andExpect(jsonPath("$.incomeSummary[0].monthlyAmount").value("2400.00"))
                 .andExpect(jsonPath("$.incomeSummary[0].estimatedShiftPay").value("120.00"));
+    }
+
+    private void add(UUID accountId, LocalDate date, String amount, String category) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        insert into transactions (id, household_id, account_id, provider_transaction_id,
+                          date, amount, currency, pending, description, category_id)
+                        values (:id, :household, :a, :p, :date, :amount, 'USD', false, 'x',
+                          (select id from categories where key = :c))
+                        """)
+                .param("id", id)
+                .param("household", household)
+                .param("a", accountId)
+                .param("p", id.toString())
+                .param("date", date)
+                .param("amount", new BigDecimal(amount))
+                .param("c", category)
+                .update();
+    }
+
+    /** September and October 2026 (the clock says November 27), each 3,000.00 in. */
+    private void twoMonths(String spending) {
+        UUID checking = account("Checking", AccountKind.CASH, null);
+        for (YearMonth month : List.of(YearMonth.of(2026, 9), YearMonth.of(2026, 10))) {
+            add(checking, month.atDay(1), "3000.00", "income.paycheck");
+            add(checking, month.atDay(2), "-" + spending, "food.groceries");
+        }
+        monthlyTotals.recompute(household, Set.of(YearMonth.of(2026, 9), YearMonth.of(2026, 10)));
+    }
+
+    @Test
+    void getPlanLeadsWithSpendingLess() throws Exception {
+        twoMonths("3500.00");
+        UUID trip =
+                plan.insertGoal(
+                        household,
+                        "Trip",
+                        new BigDecimal("6000.00"),
+                        LocalDate.of(2026, 12, 1),
+                        null,
+                        null);
+
+        String guard = "$.route[0].steps[0].spendingGuard";
+        mvc.perform(get("/api/v1/plan").with(asAdmin(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cashFlowBlocked").value(true))
+                .andExpect(jsonPath("$.freePerMonth").value("0.00"))
+                .andExpect(jsonPath("$.route[0].kind").value("cash_flow"))
+                .andExpect(jsonPath("$.route[0].rank").value((Object) null))
+                .andExpect(jsonPath("$.route[0].steps[0].kind").value("cash_flow"))
+                .andExpect(jsonPath("$.route[0].steps[0].status").value("now"))
+                .andExpect(jsonPath("$.route[0].steps[0].projection").value("unknown"))
+                .andExpect(jsonPath(guard + ".monthlyGap").value("500.00"))
+                .andExpect(jsonPath(guard + ".averageIncome").value("3000.00"))
+                .andExpect(jsonPath(guard + ".averageExpenses").value("3500.00"))
+                .andExpect(jsonPath(guard + ".months[0]").value("2026-09"))
+                .andExpect(jsonPath(guard + ".months[1]").value("2026-10"))
+                .andExpect(jsonPath(guard + ".topCategories[0].key").value("food.groceries"))
+                .andExpect(jsonPath(guard + ".topCategories[0].name").value("Groceries"))
+                .andExpect(jsonPath(guard + ".topCategories[0].monthlyAmount").value("3500.00"))
+                .andExpect(jsonPath(guard + ".topCategories[0].sharePercent").value(100))
+                .andExpect(jsonPath("$.route[1].steps[0].id").value(trip.toString()))
+                .andExpect(jsonPath("$.route[1].steps[0].number").value(2))
+                .andExpect(jsonPath("$.route[1].steps[0].status").value("waiting"))
+                .andExpect(jsonPath("$.route[1].steps[0].projection").value("waiting"))
+                .andExpect(jsonPath("$.route[1].steps[0].reachable").value(true))
+                .andExpect(jsonPath("$.route[1].steps[0].options").value((Object) null));
+    }
+
+    @Test
+    void getPlanOffersOptionsForALateGoal() throws Exception {
+        twoMonths("2000.00");
+        plan.insertGoal(
+                household,
+                "Trip",
+                new BigDecimal("6000.00"),
+                LocalDate.of(2027, 2, 27),
+                null,
+                null);
+
+        String options = "$.route[0].steps[0].options";
+        mvc.perform(get("/api/v1/plan").with(asAdmin(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cashFlowBlocked").value(false))
+                .andExpect(jsonPath("$.route[0].steps[0].reachable").value(false))
+                .andExpect(jsonPath("$.route[0].steps[0].spendingGuard").value((Object) null))
+                .andExpect(jsonPath(options + ".laterDate.projectedOn").value("2027-05-27"))
+                .andExpect(jsonPath(options + ".laterDate.targetAmount").value("6000.00"))
+                .andExpect(jsonPath(options + ".laterDate.monthsLater").value(3))
+                .andExpect(jsonPath(options + ".smallerGoal.reachableAmount").value("3000.00"))
+                .andExpect(jsonPath(options + ".smallerGoal.targetDate").value("2027-02-27"))
+                .andExpect(jsonPath(options + ".spendLess.monthlyReduction").value("1000.00"))
+                .andExpect(
+                        jsonPath(options + ".spendLess.categories[0].monthlyAmount")
+                                .value("2000.00"))
+                .andExpect(jsonPath(options + ".extraShifts").value((Object) null));
     }
 }

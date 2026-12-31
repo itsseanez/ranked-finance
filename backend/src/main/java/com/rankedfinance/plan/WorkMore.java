@@ -19,6 +19,7 @@ import java.util.UUID;
 public record WorkMore(
         UUID sourceId,
         String sourceName,
+        IncomeType sourceType,
         BigDecimal shiftPay,
         boolean estimated,
         String stepId,

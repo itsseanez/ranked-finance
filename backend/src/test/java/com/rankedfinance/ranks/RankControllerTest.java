@@ -296,6 +296,48 @@ class RankControllerTest {
                 .andExpect(jsonPath("$.ladder[3].projectedOn").value(goldStep));
     }
 
+    // Two months in a row over income: the plan waits, and the ladder still reads as before, with
+    // no date rather than a new kind of projection.
+    @Test
+    void spendingMoreThanComesInLeavesNoPace() throws Exception {
+        UUID fund =
+                accounts.insertManual(
+                        TestOwner.householdOf(jdbc, ownerId),
+                        ownerId,
+                        new NewManualAccount(
+                                "Fund",
+                                null,
+                                null,
+                                AccountKind.CASH,
+                                "USD",
+                                null,
+                                null,
+                                UpdateReminder.MONTHLY));
+        jdbc.sql("update accounts set emergency_fund = true where id = :id")
+                .param("id", fund)
+                .update();
+        accounts.upsertSnapshot(
+                TestOwner.householdOf(jdbc, ownerId), fund, today(), new BigDecimal("1500.00"));
+        YearMonth thisMonth = YearMonth.from(today());
+        Set<YearMonth> months = new HashSet<>();
+        for (int i = 1; i <= 3; i++) {
+            YearMonth month = thisMonth.minusMonths(i);
+            add(fund, month.atDay(1), "3000.00", "income.paycheck");
+            // The third month back leaves enough that the average is still under income.
+            spend(fund, month.atDay(2), i == 3 ? "-500.00" : "-3100.00");
+            months.add(month);
+        }
+        monthlyTotals.recompute(TestOwner.householdOf(jdbc, ownerId), months);
+
+        mvc.perform(get("/api/v1/ranks").with(asAdmin(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ladder[2].projection").value("reached"))
+                .andExpect(jsonPath("$.ladder[3].key").value("gold"))
+                .andExpect(jsonPath("$.ladder[3].projection").value("no_pace"))
+                .andExpect(jsonPath("$.ladder[3].projectedOn").value((Object) null))
+                .andExpect(jsonPath("$.ladder[8].projection").value("no_pace"));
+    }
+
     private void spend(UUID accountId, LocalDate date, String amount) {
         add(accountId, date, amount, "food.groceries");
     }

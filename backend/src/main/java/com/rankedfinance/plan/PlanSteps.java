@@ -2,6 +2,7 @@ package com.rankedfinance.plan;
 
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.DebtType;
+import com.rankedfinance.plan.PlanSection.CashFlowSection;
 import com.rankedfinance.plan.PlanSection.GoalGap;
 import com.rankedfinance.plan.PlanSection.RankSection;
 import com.rankedfinance.ranks.Rank;
@@ -25,25 +26,40 @@ import java.util.UUID;
 
 /**
  * Turns today's rank snapshot and the user's stored choices into the plan's route: the ranks
- * already reached, then rank sections and goal gaps in order, with any recovery first. Pure: no
- * clock, no database. Every target comes from {@link RankEvaluator}'s own helpers, so a step asks
- * for exactly what its rank's rule reads.
+ * already reached, then rank sections and goal gaps in order, with any recovery first, and "spend
+ * less than you bring in" above even that. Pure: no clock, no database. Every target comes from
+ * {@link RankEvaluator}'s own helpers, so a step asks for exactly what its rank's rule reads.
  */
 public final class PlanSteps {
 
     static final String KEEPS = "keeps";
     static final String EARNS_BACK = "earns_back";
+    static final String SPEND_LESS = "spend_less_than_income";
 
     private static final BigDecimal ZERO = new BigDecimal("0.00");
 
     private PlanSteps() {}
 
+    /** The plan of a household that isn't spending more than it brings in. */
     public static PlanLayout build(
             RankToday today,
             List<PlanGoal> goals,
             Map<UUID, BigDecimal> goalBalances,
             PayoffOrder order,
             Map<UUID, LoanRoute> routes) {
+        return build(today, goals, goalBalances, order, routes, Optional.empty());
+    }
+
+    /**
+     * @param guard present when spending passed income two months in a row
+     */
+    public static PlanLayout build(
+            RankToday today,
+            List<PlanGoal> goals,
+            Map<UUID, BigDecimal> goalBalances,
+            PayoffOrder order,
+            Map<UUID, LoanRoute> routes,
+            Optional<SpendingGuard> guard) {
         Inputs in = new Inputs(today.facts(), today.rules(), payoffOrder(order), routes);
 
         List<Rank> reached = new ArrayList<>();
@@ -70,6 +86,7 @@ public final class PlanSteps {
         recovery.ifPresent(r -> leading.add(r.rank()));
 
         List<PlanSection> route = new ArrayList<>();
+        guard.ifPresent(g -> route.add(new CashFlowSection(spendLess(g))));
         recovery.ifPresent(
                 r -> {
                     List<PlanStep> tagged =
@@ -118,6 +135,29 @@ public final class PlanSteps {
             }
         }
         return new PlanLayout(reached, reachedSteps, route);
+    }
+
+    /** Average spending as {@code current}, and the average income it has to get under. */
+    static PlanStep spendLess(SpendingGuard guard) {
+        return new PlanStep(
+                "cash_flow:" + SPEND_LESS,
+                null,
+                SPEND_LESS,
+                0,
+                0,
+                null,
+                guard.averageSpending(),
+                guard.averageIncome(),
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 
     /** The parts of the inputs every rank method reads. */

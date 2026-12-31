@@ -5,7 +5,8 @@ import java.util.List;
 /**
  * One part of the route.
  *
- * @param kind {@code rank} (a rank's steps) or {@code goals} (the goals in a gap)
+ * @param kind {@code rank} (a rank's steps), {@code goals} (the goals in a gap), or {@code
+ *     cash_flow} (the one step to spend less than comes in, always first)
  * @param rank for {@code rank}, the rank's key; otherwise null
  * @param afterRank for {@code goals}, the rank the gap follows; null before every rank
  * @param steps may be empty for a rank whose rule has no step to take; the page hides those

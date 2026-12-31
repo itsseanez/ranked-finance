@@ -32,8 +32,10 @@ public final class WorkMoreCalculator {
 
     /**
      * Empty when no active source has shifts to pick up, when what is free for the plan is unknown,
-     * and when there is nothing left to reach. {@code sources} are in the household's order: the
-     * first with an entered shift amount is used, else the first whose type takes extra work.
+     * when the plan first asks to spend less than comes in (no step has a date then, and the way
+     * out is never to earn more), and when there is nothing left to reach. {@code sources} are in
+     * the household's order: the first with an entered shift amount is used, else the first whose
+     * type takes extra work.
      */
     public static Optional<WorkMore> calculate(
             List<IncomeSource> sources,
@@ -41,9 +43,10 @@ public final class WorkMoreCalculator {
             Map<Rank, Outcome> todayOutcomes,
             WaterfallInputs baseInputs,
             LocalDate today) {
-        Optional<IncomeSource> chosen = primary(sources);
+        Optional<IncomeSource> chosen = primaryShiftSource(sources);
         PlanTargets targets = PlanTargets.of(layout, todayOutcomes);
         if (chosen.isEmpty()
+                || layout.cashFlowBlocked()
                 || baseInputs.free().isEmpty()
                 || (targets.step() == null && targets.rank() == null)) {
             return Optional.empty();
@@ -57,8 +60,7 @@ public final class WorkMoreCalculator {
         TargetDate baseRank = rankDate(targets, base, null);
         List<Scenario> scenarios = new ArrayList<>();
         for (int shifts = 1; shifts <= MOST_EXTRA_SHIFTS; shifts++) {
-            BigDecimal added =
-                    shift.amount().multiply(BigDecimal.valueOf((long) shifts * WEEKS_PER_MONTH));
+            BigDecimal added = addedMonthly(shift, shifts);
             WaterfallResult more =
                     PlanWaterfall.run(
                             layout,
@@ -76,6 +78,7 @@ public final class WorkMoreCalculator {
                 new WorkMore(
                         source.id(),
                         source.name(),
+                        source.type(),
                         shift.amount(),
                         shift.estimated(),
                         targets.stepId(),
@@ -85,10 +88,19 @@ public final class WorkMoreCalculator {
                         List.copyOf(scenarios)));
     }
 
-    private static Optional<IncomeSource> primary(List<IncomeSource> sources) {
+    /** What {@code shifts} more shifts every week add to a month. */
+    static BigDecimal addedMonthly(ShiftPay shift, int shifts) {
+        return shift.amount().multiply(BigDecimal.valueOf((long) shifts * WEEKS_PER_MONTH));
+    }
+
+    /**
+     * The active source whose shifts are counted: the first with an entered shift amount, else the
+     * first whose type takes extra work. Empty for a household with only salaries.
+     */
+    static Optional<IncomeSource> primaryShiftSource(List<IncomeSource> sources) {
         List<IncomeSource> active = sources.stream().filter(IncomeSource::active).toList();
         return active.stream()
-                .filter(s -> s.extraShiftAmount() != null)
+                .filter(s -> s.type().allowsExtraWork() && s.extraShiftAmount() != null)
                 .findFirst()
                 .or(() -> active.stream().filter(s -> s.type().supportsExtraWork()).findFirst());
     }

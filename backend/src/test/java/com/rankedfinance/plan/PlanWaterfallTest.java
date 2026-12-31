@@ -17,6 +17,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -554,5 +555,106 @@ class PlanWaterfallTest {
         assertThat(result.steps().keySet())
                 .containsExactlyInAnyOrderElementsOf(steps.stream().map(PlanStep::id).toList());
         assertThat(result.ranks()).hasSize(Rank.values().length);
+    }
+
+    // --- spending more than comes in ---
+
+    @Test
+    void nothingMovesPastSpendingLess() {
+        PlanStep covered = PlanRoutes.done(Rank.PLATINUM, "covered");
+        PlanStep trip = goal("trip", "100.00");
+        PlanStep noApr = enterApr("loan");
+        PlanStep gold = fund(Rank.GOLD, "1000.00", "3000.00");
+        PlanStep diamond = livable(Rank.DIAMOND, "0.00", "5000.00");
+        PlanLayout layout =
+                layout(
+                        PlanRoutes.cashFlow(),
+                        gap(Rank.BRONZE, trip),
+                        section(Rank.SILVER, noApr),
+                        section(Rank.GOLD, gold),
+                        section(Rank.PLATINUM, covered),
+                        section(Rank.DIAMOND, diamond));
+
+        // The average over the year still leaves 1,000.00 a month; the plan doesn't use it.
+        var result = run(layout, metThrough(Rank.BRONZE), free("1000.00"));
+
+        assertThat(result.steps().get("cash_flow:spend_less_than_income"))
+                .isEqualTo(new StepDate(ProjectionOutcome.UNKNOWN, null));
+        for (PlanStep step : List.of(trip, noApr, gold, diamond)) {
+            assertThat(result.steps().get(step.id()))
+                    .isEqualTo(new StepDate(ProjectionOutcome.NO_PACE, null));
+        }
+        assertThat(result.steps().get(covered.id()).outcome()).isEqualTo(ProjectionOutcome.REACHED);
+        assertThat(result.ranks().get(Rank.BRONZE).outcome()).isEqualTo(ProjectionOutcome.REACHED);
+        for (Rank rank : List.of(Rank.SILVER, Rank.GOLD, Rank.DIAMOND)) {
+            assertThat(result.ranks().get(rank).outcome()).isEqualTo(ProjectionOutcome.NO_PACE);
+        }
+    }
+
+    @Test
+    void spendingLessLeavesNoFinishTimesEvenWithALumpSum() {
+        PlanLayout layout = layout(PlanRoutes.cashFlow(), gap(Rank.SILVER, goal("trip", "100.00")));
+
+        assertThat(PlanWaterfall.finishTimes(layout, free("1000.00"), d("5000.00"))).isEmpty();
+    }
+
+    // --- what a goal holds by a month ---
+
+    /**
+     * 600.00 a month. The card is 1,010.00 then 410.00 left after month 1, and 414.10 finishes it
+     * in month 2, leaving 185.90 for the fund. Month 3 puts 314.10 in the fund and 285.90 in the
+     * goal, and every month after puts 600.00 in the goal, which starts at 200.00.
+     */
+    private static final PlanLayout CARD_FUND_TRIP =
+            layout(
+                    section(Rank.SILVER, debt(Rank.SILVER, "card", "1000.00", "12")),
+                    section(Rank.GOLD, fund(Rank.GOLD, "0.00", "500.00")),
+                    gap(Rank.GOLD, step("trip", null, "goal", "200.00", "5000.00", null, null)));
+
+    private static BigDecimal tripBy(int months, String free) {
+        return PlanWaterfall.goalAmountByMonth(CARD_FUND_TRIP, free(free), "trip", months);
+    }
+
+    @Test
+    void aGoalHoldsWhatReachesItAfterTheStepsAhead() {
+        assertThat(tripBy(0, "600.00")).isEqualTo(d("200.00"));
+        assertThat(tripBy(2, "600.00")).isEqualTo(d("200.00"));
+        // 485.90 and 1,085.90, in whole dollars.
+        assertThat(tripBy(3, "600.00")).isEqualTo(d("485.00"));
+        assertThat(tripBy(4, "600.00")).isEqualTo(d("1085.00"));
+        // 200 + 285.90 + 600 a month passes 5,000 in month 11, and it takes no more than that.
+        assertThat(tripBy(10, "600.00")).isEqualTo(d("4685.00"));
+        assertThat(tripBy(11, "600.00")).isEqualTo(d("5000.00"));
+        assertThat(tripBy(40, "600.00")).isEqualTo(d("5000.00"));
+    }
+
+    @Test
+    void aGoalHoldsWhatItStartedWithWhenNothingReachesIt() {
+        assertThat(tripBy(24, "-50.00")).isEqualTo(d("200.00"));
+        assertThat(tripBy(24, "0.00")).isEqualTo(d("200.00"));
+        PlanLayout blocked =
+                layout(
+                        PlanRoutes.cashFlow(),
+                        gap(null, step("trip", null, "goal", "200.99", "5000.00", null, null)));
+        assertThat(PlanWaterfall.goalAmountByMonth(blocked, free("600.00"), "trip", 24))
+                .isEqualTo(d("200.00"));
+        PlanLayout overdrawn =
+                layout(gap(null, step("trip", null, "goal", "-80.00", "5000.00", null, null)));
+        assertThat(PlanWaterfall.goalAmountByMonth(overdrawn, free("600.00"), "trip", 0))
+                .isEqualTo(d("0.00"));
+    }
+
+    @Test
+    void whenAGoalFinishesMatchesTheWholePlansDate() {
+        for (String free : List.of("0.00", "9.00", "450.00", "600.00", "5900.00")) {
+            StepDate date =
+                    run(CARD_FUND_TRIP, metThrough(Rank.BRONZE), free(free)).steps().get("trip");
+            int month = date.months() == null ? 600 : date.months();
+
+            assertThat(PlanWaterfall.finishMonth(CARD_FUND_TRIP, free(free), "trip", month))
+                    .isEqualTo(date.months() == null ? OptionalInt.empty() : OptionalInt.of(month));
+            assertThat(PlanWaterfall.finishMonth(CARD_FUND_TRIP, free(free), "trip", month - 1))
+                    .isEmpty();
+        }
     }
 }

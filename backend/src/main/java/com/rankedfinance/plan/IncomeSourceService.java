@@ -108,10 +108,11 @@ public class IncomeSourceService {
         checkRange(low, high);
         checkAccount(householdId, viewerId, request.accountId());
         checkEarner(householdId, request.earnerUserId());
+        IncomeType type = parseKey("type", request.type(), IncomeType::of, "Unknown income type.");
         IncomeSource.Details details =
                 new IncomeSource.Details(
                         parseName(request.name()),
-                        parseKey("type", request.type(), IncomeType::of, "Unknown income type."),
+                        type,
                         parseKey(
                                 "schedule",
                                 request.schedule(),
@@ -120,7 +121,10 @@ public class IncomeSourceService {
                         amount("plannedAmount", request.plannedAmount(), false),
                         low,
                         high,
-                        optionalAmount("extraShiftAmount", request.extraShiftAmount(), false),
+                        type.allowsExtraWork()
+                                ? optionalAmount(
+                                        "extraShiftAmount", request.extraShiftAmount(), false)
+                                : null,
                         request.accountId(),
                         request.earnerUserId(),
                         parseMerchantKey(request.matchMerchantKey()),
@@ -174,18 +178,23 @@ public class IncomeSourceService {
             earner = request.earnerUserId();
         }
 
+        IncomeType type =
+                request.type() == null
+                        ? old.type()
+                        : parseKey("type", request.type(), IncomeType::of, "Unknown income type.");
+        BigDecimal extraShiftAmount =
+                !type.allowsExtraWork() || Boolean.TRUE.equals(request.clearExtraShiftAmount())
+                        ? null
+                        : request.extraShiftAmount() == null
+                                ? old.extraShiftAmount()
+                                : optionalAmount(
+                                        "extraShiftAmount", request.extraShiftAmount(), false);
         sources.update(
                 householdId,
                 id,
                 new IncomeSource.Details(
                         request.name() == null ? old.name() : parseName(request.name()),
-                        request.type() == null
-                                ? old.type()
-                                : parseKey(
-                                        "type",
-                                        request.type(),
-                                        IncomeType::of,
-                                        "Unknown income type."),
+                        type,
                         request.schedule() == null
                                 ? old.schedule()
                                 : parseKey(
@@ -198,14 +207,7 @@ public class IncomeSourceService {
                                 : amount("plannedAmount", request.plannedAmount(), false),
                         low,
                         high,
-                        Boolean.TRUE.equals(request.clearExtraShiftAmount())
-                                ? null
-                                : request.extraShiftAmount() == null
-                                        ? old.extraShiftAmount()
-                                        : optionalAmount(
-                                                "extraShiftAmount",
-                                                request.extraShiftAmount(),
-                                                false),
+                        extraShiftAmount,
                         accountId,
                         earner,
                         request.matchMerchantKey() == null

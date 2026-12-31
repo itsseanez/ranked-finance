@@ -16,6 +16,7 @@ import java.util.UUID;
 public record WorkMoreView(
         UUID sourceId,
         String sourceName,
+        String sourceType,
         String shiftPay,
         boolean estimated,
         String stepId,

@@ -4,6 +4,8 @@ import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountKind;
 import com.rankedfinance.accounts.AccountRepository;
 import com.rankedfinance.accounts.NetWorthCounting;
+import com.rankedfinance.categories.Category;
+import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.common.HouseholdWriteLock;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +50,7 @@ public class PlanService {
     private final IncomeSourceRepository incomeSources;
     private final IncomeDepositRepository incomeDeposits;
     private final IncomeSourceService income;
+    private final CategoryRepository categories;
 
     public PlanService(
             PlanRepository repository,
@@ -56,7 +60,8 @@ public class PlanService {
             RankService rankService,
             IncomeSourceRepository incomeSources,
             IncomeDepositRepository incomeDeposits,
-            IncomeSourceService income) {
+            IncomeSourceService income,
+            CategoryRepository categories) {
         this.repository = repository;
         this.accounts = accounts;
         this.rankDefinitions = rankDefinitions;
@@ -65,6 +70,7 @@ public class PlanService {
         this.incomeSources = incomeSources;
         this.incomeDeposits = incomeDeposits;
         this.income = income;
+        this.categories = categories;
     }
 
     /** {@code viewerId} is who is asking: the goal's account must be one they see. */
@@ -186,6 +192,18 @@ public class PlanService {
         List<IncomeSource> sources = incomeSources.active(householdId);
         Computed plan = compute(householdId, rankToday, freeMoney(rankToday, sources));
         RankToday today = plan.today();
+        UnreachableOptions.Inputs late =
+                new UnreachableOptions.Inputs(
+                        plan.layout(),
+                        plan.dates(),
+                        plan.inputs(),
+                        sources,
+                        today.flows(),
+                        today.today());
+        // Most plans name no category, so the names are read only for one that does.
+        boolean namesCategories =
+                plan.guard().isPresent() || !UnreachableOptions.unreachable(late).isEmpty();
+        Map<String, String> names = namesCategories ? categoryNames() : Map.of();
         return PlanViews.response(
                 new PlanViews.Inputs(
                         today.currency(),
@@ -204,7 +222,16 @@ public class PlanService {
                                         plan.layout(),
                                         plan.outcomes(),
                                         plan.inputs(),
-                                        today.today()))));
+                                        today.today())),
+                        plan.guard().isPresent()
+                                ? SpendingGuard.detect(today.flows(), names)
+                                : Optional.empty(),
+                        UnreachableOptions.of(late, names)));
+    }
+
+    private Map<String, String> categoryNames() {
+        return categories.findAll().stream()
+                .collect(Collectors.toMap(Category::key, Category::name));
     }
 
     /**
@@ -232,8 +259,9 @@ public class PlanService {
     /**
      * Each rank's date from the plan, for the Ranks page; empty when free money is unknown, so the
      * pace is used instead. Reuses {@code today}, so the ranks are evaluated once per page. It
-     * reads the active income sources but never the deposits: extra pay and extra shifts are the
-     * Plan page's alone.
+     * reads the active income sources but never the deposits or category names: extra pay, extra
+     * shifts, and the options for a late goal are the Plan page's alone. While the plan first asks
+     * to spend less than comes in, every rank not reached is at no pace.
      */
     public Optional<Map<Rank, Projection>> dates(UUID householdId, RankToday today) {
         Optional<FreeMoney> free = freeMoney(today, incomeSources.active(householdId));
@@ -244,7 +272,11 @@ public class PlanService {
         return Optional.of(plan.dates().ranks());
     }
 
-    /** The plan for {@code today}, laid out and dated. */
+    /**
+     * The plan for {@code today}, laid out and dated.
+     *
+     * @param guard found without category names, which only the Plan page shows
+     */
     private record Computed(
             RankToday today,
             PayoffOrder order,
@@ -253,7 +285,8 @@ public class PlanService {
             Map<Rank, Outcome> outcomes,
             WaterfallInputs inputs,
             WaterfallResult dates,
-            Map<UUID, Account> accounts) {}
+            Map<UUID, Account> accounts,
+            Optional<SpendingGuard> guard) {}
 
     /**
      * Money free for the plan, from the months the facts were read for; empty with too few. Income
@@ -283,13 +316,15 @@ public class PlanService {
         for (Account account : accounts.findShared(householdId)) {
             byId.put(account.id(), account);
         }
+        Optional<SpendingGuard> guard = SpendingGuard.detect(today.flows(), Map.of());
         PlanLayout layout =
                 PlanSteps.build(
                         today,
                         goals,
                         goalBalances(goals, byId, today),
                         order,
-                        repository.routes(householdId));
+                        repository.routes(householdId),
+                        guard);
 
         RankRules rules = today.rules();
         RankToday.Flows flows = today.flows();
@@ -303,7 +338,7 @@ public class PlanService {
                         flows.monthlyContributions(),
                         rules.annualGrowth());
         WaterfallResult dates = PlanWaterfall.run(layout, outcomes, inputs, today.today());
-        return new Computed(today, order, free, layout, outcomes, inputs, dates, byId);
+        return new Computed(today, order, free, layout, outcomes, inputs, dates, byId, guard);
     }
 
     /**

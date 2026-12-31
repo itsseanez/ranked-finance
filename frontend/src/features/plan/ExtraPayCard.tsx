@@ -19,7 +19,8 @@ export function ExtraPayCard({
   context: StepContext;
 }) {
   const extra = plan.extraPay;
-  if (!extra) return null;
+  // While the cash-flow guard blocks the plan, money can't flow to Step 1 (which isn't a money step).
+  if (!extra || plan.cashFlowBlocked) return null;
   const money = (v: string | undefined) =>
     formatMoney(v ?? "0", context.currency);
   const impacts = extraPayImpact(

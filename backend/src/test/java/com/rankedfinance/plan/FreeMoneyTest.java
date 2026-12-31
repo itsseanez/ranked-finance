@@ -141,4 +141,13 @@ class FreeMoneyTest {
 
         assertThat(more).isEqualTo(new FreeMoney(d("4800.00"), d("4500.00"), d("300.00"), 3, true));
     }
+
+    @Test
+    void spendingLessLowersExpensesAndRaisesWhatIsFree() {
+        var less =
+                new FreeMoney(d("4000.00"), d("4500.00"), d("-500.00"), 3, true)
+                        .spendingLess(d("800.00"));
+
+        assertThat(less).isEqualTo(new FreeMoney(d("4000.00"), d("3700.00"), d("300.00"), 3, true));
+    }
 }

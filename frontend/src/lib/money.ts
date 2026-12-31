@@ -125,6 +125,28 @@ export function formatShortMonth(isoMonth: string): string {
   return shortMonthFormatter.format(localDate(`${isoMonth}-01`));
 }
 
+const monthNameFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+});
+const listFormatter = new Intl.ListFormat(undefined, {
+  style: "long",
+  type: "conjunction",
+});
+
+/**
+ * API months in a sentence, oldest first, naming a shared year once: "Oct and Nov 2026", but
+ * "Dec 2026 and Jan 2027".
+ */
+export function formatMonthList(isoMonths: string[]): string {
+  return listFormatter.format(
+    isoMonths.map((month, i) =>
+      isoMonths[i + 1]?.slice(0, 4) === month.slice(0, 4)
+        ? monthNameFormatter.format(localDate(`${month}-01`))
+        : formatShortMonth(month),
+    ),
+  );
+}
+
 const compactFormatters = new Map<string, Intl.NumberFormat>();
 
 /** A chart axis tick ("$1.2K", "-$40K"). Never for an amount someone reads as the figure itself. */

@@ -3,6 +3,7 @@ import {
   goalMove,
   moveGoalInPlan,
   routeSlots,
+  type PlanSection,
   type PlanStep,
   type PlanView,
 } from "@/lib/plan";
@@ -80,6 +81,66 @@ describe("routeSlots", () => {
       "rank:iron",
       "gap:iron",
     ]);
+  });
+});
+
+const cashFlow: PlanSection = {
+  kind: "cash_flow",
+  steps: [
+    { id: "cash_flow:x", kind: "cash_flow", action: "spend_less_than_income" },
+  ],
+};
+
+describe("with spending above income", () => {
+  const blocked: PlanView = {
+    ...plan,
+    route: [cashFlow, ...(plan.route ?? [])],
+  };
+  const keys = (view: PlanView) => routeSlots(view).map((s) => s.key);
+
+  it("cashFlowLeadsEvenRecoveryAndIsNoGap", () => {
+    expect(routeSlots(blocked)[0]).toEqual({
+      kind: "cash_flow",
+      key: "cash_flow",
+      section: cashFlow,
+    });
+    expect(keys(blocked)).toEqual(["cash_flow", ...keys(plan)]);
+  });
+
+  it("cashFlowLeadsTheGoalsBeforeEveryRank", () => {
+    const fresh: PlanView = {
+      reached: [],
+      route: [
+        cashFlow,
+        { kind: "goals", steps: [goal("g1")] },
+        { kind: "rank", rank: "iron", steps: [step("iron")] },
+      ],
+    };
+    expect(keys(fresh)).toEqual([
+      "cash_flow",
+      "gap:start",
+      "rank:iron",
+      "gap:iron",
+    ]);
+  });
+
+  it("aGoalMovedToTheTopStaysBelowCashFlow", () => {
+    // "cash_flow" isn't a gap, so even a move aimed at it lands in the first one.
+    for (const target of ["gap:bronze", "cash_flow"]) {
+      const move = goalMove(blocked, "g2", target, 0);
+      expect(move).toMatchObject({ gap: "gap:bronze", at: 0 });
+      const moved = moveGoalInPlan(blocked, "g2", move.gap, move.at);
+      expect(moved.route?.[0]).toBe(cashFlow);
+      expect(moved.route?.map((s) => s.kind)).toEqual([
+        "cash_flow",
+        "rank", // recovery
+        "goals",
+        "rank",
+        "goals",
+        "rank",
+      ]);
+      expect(moved.route?.[2].steps?.map((s) => s.id)).toEqual(["g2"]);
+    }
   });
 });
 

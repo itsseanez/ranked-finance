@@ -97,6 +97,7 @@ const statuses: Record<string, string> = {
   later: "Later",
   not_started: "Not started",
   done: "Done",
+  waiting: "Waiting",
 };
 
 /** The status word, with the percent for the step you're on: "Now · 82%". */
@@ -113,13 +114,16 @@ function statusWord(step: PlanStep): string {
 }
 
 const noPace = "Not at your current pace";
+const waiting = "Waiting until cash flow is positive";
 
 /**
  * When the step is done at the current pace, "Around Dec 8" or "Around May, 2027", or "Not at your
- * current pace"; null when there's nothing to go on (or it's done).
+ * current pace"; what it's waiting for while spending is above income; null when there's nothing to
+ * go on (or it's done).
  */
 function date(step: PlanStep, today: Date, timeZone: string): string | null {
   if (step.projection === "no_pace") return noPace;
+  if (step.projection === "waiting") return waiting;
   const phrase = projectionPhrase(
     { projection: step.projection, projectedOn: step.projectedOn },
     today,
@@ -359,6 +363,12 @@ export const text = {
       "Once two complete months are tracked, your monthly surplus and step dates will appear here.",
     frozenNote:
       "Spending meets or exceeds income, so money steps show no projected date until cash flow is positive.",
+    /** Before and after the link to Step 1, while spending is above income. */
+    blocked: {
+      before: "Paused while spending exceeds income. ",
+      link: "Step 1",
+      after: " shows where the gap is.",
+    },
     note: "Flows to Step 1 each month, then rolls to the next.",
   },
   rankGoal: (rank: RankView, currency: string) =>
