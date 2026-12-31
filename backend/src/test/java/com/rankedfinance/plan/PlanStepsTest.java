@@ -20,6 +20,7 @@ import com.rankedfinance.ranks.Rank;
 import com.rankedfinance.ranks.RankFacts;
 import com.rankedfinance.ranks.RankFactsBuilder;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -606,5 +607,54 @@ class PlanStepsTest {
     private static GoalGap goalGap(PlanSection section) {
         assertThat(section).isInstanceOf(GoalGap.class);
         return (GoalGap) section;
+    }
+
+    // --- life events ---
+
+    private static PlanStep eventStep(String amount, String date, String change, UUID account) {
+        PlanGoal event =
+                new PlanGoal(
+                        UUID.randomUUID(),
+                        "Event",
+                        new BigDecimal(amount),
+                        LocalDate.parse(date),
+                        account,
+                        null,
+                        0,
+                        LifeEventPreset.CUSTOM,
+                        new BigDecimal(change),
+                        null);
+        PlanInputsBuilder plan = planFor(aSilverPerson()).goal(event);
+        if (account != null) {
+            plan.goalBalance(account, "800.00");
+        }
+        return goalGap(plan.build().route().getFirst()).goals().getFirst();
+    }
+
+    // Today is December 11: September's event has October and November behind it, October's
+    // doesn't.
+    @Test
+    void anEventWithNothingToSaveIsDoneOnceItsChangeRetires() {
+        PlanStep counting = eventStep("0.00", "2026-10-01", "-900.00", null);
+        PlanStep retired = eventStep("0.00", "2026-09-30", "-900.00", null);
+
+        assertThat(counting.done()).isFalse();
+        assertThat(counting.current()).isNull();
+        assertThat(counting.target()).isEqualTo("0.00");
+        assertThat(counting.isPureCostChange()).isTrue();
+        assertThat(retired.done()).isTrue();
+        assertThat(retired.current()).isNull();
+    }
+
+    @Test
+    void anEventWithSomethingToSaveIsDoneOnceItIsSaved() {
+        UUID savings = UUID.randomUUID();
+
+        assertThat(eventStep("800.00", "2027-06-01", "900.00", savings).done()).isTrue();
+        // Its change has retired, but the money isn't there.
+        PlanStep unsaved = eventStep("800.01", "2026-01-01", "900.00", savings);
+        assertThat(unsaved.done()).isFalse();
+        assertThat(unsaved.current()).isEqualTo("800.00");
+        assertThat(unsaved.isPureCostChange()).isFalse();
     }
 }

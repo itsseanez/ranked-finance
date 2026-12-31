@@ -1608,6 +1608,8 @@ export interface components {
             /** Format: uuid */
             accountId?: string;
             afterRank?: string;
+            eventPreset?: string;
+            monthlyCostChange?: string;
         };
         GoalCreated: {
             /** Format: uuid */
@@ -1778,6 +1780,10 @@ export interface components {
             afterRank?: string;
             clearAccount?: boolean;
             clearTargetDate?: boolean;
+            eventPreset?: string;
+            clearEventPreset?: boolean;
+            monthlyCostChange?: string;
+            retireCostChange?: boolean;
         };
         UpdateMeRequest: {
             displayName?: string;
@@ -2394,6 +2400,14 @@ export interface components {
             ladder?: components["schemas"]["RankView"][];
             history?: components["schemas"]["RankHistoryEntry"][];
         };
+        AfterEventTargetView: {
+            target?: string;
+            eventName?: string;
+            /** Format: date */
+            eventDate?: string;
+            /** Format: int32 */
+            eventCount?: number;
+        };
         CategoryAmountView: {
             key?: string;
             name?: string;
@@ -2516,6 +2530,14 @@ export interface components {
             goalAfterRank?: string;
             spendingGuard?: components["schemas"]["SpendingGuardView"];
             options?: components["schemas"]["GoalOptionsView"];
+            eventPreset?: string;
+            monthlyCostChange?: string;
+            costChangeState?: string;
+            /** Format: date */
+            costChangeRetiredOn?: string;
+            /** Format: date */
+            costChangeAutoRetiresOn?: string;
+            afterEvent?: components["schemas"]["AfterEventTargetView"];
         };
         SmallerGoalOptionView: {
             reachableAmount?: string;

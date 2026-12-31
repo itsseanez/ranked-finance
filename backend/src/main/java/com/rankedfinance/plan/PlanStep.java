@@ -49,6 +49,11 @@ public record PlanStep(
         String route,
         PlanGoal goal) {
 
+    /** A life event with nothing to save for: it takes no money and is never Step 1. */
+    boolean isPureCostChange() {
+        return goal != null && goal.isPureCostChange();
+    }
+
     PlanStep numbered(int index, int count) {
         return new PlanStep(
                 id,

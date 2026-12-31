@@ -20,6 +20,7 @@ public class PlanRepository {
     private static final RowMapper<PlanGoal> GOAL =
             (rs, rowNum) -> {
                 String afterRank = rs.getString("after_rank");
+                String eventPreset = rs.getString("event_preset");
                 return new PlanGoal(
                         rs.getObject("id", UUID.class),
                         rs.getString("name"),
@@ -27,14 +28,17 @@ public class PlanRepository {
                         rs.getObject("target_date", LocalDate.class),
                         rs.getObject("account_id", UUID.class),
                         afterRank == null ? null : Rank.of(afterRank),
-                        rs.getInt("position"));
+                        rs.getInt("position"),
+                        eventPreset == null ? null : LifeEventPreset.of(eventPreset),
+                        rs.getBigDecimal("monthly_cost_change"),
+                        rs.getObject("cost_change_retired_on", LocalDate.class));
             };
 
     // Gaps in ladder order, null (before every rank) first, then by position.
     private static final String SELECT_GOALS =
             """
             select g.id, g.name, g.target_amount, g.target_date, g.account_id, g.after_rank,
-                   g.position
+                   g.position, g.event_preset, g.monthly_cost_change, g.cost_change_retired_on
             from plan_goals g
             left join rank_definitions r on r.key = g.after_rank
             where g.household_id = :householdId
@@ -63,7 +67,7 @@ public class PlanRepository {
                 .optional();
     }
 
-    /** Adds the goal at the end of its gap and returns its id. */
+    /** Adds a goal that changes nothing about monthly spending. */
     public UUID insertGoal(
             UUID householdId,
             String name,
@@ -71,24 +75,37 @@ public class PlanRepository {
             LocalDate targetDate,
             UUID accountId,
             Rank afterRank) {
+        return insertGoal(
+                householdId,
+                new PlanGoal.Details(
+                        name, targetAmount, targetDate, accountId, null, BigDecimal.ZERO, null),
+                afterRank);
+    }
+
+    /** Adds the goal at the end of its gap and returns its id. */
+    public UUID insertGoal(UUID householdId, PlanGoal.Details goal, Rank afterRank) {
         UUID id = UUID.randomUUID();
         jdbcClient
                 .sql(
                         """
                         insert into plan_goals (id, household_id, name, target_amount, target_date,
-                                                account_id, after_rank, position)
+                                                account_id, event_preset, monthly_cost_change,
+                                                cost_change_retired_on, after_rank, position)
                         values (:id, :householdId, :name, :targetAmount, :targetDate, :accountId,
-                                :afterRank,
+                                :eventPreset, :monthlyCostChange, :costChangeRetiredOn, :afterRank,
                                 (select count(*) from plan_goals
                                  where household_id = :householdId
                                    and after_rank is not distinct from :afterRank))
                         """)
                 .param("id", id)
                 .param("householdId", householdId)
-                .param("name", name)
-                .param("targetAmount", targetAmount)
-                .param("targetDate", targetDate)
-                .param("accountId", accountId)
+                .param("name", goal.name())
+                .param("targetAmount", goal.targetAmount())
+                .param("targetDate", goal.targetDate())
+                .param("accountId", goal.accountId())
+                .param("eventPreset", key(goal.eventPreset()))
+                .param("monthlyCostChange", goal.monthlyCostChange())
+                .param("costChangeRetiredOn", goal.costChangeRetiredOn())
                 .param("afterRank", key(afterRank))
                 .update();
         return id;
@@ -98,27 +115,27 @@ public class PlanRepository {
      * Replaces the goal's own fields (not its gap or position); false when it isn't the
      * household's.
      */
-    public boolean updateGoal(
-            UUID householdId,
-            UUID id,
-            String name,
-            BigDecimal targetAmount,
-            LocalDate targetDate,
-            UUID accountId) {
+    public boolean updateGoal(UUID householdId, UUID id, PlanGoal.Details goal) {
         return jdbcClient
                         .sql(
                                 """
                                 update plan_goals
                                 set name = :name, target_amount = :targetAmount,
-                                    target_date = :targetDate, account_id = :accountId
+                                    target_date = :targetDate, account_id = :accountId,
+                                    event_preset = :eventPreset,
+                                    monthly_cost_change = :monthlyCostChange,
+                                    cost_change_retired_on = :costChangeRetiredOn
                                 where household_id = :householdId and id = :id
                                 """)
                         .param("householdId", householdId)
                         .param("id", id)
-                        .param("name", name)
-                        .param("targetAmount", targetAmount)
-                        .param("targetDate", targetDate)
-                        .param("accountId", accountId)
+                        .param("name", goal.name())
+                        .param("targetAmount", goal.targetAmount())
+                        .param("targetDate", goal.targetDate())
+                        .param("accountId", goal.accountId())
+                        .param("eventPreset", key(goal.eventPreset()))
+                        .param("monthlyCostChange", goal.monthlyCostChange())
+                        .param("costChangeRetiredOn", goal.costChangeRetiredOn())
                         .update()
                 > 0;
     }
@@ -258,5 +275,9 @@ public class PlanRepository {
 
     private static String key(Rank rank) {
         return rank == null ? null : rank.key();
+    }
+
+    private static String key(LifeEventPreset preset) {
+        return preset == null ? null : preset.key();
     }
 }

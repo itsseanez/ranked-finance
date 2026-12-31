@@ -1,6 +1,10 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import { RankCrest } from "@/components/RankCrest";
+import {
+  AfterEventCallout,
+  AfterEventStrip,
+} from "@/features/plan/AfterEventTarget";
 import { StatusPill, StepNumber } from "@/features/plan/StepCard";
 import { text, type StepContext } from "@/features/plan/text";
 import type { PlanStep } from "@/lib/plan";
@@ -52,6 +56,8 @@ export function ReachedLine({
       </div>
     );
   }
+  // Gold's target can move after it's reached, which the closed list would hide.
+  const moving = steps.find((step) => step.afterEvent);
   return (
     <div>
       <button
@@ -70,26 +76,41 @@ export function ReachedLine({
           />
         </span>
       </button>
+      {moving?.afterEvent && (
+        <AfterEventCallout
+          step={moving}
+          after={moving.afterEvent}
+          context={context}
+        />
+      )}
       <ul
         id={listId}
         hidden={!open}
         className="mt-2 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card"
       >
         {steps.map((step) => (
-          <li
-            key={step.id}
-            className="flex items-center gap-3 px-4 py-3.5 @min-[28rem]:px-5"
-          >
-            <StepNumber step={step} />
-            <div className="min-w-0 flex-1">
-              <p className="text-[15px] leading-snug font-medium">
-                {text.step.title(step, context)}
-              </p>
-              <p className="text-xs text-ink/70">
-                {text.step.unlocks(step, context.ladder)}
-              </p>
+          <li key={step.id} className="px-4 py-3.5 @min-[28rem]:px-5">
+            <div className="flex items-center gap-3">
+              <StepNumber step={step} />
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] leading-snug font-medium">
+                  {text.step.title(step, context)}
+                </p>
+                <p className="text-xs text-ink/70">
+                  {text.step.unlocks(step, context.ladder)}
+                </p>
+              </div>
+              <StatusPill step={step} />
             </div>
-            <StatusPill step={step} />
+            {step.afterEvent && (
+              <div className="@min-[28rem]:pl-11">
+                <AfterEventStrip
+                  step={step}
+                  after={step.afterEvent}
+                  context={context}
+                />
+              </div>
+            )}
           </li>
         ))}
       </ul>

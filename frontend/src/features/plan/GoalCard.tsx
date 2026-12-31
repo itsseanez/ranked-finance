@@ -1,5 +1,5 @@
 import { useSortable } from "@dnd-kit/sortable";
-import { Check, GripVertical, TriangleAlert } from "lucide-react";
+import { Calendar, Check, GripVertical, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router";
 import { Figures } from "@/components/Figures";
@@ -7,7 +7,18 @@ import { FormError } from "@/components/Field";
 import { Menu, type MenuItem } from "@/components/Menu";
 import { Modal } from "@/components/Modal";
 import { badge, dangerButton, textLink } from "@/components/styles";
+import {
+  ActiveEstimate,
+  CostChangePill,
+  GoalBadge,
+  RetiredEstimate,
+} from "@/features/plan/CostChange";
 import { GoalOptionsPanel } from "@/features/plan/GoalOptionsPanel";
+import {
+  isCostChangeOnly,
+  isoDay,
+  lifeEventText,
+} from "@/features/plan/life-events";
 import {
   StatusPill,
   StepDate,
@@ -19,12 +30,18 @@ import { useCanEdit } from "@/lib/can-edit";
 import { planStepId } from "@/lib/card-links";
 import { messageFor } from "@/lib/errors";
 import { formatMonth } from "@/lib/money";
-import { useDeleteGoal, type GoalMove, type PlanStep } from "@/lib/plan";
+import {
+  useDeleteGoal,
+  useUpdateGoal,
+  type GoalMove,
+  type PlanStep,
+} from "@/lib/plan";
+import { useProjectionClock } from "@/lib/ranks";
 
 /** Where the menu's Move up and Move down take the goal; missing at either end of the route. */
 export type GoalMoves = { up?: GoalMove; down?: GoalMove };
 
-type MenuAction = "edit" | "up" | "down" | "delete";
+type MenuAction = "edit" | "restore" | "up" | "down" | "delete";
 
 function DeleteGoalDialog({
   step,
@@ -95,12 +112,9 @@ export function GoalCardPreview({
             <GripVertical className="size-4 shrink-0 text-ink/50" aria-hidden />
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <span
-              className={`${badge} border-accent/20 bg-accent-tint text-accent`}
-            >
-              {text.goals.badge}
-            </span>
+            <GoalBadge step={step} />
             <StatusPill step={step} />
+            <CostChangePill step={step} currency={context.currency} />
           </div>
         </div>
       </div>
@@ -135,12 +149,15 @@ export function GoalCard({
   const canEdit = useCanEdit();
   const title = text.step.title(step, context);
   const detail = text.step.detail(step, context);
-  const targetMonth = step.targetDate
-    ? formatMonth(step.targetDate.slice(0, 7))
-    : null;
+  // Nothing to save for: a date when spending changes, with no progress, pace, or target to miss.
+  const costOnly = isCostChangeOnly(step);
+  const targetMonth =
+    step.targetDate && !costOnly
+      ? formatMonth(step.targetDate.slice(0, 7))
+      : null;
   // A waiting goal isn't late: its date depends on spending less first.
   const waiting = step.status === "waiting";
-  const unreachable = step.reachable === false && !waiting;
+  const unreachable = step.reachable === false && !waiting && !costOnly;
   const options = unreachable ? step.options : undefined;
   // Avoid repeating "not at your current pace" twice when the target-date row already flags it.
   const hideStepDate =
@@ -148,16 +165,46 @@ export function GoalCard({
   const showTargetRow =
     Boolean(targetMonth) || (unreachable && step.projection !== "no_pace");
 
-  // Using an option makes the goal reachable, so its button goes away with the panel. Focus moves
-  // to the goal then, not to the top of the page.
+  const update = useUpdateGoal();
+  const { today, timeZone } = useProjectionClock();
+  const active = step.costChangeState === "active";
+  const retired = step.costChangeState === "retired";
+  // Only a change marked done by hand can come back, and not once its time is up: it would retire
+  // again at once.
+  const restorable =
+    retired &&
+    step.costChangeRetiredOn != null &&
+    !(
+      step.costChangeAutoRetiresOn != null &&
+      step.costChangeAutoRetiresOn <= isoDay(today, timeZone)
+    );
+
+  // Using an option makes the goal reachable, and using real spending retires the estimate, so the
+  // button goes away with its panel. Focus moves to the goal then, not to the top of the page.
   const cardRef = useRef<HTMLLIElement | null>(null);
-  const applied = useRef(false);
+  const applied = useRef<"option" | "real" | null>(null);
   const hasOptions = options != null;
   useEffect(() => {
-    if (hasOptions || !applied.current) return;
-    applied.current = false;
+    const gone =
+      (applied.current === "option" && !hasOptions) ||
+      (applied.current === "real" && !active);
+    if (!gone) return;
+    applied.current = null;
     cardRef.current?.focus({ preventScroll: true });
-  }, [hasOptions]);
+  }, [hasOptions, active]);
+
+  const retire = (retireCostChange: boolean) => {
+    if (!step.id) return;
+    applied.current = retireCostChange ? "real" : null;
+    update.mutate(
+      { id: step.id, retireCostChange },
+      {
+        onError: () => {
+          applied.current = null;
+        },
+      },
+    );
+  };
 
   const t = sortable.transform;
   const style: CSSProperties = {
@@ -168,6 +215,9 @@ export function GoalCard({
 
   const items: MenuItem<MenuAction>[] = [
     { id: "edit", label: text.goals.edit },
+    ...(restorable
+      ? [{ id: "restore" as const, label: lifeEventText.card.restore }]
+      : []),
     { id: "up", label: text.goals.moveUp, disabled: !moves.up },
     { id: "down", label: text.goals.moveDown, disabled: !moves.down },
     { id: "delete", label: text.goals.delete, danger: true },
@@ -175,6 +225,7 @@ export function GoalCard({
   const onSelect = (action: MenuAction) => {
     const to = action === "up" ? moves.up : moves.down;
     if (action === "edit") onEdit();
+    else if (action === "restore") retire(false);
     else if (action === "delete") setDeleting(true);
     else if (to) onMove(to);
   };
@@ -191,17 +242,18 @@ export function GoalCard({
         sortable.setNodeRef(node);
         cardRef.current = node;
       }}
-      id={step.number != null ? planStepId(step.number) : undefined}
+      // A done goal and a cost change are number 0, so only a real place makes an id.
+      id={step.number ? planStepId(step.number) : undefined}
       tabIndex={step.number != null ? -1 : undefined}
       aria-current={step.status === "now" ? "step" : undefined}
       style={style}
-      className={`scroll-mt-4 overflow-hidden rounded-2xl border border-dashed p-4 focus:outline-none @min-[28rem]:p-5 ${frame}`}
+      className={`scroll-mt-4 rounded-2xl border border-dashed p-4 focus:outline-none @min-[28rem]:p-5 ${frame}`}
     >
       <div className="flex items-start gap-3">
         <StepNumber step={step} />
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <h4 className="min-w-0 flex-1 pt-0.5 text-[16px] leading-snug font-semibold tracking-tight">
+            <h4 className="min-w-0 flex-1 pt-0.5 text-[16px] leading-snug font-semibold tracking-tight break-words">
               {title}
             </h4>
             {canEdit && (
@@ -227,18 +279,15 @@ export function GoalCard({
             )}
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <span
-              className={`${badge} border-accent/20 bg-accent-tint text-accent`}
-            >
-              {text.goals.badge}
-            </span>
+            <GoalBadge step={step} />
             <StatusPill step={step} />
+            <CostChangePill step={step} currency={context.currency} />
           </div>
         </div>
       </div>
 
       <div className="@min-[28rem]:pl-11">
-        {step.percent != null && step.status !== "done" && (
+        {step.percent != null && step.status !== "done" && !costOnly && (
           <div className="mt-3">
             <StepProgress step={step} title={title} />
           </div>
@@ -251,7 +300,17 @@ export function GoalCard({
           ) : (
             <span />
           )}
-          {!hideStepDate && <StepDate step={step} />}
+          {costOnly
+            ? step.targetDate && (
+                <span className="inline-flex shrink-0 items-center gap-1.5 text-sm text-ink/85 tabular-nums">
+                  <Calendar
+                    className="size-3.5 shrink-0 text-ink/50"
+                    aria-hidden
+                  />
+                  <Figures text={lifeEventText.card.from(step.targetDate)} />
+                </span>
+              )
+            : !hideStepDate && <StepDate step={step} />}
         </div>
         {showTargetRow && (
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
@@ -292,9 +351,23 @@ export function GoalCard({
             options={options}
             currency={context.currency}
             onApply={(applying) => {
-              applied.current = applying;
+              applied.current = applying ? "option" : null;
             }}
           />
+        )}
+        {active && (
+          <ActiveEstimate
+            step={step}
+            currency={context.currency}
+            saving={update.isPending}
+            onUseReal={canEdit ? () => retire(true) : undefined}
+          />
+        )}
+        {retired && <RetiredEstimate step={step} />}
+        {update.isError && (
+          <p role="alert" className="mt-2 text-sm text-debt">
+            {messageFor(update.error)}
+          </p>
         )}
       </div>
 

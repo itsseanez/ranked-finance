@@ -1,6 +1,8 @@
 import {
+  Activity,
   ArrowUp,
   Calendar,
+  CalendarClock,
   Check,
   CircleDashed,
   Clock,
@@ -13,6 +15,8 @@ import { Link } from "react-router";
 import { Figures } from "@/components/Figures";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { accentButton, badge, textLink } from "@/components/styles";
+import { AfterEventStrip } from "@/features/plan/AfterEventTarget";
+import { isCostChangeOnly } from "@/features/plan/life-events";
 import { rankStyle } from "@/features/plan/rank-style";
 import { text, type StepContext } from "@/features/plan/text";
 import { AddAccountContext } from "@/lib/add-account";
@@ -29,7 +33,8 @@ import {
 } from "@/lib/ranks";
 
 /**
- * The step's place in the route; a check for a done step. A step off the route (a reached rank's
+ * The step's place in the route; a check for a done step, and a calendar for a cost change with
+ * nothing to save for, which is a date rather than a step. A step off the route (a reached rank's
  * step that isn't done) has no number, so its circle stays empty.
  */
 export function StepNumber({ step }: { step: PlanStep }) {
@@ -54,7 +59,11 @@ export function StepNumber({ step }: { step: PlanStep }) {
     <span
       className={`flex size-8 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold tabular-nums ${look}`}
     >
-      {n > 0 ? n : null}
+      {isCostChangeOnly(step) ? (
+        <CalendarClock className="size-4" aria-hidden />
+      ) : n > 0 ? (
+        n
+      ) : null}
     </span>
   );
 }
@@ -75,13 +84,15 @@ const statusConfig: Record<string, { icon: LucideIcon; tone: PillTone }> = {
   not_started: { icon: CircleDashed, tone: "quiet" },
   later: { icon: Clock, tone: "quiet" },
   waiting: { icon: Clock, tone: "quiet" },
+  upcoming: { icon: Clock, tone: "quiet" },
+  active: { icon: Activity, tone: "next" },
 };
 
 /** The status pill ("Now", "Next", "Later", "Waiting", "Done"...), icon and word together. */
 export function StatusPill({ step }: { step: PlanStep }) {
   const word = text.step.statusWord(step);
   if (!word) return null;
-  const config = statusConfig[step.status ?? ""] ?? statusConfig.later;
+  const config = statusConfig[text.step.statusKey(step)] ?? statusConfig.later;
   const Icon = config.icon;
   return (
     <span
@@ -342,7 +353,8 @@ export function StepCard({
   const action = <StepAction step={step} />;
   return (
     <li
-      id={step.number != null ? planStepId(step.number) : undefined}
+      // A done step is number 0, which many share, so only a real place makes an id.
+      id={step.number ? planStepId(step.number) : undefined}
       tabIndex={step.number != null ? -1 : undefined}
       aria-current={step.status === "now" ? "step" : undefined}
       style={rankStyle(step.rank)}
@@ -404,6 +416,14 @@ export function StepCard({
             )}
             <StepDate step={step} />
           </div>
+        )}
+        {step.afterEvent && (
+          <AfterEventStrip
+            step={step}
+            after={step.afterEvent}
+            context={context}
+            advice
+          />
         )}
         {action}
         <Hint step={step} />

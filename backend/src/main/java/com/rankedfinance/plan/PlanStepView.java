@@ -7,8 +7,9 @@ import java.util.UUID;
  * One step on the Plan page. Money crosses as decimal strings.
  *
  * @param kind {@code rank}, {@code goal}, or {@code cash_flow}
- * @param number its place among the unfinished steps of the route, from 1; 0 for a done step and
- *     for a reached rank's steps
+ * @param number its place among the unfinished steps of the route, from 1; 0 for a done step, for a
+ *     reached rank's steps, and for a life event with nothing to save for (target 0.00), which is
+ *     {@code later} until its cost change retires
  * @param rank the rank it unlocks, as a key; null for a goal and for {@code cash_flow}
  * @param action see {@link PlanStep#action()}
  * @param current for a debt its balance; for {@code cash_flow} the average spending; otherwise the
@@ -35,6 +36,15 @@ import java.util.UUID;
  * @param spendingGuard only for {@code cash_flow}: the gap and where the money goes
  * @param options for a goal that isn't reachable, what would make it work; null when nothing would
  *     and for every other step
+ * @param eventPreset a goal's {@link LifeEventPreset} key, or null
+ * @param monthlyCostChange what a life event adds to a month's spending from {@code targetDate} on,
+ *     below 0 when a cost ends; null for none
+ * @param costChangeState {@code upcoming} before that date, {@code active} from it on, {@code
+ *     retired} once the plan no longer counts it; null without a cost change
+ * @param costChangeRetiredOn the day someone marked the cost change done; null when no one did,
+ *     even once it has retired by itself
+ * @param costChangeAutoRetiresOn the day it retires by itself; null without a cost change
+ * @param afterEvent only for Gold's emergency fund, while a life event would move its target
  */
 public record PlanStepView(
         String id,
@@ -66,4 +76,10 @@ public record PlanStepView(
         String name,
         String goalAfterRank,
         SpendingGuardView spendingGuard,
-        GoalOptionsView options) {}
+        GoalOptionsView options,
+        String eventPreset,
+        String monthlyCostChange,
+        String costChangeState,
+        LocalDate costChangeRetiredOn,
+        LocalDate costChangeAutoRetiresOn,
+        AfterEventTargetView afterEvent) {}

@@ -1,5 +1,6 @@
 package com.rankedfinance.plan;
 
+import com.rankedfinance.plan.LifeEvents.CostChange;
 import com.rankedfinance.plan.PlanSection.CashFlowSection;
 import com.rankedfinance.plan.PlanSection.GoalGap;
 import com.rankedfinance.plan.PlanSection.RankSection;
@@ -56,6 +57,27 @@ final class PlanRoutes {
     static PlanStep goal(String name, String current, String amount, LocalDate targetDate) {
         PlanGoal goal = new PlanGoal(UUID.randomUUID(), name, d(amount), targetDate, null, null, 0);
         BigDecimal have = d(current);
+        return goalStep(goal, have, have != null && have.compareTo(goal.targetAmount()) >= 0);
+    }
+
+    /** A life event with nothing to save for; done once its cost change has retired. */
+    static PlanStep pureCostChange(String name, LocalDate date, String change, boolean done) {
+        PlanGoal goal =
+                new PlanGoal(
+                        UUID.randomUUID(),
+                        name,
+                        d("0.00"),
+                        date,
+                        null,
+                        null,
+                        0,
+                        LifeEventPreset.CUSTOM,
+                        d(change),
+                        done ? date : null);
+        return goalStep(goal, null, done);
+    }
+
+    private static PlanStep goalStep(PlanGoal goal, BigDecimal have, boolean done) {
         return new PlanStep(
                 goal.id().toString(),
                 null,
@@ -69,7 +91,7 @@ final class PlanRoutes {
                 null,
                 null,
                 null,
-                have != null && have.compareTo(goal.targetAmount()) >= 0,
+                done,
                 null,
                 null,
                 null,
@@ -154,6 +176,24 @@ final class PlanRoutes {
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
                 d(annualGrowth));
+    }
+
+    /** A change to monthly spending that counts from {@code startMonth} on. */
+    static CostChange change(int startMonth, String monthlyDelta) {
+        return new CostChange("event-" + startMonth, "Event", null, d(monthlyDelta), startMonth);
+    }
+
+    /** The same inputs with these changes, on the shipped rules: 3 months, and 1 to 25 years. */
+    static WaterfallInputs with(WaterfallInputs in, CostChange... changes) {
+        return new WaterfallInputs(
+                in.free(),
+                in.growingAssets(),
+                in.otherLivable(),
+                in.monthlyContributions(),
+                in.annualGrowth(),
+                List.of(changes),
+                3,
+                Map.of(Rank.DIAMOND, 1, Rank.MASTER, 5, Rank.GRANDMASTER, 15, Rank.LEGEND, 25));
     }
 
     static WaterfallInputs unknownFree() {

@@ -1,17 +1,9 @@
 import { ChevronDown } from "lucide-react";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ComponentProps,
-  type FormEvent,
-} from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Field, FormError } from "@/components/Field";
 import { Modal } from "@/components/Modal";
 import { ghostButton, inputClass, primaryButton } from "@/components/styles";
 import {
-  currencySign,
   editableAmount,
   estimatedShift,
   hasRange,
@@ -22,6 +14,7 @@ import {
   steadyMonthly,
   toCents,
 } from "@/features/plan/income-text";
+import { MoneyInput } from "@/features/plan/MoneyInput";
 import { fieldErrors, messageFor } from "@/lib/errors";
 import { useHouseholdPeople } from "@/lib/household-size";
 import { formatDate, formatMoney, parseMoneyInput } from "@/lib/money";
@@ -182,31 +175,6 @@ function ScheduleField({
         </p>
       )}
     </fieldset>
-  );
-}
-
-/** A money input with the currency's sign inside its front edge. */
-function MoneyInput({
-  currency,
-  ...props
-}: { currency: string } & ComponentProps<"input">) {
-  const sign = currencySign(currency);
-  return (
-    <div className="relative">
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[15px] text-ink/70"
-      >
-        {sign}
-      </span>
-      <input
-        {...props}
-        inputMode="decimal"
-        autoComplete="off"
-        className={`${inputClass} tabular-nums`}
-        style={{ paddingLeft: `calc(1.125rem + ${sign.length}ch)` }}
-      />
-    </div>
   );
 }
 

@@ -1,5 +1,6 @@
 package com.rankedfinance.plan;
 
+import static com.rankedfinance.plan.PlanRoutes.change;
 import static com.rankedfinance.plan.PlanRoutes.cover;
 import static com.rankedfinance.plan.PlanRoutes.d;
 import static com.rankedfinance.plan.PlanRoutes.debt;
@@ -13,6 +14,7 @@ import static com.rankedfinance.plan.PlanRoutes.invested;
 import static com.rankedfinance.plan.PlanRoutes.layout;
 import static com.rankedfinance.plan.PlanRoutes.livable;
 import static com.rankedfinance.plan.PlanRoutes.metThrough;
+import static com.rankedfinance.plan.PlanRoutes.pureCostChange;
 import static com.rankedfinance.plan.PlanRoutes.section;
 import static com.rankedfinance.plan.PlanRoutes.unknownFree;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -291,5 +293,35 @@ class ExtraPayTest {
         assertThat(extra.stepDaysCloser()).isNull();
         assertThat(extra.rank()).isEqualTo(Rank.GOLD);
         assertThat(extra.rankDaysCloser()).isNull();
+    }
+
+    // --- life events ---
+
+    @Test
+    void anEventWithNothingToSaveIsNotWhatExtraPayBringsCloser() {
+        PlanStep daycare = pureCostChange("Daycare", TODAY.plusMonths(1), "500.00", false);
+        PlanStep gold = fund(Rank.GOLD, "8000.00", "8500.00");
+        PlanLayout layout = layout(gap(null, daycare), section(Rank.GOLD, gold));
+        // From January 11 on 500 a month is free, and Gold asks for 1,500 more: 500 to 8,500
+        // finishes in month 1, before that.
+        WaterfallInputs in = PlanRoutes.with(free("1000.00"), change(2, "500.00"));
+
+        ExtraPay extra = extra("500.00", layout, Rank.SILVER, in);
+
+        assertThat(extra.stepId()).isEqualTo(gold.id());
+        // Half of a 31-day month, all of it saved.
+        assertThat(extra.stepDaysCloser()).isEqualTo(16);
+        assertThat(extra.rankDaysCloser()).isEqualTo(16);
+    }
+
+    @Test
+    void daysCloserCountTheEvent() {
+        PlanStep gold = fund(Rank.GOLD, "0.00", "3000.00");
+        PlanLayout layout = layout(section(Rank.GOLD, gold));
+        // 1,000 in month 1, then 4,500 is asked for at 500 a month: month 8, July 11 to August 11.
+        // With 500 now it is month 7, so 31 days.
+        WaterfallInputs in = PlanRoutes.with(free("1000.00"), change(2, "500.00"));
+
+        assertThat(extra("500.00", layout, Rank.SILVER, in).stepDaysCloser()).isEqualTo(31);
     }
 }

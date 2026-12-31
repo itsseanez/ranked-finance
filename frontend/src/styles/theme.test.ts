@@ -105,6 +105,55 @@ describe("every provided theme meets WCAG AA", () => {
   });
 });
 
+/** `color` at `alpha` over `under`, as a tint or faded text lands on a surface. */
+function over(color: string, alpha: number, under: string): string {
+  const mixed = [1, 3, 5].map((i) => {
+    const [top, bottom] = [color, under].map((hex) =>
+      parseInt(hex.slice(i, i + 2), 16),
+    );
+    return Math.round(top * alpha + bottom * (1 - alpha));
+  });
+  return `#${mixed.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
+
+// Goal cards, the goal dialog, and Gold's two targets fade their text and tint their surfaces.
+describe("plan pills and panels meet WCAG AA", () => {
+  it.each(themes)("%s", (_, t) => {
+    const warnWash = over(t.warn, 0.05, t.card);
+    const faded: [string, number, string, string][] = [];
+    // A goal's card is the accent tint while it's the step you're on.
+    for (const under of ["card", "accent-tint"]) {
+      const surface = t[under];
+      faded.push(
+        ["ink", 0.75, over(t.ink, 0.03, surface), `quiet pill on ${under}`],
+        ["ink", 0.7, over(t.ink, 0.03, surface), `status pill on ${under}`],
+        ["ink", 0.7, over(t.ink, 0.02, surface), `panel text on ${under}`],
+        ["ink", 0.7, surface, `quiet text on ${under}`],
+        ["gain-strong", 1, over(t.gain, 0.08, surface), `gain on ${under}`],
+      );
+    }
+    faded.push(
+      ["ink", 0.8, t.card, "preset tile"],
+      ["ink", 0.7, warnWash, "quiet text on the warning"],
+      ["ink", 0.8, warnWash, "text on the warning"],
+      ["warn", 1, warnWash, "warn on the warning"],
+      ["accent", 1, over(t.ink, 0.02, t.card), "accent on a panel"],
+    );
+    for (const [color, alpha, surface, what] of faded)
+      expect(
+        contrast(over(t[color], alpha, surface), surface),
+        what,
+      ).toBeGreaterThanOrEqual(4.5);
+    // The picked preset's border, and the arrow between before and after.
+    expect(contrast(t.accent, t.card), "tile border").toBeGreaterThanOrEqual(3);
+    for (const surface of [t["accent-tint"], warnWash])
+      expect(
+        contrast(over(t.ink, 0.6, surface), surface),
+        "arrow",
+      ).toBeGreaterThanOrEqual(3);
+  });
+});
+
 // The donut sorts by size, so any two groups can touch. These are usually among its slices.
 const largest = [
   "housing",

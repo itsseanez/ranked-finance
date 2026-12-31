@@ -1,6 +1,7 @@
 package com.rankedfinance.plan;
 
 import com.rankedfinance.accounts.Account;
+import com.rankedfinance.plan.LifeEvents.GoldAfterEvent;
 import com.rankedfinance.plan.PlanSection.CashFlowSection;
 import com.rankedfinance.plan.PlanSection.GoalGap;
 import com.rankedfinance.plan.PlanSection.RankSection;
@@ -32,6 +33,9 @@ final class PlanViews {
     private static final Set<String> FILLING =
             Set.of("save_emergency_fund", "build_cover", "goal", "reach_livable");
 
+    /** The step that shows what Gold will ask for after a life event. */
+    private static final String GOLD_FUND = Rank.GOLD.key() + ":save_emergency_fund";
+
     /** What is free for the plan while more goes out than comes in. */
     private static final String NOTHING = "0.00";
 
@@ -46,6 +50,7 @@ final class PlanViews {
      *
      * @param guard present when the route starts with "spend less than you bring in"
      * @param options by step id, for the goals that miss their date and have any
+     * @param goldAfterEvent present while a life event would move Gold's target
      */
     record Inputs(
             String currency,
@@ -57,7 +62,8 @@ final class PlanViews {
             LocalDate today,
             Income income,
             Optional<SpendingGuard> guard,
-            Map<String, UnreachableOptions> options) {}
+            Map<String, UnreachableOptions> options,
+            Optional<GoldAfterEvent> goldAfterEvent) {}
 
     /**
      * The steady-pay part of the page.
@@ -246,7 +252,8 @@ final class PlanViews {
 
     /**
      * Numbers the unfinished steps along the route: the first is "now", the second "next". After
-     * "spend less than you bring in", every later one is "waiting".
+     * "spend less than you bring in", every later one is "waiting". A life event with nothing to
+     * save for is nothing to finish, so it has no number and waits for nothing.
      */
     private static final class Counter {
         private int unfinished;
@@ -257,6 +264,10 @@ final class PlanViews {
         for (PlanStep step : steps) {
             if (step.done()) {
                 views.add(view(step, 0, "done", in));
+                continue;
+            }
+            if (step.isPureCostChange()) {
+                views.add(view(step, 0, "later", in));
                 continue;
             }
             int number = ++counter.unfinished;
@@ -324,7 +335,20 @@ final class PlanViews {
                 goal == null ? null : goal.name(),
                 goal == null ? null : key(goal.afterRank()),
                 spendLess ? in.guard().map(PlanViews::guard).orElse(null) : null,
-                in.options().containsKey(step.id()) ? options(in.options().get(step.id())) : null);
+                in.options().containsKey(step.id()) ? options(in.options().get(step.id())) : null,
+                goal == null || goal.eventPreset() == null ? null : goal.eventPreset().key(),
+                goal != null && goal.hasCostChange() ? money(goal.monthlyCostChange()) : null,
+                goal == null ? null : goal.costChangeState(in.today()),
+                goal == null ? null : goal.costChangeRetiredOn(),
+                goal == null ? null : goal.costChangeAutoRetiresOn(),
+                step.id().equals(GOLD_FUND)
+                        ? in.goldAfterEvent().map(PlanViews::afterEvent).orElse(null)
+                        : null);
+    }
+
+    private static AfterEventTargetView afterEvent(GoldAfterEvent after) {
+        return new AfterEventTargetView(
+                money(after.target()), after.eventName(), after.eventDate(), after.eventCount());
     }
 
     /** A step the waterfall didn't date (a reached rank's): done, or nothing to go on. */
