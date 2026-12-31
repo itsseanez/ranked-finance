@@ -1,12 +1,13 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { Check, GripVertical, TriangleAlert } from "lucide-react";
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router";
 import { Figures } from "@/components/Figures";
 import { FormError } from "@/components/Field";
 import { Menu, type MenuItem } from "@/components/Menu";
 import { Modal } from "@/components/Modal";
 import { badge, dangerButton, textLink } from "@/components/styles";
+import { GoalOptionsPanel } from "@/features/plan/GoalOptionsPanel";
 import {
   StatusPill,
   StepDate,
@@ -137,12 +138,26 @@ export function GoalCard({
   const targetMonth = step.targetDate
     ? formatMonth(step.targetDate.slice(0, 7))
     : null;
-  const unreachable = step.reachable === false;
+  // A waiting goal isn't late: its date depends on spending less first.
+  const waiting = step.status === "waiting";
+  const unreachable = step.reachable === false && !waiting;
+  const options = unreachable ? step.options : undefined;
   // Avoid repeating "not at your current pace" twice when the target-date row already flags it.
   const hideStepDate =
     step.projection === "no_pace" && Boolean(targetMonth) && unreachable;
   const showTargetRow =
     Boolean(targetMonth) || (unreachable && step.projection !== "no_pace");
+
+  // Using an option makes the goal reachable, so its button goes away with the panel. Focus moves
+  // to the goal then, not to the top of the page.
+  const cardRef = useRef<HTMLLIElement | null>(null);
+  const applied = useRef(false);
+  const hasOptions = options != null;
+  useEffect(() => {
+    if (hasOptions || !applied.current) return;
+    applied.current = false;
+    cardRef.current?.focus({ preventScroll: true });
+  }, [hasOptions]);
 
   const t = sortable.transform;
   const style: CSSProperties = {
@@ -172,7 +187,10 @@ export function GoalCard({
 
   return (
     <li
-      ref={sortable.setNodeRef}
+      ref={(node) => {
+        sortable.setNodeRef(node);
+        cardRef.current = node;
+      }}
       id={step.number != null ? planStepId(step.number) : undefined}
       tabIndex={step.number != null ? -1 : undefined}
       aria-current={step.status === "now" ? "step" : undefined}
@@ -243,12 +261,13 @@ export function GoalCard({
               </span>
             )}
             {unreachable ? (
-              <span className="inline-flex items-center gap-1 font-medium text-warn">
-                <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+              <span className={`${badge} border-warn/45 bg-card text-warn`}>
+                <TriangleAlert className="size-3 shrink-0" aria-hidden />
                 {text.goals.notReachable}
               </span>
             ) : (
               targetMonth &&
+              !waiting &&
               step.projection === "projected" && (
                 <span
                   className={`${badge} border-gain/30 bg-gain/[0.08] text-gain-strong`}
@@ -266,6 +285,16 @@ export function GoalCard({
               {text.step.actions.viewAccount(step.accountName)}
             </Link>
           </p>
+        )}
+        {options && (
+          <GoalOptionsPanel
+            step={step}
+            options={options}
+            currency={context.currency}
+            onApply={(applying) => {
+              applied.current = applying;
+            }}
+          />
         )}
       </div>
 

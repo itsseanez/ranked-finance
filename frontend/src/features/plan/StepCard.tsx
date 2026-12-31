@@ -42,8 +42,9 @@ export function StepNumber({ step }: { step: PlanStep }) {
     );
   }
   const look =
-    step.status === "now" && step.recovery
-      ? "border-warn bg-warn text-white"
+    step.status === "now" && (step.recovery || step.kind === "cash_flow")
+      ? // The card color, not white: dark mode's warning orange is too light for white text.
+        "border-warn bg-warn text-card"
       : step.status === "now"
         ? "border-accent-fill bg-accent-fill text-on-accent"
         : step.status === "next"
@@ -73,9 +74,10 @@ const statusConfig: Record<string, { icon: LucideIcon; tone: PillTone }> = {
   done: { icon: Check, tone: "gain" },
   not_started: { icon: CircleDashed, tone: "quiet" },
   later: { icon: Clock, tone: "quiet" },
+  waiting: { icon: Clock, tone: "quiet" },
 };
 
-/** The status pill ("Now", "Next", "Later", "Not started", "Done"), icon and word together. */
+/** The status pill ("Now", "Next", "Later", "Waiting", "Done"...), icon and word together. */
 export function StatusPill({ step }: { step: PlanStep }) {
   const word = text.step.statusWord(step);
   if (!word) return null;
@@ -101,6 +103,14 @@ export function StepDate({ step }: { step: PlanStep }) {
     return (
       <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-warn">
         <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+        {line}
+      </span>
+    );
+  }
+  if (step.projection === "waiting") {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-ink/70">
+        <Clock className="size-3.5 shrink-0 text-ink/50" aria-hidden />
         {line}
       </span>
     );

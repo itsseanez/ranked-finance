@@ -27,7 +27,8 @@ import java.util.Set;
  * <p>Month 0 is now: no money flows, but a step that needs none (a fund already full) finishes
  * then. From month 1 on, each month's free money goes to the current step; whatever is left when it
  * finishes moves on to the next step in the same month. The rules are in docs/design.md, "The
- * waterfall's assumptions".
+ * waterfall's assumptions". While the route starts with "spend less than you bring in", nothing is
+ * free for the plan and no step after it gets a date.
  */
 public final class PlanWaterfall {
 
@@ -111,9 +112,62 @@ public final class PlanWaterfall {
             return Map.of();
         }
         Map<String, BigDecimal> times = new HashMap<>();
-        flow(steps(layout), in, in.free().get(), lumpSum, true)
+        flow(steps(layout), in, in.free().get(), lumpSum, true, MAX_MONTHS)
+                .finished()
                 .forEach((id, finish) -> times.put(id, finish.time()));
         return times;
+    }
+
+    /**
+     * The month a goal finishes in, as {@link #run} dates it, or empty when that is after {@code
+     * lastMonth}. It simulates only that far, and only the steps up to the goal, so trying many
+     * amounts of free money stays cheap. Free money must be known.
+     */
+    static OptionalInt finishMonth(
+            PlanLayout layout, WaterfallInputs in, String goalStepId, int lastMonth) {
+        Finish finish =
+                flow(
+                                stepsThrough(layout, goalStepId),
+                                in,
+                                in.free().orElseThrow(),
+                                BigDecimal.ZERO,
+                                false,
+                                lastMonth)
+                        .finished()
+                        .get(goalStepId);
+        return finish == null ? OptionalInt.empty() : OptionalInt.of(finish.month());
+    }
+
+    /**
+     * What a goal holds after {@code monthsAvailable} months of the plan: what it has today plus
+     * what the plan has put into it by then, in whole dollars rounded down, never below 0. Free
+     * money must be known.
+     */
+    static BigDecimal goalAmountByMonth(
+            PlanLayout layout, WaterfallInputs in, String goalStepId, int monthsAvailable) {
+        List<PlanStep> steps = stepsThrough(layout, goalStepId);
+        Sim sim =
+                flow(steps, in, in.free().orElseThrow(), BigDecimal.ZERO, false, monthsAvailable)
+                        .sim();
+        BigDecimal today = steps.getLast().current();
+        return sim.amounts
+                .getOrDefault(goalStepId, BigDecimal.ZERO)
+                .add(today == null ? BigDecimal.ZERO : today)
+                .max(BigDecimal.ZERO)
+                .setScale(0, RoundingMode.FLOOR)
+                .setScale(2);
+    }
+
+    /** The route up to and including the step; nothing after it changes when it finishes. */
+    private static List<PlanStep> stepsThrough(PlanLayout layout, String stepId) {
+        List<PlanStep> through = new ArrayList<>();
+        for (PlanStep step : steps(layout)) {
+            through.add(step);
+            if (step.id().equals(stepId)) {
+                return through;
+            }
+        }
+        throw new IllegalArgumentException("The step isn't in the route");
     }
 
     private static List<PlanStep> steps(PlanLayout layout) {
@@ -146,22 +200,32 @@ public final class PlanWaterfall {
     private record Finish(int month, BigDecimal time) {}
 
     /**
+     * What running the months came to.
+     *
+     * @param finished when each step that takes money finishes, by step id
+     * @param sim the amounts as the last month left them
+     */
+    private record Flowed(Map<String, Finish> finished, Sim sim) {}
+
+    /**
      * Runs the months and returns when each step that takes money finishes.
      *
      * @param lumpSum money for the plan in month 0, on top of each month's free money
      * @param partMonths see {@link #finishTimes}
+     * @param maxMonths the last month to run
      */
-    private static Map<String, Finish> flow(
+    private static Flowed flow(
             List<PlanStep> steps,
             WaterfallInputs in,
             FreeMoney freeMoney,
             BigDecimal lumpSum,
-            boolean partMonths) {
+            boolean partMonths,
+            int maxMonths) {
         BigDecimal free = freeMoney.free().max(BigDecimal.ZERO);
         Sim sim = new Sim(in, free, partMonths);
         BigDecimal growth = BigDecimal.ONE.add(monthlyRate(in.annualGrowth()));
         // Spending more than you bring in: nothing moves after today.
-        int lastMonth = freeMoney.free().signum() < 0 ? 0 : MAX_MONTHS;
+        int lastMonth = freeMoney.free().signum() < 0 ? 0 : maxMonths;
 
         Map<String, Finish> finished = new HashMap<>();
         BigDecimal time = BigDecimal.ZERO;
@@ -177,6 +241,9 @@ public final class PlanWaterfall {
             }
             while (next < steps.size()) {
                 PlanStep step = steps.get(next);
+                if (blocks(step)) {
+                    return new Flowed(finished, sim);
+                }
                 if (!step.done() && !isAction(step)) {
                     Optional<BigDecimal> left = sim.advance(step, month, money);
                     if (left.isEmpty()) {
@@ -198,7 +265,7 @@ public final class PlanWaterfall {
                 next++;
             }
         }
-        return finished;
+        return new Flowed(finished, sim);
     }
 
     /** {@code done / all} from 0 to 1; 0 when there is nothing to divide by. */
@@ -210,15 +277,19 @@ public final class PlanWaterfall {
 
     private static Map<String, StepDate> simulate(
             List<PlanStep> steps, WaterfallInputs in, FreeMoney freeMoney) {
-        Map<String, Finish> finished = flow(steps, in, freeMoney, BigDecimal.ZERO, false);
+        Map<String, Finish> finished =
+                flow(steps, in, freeMoney, BigDecimal.ZERO, false, MAX_MONTHS).finished();
         Map<String, StepDate> dates = new LinkedHashMap<>();
         // Once a money step never finishes, everything after it is not at your pace, action
-        // steps included.
+        // steps included. The same goes for everything after "spend less than you bring in".
         boolean stuck = false;
         for (PlanStep step : steps) {
             StepDate date;
             if (step.done()) {
                 date = new StepDate(ProjectionOutcome.REACHED, null);
+            } else if (blocks(step)) {
+                stuck = true;
+                date = new StepDate(ProjectionOutcome.UNKNOWN, null);
             } else if (isAction(step)) {
                 date =
                         new StepDate(
@@ -385,6 +456,11 @@ public final class PlanWaterfall {
         return months.isPresent()
                 ? OwnProjection.inMonths(months.getAsInt())
                 : OwnProjection.unknown();
+    }
+
+    /** Until spending is under income, nothing is free for the steps after this one. */
+    private static boolean blocks(PlanStep step) {
+        return !step.done() && step.action().equals(PlanSteps.SPEND_LESS);
     }
 
     /** An action step, or one waiting on something before it has a target: it takes no money. */

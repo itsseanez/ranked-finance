@@ -129,4 +129,15 @@ class WorkMoreCalculatorTest {
         assertThat(workMore(List.of(BAR), TO_GOLD, Rank.SILVER, unknownFree())).isEmpty();
         assertThat(workMore(List.of(BAR), layout(), Rank.LEGEND, in)).isEmpty();
     }
+
+    // Never lead with "make more money": the step is about spending.
+    @Test
+    void nothingToShowWhileSpendingMoreThanComesIn() {
+        PlanLayout layout =
+                layout(
+                        PlanRoutes.cashFlow(),
+                        section(Rank.GOLD, fund(Rank.GOLD, "0.00", "6000.00")));
+
+        assertThat(workMore(List.of(BAR), layout, Rank.SILVER, free("1000.00"))).isEmpty();
+    }
 }

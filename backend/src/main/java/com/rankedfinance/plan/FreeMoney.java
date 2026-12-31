@@ -91,6 +91,11 @@ public record FreeMoney(
         return new FreeMoney(income.add(added), expenses, free.add(added), months, steady);
     }
 
+    /** The same with {@code cut} less spending a month, all of it free. */
+    FreeMoney spendingLess(BigDecimal cut) {
+        return new FreeMoney(income, expenses.subtract(cut), free.add(cut), months, steady);
+    }
+
     private static Optional<BigDecimal> averageExpenses(
             List<YearMonth> eligible, Map<YearMonth, List<MonthTotal>> totals, int minMonths) {
         return SpendingMonths.average(

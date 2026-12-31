@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   ArrowUpDown,
+  CirclePause,
   GripVertical,
   Layers,
   LockKeyhole,
@@ -27,6 +28,7 @@ import { ReachedLine } from "@/features/plan/ReachedLine";
 import { text, type StepContext } from "@/features/plan/text";
 import { WorkMoreCard } from "@/features/plan/WorkMoreCard";
 import { useCanEdit } from "@/lib/can-edit";
+import { planStepId } from "@/lib/card-links";
 import { formatMoney } from "@/lib/money";
 import { offersPayoffOrder, usePlan, type PlanView } from "@/lib/plan";
 import { useRanks } from "@/lib/ranks";
@@ -236,7 +238,23 @@ function FreeForYourPlan({ plan }: { plan: PlanView }) {
             </div>
           </dl>
           <p className="mt-2 text-xs text-ink/70">{free.monthsLabel}</p>
-          {free.positive ? (
+          {plan.cashFlowBlocked ? (
+            <div className="rank-row-warn mt-4 flex items-start gap-2.5 rounded-xl border border-warn/30 p-3 text-sm leading-relaxed text-ink/80">
+              <CirclePause
+                className="mt-[3px] size-4 shrink-0 text-warn"
+                aria-hidden
+              />
+              <p>
+                {text.free.blocked.before}
+                {/* A plain anchor: the browser goes there again on a second click, which a
+                    router link to the same hash doesn't. */}
+                <a href={`#${planStepId(1)}`} className={textLink}>
+                  {text.free.blocked.link}
+                </a>
+                {text.free.blocked.after}
+              </p>
+            </div>
+          ) : free.positive ? (
             <p className="mt-3 text-sm text-ink/70">{text.free.note}</p>
           ) : (
             <div className="rank-row-warn mt-4 flex items-start gap-2 rounded-xl border border-warn/30 p-3 text-sm text-warn">

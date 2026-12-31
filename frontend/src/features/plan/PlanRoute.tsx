@@ -43,6 +43,7 @@ import {
 } from "@/features/plan/GoalCard";
 import { PayoffOrderToggle } from "@/features/plan/PayoffOrderToggle";
 import { rankStyle } from "@/features/plan/rank-style";
+import { SpendLessCard } from "@/features/plan/SpendLessCard";
 import { StepCard } from "@/features/plan/StepCard";
 import { text, type StepContext } from "@/features/plan/text";
 import { useCanEdit } from "@/lib/can-edit";
@@ -209,7 +210,8 @@ function menuMoves(
 }
 
 /**
- * Everything still to do, in order: grouped rank cards (a rank with nothing to take is hidden) and
+ * Everything still to do, in order: "spend less than you bring in" when spending is above income,
+ * then grouped rank cards (a rank with nothing to take is hidden) and
  * dashed personal goal cards between them, connected along a quiet vertical spine. Goals drag
  * between gaps by pointer or keyboard with a lifted overlay; rank steps stay locked in order.
  */
@@ -356,10 +358,10 @@ export function PlanRoute({
     onDragCancel: ({ active }) => t.cancel(nameOf(active.id)),
   };
 
-  const visibleRanks = slots.some(
-    (s) => s.kind === "rank" && (s.section.steps ?? []).length > 0,
+  const visibleSections = slots.some(
+    (s) => s.kind !== "gap" && (s.section.steps ?? []).length > 0,
   );
-  if (!visibleRanks && steps.size === 0) {
+  if (!visibleSections && steps.size === 0) {
     return (
       <div
         className={`${card} flex flex-col items-center gap-3 p-6 text-center @min-[28rem]:p-8`}
@@ -385,7 +387,7 @@ export function PlanRoute({
   const activeStep =
     drag?.active && drag.activeId ? steps.get(drag.activeId) : undefined;
   const visibleSlots = slots.filter((slot) =>
-    slot.kind === "rank"
+    slot.kind !== "gap"
       ? (slot.section.steps ?? []).length > 0
       : (items[slot.key]?.length ?? 0) > 0 || dragging,
   );
@@ -429,6 +431,14 @@ export function PlanRoute({
                 className="ml-[31px] h-4 w-0.5 bg-line @min-[28rem]:ml-[35px]"
               />
             ) : null;
+          if (slot.kind === "cash_flow") {
+            return (
+              <div key={slot.key}>
+                {connector}
+                <SpendLessCard section={slot.section} context={context} />
+              </div>
+            );
+          }
           if (slot.kind === "rank") {
             const section = slot.section;
             return (
@@ -480,7 +490,7 @@ export function PlanRoute({
         })}
       </div>
 
-      {visibleRanks && steps.size === 0 && canEdit && onAddGoal && (
+      {visibleSections && steps.size === 0 && canEdit && onAddGoal && (
         <div
           className={`${cardDashed} mt-4 flex flex-wrap items-center justify-between gap-4 p-4 @min-[28rem]:p-5`}
         >

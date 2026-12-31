@@ -546,4 +546,189 @@ class PlanServiceTest {
         assertThat(response.extraPay().extraAmount()).isEqualTo("500.00");
         assertThat(response.extraPay().stepDaysCloser()).isNull();
     }
+
+    // --- spending more than comes in ---
+
+    /**
+     * The Silver person with 1,200.00 more spent in each of the last two months: 3,200.00 against
+     * 3,000.00. Over the three months 200.00 a month is still left on average.
+     */
+    private void overspendingPerson() {
+        silverPerson(3);
+        YearMonth thisMonth = YearMonth.from(today());
+        Set<YearMonth> months = new HashSet<>();
+        for (int i = 1; i <= 2; i++) {
+            add(checking, thisMonth.minusMonths(i).atDay(3), "-1200.00", "food.restaurants");
+            months.add(thisMonth.minusMonths(i));
+        }
+        monthlyTotals.recompute(household, months);
+    }
+
+    @Test
+    void spendingMoreThanComesInIsTheFirstStep() {
+        overspendingPerson();
+
+        PlanResponse response = service.plan(household);
+
+        assertThat(response.cashFlowBlocked()).isTrue();
+        // Nothing is free until it's fixed, while the averages stay the real ones.
+        assertThat(response.freePerMonth()).isEqualTo("0.00");
+        assertThat(response.income()).isEqualTo("3000.00");
+        assertThat(response.expenses()).isEqualTo("2800.00");
+        PlanSectionView first = response.route().getFirst();
+        assertThat(first.kind()).isEqualTo("cash_flow");
+        assertThat(first.rank()).isNull();
+        assertThat(first.afterRank()).isNull();
+        assertThat(first.recovery()).isFalse();
+        PlanStepView step = first.steps().getFirst();
+        assertThat(step.id()).isEqualTo("cash_flow:spend_less_than_income");
+        assertThat(step.kind()).isEqualTo("cash_flow");
+        assertThat(step.action()).isEqualTo("spend_less_than_income");
+        assertThat(step.number()).isEqualTo(1);
+        assertThat(step.status()).isEqualTo("now");
+        assertThat(step.projection()).isEqualTo("unknown");
+        assertThat(step.reachable()).isTrue();
+        assertThat(step.percent()).isNull();
+        assertThat(step.options()).isNull();
+        assertThat(step.spendingGuard())
+                .isEqualTo(
+                        new SpendingGuardView(
+                                "200.00",
+                                "3000.00",
+                                "3200.00",
+                                List.of("2026-09", "2026-10"),
+                                List.of(
+                                        new CategoryAmountView(
+                                                "food.groceries", "Groceries", "2000.00", 63),
+                                        new CategoryAmountView(
+                                                "food.restaurants",
+                                                "Restaurants",
+                                                "1200.00",
+                                                38))));
+    }
+
+    @Test
+    void everyOtherStepWaitsInsteadOfBeingLate() {
+        overspendingPerson();
+        plan.insertGoal(
+                household,
+                "Car",
+                new BigDecimal("50000.00"),
+                today().plusMonths(3),
+                null,
+                Rank.GOLD);
+        // Low-rate and not covered, so Platinum has a step for it.
+        UUID loan = account("Car loan", AccountKind.DEBT, "6000.00");
+        jdbc.sql("update accounts set debt_type = 'auto', apr = 4.9 where id = :id")
+                .param("id", loan)
+                .update();
+
+        List<PlanStepView> steps = routeSteps(service.plan(household));
+
+        assertThat(steps).hasSizeGreaterThan(3);
+        assertThat(steps.stream().skip(1))
+                .allSatisfy(
+                        s -> {
+                            assertThat(s.status()).isEqualTo("waiting");
+                            assertThat(s.projection()).isEqualTo("waiting");
+                            assertThat(s.projectedOn()).isNull();
+                            assertThat(s.reachable()).isTrue();
+                            assertThat(s.options()).isNull();
+                            assertThat(s.spendingGuard()).isNull();
+                        });
+        assertThat(steps).extracting(PlanStepView::kind).contains("goal", "rank");
+        for (int i = 0; i < steps.size(); i++) {
+            assertThat(steps.get(i).number()).isEqualTo(i + 1);
+        }
+    }
+
+    @Test
+    void aDoneStepStaysDoneWhileTheRestWait() {
+        overspendingPerson();
+        UUID savings = account("Savings", AccountKind.CASH, "800.00");
+        UUID saved =
+                plan.insertGoal(
+                        household, "Bike", new BigDecimal("500.00"), null, savings, Rank.SILVER);
+
+        PlanStepView bike = step(service.plan(household), saved.toString());
+
+        assertThat(bike.status()).isEqualTo("done");
+        assertThat(bike.number()).isZero();
+        assertThat(bike.projection()).isEqualTo("reached");
+    }
+
+    @Test
+    void steadyPayDoesntHideSpendingMoreThanCameIn() {
+        overspendingPerson();
+        paid(source().name("Bar").pays(IncomeType.TIPS, PaySchedule.WEEKLY, "700.00"));
+
+        PlanResponse response = service.plan(household);
+
+        assertThat(response.cashFlowBlocked()).isTrue();
+        assertThat(response.income()).isEqualTo("2800.00");
+        assertThat(response.freePerMonth()).isEqualTo("0.00");
+        // Never lead with "make more money".
+        assertThat(response.workMore()).isNull();
+        // October's 3,000.00 is still extra; there is no date for it to move.
+        assertThat(response.extraPay().extraAmount()).isEqualTo("200.00");
+        assertThat(response.extraPay().stepId()).isEqualTo("cash_flow:spend_less_than_income");
+        assertThat(response.extraPay().stepDaysCloser()).isNull();
+        assertThat(response.extraPay().rankDaysCloser()).isNull();
+    }
+
+    @Test
+    void theRanksPageHasNoPaceWhileSpendingMoreThanComesIn() {
+        overspendingPerson();
+
+        var ladder = rankService.ranks(household).ladder();
+
+        assertThat(ladder.stream().filter(r -> r.key().equals("silver")).findFirst().get())
+                .extracting(r -> r.projection())
+                .isEqualTo("reached");
+        assertThat(ladder.stream().filter(r -> List.of("gold", "legend").contains(r.key())))
+                .hasSize(2)
+                .allSatisfy(
+                        r -> {
+                            assertThat(r.projection()).isEqualTo("no_pace");
+                            assertThat(r.projectedOn()).isNull();
+                        });
+    }
+
+    // --- options for a goal that misses its date ---
+
+    @Test
+    void aGoalThatMissesItsDateHasOptions() {
+        silverPerson(3);
+        paid(source().name("Bar").pays(IncomeType.TIPS, PaySchedule.WEEKLY, "750.00"));
+        LocalDate date = today().plusMonths(3);
+        UUID trip =
+                plan.insertGoal(
+                        household, "Trip", new BigDecimal("6000.00"), date, null, Rank.SILVER);
+        UUID bike =
+                plan.insertGoal(
+                        household, "Bike", new BigDecimal("500.00"), null, null, Rank.SILVER);
+
+        PlanResponse response = service.plan(household);
+
+        assertThat(response.cashFlowBlocked()).isFalse();
+        PlanStepView view = step(response, trip.toString());
+        assertThat(view.reachable()).isFalse();
+        // 1,000.00 a month; a shift is 150.00, so two more a week make it 2,200.00.
+        assertThat(view.options())
+                .isEqualTo(
+                        new GoalOptionsView(
+                                new LaterDateOptionView(today().plusMonths(6), "6000.00", 3),
+                                new SmallerGoalOptionView("3000.00", date),
+                                new SpendLessOptionView(
+                                        "1000.00",
+                                        date,
+                                        List.of(
+                                                new CategorySpendView(
+                                                        "food.groceries", "Groceries", "2000.00"))),
+                                new ExtraShiftsOptionView(
+                                        2, "Bar", "150.00", true, "1200.00", date)));
+        assertThat(step(response, bike.toString()).options()).isNull();
+        assertThat(step(response, "gold:save_emergency_fund").options()).isNull();
+        assertThat(step(response, "gold:save_emergency_fund").spendingGuard()).isNull();
+    }
 }

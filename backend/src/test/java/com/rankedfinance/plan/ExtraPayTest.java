@@ -273,4 +273,23 @@ class ExtraPayTest {
         assertThat(extra.rank()).isNull();
         assertThat(extra.rankDaysCloser()).isNull();
     }
+
+    @Test
+    void spendingMoreThanComesInHasNoDatesToMoveCloser() {
+        ExtraPay extra =
+                extra(
+                        "900.00",
+                        layout(
+                                PlanRoutes.cashFlow(),
+                                gap(Rank.SILVER, goal("trip", "100.00")),
+                                section(Rank.GOLD, fund(Rank.GOLD, "0.00", "500.00"))),
+                        Rank.SILVER,
+                        free("1000.00"));
+
+        assertThat(extra.extraAmount()).isEqualTo("900.00");
+        assertThat(extra.stepId()).isEqualTo("cash_flow:spend_less_than_income");
+        assertThat(extra.stepDaysCloser()).isNull();
+        assertThat(extra.rank()).isEqualTo(Rank.GOLD);
+        assertThat(extra.rankDaysCloser()).isNull();
+    }
 }

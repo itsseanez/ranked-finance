@@ -29,8 +29,8 @@ const FIGURE = new RegExp(
     "\\bconnected\\b",
     // "A year of expenses" (Diamond's ask) or "a year or more", not a rate like "7% a year".
     "\\b[Aa] year(?= of\\b| or more\\b)",
-    // A projected date: "May, 2027" or "Dec 8" (capitalized, so "may" the word never matches).
-    `\\b${MONTH}(?:,? \\d{4}| \\d{1,2}\\b)`,
+    // A projected date: "May, 2027", "Oct 20, 2027", or "Dec 8" (capitalized, so "may" never matches).
+    `\\b${MONTH}(?:,? \\d{4}| \\d{1,2}(?:, \\d{4})?\\b)`,
   ].join("|"),
   "g",
 );

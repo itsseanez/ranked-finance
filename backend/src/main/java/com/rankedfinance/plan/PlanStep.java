@@ -5,17 +5,21 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * One step of the plan: a rank step generated from today's facts, or a personal goal.
+ * One step of the plan: a rank step generated from today's facts, a personal goal, or "spend less
+ * than you bring in".
  *
- * @param id stable: {@code <rank>:<action>}, {@code <rank>:<action>:<accountId>}, or a goal's UUID
- * @param rank the rank this step unlocks; null for a goal
+ * @param id stable: {@code <rank>:<action>}, {@code <rank>:<action>:<accountId>}, a goal's UUID, or
+ *     {@code cash_flow:spend_less_than_income}
+ * @param rank the rank this step unlocks; null for a goal and for spending less
  * @param action what to do: {@code add_account}, {@code choose_emergency_fund}, {@code
  *     save_emergency_fund}, {@code pay_off_debt}, {@code enter_apr}, {@code build_cover}, {@code
- *     covered}, {@code reach_livable}, or {@code goal}
- * @param partIndex this step's place among its rank's steps, from 1 ("1 of 2"); 0 for a goal
- * @param partCount how many steps its rank has; 0 for a goal
- * @param current for a debt its balance; otherwise the amount so far, or null when unknown
- * @param target for a debt 0; otherwise the amount to reach, or null when it can't be worked out
+ *     covered}, {@code reach_livable}, {@code goal}, or {@code spend_less_than_income}
+ * @param partIndex this step's place among its rank's steps, from 1 ("1 of 2"); 0 without a rank
+ * @param partCount how many steps its rank has; 0 without a rank
+ * @param current for a debt its balance; for spending less, the average spending; otherwise the
+ *     amount so far, or null when unknown
+ * @param target for a debt 0; for spending less, the average income to get under; otherwise the
+ *     amount to reach, or null when it can't be worked out
  * @param lockedReason a stable code for what must happen before the step has a target, or null
  * @param recovery {@code keeps} or {@code earns_back} on a failing step of the rank in recovery
  * @param daysLeft with {@code keeps}, the days left to meet the rule again

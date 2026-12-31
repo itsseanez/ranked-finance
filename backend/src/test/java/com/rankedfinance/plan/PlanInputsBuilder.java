@@ -34,6 +34,7 @@ final class PlanInputsBuilder {
     private final Map<UUID, BigDecimal> goalBalances = new HashMap<>();
     private PayoffOrder order = PayoffOrder.HIGHEST_APR;
     private final Map<UUID, LoanRoute> routes = new HashMap<>();
+    private Optional<SpendingGuard> guard = Optional.empty();
 
     private PlanInputsBuilder(RankFacts facts) {
         this.facts = facts;
@@ -91,6 +92,12 @@ final class PlanInputsBuilder {
         return this;
     }
 
+    /** Spending passed income two months in a row: 3,000.00 against 2,500.00. */
+    PlanInputsBuilder overspending() {
+        this.guard = Optional.of(PlanRoutes.overspending());
+        return this;
+    }
+
     List<PlanGoal> goals() {
         return goals;
     }
@@ -111,7 +118,9 @@ final class PlanInputsBuilder {
     }
 
     PlanLayout build() {
-        return PlanSteps.build(today(), goals, goalBalances, order, routes);
+        return guard.isPresent()
+                ? PlanSteps.build(today(), goals, goalBalances, order, routes, guard)
+                : PlanSteps.build(today(), goals, goalBalances, order, routes);
     }
 
     private static RankRules rules() {

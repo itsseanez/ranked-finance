@@ -13,6 +13,7 @@ import static com.rankedfinance.ranks.RankFactsBuilder.anIronPerson;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.accounts.AccountKind;
+import com.rankedfinance.plan.PlanSection.CashFlowSection;
 import com.rankedfinance.plan.PlanSection.GoalGap;
 import com.rankedfinance.plan.PlanSection.RankSection;
 import com.rankedfinance.ranks.Rank;
@@ -507,6 +508,37 @@ class PlanStepsTest {
         assertThat(section(two, Rank.GOLD).steps().getFirst().accountId()).isNull();
     }
 
+    @Test
+    void spendingLessGoesAboveRecoveryAndGoals() {
+        PlanInputsBuilder inputs =
+                planFor(aGoldPerson().emergencyFund("800.00"))
+                        .held(Rank.GOLD)
+                        .atRisk(Rank.BRONZE, 9)
+                        .goal("Gift", "300.00", null);
+        PlanLayout without = inputs.build();
+
+        PlanLayout layout = inputs.overspending().build();
+
+        assertThat(without.cashFlowBlocked()).isFalse();
+        assertThat(layout.cashFlowBlocked()).isTrue();
+        assertThat(layout.route().getFirst()).isInstanceOf(CashFlowSection.class);
+        PlanStep step = ((CashFlowSection) layout.route().getFirst()).step();
+        assertThat(step.id()).isEqualTo("cash_flow:spend_less_than_income");
+        assertThat(step.action()).isEqualTo("spend_less_than_income");
+        assertThat(step.rank()).isNull();
+        assertThat(step.goal()).isNull();
+        assertThat(step.partIndex()).isZero();
+        assertThat(step.partCount()).isZero();
+        assertThat(step.done()).isFalse();
+        assertThat(step.current()).isEqualByComparingTo("3000.00");
+        assertThat(step.target()).isEqualByComparingTo("2500.00");
+        // The rest of the route is the same, recovery still ahead of the goal.
+        assertThat(layout.route().subList(1, layout.route().size())).isEqualTo(without.route());
+        assertThat(rankSection(layout.route().get(1)).recovery()).isTrue();
+        assertThat(goalGap(layout.route().get(2)).goals()).hasSize(1);
+        assertThat(layout.reached()).isEqualTo(without.reached());
+    }
+
     private static RankFacts.FactAccount fund(UUID id) {
         return new RankFacts.FactAccount(id, AccountKind.CASH, true, true, false);
     }
@@ -561,6 +593,7 @@ class PlanStepsTest {
                                         switch (section) {
                                             case RankSection rank -> rank.steps().stream();
                                             case GoalGap gap -> gap.goals().stream();
+                                            case CashFlowSection cash -> Stream.of(cash.step());
                                         });
         return Stream.concat(layout.reachedSteps().stream(), route).toList();
     }

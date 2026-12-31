@@ -117,6 +117,16 @@ describe("ExtraPayCard", () => {
     expect(screen.getByText("Emergency fund to $9,000")).toBeInTheDocument();
     expect(screen.queryByText(/Pulled/)).not.toBeInTheDocument();
   });
+
+  it("isHiddenWhileCashFlowBlocked", () => {
+    show(
+      <ExtraPayCard
+        plan={planWith(fund, { cashFlowBlocked: true, extraPay })}
+        context={context}
+      />,
+    );
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+  });
 });
 
 const projected = (

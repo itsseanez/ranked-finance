@@ -3,7 +3,10 @@ package com.rankedfinance.plan;
 import com.rankedfinance.ranks.Rank;
 import java.util.List;
 
-/** One part of the route: a rank's steps, or the goals in the gap after a rank. */
+/**
+ * One part of the route: a rank's steps, the goals in the gap after a rank, or the step to spend
+ * less than comes in.
+ */
 public sealed interface PlanSection {
 
     /**
@@ -31,4 +34,7 @@ public sealed interface PlanSection {
             goals = List.copyOf(goals);
         }
     }
+
+    /** "Spend less than you bring in", always first in the route; nothing after it has a date. */
+    record CashFlowSection(PlanStep step) implements PlanSection {}
 }

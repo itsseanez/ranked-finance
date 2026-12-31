@@ -1,5 +1,6 @@
 package com.rankedfinance.plan;
 
+import com.rankedfinance.plan.PlanSection.CashFlowSection;
 import com.rankedfinance.plan.PlanSection.GoalGap;
 import com.rankedfinance.plan.PlanSection.RankSection;
 import com.rankedfinance.ranks.Outcome;
@@ -42,6 +43,7 @@ record PlanTargets(PlanStep step, Rank rank) {
         return switch (section) {
             case RankSection rank -> rank.steps();
             case GoalGap gap -> gap.goals();
+            case CashFlowSection cashFlow -> List.of(cashFlow.step());
         };
     }
 

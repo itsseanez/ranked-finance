@@ -12,6 +12,7 @@ import {
   steadyMonthly,
   toCents,
 } from "@/features/plan/income-text";
+import { optionsText, spendLessText } from "@/features/plan/options-text";
 import { text } from "@/features/plan/text";
 import { findPlanStep, type PlanStep } from "@/lib/plan";
 import type { RankView } from "@/lib/ranks";
@@ -172,6 +173,79 @@ describe("step text", () => {
     expect(text.step.date(step({ projection: "unknown" }), today, "UTC")).toBe(
       null,
     );
+  });
+});
+
+describe("spending above income", () => {
+  it("theStepIsNamedAndTheOthersWait", () => {
+    const guard = step({
+      kind: "cash_flow",
+      action: "spend_less_than_income",
+      current: "5440.00",
+      target: "4800.00",
+    });
+    expect(text.step.title(guard, context)).toBe(
+      "Spend less than you bring in",
+    );
+    expect(text.step.detail(guard, context)).toBe("");
+    const waiting = step({ status: "waiting", projection: "waiting" });
+    expect(text.step.statusWord(waiting)).toBe("Waiting");
+    expect(text.step.date(waiting, new Date(), "UTC")).toBe(
+      "Waiting until cash flow is positive",
+    );
+  });
+
+  it("namesASharedYearOnce", () => {
+    expect(spendLessText.body(["2026-10", "2026-11"])).toMatch(
+      /^In Oct and Nov 2026, spending/,
+    );
+    expect(spendLessText.body(["2026-12", "2027-01"])).toMatch(
+      /^In Dec 2026 and Jan 2027, spending/,
+    );
+  });
+});
+
+describe("options for a late goal", () => {
+  it("aLaterDateInTheSameMonthNamesItsDay", () => {
+    const later = (projectedOn: string, monthsLater: number) =>
+      optionsText.laterDate(
+        { projectedOn, targetAmount: "15000.00", monthsLater },
+        "2027-10-01",
+        "USD",
+      );
+    expect(later("2027-11-20", 1)).toEqual({
+      title: "Reach $15,000 by Nov 2027",
+      detail: "+1 month at current pace",
+      apply: "Use Nov 2027",
+    });
+    // The server says at least 1 month, but "Oct 2027" would read as no change.
+    expect(later("2027-10-20", 1)).toEqual({
+      title: "Reach $15,000 by Oct 20, 2027",
+      detail: "Later that month at current pace",
+      apply: "Use Oct 20, 2027",
+    });
+  });
+
+  it("shiftsAgreeWithTheirNumber", () => {
+    const shifts = (extraShiftsPerWeek: number, estimated: boolean) =>
+      optionsText.extraShifts(
+        {
+          extraShiftsPerWeek,
+          sourceName: "Mercy Hospital",
+          addedMonthly: "720.00",
+          projectedOn: "2027-06-20",
+          estimated,
+        },
+        "USD",
+      );
+    expect(shifts(1, true)).toEqual({
+      title: "1 extra shift a week reaches it by Jun 2027",
+      detail: "+$720/mo from Mercy Hospital (estimated)",
+    });
+    expect(shifts(2, false)).toEqual({
+      title: "2 extra shifts a week reach it by Jun 2027",
+      detail: "+$720/mo from Mercy Hospital",
+    });
   });
 });
 
