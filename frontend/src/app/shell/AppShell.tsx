@@ -1,4 +1,4 @@
-import { ChevronsLeft } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Outlet, ScrollRestoration } from "react-router";
 import { AddAccountProvider } from "@/app/add-account/AddAccountProvider";
@@ -136,10 +136,12 @@ function ShellLayout() {
 }
 
 /**
- * The one hide/show button: a drawer handle on the panel's right edge, level with its header. It
- * shares the panel's border and card color and has no border where it meets the panel (it covers
- * the panel's edge line by a pixel), so it reads as part of it. It sits in the page's 32px gutter,
- * clear of the page's own controls. Focus stays on it when it's pressed.
+ * The one hide/show button: a slim half-pill drawer handle on the panel's right edge, vertically
+ * centered with the header controls (the rail's logo, the panel's tabs, and the command bar). It
+ * shares the panel's border and card color and has no border where it meets the panel (covering the
+ * panel's edge line by a pixel), so it reads as part of it. It sits inside the page's 32px gutter,
+ * clear of the page's own controls, with a slightly wider invisible hit area so it stays easy to
+ * click. Focus stays on it when it's pressed.
  */
 function PanelEdgeTab({
   open,
@@ -157,12 +159,14 @@ function PanelEdgeTab({
       aria-expanded={open}
       aria-controls={SIDE_PANEL_ID}
       onClick={onToggle}
-      className="absolute top-[18px] left-full -ml-px grid h-10 w-6 place-items-center rounded-r-lg border border-l-0 border-line bg-card text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="group absolute top-[22px] left-full -ml-px grid h-8 w-[22px] place-items-center rounded-r-full border border-l-0 border-line bg-card pr-0.5 text-ink/70 after:absolute after:-inset-y-1.5 after:-right-1.5 after:left-0 hover:border-ink/25 hover:bg-accent-tint hover:text-ink focus-visible:bg-accent-tint focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
-      <ChevronsLeft
+      <ChevronLeft
         aria-hidden
         className={`size-4 transition-transform duration-200 ease-out motion-reduce:transition-none ${
-          open ? "" : "rotate-180"
+          open
+            ? "group-hover:-translate-x-px motion-reduce:group-hover:translate-x-0"
+            : "rotate-180 group-hover:translate-x-px motion-reduce:group-hover:translate-x-0"
         }`}
       />
     </button>
