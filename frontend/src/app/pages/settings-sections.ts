@@ -1,4 +1,5 @@
 import {
+  Banknote,
   House,
   Landmark,
   Tag,
@@ -22,6 +23,7 @@ export const settingsGroups: SettingsGroup[] = [
         label: text.settings.institutions,
         icon: Landmark,
       },
+      { to: "/settings/income", label: text.settings.income, icon: Banknote },
       { to: "/settings/tags", label: text.settings.tags, icon: Tag },
       {
         to: "/settings/household",

@@ -18,6 +18,12 @@ export const ranksQueryKey = ["ranks"] as const;
 /** The plan's steps and dates. Anything that changes a rank fact changes the plan too. */
 export const planQueryKey = ["plan"] as const;
 /**
+ * The household's income sources and the ones its deposits suggest (Settings, Income). It starts with
+ * `planQueryKey` on purpose: whatever changes the plan (an account, a new deposit) can change what is
+ * suggested, so invalidating the plan reads these again too.
+ */
+export const incomeSourcesQueryKey = ["plan", "income-sources"] as const;
+/**
  * The Reports page: the report and merchant search. Its drill-down lists use their own key so a
  * category change doesn't reload an open list (see features/reports/api.ts).
  */

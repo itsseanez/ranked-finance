@@ -1,4 +1,5 @@
 import {
+  ArrowRight,
   ArrowUpDown,
   GripVertical,
   Layers,
@@ -17,17 +18,24 @@ import {
   secondaryButton,
   textLink,
 } from "@/components/styles";
+import { ExtraPayCard } from "@/features/plan/ExtraPayCard";
 import { GoalDialog, type EditedGoal } from "@/features/plan/GoalDialog";
+import { incomeText } from "@/features/plan/income-text";
+import { cardHeading, iconTile, quietPill } from "@/features/plan/look";
 import { PlanRoute } from "@/features/plan/PlanRoute";
 import { ReachedLine } from "@/features/plan/ReachedLine";
 import { text, type StepContext } from "@/features/plan/text";
+import { WorkMoreCard } from "@/features/plan/WorkMoreCard";
 import { useCanEdit } from "@/lib/can-edit";
+import { formatMoney } from "@/lib/money";
 import { offersPayoffOrder, usePlan, type PlanView } from "@/lib/plan";
 import { useRanks } from "@/lib/ranks";
 import { useScrollToHash } from "@/lib/use-scroll-to-hash";
+import { useStickyTop } from "@/lib/use-sticky-top";
 
-const cardHeading =
-  "text-xs font-semibold tracking-wider text-ink/70 uppercase";
+/** How many income sources the rail names before "+N more". */
+const PAID_ROWS = 3;
+const INCOME_SETTINGS = "/settings/income";
 
 /** One calm explainer item inside the "How steps are made" strip. */
 function HowItem({
@@ -41,10 +49,7 @@ function HowItem({
 }) {
   return (
     <div className="flex items-start gap-3">
-      <span
-        aria-hidden
-        className="grid size-9 shrink-0 place-items-center rounded-xl border border-line bg-accent-tint text-ink/80"
-      >
+      <span aria-hidden className={iconTile}>
         <Icon className="size-4" />
       </span>
       <div className="min-w-0">
@@ -100,18 +105,91 @@ function HowStepsAreMade({ plan }: { plan: PlanView }) {
   );
 }
 
-/** Income minus expenses: the money that moves the route along each month. */
-function FreeForYourPlan({ plan }: { plan: PlanView }) {
-  const free = text.free.amounts(plan);
+/** Where the income above comes from: the active sources, or how to set them up. */
+function HowYouGetPaid({ plan }: { plan: PlanView }) {
+  const t = incomeText.paid;
+  const canEdit = useCanEdit();
+  const sources = plan.incomeSummary ?? [];
+  const extra = sources.length - PAID_ROWS;
   return (
-    <section aria-labelledby="free-for-plan" className={`${card} p-5 sm:p-6`}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="free-for-plan" className={cardHeading}>
-          {text.free.heading}
-        </h2>
+    <div className="mt-4 border-t border-line pt-4">
+      <h3 className="text-sm font-semibold">{t.heading}</h3>
+      {sources.length > 0 ? (
+        <ul className="mt-2 space-y-2 text-sm">
+          {sources.slice(0, PAID_ROWS).map((source) => (
+            <li
+              key={source.id}
+              className="flex items-baseline justify-between gap-3"
+            >
+              <span className="min-w-0 truncate">
+                {source.name}
+                {source.earnerName && (
+                  <span className="text-ink/70"> · {source.earnerName}</span>
+                )}
+              </span>
+              <span className="shrink-0 font-medium tabular-nums">
+                {formatMoney(
+                  source.monthlyAmount ?? "0",
+                  plan.currency ?? "USD",
+                )}
+              </span>
+            </li>
+          ))}
+          {extra > 0 && (
+            <li>
+              <Link to={INCOME_SETTINGS} className={textLink}>
+                {t.more(extra)}
+              </Link>
+            </li>
+          )}
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-ink/70">{t.historyBody}</p>
+      )}
+      {plan.incomeMode === "history" && canEdit && (
+        <Link
+          to={INCOME_SETTINGS}
+          className="group mt-3 flex items-center justify-between gap-3 rounded-xl border border-line bg-accent-tint p-3 hover:border-ink/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">{t.setUp}</span>
+            <span className="mt-0.5 block text-xs text-ink/70">
+              {t.setUpBody}
+            </span>
+          </span>
+          <ArrowRight
+            className="size-4 shrink-0 text-ink/70 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+            aria-hidden
+          />
+        </Link>
+      )}
+      <p className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <Link to={INCOME_SETTINGS} className={textLink}>
+          {canEdit ? t.manage : t.view}
+        </Link>
         <Link to="/reports?tab=cash_flow" className={textLink}>
           {text.free.cashFlowLink}
         </Link>
+      </p>
+    </div>
+  );
+}
+
+/** Income minus expenses: the money that moves the route along each month. */
+function FreeForYourPlan({ plan }: { plan: PlanView }) {
+  const free = text.free.amounts(plan);
+  const steady = plan.incomeMode === "steady";
+  return (
+    <section aria-labelledby="free-for-plan" className={`${card} p-5 sm:p-6`}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <h2 id="free-for-plan" className={cardHeading}>
+          {text.free.heading}
+        </h2>
+        {(steady || free) && (
+          <span className={quietPill}>
+            {steady ? incomeText.paid.steadyPill : incomeText.paid.historyPill}
+          </span>
+        )}
       </div>
       {free ? (
         <>
@@ -173,6 +251,7 @@ function FreeForYourPlan({ plan }: { plan: PlanView }) {
           <p className="mt-1.5 text-sm text-ink/70">{text.free.noneNote}</p>
         </>
       )}
+      <HowYouGetPaid plan={plan} />
     </section>
   );
 }
@@ -187,18 +266,7 @@ function PlanSkeleton() {
       className="grid items-start gap-6 @min-[52rem]:grid-cols-[minmax(0,1fr)_minmax(18.5rem,21rem)]"
     >
       <span className="sr-only">{text.loading}</span>
-      <div
-        className={`${card} flex flex-col gap-4 p-5 sm:p-6 @min-[52rem]:col-start-2 @min-[52rem]:row-start-1`}
-      >
-        <div className={`${pulse} h-3 w-32`} />
-        <div className={`${pulse} h-9 w-40`} />
-        <div className={`${pulse} h-2 w-full rounded-full`} />
-        <div className="space-y-2 border-t border-line pt-3">
-          <div className={`${pulse} h-4 w-full`} />
-          <div className={`${pulse} h-4 w-full`} />
-        </div>
-      </div>
-      <div className="flex flex-col gap-4 @min-[52rem]:col-start-1 @min-[52rem]:row-start-1">
+      <div className="flex flex-col gap-4">
         <div className={`${pulse} h-3 w-44`} />
         <div className={`${card} h-16 p-4`}>
           <div className={`${pulse} h-5 w-56`} />
@@ -218,6 +286,20 @@ function PlanSkeleton() {
           </div>
         </div>
       </div>
+      <div className={`${card} flex flex-col gap-4 p-5 sm:p-6`}>
+        <div className={`${pulse} h-3 w-32`} />
+        <div className={`${pulse} h-9 w-40`} />
+        <div className={`${pulse} h-2 w-full rounded-full`} />
+        <div className="space-y-2 border-t border-line pt-3">
+          <div className={`${pulse} h-4 w-full`} />
+          <div className={`${pulse} h-4 w-full`} />
+        </div>
+        <div className="space-y-2 border-t border-line pt-4">
+          <div className={`${pulse} h-4 w-28`} />
+          <div className={`${pulse} h-4 w-full`} />
+          <div className={`${pulse} h-4 w-full`} />
+        </div>
+      </div>
     </div>
   );
 }
@@ -233,6 +315,8 @@ export function PlanPage() {
   const [dialog, setDialog] = useState<{ goal?: EditedGoal } | null>(null);
   // A guest reads the plan; adding, editing, and moving goals are for admins and members.
   const canEdit = useCanEdit();
+  // Three cards can stand taller than a short window: they then stick by their last line.
+  const rail = useStickyTop();
   const view = plan.data;
   const context: StepContext = {
     currency: view?.currency ?? "USD",
@@ -251,7 +335,7 @@ export function PlanPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0 flex-1 basis-72">
           <PageTitle>{text.title}</PageTitle>
           <PageSubtitle>{text.subtitle}</PageSubtitle>
         </div>
@@ -292,12 +376,9 @@ export function PlanPage() {
       ) : (
         <>
           <div className="grid items-start gap-6 @min-[52rem]:grid-cols-[minmax(0,1fr)_minmax(18.5rem,21rem)]">
-            <div className="@min-[52rem]:sticky @min-[52rem]:top-6 @min-[52rem]:col-start-2 @min-[52rem]:row-start-1">
-              <FreeForYourPlan plan={view} />
-            </div>
             <section
               aria-labelledby="route"
-              className="@container flex min-w-0 flex-col gap-4 @min-[52rem]:col-start-1 @min-[52rem]:row-start-1"
+              className="@container flex min-w-0 flex-col gap-4"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="route" className={cardHeading}>
@@ -325,6 +406,15 @@ export function PlanPage() {
                 }
               />
             </section>
+            <div
+              ref={rail.ref}
+              style={{ top: rail.top }}
+              className="flex min-w-0 flex-col gap-4 @min-[52rem]:sticky"
+            >
+              <FreeForYourPlan plan={view} />
+              <ExtraPayCard plan={view} context={context} />
+              <WorkMoreCard plan={view} context={context} />
+            </div>
           </div>
           <HowStepsAreMade plan={view} />
         </>

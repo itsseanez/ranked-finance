@@ -1,5 +1,6 @@
 package com.rankedfinance.plan;
 
+import static com.rankedfinance.plan.IncomeSourceBuilder.source;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rankedfinance.FixedClock;
@@ -42,6 +43,7 @@ class PlanServiceTest {
     @Autowired PlanService service;
     @Autowired RankService rankService;
     @Autowired PlanRepository plan;
+    @Autowired IncomeSourceRepository incomeSources;
     @Autowired JdbcClient jdbc;
     @Autowired UserRepository users;
     @Autowired AccountRepository accounts;
@@ -373,5 +375,175 @@ class PlanServiceTest {
         assertThat(dates.get(Rank.DIAMOND).unlocksWith()).isEqualTo(Rank.PLATINUM);
         assertThat(dates.get(Rank.PLATINUM).projectedOn())
                 .isAfter(dates.get(Rank.GOLD).projectedOn());
+    }
+
+    // --- steady pay ---
+
+    private void paid(IncomeSourceBuilder source) {
+        incomeSources.insert(household, source.details());
+    }
+
+    @Test
+    void withoutIncomeSourcesThePlanAveragesWhatCameIn() {
+        silverPerson(3);
+        paid(source().inactive());
+
+        PlanResponse response = service.plan(household);
+
+        assertThat(response.incomeMode()).isEqualTo("history");
+        assertThat(response.income()).isEqualTo("3000.00");
+        assertThat(response.incomeSummary()).isEmpty();
+        assertThat(response.extraPay()).isNull();
+        assertThat(response.workMore()).isNull();
+    }
+
+    @Test
+    void anIncomeSourceSetsTheIncomeThePlanCountsOn() {
+        silverPerson(3);
+        // 2 x 1,250.00 a month, under the 3,000.00 that came in.
+        incomeSources.insert(
+                household,
+                new IncomeSource.Details(
+                        "Day job",
+                        IncomeType.SALARY,
+                        PaySchedule.BIWEEKLY,
+                        new BigDecimal("1250.00"),
+                        null,
+                        null,
+                        null,
+                        checking,
+                        ownerId,
+                        null,
+                        true));
+
+        PlanResponse response = service.plan(household);
+
+        assertThat(response.incomeMode()).isEqualTo("steady");
+        assertThat(response.income()).isEqualTo("2500.00");
+        assertThat(response.expenses()).isEqualTo("2000.00");
+        assertThat(response.freePerMonth()).isEqualTo("500.00");
+        assertThat(response.months()).isEqualTo(3);
+        // 4,500.00 to go at 500.00 a month.
+        LocalDate gold = step(response, "gold:save_emergency_fund").projectedOn();
+        assertThat(gold).isEqualTo(today().plusMonths(9));
+        // The Ranks page reads the same date.
+        var today = rankService.today(household);
+        assertThat(service.dates(household, today).orElseThrow().get(Rank.GOLD).projectedOn())
+                .isEqualTo(gold);
+        assertThat(response.incomeSummary())
+                .singleElement()
+                .satisfies(
+                        s -> {
+                            assertThat(s.name()).isEqualTo("Day job");
+                            assertThat(s.type()).isEqualTo("salary");
+                            assertThat(s.schedule()).isEqualTo("biweekly");
+                            assertThat(s.monthlyAmount()).isEqualTo("2500.00");
+                            assertThat(s.earnerName()).isEqualTo("Owner");
+                            assertThat(s.estimatedShiftPay()).isNull();
+                        });
+        // A salary with no shift amount has no shifts to pick up.
+        assertThat(response.workMore()).isNull();
+    }
+
+    // The held rank reads real numbers only (docs/design.md, "Life events").
+    @Test
+    void anIncomeSourceNeverChangesARank() {
+        silverPerson(3);
+        var before = rankService.today(household);
+
+        paid(source().pays(IncomeType.SALARY, PaySchedule.MONTHLY, "90000.00"));
+
+        var after = rankService.today(household);
+        assertThat(after.held()).isEqualTo(before.held());
+        assertThat(after.result()).isEqualTo(before.result());
+    }
+
+    @Test
+    void lastMonthsExtraPayBringsTheStepCloser() {
+        silverPerson(3);
+        paid(source().pays(IncomeType.SALARY, PaySchedule.MONTHLY, "2500.00"));
+        // This month hasn't passed 2,500.00 yet, so October's 3,000.00 is compared.
+        add(checking, today().withDayOfMonth(2), "2500.00", "income.paycheck");
+
+        ExtraPayView extra = service.plan(household).extraPay();
+
+        assertThat(extra.period()).isEqualTo("last_month");
+        assertThat(extra.steadyMonthly()).isEqualTo("2500.00");
+        assertThat(extra.earnedIncome()).isEqualTo("3000.00");
+        assertThat(extra.extraAmount()).isEqualTo("500.00");
+        assertThat(extra.stepId()).isEqualTo("gold:save_emergency_fund");
+        // 500.00 is one month of the plan: Aug 27 back to Jul 27, 2027.
+        assertThat(extra.stepDaysCloser()).isEqualTo(31);
+        assertThat(extra.rank()).isEqualTo("gold");
+        assertThat(extra.rankDaysCloser()).isEqualTo(31);
+    }
+
+    @Test
+    void thisMonthsExtraPayCountsAsSoonAsItPassesSteadyPay() {
+        silverPerson(3);
+        paid(source().pays(IncomeType.SALARY, PaySchedule.MONTHLY, "2500.00"));
+        add(checking, today().withDayOfMonth(2), "2500.00", "income.paycheck");
+        add(checking, today(), "250.00", "income.paycheck");
+        add(checking, today(), "900.00", "income.tax_refund");
+        // Last month's last day and tomorrow aren't this month so far.
+        add(checking, today().withDayOfMonth(1).minusDays(1), "70.00", "income.paycheck");
+        add(checking, today().plusDays(1), "70.00", "income.paycheck");
+
+        ExtraPayView extra = service.plan(household).extraPay();
+
+        assertThat(extra.period()).isEqualTo("current_month");
+        assertThat(extra.earnedIncome()).isEqualTo("2750.00");
+        assertThat(extra.extraAmount()).isEqualTo("250.00");
+    }
+
+    @Test
+    void extraShiftsShowTheirDates() {
+        silverPerson(3);
+        // 4 x 625.00 = 2,500.00 a month; a shift is a fifth of a week, 125.00.
+        paid(source().name("Bar").pays(IncomeType.TIPS, PaySchedule.WEEKLY, "625.00"));
+
+        PlanResponse response = service.plan(household);
+
+        assertThat(response.incomeSummary().getFirst().estimatedShiftPay()).isEqualTo("125.00");
+        WorkMoreView work = response.workMore();
+        assertThat(work.sourceName()).isEqualTo("Bar");
+        assertThat(work.shiftPay()).isEqualTo("125.00");
+        assertThat(work.estimated()).isTrue();
+        assertThat(work.stepId()).isEqualTo("gold:save_emergency_fund");
+        assertThat(work.rank()).isEqualTo("gold");
+        assertThat(work.baselineRank().projection()).isEqualTo("projected");
+        assertThat(work.baselineRank().projectedOn()).isEqualTo(today().plusMonths(9));
+        assertThat(work.baselineRank().daysSooner()).isNull();
+        // 4,500.00 at 1,000.00, 1,500.00, and 2,000.00 a month.
+        assertThat(work.scenarios())
+                .extracting(WorkMoreScenarioView::extraShifts)
+                .containsExactly(1, 2, 3);
+        assertThat(work.scenarios())
+                .extracting(WorkMoreScenarioView::addedMonthly)
+                .containsExactly("500.00", "1000.00", "1500.00");
+        assertThat(work.scenarios())
+                .extracting(s -> s.rank().projectedOn())
+                .containsExactly(
+                        today().plusMonths(5), today().plusMonths(3), today().plusMonths(3));
+        assertThat(work.scenarios())
+                .extracting(s -> s.step().monthsSooner())
+                .containsExactly(4, 6, 6);
+    }
+
+    @Test
+    void steadyPayStillNeedsTwoMonthsOfSpending() {
+        silverPerson(1);
+        paid(source().pays(IncomeType.TIPS, PaySchedule.MONTHLY, "2500.00"));
+
+        PlanResponse response = service.plan(household);
+
+        assertThat(service.dates(household, rankService.today(household))).isEmpty();
+        assertThat(response.incomeMode()).isEqualTo("steady");
+        assertThat(response.income()).isNull();
+        assertThat(response.incomeSummary()).hasSize(1);
+        assertThat(response.workMore()).isNull();
+        // The extra is known; what it would save isn't.
+        assertThat(response.extraPay().extraAmount()).isEqualTo("500.00");
+        assertThat(response.extraPay().stepDaysCloser()).isNull();
     }
 }

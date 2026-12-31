@@ -60,7 +60,9 @@ class RowLevelSecurityTest {
                     "tags",
                     "transaction_tags",
                     "transaction_tag_removals",
-                    "category_rule_tags");
+                    "category_rule_tags",
+                    "income_sources",
+                    "income_source_dismissals");
 
     @Autowired JdbcClient app;
     @Autowired PostgreSQLContainer postgres;
@@ -385,6 +387,11 @@ class RowLevelSecurityTest {
                           values (gen_random_uuid(), :h, 'Trip', 100, 0);
                         insert into plan_loan_routes (household_id, account_id, route)
                           values (:h, :account, 'pay_off');
+                        insert into income_sources
+                            (id, household_id, name, type, schedule, planned_amount)
+                          values (gen_random_uuid(), :h, 'Pay', 'salary', 'biweekly', 100);
+                        insert into income_source_dismissals (household_id, match_key)
+                          values (:h, 'account:PAY');
                         insert into rank_days (household_id, date, skipped)
                           values (:h, '2026-12-01', true);
                         insert into rank_state (household_id, since) values (:h, '2026-12-01');

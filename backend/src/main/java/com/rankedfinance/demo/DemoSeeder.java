@@ -15,6 +15,10 @@ import com.rankedfinance.categories.TransferService;
 import com.rankedfinance.common.HouseholdContext;
 import com.rankedfinance.demo.DemoData.Account;
 import com.rankedfinance.demo.DemoData.Transaction;
+import com.rankedfinance.plan.IncomeSource;
+import com.rankedfinance.plan.IncomeSourceRepository;
+import com.rankedfinance.plan.IncomeType;
+import com.rankedfinance.plan.PaySchedule;
 import com.rankedfinance.plan.PlanRepository;
 import com.rankedfinance.ranks.RankDaily;
 import com.rankedfinance.sync.NewTransaction;
@@ -75,6 +79,7 @@ class DemoSeeder implements ApplicationRunner {
     private final TagRepository tags;
     private final CategoryRuleRepository rules;
     private final PlanRepository plan;
+    private final IncomeSourceRepository incomeSources;
     private final RankDaily rankDaily;
     private final TransactionTemplate transaction;
     private final Clock clock;
@@ -90,6 +95,7 @@ class DemoSeeder implements ApplicationRunner {
             TagRepository tags,
             CategoryRuleRepository rules,
             PlanRepository plan,
+            IncomeSourceRepository incomeSources,
             RankDaily rankDaily,
             PlatformTransactionManager transactionManager,
             Clock clock) {
@@ -103,6 +109,7 @@ class DemoSeeder implements ApplicationRunner {
         this.tags = tags;
         this.rules = rules;
         this.plan = plan;
+        this.incomeSources = incomeSources;
         this.rankDaily = rankDaily;
         this.transaction = new TransactionTemplate(transactionManager);
         this.clock = clock;
@@ -291,6 +298,22 @@ class DemoSeeder implements ApplicationRunner {
             plan.insertGoal(
                     household, g.name(), g.targetAmount(), g.targetDate(), null, g.afterRank());
         }
+
+        // The paycheck, confirmed: the plan counts on two a month, so a month with three has extra.
+        incomeSources.insert(
+                household,
+                new IncomeSource.Details(
+                        "ACME Payroll",
+                        IncomeType.SALARY,
+                        PaySchedule.BIWEEKLY,
+                        DemoPersona.PAYCHECK,
+                        null,
+                        null,
+                        null,
+                        ids.get("checking"),
+                        owner,
+                        MerchantKey.of("ACME PAYROLL", null),
+                        true));
 
         // Last, because each day's rank reads the balances, categories, and monthly totals above.
         // It joins this transaction, so a failed replay leaves no demo data behind.

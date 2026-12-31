@@ -66,7 +66,7 @@ export function SegmentedControl<T extends string>({
             className="peer sr-only"
           />
           <span
-            className={`relative flex h-8 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium whitespace-nowrap text-ink/70 peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent ${
+            className={`relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium whitespace-nowrap text-ink/70 peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent ${
               disabled ? "opacity-60" : "hover:text-ink"
             }`}
           >

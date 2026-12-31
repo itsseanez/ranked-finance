@@ -1178,6 +1178,20 @@ class PeopleServiceTest {
                 .param("h", household)
                 .update();
         jdbc.sql(
+                        """
+                        insert into income_sources
+                            (id, household_id, name, type, schedule, planned_amount, account_id,
+                             earner_user_id)
+                          values (gen_random_uuid(), :h, 'Pay', 'salary', 'biweekly', 100, :account,
+                                  :ann);
+                        insert into income_source_dismissals (household_id, match_key)
+                          values (:h, 'account:PAY')
+                        """)
+                .param("h", household)
+                .param("account", savings)
+                .param("ann", ann)
+                .update();
+        jdbc.sql(
                         "insert into saved_reports (id, household_id, name, setup)"
                                 + " values (gen_random_uuid(), :h, 'Mine', '{}'::jsonb)")
                 .param("h", household)
@@ -1211,6 +1225,8 @@ class PeopleServiceTest {
                         "plan_settings",
                         "plan_goals",
                         "plan_loan_routes",
+                        "income_sources",
+                        "income_source_dismissals",
                         "rank_days",
                         "rank_state",
                         "rank_history",

@@ -17,6 +17,7 @@ import { ProfileSettingsPage } from "@/features/households/ProfileSettingsPage";
 import { RequireHousehold } from "@/features/households/RequireHousehold";
 import { MoneyPage } from "@/features/money/MoneyPage";
 import { NotificationsPage } from "@/features/notifications/NotificationsPage";
+import { IncomeSettingsPage } from "@/features/plan/IncomeSettingsPage";
 import { PlanPage } from "@/features/plan/PlanPage";
 import { RanksPage } from "@/features/ranks/RanksPage";
 import { MonthlyRecapPage } from "@/features/reports/MonthlyRecapPage";
@@ -39,6 +40,7 @@ export const settingsRoute: RouteObject = {
     { index: true, element: <SettingsIndex /> },
     { path: "accounts", element: <SettingsAccountsPage /> },
     { path: "institutions", element: <SettingsInstitutionsPage /> },
+    { path: "income", element: <IncomeSettingsPage /> },
     { path: "tags", element: <SettingsTagsPage /> },
     { path: "household", element: <HouseholdSettingsPage /> },
     { path: "profile", element: <ProfileSettingsPage /> },
