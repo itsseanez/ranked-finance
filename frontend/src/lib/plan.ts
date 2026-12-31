@@ -3,6 +3,7 @@ import { apiFetch } from "@/lib/api-client";
 import type { components } from "@/lib/api-schema";
 import {
   accountsQueryKey,
+  incomeSourcesQueryKey,
   planQueryKey,
   ranksQueryKey,
 } from "@/lib/query-keys";
@@ -14,6 +15,17 @@ export type PlanStep = components["schemas"]["PlanStepView"];
 export type GoalRequest = components["schemas"]["GoalRequest"];
 export type GoalUpdate = components["schemas"]["GoalUpdateRequest"];
 type Account = components["schemas"]["AccountResponse"];
+
+export type IncomeSources = components["schemas"]["IncomeSourcesResponse"];
+export type IncomeSource = components["schemas"]["IncomeSourceView"];
+export type IncomeProposal = components["schemas"]["IncomeProposalView"];
+export type IncomeSourceRequest = components["schemas"]["IncomeSourceRequest"];
+export type IncomeSourceUpdate =
+  components["schemas"]["IncomeSourceUpdateRequest"];
+export type IncomeSummary = components["schemas"]["IncomeSummaryItem"];
+export type ExtraPay = components["schemas"]["ExtraPayView"];
+export type WorkMore = components["schemas"]["WorkMoreView"];
+export type WorkMoreDate = components["schemas"]["WorkMoreDateView"];
 
 export type PayoffOrder = "highest_apr" | "smallest_balance";
 export type LoanRoute = "pay_off" | "build_cover";
@@ -114,6 +126,100 @@ export function useDeleteGoal() {
       apiFetch<void>(`${BASE}/goals/${id}`, { method: "DELETE" }),
     onSettled: invalidate,
   });
+}
+
+/** The household's income sources, and the ones its recent deposits suggest. */
+export function useIncomeSources() {
+  return useQuery({
+    queryKey: incomeSourcesQueryKey,
+    queryFn: () => apiFetch<IncomeSources>(`${BASE}/income-sources`),
+  });
+}
+
+/**
+ * Income decides what is free for the plan, so its dates and the ranks' dates change with it. The
+ * plan's key is matched exactly: as a prefix it would read the income sources a second time.
+ */
+function useInvalidateIncome() {
+  const client = useQueryClient();
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: incomeSourcesQueryKey }),
+      client.invalidateQueries({ queryKey: planQueryKey, exact: true }),
+      client.invalidateQueries({ queryKey: ranksQueryKey }),
+    ]);
+}
+
+export function useCreateIncomeSource() {
+  const invalidate = useInvalidateIncome();
+  return useMutation({
+    mutationFn: (source: IncomeSourceRequest) =>
+      apiFetch<{ id: string }>(`${BASE}/income-sources`, {
+        method: "POST",
+        body: JSON.stringify(source),
+      }),
+    onSettled: invalidate,
+  });
+}
+
+/** Changes a source's fields; a missing field stays as it is, and the `clear…` flags unset one. */
+export function useUpdateIncomeSource() {
+  const invalidate = useInvalidateIncome();
+  return useMutation({
+    mutationFn: ({ id, ...update }: IncomeSourceUpdate & { id: string }) =>
+      apiFetch<void>(`${BASE}/income-sources/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(update),
+      }),
+    onSettled: invalidate,
+  });
+}
+
+export function useDeleteIncomeSource() {
+  const invalidate = useInvalidateIncome();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<void>(`${BASE}/income-sources/${id}`, { method: "DELETE" }),
+    onSettled: invalidate,
+  });
+}
+
+/** Stops suggesting these deposits. The plan's numbers don't change, so only the list is read again. */
+export function useDismissIncomeProposal() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (matchKey: string) =>
+      apiFetch<void>(`${BASE}/income-sources/proposals/dismiss`, {
+        method: "POST",
+        body: JSON.stringify({ matchKey }),
+      }),
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: incomeSourcesQueryKey }),
+  });
+}
+
+/** Accounts pay can land in: open, shared, and not a debt (the server's rule). */
+export function useIncomeAccounts() {
+  return useQuery({
+    queryKey: accountsQueryKey,
+    queryFn: () => apiFetch<Account[]>("/api/v1/accounts"),
+    select: (accounts) =>
+      accounts.filter(
+        (a) =>
+          a.kind !== "debt" && a.closedOn == null && a.visibility !== "private",
+      ),
+  });
+}
+
+/** The route's step with this id, for the parts of the plan that point at one. */
+export function findPlanStep(
+  plan: PlanView,
+  stepId: string | null | undefined,
+): PlanStep | undefined {
+  if (!stepId) return undefined;
+  return (plan.route ?? [])
+    .flatMap((section) => section.steps ?? [])
+    .find((step) => step.id === stepId);
 }
 
 /**

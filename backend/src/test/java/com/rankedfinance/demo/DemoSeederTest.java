@@ -17,6 +17,8 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.demo.DemoData.Flow;
+import com.rankedfinance.plan.IncomeSourceService;
+import com.rankedfinance.plan.IncomeSourcesResponse;
 import com.rankedfinance.plan.PlanResponse;
 import com.rankedfinance.plan.PlanService;
 import com.rankedfinance.ranks.RankDaily;
@@ -66,6 +68,7 @@ class DemoSeederTest {
     @Autowired DemoSeeder seeder;
     @Autowired RankDaily daily;
     @Autowired PlanService plans;
+    @Autowired IncomeSourceService incomeSources;
     @Autowired UserRepository users;
     @Autowired AccountRepository accounts;
     @Autowired MonthlyTotalsRepository totals;
@@ -306,6 +309,31 @@ class DemoSeederTest {
         assertThat(first.steps().getFirst().status()).isEqualTo("now");
         assertThat(first.steps().getFirst().projection()).isEqualTo("projected");
         assertThat(first.steps().getFirst().projectedOn()).isAfter(TODAY);
+    }
+
+    @Test
+    void theDemoPaycheckIsAConfirmedIncomeSource() {
+        seeder.seed(DemoSeeder.YEARS);
+
+        PlanResponse plan = plans.plan(household);
+        assertThat(plan.incomeMode()).isEqualTo("steady");
+        assertThat(plan.income()).isEqualTo("9200.00");
+        assertThat(new BigDecimal(plan.freePerMonth())).isPositive();
+        assertThat(plan.incomeSummary())
+                .singleElement()
+                .satisfies(
+                        s -> {
+                            assertThat(s.name()).isEqualTo("ACME Payroll");
+                            assertThat(s.earnerName()).isEqualTo("Owner");
+                        });
+        // It covers its own deposits, so Settings doesn't propose them again.
+        IncomeSourcesResponse settings = incomeSources.list(household);
+        assertThat(settings.sources().getFirst().accountName()).isEqualTo("Everyday Checking");
+        assertThat(settings.proposals())
+                .noneMatch(
+                        p ->
+                                p.merchantKey()
+                                        .equals(settings.sources().getFirst().matchMerchantKey()));
     }
 
     @Test

@@ -7,16 +7,19 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
- * The plan's hold on accounts (see AccountUses): a goal saving into an account, and a loan's payoff
- * route. Reads the household's goals and routes, a handful of rows each.
+ * The plan's hold on accounts (see AccountUses): a goal saving into an account, a loan's payoff
+ * route, and an income source paid into an account. Reads the household's goals, routes, and income
+ * sources, a handful of rows each.
  */
 @Component
 class PlanAccountUses implements AccountUses {
 
     private final PlanRepository repository;
+    private final IncomeSourceRepository incomeSources;
 
-    PlanAccountUses(PlanRepository repository) {
+    PlanAccountUses(PlanRepository repository, IncomeSourceRepository incomeSources) {
         this.repository = repository;
+        this.incomeSources = incomeSources;
     }
 
     @Override
@@ -29,6 +32,11 @@ class PlanAccountUses implements AccountUses {
         }
         if (repository.routes(householdId).containsKey(accountId)) {
             holds.add("a loan with a payoff route in the plan");
+        }
+        for (IncomeSource source : incomeSources.list(householdId)) {
+            if (accountId.equals(source.accountId())) {
+                holds.add("the deposit account for income source \"" + source.name() + "\"");
+            }
         }
         return holds;
     }

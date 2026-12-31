@@ -13,6 +13,7 @@ import com.rankedfinance.networth.NetWorthService;
 import com.rankedfinance.networth.SnapshotFill;
 import com.rankedfinance.peers.PeersProbe;
 import com.rankedfinance.peers.PeersResponse;
+import com.rankedfinance.plan.IncomeSourceService;
 import com.rankedfinance.plan.PlanService;
 import com.rankedfinance.ranks.RankDaily;
 import com.rankedfinance.ranks.RankService;
@@ -78,6 +79,8 @@ class DemoSeederFullSizeTest {
     private static final String ACCOUNT_REPOSITORY = "com.rankedfinance.accounts.AccountRepository";
     private static final String NET_WORTH_REPOSITORY =
             "com.rankedfinance.networth.NetWorthRepository";
+    private static final String INCOME_DEPOSIT_REPOSITORY =
+            "com.rankedfinance.plan.IncomeDepositRepository";
     private static final String REVIEW_REPOSITORY = "com.rankedfinance.categories.TransactionRows";
 
     // The where clause of AccountTransactionsRepository.rows, after ReviewRepository.SELECT; the
@@ -198,6 +201,7 @@ class DemoSeederFullSizeTest {
     @Autowired RankDaily rankDaily;
     @Autowired RankService rankService;
     @Autowired PlanService planService;
+    @Autowired IncomeSourceService incomeSourceService;
     @Autowired ReportService reportService;
     @Autowired RecapService recapService;
     @Autowired ReportTransactionsRepository reportTransactions;
@@ -555,7 +559,35 @@ class DemoSeederFullSizeTest {
                 time(
                         "PlanService.plan (GET /api/v1/plan)",
                         150,
-                        () -> planService.plan(household)));
+                        () -> planService.plan(household),
+                        explain(
+                                constant(INCOME_DEPOSIT_REPOSITORY, "EARNED"),
+                                Map.of(
+                                        "householdId",
+                                        household,
+                                        "from",
+                                        today.withDayOfMonth(1),
+                                        "to",
+                                        today,
+                                        "notEarned",
+                                        List.of("income.interest")))));
+        // Settings, Income: 16 weeks of deposits.
+        timings.add(
+                time(
+                        "IncomeSourceService.list (GET /api/v1/plan/income-sources)",
+                        100,
+                        () -> incomeSourceService.list(household),
+                        explain(
+                                constant(INCOME_DEPOSIT_REPOSITORY, "RECENT"),
+                                Map.of(
+                                        "householdId",
+                                        household,
+                                        "from",
+                                        today.minusDays(111),
+                                        "to",
+                                        today,
+                                        "notEarned",
+                                        List.of("income.interest")))));
         // How you compare: a couple 35-44, so every lookup finds its group without falling back,
         // with an income before tax so the ratio lookups run too. Spending, debts, assets, and
         // saved (5C-2) read one window of monthly totals and today's shared accounts.

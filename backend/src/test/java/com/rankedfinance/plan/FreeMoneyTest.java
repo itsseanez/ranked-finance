@@ -106,4 +106,39 @@ class FreeMoneyTest {
                 .extractingByKey(NOV)
                 .satisfies(v -> assertThat(v).isEqualByComparingTo("4100.00"));
     }
+
+    @Test
+    void steadyIncomeReplacesTheAverageButNotTheExpenses() {
+        var result =
+                FreeMoney.withSteadyIncome(
+                        d("4500"), BOTH, Map.of(OCT, spent("-3000.00"), NOV, spent("-3400.00")), 2);
+
+        assertThat(result)
+                .contains(new FreeMoney(d("4500.00"), d("3200.00"), d("1300.00"), 2, true));
+    }
+
+    @Test
+    void steadyIncomeStillNeedsTheMonthsForExpenses() {
+        assertThat(
+                        FreeMoney.withSteadyIncome(
+                                d("4500.00"), List.of(NOV), Map.of(NOV, spent("-3000.00")), 2))
+                .isEmpty();
+    }
+
+    @Test
+    void averagedIncomeIsNotSteady() {
+        var result = FreeMoney.of(BOTH, Map.of(NOV, d("4000.00")), Map.of(), 2).orElseThrow();
+
+        assertThat(result.steady()).isFalse();
+        assertThat(new FreeMoney(d("1"), d("1"), d("0"), 2).steady()).isFalse();
+    }
+
+    @Test
+    void earningMoreRaisesIncomeAndWhatIsFree() {
+        var more =
+                new FreeMoney(d("4000.00"), d("4500.00"), d("-500.00"), 3, true)
+                        .earningMore(d("800.00"));
+
+        assertThat(more).isEqualTo(new FreeMoney(d("4800.00"), d("4500.00"), d("300.00"), 3, true));
+    }
 }

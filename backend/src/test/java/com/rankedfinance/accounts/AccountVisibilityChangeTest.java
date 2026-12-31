@@ -258,6 +258,25 @@ class AccountVisibilityChangeTest {
                 .andExpect(
                         jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("Trip")));
 
+        UUID paidInto = cash(admin, "Paid into");
+        jdbc.sql(
+                        "insert into income_sources (id, household_id, name, type, schedule,"
+                                + " planned_amount, account_id)"
+                                + " values (gen_random_uuid(), :h, 'Day job', 'salary', 'monthly',"
+                                + " 100, :a)")
+                .param("h", household)
+                .param("a", paidInto)
+                .update();
+        setVisibility(asAdmin, paidInto, "private")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("account_in_use"))
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value(
+                                        org.hamcrest.Matchers.containsString(
+                                                "the deposit account for income source"
+                                                        + " \"Day job\"")));
+
         UUID loan =
                 accounts.insertManual(
                         household,
@@ -310,7 +329,7 @@ class AccountVisibilityChangeTest {
                 .andExpect(jsonPath("$.error").value("account_in_use"));
 
         // Nothing changed.
-        for (UUID id : List.of(fund, saved, loan, home)) {
+        for (UUID id : List.of(fund, saved, paidInto, loan, home)) {
             assertThat(accounts.findForJob(household, id).orElseThrow().visibility())
                     .isEqualTo("shared");
         }

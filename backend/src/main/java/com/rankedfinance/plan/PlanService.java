@@ -17,6 +17,7 @@ import com.rankedfinance.ranks.RankService;
 import com.rankedfinance.ranks.RankToday;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -43,18 +44,27 @@ public class PlanService {
     private final RankDefinitions rankDefinitions;
     private final HouseholdWriteLock writeLock;
     private final RankService rankService;
+    private final IncomeSourceRepository incomeSources;
+    private final IncomeDepositRepository incomeDeposits;
+    private final IncomeSourceService income;
 
     public PlanService(
             PlanRepository repository,
             AccountRepository accounts,
             RankDefinitions rankDefinitions,
             HouseholdWriteLock writeLock,
-            RankService rankService) {
+            RankService rankService,
+            IncomeSourceRepository incomeSources,
+            IncomeDepositRepository incomeDeposits,
+            IncomeSourceService income) {
         this.repository = repository;
         this.accounts = accounts;
         this.rankDefinitions = rankDefinitions;
         this.writeLock = writeLock;
         this.rankService = rankService;
+        this.incomeSources = incomeSources;
+        this.incomeDeposits = incomeDeposits;
+        this.income = income;
     }
 
     /** {@code viewerId} is who is asking: the goal's account must be one they see. */
@@ -173,7 +183,8 @@ public class PlanService {
      */
     public PlanResponse plan(UUID householdId) {
         RankToday rankToday = rankService.today(householdId);
-        Computed plan = compute(householdId, rankToday, freeMoney(rankToday));
+        List<IncomeSource> sources = incomeSources.active(householdId);
+        Computed plan = compute(householdId, rankToday, freeMoney(rankToday, sources));
         RankToday today = plan.today();
         return PlanViews.response(
                 new PlanViews.Inputs(
@@ -183,15 +194,49 @@ public class PlanService {
                         plan.layout(),
                         plan.dates(),
                         plan.accounts(),
-                        today.today()));
+                        today.today(),
+                        new PlanViews.Income(
+                                sources,
+                                income.earnerNames(householdId, sources),
+                                extraPay(householdId, plan, sources),
+                                WorkMoreCalculator.calculate(
+                                        sources,
+                                        plan.layout(),
+                                        plan.outcomes(),
+                                        plan.inputs(),
+                                        today.today()))));
+    }
+
+    /**
+     * This month's extra pay so far, or last month's. Only this month's deposits are read, and only
+     * when there is steady pay to compare them with; last month is in the monthly totals already.
+     */
+    private Optional<ExtraPay> extraPay(
+            UUID householdId, Computed plan, List<IncomeSource> sources) {
+        if (sources.isEmpty()) {
+            return Optional.empty();
+        }
+        LocalDate today = plan.today().today();
+        YearMonth thisMonth = YearMonth.from(today);
+        return ExtraPay.of(
+                SteadyPay.totalMonthly(sources),
+                incomeDeposits.earnedIncomeBetween(householdId, thisMonth.atDay(1), today),
+                FreeMoney.incomeByMonth(plan.today().flows().monthlyTotals())
+                        .getOrDefault(thisMonth.minusMonths(1), ZERO),
+                plan.layout(),
+                plan.outcomes(),
+                plan.inputs(),
+                today);
     }
 
     /**
      * Each rank's date from the plan, for the Ranks page; empty when free money is unknown, so the
-     * pace is used instead. Reuses {@code today}, so the ranks are evaluated once per page.
+     * pace is used instead. Reuses {@code today}, so the ranks are evaluated once per page. It
+     * reads the active income sources but never the deposits: extra pay and extra shifts are the
+     * Plan page's alone.
      */
     public Optional<Map<Rank, Projection>> dates(UUID householdId, RankToday today) {
-        Optional<FreeMoney> free = freeMoney(today);
+        Optional<FreeMoney> free = freeMoney(today, incomeSources.active(householdId));
         if (free.isEmpty()) {
             return Optional.empty(); // no need to read the goals and choices
         }
@@ -205,12 +250,24 @@ public class PlanService {
             PayoffOrder order,
             Optional<FreeMoney> free,
             PlanLayout layout,
+            Map<Rank, Outcome> outcomes,
+            WaterfallInputs inputs,
             WaterfallResult dates,
             Map<UUID, Account> accounts) {}
 
-    /** Money free for the plan, from the months the facts were read for; empty with too few. */
-    private static Optional<FreeMoney> freeMoney(RankToday today) {
+    /**
+     * Money free for the plan, from the months the facts were read for; empty with too few. Income
+     * is the steady pay of the active sources, or the average of what came in without any.
+     */
+    private static Optional<FreeMoney> freeMoney(RankToday today, List<IncomeSource> sources) {
         RankToday.Flows flows = today.flows();
+        if (!sources.isEmpty()) {
+            return FreeMoney.withSteadyIncome(
+                    SteadyPay.totalMonthly(sources),
+                    flows.spendingMonths(),
+                    flows.monthlyTotals(),
+                    today.rules().minMonths());
+        }
         return FreeMoney.of(
                 flows.spendingMonths(),
                 FreeMoney.incomeByMonth(flows.monthlyTotals()),
@@ -246,7 +303,7 @@ public class PlanService {
                         flows.monthlyContributions(),
                         rules.annualGrowth());
         WaterfallResult dates = PlanWaterfall.run(layout, outcomes, inputs, today.today());
-        return new Computed(today, order, free, layout, dates, byId);
+        return new Computed(today, order, free, layout, outcomes, inputs, dates, byId);
     }
 
     /**

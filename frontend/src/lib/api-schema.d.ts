@@ -324,6 +324,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plan/income-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["incomeSources"];
+        put?: never;
+        post: operations["createIncomeSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan/income-sources/proposals/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissIncomeProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plan/goals": {
         parameters: {
             query?: never;
@@ -690,6 +722,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["updateTag"];
+        trace?: never;
+    };
+    "/api/v1/plan/income-sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteIncomeSource"];
+        options?: never;
+        head?: never;
+        patch: operations["updateIncomeSource"];
         trace?: never;
     };
     "/api/v1/plan/goals/{id}": {
@@ -1531,6 +1579,27 @@ export interface components {
             name?: string;
             setup?: components["schemas"]["ReportSetup"];
         };
+        IncomeSourceRequest: {
+            name?: string;
+            type?: string;
+            schedule?: string;
+            plannedAmount?: string;
+            rangeLow?: string;
+            rangeHigh?: string;
+            extraShiftAmount?: string;
+            /** Format: uuid */
+            accountId?: string;
+            /** Format: uuid */
+            earnerUserId?: string;
+            matchMerchantKey?: string;
+        };
+        IncomeSourceCreated: {
+            /** Format: uuid */
+            id?: string;
+        };
+        IncomeProposalDismissRequest: {
+            matchKey?: string;
+        };
         GoalRequest: {
             name?: string;
             targetAmount?: string;
@@ -1679,6 +1748,25 @@ export interface components {
         UpdateTagRequest: {
             name?: string;
             color?: string;
+        };
+        IncomeSourceUpdateRequest: {
+            name?: string;
+            type?: string;
+            schedule?: string;
+            plannedAmount?: string;
+            rangeLow?: string;
+            rangeHigh?: string;
+            extraShiftAmount?: string;
+            /** Format: uuid */
+            accountId?: string;
+            /** Format: uuid */
+            earnerUserId?: string;
+            matchMerchantKey?: string;
+            active?: boolean;
+            clearRange?: boolean;
+            clearExtraShiftAmount?: boolean;
+            clearAccount?: boolean;
+            clearEarner?: boolean;
         };
         GoalUpdateRequest: {
             name?: string;
@@ -2306,6 +2394,28 @@ export interface components {
             ladder?: components["schemas"]["RankView"][];
             history?: components["schemas"]["RankHistoryEntry"][];
         };
+        ExtraPayView: {
+            period?: string;
+            steadyMonthly?: string;
+            earnedIncome?: string;
+            extraAmount?: string;
+            stepId?: string;
+            /** Format: int32 */
+            stepDaysCloser?: number;
+            rank?: string;
+            /** Format: int32 */
+            rankDaysCloser?: number;
+        };
+        IncomeSummaryItem: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            type?: string;
+            schedule?: string;
+            monthlyAmount?: string;
+            earnerName?: string;
+            estimatedShiftPay?: string;
+        };
         PlanResponse: {
             currency?: string;
             payoffOrder?: string;
@@ -2317,6 +2427,10 @@ export interface components {
             reached?: string[];
             reachedSteps?: components["schemas"]["PlanStepView"][];
             route?: components["schemas"]["PlanSectionView"][];
+            incomeMode?: string;
+            incomeSummary?: components["schemas"]["IncomeSummaryItem"][];
+            extraPay?: components["schemas"]["ExtraPayView"];
+            workMore?: components["schemas"]["WorkMoreView"];
         };
         PlanSectionView: {
             kind?: string;
@@ -2363,6 +2477,80 @@ export interface components {
             reachable?: boolean;
             name?: string;
             goalAfterRank?: string;
+        };
+        WorkMoreDateView: {
+            projection?: string;
+            /** Format: date */
+            projectedOn?: string;
+            /** Format: int32 */
+            daysSooner?: number;
+            /** Format: int32 */
+            monthsSooner?: number;
+        };
+        WorkMoreScenarioView: {
+            /** Format: int32 */
+            extraShifts?: number;
+            addedMonthly?: string;
+            step?: components["schemas"]["WorkMoreDateView"];
+            rank?: components["schemas"]["WorkMoreDateView"];
+        };
+        WorkMoreView: {
+            /** Format: uuid */
+            sourceId?: string;
+            sourceName?: string;
+            shiftPay?: string;
+            estimated?: boolean;
+            stepId?: string;
+            rank?: string;
+            baselineStep?: components["schemas"]["WorkMoreDateView"];
+            baselineRank?: components["schemas"]["WorkMoreDateView"];
+            scenarios?: components["schemas"]["WorkMoreScenarioView"][];
+        };
+        IncomeProposalView: {
+            matchKey?: string;
+            merchantKey?: string;
+            suggestedName?: string;
+            /** Format: uuid */
+            accountId?: string;
+            accountName?: string;
+            type?: string;
+            schedule?: string;
+            suggestedPlannedAmount?: string;
+            averageAmount?: string;
+            rangeLow?: string;
+            rangeHigh?: string;
+            /** Format: int32 */
+            depositCount?: number;
+            /** Format: date */
+            lastDepositDate?: string;
+        };
+        IncomeSourceView: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            type?: string;
+            schedule?: string;
+            plannedAmount?: string;
+            monthlyAmount?: string;
+            rangeLow?: string;
+            rangeHigh?: string;
+            extraShiftAmount?: string;
+            shiftPay?: string;
+            shiftPayEstimated?: boolean;
+            /** Format: uuid */
+            accountId?: string;
+            accountName?: string;
+            /** Format: uuid */
+            earnerUserId?: string;
+            earnerName?: string;
+            matchMerchantKey?: string;
+            active?: boolean;
+        };
+        IncomeSourcesResponse: {
+            currency?: string;
+            steadyMonthly?: string;
+            sources?: components["schemas"]["IncomeSourceView"][];
+            proposals?: components["schemas"]["IncomeProposalView"][];
         };
         AssetRowView: {
             item?: string;
@@ -3798,6 +3986,126 @@ export interface operations {
             };
         };
     };
+    incomeSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IncomeSourcesResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    createIncomeSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomeSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IncomeSourceCreated"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    dismissIncomeProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomeProposalDismissRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     createGoal: {
         parameters: {
             query?: never;
@@ -4853,6 +5161,86 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["TagView"];
                 };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    deleteIncomeSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    updateIncomeSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomeSourceUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Client error */
             "4XX": {

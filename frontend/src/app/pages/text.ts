@@ -8,6 +8,7 @@ export const text = {
     general: "General",
     accounts: "Accounts",
     institutions: "Institutions",
+    income: "Income",
     tags: "Tags",
     household: "Household",
     you: "You",

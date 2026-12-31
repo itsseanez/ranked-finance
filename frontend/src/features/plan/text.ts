@@ -190,7 +190,11 @@ function free(plan: PlanView): FreeSummary | null {
     perMonth: "a month",
     income: money(plan.income),
     expenses: money(plan.expenses),
-    monthsLabel: `Average of ${months} complete ${plural(months, "month", "months")}`,
+    // Steady pay is planned, not averaged: only the expenses come from past months.
+    monthsLabel:
+      plan.incomeMode === "steady"
+        ? `Expenses averaged over ${months} complete ${plural(months, "month", "months")}`
+        : `Average of ${months} complete ${plural(months, "month", "months")}`,
     positive: freeValue > 0,
     negative: freeValue < 0,
     expenseShare,

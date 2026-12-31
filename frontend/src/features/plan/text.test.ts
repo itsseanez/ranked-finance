@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
+import {
+  dateChange,
+  editableAmount,
+  estimatedShift,
+  fromCents,
+  incomeText,
+  payMix,
+  RANGE_END,
+  RANGE_START,
+  rangePosition,
+  steadyMonthly,
+  toCents,
+} from "@/features/plan/income-text";
 import { text } from "@/features/plan/text";
-import type { PlanStep } from "@/lib/plan";
+import { findPlanStep, type PlanStep } from "@/lib/plan";
 import type { RankView } from "@/lib/ranks";
 
 const ladder: RankView[] = [
@@ -159,5 +172,155 @@ describe("step text", () => {
     expect(text.step.date(step({ projection: "unknown" }), today, "UTC")).toBe(
       null,
     );
+  });
+});
+
+describe("steady pay", () => {
+  it("countsOnlyThePaydaysEveryMonthHas", () => {
+    expect(steadyMonthly("4600.00", "biweekly")).toBe("9200.00");
+    expect(steadyMonthly("4600.00", "semimonthly")).toBe("9200.00");
+    expect(steadyMonthly("600.00", "weekly")).toBe("2400.00");
+    expect(steadyMonthly("5000.00", "monthly")).toBe("5000.00");
+    expect(steadyMonthly("300.00", "irregular")).toBe("300.00");
+  });
+
+  it("neverRoundsACent", () => {
+    // 1.15 * 100 is 114.99999999999999 as a float.
+    expect(toCents("1.15")).toBe(115);
+    expect(steadyMonthly("1132.55", "weekly")).toBe("4530.20");
+    expect(steadyMonthly("0.29", "biweekly")).toBe("0.58");
+    expect(steadyMonthly("999999999999.99", "weekly")).toBe("3999999999999.96");
+    expect(fromCents(-5)).toBe("-0.05");
+    expect(toCents("-0.05")).toBe(-5);
+  });
+
+  it("estimatesAShiftAsTheServerDoes", () => {
+    // SteadyPay.effectiveShiftPay: over the payday's most working days, half up to the dollar.
+    expect(estimatedShift("1800.00", "biweekly")).toBe("180.00");
+    expect(estimatedShift("602.50", "weekly")).toBe("121.00");
+    expect(estimatedShift("602.49", "weekly")).toBe("120.00");
+    expect(estimatedShift("1.00", "monthly")).toBe("1.00");
+  });
+
+  it("splitsActivePayIntoFixedAndVariable", () => {
+    const source = (type: string, monthlyAmount: string, active = true) => ({
+      type,
+      monthlyAmount,
+      active,
+    });
+    expect(
+      payMix([
+        source("salary", "750.10"),
+        source("tips", "250.20"),
+        source("gig", "0.10"),
+        source("salary", "999.00", false),
+      ]),
+    ).toMatchObject({ fixed: "750.10", variable: "250.30", both: true });
+    expect(payMix([source("salary", "750.00")]).both).toBe(false);
+  });
+
+  it("saysWhichMonthsBringExtra", () => {
+    const note = incomeText.dialog.extraNote;
+    expect(note("salary", "biweekly")).toBe(
+      "Months with a 3rd paycheck count as extra pay toward Step 1.",
+    );
+    expect(note("tips", "weekly")).toBe(
+      "Months with a 5th paycheck and high-tip periods count as extra pay toward Step 1.",
+    );
+    expect(note("salary", "monthly")).toBe(
+      "Anything above this counts as extra pay toward Step 1.",
+    );
+  });
+
+  it("editableAmountsKeepTheirCents", () => {
+    expect(editableAmount("4600.00")).toBe("4,600");
+    expect(editableAmount("1234567.50")).toBe("1,234,567.50");
+    expect(editableAmount(undefined)).toBe("");
+  });
+});
+
+describe("range track", () => {
+  it("keepsEveryMarkInsideTheRange", () => {
+    const at = (amount: string) => rangePosition(amount, "500.00", "900.00");
+    expect(at("500.00")).toBe(RANGE_START);
+    expect(at("700.00")).toBe(50);
+    expect(at("900.00")).toBe(RANGE_END);
+    expect(at("100.00")).toBe(RANGE_START);
+    expect(at("5000.00")).toBe(RANGE_END);
+    expect(rangePosition("500.00", "500.00", "500.00")).toBe(50);
+  });
+});
+
+describe("shift savings", () => {
+  const on = (projectedOn: string, daysSooner = 0, monthsSooner = 0) => ({
+    projection: "projected",
+    projectedOn,
+    daysSooner,
+    monthsSooner,
+  });
+
+  it("underAMonthReadsInDaysEvenAcrossMonths", () => {
+    expect(dateChange(on("2027-01-02"), on("2026-12-28", 5, 1))).toEqual({
+      from: "Jan 2, 2027",
+      to: "Dec 28, 2026",
+      badge: "5 days sooner",
+      sooner: true,
+    });
+    expect(dateChange(on("2027-01-02"), on("2027-01-01", 1, 0))?.badge).toBe(
+      "1 day sooner",
+    );
+  });
+
+  it("longerReadsInMonths", () => {
+    expect(dateChange(on("2027-06-28"), on("2027-05-20", 39, 1))).toEqual({
+      from: "Jun 2027",
+      to: "May 2027",
+      badge: "1 month sooner",
+      sooner: true,
+    });
+    expect(dateChange(on("2027-05-15"), on("2027-04-15", 30, 1))).toEqual({
+      from: "May 2027",
+      to: "Apr 2027",
+      badge: "1 month sooner",
+      sooner: true,
+    });
+    expect(dateChange(on("2027-03-15"), on("2027-02-15", 28, 1))).toEqual({
+      from: "Mar 2027",
+      to: "Feb 2027",
+      badge: "1 month sooner",
+      sooner: true,
+    });
+  });
+
+  it("noChangeAndNoDateAreSaidPlainly", () => {
+    const none = { projection: "no_pace" };
+    expect(dateChange(on("2027-06-28"), on("2027-06-28"))).toMatchObject({
+      from: null,
+      badge: "Same date",
+      sooner: false,
+    });
+    expect(dateChange(none, none)).toMatchObject({
+      to: "No date yet",
+      badge: null,
+    });
+    expect(dateChange(none, on("2028-02-01"))?.badge).toBe("Unlocks a date");
+    expect(
+      dateChange({ projection: "unknown" }, { projection: "unknown" }),
+    ).toBeNull();
+  });
+});
+
+describe("findPlanStep", () => {
+  it("looksThroughEverySection", () => {
+    const goal = step({ id: "g1", kind: "goal" });
+    const plan = {
+      route: [
+        { kind: "rank", steps: [step({ id: "gold:x" })] },
+        { kind: "goals", steps: [goal] },
+      ],
+    };
+    expect(findPlanStep(plan, "g1")).toBe(goal);
+    expect(findPlanStep(plan, "gone")).toBeUndefined();
+    expect(findPlanStep(plan, null)).toBeUndefined();
   });
 });

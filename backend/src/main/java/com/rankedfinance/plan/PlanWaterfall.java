@@ -1,7 +1,5 @@
 package com.rankedfinance.plan;
 
-import com.rankedfinance.plan.PlanSection.GoalGap;
-import com.rankedfinance.plan.PlanSection.RankSection;
 import com.rankedfinance.plan.WaterfallResult.StepDate;
 import com.rankedfinance.ranks.Outcome;
 import com.rankedfinance.ranks.OwnProjection;
@@ -62,7 +60,17 @@ public final class PlanWaterfall {
             BigDecimal growingAssets,
             BigDecimal otherLivable,
             BigDecimal monthlyContributions,
-            BigDecimal annualGrowth) {}
+            BigDecimal annualGrowth) {
+
+        WaterfallInputs withFree(FreeMoney other) {
+            return new WaterfallInputs(
+                    Optional.of(other),
+                    growingAssets,
+                    otherLivable,
+                    monthlyContributions,
+                    annualGrowth);
+        }
+    }
 
     /**
      * Dates every step in {@code layout}'s route and every rank.
@@ -75,13 +83,7 @@ public final class PlanWaterfall {
             Map<Rank, Outcome> todayOutcomes,
             WaterfallInputs in,
             LocalDate today) {
-        List<PlanStep> steps = new ArrayList<>();
-        for (PlanSection section : layout.route()) {
-            switch (section) {
-                case RankSection rank -> steps.addAll(rank.steps());
-                case GoalGap gap -> steps.addAll(gap.goals());
-            }
-        }
+        List<PlanStep> steps = steps(layout);
         Map<String, StepDate> dates =
                 in.free().isPresent() ? simulate(steps, in, in.free().get()) : unknown(steps);
 
@@ -90,6 +92,36 @@ public final class PlanWaterfall {
             own.put(rank, own(rank, steps, dates, todayOutcomes, in.free().isPresent()));
         }
         return new WaterfallResult(dates, RankProjection.stack(own, today));
+    }
+
+    /**
+     * When each step that takes money finishes, in months from now with the part of the month it
+     * finishes in, if {@code lumpSum} goes to the plan today. A step that never finishes has no
+     * entry, and nothing has one while free money is unknown.
+     *
+     * <p>Finer than {@link #run}'s whole months, for comparing two versions of the plan: money
+     * arrives evenly over a month, so a step that takes half of a month's money finishes halfway
+     * through it. For the same reason a debt whose turn comes partway through a month gains
+     * interest for the rest of it only. {@code run} charges it the whole month, which is careful
+     * for a date but would make a small lump sum look like it pushes the next debt back.
+     */
+    static Map<String, BigDecimal> finishTimes(
+            PlanLayout layout, WaterfallInputs in, BigDecimal lumpSum) {
+        if (in.free().isEmpty()) {
+            return Map.of();
+        }
+        Map<String, BigDecimal> times = new HashMap<>();
+        flow(steps(layout), in, in.free().get(), lumpSum, true)
+                .forEach((id, finish) -> times.put(id, finish.time()));
+        return times;
+    }
+
+    private static List<PlanStep> steps(PlanLayout layout) {
+        List<PlanStep> steps = new ArrayList<>();
+        for (PlanSection section : layout.route()) {
+            steps.addAll(PlanTargets.steps(section));
+        }
+        return steps;
     }
 
     /** With free money unknown, nothing that needs money has a date. */
@@ -105,20 +137,39 @@ public final class PlanWaterfall {
         return dates;
     }
 
-    private static Map<String, StepDate> simulate(
-            List<PlanStep> steps, WaterfallInputs in, FreeMoney freeMoney) {
-        Sim sim = new Sim(in);
-        BigDecimal free = freeMoney.free();
+    /**
+     * When a step finishes.
+     *
+     * @param month the month it finishes in, 0 for now
+     * @param time the same as a point in time: 1.5 is halfway through month 2
+     */
+    private record Finish(int month, BigDecimal time) {}
+
+    /**
+     * Runs the months and returns when each step that takes money finishes.
+     *
+     * @param lumpSum money for the plan in month 0, on top of each month's free money
+     * @param partMonths see {@link #finishTimes}
+     */
+    private static Map<String, Finish> flow(
+            List<PlanStep> steps,
+            WaterfallInputs in,
+            FreeMoney freeMoney,
+            BigDecimal lumpSum,
+            boolean partMonths) {
+        BigDecimal free = freeMoney.free().max(BigDecimal.ZERO);
+        Sim sim = new Sim(in, free, partMonths);
         BigDecimal growth = BigDecimal.ONE.add(monthlyRate(in.annualGrowth()));
         // Spending more than you bring in: nothing moves after today.
-        int lastMonth = free.signum() < 0 ? 0 : MAX_MONTHS;
+        int lastMonth = freeMoney.free().signum() < 0 ? 0 : MAX_MONTHS;
 
-        Map<String, Integer> finished = new HashMap<>();
+        Map<String, Finish> finished = new HashMap<>();
+        BigDecimal time = BigDecimal.ZERO;
         int next = 0;
         for (int month = 0; month <= lastMonth && next < steps.size(); month++) {
-            BigDecimal money = BigDecimal.ZERO;
+            BigDecimal money = month == 0 ? lumpSum : free;
+            BigDecimal livableBefore = sim.livable();
             if (month > 0) {
-                money = free.max(BigDecimal.ZERO);
                 sim.growing =
                         sim.growing
                                 .multiply(growth, MathContext.DECIMAL64)
@@ -132,12 +183,34 @@ public final class PlanWaterfall {
                         break;
                     }
                     money = left.get();
-                    finished.put(step.id(), month);
+                    if (month > 0) {
+                        BigDecimal part =
+                                step.action().equals("reach_livable")
+                                        ? part(
+                                                step.target().subtract(livableBefore),
+                                                sim.livable().subtract(livableBefore))
+                                        : part(free.subtract(money), free);
+                        // Never before the step ahead of it.
+                        time = time.max(BigDecimal.valueOf(month - 1L).add(part));
+                    }
+                    finished.put(step.id(), new Finish(month, time));
                 }
                 next++;
             }
         }
+        return finished;
+    }
 
+    /** {@code done / all} from 0 to 1; 0 when there is nothing to divide by. */
+    private static BigDecimal part(BigDecimal done, BigDecimal all) {
+        return all.signum() <= 0
+                ? BigDecimal.ZERO
+                : done.divide(all, MathContext.DECIMAL64).max(BigDecimal.ZERO).min(BigDecimal.ONE);
+    }
+
+    private static Map<String, StepDate> simulate(
+            List<PlanStep> steps, WaterfallInputs in, FreeMoney freeMoney) {
+        Map<String, Finish> finished = flow(steps, in, freeMoney, BigDecimal.ZERO, false);
         Map<String, StepDate> dates = new LinkedHashMap<>();
         // Once a money step never finishes, everything after it is not at your pace, action
         // steps included.
@@ -152,7 +225,7 @@ public final class PlanWaterfall {
                                 stuck ? ProjectionOutcome.NO_PACE : ProjectionOutcome.UNKNOWN,
                                 null);
             } else if (finished.containsKey(step.id())) {
-                date = new StepDate(ProjectionOutcome.PROJECTED, finished.get(step.id()));
+                date = new StepDate(ProjectionOutcome.PROJECTED, finished.get(step.id()).month());
             } else {
                 stuck = true;
                 date = new StepDate(ProjectionOutcome.NO_PACE, null);
@@ -166,6 +239,11 @@ public final class PlanWaterfall {
     private static final class Sim {
         private final WaterfallInputs in;
 
+        /** The money each month after now brings. */
+        private final BigDecimal monthly;
+
+        private final boolean partMonths;
+
         /** Money the plan has put into the emergency fund so far: every fund step shares it. */
         private BigDecimal fundAdded = BigDecimal.ZERO;
 
@@ -174,8 +252,10 @@ public final class PlanWaterfall {
 
         private BigDecimal growing;
 
-        Sim(WaterfallInputs in) {
+        Sim(WaterfallInputs in, BigDecimal monthly, boolean partMonths) {
             this.in = in;
+            this.monthly = monthly;
+            this.partMonths = partMonths;
             this.growing = in.growingAssets();
         }
 
@@ -196,18 +276,26 @@ public final class PlanWaterfall {
 
         /**
          * The current debt gains a month's interest, then takes the payment. With no money this
-         * month it waits, so a step that becomes current with nothing left starts next month.
+         * month it waits, so a step that becomes current with nothing left starts next month. In
+         * month 0 only a lump sum pays, before any interest.
          */
         private Optional<BigDecimal> payDebt(PlanStep step, int month, BigDecimal money) {
             BigDecimal balance = amounts.getOrDefault(step.id(), step.current());
             if (balance.signum() <= 0) {
                 return Optional.of(money);
             }
-            if (month == 0 || money.signum() <= 0) {
+            if (money.signum() <= 0) {
                 return Optional.empty();
             }
             BigDecimal apr = step.apr() == null ? BigDecimal.ZERO : step.apr();
-            BigDecimal rate = apr.divide(TWELVE_HUNDRED, MathContext.DECIMAL64);
+            BigDecimal rate =
+                    month == 0
+                            ? BigDecimal.ZERO
+                            : apr.divide(TWELVE_HUNDRED, MathContext.DECIMAL64);
+            if (partMonths) {
+                // The money left is also the part of the month left.
+                rate = rate.multiply(part(money, monthly), MathContext.DECIMAL64);
+            }
             balance =
                     balance.multiply(BigDecimal.ONE.add(rate), MathContext.DECIMAL64)
                             .setScale(2, RoundingMode.HALF_UP);
@@ -256,9 +344,12 @@ public final class PlanWaterfall {
                 growing = growing.add(money);
                 money = BigDecimal.ZERO;
             }
-            return growing.add(in.otherLivable()).add(fundAdded).compareTo(step.target()) >= 0
-                    ? Optional.of(money)
-                    : Optional.empty();
+            return livable().compareTo(step.target()) >= 0 ? Optional.of(money) : Optional.empty();
+        }
+
+        /** What Diamond to Legend count: investments, the other livable assets, and that cash. */
+        BigDecimal livable() {
+            return growing.add(in.otherLivable()).add(fundAdded);
         }
     }
 

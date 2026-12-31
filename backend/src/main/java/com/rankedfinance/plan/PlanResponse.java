@@ -12,6 +12,12 @@ import java.util.List;
  * @param reached the ranks already reached, lowest first, as keys
  * @param reachedSteps those ranks' steps, shown when the "Reached" line expands
  * @param route everything still to do, in order
+ * @param incomeMode {@code steady} when the plan counts on the household's income sources, or
+ *     {@code history} when it has none active and {@code income} is the average of what came in
+ * @param incomeSummary the active income sources, oldest first; empty for {@code history}
+ * @param extraPay pay above the steady amount; null for {@code history} and when there was none
+ * @param workMore what extra shifts would do; null when no source has shifts to pick up, and when
+ *     the plan has no dates
  */
 public record PlanResponse(
         String currency,
@@ -22,4 +28,8 @@ public record PlanResponse(
         Integer months,
         List<String> reached,
         List<PlanStepView> reachedSteps,
-        List<PlanSectionView> route) {}
+        List<PlanSectionView> route,
+        String incomeMode,
+        List<IncomeSummaryItem> incomeSummary,
+        ExtraPayView extraPay,
+        WorkMoreView workMore) {}

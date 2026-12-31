@@ -48,6 +48,7 @@ class PlanControllerTest {
     @Autowired UserRepository users;
     @Autowired AccountRepository accounts;
     @Autowired PlanRepository plan;
+    @Autowired IncomeSourceRepository incomeSources;
 
     UUID ownerId;
     UUID household;
@@ -254,6 +255,27 @@ class PlanControllerTest {
                 .andExpect(jsonPath("$.route[0].steps[0].projection").value("unknown"))
                 .andExpect(jsonPath("$.route[1].rank").value("bronze"))
                 .andExpect(jsonPath("$.route[1].steps[0].action").value("choose_emergency_fund"))
-                .andExpect(jsonPath("$.route[1].steps[0].status").value("next"));
+                .andExpect(jsonPath("$.route[1].steps[0].status").value("next"))
+                .andExpect(jsonPath("$.incomeMode").value("history"))
+                .andExpect(jsonPath("$.incomeSummary.length()").value(0))
+                .andExpect(jsonPath("$.extraPay").value((Object) null))
+                .andExpect(jsonPath("$.workMore").value((Object) null));
+    }
+
+    @Test
+    void getPlanNamesTheIncomeItCountsOn() throws Exception {
+        incomeSources.insert(
+                household,
+                IncomeSourceBuilder.source()
+                        .name("Bar")
+                        .pays(IncomeType.TIPS, PaySchedule.WEEKLY, "600.00")
+                        .details());
+
+        mvc.perform(get("/api/v1/plan").with(asAdmin(ownerId, TestOwner.EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.incomeMode").value("steady"))
+                .andExpect(jsonPath("$.incomeSummary[0].name").value("Bar"))
+                .andExpect(jsonPath("$.incomeSummary[0].monthlyAmount").value("2400.00"))
+                .andExpect(jsonPath("$.incomeSummary[0].estimatedShiftPay").value("120.00"));
     }
 }

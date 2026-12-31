@@ -3,7 +3,9 @@ package com.rankedfinance.plan;
 import com.rankedfinance.accounts.Account;
 import com.rankedfinance.plan.PlanSection.GoalGap;
 import com.rankedfinance.plan.PlanSection.RankSection;
+import com.rankedfinance.plan.SteadyPay.ShiftPay;
 import com.rankedfinance.plan.WaterfallResult.StepDate;
+import com.rankedfinance.plan.WorkMore.TargetDate;
 import com.rankedfinance.ranks.ProjectionOutcome;
 import com.rankedfinance.ranks.Rank;
 import java.math.BigDecimal;
@@ -36,7 +38,20 @@ final class PlanViews {
             PlanLayout layout,
             WaterfallResult dates,
             Map<UUID, Account> accounts,
-            LocalDate today) {}
+            LocalDate today,
+            Income income) {}
+
+    /**
+     * The steady-pay part of the page.
+     *
+     * @param sources the active income sources
+     * @param earnerNames by user id, for the earners still in the household
+     */
+    record Income(
+            List<IncomeSource> sources,
+            Map<UUID, String> earnerNames,
+            Optional<ExtraPay> extraPay,
+            Optional<WorkMore> workMore) {}
 
     static PlanResponse response(Inputs in) {
         List<PlanStepView> reachedSteps =
@@ -77,7 +92,70 @@ final class PlanViews {
                 free.map(FreeMoney::months).orElse(null),
                 in.layout().reached().stream().map(Rank::key).toList(),
                 reachedSteps,
-                route);
+                route,
+                in.income().sources().isEmpty() ? "history" : "steady",
+                in.income().sources().stream()
+                        .map(s -> summary(s, in.income().earnerNames()))
+                        .toList(),
+                in.income().extraPay().map(PlanViews::extraPay).orElse(null),
+                in.income().workMore().map(PlanViews::workMore).orElse(null));
+    }
+
+    private static IncomeSummaryItem summary(IncomeSource source, Map<UUID, String> earnerNames) {
+        return new IncomeSummaryItem(
+                source.id(),
+                source.name(),
+                source.type().key(),
+                source.schedule().key(),
+                money(SteadyPay.monthlyAmount(source)),
+                source.earnerUserId() == null ? null : earnerNames.get(source.earnerUserId()),
+                SteadyPay.effectiveShiftPay(source)
+                        .filter(ShiftPay::estimated)
+                        .map(shift -> money(shift.amount()))
+                        .orElse(null));
+    }
+
+    private static ExtraPayView extraPay(ExtraPay extra) {
+        return new ExtraPayView(
+                extra.period().key(),
+                money(extra.steadyMonthly()),
+                money(extra.earnedIncome()),
+                money(extra.extraAmount()),
+                extra.stepId(),
+                extra.stepDaysCloser(),
+                key(extra.rank()),
+                extra.rankDaysCloser());
+    }
+
+    private static WorkMoreView workMore(WorkMore work) {
+        return new WorkMoreView(
+                work.sourceId(),
+                work.sourceName(),
+                money(work.shiftPay()),
+                work.estimated(),
+                work.stepId(),
+                key(work.rank()),
+                date(work.baselineStep()),
+                date(work.baselineRank()),
+                work.scenarios().stream()
+                        .map(
+                                s ->
+                                        new WorkMoreScenarioView(
+                                                s.extraShifts(),
+                                                money(s.addedMonthly()),
+                                                date(s.step()),
+                                                date(s.rank())))
+                        .toList());
+    }
+
+    private static WorkMoreDateView date(TargetDate date) {
+        return date == null
+                ? null
+                : new WorkMoreDateView(
+                        key(date.outcome()),
+                        date.projectedOn(),
+                        date.daysSooner(),
+                        date.monthsSooner());
     }
 
     /** Numbers the unfinished steps along the route: the first is "now", the second "next". */
@@ -149,7 +227,7 @@ final class PlanViews {
                 step.daysLeft(),
                 key(step.recoveryRank()),
                 step.route(),
-                date.outcome().name().toLowerCase(Locale.ROOT),
+                key(date.outcome()),
                 projectedOn,
                 targetDate,
                 reachable,
@@ -180,6 +258,10 @@ final class PlanViews {
 
     private static String money(BigDecimal amount) {
         return amount == null ? null : amount.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private static String key(ProjectionOutcome outcome) {
+        return outcome.name().toLowerCase(Locale.ROOT);
     }
 
     private static String key(Rank rank) {
