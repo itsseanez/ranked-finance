@@ -1,5 +1,6 @@
 package com.rankedfinance.reports;
 
+import com.rankedfinance.cards.CardItem;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -12,14 +13,29 @@ import java.util.UUID;
  * back always has a scope (one saved before Just me existed reads as {@code household}); the
  * person's layout never has one, since the browser remembers the view. {@code tab} is the Reports
  * tab a saved report opens on, one of {@link ReportSetups#TAB_KEYS}, or null (open on Cash flow); a
- * layout never has one, since the browser remembers the last tab.
+ * layout never has one, since the browser remembers the last tab. {@code cards} is the order and
+ * hidden cards of each customizable tab (tab key to its cards, see {@link
+ * com.rankedfinance.cards.CardLayoutPages}); a tab it leaves out, or null (every report saved
+ * before cards could move), shows the viewer's own layout. A layout never has them: those are per
+ * device, in {@code card_layouts}.
  */
 public record ReportSetup(
         List<SectionSetup> sections,
         PeriodSetup period,
         FilterSetup filters,
         String scope,
-        String tab) {
+        String tab,
+        Map<String, List<CardItem>> cards) {
+
+    /** A setup without cards. */
+    public ReportSetup(
+            List<SectionSetup> sections,
+            PeriodSetup period,
+            FilterSetup filters,
+            String scope,
+            String tab) {
+        this(sections, period, filters, scope, tab, null);
+    }
 
     /**
      * One report section: {@code view} is {@code chart}, {@code table}, {@code bars}, or {@code

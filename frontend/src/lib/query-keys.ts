@@ -24,3 +24,5 @@ export const planQueryKey = ["plan"] as const;
 export const reportsQueryKey = ["reports"] as const;
 /** How the household compares with U.S. peers. Editing About you or the household's group changes it. */
 export const peersQueryKey = ["peers"] as const;
+/** The person's card layouts (order and hidden cards) for Home and the Reports tabs. */
+export const cardLayoutsQueryKey = ["card-layouts"] as const;

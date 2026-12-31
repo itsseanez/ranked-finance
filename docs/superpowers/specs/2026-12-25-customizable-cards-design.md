@@ -1,7 +1,7 @@
 # Customizable Cards on Home and Reports (Design)
 
 **Date:** Dec 25, 2026
-**Status:** Draft, awaiting the maintainer's approval.
+**Status:** Approved (Dec 30, 2026), as written for Home and four Reports tabs. Two things shipped after this was drafted and stay as they are: the Income tab (Dec 29) keeps its single card, with no Customize button, and Transactions and Summary stay fixed below the cards on Cash flow, Spending, and Income. Guests get no Customize button, since the server refuses their writes.
 **Replaces:** "Customizable Home, later" in `docs/design.md` (it ships now, together with Reports). Builds on [Reports tabs](2026-12-24-reports-tabs-design.md) and saved reports (ADR 0029).
 **Size:** a project. One new table and endpoint, an additive field on report setups, a shared Customize panel, Home and four Reports tabs.
 

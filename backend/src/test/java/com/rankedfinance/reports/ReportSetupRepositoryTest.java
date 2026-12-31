@@ -7,6 +7,7 @@ import com.rankedfinance.TestDatabase;
 import com.rankedfinance.TestHousehold;
 import com.rankedfinance.TestOwner;
 import com.rankedfinance.TestcontainersConfiguration;
+import com.rankedfinance.cards.CardItem;
 import com.rankedfinance.reports.ReportSetup.FilterSetup;
 import com.rankedfinance.reports.ReportSetup.PeriodSetup;
 import com.rankedfinance.reports.ReportSetup.SectionSetup;
@@ -179,5 +180,37 @@ class ReportSetupRepositoryTest {
 
         assertThat(repo.count(household)).isEqualTo(2);
         assertThat(repo.count(other)).isZero();
+    }
+
+    @Test
+    void savedCardsRoundTripInOrder() {
+        ReportSetup setup =
+                new ReportSetup(
+                        List.of(new SectionSetup("net_worth", false, "chart", null)),
+                        null,
+                        null,
+                        null,
+                        "net_worth",
+                        Map.of(
+                                "net_worth",
+                                List.of(
+                                        new CardItem("debt", false),
+                                        new CardItem("assets", true),
+                                        new CardItem("net_worth", false))));
+
+        UUID id = repo.create(household, "Debt first", setup);
+
+        assertThat(repo.find(household, id).orElseThrow().setup()).isEqualTo(setup);
+    }
+
+    /** A report saved before cards existed has no such field in its JSON. */
+    @Test
+    void aSetupStoredWithoutCardsReadsAsNull() {
+        UUID id = repo.create(household, "Old", setup("bars"));
+        jdbc.sql("update saved_reports set setup = setup - 'cards' where id = :id")
+                .param("id", id)
+                .update();
+
+        assertThat(repo.find(household, id).orElseThrow().setup().cards()).isNull();
     }
 }

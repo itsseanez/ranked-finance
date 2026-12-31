@@ -7,11 +7,26 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  AllCardsHidden,
+  CardLayoutSaveFailed,
+  CustomizeButton,
+  CustomizePanel,
+} from "@/components/CustomizePanel";
 import { PageSubtitle } from "@/components/PageSubtitle";
 import { PageTitle } from "@/components/PageTitle";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { textLink } from "@/components/styles";
+import { smallButton, textLink } from "@/components/styles";
 import { AssetsSection } from "@/features/reports/AssetsSection";
+import {
+  cardElementId,
+  cardPageOf,
+  cardTabOf,
+  hiddenTarget,
+  reportCards,
+  type CardTab,
+} from "@/features/reports/cards";
+import { CardSlot } from "@/features/reports/CardSlot";
 import { CashFlowSection } from "@/features/reports/CashFlowSection";
 import { CompareSection } from "@/features/reports/CompareSection";
 import { DebtSection } from "@/features/reports/DebtSection";
@@ -52,6 +67,7 @@ import {
   cardViewOf,
   setCardView,
   setView,
+  isSectionKey,
   type SectionKey,
   type SectionState,
 } from "@/features/reports/layout";
@@ -92,6 +108,13 @@ import {
 } from "@/features/reports/url-state";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useCanEdit } from "@/lib/can-edit";
+import {
+  defaultCards,
+  showCard,
+  shownKeys,
+  usePageCardLayout,
+  type CardState,
+} from "@/lib/card-layouts";
 import { useIsOnePerson } from "@/lib/household-size";
 import { useMe } from "@/lib/me";
 import { useCategories } from "@/lib/categories";
@@ -122,7 +145,6 @@ export function ReportsPage() {
   const { sections, setSections } = reportOpen ? opened : layout;
   // Only browsing with no saved report open is remembered, so a report doesn't change your default.
   const [urlTab, setTab] = useReportTab(!reportOpen);
-  const isPending = layout.isPending || (reportOpen && opened.detail.isPending);
   const { saveFailed, retry } = layout;
   const [search] = useSearchParams();
   const { hash, search: locationSearch } = useLocation();
@@ -141,6 +163,26 @@ export function ReportsPage() {
       ? (savedDetail && savedStateOf(savedDetail.setup).tab) || DEFAULT_TAB
       : (rememberedTab() ?? DEFAULT_TAB));
   const tabIds = tabIdsOf(useId());
+  // Each tab's cards: the open saved report's, else your own layout for this device. Null on Income,
+  // which has one card. A change goes to whichever of the two the page shows.
+  const cardTab = cardTabOf(tab);
+  const cardLayout = usePageCardLayout(
+    cardPageOf(cardTab ?? "cash_flow"),
+    cardTab !== null && !reportOpen && canEdit,
+  );
+  const yourCards = reportCards((t) => cardLayout.cardsFor(cardPageOf(t)));
+  const cards = reportOpen ? opened.cardsOver(yourCards) : yourCards;
+  const tabCards = cardTab && cards[cardTab];
+  const putCards = (next: CardState[]) => {
+    if (reportOpen && cardTab) opened.setCards(cardTab, next);
+    else cardLayout.setCards(next);
+  };
+  const isPending =
+    layout.isPending ||
+    cardLayout.isPending ||
+    (reportOpen && opened.detail.isPending);
+  const [customizing, setCustomizing] = useState(false);
+  const customizeButton = useRef<HTMLButtonElement>(null);
   // An old section link names its tab only in the hash, which the page's next URL write drops: put
   // the tab in the URL too (keeping the hash, so the scroll still happens) so it outlives that write.
   useEffect(() => {
@@ -222,9 +264,20 @@ export function ReportsPage() {
     },
     [setParams],
   );
+  // The hidden card a link on this page was after. The line about it lasts until the card shows or
+  // the tab is left.
+  const [hiddenLink, setHiddenLink] = useState<{
+    tab: CardTab;
+    card: string;
+  } | null>(null);
+  // The address's section link, once done with: hiding its card later doesn't bring the line up.
+  const [settledHash, setSettledHash] = useState<string | null>(null);
   const changeTab = useCallback(
     (next: TabKey) => {
       setNarrowing(null);
+      setHiddenLink(null);
+      setSettledHash(null);
+      if (!cardTabOf(next)) setCustomizing(false);
       setTab(next);
     },
     [setTab],
@@ -240,16 +293,59 @@ export function ReportsPage() {
   const targetId = hash.startsWith(`#${sectionId("")}`) ? hash.slice(1) : null;
   const targetShown =
     targetId != null && sectionsOf(tab).some((k) => sectionId(k) === targetId);
-  const loaded = !!data;
+  const loaded = !!data && !isPending;
+  const targetSection = targetId?.slice(sectionId("").length);
+  const hashCard =
+    targetShown && targetId !== settledHash && tabCards
+      ? hiddenTarget(targetSection as SectionKey, tabCards)
+      : null;
+  const linkedCard = hiddenLink?.tab === cardTab ? hiddenLink?.card : hashCard;
+  const isHidden = (list: CardState[] | null, card: string) =>
+    list?.some((c) => c.key === card && c.hidden) ?? false;
+  const linked =
+    cardTab && linkedCard && isHidden(tabCards, linkedCard)
+      ? { tab: cardTab, card: linkedCard }
+      : null;
+  const changeCards = (next: CardState[]) => {
+    if (!linked || !isHidden(next, linked.card)) {
+      setHiddenLink(null);
+      setSettledHash(targetId);
+    }
+    putCards(next);
+  };
+  const resetCards = () => {
+    setHiddenLink(null);
+    setSettledHash(targetId);
+    // With a report open, Reset is an edit to it like any other: your own layout stays as it is.
+    if (reportOpen && cardTab) putCards(defaultCards(cardPageOf(cardTab)));
+    else cardLayout.reset();
+  };
+  /** The card Show just turned on, to scroll to once it's on the page. */
+  const showing = useRef<{ tab: CardTab; card: string } | null>(null);
+  const showLinked = () => {
+    if (!linked || !tabCards) return;
+    showing.current = linked;
+    changeCards(showCard(tabCards, linked.card));
+  };
+  useEffect(() => {
+    const { current } = showing;
+    if (!current) return;
+    showing.current = null;
+    const id = cardElementId(current.tab, current.card);
+    // A card with nothing to draw (no peers data) has no place to land: its section's heading does.
+    const drawn = document.getElementById(id)?.hasChildNodes();
+    goToSection(drawn ? id : sectionId(sectionsOf(current.tab)[0]));
+  });
   // Once per link: later data (a new period or filter) must not pull the person back.
   const scrolledTo = useRef<string | null>(null);
   useEffect(() => {
     if (!targetId) scrolledTo.current = null;
     else if (targetShown && loaded && scrolledTo.current !== targetId) {
       scrolledTo.current = targetId;
-      goToSection(targetId);
+      // The line about a hidden card takes the focus itself.
+      if (!hashCard) goToSection(targetId);
     }
-  }, [targetId, targetShown, loaded]);
+  }, [targetId, targetShown, loaded, hashCard]);
 
   // A scorecard tile scrolls within its tab, or switches tabs and scrolls once that panel renders.
   const goingTo = useRef<SectionKey | null>(null);
@@ -261,9 +357,15 @@ export function ReportsPage() {
     }
   }, [tab]);
   const goTo = (key: SectionKey) => {
-    if (tabOf(key) === tab) return goToSection(sectionId(key));
-    goingTo.current = key;
-    changeTab(tabOf(key));
+    const to = tabOf(key);
+    const toCards = cardTabOf(to);
+    const card = toCards && hiddenTarget(key, cards[toCards]);
+    if (to !== tab) {
+      if (!card) goingTo.current = key;
+      changeTab(to);
+    } else if (!card) goToSection(sectionId(key));
+    // After changeTab, which clears the last link's.
+    if (card) setHiddenLink({ tab: toCards, card });
   };
 
   const names = new Map<string, string>();
@@ -335,6 +437,7 @@ export function ReportsPage() {
         onGoTo={goTo}
         currency={currency}
         rankLine={data?.rank}
+        cards={cards.compare}
       />
     ) : key === "debt" ? (
       <DebtSection frame={frame} currency={currency} />
@@ -343,7 +446,6 @@ export function ReportsPage() {
     ) : null;
   const components = {
     cash_flow: CashFlowSection,
-    spending: SpendingSection,
     income: IncomeSection,
     income_spending: IncomeSpendingSection,
     net_worth: NetWorthSection,
@@ -395,11 +497,13 @@ export function ReportsPage() {
             }
           : { ...s, view: viewOf(s.key, s.view) },
     ),
+    cards,
   };
   const spendingViewOf = (list: SectionState[]) =>
     asSpendingView(list.find((s) => s.key === "spending")?.view ?? "");
   const openReport = (saved: SavedDetail | null) => {
     setNarrowing(null);
+    setHiddenLink(null);
     opened.reset();
     if (!saved?.id)
       // Your layout supplies the Spending view, so the URL leaves it out.
@@ -433,6 +537,15 @@ export function ReportsPage() {
     );
   };
   const openName = savedDetail?.name;
+
+  // On Cash flow and Net worth each card is a section; Spending and Compare are one section that
+  // draws its own cards.
+  const allHidden = tabCards !== null && tabCards.every((c) => c.hidden);
+  const sectionKeys: SectionKey[] = allHidden
+    ? []
+    : tabCards && (tab === "cash_flow" || tab === "net_worth")
+      ? shownKeys(tabCards).filter(isSectionKey)
+      : sectionsOf(tab);
 
   const changeView = (key: SectionKey, view: string) => {
     setSections((now) => setView(now, key, view));
@@ -507,6 +620,7 @@ export function ReportsPage() {
         openId={reportOpen ? reportId : null}
         detail={opened.detail.data}
         current={current}
+        yourCards={yourCards}
         scopeOverridden={alone === true && canEdit}
         today={data?.today}
         onOpen={openReport}
@@ -537,7 +651,28 @@ export function ReportsPage() {
         merchantNames={merchantNames}
       />
 
-      <ReportTablist tab={tab} onChange={changeTab} ids={tabIds} />
+      <div className="flex items-center gap-3 print:hidden">
+        <ReportTablist tab={tab} onChange={changeTab} ids={tabIds} />
+        {canEdit && cardTab && (
+          <CustomizeButton
+            ref={customizeButton}
+            onClick={() => setCustomizing(true)}
+          />
+        )}
+      </div>
+      {customizing && canEdit && cardTab && tabCards && !isPending && (
+        <CustomizePanel
+          pageName={text.tabs.names[cardTab]}
+          cards={tabCards}
+          names={text.cards.names[cardTab]}
+          onChange={changeCards}
+          onReset={resetCards}
+          onClose={() => setCustomizing(false)}
+          returnFocus={customizeButton}
+          saveFailed={!reportOpen && cardLayout.saveFailed}
+          onRetry={!reportOpen ? cardLayout.retry : undefined}
+        />
+      )}
 
       {saveFailed && (
         <p role="alert" className="text-sm text-ink/70 print:hidden">
@@ -546,6 +681,9 @@ export function ReportsPage() {
             {text.layout.retry}
           </button>
         </p>
+      )}
+      {!customizing && !reportOpen && cardLayout.saveFailed && (
+        <CardLayoutSaveFailed onRetry={cardLayout.retry} />
       )}
 
       {report.isPending || isPending ? (
@@ -569,7 +707,19 @@ export function ReportsPage() {
           aria-busy={report.isFetching}
         >
           <ReportTabPanel tab={tab} ids={tabIds}>
-            {sectionsOf(tab).map((key) => {
+            {linked && cardTab && (
+              <HiddenCardLine
+                name={cardName(cardTab, linked.card)}
+                onShow={canEdit ? showLinked : undefined}
+              />
+            )}
+            {allHidden && (
+              <AllCardsHidden
+                message={text.cards.allHidden}
+                onCustomize={canEdit ? () => setCustomizing(true) : undefined}
+              />
+            )}
+            {sectionKeys.map((key) => {
               const state = sections.find((s) => s.key === key);
               const sectionFrame: SectionFrame = {
                 view: viewOf(key, state?.view ?? ""),
@@ -587,22 +737,28 @@ export function ReportsPage() {
               };
               const peer = peerSection(key, sectionFrame);
               const Section =
-                key === "compare" || key === "debt" || key === "assets"
+                key === "compare" ||
+                key === "debt" ||
+                key === "assets" ||
+                key === "spending"
                   ? null
                   : components[key];
-              // The id is what the scorecard and Home's card scroll to; focusable from code only.
+              // The id is what the scorecard and Home's card scroll to.
               return (
-                <div
-                  key={key}
-                  id={sectionId(key)}
-                  tabIndex={-1}
-                  className="scroll-mt-20 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-                >
+                <CardSlot key={key} id={sectionId(key)}>
                   {peer ??
-                    (Section && (
-                      <Section {...sectionProps} frame={sectionFrame} />
+                    (key === "spending" ? (
+                      <SpendingSection
+                        {...sectionProps}
+                        frame={sectionFrame}
+                        cards={cards.spending}
+                      />
+                    ) : (
+                      Section && (
+                        <Section {...sectionProps} frame={sectionFrame} />
+                      )
                     ))}
-                </div>
+                </CardSlot>
               );
             })}
             {baseFlow && (
@@ -657,6 +813,38 @@ export function ReportsPage() {
           </ReportTabPanel>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+const cardName = (tab: CardTab, card: string): string =>
+  (text.cards.names[tab] as Record<string, string>)[card] ?? card;
+
+/**
+ * Where a link lands when its card is hidden: a line that says so, with Show to bring it back
+ * (nothing for a guest, who can't change the page). It takes focus, as the card would have.
+ */
+function HiddenCardLine({
+  name,
+  onShow,
+}: {
+  name: string;
+  onShow?: () => void;
+}) {
+  const id = useId();
+  useEffect(() => goToSection(id), [id, name]);
+  return (
+    <div
+      id={id}
+      tabIndex={-1}
+      className="flex scroll-mt-20 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg text-sm text-ink/70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent print:hidden"
+    >
+      <p>{text.cards.isHidden(name)}</p>
+      {onShow && (
+        <button type="button" onClick={onShow} className={smallButton}>
+          {text.cards.show}
+        </button>
+      )}
     </div>
   );
 }

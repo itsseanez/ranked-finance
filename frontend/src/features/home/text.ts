@@ -1,3 +1,4 @@
+import type { CARD_KEYS } from "@/lib/card-layouts";
 import { rankText } from "@/lib/rank-text";
 import { nextRank, percentTo, type RanksView } from "@/lib/ranks";
 
@@ -69,6 +70,14 @@ export const text = {
     atYourPace: (phrase: string) => `${phrase} on current pace`,
   },
   page: { title: "Home" },
+  cards: {
+    names: {
+      net_worth: "Net worth",
+      road_to_legend: "Road to Legend",
+      compare: "How you compare",
+    } satisfies Record<(typeof CARD_KEYS)["home"][number], string>,
+    allHidden: "All cards on this page are hidden",
+  },
   compare: {
     heading: "How you compare",
     /** "Compared with couples 35–44" / "Compared with all U.S. households". */

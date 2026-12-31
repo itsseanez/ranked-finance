@@ -35,6 +35,10 @@ export const toolbarButton =
 export const ghostButton =
   "inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[13px] font-medium text-ink/70 hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
+/** A dialog's back arrow and X: icon-only, a 32px target, with a visible focus ring. */
+export const dialogIconButton =
+  "grid size-8 shrink-0 place-items-center rounded-lg text-ink/70 hover:bg-accent-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
+
 /**
  * Cards are flat: a border on the card background, never a shadow. Shadows are kept for layers
  * that float above the page (menus `shadow-lg`, dialogs and panels `shadow-xl`), so elevation

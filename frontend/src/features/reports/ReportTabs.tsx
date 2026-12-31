@@ -53,7 +53,7 @@ export function ReportTablist({
     <div
       role="tablist"
       aria-label={text.tabs.label}
-      className="flex min-w-0 gap-5 overflow-x-auto border-b border-line print:hidden"
+      className="flex min-w-0 flex-1 gap-5 overflow-x-auto border-b border-line print:hidden"
     >
       {TAB_KEYS.map((key) => {
         const selected = key === tab;

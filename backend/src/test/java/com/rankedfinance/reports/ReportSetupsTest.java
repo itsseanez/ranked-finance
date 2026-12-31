@@ -3,6 +3,7 @@ package com.rankedfinance.reports;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.rankedfinance.cards.CardItem;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import java.time.LocalDate;
@@ -446,5 +447,54 @@ class ReportSetupsTest {
                 .filter(s -> s.key().equals("spending"))
                 .findFirst()
                 .orElseThrow();
+    }
+
+    private static ReportSetup withCards(Map<String, List<CardItem>> cards) {
+        return new ReportSetup(
+                ReportSetups.defaultLayout().sections(), null, null, null, null, cards);
+    }
+
+    @Test
+    void validateKeepsKnownCardsAndReadsNoneAsNull() {
+        Map<String, List<CardItem>> cards =
+                Map.of(
+                        "net_worth",
+                        List.of(new CardItem("debt", true), new CardItem("net_worth", false)));
+
+        assertThat(ReportSetups.validate(withCards(cards), choices(), TODAY).cards())
+                .isEqualTo(cards);
+        assertThat(ReportSetups.validate(withCards(null), choices(), TODAY).cards()).isNull();
+        assertThat(ReportSetups.validate(withCards(Map.of()), choices(), TODAY).cards()).isNull();
+    }
+
+    @Test
+    void validateRefusesUnknownTabsCardsAndDuplicates() {
+        CardItem debt = new CardItem("debt", false);
+        assertRefused(() -> validate(withCards(Map.of("income", List.of(debt)))));
+        assertRefused(() -> validate(withCards(Map.of("spending", List.of(debt)))));
+        assertRefused(() -> validate(withCards(Map.of("net_worth", List.of(debt, debt)))));
+        assertRefused(
+                () ->
+                        validate(
+                                withCards(
+                                        Map.of(
+                                                "net_worth",
+                                                java.util.Collections.nCopies(21, debt)))));
+    }
+
+    @Test
+    void reconcileKeepsCardsDropsUnknownOnesAndLeavesOldReportsWithoutThem() {
+        CardItem debt = new CardItem("debt", true);
+        ReportSetup stored =
+                withCards(
+                        Map.of(
+                                "net_worth",
+                                List.of(debt, new CardItem("gone", false), debt),
+                                "nope",
+                                List.of(debt)));
+
+        assertThat(ReportSetups.reconcile(stored, choices()).setup().cards())
+                .isEqualTo(Map.of("net_worth", List.of(debt)));
+        assertThat(ReportSetups.reconcile(withCards(null), choices()).setup().cards()).isNull();
     }
 }

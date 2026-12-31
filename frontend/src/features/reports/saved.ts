@@ -1,4 +1,10 @@
 import {
+  CARD_TABS,
+  cardPageOf,
+  storedCards,
+  type ReportCards,
+} from "@/features/reports/cards";
+import {
   cardViewOf,
   fromSetup as sectionsOf,
   sameViews,
@@ -37,6 +43,7 @@ import {
   type ReportScope,
 } from "@/features/reports/url-state";
 import { ApiError } from "@/lib/api-client";
+import { defaultCards, sameCards } from "@/lib/card-layouts";
 import { fieldErrors, messageFor } from "@/lib/errors";
 
 /** The filters as a saved setup names them. */
@@ -54,6 +61,11 @@ export type ReportState = {
   tab: TabKey | null;
   filters: Filters;
   sections: SectionState[];
+  /**
+   * Each tab's cards. The page always has every tab's; a stored report may have some or none, and
+   * a tab without them shows the viewer's own layout.
+   */
+  cards?: Partial<ReportCards>;
 };
 
 export const filtersOf = (params: ReportParams): Filters => ({
@@ -107,6 +119,7 @@ export function toSetup(
       categories: [...state.filters.categories],
       merchants: [...state.filters.merchants],
     },
+    ...(state.cards && { cards: state.cards }),
   };
 }
 
@@ -154,6 +167,7 @@ export function fromSetup(setup: ReportSetup | undefined): ReportState {
       merchants: setup?.filters?.merchants ?? [],
     },
     sections: sectionsOf(setup),
+    cards: storedCards(setup),
   };
 }
 
@@ -165,8 +179,9 @@ const sameSet = (a: string[], b: string[]) => {
 
 /**
  * True when the page differs from the stored (already reconciled) setup in its period, scope,
- * filters, or views. Browsing tabs, and section order and hidden flags (which no longer drive the
- * page), are not edits. A relative period counts
+ * filters, views, or cards (their order and which are hidden). Browsing tabs, and section order and
+ * hidden flags (which no longer drive the page), are not edits. A tab the report stores no cards
+ * for is compared with what it opened to, the viewer's own layout (`yours`). A relative period counts
  * as the same while the page shows that unit's current period, however it is written; a fixed one
  * compares its dates.
  */
@@ -174,6 +189,7 @@ export function isDirty(
   current: ReportState,
   stored: ReportSetup,
   today?: string,
+  yours?: ReportCards,
 ): boolean {
   const saved = fromSetup(stored);
   const relative = stored.period?.kind !== "fixed";
@@ -189,7 +205,13 @@ export function isDirty(
     !sameSet(current.filters.accounts, saved.filters.accounts) ||
     !sameSet(current.filters.categories, saved.filters.categories) ||
     !sameSet(current.filters.merchants, saved.filters.merchants) ||
-    !sameViews(current.sections, saved.sections)
+    !sameViews(current.sections, saved.sections) ||
+    CARD_TABS.some((tab) => {
+      const shown = current.cards?.[tab];
+      const opened =
+        saved.cards?.[tab] ?? yours?.[tab] ?? defaultCards(cardPageOf(tab));
+      return shown !== undefined && !sameCards(shown, opened);
+    })
   );
 }
 

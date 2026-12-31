@@ -59,14 +59,18 @@ public class ReportSetupService {
 
     /**
      * A layout is only section order, visibility and views: a period, filters or a scope are
-     * refused. A tab is dropped silently, so the browser's own memory of the last tab is the only
-     * one.
+     * refused, and so are cards (yours are per device, in {@code card_layouts}). A tab is dropped
+     * silently, so the browser's own memory of the last tab is the only one.
      */
     public void saveLayout(CurrentUser viewer, ReportSetup setup) {
         if (setup != null
                 && (setup.period() != null || setup.filters() != null || setup.scope() != null)) {
             throw ApiException.invalidField(
                     "setup", "Your layout can't include a period, filters, or a view.");
+        }
+        if (setup != null && setup.cards() != null && !setup.cards().isEmpty()) {
+            throw ApiException.invalidField(
+                    "setup", "Your layout can't include cards. Save them as card layouts.");
         }
         ReportSetup valid = validated(viewer, setup);
         repo.saveLayout(

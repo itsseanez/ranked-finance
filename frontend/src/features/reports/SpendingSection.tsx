@@ -1,5 +1,5 @@
 import { ChevronRight, Download } from "lucide-react";
-import { Fragment, useId, useState } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import {
   CartesianGrid,
   Cell,
@@ -16,6 +16,8 @@ import { categoryLook } from "@/components/category-icons";
 import { IconTile } from "@/components/IconTile";
 import { textLink } from "@/components/styles";
 import { reportCsvUrl } from "@/features/reports/api";
+import { cardElementId } from "@/features/reports/cards";
+import { CardSlot } from "@/features/reports/CardSlot";
 import {
   ACCENT,
   LINE,
@@ -61,6 +63,7 @@ import {
   type ReportParams,
   type SpendingView,
 } from "@/features/reports/url-state";
+import { defaultCards, shownKeys, type CardState } from "@/lib/card-layouts";
 import { formatMoney, formatMoneyCompact } from "@/lib/money";
 
 type Spending = NonNullable<Report["spending"]>;
@@ -858,9 +861,10 @@ function MerchantDonut({
 }
 
 /**
- * The Spending tab as four cards under one heading: Where it went (the group breakdown, with the
- * section's Bars / Donut / Table view), Top merchants (its own remembered view), Spending pace, and
- * the comparison with households like yours. One section for the layout and the CSV.
+ * The Spending tab as four cards under one heading, in the order `cards` gives: Where it went (the
+ * group breakdown, with the section's Bars / Donut / Table view), Top merchants (its own remembered
+ * view), Spending pace, and the comparison with households like yours. One section for the layout
+ * and the CSV.
  */
 export function SpendingSection({
   report,
@@ -869,7 +873,11 @@ export function SpendingSection({
   onDrill,
   frame,
   peerContext,
-}: SectionProps) {
+  cards = defaultCards("reports.spending"),
+}: SectionProps & {
+  /** The cards in order; hidden ones are left out. */
+  cards?: CardState[];
+}) {
   // Inside the Reports page the views are controlled (the URL's wins, then the saved report's or
   // your layout's); on its own the section reads and writes the URL.
   const [urlView, setUrlView] = useSpendingView();
@@ -880,29 +888,11 @@ export function SpendingSection({
   const sp = report.spending ?? {};
   const shared = { currency, params, onDrill };
   const title = text.spending.title;
-  const cards = text.spending.cards;
-  return (
-    <section
-      aria-labelledby={headingId}
-      data-section="spending"
-      className="@container flex min-w-0 flex-col gap-4"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3 print:break-after-avoid">
-        <h2 id={headingId} className="text-lg font-semibold">
-          {title}
-        </h2>
-        <a
-          href={reportCsvUrl("spending", reportParams)}
-          download
-          aria-label={text.section.exportCsvLabel(title)}
-          className={`${textLink} inline-flex items-center gap-1.5 print:hidden`}
-        >
-          <Download className="size-4" aria-hidden />
-          {text.section.exportCsv}
-        </a>
-      </div>
+  const names = text.cards.names.spending;
+  const drawn: Record<string, ReactNode> = {
+    where_it_went: (
       <ViewCard
-        title={cards.whereItWent}
+        title={names.where_it_went}
         view={frame?.view ?? urlView}
         onViewChange={(next) =>
           frame?.onViewChange
@@ -933,8 +923,10 @@ export function SpendingSection({
           },
         ]}
       />
+    ),
+    merchants: (
       <ViewCard
-        title={cards.merchants}
+        title={names.merchants}
         view={frame?.cardViews?.merchants ?? urlMerchants}
         onViewChange={(next) =>
           frame?.onCardViewChange
@@ -959,7 +951,9 @@ export function SpendingSection({
           },
         ]}
       />
-      <ViewCard title={cards.pace}>
+    ),
+    pace: (
+      <ViewCard title={names.pace}>
         {sp.pace && paceRows(sp.pace, currency).length > 0 ? (
           <div className="flex flex-col gap-4">
             <Pace pace={sp.pace} currency={currency} />
@@ -969,14 +963,43 @@ export function SpendingSection({
           <p className="text-sm text-ink/70">{text.section.empty}</p>
         )}
       </ViewCard>
+    ),
+    compared: (
       <SpendingPeers
         params={params}
         context={peerContext}
         currency={currency}
         nameOf={nameOf}
-        heading={cards.compared}
+        heading={names.compared}
         card
       />
+    ),
+  };
+  return (
+    <section
+      aria-labelledby={headingId}
+      data-section="spending"
+      className="@container flex min-w-0 flex-col gap-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 print:break-after-avoid">
+        <h2 id={headingId} className="text-lg font-semibold">
+          {title}
+        </h2>
+        <a
+          href={reportCsvUrl("spending", reportParams)}
+          download
+          aria-label={text.section.exportCsvLabel(title)}
+          className={`${textLink} inline-flex items-center gap-1.5 print:hidden`}
+        >
+          <Download className="size-4" aria-hidden />
+          {text.section.exportCsv}
+        </a>
+      </div>
+      {shownKeys(cards).map((key) => (
+        <CardSlot key={key} id={cardElementId("spending", key)}>
+          {drawn[key]}
+        </CardSlot>
+      ))}
     </section>
   );
 }
