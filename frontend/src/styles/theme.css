@@ -865,6 +865,9 @@ progress.rank-bar::-moz-progress-bar {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+.rank-banner a.text-accent:hover {
+  opacity: 0.78;
+}
 /* Road to Legend's line, up to the held rank. */
 .rank-track {
   background: var(--banner-line, var(--rank-accent));
@@ -1037,6 +1040,31 @@ progress.rank-bar.rank-bar-own::-moz-progress-bar {
 }
 .rank-spine-fill {
   background: var(--own-accent);
+}
+
+/* Horizontal progress segment on Road to Legend's track, matching the target rank's own bar colors. */
+.rank-track-bar {
+  background: var(--own-tone);
+  box-shadow: inset 0 0 0 1px rgb(10 10 10 / 0.06);
+}
+:root[data-theme="dark"] .rank-track-bar {
+  background: color-mix(in srgb, var(--own-tone) 90%, white);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.rank-track-fill {
+  background: var(--own-accent);
+}
+
+/* Progress bar for an at-risk recovery need on the warning card. */
+progress.rank-bar.rank-bar-warn,
+progress.rank-bar.rank-bar-warn::-webkit-progress-bar {
+  background: color-mix(in srgb, var(--color-warn) 16%, var(--color-card));
+}
+progress.rank-bar.rank-bar-warn::-webkit-progress-value {
+  background: var(--color-warn);
+}
+progress.rank-bar.rank-bar-warn::-moz-progress-bar {
+  background: var(--color-warn);
 }
 
 /*

@@ -5,7 +5,6 @@ import {
   days,
   percentOf,
   plain,
-  plural,
   projectionPhrase,
   rankText,
 } from "@/lib/rank-text";
@@ -226,8 +225,7 @@ export const text = {
     },
     joint: "Share joint accounts with the household for a fair comparison.",
   },
-  paused: (rank: string, clearIn: number, daysLeft: number) =>
-    `${rank}: met today. Keep it up ${clearIn} more ${plural(clearIn, "day", "days")} to clear the countdown (${days(daysLeft)} left if it slips).`,
+  paused: rankText.paused,
   ladder: {
     heading: "The nine ranks, Legend first",
     /** Under the ladder: where its shares come from. */

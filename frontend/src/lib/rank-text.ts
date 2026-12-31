@@ -473,6 +473,9 @@ export const atRiskHeadline = (rank: string, days: number) =>
 export const daysToRecover = (days: number) =>
   `${days} ${plural(days, "day", "days")} to recover`;
 
+export const paused = (rank: string, clearIn: number, daysLeft: number) =>
+  `${rank}: met today. Keep it up ${clearIn} more ${plural(clearIn, "day", "days")} to clear the countdown (${days(daysLeft)} left if it slips).`;
+
 /**
  * "Unlocks with Gold" for a rank whose own number is met but that waits on a lower rank (ranks
  * stack), or null. The server names the highest unmet rank below it.
@@ -604,10 +607,12 @@ export function savedAmount(
 
 /** The wording the Home and Ranks pages share, so the two never disagree. */
 export const rankText = {
+  capital,
   states,
   status,
   atRiskHeadline,
   daysToRecover,
+  paused,
   goal,
   requirement,
   toGo,

@@ -19,15 +19,23 @@ function headlineFor(view: RanksView): string {
   return text.ranks.headline(current ?? text.ranks.unranked, tailFor(view));
 }
 
-/** The one line under the track on a phone: "You: Silver · Next: Gold · At risk". */
+/** The one line under the track on narrow screens: "You: Silver · 84% to Gold", "You: Silver · Next: Platinum", or "You: Gold · At risk". */
 function youLine(view: RanksView): string {
   const ladder = view.ladder ?? [];
   const current = ladder.find((r) => r.key === view.rank)?.name;
-  const next = nextRank(view)?.name;
+  const next = nextRank(view);
+  const percent = percentTo(view);
+  if (view.atRisk) {
+    return [`You: ${current ?? text.ranks.unranked}`, text.ranks.atRisk].join(
+      " · ",
+    );
+  }
   return [
     `You: ${current ?? text.ranks.unranked}`,
-    next && `Next: ${next}`,
-    view.atRisk && text.ranks.atRisk,
+    next &&
+      (percent != null
+        ? text.ranks.percentTo(percent, next.name ?? "")
+        : `Next: ${next.name ?? ""}`),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -42,6 +50,7 @@ export const text = {
     eyebrow: "ROAD TO LEGEND",
     allRanks: "All ranks",
     stepOne: "Step 1 of your plan",
+    firstNeed: "First",
     you: "You",
     atRisk: "At risk",
     topRank: "You hold the top rank.",
@@ -53,14 +62,20 @@ export const text = {
     headline: (rank: string, tail: string) => `${rank} · ${tail}`,
     atRiskHeadline: rankText.atRiskHeadline,
     reachLabel: (rank: string) => `To reach ${rank}:`,
+    reachHeading: (rank: string) => `To reach ${rank}`,
     afterThat: (rank: string) => `After that: ${rank}`,
     progressLabel: (rank: string) => `Progress toward ${rank}`,
     daysToRecover: rankText.daysToRecover,
     headlineFor,
     tailFor,
     youLine,
+    capital: rankText.capital,
     goal: rankText.goal,
     requirement: rankText.requirement,
+    toGo: rankText.toGo,
+    freedom: rankText.freedom,
+    savedLine: rankText.savedLine,
+    paused: rankText.paused,
     fix: rankText.atRiskFix,
     needs: rankText.riskNeeds,
     needsLead: rankText.riskNeedsLead,
