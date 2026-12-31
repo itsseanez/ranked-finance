@@ -25,10 +25,12 @@ const area = { x: 0, y: -8, width: 120, height: 120 };
 export function RankCrest({
   rank,
   size = "md",
+  sizeClass,
   look = "filled",
 }: {
   rank: string | null;
   size?: keyof typeof sizes;
+  sizeClass?: string;
   look?: RankLook;
 }) {
   // useId's own characters aren't all valid inside url(#…).
@@ -50,7 +52,7 @@ export function RankCrest({
     <svg
       // The first three have no wings, so they're drawn a little closer up.
       viewBox={pairs.length > 2 ? "0 -8 120 120" : "10 -3 100 100"}
-      className={`rank-crest shrink-0 ${sizes[size]} ${rank && warm.has(rank) ? "rank-crest-warm" : ""} ${solid ? "" : "rank-crest-drawing"}`}
+      className={`rank-crest shrink-0 ${sizeClass ?? sizes[size]} ${rank && warm.has(rank) ? "rank-crest-warm" : ""} ${solid ? "" : "rank-crest-drawing"}`}
       style={
         {
           "--rank-accent":
