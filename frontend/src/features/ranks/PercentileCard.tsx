@@ -23,6 +23,7 @@ export function PercentileCard({
   what,
   view,
   notes = [],
+  className = "",
 }: {
   id: string;
   title: string;
@@ -31,6 +32,7 @@ export function PercentileCard({
   view: PercentileCardView;
   /** Notes under the card's figures, like what income means here. */
   notes?: string[];
+  className?: string;
 }) {
   const p = view.percentile ?? 0;
   const s = standing(p);
@@ -41,12 +43,17 @@ export function PercentileCard({
   // Whole dollars on the strip, as on Reports and Home.
   const strip = percentileStrip(p, view, (raw) => wholeMoney(raw, currency));
   return (
-    <section aria-labelledby={id} className={`${card} p-6`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+    <section
+      aria-labelledby={id}
+      className={`${card} flex flex-col p-6 ${className}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={id} className="text-base font-semibold">
           {title}
         </h2>
-        <p className="text-base font-semibold">{text.cards.percentile(p)}</p>
+        <p className="inline-flex items-center rounded-full border border-line bg-ink/[0.03] px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap tabular-nums">
+          {text.cards.percentile(p)}
+        </p>
       </div>
       <div className="mt-4 mb-3">
         <PeerTrack
@@ -57,17 +64,19 @@ export function PercentileCard({
         />
         <span className="sr-only">{strip.figures}</span>
       </div>
-      <p className="max-w-prose text-[15px]">
+      <p className="max-w-prose text-[15px] leading-relaxed">
         <Figures text={text.cards.standing(what, s.kind, s.percent, group)} />
       </p>
-      <p className="mt-1 text-sm text-ink/70">
+      <p className="mt-1.5 text-sm text-ink/70 tabular-nums">
         <Figures text={text.cards.detail(median, survey)} />
       </p>
       {notes.length > 0 && (
-        <div className="mt-4 space-y-1 border-t border-line pt-3 text-xs text-ink/70">
-          {notes.map((note) => (
-            <p key={note}>{note}</p>
-          ))}
+        <div className="mt-auto pt-4">
+          <div className="space-y-1 border-t border-line pt-3 text-xs leading-relaxed text-ink/70">
+            {notes.map((note) => (
+              <p key={note}>{note}</p>
+            ))}
+          </div>
         </div>
       )}
       {/* The wrapper is the hidden 1px box: a table ignores sr-only's width and would widen the page. */}

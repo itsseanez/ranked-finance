@@ -51,11 +51,11 @@ const incomeNotes = (months: number | undefined) => [
 /** "How ranks work": the rules in a few sentences. */
 function HowRanksWork({ view }: { view: RanksView }) {
   return (
-    <section aria-labelledby="how-ranks-work" className={`${card} h-full p-6`}>
+    <section aria-labelledby="how-ranks-work" className={`${card} p-6`}>
       <h2 id="how-ranks-work" className="text-sm font-semibold text-ink/70">
         {text.how.heading}
       </h2>
-      <div className="mt-3 max-w-prose space-y-3 text-[15px]">
+      <div className="mt-3.5 max-w-prose space-y-3 text-sm leading-relaxed text-ink/85">
         {text.how.paragraphs(view.ladder ?? []).map((p) => (
           <p key={p}>{p}</p>
         ))}
@@ -76,6 +76,11 @@ export function RanksPage() {
   const view = ranks.data;
   const peers = peersQuery.data;
   const compares = peers != null && !peers.usOnly;
+  const hasNetWorth = compares && peers.netWorth != null;
+  const hasIncome = compares && peers.income != null;
+  const singlePercentile = hasNetWorth !== hasIncome;
+  const spanMedium = "@min-[40rem]:col-span-2 @min-[58rem]:col-span-1";
+  const stickySide = !compares && !peersQuery.isPending;
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -101,52 +106,54 @@ export function RanksPage() {
             </p>
           )}
           <RankBanner view={view} peers={peers} />
-          {/* Wide: the ladder on the left; beside it, in reading order, the next rank, where you
-              stand, and the sources, so the column is about as tall as the ladder. Rank history
-              and how ranks work share the row below. Narrow: one column in the same order. */}
-          <div className="grid gap-6 @min-[52rem]:grid-cols-[3fr_2fr]">
-            <Ladder view={view} peers={peers} />
-            <div className="flex flex-col gap-6">
-              {compares ? (
-                <>
-                  <NextRankCard view={view} peers={peers} />
-                  {peers.netWorth && (
-                    <PercentileCard
-                      id="peer-net-worth"
-                      title={text.cards.netWorth}
-                      what={text.cards.standingWhat.netWorth}
-                      view={peers.netWorth}
-                    />
-                  )}
-                  {peers.income && (
-                    <PercentileCard
-                      id="peer-income"
-                      title={text.cards.income}
-                      what={text.cards.standingWhat.income}
-                      view={peers.income}
-                      notes={incomeNotes(peers.income.monthsUsed)}
-                    />
-                  )}
-                  <div className="flex flex-1 flex-col *:flex-1">
-                    <SourcesCard peers={peers} />
-                  </div>
-                </>
-              ) : (
-                <>
-                  <RankHistory view={view} />
-                  <div className="flex flex-1 flex-col *:flex-1">
-                    <HowRanksWork view={view} />
-                  </div>
-                </>
-              )}
+          {/* Wide (>= 58rem): Ladder on the left (minmax(0,1fr)), all companion cards stacked at
+              natural height in a bounded right rail; Canada/non-peer sticks at top-6 so RankHistory
+              and HowRanksWork travel with the ladder. Medium (40rem to < 58rem, e.g. 1280px desktop
+              with the accounts panel open): full-width Ladder, then a balanced 2-column grid with
+              NextRankCard, a lone PercentileCard, and SourcesCard spanning full width. Phone
+              (< 40rem): single column in reading order. */}
+          <div className="grid items-start gap-6 @min-[58rem]:grid-cols-[minmax(0,1fr)_clamp(21rem,38%,27rem)]">
+            <div className="min-w-0">
+              <Ladder view={view} peers={peers} />
             </div>
-          </div>
-          {compares && (
-            <div className="grid gap-6 @min-[52rem]:grid-cols-2">
+            <div
+              className={`grid min-w-0 gap-6 @min-[40rem]:grid-cols-2 @min-[58rem]:grid-cols-1 ${
+                stickySide
+                  ? "@min-[58rem]:sticky @min-[58rem]:top-6 print:static"
+                  : ""
+              }`}
+            >
+              {compares && (
+                <NextRankCard
+                  view={view}
+                  peers={peers}
+                  className={spanMedium}
+                />
+              )}
+              {hasNetWorth && (
+                <PercentileCard
+                  id="peer-net-worth"
+                  title={text.cards.netWorth}
+                  what={text.cards.standingWhat.netWorth}
+                  view={peers.netWorth!}
+                  className={singlePercentile ? spanMedium : undefined}
+                />
+              )}
+              {hasIncome && (
+                <PercentileCard
+                  id="peer-income"
+                  title={text.cards.income}
+                  what={text.cards.standingWhat.income}
+                  view={peers.income!}
+                  notes={incomeNotes(peers.income!.monthsUsed)}
+                  className={singlePercentile ? spanMedium : undefined}
+                />
+              )}
               <RankHistory view={view} />
               <HowRanksWork view={view} />
+              {compares && <SourcesCard peers={peers} className={spanMedium} />}
             </div>
-          )}
+          </div>
         </>
       )}
     </div>
