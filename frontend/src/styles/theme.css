@@ -1008,12 +1008,49 @@ progress.rank-bar.rank-bar-on-banner::-moz-progress-bar {
 progress.rank-bar.rank-bar-own,
 progress.rank-bar.rank-bar-own::-webkit-progress-bar {
   background: var(--own-tone);
+  box-shadow: inset 0 0 0 1px rgb(10 10 10 / 0.06);
+}
+:root[data-theme="dark"] progress.rank-bar.rank-bar-own,
+:root[data-theme="dark"] progress.rank-bar.rank-bar-own::-webkit-progress-bar {
+  background: color-mix(in srgb, var(--own-tone) 90%, white);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
 }
 progress.rank-bar.rank-bar-own::-webkit-progress-value {
   background: var(--own-accent);
 }
 progress.rank-bar.rank-bar-own::-moz-progress-bar {
   background: var(--own-accent);
+}
+
+/* Vertical progress bar on the ladder spine, matching the target rank's own bar colors. */
+.rank-spine-track {
+  background: var(--own-tone);
+  box-shadow:
+    inset 1px 0 0 0 rgb(10 10 10 / 0.06),
+    inset -1px 0 0 0 rgb(10 10 10 / 0.06);
+}
+:root[data-theme="dark"] .rank-spine-track {
+  background: color-mix(in srgb, var(--own-tone) 90%, white);
+  box-shadow:
+    inset 1px 0 0 0 rgb(255 255 255 / 0.08),
+    inset -1px 0 0 0 rgb(255 255 255 / 0.08);
+}
+.rank-spine-fill {
+  background: var(--own-accent);
+}
+
+/*
+ * Ladder row focus states: a crisp left edge stripe in the theme's accent (or the rank's own color
+ * in "Your rank"), and a quiet warning wash for an at-risk banner, regaining row, or row hint.
+ */
+.rank-row-active {
+  box-shadow: inset 3px 0 0 0 var(--banner-line, var(--own-accent));
+}
+.rank-row-warn {
+  background-color: color-mix(in srgb, var(--color-warn) 5%, var(--color-card));
+}
+.rank-row-warn-stripe {
+  box-shadow: inset 3px 0 0 0 var(--color-warn);
 }
 
 /* The same bar on the Ranks banner with no rank yet: a white fill on a translucent white track. */
