@@ -50,20 +50,25 @@ function AtRiskBanner({ view }: { view: RanksView }) {
   if (!risk || !rank) return null;
   const fix = text.atRisk.fix(risk, view.ladder ?? [], view.currency ?? "USD");
   return (
-    <output className="block border-b border-warn bg-card p-4">
-      <p className="text-sm font-semibold text-warn">
-        {text.atRisk.headline(rank.name ?? "")}
-      </p>
-      <p className="mt-1 text-[15px]">
-        <span className="font-semibold">{fix.text}</span>
-        {!fix.hasDays && (
-          <>
-            {" · "}
-            {text.atRisk.daysToRecover(risk.daysLeft ?? 0)}
-          </>
-        )}
-      </p>
-      <FixLinks links={fix.links} />
+    <output className="rank-row-warn flex items-start gap-3 border-b border-warn/30 px-4 py-4 @min-[28rem]:px-5">
+      <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-warn/30 bg-card text-warn">
+        <TriangleAlert className="size-4" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-warn">
+          {text.atRisk.headline(rank.name ?? "")}
+        </p>
+        <p className="mt-1 text-[15px] leading-snug">
+          <span className="font-semibold">{fix.text}</span>
+          {!fix.hasDays && (
+            <>
+              {" · "}
+              {text.atRisk.daysToRecover(risk.daysLeft ?? 0)}
+            </>
+          )}
+        </p>
+        <FixLinks links={fix.links} />
+      </div>
     </output>
   );
 }
@@ -78,7 +83,7 @@ function PausedNote({ view }: { view: RanksView }) {
   const rank = (view.ladder ?? []).find((r) => r.key === paused?.causeRank);
   if (!paused || !rank) return null;
   return (
-    <p className="border-b border-line bg-card p-4 text-sm text-ink/70">
+    <p className="border-b border-line bg-ink/[0.025] px-4 py-3.5 text-sm text-ink/75 @min-[28rem]:px-5">
       {text.paused(rank.name ?? "", paused.clearIn ?? 0, paused.daysLeft ?? 0)}
     </p>
   );
@@ -113,15 +118,26 @@ function Hint({ rank }: { rank: RankView }) {
   const hint = text.hint(rank);
   if (!hint) return null;
   return (
-    <div className="text-sm">
-      <p className="text-warn">{hint.text}</p>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {rank.hintAccountId && (
-          <Link to={`/accounts/${rank.hintAccountId}`} className={accentButton}>
-            {hint.linkLabel}
-          </Link>
-        )}
-        {hint.offersNoHome && <NoHomeButton />}
+    <div className="rank-row-warn rounded-xl border border-warn/30 p-3.5 text-sm">
+      <div className="flex items-start gap-2.5">
+        <TriangleAlert
+          className="mt-0.5 size-4 shrink-0 text-warn"
+          aria-hidden
+        />
+        <div className="min-w-0 flex-1">
+          <p className="font-medium text-warn">{hint.text}</p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            {rank.hintAccountId && (
+              <Link
+                to={`/accounts/${rank.hintAccountId}`}
+                className={accentButton}
+              >
+                {hint.linkLabel}
+              </Link>
+            )}
+            {hint.offersNoHome && <NoHomeButton />}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -129,10 +145,10 @@ function Hint({ rank }: { rank: RankView }) {
 
 type Tone = "gain" | "warn" | "accent" | "quiet";
 const tones: Record<Tone, string> = {
-  gain: "border-gain/40 text-gain",
-  warn: "border-warn/50 text-warn",
-  accent: "border-accent/50 text-accent",
-  quiet: "border-line text-ink/70",
+  gain: "border-gain/30 bg-gain/[0.08] text-gain-strong",
+  warn: "border-warn/45 bg-card text-warn",
+  accent: "border-accent/25 bg-card text-accent",
+  quiet: "border-line bg-ink/[0.03] text-ink/70",
 };
 
 /** A row's status, always an icon with its words, in one pill shape. */
@@ -198,10 +214,10 @@ function Status({
         </StatusPill>
       );
     default:
-      // A lock icon, with the word kept for screen readers.
+      // A lock icon in a quiet circle aligned with the pill height; the word stays for screen readers.
       return (
-        <span className="text-ink/50">
-          <LockKeyhole className="size-4" aria-hidden />
+        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-line bg-ink/[0.03] text-ink/60">
+          <LockKeyhole className="size-3.5" aria-hidden />
           <span className="sr-only">{states.locked}</span>
         </span>
       );
@@ -221,43 +237,158 @@ function rankStyle(rank: RankView): CSSProperties | undefined {
   );
 }
 
+type Edge =
+  | { kind: "climbed" }
+  | { kind: "climbing" }
+  | { kind: "progress"; percent: number; target: RankView }
+  | { kind: "at_risk" }
+  | { kind: "locked" };
+
+/** The vertical ladder segment between an upper rank and the rank directly below it. */
+function edgeBetween(
+  upper: RankView,
+  lower: RankView,
+  atRisk: ReadonlySet<string>,
+): Edge {
+  const upperSlipping = atRisk.has(upper.key ?? "");
+  const lowerSlipping = atRisk.has(lower.key ?? "");
+  const percent = percentOf(upper);
+  if (upper.state === "in_progress") {
+    return percent != null
+      ? { kind: "progress", percent, target: upper }
+      : { kind: "climbing" };
+  }
+  if (upperSlipping) {
+    return belowOwnBar(upper) && percent != null
+      ? { kind: "progress", percent, target: upper }
+      : { kind: "at_risk" };
+  }
+  if (upper.state === "reached" && lower.state === "reached" && !lowerSlipping)
+    return { kind: "climbed" };
+  return { kind: "locked" };
+}
+
+/**
+ * The bottom stub (above the lower crest) is about 8% of the full bar between two crests, so
+ * splitting the fill at 8% keeps the visible fill height proportional across the row boundary.
+ */
+const STUB_SHARE = 8;
+
+function spineFillPercent(percent: number, position: "top" | "bottom"): number {
+  const clamped = Math.max(0, Math.min(100, percent));
+  if (position === "top") {
+    return Math.min(100, (clamped / STUB_SHARE) * 100);
+  }
+  return Math.max(0, ((clamped - STUB_SHARE) / (100 - STUB_SHARE)) * 100);
+}
+
+/** Half of a vertical connector between two adjacent crests; matching halves join at the row border. */
+function SpineSegment({
+  edge,
+  position,
+  heldRank,
+}: {
+  edge: Edge;
+  position: "top" | "bottom";
+  heldRank: string | null | undefined;
+}) {
+  // Bottom half extends 1px further to bridge the row's bottom border cleanly.
+  const placement =
+    position === "top"
+      ? "-mt-4 mb-1.5 h-2.5 @min-[28rem]:-mt-5 @min-[28rem]:h-3.5"
+      : "relative z-10 mt-1.5 -mb-[calc(1rem+1px)] min-h-2.5 flex-1 @min-[28rem]:-mb-[calc(1.25rem+1px)] @min-[28rem]:min-h-3.5";
+  const cap = position === "top" ? "rounded-b-full" : "rounded-t-full";
+  if (edge.kind === "progress") {
+    const fill = spineFillPercent(edge.percent, position);
+    return (
+      <span
+        aria-hidden
+        className={`rank-own rank-spine-track relative overflow-hidden ${placement} ${cap} w-1.5`}
+        style={rankStyle(edge.target)}
+      >
+        {fill > 0 && (
+          <span
+            className={`rank-spine-fill absolute inset-x-0 bottom-0 ${
+              position === "bottom" || fill < 100 ? "rounded-t-full" : ""
+            }`}
+            style={{ height: `${fill}%` }}
+          />
+        )}
+      </span>
+    );
+  }
+  if (edge.kind === "climbing") {
+    return (
+      <span
+        aria-hidden
+        className={`${placement} w-0 border-l-2 border-dashed border-accent-line/65`}
+      />
+    );
+  }
+  const fill =
+    edge.kind === "climbed"
+      ? "rank-track"
+      : edge.kind === "at_risk"
+        ? "bg-warn/45"
+        : "bg-line";
+  return (
+    <span
+      aria-hidden
+      className={`${placement} ${cap} w-0.5 ${fill}`}
+      style={
+        edge.kind === "climbed"
+          ? ({ "--rank-accent": rankAccent(heldRank) } as CSSProperties)
+          : undefined
+      }
+    />
+  );
+}
+
 /** Where you stand on the rank's own rule: the bar with its percent, then the amounts under it. */
 function ProgressSection({
   rank,
   currency,
+  regaining,
 }: {
   rank: RankView;
   currency: string;
+  regaining: boolean;
 }) {
   const percent = percentOf(rank);
   const standing = text.ladder.standing(rank, currency);
   const toGo = text.ladder.toGo(rank, currency);
   if (percent == null && !standing) return null;
   return (
-    <div className="flex flex-col gap-1.5">
+    <div
+      className={`flex flex-col gap-2 rounded-xl border bg-card p-3.5 ${
+        regaining ? "border-warn/30" : "border-line/90"
+      }`}
+    >
       {percent != null && (
         <div className="flex items-center gap-3">
           <progress
-            className="rank-bar rank-bar-own h-2 min-w-0 flex-1"
+            className="rank-bar rank-bar-own h-2.5 min-w-0 flex-1"
             max={100}
             value={percent}
             aria-label={text.ladder.progressLabel(rank.name ?? "")}
           />
-          <span className="w-10 text-right text-sm font-semibold tabular-nums">
+          <span className="min-w-11 shrink-0 text-right text-[15px] font-semibold tabular-nums">
             {text.ladder.percent(percent)}
           </span>
         </div>
       )}
-      <p className="flex flex-wrap justify-between gap-x-4 text-sm text-ink/70">
-        <span>
-          <Figures text={standing} />
-        </span>
-        {toGo && (
+      {(standing || toGo) && (
+        <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm text-ink/70 tabular-nums">
           <span>
-            <Figures text={toGo} />
+            <Figures text={standing} />
           </span>
-        )}
-      </p>
+          {toGo && (
+            <span className="shrink-0">
+              <Figures text={toGo} />
+            </span>
+          )}
+        </p>
+      )}
     </div>
   );
 }
@@ -274,8 +405,8 @@ function Fact({
 }) {
   return (
     <div className={wide ? "@min-[30rem]:col-span-2" : ""}>
-      <dt className="text-xs text-ink/60">{label}</dt>
-      <dd className="mt-0.5 text-sm text-ink/80">{children}</dd>
+      <dt className="text-xs font-medium text-ink/70">{label}</dt>
+      <dd className="mt-0.5 text-sm leading-relaxed text-ink/85">{children}</dd>
     </div>
   );
 }
@@ -289,57 +420,99 @@ function RankRow({
   view,
   slipping,
   peers,
+  topEdge,
+  bottomEdge,
 }: {
   rank: RankView;
   view: RanksView;
   slipping: boolean;
   peers: PeersView | undefined;
+  topEdge: Edge | null;
+  bottomEdge: Edge | null;
 }) {
   const { today, timeZone } = useProjectionClock();
   const currency = view.currency ?? "USD";
   const ladder = view.ladder ?? [];
+  const isCurrent = rank.key === view.rank;
   const inProgress = rank.state === "in_progress";
   // Short of its own bar: the row tracks the way back, like the rank being worked on.
   const regaining =
     slipping && (belowOwnBar(rank) || rank.lockedReason != null);
   const tracked = inProgress || regaining;
+  const highlight =
+    inProgress || (isCurrent && rank.key === "legend" && !slipping);
+  const rowSurface = regaining
+    ? "rank-row-warn rank-row-warn-stripe"
+    : highlight
+      ? "bg-accent-tint rank-row-active"
+      : "";
   const date = showsDate(rank, regaining)
     ? text.ladder.date(rank, today, timeZone)
     : null;
   const share = rank.key !== "iron" ? rankShareFor(peers, rank.key) : undefined;
   // What the rank frees you to do, on every row: nobody should have to earn one to find out.
   const frees = rankText.freedom(rank);
+  const hasBothStats = Boolean(share) && Boolean(date);
+  const hasOneStat = Boolean(share) !== Boolean(date);
   return (
     <li
-      className={`rank-own flex gap-4 border-b border-line p-5 last:border-b-0 ${inProgress ? "bg-accent-tint" : ""}`}
+      className={`rank-own flex gap-3.5 border-b border-line px-4 py-4 last:border-b-0 @min-[28rem]:gap-4 @min-[28rem]:px-5 @min-[28rem]:py-5 ${rowSurface}`}
       style={rankStyle(rank)}
     >
-      <RankCrest
-        rank={rank.key ?? null}
-        // As tall as the name and the ask beside it, so it reads as part of the heading.
-        size="lg"
-        look={rankLook(rank, ladder)}
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
+      <div className="flex w-12 shrink-0 flex-col items-center">
+        {topEdge && (
+          <SpineSegment edge={topEdge} position="top" heldRank={view.rank} />
+        )}
+        <RankCrest
+          rank={rank.key ?? null}
+          // As tall as the name and the ask beside it, so it reads as part of the heading.
+          size="lg"
+          look={rankLook(rank, ladder)}
+        />
+        {bottomEdge && (
+          <SpineSegment
+            edge={bottomEdge}
+            position="bottom"
+            heldRank={view.rank}
+          />
+        )}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-3.5">
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-base font-semibold">{rank.name}</h3>
-              {rank.key === view.rank && (
-                <span className="rounded-full bg-accent-fill px-2 py-0.5 text-xs font-semibold text-on-accent">
+              <h3 className="text-[17px] leading-snug font-semibold tracking-tight">
+                {rank.name}
+              </h3>
+              {isCurrent && (
+                <span className="inline-flex items-center rounded-full bg-accent-fill px-2.5 py-0.5 text-xs font-semibold text-on-accent">
                   {text.ladder.youAreHere}
                 </span>
               )}
             </div>
             <Status rank={rank} ladder={ladder} atRisk={slipping} />
           </div>
-          <p className="mt-0.5 text-sm text-ink/70">
+          <p className="mt-1 text-sm leading-relaxed text-ink/70">
             <Figures text={text.ladder.describe(rank, currency, tracked)} />
           </p>
         </div>
-        {tracked && <ProgressSection rank={rank} currency={currency} />}
+        {tracked && (
+          <ProgressSection
+            rank={rank}
+            currency={currency}
+            regaining={regaining}
+          />
+        )}
         {(share || date || frees) && (
-          <dl className="grid gap-x-6 gap-y-3 @min-[30rem]:grid-cols-2">
+          <dl
+            className={`grid gap-x-6 gap-y-2.5 border-t border-line/70 pt-3 ${
+              hasBothStats
+                ? "@min-[30rem]:grid-cols-2"
+                : hasOneStat
+                  ? "@min-[30rem]:grid-cols-[minmax(11rem,2fr)_3fr]"
+                  : ""
+            }`}
+          >
             {share && (
               <Fact label={text.ladder.shareLabel}>
                 <Figures
@@ -356,10 +529,7 @@ function RankRow({
               </Fact>
             )}
             {frees && (
-              <Fact
-                label={text.ladder.freesLabel}
-                wide={Boolean(share) === Boolean(date)}
-              >
+              <Fact label={text.ladder.freesLabel} wide={hasBothStats}>
                 {frees}
               </Fact>
             )}
@@ -417,7 +587,7 @@ export function Ladder({
       <AtRiskBanner view={view} />
       <PausedNote view={view} />
       <ol>
-        {rows.map((rank) => (
+        {rows.map((rank, index) => (
           <RankRow
             key={rank.key}
             rank={rank}
@@ -425,11 +595,19 @@ export function Ladder({
             // Held for now, but lost with the rank that slipped, so it isn't "Reached".
             slipping={atRisk.has(rank.key ?? "")}
             peers={sharePeers}
+            topEdge={
+              index > 0 ? edgeBetween(rows[index - 1], rank, atRisk) : null
+            }
+            bottomEdge={
+              index < rows.length - 1
+                ? edgeBetween(rank, rows[index + 1], atRisk)
+                : null
+            }
           />
         ))}
       </ol>
       {notes.length > 0 && (
-        <div className="mt-auto flex flex-col gap-1 border-t border-line px-5 py-3 text-xs text-ink/70">
+        <div className="mt-auto flex flex-col gap-1 border-t border-line bg-ink/[0.02] px-4 py-3.5 text-xs leading-relaxed text-ink/70 @min-[28rem]:px-5">
           {notes.map((note) => (
             <p key={note}>{note}</p>
           ))}
