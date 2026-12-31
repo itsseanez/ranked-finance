@@ -150,6 +150,7 @@ export const text = {
     showLatest: "Show latest transactions",
     empty: "No transactions yet.",
     noMatches: (q: string) => `No transactions match “${q}”.`,
+    noTagMatches: "No transactions match this tag filter.",
     monthFlow: { in: "In", out: "Out", separator: " · " },
   },
   rename: { title: "Rename account" },

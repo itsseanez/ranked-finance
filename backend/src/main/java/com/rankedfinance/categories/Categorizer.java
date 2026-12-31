@@ -74,7 +74,8 @@ public final class Categorizer {
         boolean moneyIn = t.accountKind() == AccountKind.DEBT && t.amount().signum() > 0;
 
         for (CategoryRule rule : userRules) {
-            if (rule.pattern().equalsIgnoreCase(merchantKey)) {
+            // A rule without a category only adds tags; tags never decide a category.
+            if (rule.categoryId() != null && rule.pattern().equalsIgnoreCase(merchantKey)) {
                 return resolved(rule.categoryId(), CategorySource.USER_RULE, moneyIn);
             }
         }

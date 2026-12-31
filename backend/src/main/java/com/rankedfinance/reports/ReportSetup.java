@@ -53,7 +53,20 @@ public record ReportSetup(
      */
     public record PeriodSetup(String kind, String unit, String range) {}
 
-    /** Narrowing filters: account ids, category keys, and merchant keys. */
+    /**
+     * Narrowing filters: account ids, category keys, merchant keys, and tag ids. {@code untagged}
+     * keeps transactions with no tag. Reports saved before tags have neither, which reads as none.
+     */
     public record FilterSetup(
-            List<UUID> accounts, List<String> categories, List<String> merchants) {}
+            List<UUID> accounts,
+            List<String> categories,
+            List<String> merchants,
+            List<UUID> tags,
+            Boolean untagged) {
+
+        /** Filters without tags. */
+        public FilterSetup(List<UUID> accounts, List<String> categories, List<String> merchants) {
+            this(accounts, categories, merchants, List.of(), false);
+        }
+    }
 }

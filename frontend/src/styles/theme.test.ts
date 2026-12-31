@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rankOrder } from "@/lib/ranks";
+import { TAG_COLORS } from "@/lib/tags";
 import css from "@/styles/theme.css?raw";
 import { colorDistance } from "@/test/contrast";
 
@@ -169,5 +170,21 @@ describe("category chart colors", () => {
     const print = css.slice(css.indexOf("@media print"));
     for (const name of [...categoryGroups, "income", "transfer"])
       expect(print).toContain(`--color-cat-${name}: ${root[`cat-${name}`]};`);
+  });
+});
+
+describe("tag colors", () => {
+  it.each(themes)("each dot stands out on the card: %s", (_, t) => {
+    for (const { key } of TAG_COLORS)
+      expect(
+        contrast(t[`tag-${key}`], t.card),
+        `${key} on card`,
+      ).toBeGreaterThanOrEqual(3);
+  });
+
+  it("print in the light colors", () => {
+    const print = css.slice(css.indexOf("@media print"));
+    for (const { key } of TAG_COLORS)
+      expect(print).toContain(`--color-tag-${key}: ${root[`tag-${key}`]};`);
   });
 });

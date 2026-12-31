@@ -78,6 +78,7 @@ export const text = {
     accounts: ["Account", "Accounts"],
     categories: ["Category", "Categories"],
     merchants: ["Merchant", "Merchants"],
+    tags: ["Tag", "Tags"],
     separator: " · ",
     /** Printed first in Just me, so a reader knows only your accounts are counted. */
     justMe: "Just me",
@@ -94,9 +95,9 @@ export const text = {
     merchants: "Merchants",
     /** The header's button: "Filters", or "Filters · 2" with two active. */
     button: (count: number) => (count ? `Filters · ${count}` : "Filters"),
-    /** A picker's button inside Filters: "Accounts" or "Accounts (2)". */
-    picker: (name: string, count: number) =>
-      count ? `${name} (${count})` : name,
+    untagged: "Untagged",
+    /** The chip for a tag that was deleted after this address was saved. */
+    missingTag: "Deleted tag",
     noAccounts: "No accounts yet.",
     noCategories: "No categories yet.",
     accountsFailed: "Accounts couldn't be loaded.",
@@ -109,7 +110,6 @@ export const text = {
     merchantCount: (n: number) => plural(n, "transaction", "transactions"),
     remove: (name: string) => `Remove filter: ${name}`,
     clear: "Clear filters",
-    done: "Done",
     active: "Active filters",
   },
   section: {
@@ -167,7 +167,7 @@ export const text = {
     unsaved: "Unsaved changes",
     loadFailed: "This saved report couldn't be opened.",
     updateFailed: "Your changes couldn't be saved.",
-    /** "1 filter no longer applies": account filters on accounts that were deleted. */
+    /** "1 filter no longer applies": filters on accounts or tags that were deleted. */
     dropped: (n: number) =>
       n === 1 ? "1 filter no longer applies" : `${n} filters no longer apply`,
     saveTitle: "Save report",
@@ -694,6 +694,37 @@ export const text = {
   },
   drill: {
     inPeriod: (name: string, period: string) => `${name}, ${period}`,
+  },
+  /** One tag's page (`/reports/tags/:id`). */
+  tag: {
+    back: "Reports",
+    loading: "Loading this tag…",
+    loadFailed: "This tag couldn't be loaded.",
+    missing: "This tag doesn't exist. It may have been deleted or merged.",
+    openInReports: "Open in Reports",
+    exportLabel: (name: string) => `Export ${name} as CSV`,
+    thisMonth: "This month",
+    thisYear: "This year",
+    /** The date is already formatted. */
+    since: (date: string) => `Since ${date}`,
+    spent: "spent",
+    income: "Income",
+    net: "Net",
+    empty:
+      "No spending or income has this tag yet. Add it to a transaction from an account or a report.",
+    emptyMine:
+      "Nothing in your own accounts has this tag. Switch to Household to see shared accounts.",
+    trend: "Monthly trend",
+    trendLabel: "Bar chart of spending with this tag, by month",
+    trendLabelIncome:
+      "Bar chart of spending and income with this tag, by month",
+    month: "Month",
+    spending: "Spending",
+    byCategory: "By category",
+    byMerchant: "By merchant",
+    amount: "Amount",
+    share: "Share",
+    transactions: "Tagged transactions",
   },
   /** Keys the report sends that aren't categories. */
   flowNames: {

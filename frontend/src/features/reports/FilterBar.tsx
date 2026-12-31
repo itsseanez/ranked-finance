@@ -1,164 +1,27 @@
-import { ChevronDown, Search, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Search, X } from "lucide-react";
+import { useState } from "react";
+import {
+  FilterCheck,
+  FilterMessage,
+  FilterPopover,
+} from "@/components/FilterPopover";
 import { inputClass, textLink } from "@/components/styles";
+import { TagFilterPicker } from "@/components/TagFilterPicker";
 import {
   accountsInScope,
   useAccountOptions,
   useMerchantOptions,
 } from "@/features/reports/api";
 import { text } from "@/features/reports/text";
-import type { ReportParams } from "@/features/reports/url-state";
+import { NO_FILTERS, type ReportParams } from "@/features/reports/url-state";
 import { useCategories } from "@/lib/categories";
+import { useTags } from "@/lib/tags";
 
-type Panel = "accounts" | "categories" | "merchants";
-type ListField = "accountIds" | "categoryKeys" | "merchantKeys";
+type Panel = "accounts" | "categories" | "merchants" | "tags";
+type ListField = "accountIds" | "categoryKeys" | "merchantKeys" | "tagIds";
 
 const toggle = (list: string[], value: string) =>
   list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
-
-const triggerClass = (active: boolean) =>
-  `inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-    active
-      ? "border-accent bg-accent-tint text-accent"
-      : "border-line bg-card hover:bg-ink/5"
-  }`;
-
-const checkRow =
-  "flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 text-[15px] hover:bg-ink/5 has-[:disabled]:cursor-default has-[:disabled]:opacity-60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent";
-const checkbox = "size-4 shrink-0 accent-accent";
-
-/** A checkbox row in a filter panel. */
-function Check({
-  label,
-  detail,
-  checked,
-  disabled,
-  onChange,
-  indent,
-}: {
-  label: string;
-  detail?: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: () => void;
-  indent?: boolean;
-}) {
-  return (
-    <label className={`${checkRow} ${indent ? "pl-8" : ""}`}>
-      <input
-        type="checkbox"
-        className={checkbox}
-        checked={checked}
-        disabled={disabled}
-        onChange={onChange}
-      />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {detail && <span className="text-xs text-ink/70">{detail}</span>}
-    </label>
-  );
-}
-
-/**
- * A filter button and its panel of checkboxes (a disclosure, so Tab moves through the boxes).
- * Escape or Done closes it and returns focus to the button; a click outside closes it too.
- */
-function FilterPopover({
-  name,
-  count,
-  open,
-  onOpenChange,
-  children,
-}: {
-  name: string;
-  count: number;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  children: ReactNode;
-}) {
-  const panelId = useId();
-  const button = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLFieldSetElement>(null);
-
-  // The parent passes a new function each render; read the latest without re-running the effects.
-  const onOpenChangeRef = useRef(onOpenChange);
-  useEffect(() => {
-    onOpenChangeRef.current = onOpenChange;
-  });
-
-  useEffect(() => {
-    if (!open) return;
-    panel.current
-      ?.querySelector<HTMLElement>("input, button")
-      ?.focus({ preventScroll: true });
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!panel.current?.contains(target) && !button.current?.contains(target))
-        onOpenChangeRef.current(false);
-    };
-    // Escape anywhere in the panel closes it and puts focus back on its button.
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (
-        event.key === "Escape" &&
-        panel.current?.contains(document.activeElement)
-      ) {
-        event.stopPropagation();
-        onOpenChangeRef.current(false);
-        button.current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  const close = () => {
-    onOpenChange(false);
-    button.current?.focus();
-  };
-  return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        onClick={() => onOpenChange(!open)}
-        className={triggerClass(count > 0)}
-      >
-        {text.filters.picker(name, count)}
-        <ChevronDown
-          className={`size-4 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-          aria-hidden
-        />
-      </button>
-      {open && (
-        // Anchored to the whole filter row, so it never runs off a phone's right edge.
-        <fieldset
-          ref={panel}
-          id={panelId}
-          // Escape here closes this picker only, not Filters ▾ around it (see FiltersButton).
-          data-filter-panel=""
-          className="absolute top-full left-0 z-20 mt-2 flex w-[min(22rem,100%)] flex-col rounded-xl border border-line bg-card shadow-lg"
-        >
-          <legend className="sr-only">{name}</legend>
-          <div className="max-h-80 overflow-y-auto p-2">{children}</div>
-          <div className="flex justify-end border-t border-line px-3 py-2">
-            <button type="button" onClick={close} className={textLink}>
-              {text.filters.done}
-            </button>
-          </div>
-        </fieldset>
-      )}
-    </>
-  );
-}
-
-function Message({ children }: { children: ReactNode }) {
-  return <p className="px-2 py-2 text-sm text-ink/70">{children}</p>;
-}
 
 /** The category groups a report can be filtered by: transfer groups never count, so they aren't offered. */
 function useFilterGroups() {
@@ -169,7 +32,7 @@ function useFilterGroups() {
 
 /**
  * The pickers that live inside Filters ▾: by account, category (a whole group or single
- * categories), and merchant. The active filters show as chips under the header (FilterChips).
+ * categories), merchant, and tag. The active filters show as chips under the header (FilterChips).
  */
 export function FilterPickers({
   params,
@@ -209,14 +72,14 @@ export function FilterPickers({
         onOpenChange={openChange("accounts")}
       >
         {accounts.isPending ? (
-          <Message>{text.filters.loading}</Message>
+          <FilterMessage>{text.filters.loading}</FilterMessage>
         ) : accounts.isError ? (
-          <Message>{text.filters.accountsFailed}</Message>
+          <FilterMessage>{text.filters.accountsFailed}</FilterMessage>
         ) : offered.length === 0 ? (
-          <Message>{text.filters.noAccounts}</Message>
+          <FilterMessage>{text.filters.noAccounts}</FilterMessage>
         ) : (
           offered.map((a) => (
-            <Check
+            <FilterCheck
               key={a.id}
               label={a.name ?? ""}
               detail={a.mask ? `••${a.mask}` : a.institutionName}
@@ -234,11 +97,11 @@ export function FilterPickers({
         onOpenChange={openChange("categories")}
       >
         {categories.isPending ? (
-          <Message>{text.filters.loading}</Message>
+          <FilterMessage>{text.filters.loading}</FilterMessage>
         ) : categories.isError ? (
-          <Message>{text.filters.categoriesFailed}</Message>
+          <FilterMessage>{text.filters.categoriesFailed}</FilterMessage>
         ) : groups.length === 0 ? (
-          <Message>{text.filters.noCategories}</Message>
+          <FilterMessage>{text.filters.noCategories}</FilterMessage>
         ) : (
           groups.map((g) => {
             const whole = params.categoryKeys.includes(g.key ?? "");
@@ -247,13 +110,13 @@ export function FilterPickers({
                 <legend className="px-2 pt-2 pb-1 text-sm font-semibold">
                   {g.name}
                 </legend>
-                <Check
+                <FilterCheck
                   label={text.filters.wholeGroup(g.name ?? "")}
                   checked={whole}
                   onChange={() => toggleGroup(g.key ?? "", g.categories ?? [])}
                 />
                 {(g.categories ?? []).map((c) => (
-                  <Check
+                  <FilterCheck
                     key={c.key}
                     indent
                     label={c.name ?? ""}
@@ -290,16 +153,16 @@ export function FilterPickers({
           />
         </div>
         {merchants.isPending ? (
-          <Message>{text.filters.loading}</Message>
+          <FilterMessage>{text.filters.loading}</FilterMessage>
         ) : merchants.isError ? (
-          <Message>{text.filters.merchantsFailed}</Message>
+          <FilterMessage>{text.filters.merchantsFailed}</FilterMessage>
         ) : (merchants.data ?? []).length === 0 ? (
-          <Message>{text.filters.noMerchants}</Message>
+          <FilterMessage>{text.filters.noMerchants}</FilterMessage>
         ) : (
           (merchants.data ?? []).map((m) => {
             const key = m.merchantKey ?? "";
             return (
-              <Check
+              <FilterCheck
                 key={key}
                 label={m.merchant ?? key}
                 detail={
@@ -317,6 +180,14 @@ export function FilterPickers({
           })
         )}
       </FilterPopover>
+
+      <TagFilterPicker
+        tagIds={params.tagIds}
+        untagged={params.untagged}
+        onChange={(tags) => onChange({ ...params, ...tags })}
+        open={open === "tags"}
+        onOpenChange={openChange("tags")}
+      />
     </fieldset>
   );
 }
@@ -334,6 +205,10 @@ export function FilterChips({
 }) {
   const accounts = useAccountOptions();
   const { groups } = useFilterGroups();
+  const tags = useTags(params.tagIds.length > 0);
+  const tagName = (id: string) =>
+    tags.data?.find((t) => t.id === id)?.name ??
+    (tags.isSuccess ? text.filters.missingTag : text.filters.loading);
   const set = (field: ListField, value: string) =>
     onChange({ ...params, [field]: toggle(params[field], value) });
   const categoryName = new Map<string, string>();
@@ -347,7 +222,11 @@ export function FilterChips({
   );
   const merchantName = (key: string) => merchantNames[key] ?? key;
 
-  const chips: { field: ListField; value: string; label: string }[] = [
+  const chips: {
+    field: ListField | "untagged";
+    value: string;
+    label: string;
+  }[] = [
     ...params.accountIds.map((value) => ({
       field: "accountIds" as const,
       value,
@@ -363,6 +242,20 @@ export function FilterChips({
       value,
       label: merchantName(value),
     })),
+    ...params.tagIds.map((value) => ({
+      field: "tagIds" as const,
+      value,
+      label: tagName(value),
+    })),
+    ...(params.untagged
+      ? [
+          {
+            field: "untagged" as const,
+            value: "",
+            label: text.filters.untagged,
+          },
+        ]
+      : []),
   ];
 
   if (chips.length === 0) return null;
@@ -373,7 +266,11 @@ export function FilterChips({
           <li key={`${chip.field}:${chip.value}`}>
             <button
               type="button"
-              onClick={() => set(chip.field, chip.value)}
+              onClick={() =>
+                chip.field === "untagged"
+                  ? onChange({ ...params, untagged: false })
+                  : set(chip.field, chip.value)
+              }
               aria-label={text.filters.remove(chip.label)}
               className="inline-flex h-8 max-w-64 items-center gap-1.5 rounded-full border border-accent/40 bg-accent-tint pr-2 pl-3 text-[13px] font-medium text-accent hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
@@ -388,9 +285,7 @@ export function FilterChips({
         onClick={() =>
           onChange({
             ...params,
-            accountIds: [],
-            categoryKeys: [],
-            merchantKeys: [],
+            ...NO_FILTERS,
           })
         }
         className={`${textLink} ml-1`}

@@ -98,6 +98,8 @@ function renderSection(onDrill = vi.fn()) {
           accountIds: [],
           categoryKeys: [],
           merchantKeys: [],
+          tagIds: [],
+          untagged: false,
         }}
         nameOf={(key) => names[key ?? ""] ?? key ?? ""}
         onDrill={onDrill}
@@ -304,6 +306,8 @@ describe("SpendingSection scroll", () => {
                     accountIds: [],
                     categoryKeys: [],
                     merchantKeys: [],
+                    tagIds: [],
+                    untagged: false,
                   }}
                   nameOf={(key) => key ?? ""}
                   onDrill={vi.fn()}
@@ -362,6 +366,8 @@ const household: ReportParams = {
   accountIds: [],
   categoryKeys: [],
   merchantKeys: [],
+  tagIds: [],
+  untagged: false,
 };
 
 /** The section inside the Reports page, with the peer comparison's data in the cache. */
@@ -399,7 +405,12 @@ const peerBars = () =>
 
 describe("SpendingSection peer comparison", () => {
   it("peerPartCollapsesWithFilter", () => {
-    renderWithPeers({ ...household, merchantKeys: ["GROCER"] });
+    renderWithPeers({
+      ...household,
+      merchantKeys: ["GROCER"],
+      tagIds: [],
+      untagged: false,
+    });
 
     expect(
       screen.getByText(

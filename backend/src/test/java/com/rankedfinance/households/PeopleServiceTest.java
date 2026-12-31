@@ -1154,6 +1154,26 @@ class PeopleServiceTest {
                                 + " id, 0 from categories where key = 'groceries'")
                 .param("h", household)
                 .update();
+        jdbc.sql(
+                        """
+                        with g as (
+                          insert into tags (id, household_id, name, color)
+                          values (gen_random_uuid(), :h, 'Trip', 'sky') returning id),
+                        applied as (
+                          insert into transaction_tags (transaction_id, tag_id, household_id, source)
+                          select t.id, g.id, :h, 'user' from transactions t, g
+                          where t.household_id = :h),
+                        removed as (
+                          insert into transaction_tag_removals (transaction_id, tag_id, household_id)
+                          select t.id, g.id, :h from transactions t, g where t.household_id = :h),
+                        r as (
+                          insert into category_rules (id, household_id, pattern, match, priority)
+                          values (gen_random_uuid(), :h, 'TAGGED', 'exact', 0) returning id)
+                        insert into category_rule_tags (rule_id, tag_id, household_id)
+                        select r.id, g.id, :h from r, g
+                        """)
+                .param("h", household)
+                .update();
         jdbc.sql("insert into plan_settings (household_id) values (:h)")
                 .param("h", household)
                 .update();
@@ -1184,6 +1204,10 @@ class PeopleServiceTest {
                         "monthly_totals",
                         "transfer_suggestions",
                         "category_rules",
+                        "tags",
+                        "transaction_tags",
+                        "transaction_tag_removals",
+                        "category_rule_tags",
                         "plan_settings",
                         "plan_goals",
                         "plan_loan_routes",

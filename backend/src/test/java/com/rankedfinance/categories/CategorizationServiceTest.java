@@ -17,6 +17,7 @@ import com.rankedfinance.user.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     MonthlyTotalsRepository.class,
     CategoryRepository.class,
     CategoryRuleRepository.class,
+    TagRepository.class,
     StarterData.class,
     TransactionRepository.class,
     ConnectionRepository.class,
@@ -52,6 +54,7 @@ class CategorizationServiceTest {
     @Autowired CategorizationService service;
     @Autowired CategoryRepository categories;
     @Autowired CategoryRuleRepository rules;
+    @Autowired TagRepository tags;
     @Autowired StarterData starterData;
     @Autowired TransactionRepository transactions;
     @Autowired ConnectionRepository connections;
@@ -297,5 +300,51 @@ class CategorizationServiceTest {
         service.applyNewRule(household, "ZZYZX");
 
         assertThat(categoryOf(id)).isEqualTo("uncategorized/none");
+    }
+
+    private List<String> tagsOf(UUID id) {
+        return tags.tagsByTransactions(household, List.of(id)).getOrDefault(id, List.of()).stream()
+                .map(TagChip::name)
+                .toList();
+    }
+
+    @Test
+    void syncedRowsGetTheirRulesTagsButKeepTheirCategory() {
+        UUID trip = tags.create(household, "Trip", "sky");
+        UUID rule = rules.ensureUserRule(household, "CAFE").id();
+        tags.addRuleTags(household, rule, List.of(trip));
+        UUID coffee = save(linked, tx("t-1", DEC_4, "-4.50", "Cafe", "FOOD_AND_DRINK/COFFEE"));
+        UUID other = save(linked, tx("t-2", DEC_4, "-1.00", "Zzyzx", null));
+
+        service.categorize(household, Set.of(coffee, other));
+
+        assertThat(tagsOf(coffee)).containsExactly("Trip");
+        assertThat(tagsOf(other)).isEmpty();
+        assertThat(categoryOf(coffee)).isEqualTo("food.restaurants/provider");
+
+        // Taken off by hand, it stays off when the bank sends the row again.
+        tags.setTransactionTags(household, coffee, Set.of());
+        service.categorize(household, Set.of(coffee));
+        assertThat(tagsOf(coffee)).isEmpty();
+    }
+
+    @Test
+    void aCategoryRuleKeepsTheTagsTheMerchantsRuleAdds() {
+        UUID trip = tags.create(household, "Trip", "sky");
+        tags.addRuleTags(household, rules.ensureUserRule(household, "PHILZ").id(), List.of(trip));
+        UUID handSet = save(linked, tx("t-1", DEC_4, "-6.00", "Philz", null));
+        service.categorize(household, Set.of(handSet));
+        setByHand(handSet, "food.restaurants");
+        jdbc.sql("delete from transaction_tags").update();
+
+        rules.saveUserRule(household, "PHILZ", categoryId("food.groceries"));
+        service.applyNewRule(household, "PHILZ");
+
+        // Tags go on rows categorized by hand too; their category stays.
+        assertThat(tagsOf(handSet)).containsExactly("Trip");
+        assertThat(categoryOf(handSet)).isEqualTo("food.restaurants/user");
+        // And making a tag rule never clears the category.
+        assertThat(rules.ensureUserRule(household, "PHILZ").categoryId())
+                .isEqualTo(categoryId("food.groceries"));
     }
 }

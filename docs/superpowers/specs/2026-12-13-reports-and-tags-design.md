@@ -209,6 +209,25 @@ sections) and CSV export of their tables.
 
 ### Tags
 
+> **Updated Dec 30, 2026, when tags were built.** Households (ADR 0030, Dec 22, 2026) came after
+> this design, so where the two differ, this note wins:
+>
+> - **The household owns tags, not a person.** Read `user_id` below as `household_id`: names are
+>   unique per household ignoring case, the index is `transaction_tags (household_id, tag_id,
+>   transaction_id)`, and all four tag tables have row-level security (`V53__tags.sql`).
+> - **Private accounts don't leak.** Tags and tag rules apply across shared and private accounts,
+>   but counts (Settings → Tags, the merge and delete confirmations), totals, and lists cover only
+>   accounts the viewer can see, and tagging someone else's private transaction answers 404. A
+>   delete or merge still applies to the whole household, so it can touch rows the count leaves out.
+> - **Guests look but don't change:** they can see tags, filter by them, and open tag pages.
+> - **A tag removed by hand** is stored in `transaction_tag_removals`, which rules check.
+> - **A rule with no category** (`category_rules.category_id` is now nullable) only adds tags.
+> - **Moving an account** to another household maps its tags to that household's tags by name and
+>   drops its removals; rules stay behind.
+> - **Packages:** tags live in `categories`; the tag page's totals live in `reports`
+>   (`GET /api/v1/reports/tags/{id}`, and `.csv`). The shared picker and chips are in the
+>   frontend's `components/`.
+
 - **Data:** `tags` (id, user_id, name, color, created_at; unique per user on lower(name)) and
   `transaction_tags` (transaction_id, tag_id, user_id, source `user` or `rule`; primary key
   transaction_id + tag_id; index on user_id, tag_id). Rules: `category_rule_tags` (rule_id,

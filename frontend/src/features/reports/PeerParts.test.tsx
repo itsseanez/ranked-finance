@@ -25,6 +25,8 @@ const params: ReportParams = {
   accountIds: [],
   categoryKeys: [],
   merchantKeys: [],
+  tagIds: [],
+  untagged: false,
 };
 const context = { alone: false, hasPrivateAccounts: false };
 

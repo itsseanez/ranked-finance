@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/v1/transactions/{id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setTransactionTags"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/saved/{id}": {
         parameters: {
             query?: never;
@@ -222,6 +238,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["pair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateTransactionTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tags"];
+        put?: never;
+        post: operations["createTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tags/{id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mergeTag"];
         delete?: never;
         options?: never;
         head?: never;
@@ -612,6 +676,22 @@ export interface paths {
         patch: operations["changeCategory"];
         trace?: never;
     };
+    "/api/v1/tags/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteTag"];
+        options?: never;
+        head?: never;
+        patch: operations["updateTag"];
+        trace?: never;
+    };
     "/api/v1/plan/goals/{id}": {
         parameters: {
             query?: never;
@@ -828,6 +908,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["transactionSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/tags/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tagReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/tags/{id}.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tagCsv"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1128,6 +1240,40 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SetTransactionTagsRequest: {
+            tagIds?: string[];
+            alwaysForMerchant?: boolean;
+        };
+        TagChip: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            color?: string;
+        };
+        TransactionRow: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            accountId?: string;
+            accountName?: string;
+            /** Format: date */
+            date?: string;
+            amount?: string;
+            currency?: string;
+            description?: string;
+            merchant?: string;
+            merchantKey?: string;
+            categoryKey?: string;
+            /** @enum {string} */
+            categorySource?: "USER" | "USER_RULE" | "STARTER_RULE" | "PROVIDER" | "AI" | "NONE";
+            pending?: boolean;
+            /** Format: uuid */
+            merchantLogoId?: string;
+            merchantLogoColor?: string;
+            /** @enum {string|null} */
+            transferCounterpart?: "private" | null;
+            tags?: components["schemas"]["TagChip"][];
+        };
         CardItem: {
             key?: string;
             hidden?: boolean;
@@ -1136,6 +1282,8 @@ export interface components {
             accounts?: string[];
             categories?: string[];
             merchants?: string[];
+            tags?: string[];
+            untagged?: boolean;
         };
         PeriodSetup: {
             kind?: string;
@@ -1274,6 +1422,27 @@ export interface components {
             outTransactionId: string;
             /** Format: uuid */
             inTransactionId: string;
+        };
+        BulkTransactionTagsRequest: {
+            transactionIds?: string[];
+            addTagIds?: string[];
+            removeTagIds?: string[];
+        };
+        CreateTagRequest: {
+            name?: string;
+            color?: string;
+        };
+        TagView: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            color?: string;
+            /** Format: int32 */
+            transactionCount?: number;
+        };
+        MergeTagRequest: {
+            /** Format: uuid */
+            targetTagId?: string;
         };
         SetupRequest: {
             code?: string;
@@ -1427,28 +1596,9 @@ export interface components {
             categoryKey: string;
             alwaysForMerchant?: boolean;
         };
-        TransactionRow: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: uuid */
-            accountId?: string;
-            accountName?: string;
-            /** Format: date */
-            date?: string;
-            amount?: string;
-            currency?: string;
-            description?: string;
-            merchant?: string;
-            merchantKey?: string;
-            categoryKey?: string;
-            /** @enum {string} */
-            categorySource?: "USER" | "USER_RULE" | "STARTER_RULE" | "PROVIDER" | "AI" | "NONE";
-            pending?: boolean;
-            /** Format: uuid */
-            merchantLogoId?: string;
-            merchantLogoColor?: string;
-            /** @enum {string|null} */
-            transferCounterpart?: "private" | null;
+        UpdateTagRequest: {
+            name?: string;
+            color?: string;
         };
         GoalUpdateRequest: {
             name?: string;
@@ -1780,6 +1930,35 @@ export interface components {
             income?: string;
             spending?: string;
             invested?: string;
+        };
+        TagMonth: {
+            month?: string;
+            spending?: string;
+            income?: string;
+            net?: string;
+        };
+        TagReportResponse: {
+            tag?: components["schemas"]["TagChip"];
+            currency?: string;
+            /** Format: date */
+            today?: string;
+            /** Format: date */
+            firstDate?: string;
+            /** Format: date */
+            lastDate?: string;
+            thisMonth?: components["schemas"]["TagTotals"];
+            thisYear?: components["schemas"]["TagTotals"];
+            sinceFirst?: components["schemas"]["TagTotals"];
+            monthlyTrend?: components["schemas"]["TagMonth"][];
+            spending?: components["schemas"]["SpendingView"];
+            income?: components["schemas"]["IncomeView"];
+        };
+        TagTotals: {
+            spending?: string;
+            income?: string;
+            net?: string;
+            /** Format: int32 */
+            count?: number;
         };
         SavedDetail: {
             /** Format: uuid */
@@ -2233,6 +2412,50 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    setTransactionTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTransactionTagsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TransactionRow"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     getSaved: {
         parameters: {
             query?: never;
@@ -3016,6 +3239,170 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    updateTransactionTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkTransactionTagsRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    tags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagView"][];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    createTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTagRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagView"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    mergeTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeTagRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagView"];
+                };
             };
             /** @description Client error */
             "4XX": {
@@ -4151,6 +4538,88 @@ export interface operations {
             };
         };
     };
+    deleteTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    updateTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTagRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagView"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     deleteGoal: {
         parameters: {
             query?: never;
@@ -4846,6 +5315,8 @@ export interface operations {
                 accountId?: string[];
                 categoryKey?: string[];
                 merchantKey?: string[];
+                tagId?: string[];
+                untagged?: boolean;
             };
             header?: never;
             path?: never;
@@ -4890,6 +5361,8 @@ export interface operations {
                 accountId?: string[];
                 categoryKey?: string[];
                 merchantKey?: string[];
+                tagId?: string[];
+                untagged?: boolean;
             };
             header?: never;
             path: {
@@ -4936,6 +5409,8 @@ export interface operations {
                 accountId?: string[];
                 categoryKey?: string[];
                 merchantKey?: string[];
+                tagId?: string[];
+                untagged?: boolean;
                 groupKey?: string;
                 month?: string;
                 flow?: string;
@@ -4986,6 +5461,8 @@ export interface operations {
                 accountId?: string[];
                 categoryKey?: string[];
                 merchantKey?: string[];
+                tagId?: string[];
+                untagged?: boolean;
                 groupKey?: string;
                 month?: string;
                 flow?: string;
@@ -5004,6 +5481,90 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TransactionSummary"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    tagReport: {
+        parameters: {
+            query?: {
+                scope?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagReportResponse"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    tagCsv: {
+        parameters: {
+            query?: {
+                scope?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
                 };
             };
             /** @description Client error */
@@ -5546,6 +6107,8 @@ export interface operations {
                 q?: string;
                 limit?: number;
                 around?: string;
+                tagId?: string[];
+                untagged?: boolean;
             };
             header?: never;
             path: {

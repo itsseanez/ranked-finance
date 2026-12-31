@@ -411,10 +411,11 @@ public class ConnectionSyncer {
             if (upserted.previousDateOrNull() != null) {
                 changes.months.add(YearMonth.from(upserted.previousDateOrNull()));
             }
-            // A posted row keeps the category you set on its pending row, so carry it over
-            // before the pending row is deleted below (whether it came in removed or not).
+            // A posted row keeps the category and tags you set on its pending row, so carry them
+            // over before the pending row is deleted below (whether it came in removed or not).
             if (t.replacesPendingId() != null) {
                 transactions.carryCategory(home, t.replacesPendingId(), id);
+                transactions.carryTags(home, t.replacesPendingId(), id);
             }
         }
     }

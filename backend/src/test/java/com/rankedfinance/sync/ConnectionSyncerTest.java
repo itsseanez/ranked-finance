@@ -82,6 +82,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     TransferSuggestionRepository.class,
     CategoryRepository.class,
     CategoryRuleRepository.class,
+    com.rankedfinance.categories.TagRepository.class,
     StarterData.class,
     com.rankedfinance.user.HouseholdRepository.class,
     com.rankedfinance.user.MembershipRepository.class
@@ -522,6 +523,54 @@ class ConnectionSyncerTest {
                             assertThat(row.get("category_id")).isEqualTo(groceries);
                             assertThat(row.get("category_source")).isEqualTo("user");
                         });
+    }
+
+    @Test
+    void postedRowKeepsThePendingRowsTagsAndRemovals() {
+        fake.accounts = List.of(checking("110.00"));
+        fake.batch = added("c1", tx("pending-1", "acc-1", true, null));
+        syncer.sync(household, connection);
+        jdbc.sql(
+                        """
+                        with added as (
+                          insert into tags (id, household_id, name, color)
+                          values (gen_random_uuid(), :h, 'Kept', 'sky'),
+                                 (gen_random_uuid(), :h, 'Taken off', 'rose')
+                          returning id, name),
+                        applied as (
+                          insert into transaction_tags (transaction_id, tag_id, household_id, source)
+                          select t.id, g.id, :h, 'user' from transactions t, added g
+                          where t.household_id = :h and g.name = 'Kept')
+                        insert into transaction_tag_removals (transaction_id, tag_id, household_id)
+                        select t.id, g.id, :h from transactions t, added g
+                        where t.household_id = :h and g.name = 'Taken off'
+                        """)
+                .param("h", household)
+                .update();
+        fake.batch =
+                new TransactionBatch(
+                        List.of(tx("posted-1", "acc-1", false, "pending-1")),
+                        List.of(),
+                        List.of("pending-1"),
+                        "c2");
+
+        syncer.sync(household, connection);
+
+        for (var expected :
+                java.util.Map.of(
+                                "transaction_tags", "Kept",
+                                "transaction_tag_removals", "Taken off")
+                        .entrySet()) {
+            assertThat(
+                            jdbc.sql(
+                                            "select t.provider_transaction_id || ' ' || g.name from "
+                                                    + expected.getKey()
+                                                    + " x join tags g on g.id = x.tag_id"
+                                                    + " join transactions t on t.id = x.transaction_id")
+                                    .query(String.class)
+                                    .list())
+                    .containsExactly("posted-1 " + expected.getValue());
+        }
     }
 
     @Test

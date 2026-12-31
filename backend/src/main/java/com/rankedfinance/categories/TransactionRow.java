@@ -2,6 +2,7 @@ package com.rankedfinance.categories;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -12,6 +13,9 @@ import java.util.UUID;
  * <p>transferCounterpart is "private" when the row is one half of a transfer whose other half is on
  * a private account the viewer doesn't own (the screen says "Moved to a private account" or "From a
  * private account" by the amount's sign), and null otherwise.
+ *
+ * <p>tags are the household's tags on the row, by name; {@link TransactionRows} reads none, so a
+ * list adds them with {@link TagRepository#attach}.
  */
 public record TransactionRow(
         UUID id,
@@ -33,4 +37,63 @@ public record TransactionRow(
         @Schema(
                         allowableValues = {"private"},
                         nullable = true)
-                String transferCounterpart) {}
+                String transferCounterpart,
+        List<TagChip> tags) {
+
+    /** A row with no tags (yet). */
+    public TransactionRow(
+            UUID id,
+            UUID accountId,
+            String accountName,
+            LocalDate date,
+            String amount,
+            String currency,
+            String description,
+            String merchant,
+            String merchantKey,
+            String categoryKey,
+            CategorySource categorySource,
+            boolean pending,
+            UUID merchantLogoId,
+            String merchantLogoColor,
+            String transferCounterpart) {
+        this(
+                id,
+                accountId,
+                accountName,
+                date,
+                amount,
+                currency,
+                description,
+                merchant,
+                merchantKey,
+                categoryKey,
+                categorySource,
+                pending,
+                merchantLogoId,
+                merchantLogoColor,
+                transferCounterpart,
+                List.of());
+    }
+
+    /** The same row with these tags. */
+    public TransactionRow withTags(List<TagChip> tags) {
+        return new TransactionRow(
+                id,
+                accountId,
+                accountName,
+                date,
+                amount,
+                currency,
+                description,
+                merchant,
+                merchantKey,
+                categoryKey,
+                categorySource,
+                pending,
+                merchantLogoId,
+                merchantLogoColor,
+                transferCounterpart,
+                List.copyOf(tags));
+    }
+}

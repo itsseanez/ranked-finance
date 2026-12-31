@@ -7,7 +7,10 @@ import com.rankedfinance.accounts.NewAsset;
 import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategorizationService;
+import com.rankedfinance.categories.CategoryRuleRepository;
+import com.rankedfinance.categories.MerchantKey;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.categories.TagRepository;
 import com.rankedfinance.categories.TransferService;
 import com.rankedfinance.common.HouseholdContext;
 import com.rankedfinance.demo.DemoData.Account;
@@ -21,13 +24,16 @@ import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.Role;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.Month;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -66,6 +72,8 @@ class DemoSeeder implements ApplicationRunner {
     private final CategorizationService categorization;
     private final TransferService transfers;
     private final MonthlyTotalsRepository monthlyTotals;
+    private final TagRepository tags;
+    private final CategoryRuleRepository rules;
     private final PlanRepository plan;
     private final RankDaily rankDaily;
     private final TransactionTemplate transaction;
@@ -79,6 +87,8 @@ class DemoSeeder implements ApplicationRunner {
             CategorizationService categorization,
             TransferService transfers,
             MonthlyTotalsRepository monthlyTotals,
+            TagRepository tags,
+            CategoryRuleRepository rules,
             PlanRepository plan,
             RankDaily rankDaily,
             PlatformTransactionManager transactionManager,
@@ -90,6 +100,8 @@ class DemoSeeder implements ApplicationRunner {
         this.categorization = categorization;
         this.transfers = transfers;
         this.monthlyTotals = monthlyTotals;
+        this.tags = tags;
+        this.rules = rules;
         this.plan = plan;
         this.rankDaily = rankDaily;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -273,6 +285,7 @@ class DemoSeeder implements ApplicationRunner {
             months.add(m);
         }
         monthlyTotals.recompute(household, months);
+        tag(household, today, data.transactions(), inserted);
 
         for (DemoData.Goal g : data.goals()) {
             plan.insertGoal(
@@ -289,5 +302,65 @@ class DemoSeeder implements ApplicationRunner {
                         .orElseThrow();
         rankDaily.replay(household, firstDay, today);
         return new Counts(data.accounts().size(), inserted.size(), snapshots);
+    }
+
+    /**
+     * Three tags across the history: a remodel over the last 14 months, a vacation every July, and
+     * tax-deductible bills and pharmacy purchases in every year, the pharmacy ones from a merchant
+     * rule. {@code ids} are the rows' ids, in the same order.
+     */
+    private void tag(UUID household, LocalDate today, List<Transaction> rows, List<UUID> ids) {
+        Set<String> homeStores = Set.of("Amazon", "Target", "Costco");
+        Set<String> outings =
+                Set.of("Chipotle", "Uber Trip", "Lyft", "Starbucks", "DoorDash", "Shell");
+        LocalDate remodelFrom = today.minusMonths(14);
+        tagRows(
+                household,
+                "Home remodel",
+                "orange",
+                rows,
+                ids,
+                t -> t.date().isAfter(remodelFrom) && homeStores.contains(t.merchant()));
+        tagRows(
+                household,
+                "Vacation",
+                "sky",
+                rows,
+                ids,
+                t ->
+                        t.date().getMonth() == Month.JULY
+                                && t.date().getDayOfMonth() <= 14
+                                && outings.contains(t.merchant()));
+        UUID taxes =
+                tagRows(
+                        household,
+                        "Tax deductible",
+                        "emerald",
+                        rows,
+                        ids,
+                        t -> "Verizon".equals(t.merchant()) || "Xfinity".equals(t.merchant()));
+        String pharmacy = MerchantKey.of("CVS Pharmacy", null);
+        UUID rule = rules.ensureUserRule(household, pharmacy).id();
+        tags.addRuleTags(household, rule, List.of(taxes));
+        tags.applyTagRulesForMerchant(household, pharmacy);
+    }
+
+    private UUID tagRows(
+            UUID household,
+            String name,
+            String color,
+            List<Transaction> rows,
+            List<UUID> ids,
+            Predicate<Transaction> matches) {
+        UUID tag = tags.create(household, name, color);
+        List<UUID> tagged = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            // Not every List.of set allows a null lookup, and some rows have no merchant.
+            if (rows.get(i).merchant() != null && matches.test(rows.get(i))) {
+                tagged.add(ids.get(i));
+            }
+        }
+        tags.bulkUpdateTags(household, tagged, Set.of(tag), Set.of());
+        return tag;
     }
 }

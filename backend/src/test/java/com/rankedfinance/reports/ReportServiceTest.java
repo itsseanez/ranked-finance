@@ -14,6 +14,8 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.categories.TagRepository;
+import com.rankedfinance.categories.TagService;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.networth.NetWorthRepository;
 import com.rankedfinance.ranks.RankRepository;
@@ -59,6 +61,8 @@ class ReportServiceTest {
     @Autowired ReportTransactionsRepository transactions;
     @Autowired NetWorthRepository netWorth;
     @Autowired RankRepository ranks;
+    @Autowired TagService tags;
+    @Autowired TagRepository tagRepository;
 
     UUID ownerId;
     UUID household;
@@ -212,7 +216,9 @@ class ReportServiceTest {
                         null,
                         null,
                         null,
-                        List.of(" GONE "));
+                        List.of(" GONE "),
+                        null,
+                        null);
         ReportResponse report = service.report(household, range, filter);
 
         assertThat(filter.merchantKeys()).containsExactly("GONE");
@@ -232,7 +238,8 @@ class ReportServiceTest {
         // 03:00 UTC on Dec 1 is still 19:00 on Nov 30 in Los Angeles.
         Clock earlyDecemberUtc = Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneOffset.UTC);
         ReportService atThatMoment =
-                new ReportService(null, null, null, null, null, null, households, earlyDecemberUtc);
+                new ReportService(
+                        null, null, null, null, null, null, households, null, earlyDecemberUtc);
 
         ReportRange range = atThatMoment.range(household, "this_month");
 
@@ -253,7 +260,7 @@ class ReportServiceTest {
                 .isEqualTo(LocalDate.of(2027, 1, 1));
         Clock newYearUtc = Clock.fixed(lateNewYearsEve, ZoneOffset.UTC);
         ReportService atThatMoment =
-                new ReportService(null, null, null, null, null, null, households, newYearUtc);
+                new ReportService(null, null, null, null, null, null, households, null, newYearUtc);
 
         assertThat(atThatMoment.today(household)).isEqualTo(LocalDate.of(2026, 12, 31));
 
@@ -490,6 +497,7 @@ class ReportServiceTest {
                         categories,
                         accounts,
                         households,
+                        tags,
                         Clock.fixed(now, ZoneOffset.UTC));
         var view =
                 atThatMoment
@@ -524,5 +532,120 @@ class ReportServiceTest {
         assertThat(after.get(14).income()).isEqualTo("200.00");
         assertThat(after.get(14).spending()).isEqualTo("15.50");
         assertThat(after.get(15).income()).isNull();
+    }
+
+    private UUID tagMerchant(String name, String... merchantKeys) {
+        UUID tag = tagRepository.create(household, name, "sky");
+        List<UUID> ids =
+                jdbc.sql("select id from transactions where merchant_key in (:keys)")
+                        .param("keys", List.of(merchantKeys))
+                        .query(UUID.class)
+                        .list();
+        tagRepository.bulkUpdateTags(household, ids, Set.of(tag), Set.of());
+        return tag;
+    }
+
+    @Test
+    void theTagPageAddsUpToTheReportWithTheSameFilter() {
+        // Today is Nov 27 or 28, 2026.
+        add(checking, LocalDate.of(2025, 12, 10), "-100.00", "shopping.home", "Lumber");
+        add(checking, LocalDate.of(2026, 2, 3), "-30.00", "shopping.home", "Lumber");
+        add(checking, LocalDate.of(2026, 2, 4), "80.00", "income.interest", "Buyer");
+        add(card, LocalDate.of(2026, 11, 2), "-7.50", "food.restaurants", "Bistro");
+        add(checking, LocalDate.of(2025, 11, 1), "-999.00", "shopping.home", "Other");
+        UUID tag = tagMerchant("Remodel", "LUMBER", "BUYER", "BISTRO");
+        CurrentUser viewer = new CurrentUser(ownerId, household, Role.ADMIN);
+
+        TagReportResponse page = service.tagReport(viewer, null, tag);
+
+        assertThat(page.tag().name()).isEqualTo("Remodel");
+        assertThat(page.firstDate()).isEqualTo("2025-12-10");
+        assertThat(page.lastDate()).isEqualTo("2026-11-02");
+        assertThat(page.thisMonth())
+                .isEqualTo(new TagReportResponse.TagTotals("7.50", "0.00", "-7.50", 1));
+        assertThat(page.thisYear())
+                .isEqualTo(new TagReportResponse.TagTotals("37.50", "80.00", "42.50", 3));
+        assertThat(page.sinceFirst())
+                .isEqualTo(new TagReportResponse.TagTotals("137.50", "80.00", "-57.50", 4));
+        // Every month from the first to this one, the quiet ones included.
+        assertThat(page.monthlyTrend()).hasSize(12);
+        assertThat(page.monthlyTrend().getFirst())
+                .isEqualTo(new TagReportResponse.TagMonth("2025-12", "100.00", "0.00", "-100.00"));
+        assertThat(page.monthlyTrend().get(1).spending()).isEqualTo("0.00");
+        assertThat(page.monthlyTrend().getLast().month()).isEqualTo("2026-11");
+
+        // The same numbers the Reports page shows for the tag over the same dates.
+        ReportFilter filter =
+                service.filter(viewer, null, null, null, null, List.of(tag.toString()), null);
+        ReportResponse report =
+                service.report(
+                        household,
+                        service.range(household, "custom:2025-12-10.." + page.today()),
+                        filter);
+        assertThat(page.spending()).isEqualTo(report.spending());
+        assertThat(page.income()).isEqualTo(report.income());
+        assertThat(report.cashFlow().spending()).isEqualTo("137.50");
+        assertThat(page.spending().topMerchants().getFirst().spending()).isEqualTo("130.00");
+    }
+
+    @Test
+    void aTagWithNothingCountedIsEmptyAndTheCsvStillOpens() {
+        UUID tag = tagRepository.create(household, "Empty", "sky");
+        CurrentUser viewer = new CurrentUser(ownerId, household, Role.ADMIN);
+
+        TagReportResponse page = service.tagReport(viewer, null, tag);
+
+        assertThat(page.firstDate()).isNull();
+        assertThat(page.monthlyTrend()).isEmpty();
+        assertThat(page.sinceFirst())
+                .isEqualTo(new TagReportResponse.TagTotals("0.00", "0.00", "0.00", 0));
+        assertThat(ReportCsv.ofTag(page, service.categoryNames()))
+                .isEqualTo("\uFEFFtable,key,name,spending,income,net,transactions\r\n");
+    }
+
+    @Test
+    void aTagOnlyOnTransfersOrPendingIsEmptyAndEarlierTransfersDoNotStretchTheSpan() {
+        add(checking, LocalDate.of(2025, 1, 5), "-500.00", "transfer.investment", "BROKER");
+        UUID transferOnly = tagMerchant("Transfers", "BROKER");
+        CurrentUser viewer = new CurrentUser(ownerId, household, Role.ADMIN);
+
+        assertThat(service.tagReport(viewer, null, transferOnly).firstDate()).isNull();
+
+        add(checking, LocalDate.of(2026, 5, 10), "-25.00", "shopping.home", "STORE");
+        UUID storeId =
+                jdbc.sql("select id from transactions where merchant_key = 'STORE'")
+                        .query(UUID.class)
+                        .single();
+        tagRepository.bulkUpdateTags(household, List.of(storeId), Set.of(transferOnly), Set.of());
+
+        TagReportResponse page = service.tagReport(viewer, null, transferOnly);
+        assertThat(page.firstDate()).isEqualTo(LocalDate.of(2026, 5, 10));
+        assertThat(page.lastDate()).isEqualTo(LocalDate.of(2026, 5, 10));
+        assertThat(page.sinceFirst().spending()).isEqualTo("25.00");
+        assertThat(page.sinceFirst().count()).isEqualTo(1);
+    }
+
+    @Test
+    void theTagCsvListsMonthsAndBreakdownsAndEscapesFormulas() {
+        LocalDate day = LocalDate.of(2026, 11, 2);
+        add(checking, day, "-10.00", "food.restaurants", "=SUM(A1)");
+        add(checking, day, "4.00", "income.interest", null);
+        UUID tag = tagMerchant("Mix", "=SUM(A1)");
+        UUID interest =
+                jdbc.sql("select id from transactions where amount > 0").query(UUID.class).single();
+        tagRepository.bulkUpdateTags(household, List.of(interest), Set.of(tag), Set.of());
+
+        String csv =
+                ReportCsv.ofTag(
+                        service.tagReport(
+                                new CurrentUser(ownerId, household, Role.ADMIN), null, tag),
+                        service.categoryNames());
+
+        assertThat(csv.split("\r\n"))
+                .contains(
+                        "month,2026-11,2026-11,10.00,4.00,-6.00,",
+                        "merchant,'=SUM(A1),'=SUM(A1),10.00,,,1",
+                        "income_category,income.interest,Interest,,4.00,,",
+                        "payer,,No payer,,4.00,,1");
     }
 }

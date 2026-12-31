@@ -3,6 +3,7 @@ import { AccountsRedirect } from "@/app/pages/AccountsRedirect";
 import { SettingsAccountsPage } from "@/app/pages/SettingsAccountsPage";
 import { SettingsIndex } from "@/app/pages/SettingsIndex";
 import { SettingsInstitutionsPage } from "@/app/pages/SettingsInstitutionsPage";
+import { SettingsTagsPage } from "@/app/pages/SettingsTagsPage";
 import { SettingsLayout } from "@/app/pages/SettingsLayout";
 import { AppShell } from "@/app/shell/AppShell";
 import { AccountDetailPage } from "@/features/accounts/AccountDetailPage";
@@ -19,6 +20,7 @@ import { NotificationsPage } from "@/features/notifications/NotificationsPage";
 import { PlanPage } from "@/features/plan/PlanPage";
 import { RanksPage } from "@/features/ranks/RanksPage";
 import { ReportsPage } from "@/features/reports/ReportsPage";
+import { TagReportPage } from "@/features/reports/TagReportPage";
 
 /** The old Accounts page's address: every link to it forwards to where that thing lives now. */
 export const accountsRoute: RouteObject = {
@@ -34,6 +36,7 @@ export const settingsRoute: RouteObject = {
     { index: true, element: <SettingsIndex /> },
     { path: "accounts", element: <SettingsAccountsPage /> },
     { path: "institutions", element: <SettingsInstitutionsPage /> },
+    { path: "tags", element: <SettingsTagsPage /> },
     { path: "household", element: <HouseholdSettingsPage /> },
     { path: "profile", element: <ProfileSettingsPage /> },
   ],
@@ -56,6 +59,7 @@ export const routes: RouteObject[] = [
       { path: "accounts/:id", element: <AccountDetailPage /> },
       { path: "plan", element: <PlanPage /> },
       { path: "reports", element: <ReportsPage /> },
+      { path: "reports/tags/:id", element: <TagReportPage /> },
       { path: "money", element: <MoneyPage /> },
       { path: "ranks", element: <RanksPage /> },
       accountsRoute,

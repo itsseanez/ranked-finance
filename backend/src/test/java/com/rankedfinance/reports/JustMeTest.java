@@ -26,6 +26,7 @@ import com.rankedfinance.accounts.NewManualAccount;
 import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
+import com.rankedfinance.categories.TagRepository;
 import com.rankedfinance.common.Visibility;
 import com.rankedfinance.user.MembershipRepository;
 import com.rankedfinance.user.Role;
@@ -75,6 +76,7 @@ class JustMeTest {
     @Autowired AccountRepository accounts;
     @Autowired CategoryRepository categories;
     @Autowired MonthlyTotalsRepository monthlyTotals;
+    @Autowired TagRepository tags;
 
     UUID admin;
     UUID household;
@@ -531,5 +533,41 @@ class JustMeTest {
                 .andExpect(jsonPath("$.setup.sections[0].hidden").value(false))
                 .andExpect(jsonPath("$.setup.sections[1].key").value("cash_flow"))
                 .andExpect(jsonPath("$.setup.sections[1].hidden").value(false));
+    }
+
+    @Test
+    void aTagPageNeverShowsSomeoneElsesPrivateSpending() throws Exception {
+        UUID tag = tags.create(household, "Everything", "sky");
+        List<UUID> all =
+                jdbc.sql("select id from transactions where household_id = :h")
+                        .param("h", household)
+                        .query(UUID.class)
+                        .list();
+        tags.bulkUpdateTags(household, all, Set.of(tag), Set.of());
+        UUID guest = TestOwner.addMember(jdbc, household, GUEST_EMAIL, "Guest");
+        new MembershipRepository(jdbc).setRole(household, guest, Role.GUEST);
+        String page = "/api/v1/reports/tags/" + tag;
+
+        for (RequestPostProcessor who :
+                List.of(asTheAdmin(), asTheMember(), asGuest(guest, GUEST_EMAIL))) {
+            mvc.perform(get(page).with(who))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.sinceFirst.spending").value("140.00"))
+                    // The transfer to the shared account is neither spending nor income.
+                    .andExpect(jsonPath("$.sinceFirst.income").value("0.00"))
+                    .andExpect(content().string(not(containsString("Secret"))));
+        }
+        mvc.perform(get(page).param("scope", "me").with(asTheAdmin()))
+                .andExpect(jsonPath("$.sinceFirst.spending").value("100.00"))
+                .andExpect(content().string(not(containsString("Secret"))));
+        mvc.perform(get(page).param("scope", "me").with(asTheMember()))
+                .andExpect(jsonPath("$.sinceFirst.spending").value("65.00"));
+        mvc.perform(get(page).param("scope", "me").with(asGuest(guest, GUEST_EMAIL)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(page + ".csv").with(asTheAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("text/csv"))
+                .andExpect(content().string(containsString("month,2026-10,2026-10,140.00")))
+                .andExpect(content().string(not(containsString("Secret"))));
     }
 }

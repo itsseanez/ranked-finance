@@ -41,6 +41,8 @@ const baseParams: ReportParams = {
   accountIds: [],
   categoryKeys: [],
   merchantKeys: [],
+  tagIds: [],
+  untagged: false,
 };
 
 const sampleReport = {
@@ -476,7 +478,12 @@ describe("IncomeSection", () => {
     unmount();
 
     renderIncome(empty, {
-      params: { ...baseParams, merchantKeys: ["NONE"] },
+      params: {
+        ...baseParams,
+        merchantKeys: ["NONE"],
+        tagIds: [],
+        untagged: false,
+      },
     });
     expect(
       screen.getAllByText("No income matches these filters.").length,

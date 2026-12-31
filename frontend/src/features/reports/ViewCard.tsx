@@ -12,12 +12,15 @@ import { text } from "@/features/reports/text";
  */
 export function ViewCard({
   title,
+  heading: Heading = "h3",
   views,
   view: controlled,
   onViewChange,
   children,
 }: {
   title: string;
+  /** h2 on a page where the card is a section of its own (a tag's page). */
+  heading?: "h2" | "h3";
   views?: SectionView[];
   view?: string;
   onViewChange?: (view: string) => void;
@@ -38,9 +41,9 @@ export function ViewCard({
       className={`${card} flex min-w-0 flex-col gap-4 p-5 sm:p-6 print:border-0 print:p-0`}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 print:break-after-avoid">
-        <h3 id={headingId} className="text-base font-semibold">
+        <Heading id={headingId} className="text-base font-semibold">
           {title}
-        </h3>
+        </Heading>
         {views && current != null && (
           <div className="print:hidden">
             <SegmentedControl

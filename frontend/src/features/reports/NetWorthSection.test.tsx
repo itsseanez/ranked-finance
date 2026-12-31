@@ -66,6 +66,8 @@ function renderSection(view?: string) {
           accountIds: [],
           categoryKeys: [],
           merchantKeys: [],
+          tagIds: [],
+          untagged: false,
         }}
         frame={view ? { view, onViewChange: vi.fn() } : undefined}
         nameOf={(key) => key ?? ""}
@@ -179,6 +181,8 @@ function renderWithPeers(scope: ReportScope) {
             accountIds: [],
             categoryKeys: [],
             merchantKeys: [],
+            tagIds: [],
+            untagged: false,
           }}
           nameOf={(key) => key ?? ""}
           onDrill={vi.fn()}

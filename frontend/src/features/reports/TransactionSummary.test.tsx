@@ -12,6 +12,8 @@ const params: ReportParams = {
   accountIds: [],
   categoryKeys: [],
   merchantKeys: [],
+  tagIds: [],
+  untagged: false,
 };
 
 function renderSummary(

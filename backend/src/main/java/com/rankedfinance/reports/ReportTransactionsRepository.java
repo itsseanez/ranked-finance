@@ -1,6 +1,8 @@
 package com.rankedfinance.reports;
 
+import com.rankedfinance.categories.Category;
 import com.rankedfinance.categories.PageCursor;
+import com.rankedfinance.categories.TagRepository;
 import com.rankedfinance.categories.TransactionRow;
 import com.rankedfinance.categories.TransactionRows;
 import com.rankedfinance.common.Visibility;
@@ -38,9 +40,10 @@ public class ReportTransactionsRepository {
     /**
      * What a clicked number stands for. Every field is optional and they combine with AND, and with
      * the report's own filter. {@code groupKey} is a category group (all its categories); {@code
-     * flow} is {@code income}, {@code spending} (uncategorized included), {@code invested} or
-     * {@code cash_flow} (income, spending, and invested); {@code noMerchant} keeps only rows whose
-     * {@code merchant_key} is null or blank.
+     * flow} is {@code income}, {@code spending} (uncategorized included), {@code income_spending}
+     * (income and spending only, no transfers), {@code invested} or {@code cash_flow} (income,
+     * spending, and invested); {@code noMerchant} keeps only rows whose {@code merchant_key} is
+     * null or blank.
      */
     public record DrillDown(
             String categoryKey,
@@ -63,9 +66,11 @@ public class ReportTransactionsRepository {
     public record MerchantOption(String merchantKey, String merchant, int count) {}
 
     private final JdbcClient jdbcClient;
+    private final TagRepository tags;
 
-    public ReportTransactionsRepository(JdbcClient jdbcClient) {
+    public ReportTransactionsRepository(JdbcClient jdbcClient, TagRepository tags) {
         this.jdbcClient = jdbcClient;
+        this.tags = tags;
     }
 
     /** Newest first; {@code cursor} is the previous page's {@code next}, or null. */
@@ -98,7 +103,7 @@ public class ReportTransactionsRepository {
         // One row more than asked for, to know whether another page follows.
         List<TransactionRow> rows = spec.query(TransactionRows.ROW_MAPPER).list();
         boolean more = rows.size() > size;
-        List<TransactionRow> items = more ? List.copyOf(rows.subList(0, size)) : rows;
+        List<TransactionRow> items = tags.attach(householdId, more ? rows.subList(0, size) : rows);
         String next = null;
         if (more) {
             TransactionRow last = items.getLast();
@@ -143,15 +148,16 @@ public class ReportTransactionsRepository {
 
     /** The SQL of one page; a builder so the speed test can explain the query that runs. */
     static String pageSql(ReportFilter filter, DrillDown target, boolean firstPage) {
-        // The counted rows are a subquery so their joins don't clash with the row select's; the
-        // date bounds repeat on the outside so the (household_id, date) index drives the page.
-        return TransactionRows.SELECT
-                + " where t.household_id = :householdId and t.date >= :from and t.date <= :to"
-                + " and t.id in (select r.id"
-                + matchedRows(filter, target)
-                + ")"
-                + (firstPage ? "" : " and (t.date, t.id) < (:beforeDate, :beforeId)")
-                + " order by t.date desc, t.id desc limit :limit";
+        String cursorInner = firstPage ? "" : " and (t.date, t.id) < (:beforeDate, :beforeId)";
+        return "with page_ids as ("
+                + "select r.id"
+                + matchedRows(filter, target, cursorInner)
+                + " order by r.date desc, r.id desc limit :limit"
+                + ") "
+                + TransactionRows.SELECT
+                + " join page_ids p on p.id = t.id"
+                + " where t.household_id = :householdId"
+                + " order by t.date desc, t.id desc";
     }
 
     /** The SQL of the per-day totals; a builder so the speed test can explain it. */
@@ -251,8 +257,21 @@ public class ReportTransactionsRepository {
 
     /** Shared counted-rows and narrowing clauses for page, day totals, and summary queries. */
     private static String matchedRows(ReportFilter filter, DrillDown target) {
+        return matchedRows(filter, target, "");
+    }
+
+    private static String matchedRows(ReportFilter filter, DrillDown target, String extraInner) {
         String flow = target.flow();
-        String inner = "invested".equals(flow) ? ReportTotals.INVESTED_INNER : "";
+        String inner = ("invested".equals(flow) ? ReportTotals.INVESTED_INNER : "") + extraInner;
+        if (target.categoryKey() != null
+                && !Category.UNCATEGORIZED_KEY.equals(target.categoryKey())) {
+            inner += " and t.category_id = (select id from categories where key = :drillCategory)";
+        }
+        if (target.groupKey() != null && !Category.UNCATEGORIZED_KEY.equals(target.groupKey())) {
+            inner +=
+                    " and t.category_id in (select id from categories"
+                            + " where parent_id = (select id from categories where key = :drillGroup))";
+        }
         String outer = flowCondition(flow);
         if (target.categoryKey() != null) {
             outer += " and c.key = :drillCategory";
@@ -296,12 +315,14 @@ public class ReportTransactionsRepository {
         return switch (flow) {
             case "income" -> " and c.kind = 'income'";
             case "spending" -> " and c.kind = 'spending'";
+            case "income_spending" -> " and c.kind in ('income', 'spending')";
             case "invested" -> " and " + INVESTED_CONDITION;
             case "cash_flow" ->
                     " and (c.kind in ('income', 'spending') or (" + INVESTED_CONDITION + "))";
             default ->
                     throw ApiException.invalidField(
-                            "flow", "Pick income, spending, invested, or cash_flow.");
+                            "flow",
+                            "Pick income, spending, income_spending, invested, or cash_flow.");
         };
     }
 

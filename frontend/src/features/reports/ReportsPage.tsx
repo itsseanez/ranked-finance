@@ -1,4 +1,3 @@
-import { X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -27,6 +26,7 @@ import {
   type CardTab,
 } from "@/features/reports/cards";
 import { CardSlot } from "@/features/reports/CardSlot";
+import { categoryNames, nameIn } from "@/features/reports/category-names";
 import { CashFlowSection } from "@/features/reports/CashFlowSection";
 import { CompareSection } from "@/features/reports/CompareSection";
 import { DebtSection } from "@/features/reports/DebtSection";
@@ -38,7 +38,6 @@ import { NetWorthSection } from "@/features/reports/NetWorthSection";
 import { goToSection, sectionId } from "@/features/reports/peer-figures";
 import { PeriodPicker } from "@/features/reports/PeriodPicker";
 import { ReportTabPanel, ReportTablist } from "@/features/reports/ReportTabs";
-import { ReportTransactions } from "@/features/reports/ReportTransactions";
 import { SavedReportsHeader } from "@/features/reports/SavedReportsHeader";
 import type { SectionFrame } from "@/features/reports/SectionCard";
 import {
@@ -48,7 +47,7 @@ import {
   type ReportState,
 } from "@/features/reports/saved";
 import { SpendingSection } from "@/features/reports/SpendingSection";
-import { TransactionSummary } from "@/features/reports/TransactionSummary";
+import { TransactionsArea } from "@/features/reports/TransactionsArea";
 import {
   accountsInScope,
   useAccountOptions,
@@ -84,6 +83,8 @@ import { text } from "@/features/reports/text";
 import { useLayoutSections } from "@/features/reports/useLayoutSections";
 import { useOpenReport } from "@/features/reports/useOpenReport";
 import {
+  NO_FILTERS,
+  filterCount,
   hasIncomeBy,
   hasIncomeView,
   hasMerchantsView,
@@ -118,6 +119,7 @@ import {
 import { useIsOnePerson } from "@/lib/household-size";
 import { useMe } from "@/lib/me";
 import { useCategories } from "@/lib/categories";
+import { useTags } from "@/lib/tags";
 import { fieldErrors, messageFor } from "@/lib/errors";
 import { formatDate } from "@/lib/money";
 
@@ -368,14 +370,8 @@ export function ReportsPage() {
     if (card) setHiddenLink({ tab: toCards, card });
   };
 
-  const names = new Map<string, string>();
-  for (const g of categories.data ?? []) {
-    if (g.key) names.set(g.key, g.name ?? g.key);
-    for (const c of g.categories ?? [])
-      if (c.key) names.set(c.key, c.name ?? c.key);
-  }
-  const nameOf = (key: string | undefined) =>
-    key ? (text.flowNames[key] ?? names.get(key) ?? key) : "";
+  const names = categoryNames(categories.data ?? []);
+  const nameOf = nameIn(names);
 
   // Merchants picked from a search keep their names after the search changes (chips and print);
   // the Income tab's payers name theirs too.
@@ -394,6 +390,7 @@ export function ReportsPage() {
     ),
     ...picked,
   };
+  const tags = useTags(params.tagIds.length > 0);
   const accounts = useAccountOptions();
   const accountNames = new Map(
     (accounts.data ?? []).map((a) => [a.id ?? "", a.name ?? ""]),
@@ -512,9 +509,7 @@ export function ReportsPage() {
         {
           period: CURRENT_MONTH,
           scope: params.scope,
-          accountIds: [],
-          categoryKeys: [],
-          merchantKeys: [],
+          ...NO_FILTERS,
         },
         "bars",
         null,
@@ -579,6 +574,9 @@ export function ReportsPage() {
             accounts: (id) => accountNames.get(id) || id,
             categories: (key) => names.get(key) ?? key,
             merchants: (key) => merchantNames[key] ?? key,
+            tags: (id) =>
+              tags.data?.find((t) => t.id === id)?.name ??
+              text.filters.missingTag,
           })}
         </p>
       </div>
@@ -762,53 +760,15 @@ export function ReportsPage() {
               );
             })}
             {baseFlow && (
-              <div className="@container">
-                <div className="grid grid-cols-1 items-start gap-x-6 gap-y-3 @3xl:grid-cols-[minmax(0,1fr)_20rem] print:block">
-                  {/* First in the DOM so phones and screen readers meet Summary first; right side aligned with the transactions list when wide. Below 900px the sticky phone bar is 56px tall, so keep a larger top offset there. */}
-                  <div className="top-20 mb-3 min-[900px]:top-6 @3xl:sticky @3xl:col-start-2 @3xl:row-start-2 @3xl:mb-0 print:static print:mb-0">
-                    <TransactionSummary
-                      params={activeDrill?.params ?? params}
-                      target={activeDrill?.target ?? { flow: baseFlow }}
-                      currency={currency}
-                      subtitle={activeDrill?.title}
-                      enabled={!report.isPlaceholderData}
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 @3xl:col-span-full @3xl:row-start-1 print:hidden">
-                    <h2
-                      id={transactionsHeadingId}
-                      tabIndex={-1}
-                      className="scroll-mt-20 rounded-lg text-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-                    >
-                      {text.transactions.heading}
-                    </h2>
-                    {activeDrill && (
-                      <button
-                        type="button"
-                        onClick={clearNarrowing}
-                        aria-label={text.transactions.removeNarrowing(
-                          activeDrill.title,
-                        )}
-                        className="inline-flex h-8 max-w-64 items-center gap-1.5 rounded-full border border-accent/40 bg-accent-tint pr-2 pl-3 text-[13px] font-medium text-accent hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                      >
-                        <span className="truncate">{activeDrill.title}</span>
-                        <X className="size-3.5 shrink-0" aria-hidden />
-                      </button>
-                    )}
-                  </div>
-                  <section
-                    aria-labelledby={transactionsHeadingId}
-                    className="min-w-0 @3xl:col-start-1 @3xl:row-start-2 print:hidden"
-                  >
-                    <ReportTransactions
-                      params={activeDrill?.params ?? params}
-                      target={activeDrill?.target ?? { flow: baseFlow }}
-                      currency={currency}
-                      enabled={!report.isPlaceholderData}
-                    />
-                  </section>
-                </div>
-              </div>
+              <TransactionsArea
+                headingId={transactionsHeadingId}
+                params={params}
+                flow={baseFlow}
+                drill={activeDrill}
+                onClearDrill={clearNarrowing}
+                currency={currency}
+                enabled={!report.isPlaceholderData}
+              />
             )}
           </ReportTabPanel>
         </div>
@@ -849,16 +809,11 @@ function HiddenCardLine({
   );
 }
 
-const filterCount = (params: ReportParams) =>
-  params.accountIds.length +
-  params.categoryKeys.length +
-  params.merchantKeys.length;
-
 /** The active filters in words for the printed title: "Accounts: Checking, Savings · Merchant: Starbucks". */
 function filterWords(
   params: ReportParams,
   nameOf: Record<
-    "accounts" | "categories" | "merchants",
+    "accounts" | "categories" | "merchants" | "tags",
     (key: string) => string
   >,
 ): string {
@@ -866,12 +821,14 @@ function filterWords(
     ["accounts", params.accountIds],
     ["categories", params.categoryKeys],
     ["merchants", params.merchantKeys],
+    ["tags", params.tagIds],
   ] as const;
-  return lists
+  const words = lists
     .filter(([, keys]) => keys.length > 0)
     .map(([field, keys]) => {
       const [one, many] = text.print[field];
       return text.print.filter(one, many, keys.map(nameOf[field]));
-    })
-    .join(text.print.separator);
+    });
+  if (params.untagged) words.push(text.filters.untagged);
+  return words.join(text.print.separator);
 }

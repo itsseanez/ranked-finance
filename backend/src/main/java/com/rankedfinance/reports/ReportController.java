@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -23,8 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The Reports page. Every endpoint takes the same {@code scope} ({@code household}, the default, or
- * {@code me}), {@code range}, {@code accountId}, {@code categoryKey} (a category or a group) and
- * {@code merchantKey} parameters; the list ones may repeat ({@code accountId=a&accountId=b}).
+ * {@code me}), {@code range}, {@code accountId}, {@code categoryKey} (a category or a group),
+ * {@code merchantKey}, and {@code tagId} parameters; the list ones may repeat ({@code
+ * accountId=a&accountId=b}). {@code untagged} keeps transactions with no tag, or with {@code tagId}
+ * adds them to those with the tags.
  */
 @RestController
 @RequestMapping("/api/v1/reports")
@@ -48,10 +51,13 @@ class ReportController {
             @RequestParam(required = false) String range,
             @RequestParam(required = false) List<String> accountId,
             @RequestParam(required = false) List<String> categoryKey,
-            @RequestParam(required = false) List<String> merchantKey) {
+            @RequestParam(required = false) List<String> merchantKey,
+            @RequestParam(required = false) List<String> tagId,
+            @RequestParam(required = false) Boolean untagged) {
         LocalDate today = service.today(user.householdId());
         ReportRange parsed = ReportRange.parse(range, today);
-        ReportFilter filter = service.filter(user, scope, accountId, categoryKey, merchantKey);
+        ReportFilter filter =
+                service.filter(user, scope, accountId, categoryKey, merchantKey, tagId, untagged);
         return service.report(user.householdId(), parsed, filter, today);
     }
 
@@ -68,29 +74,36 @@ class ReportController {
             @RequestParam(required = false) String range,
             @RequestParam(required = false) List<String> accountId,
             @RequestParam(required = false) List<String> categoryKey,
-            @RequestParam(required = false) List<String> merchantKey) {
+            @RequestParam(required = false) List<String> merchantKey,
+            @RequestParam(required = false) List<String> tagId,
+            @RequestParam(required = false) Boolean untagged) {
         if (!ReportCsv.SECTIONS.contains(section)) {
             throw new ApiException(ErrorCode.NOT_FOUND, "There's no report section by that name.");
         }
         LocalDate today = service.today(user.householdId());
         ReportRange parsed = ReportRange.parse(range, today);
-        ReportFilter filter = service.filter(user, scope, accountId, categoryKey, merchantKey);
+        ReportFilter filter =
+                service.filter(user, scope, accountId, categoryKey, merchantKey, tagId, untagged);
         ReportResponse report = service.report(user.householdId(), parsed, filter, today);
         String filename =
                 "ranked-finance-" + section + "-" + parsed.from() + "-" + parsed.to() + ".csv";
+        return csvFile(filename, ReportCsv.of(section, report, service.categoryNames()));
+    }
+
+    private static ResponseEntity<String> csvFile(String filename, String body) {
         return ResponseEntity.ok()
                 .contentType(TEXT_CSV)
                 .header(
                         HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename(filename).build().toString())
-                .body(ReportCsv.of(section, report, service.categoryNames()));
+                .body(body);
     }
 
     /**
      * The transactions behind a report number. The report's filter applies, and {@code groupKey},
      * {@code month} ({@code YYYY-MM}), {@code flow} ({@code income}, {@code spending}, {@code
-     * invested} or {@code cash_flow}) and {@code noMerchant} narrow it to what was clicked. {@code
-     * limit} is 1..100, 50 by default.
+     * income_spending}, {@code invested} or {@code cash_flow}) and {@code noMerchant} narrow it to
+     * what was clicked. {@code limit} is 1..100, 50 by default.
      */
     @GetMapping("/transactions")
     ReportTransactionPage transactions(
@@ -100,6 +113,8 @@ class ReportController {
             @RequestParam(required = false) List<String> accountId,
             @RequestParam(required = false) List<String> categoryKey,
             @RequestParam(required = false) List<String> merchantKey,
+            @RequestParam(required = false) List<String> tagId,
+            @RequestParam(required = false) Boolean untagged,
             @RequestParam(required = false) String groupKey,
             @RequestParam(required = false) String month,
             @RequestParam(required = false) String flow,
@@ -107,7 +122,8 @@ class ReportController {
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer limit) {
         ReportRange parsed = service.range(user.householdId(), range);
-        ReportFilter filter = service.filter(user, scope, accountId, categoryKey, merchantKey);
+        ReportFilter filter =
+                service.filter(user, scope, accountId, categoryKey, merchantKey, tagId, untagged);
         DrillDown target =
                 new DrillDown(
                         null,
@@ -133,12 +149,15 @@ class ReportController {
             @RequestParam(required = false) List<String> accountId,
             @RequestParam(required = false) List<String> categoryKey,
             @RequestParam(required = false) List<String> merchantKey,
+            @RequestParam(required = false) List<String> tagId,
+            @RequestParam(required = false) Boolean untagged,
             @RequestParam(required = false) String groupKey,
             @RequestParam(required = false) String month,
             @RequestParam(required = false) String flow,
             @RequestParam(required = false) Boolean noMerchant) {
         ReportRange parsed = service.range(user.householdId(), range);
-        ReportFilter filter = service.filter(user, scope, accountId, categoryKey, merchantKey);
+        ReportFilter filter =
+                service.filter(user, scope, accountId, categoryKey, merchantKey, tagId, untagged);
         DrillDown target =
                 new DrillDown(
                         null,
@@ -148,6 +167,26 @@ class ReportController {
                         blankToNull(flow),
                         Boolean.TRUE.equals(noMerchant));
         return service.transactionSummary(user.householdId(), parsed, filter, target);
+    }
+
+    /**
+     * One tag's page: this month, this year, and since its first transaction, the months between,
+     * and what it went on. A 404 when the household has no such tag.
+     */
+    @GetMapping("/tags/{id}")
+    TagReportResponse tagReport(
+            CurrentUser user, @PathVariable UUID id, @RequestParam(required = false) String scope) {
+        return service.tagReport(user, scope, id);
+    }
+
+    /** The tag page's months and breakdowns as one CSV table. */
+    @GetMapping("/tags/{id}.csv")
+    ResponseEntity<String> tagCsv(
+            CurrentUser user, @PathVariable UUID id, @RequestParam(required = false) String scope) {
+        TagReportResponse report = service.tagReport(user, scope, id);
+        return csvFile(
+                "ranked-finance-tag-" + report.today() + ".csv",
+                ReportCsv.ofTag(report, service.categoryNames()));
     }
 
     /**

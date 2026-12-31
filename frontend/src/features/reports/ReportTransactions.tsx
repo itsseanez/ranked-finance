@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { BulkTagBar } from "@/components/BulkTagBar";
 import { TransactionRowView } from "@/components/TransactionRowView";
 import { card } from "@/components/styles";
 import {
@@ -17,6 +18,7 @@ import {
   usePageScroller,
   usePageVirtualizer,
 } from "@/lib/page-scroll";
+import { useRowSelection } from "@/lib/row-selection";
 
 /** Load the next page once the last rendered line is this close to the end. */
 const LOAD_AHEAD = 10;
@@ -54,7 +56,7 @@ function DayHeading({
 /**
  * The transactions behind a report tab (or what a chart click narrowed it to), grouped by day with
  * each day's signed total. Scrolls with the page through `usePageVirtualizer` and fetches the next
- * page near the end. Changing a category refreshes the report and Summary behind it, while this
+ * page near the end. Changing a category or tags refreshes the report and Summary behind it, while this
  * list keeps its rows (and the changed row's offer and focus) until the period, filters, tab, or
  * narrowing changes.
  */
@@ -75,6 +77,7 @@ export function ReportTransactions({
   const scroller = usePageScroller();
   const [scrollMargin, setScrollMargin] = useState(0);
   const listKey = transactionSearch(params, target).toString();
+  const selection = useRowSelection(listKey);
   // Keyed to the current query so switching period, filters, tab, or narrowing clears the offer
   // without an effect.
   const [prompted, setPrompted] = useState<{ key: string; id: string } | null>(
@@ -158,7 +161,8 @@ export function ReportTransactions({
     <div>
       <div
         ref={listRef}
-        className="relative w-full"
+        tabIndex={-1}
+        className="relative w-full focus:outline-none"
         style={{ height: virtualizer.getTotalSize() }}
       >
         {virtualItems.map((virtual) => {
@@ -191,6 +195,10 @@ export function ReportTransactions({
                     item.row.id != null &&
                     prompted.id === item.row.id
                   }
+                  selected={selection.ids.has(item.row.id ?? "")}
+                  onToggleSelect={() =>
+                    item.row.id && selection.toggle(item.row.id)
+                  }
                   onChanged={() => {
                     if (item.row.id) {
                       setPrompted({ key: listKey, id: item.row.id });
@@ -208,6 +216,17 @@ export function ReportTransactions({
           {text.transactions.loadingMore}
         </p>
       )}
+      <BulkTagBar
+        rows={items.flatMap((item) =>
+          item.type === "row" && selection.ids.has(item.row.id ?? "")
+            ? [item.row]
+            : [],
+        )}
+        onClear={() => {
+          selection.clear();
+          listRef.current?.focus({ preventScroll: true });
+        }}
+      />
     </div>
   );
 }

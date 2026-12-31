@@ -352,7 +352,12 @@ function renderAt(
                               ],
                             },
                           ])
-                        : Response.json([])),
+                        : url === "/api/v1/tags"
+                          ? Response.json([
+                              { id: "t1", name: "Trip", color: "sky" },
+                              { id: "t2", name: "Work", color: "rose" },
+                            ])
+                          : Response.json([])),
   );
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("ResizeObserver", NoResize);
@@ -430,6 +435,56 @@ afterEach(() => {
 });
 
 describe("ReportsPage hash links", () => {
+  it("tagFiltersNarrowEveryRequestAndClearAsChips", async () => {
+    const { calls, search } = renderAt("/reports");
+    await screen.findByRole("tab", { name: "Cash flow" });
+    await openFilters();
+    await userEvent.click(screen.getByRole("button", { name: "Tags" }));
+    await userEvent.click(
+      await screen.findByRole("checkbox", { name: "Trip" }),
+    );
+    await userEvent.click(screen.getByRole("checkbox", { name: "Untagged" }));
+
+    expect(search().getAll("tagId")).toEqual(["t1"]);
+    expect(search().get("untagged")).toBe("true");
+    expect(
+      screen.getByRole("button", { name: "Filters · 2" }),
+    ).toBeInTheDocument();
+    await vi.waitFor(() => {
+      const urls = calls("GET").map((c) => c.url);
+      for (const path of ["?", "/transactions?", "/transactions/summary?"])
+        expect(
+          urls.some(
+            (url) =>
+              url.startsWith(`/api/v1/reports${path}`) &&
+              url.includes("tagId=t1&untagged=true"),
+          ),
+          path,
+        ).toBe(true);
+    });
+    expect(screen.getByTestId("print-title")).toHaveTextContent(
+      "Tag: Trip · Untagged",
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove filter: Untagged" }),
+    );
+    expect(search().has("untagged")).toBe(false);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove filter: Trip" }),
+    );
+    expect(search().has("tagId")).toBe(false);
+  });
+
+  it("aDeletedTagInTheAddressIsNamedSoItCanBeRemoved", async () => {
+    renderAt("/reports?tagId=gone");
+    expect(
+      await screen.findByRole("button", {
+        name: "Remove filter: Deleted tag",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("scrollsToTheSectionNamedInTheHash", async () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
@@ -1248,7 +1303,13 @@ describe("ReportsPage saved reports", () => {
         sections: defaultSections,
         period: relativeMonth,
         scope: "household",
-        filters: { accounts: ["a1"], categories: [], merchants: [] },
+        filters: {
+          accounts: ["a1"],
+          categories: [],
+          merchants: [],
+          tags: [],
+          untagged: false,
+        },
         tab: "cash_flow",
         cards: defaultCards,
       },

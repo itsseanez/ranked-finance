@@ -1,6 +1,7 @@
 import {
   House,
   Landmark,
+  Tag,
   UserRound,
   Wallet,
   type LucideIcon,
@@ -21,6 +22,7 @@ export const settingsGroups: SettingsGroup[] = [
         label: text.settings.institutions,
         icon: Landmark,
       },
+      { to: "/settings/tags", label: text.settings.tags, icon: Tag },
       {
         to: "/settings/household",
         label: text.settings.household,

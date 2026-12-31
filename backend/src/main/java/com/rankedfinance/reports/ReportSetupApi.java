@@ -9,7 +9,8 @@ public final class ReportSetupApi {
     private ReportSetupApi() {}
 
     /**
-     * A setup after reconciling, plus how many account filters no longer applied and were dropped.
+     * A setup after reconciling, plus how many account and tag filters no longer applied and were
+     * dropped.
      */
     public record SetupView(ReportSetup setup, int droppedFilters) {}
 

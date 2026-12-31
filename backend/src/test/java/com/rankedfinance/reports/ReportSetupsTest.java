@@ -45,14 +45,16 @@ class ReportSetupsTest {
                 null);
     }
 
+    private static final UUID TAG = UUID.randomUUID();
+
     /** These accounts are both visible to the viewer and theirs. */
-    private static ReportSetups.AccountChoices choices(UUID... ids) {
-        return new ReportSetups.AccountChoices(Set.of(ids), Set.of(ids));
+    private static ReportSetups.FilterChoices choices(UUID... ids) {
+        return new ReportSetups.FilterChoices(Set.of(ids), Set.of(ids), Set.of(TAG));
     }
 
     private static final UUID SHARED_NOT_MINE = UUID.randomUUID();
-    private static final ReportSetups.AccountChoices MINE_AND_SHARED =
-            new ReportSetups.AccountChoices(Set.of(A1, SHARED_NOT_MINE), Set.of(A1));
+    private static final ReportSetups.FilterChoices MINE_AND_SHARED =
+            new ReportSetups.FilterChoices(Set.of(A1, SHARED_NOT_MINE), Set.of(A1), Set.of(TAG));
 
     private static ReportSetup scoped(String scope, UUID... accounts) {
         return new ReportSetup(
@@ -496,5 +498,41 @@ class ReportSetupsTest {
         assertThat(ReportSetups.reconcile(stored, choices()).setup().cards())
                 .isEqualTo(Map.of("net_worth", List.of(debt)));
         assertThat(ReportSetups.reconcile(withCards(null), choices()).setup().cards()).isNull();
+    }
+
+    private static ReportSetup withTags(List<UUID> tags, Boolean untagged) {
+        return new ReportSetup(
+                ReportSetups.defaultLayout().sections(),
+                null,
+                new ReportSetup.FilterSetup(null, null, null, tags, untagged),
+                null,
+                null);
+    }
+
+    @Test
+    void validateKeepsKnownTagsAndUntagged() {
+        var filters =
+                ReportSetups.validate(withTags(List.of(TAG), true), choices(), TODAY).filters();
+        assertThat(filters.tags()).containsExactly(TAG);
+        assertThat(filters.untagged()).isTrue();
+        assertRefused(
+                () ->
+                        ReportSetups.validate(
+                                withTags(List.of(UUID.randomUUID()), null), choices(), TODAY));
+    }
+
+    @Test
+    void reconcileDropsDeletedTagsAndReadsOldReportsAsNone() {
+        var read =
+                ReportSetups.reconcile(withTags(List.of(TAG, UUID.randomUUID()), true), choices());
+        assertThat(read.setup().filters().tags()).containsExactly(TAG);
+        assertThat(read.setup().filters().untagged()).isTrue();
+        assertThat(read.droppedFilters()).isEqualTo(1);
+
+        // A report saved before tags existed has neither.
+        var old = ReportSetups.reconcile(withTags(null, null), choices());
+        assertThat(old.setup().filters().tags()).isEmpty();
+        assertThat(old.setup().filters().untagged()).isFalse();
+        assertThat(old.droppedFilters()).isZero();
     }
 }

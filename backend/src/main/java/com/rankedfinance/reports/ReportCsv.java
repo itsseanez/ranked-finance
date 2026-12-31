@@ -49,6 +49,9 @@ public final class ReportCsv {
     static final List<String> INCOME_HEADER =
             List.of("grouping", "key", "name", "amount", "transactions");
 
+    static final List<String> TAG_HEADER =
+            List.of("table", "key", "name", "spending", "income", "net", "transactions");
+
     /** Names of the cash-flow lines that aren't categories (ReportMath's flow keys). */
     static final Map<String, String> FLOW_NAMES =
             Map.of(
@@ -123,14 +126,13 @@ public final class ReportCsv {
                             row("category", c.key(), name(c.key(), categoryNames), c.amount(), ""));
                 }
                 for (IncomePayerLine p : report.income().byPayer()) {
-                    String key = p.merchantKey() == null ? "" : p.merchantKey();
-                    String payerName =
-                            p.merchantKey() == null
-                                    ? "No payer"
-                                    : (p.merchant() != null && !p.merchant().isBlank()
-                                            ? p.merchant()
-                                            : key);
-                    out.append(row("payer", key, payerName, p.amount(), String.valueOf(p.count())));
+                    out.append(
+                            row(
+                                    "payer",
+                                    p.merchantKey(),
+                                    payerName(p),
+                                    p.amount(),
+                                    String.valueOf(p.count())));
                 }
             }
             case INCOME_SPENDING -> {
@@ -158,6 +160,73 @@ public final class ReportCsv {
             default -> throw new IllegalArgumentException("unknown section " + section);
         }
         return out.toString();
+    }
+
+    /**
+     * The tag page as one table: {@code table} says what a row is (a month, a spending group or
+     * category, a merchant, an income category, or a payer), so each can be filtered on its own.
+     */
+    static String ofTag(TagReportResponse report, Map<String, String> categoryNames) {
+        StringBuilder out = new StringBuilder(BOM).append(row(TAG_HEADER));
+        for (TagReportResponse.TagMonth m : report.monthlyTrend()) {
+            out.append(row("month", m.month(), m.month(), m.spending(), m.income(), m.net(), ""));
+        }
+        if (report.spending() != null) {
+            for (SpendingLine g : report.spending().groups()) {
+                out.append(tagSpending("spending_group", g, categoryNames));
+                for (SpendingLine c : g.categories()) {
+                    out.append(tagSpending("spending_category", c, categoryNames));
+                }
+            }
+            for (MerchantSpending m : report.spending().topMerchants()) {
+                out.append(
+                        row(
+                                "merchant",
+                                m.merchantKey(),
+                                m.merchant(),
+                                m.spending(),
+                                "",
+                                "",
+                                String.valueOf(m.count())));
+            }
+        }
+        if (report.income() != null) {
+            for (IncomeCategoryLine c : report.income().byCategory()) {
+                out.append(
+                        row(
+                                "income_category",
+                                c.key(),
+                                name(c.key(), categoryNames),
+                                "",
+                                c.amount(),
+                                "",
+                                ""));
+            }
+            for (IncomePayerLine p : report.income().byPayer()) {
+                out.append(
+                        row(
+                                "payer",
+                                p.merchantKey(),
+                                payerName(p),
+                                "",
+                                p.amount(),
+                                "",
+                                String.valueOf(p.count())));
+            }
+        }
+        return out.toString();
+    }
+
+    private static String tagSpending(
+            String table, SpendingLine line, Map<String, String> categoryNames) {
+        return row(table, line.key(), name(line.key(), categoryNames), line.amount(), "", "", "");
+    }
+
+    private static String payerName(IncomePayerLine p) {
+        if (p.merchantKey() == null) {
+            return "No payer";
+        }
+        return p.merchant() != null && !p.merchant().isBlank() ? p.merchant() : p.merchantKey();
     }
 
     private static List<String> incomeSpendingHeader(String unit) {

@@ -12,6 +12,7 @@ import com.rankedfinance.accounts.UpdateReminder;
 import com.rankedfinance.categories.CategoryRepository;
 import com.rankedfinance.categories.MonthlyTotalsRepository;
 import com.rankedfinance.categories.StarterData;
+import com.rankedfinance.categories.TagRepository;
 import com.rankedfinance.categories.TransactionRow;
 import com.rankedfinance.common.Visibility;
 import com.rankedfinance.reports.ReportTransactionPage.DayTotal;
@@ -44,7 +45,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
     AccountRepository.class,
     UserRepository.class,
     ReportTotals.class,
-    ReportTransactionsRepository.class
+    ReportTransactionsRepository.class,
+    TagRepository.class
 })
 class ReportTransactionsRepositoryTest {
 
@@ -58,6 +60,7 @@ class ReportTransactionsRepositoryTest {
     @Autowired CategoryRepository categories;
     @Autowired StarterData starterData;
     @Autowired AccountRepository accounts;
+    @Autowired TagRepository tags;
     @Autowired JdbcClient jdbc;
 
     UUID owner;
@@ -293,6 +296,24 @@ class ReportTransactionsRepositoryTest {
         assertThat(rows)
                 .extracting(TransactionRow::id)
                 .containsExactlyInAnyOrder(pay, groceries, uncategorized, investedOut);
+    }
+
+    @Test
+    void incomeSpendingExcludesInvestedAndOtherTransfers() {
+        UUID pay = add(checking, 1, "3000.00", "income.paycheck", false, "ACME");
+        UUID groceries = add(checking, 2, "-40.00", "food.groceries", false, "TRADER");
+        UUID uncategorized = add(checking, 3, "-9.00", null, false, "MYSTERY");
+        add(checking, 4, "-500.00", "transfer.investment", false, "VANGUARD");
+        add(brokerage, 4, "500.00", "transfer.investment", false, "VANGUARD");
+        add(checking, 5, "-200.00", "transfer.card_payment", false, "CHASE");
+
+        List<TransactionRow> rows =
+                everyPage(
+                        NOV_RANGE, NONE, new DrillDown(null, null, null, null, "income_spending"));
+
+        assertThat(rows)
+                .extracting(TransactionRow::id)
+                .containsExactlyInAnyOrder(pay, groceries, uncategorized);
     }
 
     @Test
@@ -570,5 +591,28 @@ class ReportTransactionsRepositoryTest {
                 assertThat(everyPage(NOV_RANGE, f, d)).as("owner " + d + " " + f).hasSize(1);
             }
         }
+    }
+
+    @Test
+    void theTagFilterNarrowsTheListAndSummaryToTheSameRows() {
+        UUID desk = add(checking, 3, "-40.00", "shopping.home", false, "DESKS");
+        UUID sale = add(checking, 4, "15.00", "income.paycheck", false, "BUYER");
+        UUID pending = add(checking, 5, "-9.00", "shopping.home", true, "DESKS");
+        UUID plain = add(checking, 6, "-7.00", "food.groceries", false, "TRADER");
+        UUID tag = tags.create(household, "Office", "teal");
+        tags.bulkUpdateTags(household, List.of(desk, sale, pending), Set.of(tag), Set.of());
+        ReportFilter office = new ReportFilter(null, null, null, null, Set.of(tag), false);
+        ReportFilter untagged = new ReportFilter(null, null, null, null, null, true);
+
+        List<TransactionRow> rows = everyPage(NOV_RANGE, office, ALL);
+        assertThat(rows).extracting(TransactionRow::id).containsExactly(sale, desk);
+        assertThat(rows.getFirst().tags()).extracting(c -> c.name()).containsExactly("Office");
+        TransactionSummary summary = repo.summary(household, NOV_RANGE, office, ALL);
+        assertThat(summary.count()).isEqualTo(2);
+        assertThat(summary.spending()).isEqualTo("40.00");
+        assertThat(summary.income()).isEqualTo("15.00");
+        assertThat(everyPage(NOV_RANGE, untagged, ALL))
+                .extracting(TransactionRow::id)
+                .containsExactly(plain);
     }
 }

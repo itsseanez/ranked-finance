@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { TransactionRowView } from "@/components/TransactionRowView";
 import type { TransactionRow } from "@/lib/categories";
@@ -19,16 +20,19 @@ function renderRow(row: TransactionRow, role = "member") {
   });
   client.setQueryData(meQueryKey, { id: "u1", role });
   render(
-    <QueryClientProvider client={client}>
-      <TransactionRowView
-        row={{ id: "t1", date: "2026-12-01", currency: "USD", ...row }}
-        categories={categories}
-        lastInGroup
-        prompted={false}
-        onChanged={() => {}}
-        onDismiss={() => {}}
-      />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <TransactionRowView
+          row={{ id: "t1", date: "2026-12-01", currency: "USD", ...row }}
+          categories={categories}
+          lastInGroup
+          prompted={false}
+          onChanged={() => {}}
+          onDismiss={() => {}}
+          onToggleSelect={() => {}}
+        />
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -64,5 +68,30 @@ describe("TransactionRowView", () => {
     expect(
       screen.queryByRole("button", { name: /Category for Kroger/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("guestsSeeTagsButCantTagOrSelect", () => {
+    const row = {
+      description: "Kroger",
+      amount: "-50.00",
+      tags: [{ id: "g1", name: "Trip", color: "sky" }],
+    };
+    renderRow(row, "guest");
+    expect(screen.getByRole("link", { name: "Open tag Trip" })).toHaveAttribute(
+      "href",
+      "/reports/tags/g1",
+    );
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("membersCanTagAndSelect", () => {
+    renderRow({ description: "Kroger", amount: "-50.00" });
+    expect(
+      screen.getByRole("checkbox", { name: "Select Kroger" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add tag to Kroger" }),
+    ).toBeInTheDocument();
   });
 });

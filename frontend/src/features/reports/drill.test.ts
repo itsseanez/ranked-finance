@@ -17,6 +17,8 @@ const params: ReportParams = {
   accountIds: ["a1"],
   categoryKeys: ["food"],
   merchantKeys: [],
+  tagIds: [],
+  untagged: false,
 };
 const shown = { title: "Groceries", total: "$120" };
 
@@ -53,7 +55,12 @@ describe("drill", () => {
 
   it("thisWeeksDrillStopsAtToday", () => {
     // The server refuses dates after today, where the report itself ends.
-    const filtered = { ...params, merchantKeys: ["costco"] };
+    const filtered = {
+      ...params,
+      merchantKeys: ["costco"],
+      tagIds: [],
+      untagged: false,
+    };
     const drill = bucketFlowDrill(
       filtered,
       { start: "2026-12-21", end: "2026-12-27" },
@@ -112,7 +119,12 @@ describe("drill", () => {
     const drill = incomePayerDrill(params, "acme", shown);
     expect(drill).toEqual({
       ...shown,
-      params: { ...params, merchantKeys: ["acme"] },
+      params: {
+        ...params,
+        merchantKeys: ["acme"],
+        tagIds: [],
+        untagged: false,
+      },
       target: { flow: "income" },
     });
   });
@@ -160,6 +172,8 @@ describe("drill", () => {
       ...params,
       period: marchPeriod,
       merchantKeys: ["acme"],
+      tagIds: [],
+      untagged: false,
     });
     expect(payer.target).toEqual({ flow: "income" });
 

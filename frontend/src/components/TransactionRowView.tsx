@@ -1,3 +1,4 @@
+import { TagPicker } from "@/components/TagPicker";
 import { TransactionCategory } from "@/components/TransactionCategory";
 import { TransactionMark } from "@/components/TransactionMark";
 import { badge } from "@/components/styles";
@@ -11,6 +12,7 @@ const text = {
   /** A transfer whose other side is someone else's private account: no name, no balance. */
   movedToPrivate: "Moved to a private account",
   fromPrivate: "From a private account",
+  select: (name: string) => `Select ${name}`,
 };
 
 /** The category's name, for a guest, who sees it but can't change it. */
@@ -23,8 +25,8 @@ function categoryName(groups: CategoryGroup[], key: string | undefined) {
 }
 
 /**
- * One transaction in a list under a month or day heading: optional date, mark, name, its category
- * (changed in place), and the amount. Account detail and Reports both list rows with it.
+ * One transaction in a list under a month or day heading: an optional checkbox (to tag many at once),
+ * optional date, mark, name, its category and tags (changed in place), and the amount. Account detail and Reports both list rows with it.
  */
 export function TransactionRowView({
   row,
@@ -33,6 +35,8 @@ export function TransactionRowView({
   showDate = true,
   prompted,
   highlighted = false,
+  selected = false,
+  onToggleSelect,
   onChanged,
   onDismiss,
 }: {
@@ -46,6 +50,10 @@ export function TransactionRowView({
   prompted: boolean;
   /** The row the command bar opened: tinted for a moment, and marked for assistive tech too. */
   highlighted?: boolean;
+  /** Whether the row is ticked for bulk tagging. */
+  selected?: boolean;
+  /** Adds the checkbox; guests, who can't tag, never see one. */
+  onToggleSelect?: () => void;
   onChanged: () => void;
   onDismiss: () => void;
 }) {
@@ -67,6 +75,15 @@ export function TransactionRowView({
         highlighted ? "bg-accent-tint" : "bg-card"
       } ${lastInGroup ? "rounded-b-2xl" : ""}`}
     >
+      {onToggleSelect && canEdit && (
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onToggleSelect}
+          aria-label={text.select(name)}
+          className="size-4 shrink-0 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        />
+      )}
       {showDate && (
         <span className="w-14 shrink-0 text-sm text-ink/70 tabular-nums">
           {row.date && formatShortDate(row.date)}
@@ -86,25 +103,34 @@ export function TransactionRowView({
             </span>
           )}
         </div>
-        {privateTransfer ? (
-          // A matched transfer is never spending or income; the label says where the money went.
-          <p className="text-[13px] text-ink/70">{privateTransfer}</p>
-        ) : categories && row.id && !canEdit ? (
-          <p className="text-[13px] text-ink/70">
-            {categoryName(categories, row.categoryKey)}
-          </p>
-        ) : (
-          categories &&
-          row.id && (
-            <TransactionCategory
-              row={row}
-              categories={categories}
-              prompted={prompted}
-              onChanged={onChanged}
-              onDismiss={onDismiss}
-            />
-          )
-        )}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {privateTransfer ? (
+            // A matched transfer is never spending or income; the label says where the money went.
+            <p className="text-[13px] text-ink/70">{privateTransfer}</p>
+          ) : categories && row.id && !canEdit ? (
+            <p className="text-[13px] text-ink/70">
+              {categoryName(categories, row.categoryKey)}
+            </p>
+          ) : (
+            categories &&
+            row.id && (
+              <TransactionCategory
+                row={row}
+                categories={categories}
+                prompted={prompted}
+                onChanged={onChanged}
+                onDismiss={onDismiss}
+              />
+            )
+          )}
+          <TagPicker
+            key={row.id}
+            row={row}
+            prompted={prompted}
+            onChanged={onChanged}
+            onDismiss={onDismiss}
+          />
+        </div>
       </div>
       <span
         className={`shrink-0 text-[15px] font-semibold tabular-nums ${

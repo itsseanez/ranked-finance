@@ -2,13 +2,14 @@ package com.rankedfinance.reports;
 
 import com.rankedfinance.accounts.Account;
 import com.rankedfinance.accounts.AccountRepository;
+import com.rankedfinance.categories.TagRepository;
 import com.rankedfinance.errors.ApiException;
 import com.rankedfinance.errors.ErrorCode;
 import com.rankedfinance.reports.ReportSetupApi.SavedDetail;
 import com.rankedfinance.reports.ReportSetupApi.SavedSummary;
 import com.rankedfinance.reports.ReportSetupApi.SetupView;
 import com.rankedfinance.reports.ReportSetupRepository.SavedReportRow;
-import com.rankedfinance.reports.ReportSetups.AccountChoices;
+import com.rankedfinance.reports.ReportSetups.FilterChoices;
 import com.rankedfinance.user.CurrentUser;
 import com.rankedfinance.user.HouseholdRepository;
 import java.time.Clock;
@@ -34,16 +35,19 @@ public class ReportSetupService {
     private final ReportSetupRepository repo;
     private final AccountRepository accounts;
     private final HouseholdRepository households;
+    private final TagRepository tags;
     private final Clock clock;
 
     public ReportSetupService(
             ReportSetupRepository repo,
             AccountRepository accounts,
             HouseholdRepository households,
+            TagRepository tags,
             Clock clock) {
         this.repo = repo;
         this.accounts = accounts;
         this.households = households;
+        this.tags = tags;
         this.clock = clock;
     }
 
@@ -148,8 +152,8 @@ public class ReportSetupService {
         return ReportSetups.validate(setup, choices(viewer), today);
     }
 
-    /** The viewer's visible accounts, and the ones among them they own. */
-    private AccountChoices choices(CurrentUser viewer) {
+    /** The viewer's visible accounts, the ones among them they own, and the household's tags. */
+    private FilterChoices choices(CurrentUser viewer) {
         List<Account> visible = accounts.findAll(viewer.householdId(), viewer.id());
         Set<UUID> all = visible.stream().map(Account::id).collect(Collectors.toSet());
         Set<UUID> owned =
@@ -157,7 +161,7 @@ public class ReportSetupService {
                         .filter(a -> viewer.id().equals(a.ownerUserId()))
                         .map(Account::id)
                         .collect(Collectors.toSet());
-        return new AccountChoices(all, owned);
+        return new FilterChoices(all, owned, tags.findAllIds(viewer.householdId()));
     }
 
     private static String cleanName(String raw) {

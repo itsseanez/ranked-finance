@@ -55,7 +55,7 @@ public final class ReportSetups {
     private static final Set<String> UNITS = Set.of("month", "quarter", "year");
     private static final int MAX_KEY_LENGTH = 200;
 
-    /** The result of repairing a stored setup, plus how many account filters had to go. */
+    /** The result of repairing a stored setup, plus how many account and tag filters had to go. */
     public record Reconciled(ReportSetup setup, int droppedFilters) {}
 
     private ReportSetups() {}
@@ -86,11 +86,11 @@ public final class ReportSetups {
     }
 
     /**
-     * The accounts a viewer may filter a report by: {@code visible} (the household's shared
+     * What a viewer may filter a report by. Accounts: {@code visible} (the household's shared
      * accounts plus their own private ones) in the household view, {@code owned} (the accounts they
-     * own) in Just me.
+     * own) in Just me. {@code tags}: the household's tags, in either view.
      */
-    public record AccountChoices(Set<UUID> visible, Set<UUID> owned) {
+    public record FilterChoices(Set<UUID> visible, Set<UUID> owned, Set<UUID> tags) {
 
         Set<UUID> forScope(String scope) {
             return ViewScope.ME.value().equals(scope) ? owned : visible;
@@ -102,8 +102,7 @@ public final class ReportSetups {
      * missing scope becomes {@code household}). A missing or unknown view or scope is refused, not
      * defaulted. Throws {@code VALIDATION_FAILED}.
      */
-    public static ReportSetup validate(
-            ReportSetup setup, AccountChoices accounts, LocalDate today) {
+    public static ReportSetup validate(ReportSetup setup, FilterChoices choices, LocalDate today) {
         if (setup == null || setup.sections() == null) {
             throw refuse("A report needs a list of sections.");
         }
@@ -135,7 +134,7 @@ public final class ReportSetups {
         return new ReportSetup(
                 List.copyOf(sections),
                 validPeriod(setup.period(), today),
-                validFilters(setup.filters(), accounts.forScope(scope)),
+                validFilters(setup.filters(), choices.forScope(scope), choices.tags()),
                 scope,
                 validTab(setup.tab()),
                 CardLayoutPages.validateReportCards(setup.cards()));
@@ -182,7 +181,8 @@ public final class ReportSetups {
         throw refuse("The period must be relative or fixed.");
     }
 
-    private static FilterSetup validFilters(FilterSetup filters, Set<UUID> userAccountIds) {
+    private static FilterSetup validFilters(
+            FilterSetup filters, Set<UUID> userAccountIds, Set<UUID> tagIds) {
         if (filters == null) {
             return null;
         }
@@ -190,6 +190,12 @@ public final class ReportSetups {
         for (UUID id : accounts) {
             if (id == null || !userAccountIds.contains(id)) {
                 throw refuse("One of the accounts isn't yours.");
+            }
+        }
+        List<UUID> tags = orEmpty(filters.tags());
+        for (UUID id : tags) {
+            if (id == null || !tagIds.contains(id)) {
+                throw refuse("One of the tags doesn't exist.");
             }
         }
         List<String> categories = orEmpty(filters.categories());
@@ -201,7 +207,11 @@ public final class ReportSetups {
             checkKey(key);
         }
         return new FilterSetup(
-                List.copyOf(accounts), List.copyOf(categories), List.copyOf(merchants));
+                List.copyOf(accounts),
+                List.copyOf(categories),
+                List.copyOf(merchants),
+                List.copyOf(tags),
+                Boolean.TRUE.equals(filters.untagged()));
     }
 
     private static void checkKey(String key) {
@@ -213,12 +223,12 @@ public final class ReportSetups {
     /**
      * Repairs a stored setup on read so older saves keep opening: unknown sections go, missing ones
      * are appended shown, an unknown view falls back to the default, a missing or unknown scope
-     * reads as {@code household}, and accounts this viewer can't pick in that scope are dropped
-     * (counted). So a shared Just me report shows each viewer their own accounts. Category and
-     * merchant keys are never dropped. Unknown tabs and cards go; a report without cards keeps
-     * none.
+     * reads as {@code household}, and accounts this viewer can't pick in that scope, and tags since
+     * deleted, are dropped (counted). So a shared Just me report shows each viewer their own
+     * accounts. Category and merchant keys are never dropped. Unknown tabs and cards go; a report
+     * without cards keeps none.
      */
-    public static Reconciled reconcile(ReportSetup stored, AccountChoices choices) {
+    public static Reconciled reconcile(ReportSetup stored, FilterChoices choices) {
         String scope =
                 stored != null && ViewScope.ME.value().equals(stored.scope())
                         ? ViewScope.ME.value()
@@ -260,12 +270,16 @@ public final class ReportSetups {
         if (stored != null && stored.filters() != null) {
             List<UUID> accounts = orEmpty(stored.filters().accounts());
             List<UUID> kept = accounts.stream().filter(userAccountIds::contains).toList();
-            dropped = accounts.size() - kept.size();
+            List<UUID> tags = orEmpty(stored.filters().tags());
+            List<UUID> keptTags = tags.stream().filter(choices.tags()::contains).toList();
+            dropped = accounts.size() - kept.size() + tags.size() - keptTags.size();
             filters =
                     new FilterSetup(
                             kept,
                             List.copyOf(orEmpty(stored.filters().categories())),
-                            List.copyOf(orEmpty(stored.filters().merchants())));
+                            List.copyOf(orEmpty(stored.filters().merchants())),
+                            keptTags,
+                            Boolean.TRUE.equals(stored.filters().untagged()));
         }
         PeriodSetup period = stored == null ? null : stored.period();
         // An unknown tab (from a newer version, say) opens on the default tab instead.

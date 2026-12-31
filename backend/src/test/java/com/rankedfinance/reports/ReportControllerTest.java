@@ -61,7 +61,9 @@ class ReportControllerTest {
                     "/api/v1/reports/income.csv",
                     "/api/v1/reports/transactions",
                     "/api/v1/reports/transactions/summary",
-                    "/api/v1/reports/merchants"
+                    "/api/v1/reports/merchants",
+                    "/api/v1/reports/tags/" + UUID.randomUUID(),
+                    "/api/v1/reports/tags/" + UUID.randomUUID() + ".csv"
                 }) {
             mvc.perform(get(path)).andExpect(status().isUnauthorized());
         }
@@ -238,5 +240,31 @@ class ReportControllerTest {
         mvc.perform(get("/api/v1/reports/budget.csv").with(owner()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("not_found"));
+    }
+
+    @Test
+    void anUnknownTagIs400OnEveryReport() throws Exception {
+        for (String path :
+                new String[] {
+                    "/api/v1/reports",
+                    "/api/v1/reports/spending.csv",
+                    "/api/v1/reports/transactions",
+                    "/api/v1/reports/transactions/summary"
+                }) {
+            for (String tag : new String[] {"not-a-uuid", UUID.randomUUID().toString()}) {
+                mvc.perform(get(path).param("tagId", tag).with(owner()))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.errors[0].field").value("tagId"));
+            }
+            mvc.perform(get(path).param("untagged", "true").with(owner()))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void aMissingTagsPageIs404() throws Exception {
+        String missing = "/api/v1/reports/tags/" + UUID.randomUUID();
+        mvc.perform(get(missing).with(owner())).andExpect(status().isNotFound());
+        mvc.perform(get(missing + ".csv").with(owner())).andExpect(status().isNotFound());
     }
 }
